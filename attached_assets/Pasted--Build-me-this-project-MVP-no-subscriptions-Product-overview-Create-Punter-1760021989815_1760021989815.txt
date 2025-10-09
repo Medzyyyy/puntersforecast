@@ -1,0 +1,500 @@
+
+
+---
+
+# Build me this project (MVP, no subscriptions)
+
+## Product overview
+
+Create **PuntersForecast**: a minimalist, black/white, text-first sports prediction site. “**The Machine**” posts daily predictions (NBA + EPL for MVP). Anyone can view predictions; **only logged-in users can pick** (Agree/Disagree). After picking, show **community split**. Each matchup has a **group chat** (text-only, no avatars). **Gold prediction**: exactly **one** per UTC day, revealed by the first eligible viewer and active for everyone. A **Completed** tab reveals whether the AI was correct and shows a **locked rationale (bullets) with sources** captured at prediction time. Users have ranks (ASCII tags) and stars with streak bonuses; achievements unlock and appear on leaderboards. **Search is users-only** (with autosuggest). **Follows** are on; **DMs** are gated by mutual follow and behind a feature flag.
+
+## Visual/style constraints (apply everywhere)
+
+* **Aesthetic:** retro terminal. Background `#000`, text `#FFF/#CCC`. Monospace (JetBrains Mono / IBM Plex Mono / Inter Mono).
+* **No avatars in messages.** All chat messages left-aligned, no bubbles.
+* **Rank tags** (ASCII, case UPPER): `[ROOKIE] [APPRENTICE] [CHALLENGER] [MASTER] [SLAYER] [ORACLE] [ADMIN]`
+
+  * Rookie `#AAA`, Apprentice `#BBB`, Challenger/Master/Slayer `#FFF`, Oracle `#D4AF37` (gold), Admin white with pink underline `#FF69B4`.
+  * Master small-caps; Slayer letter-spaced `1px`.
+* **Buttons:** `[ AGREE ]` `[ DISAGREE ]`.
+* **Copy tone:** short, factual, no emojis.
+
+## Tech stack
+
+* **Frontend:** React + TypeScript + Vite + TailwindCSS. TanStack Query for data. Socket.io client for live.
+* **Backend:** Node.js + Express + TypeScript.
+* **DB:** PostgreSQL (assume Neon). Prisma ORM.
+* **Real-time:** Socket.io (namespaces for rooms and completed list).
+* **Jobs:** node-cron.
+* **Auth:** Email+password + Google OAuth. Email verification required for leaderboard eligibility.
+* **Env:** `.env` with keys (see below).
+
+## Environment variables
+
+```
+DATABASE_URL=postgres://...
+JWT_SECRET=...
+SMTP_HOST=...
+SMTP_PORT=...
+SMTP_USER=...
+SMTP_PASS=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+APP_BASE_URL=http://localhost:5173   # frontend origin
+API_BASE_URL=http://localhost:3000    # backend origin
+
+# External data providers (placeholders; wire adapters, don’t hardcode providers)
+ESPN_API_BASE=...
+SPORTSDB_API_KEY=...
+ODDS_API_KEY=...
+SERP_API_KEY=...
+GROQ_API_KEY=...
+```
+
+## Data model (Prisma schema – tables & key fields)
+
+Implement with Prisma. Core tables:
+
+```
+model User {
+  id            String  @id @default(cuid())
+  email         String  @unique
+  emailVerified Boolean @default(false)
+  passwordHash  String?
+  googleId      String? @unique
+  username      String  @unique
+  country       String?
+  is18Plus      Boolean @default(false)
+  roastMode     String  @default("OFF") // OFF | LIGHT | SPICY | SAVAGE (unused by default)
+  rank          String  @default("ROOKIE") // ROOKIE..ORACLE
+  stars         Int     @default(0)
+  bestStreak    Int     @default(0)
+  currentStreak Int     @default(0)
+  createdAt     DateTime @default(now())
+}
+
+model Follow {
+  followerId String
+  followeeId String
+  createdAt  DateTime @default(now())
+  @@id([followerId, followeeId])
+}
+
+model Thread { // for DMs or system
+  id        String  @id @default(cuid())
+  isDM      Boolean @default(true)
+  createdAt DateTime @default(now())
+}
+
+model ThreadParticipant {
+  threadId String
+  userId   String
+  @@id([threadId, userId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  threadId  String
+  userId    String?
+  kind      String   // 'USER' | 'SYSTEM'
+  text      String
+  createdAt DateTime @default(now())
+}
+
+model Team {
+  id        String @id
+  name      String
+  shortCode String  // e.g., BOS
+  league    String  // 'NBA' | 'EPL'
+}
+
+model Match {
+  id          String   @id @default(cuid())
+  sport       String   // 'nba' | 'soccer'
+  league      String   // 'NBA' | 'EPL'
+  homeTeamId  String
+  awayTeamId  String
+  startTime   DateTime
+  status      String   @default("SCHEDULED") // SCHEDULED | LIVE | PROVISIONAL | FINAL | VOID
+  scoreHome   Int      @default(0)
+  scoreAway   Int      @default(0)
+  clock       String?  // "Q3 02:15", "90+2", etc.
+  officialResult String? // HOME | AWAY | DRAW | VOID
+  feedUrl     String?  // source pointer
+  roomThreadId String? // chat thread id
+  createdAt   DateTime @default(now())
+}
+
+model Prediction {
+  id              String   @id @default(cuid())
+  matchId         String   @unique
+  machinePick     String   // HOME | AWAY | DRAW
+  confidencePct   Int
+  analysisAt      DateTime
+  modelVersion    String
+  rationaleBullets Json    // string[]
+  sources          Json    // [{title,url,kind,capturedAt}]
+  contentHash     String
+  createdAt       DateTime @default(now())
+}
+
+model Pick {
+  id        String   @id @default(cuid())
+  matchId   String
+  userId    String
+  choice    String   // AGREE | DISAGREE
+  createdAt DateTime @default(now())
+  UNIQUE(matchId, userId)
+}
+
+model Grading {
+  id         String  @id @default(cuid())
+  matchId    String  @unique
+  isMachineCorrect Boolean
+  finalizedAt DateTime
+}
+
+model PointsLedger {
+  id        String   @id @default(cuid())
+  userId    String
+  matchId   String?
+  delta     Int
+  reason    String   // WIN | LOSS | STREAK_BONUS | GOLD_BONUS | ADMIN_ADJUST
+  createdAt DateTime @default(now())
+}
+
+model Achievement {
+  id          String   @id  // e.g., 'first_pick'
+  title       String
+  description String
+  tier        String   // BRONZE|SILVER|GOLD|SPECIAL
+  type        String   // ONESHOT|PROGRESS
+  progressNeeded Int?  // for PROGRESS
+}
+
+model UserAchievement {
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+  progress      Int      @default(0)
+  @@id([userId, achievementId])
+}
+
+model DailyGold {
+  goldDate   DateTime @id // UTC day at 00:00
+  matchId    String
+  status     String   @default("PENDING") // PENDING|REVEALED|EXPIRED
+  revealedBy String?
+  revealedAt DateTime?
+  autoReason String?
+  createdAt  DateTime @default(now())
+}
+
+model CommunityCounter {
+  matchId       String   @id
+  agreeCount    Int      @default(0)
+  disagreeCount Int      @default(0)
+  updatedAt     DateTime @default(now())
+}
+```
+
+## Core business rules (enforce in backend)
+
+* **Public viewing** of predictions; **login required to pick**.
+* **Agree/Disagree** single pick per user per match.
+* **Community split**: shown **only after pick**; percentages only when `n ≥ 25`, otherwise counts.
+* **Gold prediction**: one per UTC day; first eligible viewer reveals; bonus star at final; auto-reveal at **18:00 UTC** if still pending.
+* **Rank/stars:**
+
+  * Win = **+1 star**, Loss = **−1 star**
+  * **3-win streak** grants **+4 stars** on that third win (then streak continues at +1/win; bonus triggers each time a multiple of 3 is reached)
+  * First **two ranks** (ROOKIE, APPRENTICE) **do not lose stars** on losses
+  * Rank thresholds you define (seed defaults)
+  * On rank-up, grant a **loss shield** once (consume on next loss; keep in memory or separate table if needed)
+* **Chat**: one room per match (thread). **Only pickers can post**, others read-only.
+* **Search**: **users only** by username (fuzzy), rank, achievement tags.
+* **DMs**: allowed **only on mutual follow**; hide behind `FEATURE_DMS=true` flag.
+
+## Pages & components
+
+* **Header**: `[≡] PuntersForecast` centered **Search (user autosuggest)** `Username ▼` (Profile, Messages, Notifications, Settings, Logout).
+* **Nav (left dropdown)**: Home, Leaderboards, Completed, Group Chats, Achievements.
+* **Home (Hero)**:
+
+  * “THE MACHINE” title, one spotlight prediction card:
+
+    * Sport/league, teams, start time, **Prediction** + **Confidence%**
+    * If `isGold`: show `[ GOLD ] bonus active today.`
+    * Buttons: `[ AGREE ] [ DISAGREE ]`
+    * **After pick**: `Your prediction is locked.` + `Community: Agree 68% • Disagree 32% (n=542)` (or counts if <25)
+* **Group Chat (drawer)**:
+
+  * Header: `Celtics @ Lakers — Group Chat · Live`
+  * Messages (all **left-aligned**, no avatars): `[RANK] username: text`
+  * System lines: `[SYSTEM] Start of Q3. BOS 68–61.`
+  * Input: `[ Type your message...   Send ]`
+* **Leaderboards** (tabs): Daily / Weekly / All-time
+
+  * **Stars**, **AI Slayers** (disagree accuracy, min 15 picks), **Streak Kings**, **Most Followed**
+  * Rows (monospaced):
+
+    ```
+    #   Rank          Username         Stars   Acc   Achievements
+    1   [ORACLE]      neuralslayer     54★     78%   [GOLDx5] [STREAK10]
+    ```
+  * Show only top 2–3 achievement tags.
+* **Completed**:
+
+  * List: status-aware rows (LIVE/PROVISIONAL/FINAL, auto-updating)
+  * Detail (recap):
+
+    ```
+    Final: HOME 108 – 104 AWAY
+    The Machine picked: HOME (73%)
+    Your result: Correct | Stars: +1 | Streak: 2/3
+    Gold bonus was active on this match.
+    Reasoning (captured 2025-10-09T18:21:04Z; model groq-llama3.3-70b; hash 9f2…c3a)
+    ───────────────────────────────────────────
+    • Odds drift: HOME −2.5 → −3.5 pre-tip.
+    • Injury: Key player OUT 2:12 PM ET.
+    • Form: HOME 8–2 L10; top-5 defense.
+    • Matchup edge: switch D vs low FT rate.
+    Sources (collapsed):
+    - Odds API snapshot 18:00 UTC
+    - ESPN preview
+    - Whitelisted news title
+    ```
+* **Profile**:
+
+  * `[RANK] username` (+ optional avatar only here, not in messages; you may omit)
+  * Stats: win %, current/best streak, achievements grid
+  * **Recent Picks** (shared-context only): “Locked. Predict on the same matchup to view.” if none shared
+  * Buttons: `Follow` / `Following` `Message` (mutual only)
+* **Notifications**:
+
+  * Text feed panel:
+
+    ```
+    [2m ago] Your prediction for Celtics @ Lakers has started.
+    [10m ago] You ranked up to [MASTER].
+    [Yesterday] [SLAYER] sharp_edge made a prediction for Knicks @ Nets.
+    ```
+
+## API routes (Express, JSON)
+
+Auth
+
+* `POST /auth/signup` `{ email, password, username?, country, is18Plus }` → email verify flow
+* `POST /auth/login`
+* `POST /auth/google` (OAuth)
+* `POST /auth/verify` (token)
+* `GET /auth/me`
+
+Users & search
+
+* `GET /users/search?q=` → autosuggest (username, rank, top achievements)
+* `GET /users/:id/summary` → public info, rank, basic stats
+* `GET /users/:id/recent-picks` → **shared-context only** results
+
+Follow & DMs
+
+* `POST /follow/:userId` / `DELETE /follow/:userId`
+* `GET /relationship/:userId` → `{ you_follow, follows_you, can_message }`
+* `POST /dm/:userId` → returns thread if mutual (guard by `FEATURE_DMS`)
+* `GET /dm/:threadId/messages` (paginate)
+* `POST /dm/:threadId/messages` `{ text }`
+
+Matches & predictions
+
+* `GET /predictions/spotlight` → one match for the user’s rotation; includes `isGold` if revealed
+* `POST /picks` `{ matchId, choice: "AGREE"|"DISAGREE" }` → creates pick; returns community counters
+* `GET /community/:matchId` → requires you picked; `{ agree, disagree }`
+* `GET /completed/live` → list with live/provisional/final rows
+* `GET /completed/:matchId/recap` → recap incl. reasoning, sources, grading
+
+Leaderboards & achievements
+
+* `GET /leaderboards?period=daily|weekly|all&board=stars|slayers|streaks|followed`
+* `GET /achievements` (catalog)
+* `GET /users/:id/achievements`
+
+Notifications
+
+* `GET /notifications` → recent items
+* (In-app toasts are front-end only signals on certain actions)
+
+Admin (protected)
+
+* `POST /admin/match/:id/resolve` `{ officialResult }` → grade & finalize
+* `POST /admin/gold/select` `{ matchId, goldDate }` → override selection
+* `POST /admin/match/:id/mute` `{ userId }` → moderation
+* `GET /admin/jobs/health`
+
+## Socket.io channels
+
+* `/room/:matchId`
+
+  * `pbp:new` → batch of normalized events
+  * `chat:new` → new message
+  * `system:event` → start/halftime/lead change/final
+* `/completed`
+
+  * `match:update` `{ matchId, status, score, clock, provisionalCorrect, finalResult }`
+* `/community/:matchId`
+
+  * `community:update` `{ matchId, agreeCount, disagreeCount }`
+
+## Jobs (node-cron)
+
+* `00:00 UTC` — **Generate daily predictions** (NBA/EPL). For each:
+
+  * Pull fixtures for next 24–48h
+  * For chosen spotlight matches: assemble signals (odds drift, injuries, form, whitelisted news)
+  * Call Groq/Ollama → get **pick + confidence** and **3–5 bullet rationale** (evidence-bound)
+  * Save `Prediction` with `analysisAt`, `modelVersion`, and `contentHash`
+  * Ensure `Match.roomThreadId` exists (create a thread)
+* `00:00 UTC` — **Select Daily Gold candidate**; `DailyGold` row `{ goldDate, matchId, PENDING }`
+* Hourly — **Auto-reveal Gold** at **18:00 UTC** if still PENDING
+* Every 5–10s per LIVE match — Poll source, update `Match`, append events, broadcast, compute provisional correctness
+* Nightly — **Calibration stub**: compute bucket accuracy, store metrics (leave training as a stub for now)
+
+## External data integration (adapters)
+
+Create adapters (no provider lock-in):
+
+* `adapters/fixtures.ts` get upcoming matches (ESPN/SportsDB)
+* `adapters/odds.ts` snapshot open/close + drift (Odds API)
+* `adapters/injuries.ts` (team reports)
+* `adapters/news.ts` (SERP curated titles; whitelist domains)
+* `adapters/groq.ts` produce `{ pick: HOME|AWAY|DRAW, confidencePct, bullets[] }` from signals JSON
+* `adapters/live.ts` poll play-by-play/status
+
+**Canonical event format** (for `pbp:new`):
+
+```
+{ id, matchId, ts, sport, period, clock, type, team, participant, description,
+  delta: {home, away} | null, score: {home, away}, meta }
+```
+
+## Community counters & reveal rules
+
+* On `POST /picks`:
+
+  * Insert pick (idempotent via unique constraint)
+  * Atomically increment `CommunityCounter`
+  * Return current counts; front-end renders **percentages only if n ≥ 25**, else counts
+* Gate `GET /community/:matchId` by “did this user pick this match?”
+
+## Gold reveal logic
+
+* On `GET /predictions/spotlight`, if today’s `DailyGold` is `PENDING` and the returned match equals `matchId`:
+
+  * Attempt `UPDATE ... WHERE status='PENDING'` set `REVEALED`, `revealedBy`, `revealedAt`
+  * If affected rows = 1 → return `isGold=true` and show “You discovered today’s [GOLD] prediction.”
+  * Once revealed, everyone sees `isGold=true` for that match.
+
+## Grading & stars
+
+* On FINAL:
+
+  * Set `Match.officialResult`
+  * Compare with `Prediction.machinePick` → `Grading.isMachineCorrect`
+  * For each user pick:
+
+    * Determine correctness (Agree + machineCorrect → win; Disagree + !machineCorrect → win; else loss)
+    * Apply **loss shield** if present
+    * Update stars (+1/-1), compute streak and **+4** on every 3rd win
+    * Write `PointsLedger` with reason (WIN/LOSS/STREAK_BONUS/GOLD_BONUS)
+  * Emit notifications and refresh leaderboards
+
+## Achievements (seed)
+
+Seed these into `Achievement`:
+
+* `first_pick` — “First Pick”
+* `streak_3` — “Three in a Row”
+* `streak_7` — “Seven in a Row”
+* `streak_10` — “Ten in a Row”
+* `ai_slayer_80` — “AI Slayer” (Beat ≥80% confidence pick)
+* `ten_correct_week` — “Ten Correct This Week”
+* `gold_discoverer` — “Gold Discoverer”
+* `gold_winner` — “Gold Winner”
+* `gold_3_streak` — “Three Gold Wins”
+* `picks_25` — “25 Picks”
+* `picks_100` — “100 Picks”
+* `mutual_follow_5` — “Five Mutuals”
+
+Trigger unlocks on: `onPick`, `onGoldDiscovered`, `onGoldResolvedWin`, `onStreakUpdate`, weekly snapshot.
+
+## Leaderboards
+
+* **Stars**: rank by stars (period filter)
+* **AI Slayers**: accuracy on **DISAGREE** picks (min 15 in period)
+* **Streak Kings**: longest current streak
+* **Most Followed**
+* **Eligibility**: `emailVerified=true` and min sample. Exclude flagged accounts.
+* Take **weekly snapshot** at Sun 23:59 UTC (immutably store).
+
+## Notifications (text-only)
+
+* Game lifecycle: “Your prediction for A @ B has started.”
+* Final: “Final: A 108 – B 104. You outsmarted The Machine.” / “The model was correct.”
+* Rank/streak: “You ranked up to [MASTER].” “Three wins in a row. Bonus star issued.”
+* Social: “X followed you.” “You and X now follow each other. Messaging enabled.”
+
+## Anti-abuse & ops
+
+* **Rate limits** (per IP/account): picks/hr, follows/hr, messages/min; stricter for new accounts.
+* **Integrity checks**: one pick per match per user; basic device/IP heuristics.
+* **Audit**: stars/points in `PointsLedger`; admin can view.
+* **Admin panel**: recompute/resolve match, mute users, job health.
+
+## UI copy (verbatim)
+
+* After pick: `Your prediction is locked.`
+* Community split (≥25): `Community: Agree 68% • Disagree 32%  (n=542)`
+* Community split (<25): `Community: 7 agree • 3 disagree  (growing)`
+* Gold discovery (discoverer only): `You discovered today's [GOLD] prediction. The community can now see it.`
+* Gold active (global): `[ GOLD ] bonus is active on this prediction today.`
+* Completed header:
+
+  * `Final: HOME {score} – {score} AWAY`
+  * `The Machine picked: HOME ({CONF}%)`
+  * `Your result: {Correct|Incorrect|—}  |  Stars: {+1|−1|0}  |  Streak: {x/y}`
+
+## Acceptance tests (must pass)
+
+1. **Public view**: Can load Home and see a prediction without logging in.
+2. **Pick gate**: Trying to pick when not logged in redirects to sign-in.
+3. **Post-pick**: After picking, immediate community split appears; updates live.
+4. **Chat**: Non-pickers see read-only; pickers can post; messages have `[RANK] username: text`, all left-aligned, no avatars.
+5. **Gold**: Exactly one Gold per UTC day; first viewer reveals; everyone sees `[ GOLD ]`; bonus star applied at final.
+6. **Completed**: Shows AI correctness, user result, stars, and **locked rationale with sources**.
+7. **Leaderboards**: Respect min samples; verified emails only.
+8. **Achievements**: Unlock `first_pick` and `streak_3` in testing flows.
+9. **Admin resolve**: Setting official result grades picks and updates stars.
+10. **Search**: Header search finds users; no match search available.
+
+## Project structure
+
+```
+/frontend
+  /src
+    /components (Header, PredictionCard, ChatDrawer, LeaderboardsTable, CompletedList, NotificationsPanel)
+    /pages (Home, Leaderboards, Completed, Profile, Messages, Settings)
+    /lib (api client, sockets)
+    main.tsx, App.tsx, tailwind.css
+/backend
+  /src
+    /adapters (fixtures, odds, injuries, news, live, groq)
+    /routes (auth, users, follow, dm, predictions, picks, community, completed, leaderboards, admin, notifications)
+    /sockets (rooms.ts, completed.ts, community.ts)
+    /jobs (dailyPredictions.ts, selectGold.ts, livePoller.ts, calibrationStub.ts, weeklySnapshot.ts)
+    /services (grading.ts, stars.ts, achievements.ts, notifications.ts)
+    prisma.ts, server.ts
+```
+
+---
+
+**Build this exactly as specified.**
+No subscription features in this MVP. Keep the interface strictly black/white, text-first, with ASCII rank tags and **no avatars in messages**.
