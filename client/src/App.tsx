@@ -6,7 +6,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { NavigationMenu } from "@/components/NavigationMenu";
-import { useState, useEffect } from "react";
+import { ThemeProvider } from "@/contexts/ThemeContext";
+import { useState } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 import Landing from "@/pages/Landing";
@@ -16,6 +17,8 @@ import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
 import Profile from "@/pages/Profile";
 import Achievements from "@/pages/Achievements";
+import Messages from "@/pages/Messages";
+import Settings from "@/pages/Settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -44,6 +47,8 @@ function Router() {
           <Route path="/completed/:id" component={CompletedDetail} />
           <Route path="/profile/:id" component={Profile} />
           <Route path="/achievements" component={Achievements} />
+          <Route path="/messages" component={Messages} />
+          <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
       </main>
@@ -52,16 +57,14 @@ function Router() {
 }
 
 function App() {
-  useEffect(() => {
-    document.documentElement.classList.add("dark");
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <ThemeProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
