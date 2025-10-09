@@ -477,6 +477,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/match-chats', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const activeChats = await storage.getUserActiveMatchChats(userId);
+      res.json(activeChats);
+    } catch (error) {
+      console.error("Error fetching match chats:", error);
+      res.status(500).json({ message: "Failed to fetch match chats" });
+    }
+  });
+
   app.get('/api/notifications', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;

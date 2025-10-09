@@ -49,7 +49,7 @@ import {
   type InsertNotification,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, ilike, or, gte } from "drizzle-orm";
+import { eq, and, desc, sql, ilike, or, gte, isNotNull } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -103,6 +103,7 @@ export interface IStorage {
   addThreadParticipant(participant: InsertThreadParticipant): Promise<void>;
   getThreadMessages(threadId: string): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
+  getUserActiveMatchChats(userId: string): Promise<any[]>;
   
   createNotification(notification: InsertNotification): Promise<Notification>;
   getUserNotifications(userId: string): Promise<Notification[]>;
@@ -360,6 +361,30 @@ export class DatabaseStorage implements IStorage {
   async createMessage(message: InsertMessage): Promise<Message> {
     const [newMessage] = await db.insert(messages).values(message).returning();
     return newMessage;
+  }
+
+  async getUserActiveMatchChats(userId: string): Promise<any[]> {
+    const result = await db
+      .select({
+        matchId: matches.id,
+        threadId: matches.roomThreadId,
+        homeTeam: teams.name,
+        awayTeam: sql<string>`(SELECT name FROM ${teams} WHERE id = ${matches.awayTeamId})`,
+        startTime: matches.startTime,
+        status: matches.status,
+        lastMessageTime: sql<Date>`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`,
+        unreadCount: sql<number>`(SELECT COUNT(*) FROM ${messages} WHERE thread_id = ${matches.roomThreadId} AND user_id != ${userId})`,
+      })
+      .from(picks)
+      .innerJoin(matches, eq(picks.matchId, matches.id))
+      .innerJoin(teams, eq(matches.homeTeamId, teams.id))
+      .where(and(
+        eq(picks.userId, userId),
+        isNotNull(matches.roomThreadId)
+      ))
+      .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`));
+    
+    return result;
   }
 
   async createNotification(notification: InsertNotification): Promise<Notification> {
