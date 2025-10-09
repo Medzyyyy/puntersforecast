@@ -266,7 +266,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/leaderboards', isAuthenticated, async (req: any, res) => {
     try {
       const { period = "all", board = "stars" } = req.query;
-      res.json([]);
+      const leaderboard = await storage.getLeaderboard(period as string, board as string);
+      res.json(leaderboard);
     } catch (error) {
       console.error("Error fetching leaderboards:", error);
       res.status(500).json({ message: "Failed to fetch leaderboards" });
@@ -321,6 +322,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       const isFollowing = await storage.isFollowing(currentUserId, userId);
+      const stats = await storage.getUserStats(userId);
+      const recentPicks = await storage.getUserRecentPicks(userId, 10);
+
+      const isMutualFollow = currentUserId !== userId 
+        ? await storage.isFollowing(userId, currentUserId) 
+        : false;
 
       res.json({
         user: {
@@ -333,15 +340,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           bestStreak: user.bestStreak,
           emailVerified: user.emailVerified,
         },
-        stats: {
-          totalPicks: 0,
-          correctPicks: 0,
-          winRate: 0,
-        },
+        stats,
         achievements: achievementDetails.filter(a => a !== null),
-        recentPicks: [],
+        recentPicks,
         isFollowing,
-        canMessage: false,
+        canMessage: isFollowing && isMutualFollow,
       });
     } catch (error) {
       console.error("Error fetching user summary:", error);

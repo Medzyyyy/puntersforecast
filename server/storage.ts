@@ -106,6 +106,8 @@ export interface IStorage {
   markNotificationAsRead(id: string): Promise<void>;
   
   getLeaderboard(period: string, board: string): Promise<any[]>;
+  getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }>;
+  getUserRecentPicks(userId: string, limit?: number): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -362,7 +364,191 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getLeaderboard(period: string, board: string): Promise<any[]> {
+    const now = new Date();
+    let dateFilter: Date | undefined;
+
+    if (period === "daily") {
+      dateFilter = new Date(now);
+      dateFilter.setHours(0, 0, 0, 0);
+    } else if (period === "weekly") {
+      dateFilter = new Date(now);
+      dateFilter.setDate(now.getDate() - 7);
+      dateFilter.setHours(0, 0, 0, 0);
+    }
+
+    if (board === "stars") {
+      if (period === "all") {
+        const result = await db
+          .select({
+            userId: users.id,
+            username: users.username,
+            email: users.email,
+            rank: users.rank,
+            stars: users.stars,
+          })
+          .from(users)
+          .orderBy(desc(users.stars))
+          .limit(100);
+        return result;
+      } else {
+        const result = await db
+          .select({
+            userId: pointsLedger.userId,
+            username: users.username,
+            email: users.email,
+            rank: users.rank,
+            stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+          })
+          .from(pointsLedger)
+          .innerJoin(users, eq(pointsLedger.userId, users.id))
+          .where(dateFilter ? gte(pointsLedger.createdAt, dateFilter) : undefined)
+          .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
+          .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
+          .limit(100);
+        return result;
+      }
+    } else if (board === "ai_slayers") {
+      let query = db
+        .select({
+          userId: picks.userId,
+          username: users.username,
+          email: users.email,
+          rank: users.rank,
+          correctDisagrees: sql<number>`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' AND ${grading.isMachineCorrect} = false THEN 1 END)`.as("correctDisagrees"),
+          totalDisagrees: sql<number>`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' THEN 1 END)`.as("totalDisagrees"),
+        })
+        .from(picks)
+        .innerJoin(users, eq(picks.userId, users.id))
+        .innerJoin(grading, eq(picks.matchId, grading.matchId))
+        .$dynamic();
+
+      if (dateFilter) {
+        query = query.where(gte(picks.createdAt, dateFilter));
+      }
+
+      const result = await query
+        .groupBy(picks.userId, users.username, users.email, users.rank)
+        .having(sql`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' THEN 1 END) > 0`)
+        .orderBy(desc(sql`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' AND ${grading.isMachineCorrect} = false THEN 1 END)`))
+        .limit(100);
+      return result;
+    } else if (board === "streak_kings") {
+      const result = await db
+        .select({
+          userId: users.id,
+          username: users.username,
+          email: users.email,
+          rank: users.rank,
+          currentStreak: users.currentStreak,
+          bestStreak: users.bestStreak,
+        })
+        .from(users)
+        .orderBy(desc(users.bestStreak))
+        .limit(100);
+      return result;
+    } else if (board === "most_followed") {
+      const result = await db
+        .select({
+          userId: follows.followeeId,
+          username: users.username,
+          email: users.email,
+          rank: users.rank,
+          followerCount: sql<number>`COUNT(*)`.as("followerCount"),
+        })
+        .from(follows)
+        .innerJoin(users, eq(follows.followeeId, users.id))
+        .groupBy(follows.followeeId, users.username, users.email, users.rank)
+        .orderBy(desc(sql`COUNT(*)`))
+        .limit(100);
+      return result;
+    }
+
     return [];
+  }
+
+  async getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }> {
+    const allPicks = await db
+      .select()
+      .from(picks)
+      .where(eq(picks.userId, userId));
+
+    const totalPicks = allPicks.length;
+
+    const gradedPicks = await db
+      .select({
+        pickChoice: picks.choice,
+        machinePick: predictions.machinePick,
+        isMachineCorrect: grading.isMachineCorrect,
+      })
+      .from(picks)
+      .innerJoin(predictions, eq(picks.matchId, predictions.matchId))
+      .innerJoin(grading, eq(picks.matchId, grading.matchId))
+      .where(eq(picks.userId, userId));
+
+    let correctPicks = 0;
+    for (const pick of gradedPicks) {
+      const userAgreed = pick.pickChoice === "AGREE";
+      const machineWasCorrect = pick.isMachineCorrect;
+      if ((userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect)) {
+        correctPicks++;
+      }
+    }
+
+    const resolvedPicks = gradedPicks.length;
+    const winRate = resolvedPicks > 0 ? Math.round((correctPicks / resolvedPicks) * 100) : 0;
+
+    return { totalPicks, correctPicks, winRate };
+  }
+
+  async getUserRecentPicks(userId: string, limit: number = 10): Promise<any[]> {
+    const recentPicks = await db
+      .select({
+        pickId: picks.id,
+        pickChoice: picks.choice,
+        pickCreatedAt: picks.createdAt,
+        matchId: matches.id,
+        homeTeamId: matches.homeTeamId,
+        awayTeamId: matches.awayTeamId,
+        matchStatus: matches.status,
+        matchStartTime: matches.startTime,
+        machinePick: predictions.machinePick,
+        isMachineCorrect: grading.isMachineCorrect,
+      })
+      .from(picks)
+      .innerJoin(matches, eq(picks.matchId, matches.id))
+      .leftJoin(predictions, eq(picks.matchId, predictions.matchId))
+      .leftJoin(grading, eq(picks.matchId, grading.matchId))
+      .where(eq(picks.userId, userId))
+      .orderBy(desc(picks.createdAt))
+      .limit(limit);
+
+    const picksWithTeams = await Promise.all(
+      recentPicks.map(async (pick) => {
+        const homeTeam = await this.getTeam(pick.homeTeamId);
+        const awayTeam = await this.getTeam(pick.awayTeamId);
+
+        let result: string | null = null;
+        if (pick.isMachineCorrect !== null) {
+          const userAgreed = pick.pickChoice === "AGREE";
+          const machineWasCorrect = pick.isMachineCorrect;
+          const userWasCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
+          result = userWasCorrect ? "CORRECT" : "INCORRECT";
+        }
+
+        return {
+          id: pick.pickId,
+          choice: pick.pickChoice,
+          matchId: pick.matchId,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          matchStatus: pick.matchStatus,
+          result,
+          createdAt: pick.pickCreatedAt,
+        };
+      })
+    );
+
+    return picksWithTeams;
   }
 }
 
