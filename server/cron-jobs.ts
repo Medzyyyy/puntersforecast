@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { notifyMatchStart } from "./notifications";
-import { syncNBAMatches, syncEPLMatches, updateLiveScores } from "./sports-api";
+import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 
@@ -193,6 +193,52 @@ async function checkMatchStarts() {
   }
 }
 
+async function updatePlayByPlay() {
+  console.log("[CRON] Updating play-by-play events for live matches");
+
+  try {
+    const matches = await storage.getMatches();
+    const liveMatches = matches.filter(match => match.status === "LIVE" && match.externalId);
+
+    for (const match of liveMatches) {
+      try {
+        let events = [];
+        
+        if (match.league === "NBA") {
+          events = await fetchNBAPlayByPlay(match.externalId!);
+        } else if (match.league === "EPL") {
+          events = await fetchEPLPlayByPlay(match.externalId!);
+        }
+
+        const existingEvents = await storage.getPlayByPlayEvents(match.id);
+        let insertedCount = 0;
+
+        for (const event of events) {
+          const isDuplicate = event.espnId 
+            ? existingEvents.some(e => e.espnId === event.espnId)
+            : existingEvents.some(e => e.description === event.description && e.clock === event.clock);
+
+          if (!isDuplicate) {
+            await storage.createPlayByPlayEvent({
+              matchId: match.id,
+              ...event,
+            });
+            insertedCount++;
+          }
+        }
+
+        if (insertedCount > 0) {
+          console.log(`[CRON] Inserted ${insertedCount} new play-by-play events for match ${match.id} (${events.length} total fetched)`);
+        }
+      } catch (error) {
+        console.error(`[CRON] Error updating play-by-play for match ${match.id}:`, error);
+      }
+    }
+  } catch (error) {
+    console.error("[CRON] Error in play-by-play update:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -220,6 +266,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Live score updates every 2 minutes");
+
+  cron.schedule("*/2 * * * *", updatePlayByPlay, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Play-by-play updates every 2 minutes");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

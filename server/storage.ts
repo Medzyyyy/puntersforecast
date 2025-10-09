@@ -13,6 +13,7 @@ import {
   threads,
   threadParticipants,
   messages,
+  playByPlayEvents,
   follows,
   notifications,
   type User,
@@ -43,6 +44,8 @@ import {
   type InsertThreadParticipant,
   type Message,
   type InsertMessage,
+  type PlayByPlayEvent,
+  type InsertPlayByPlayEvent,
   type Follow,
   type InsertFollow,
   type Notification,
@@ -105,6 +108,9 @@ export interface IStorage {
   getThreadMessages(threadId: string): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   getUserActiveMatchChats(userId: string): Promise<any[]>;
+  
+  createPlayByPlayEvent(event: InsertPlayByPlayEvent): Promise<PlayByPlayEvent>;
+  getPlayByPlayEvents(matchId: string): Promise<PlayByPlayEvent[]>;
   
   createNotification(notification: InsertNotification): Promise<Notification>;
   getUserNotifications(userId: string): Promise<Notification[]>;
@@ -393,6 +399,19 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`));
     
     return result;
+  }
+
+  async createPlayByPlayEvent(event: InsertPlayByPlayEvent): Promise<PlayByPlayEvent> {
+    const [newEvent] = await db.insert(playByPlayEvents).values(event).returning();
+    return newEvent;
+  }
+
+  async getPlayByPlayEvents(matchId: string): Promise<PlayByPlayEvent[]> {
+    return await db
+      .select()
+      .from(playByPlayEvents)
+      .where(eq(playByPlayEvents.matchId, matchId))
+      .orderBy(playByPlayEvents.eventTime);
   }
 
   async createNotification(notification: InsertNotification): Promise<Notification> {

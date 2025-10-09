@@ -243,3 +243,179 @@ export async function updateLiveScores(): Promise<void> {
     console.error("[SYNC] Error updating live scores:", error);
   }
 }
+
+interface ESPNPlay {
+  id: string;
+  text: string;
+  period: { number: number };
+  clock?: { displayValue: string };
+  scoreValue?: number;
+  homeScore?: number;
+  awayScore?: number;
+  wallclock?: string;
+  type?: { text: string };
+}
+
+interface ESPNSummary {
+  plays?: ESPNPlay[];
+  scoringPlays?: ESPNPlay[];
+  header?: {
+    competitions?: Array<{
+      status?: {
+        type?: {
+          state?: string;
+          completed?: boolean;
+          description?: string;
+        };
+      };
+    }>;
+  };
+}
+
+export async function fetchNBAPlayByPlay(eventId: string): Promise<any[]> {
+  try {
+    const url = `${ESPN_BASE_URL}/basketball/nba/summary?event=${eventId}`;
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      throw new Error(`ESPN API error: ${response.status}`);
+    }
+
+    const data: ESPNSummary = await response.json();
+    const events: any[] = [];
+
+    if (data.plays && data.plays.length > 0) {
+      for (const play of data.plays) {
+        const playType = play.type?.text || "";
+        const eventTime = play.wallclock ? new Date(play.wallclock) : new Date();
+        
+        let eventType = "PLAY";
+        if (playType.toLowerCase().includes("score") || playType.toLowerCase().includes("made")) {
+          eventType = "SCORE";
+        } else if (playType.toLowerCase().includes("end")) {
+          eventType = "PERIOD_END";
+        } else if (playType.toLowerCase().includes("timeout")) {
+          eventType = "TIMEOUT";
+        } else if (playType.toLowerCase().includes("run")) {
+          eventType = "RUN";
+        }
+
+        events.push({
+          espnId: play.id,
+          eventType,
+          description: play.text,
+          period: play.period?.number,
+          clock: play.clock?.displayValue,
+          scoreHome: play.homeScore,
+          scoreAway: play.awayScore,
+          eventTime,
+        });
+      }
+    } else if (data.scoringPlays) {
+      for (const play of data.scoringPlays) {
+        const eventTime = play.wallclock ? new Date(play.wallclock) : new Date();
+        events.push({
+          espnId: play.id,
+          eventType: "SCORE",
+          description: play.text,
+          period: play.period?.number,
+          clock: play.clock?.displayValue,
+          scoreHome: play.homeScore,
+          scoreAway: play.awayScore,
+          eventTime,
+        });
+      }
+    }
+
+    const status = data.header?.competitions?.[0]?.status;
+    if (status?.type?.completed) {
+      events.push({
+        espnId: `final-${eventId}`,
+        eventType: "FINAL",
+        description: `FINAL: ${status.type.description || "Game Complete"}`,
+        period: 4,
+        clock: "0:00",
+        eventTime: new Date(),
+      });
+    }
+
+    return events;
+  } catch (error) {
+    console.error(`[ESPN API] Error fetching NBA play-by-play for ${eventId}:`, error);
+    return [];
+  }
+}
+
+export async function fetchEPLPlayByPlay(eventId: string): Promise<any[]> {
+  try {
+    const url = `${ESPN_BASE_URL}/soccer/eng.1/summary?event=${eventId}`;
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      throw new Error(`ESPN API error: ${response.status}`);
+    }
+
+    const data: ESPNSummary = await response.json();
+    const events: any[] = [];
+
+    if (data.plays && data.plays.length > 0) {
+      for (const play of data.plays) {
+        const playType = play.type?.text || "";
+        const eventTime = play.wallclock ? new Date(play.wallclock) : new Date();
+        
+        let eventType = "PLAY";
+        if (playType.toLowerCase().includes("goal")) {
+          eventType = "SCORE";
+        } else if (playType.toLowerCase().includes("half") || playType.toLowerCase().includes("end")) {
+          eventType = "PERIOD_END";
+        } else if (playType.toLowerCase().includes("card")) {
+          eventType = "CARD";
+        } else if (playType.toLowerCase().includes("substitution")) {
+          eventType = "SUBSTITUTION";
+        }
+
+        events.push({
+          espnId: play.id,
+          eventType,
+          description: play.text,
+          period: play.period?.number,
+          clock: play.clock?.displayValue,
+          scoreHome: play.homeScore,
+          scoreAway: play.awayScore,
+          eventTime,
+        });
+      }
+    } else if (data.scoringPlays) {
+      for (const play of data.scoringPlays) {
+        const eventTime = play.wallclock ? new Date(play.wallclock) : new Date();
+        events.push({
+          espnId: play.id,
+          eventType: "SCORE",
+          description: play.text,
+          period: play.period?.number,
+          clock: play.clock?.displayValue,
+          scoreHome: play.homeScore,
+          scoreAway: play.awayScore,
+          eventTime,
+        });
+      }
+    }
+
+    const status = data.header?.competitions?.[0]?.status;
+    if (status?.type?.completed) {
+      events.push({
+        espnId: `final-${eventId}`,
+        eventType: "FINAL",
+        description: `FINAL: ${status.type.description || "Match Complete"}`,
+        period: 2,
+        clock: "90:00",
+        eventTime: new Date(),
+      });
+    }
+
+    return events;
+  } catch (error) {
+    console.error(`[ESPN API] Error fetching EPL play-by-play for ${eventId}:`, error);
+    return [];
+  }
+}

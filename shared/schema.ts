@@ -233,6 +233,24 @@ export const insertMessageSchema = createInsertSchema(messages, {
   kind: z.enum(["USER", "SYSTEM"]),
 }).omit({ id: true, createdAt: true });
 
+// Play-by-play events table
+export const playByPlayEvents = pgTable("play_by_play_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  espnId: varchar("espn_id"),
+  eventType: varchar("event_type").notNull(),
+  description: text("description").notNull(),
+  period: integer("period"),
+  clock: varchar("clock"),
+  scoreHome: integer("score_home"),
+  scoreAway: integer("score_away"),
+  eventTime: timestamp("event_time").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type PlayByPlayEvent = typeof playByPlayEvents.$inferSelect;
+export type InsertPlayByPlayEvent = typeof playByPlayEvents.$inferInsert;
+
 // Follows table
 export const follows = pgTable("follows", {
   followerId: varchar("follower_id").notNull().references(() => users.id),

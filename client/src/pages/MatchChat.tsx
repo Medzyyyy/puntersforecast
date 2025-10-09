@@ -20,6 +20,17 @@ interface ChatMessage {
   createdAt: string;
 }
 
+interface PlayByPlayEvent {
+  id: string;
+  eventType: string;
+  description: string;
+  period?: number;
+  clock?: string;
+  scoreHome?: number;
+  scoreAway?: number;
+  eventTime: string;
+}
+
 export default function MatchChat() {
   const [, params] = useRoute("/match-chat/:matchId");
   const { user: currentUser } = useAuth();
@@ -30,6 +41,12 @@ export default function MatchChat() {
 
   const { data: messages, isLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/matches", params?.matchId, "chat"],
+    enabled: !!params?.matchId,
+    refetchInterval: 3000,
+  });
+
+  const { data: playByPlayEvents } = useQuery<PlayByPlayEvent[]>({
+    queryKey: ["/api/matches", params?.matchId, "play-by-play"],
     enabled: !!params?.matchId,
     refetchInterval: 3000,
   });
@@ -70,7 +87,7 @@ export default function MatchChat() {
 
   useEffect(() => {
     playByPlayEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [playByPlayEvents]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +103,6 @@ export default function MatchChat() {
     );
   }
 
-  const playByPlayMessages = messages?.filter((m) => m.kind === "SYSTEM") || [];
   const userMessages = messages?.filter((m) => m.kind === "USER") || [];
 
   return (
@@ -96,18 +112,32 @@ export default function MatchChat() {
           <CardTitle className="text-lg font-mono">Live Play-by-Play</CardTitle>
         </CardHeader>
         <CardContent className="flex-1 overflow-y-auto p-3 space-y-2">
-          {playByPlayMessages.length === 0 ? (
+          {!playByPlayEvents || playByPlayEvents.length === 0 ? (
             <div className="text-sm text-muted-foreground font-mono">
               No updates yet. Play-by-play will appear here when the match starts.
             </div>
           ) : (
-            playByPlayMessages.map((msg) => (
+            playByPlayEvents.map((event) => (
               <div
-                key={msg.id}
+                key={event.id}
                 className="p-2 border border-border text-sm font-mono"
-                data-testid={`play-by-play-${msg.id}`}
+                data-testid={`play-by-play-${event.id}`}
               >
-                {msg.text}
+                <div className="flex justify-between items-start gap-2">
+                  <div className="flex-1">
+                    {event.period && event.clock && (
+                      <span className="text-muted-foreground mr-2">
+                        Q{event.period} {event.clock}
+                      </span>
+                    )}
+                    {event.description}
+                  </div>
+                  {event.scoreHome !== undefined && event.scoreAway !== undefined && (
+                    <span className="text-muted-foreground whitespace-nowrap">
+                      {event.scoreHome}-{event.scoreAway}
+                    </span>
+                  )}
+                </div>
               </div>
             ))
           )}
