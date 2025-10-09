@@ -7,6 +7,7 @@ import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart } from "./notifications";
+import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 
 let wss: WebSocketServer;
@@ -592,6 +593,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error seeding database:", error);
       res.status(500).json({ message: "Failed to seed database" });
+    }
+  });
+
+  app.post('/api/admin/generate-prediction/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+
+      const existingPrediction = await storage.getPredictionByMatchId(matchId);
+      if (existingPrediction) {
+        return res.status(400).json({ message: "Prediction already exists for this match" });
+      }
+
+      const prediction = await generatePrediction(matchId);
+      await storage.createPrediction(prediction);
+
+      await storage.updateCommunityCounter(matchId, {
+        agreeCount: 0,
+        disagreeCount: 0,
+      });
+
+      res.json({ 
+        success: true, 
+        prediction: {
+          machinePick: prediction.machinePick,
+          confidencePct: prediction.confidencePct,
+          rationaleBullets: prediction.rationaleBullets,
+        }
+      });
+    } catch (error) {
+      console.error("Error generating prediction:", error);
+      res.status(500).json({ message: "Failed to generate prediction" });
     }
   });
 

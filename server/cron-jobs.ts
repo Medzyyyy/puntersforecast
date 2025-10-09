@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { storage } from "./storage";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores } from "./sports-api";
+import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 
 function generateMockPrediction(matchId: string): InsertPrediction {
@@ -73,20 +74,17 @@ async function dailyPredictionGeneration() {
 
     console.log(`[CRON] Found ${todayMatches.length} scheduled matches for today (UTC)`);
 
+    const matchIdsNeedingPredictions = [];
     for (const match of todayMatches) {
       const existingPrediction = await storage.getPredictionByMatchId(match.id);
-
       if (!existingPrediction) {
-        const prediction = generateMockPrediction(match.id);
-        await storage.createPrediction(prediction);
-
-        await storage.updateCommunityCounter(match.id, {
-          agreeCount: 0,
-          disagreeCount: 0,
-        });
-
-        console.log(`[CRON] Generated prediction for match ${match.id}`);
+        matchIdsNeedingPredictions.push(match.id);
       }
+    }
+
+    if (matchIdsNeedingPredictions.length > 0) {
+      console.log(`[CRON] Generating AI predictions for ${matchIdsNeedingPredictions.length} matches using Groq...`);
+      await batchGeneratePredictions(matchIdsNeedingPredictions);
     }
 
     console.log("[CRON] Daily prediction generation complete");

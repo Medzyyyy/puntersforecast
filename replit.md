@@ -140,6 +140,11 @@ Preferred communication style: Simple, everyday language.
   - EPL endpoint: `https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard`
   - Synced daily at 00:00 UTC and every 2 minutes for live score updates
   - Auto-creates teams and matches with external IDs for deduplication
+- **Groq LLM API (ACTIVE):** Ultra-fast AI inference for automated prediction generation
+  - Model: Mixtral-8x7b-32768 (276 tokens/second, $0.27/M tokens)
+  - Generates match predictions with confidence scores and 4-point rationale
+  - OpenAI-compatible API with Groq's LPU hardware acceleration
+  - Used in daily 00:00 UTC cron job and manual admin endpoint
 - TheSportsDB API for team/league information (available for future use)
 - Odds API for betting lines (available for future use)
 - SERP API for web scraping/analysis (available for future use)
