@@ -19,6 +19,7 @@ import Profile from "@/pages/Profile";
 import Achievements from "@/pages/Achievements";
 import Messages from "@/pages/Messages";
 import Settings from "@/pages/Settings";
+import MatchChat from "@/pages/MatchChat";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -49,6 +50,7 @@ function Router() {
           <Route path="/achievements" component={Achievements} />
           <Route path="/messages" component={Messages} />
           <Route path="/settings" component={Settings} />
+          <Route path="/match-chat/:matchId" component={MatchChat} />
           <Route component={NotFound} />
         </Switch>
       </main>
