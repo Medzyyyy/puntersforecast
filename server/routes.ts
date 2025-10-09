@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
-import { initializeCronJobs } from "./cron-jobs";
+import { initializeCronJobs, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
@@ -54,7 +54,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goldDate = new Date();
       goldDate.setHours(0, 0, 0, 0);
       const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = dailyGold?.matchId === randomMatch.id && dailyGold.status === "REVEALED";
+      const isGold = userId && dailyGold?.matchId === randomMatch.id && dailyGold.revealedBy === userId;
 
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
@@ -106,7 +106,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goldDate = new Date();
       goldDate.setHours(0, 0, 0, 0);
       const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = dailyGold?.matchId === scheduledMatch.id && dailyGold.status === "REVEALED";
+      const isGold = dailyGold?.matchId === scheduledMatch.id && dailyGold.revealedBy === userId;
 
       let communityStats = null;
       if (userPick) {
@@ -200,6 +200,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      await dailyGoldSelection();
+
       res.json({ success: true });
     } catch (error) {
       console.error("Error creating pick:", error);
@@ -255,7 +257,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               clock: match.clock,
               machinePick: prediction?.machinePick || "",
               userChoice: userPick?.choice,
-              isGold: dailyGold?.matchId === match.id,
+              isGold: dailyGold?.matchId === match.id && dailyGold.revealedBy === userId,
             };
           })
       );
@@ -286,6 +288,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goldDate = new Date(match.startTime);
       goldDate.setHours(0, 0, 0, 0);
       const dailyGold = await storage.getDailyGold(goldDate);
+      const isGold = dailyGold?.matchId === match.id && dailyGold.revealedBy === userId;
 
       let userResult;
       if (userPick && grading) {
@@ -294,10 +297,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           (userPick.choice === "DISAGREE" && !grading.isMachineCorrect);
 
         const user = await storage.getUser(userId);
+        const starsDelta = userWasCorrect ? (isGold ? 2 : 1) : -1;
         userResult = {
           choice: userPick.choice,
           wasCorrect: userWasCorrect,
-          starsDelta: userWasCorrect ? 1 : -1,
+          starsDelta,
           newStreak: user?.currentStreak || 0,
           streakProgress: `${user?.currentStreak || 0}/3`,
         };
@@ -326,7 +330,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           contentHash: prediction.contentHash,
         } : null,
         userResult,
-        isGold: dailyGold?.matchId === match.id,
+        isGold,
       });
     } catch (error) {
       console.error("Error fetching recap:", error);
@@ -636,14 +640,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goldDate = new Date(match.startTime);
       goldDate.setHours(0, 0, 0, 0);
       const dailyGold = await storage.getDailyGold(goldDate);
-      const isGoldMatch = dailyGold?.matchId === matchId;
 
       for (const pick of picks) {
         const userWasCorrect = 
           (pick.choice === "AGREE" && isMachineCorrect) ||
           (pick.choice === "DISAGREE" && !isMachineCorrect);
 
-        await updateUserStars(pick.userId, userWasCorrect, isGoldMatch);
+        const isGoldWinner = dailyGold?.matchId === matchId && dailyGold.revealedBy === pick.userId;
+        await updateUserStars(pick.userId, userWasCorrect, isGoldWinner);
       }
 
       res.json({ success: true });

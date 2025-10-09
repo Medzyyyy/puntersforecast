@@ -93,7 +93,7 @@ async function dailyPredictionGeneration() {
   }
 }
 
-async function dailyGoldSelection() {
+export async function dailyGoldSelection() {
   console.log("[CRON] Running daily gold selection at 00:00 UTC");
 
   try {
@@ -111,8 +111,8 @@ async function dailyGoldSelection() {
       return;
     }
 
-    const scheduledMatches = await storage.getMatches();
-    const todayMatches = scheduledMatches.filter(
+    const allMatches = await storage.getMatches();
+    const todayMatches = allMatches.filter(
       (match) => {
         const matchDate = new Date(match.startTime);
         const matchUTCDay = new Date(Date.UTC(
@@ -121,24 +121,39 @@ async function dailyGoldSelection() {
           matchDate.getUTCDate(),
           0, 0, 0, 0
         ));
-        return match.status === "SCHEDULED" && matchUTCDay.getTime() === today.getTime();
+        return match.status !== "FINAL" && matchUTCDay.getTime() === today.getTime();
       }
     );
 
-    if (todayMatches.length > 0) {
-      const randomIndex = Math.floor(Math.random() * todayMatches.length);
-      const selectedMatch = todayMatches[randomIndex];
+    if (todayMatches.length === 0) {
+      console.log("[CRON] No matches available for gold selection today");
+      return;
+    }
+
+    const allPicks = [];
+    for (const match of todayMatches) {
+      const picks = await storage.getPicksByMatch(match.id);
+      for (const pick of picks) {
+        allPicks.push({ match, pick });
+      }
+    }
+
+    if (allPicks.length > 0) {
+      const randomIndex = Math.floor(Math.random() * allPicks.length);
+      const { match: selectedMatch, pick: selectedPick } = allPicks[randomIndex];
 
       const goldData: InsertDailyGold = {
         goldDate: today,
         matchId: selectedMatch.id,
-        status: "PENDING",
+        status: "REVEALED",
+        revealedBy: selectedPick.userId,
+        revealedAt: now,
       };
 
       await storage.createDailyGold(goldData);
-      console.log(`[CRON] Selected match ${selectedMatch.id} as daily gold for ${today.toISOString()}`);
+      console.log(`[CRON] Selected user ${selectedPick.userId} as daily gold winner for match ${selectedMatch.id} on ${today.toISOString()}`);
     } else {
-      console.log("[CRON] No matches available for gold selection today");
+      console.log("[CRON] No picks yet for today's matches, gold selection deferred until first pick");
     }
   } catch (error) {
     console.error("[CRON] Error in daily gold selection:", error);
@@ -146,30 +161,7 @@ async function dailyGoldSelection() {
 }
 
 async function goldAutoReveal() {
-  console.log("[CRON] Running gold auto-reveal at 18:00 UTC");
-
-  try {
-    const now = new Date();
-    const today = new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      0, 0, 0, 0
-    ));
-
-    const gold = await storage.getDailyGold(today);
-
-    if (gold && gold.status === "PENDING") {
-      await storage.updateDailyGold(today, {
-        status: "REVEALED",
-      });
-      console.log(`[CRON] Auto-revealed gold for match ${gold.matchId} at ${now.toISOString()}`);
-    } else {
-      console.log("[CRON] No pending gold to reveal");
-    }
-  } catch (error) {
-    console.error("[CRON] Error in gold auto-reveal:", error);
-  }
+  console.log("[CRON] Gold auto-reveal at 18:00 UTC (now handled during selection)");
 }
 
 async function checkMatchStarts() {

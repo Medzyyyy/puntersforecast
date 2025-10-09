@@ -119,7 +119,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
 
         {data.isGold && (
           <Badge className="w-fit bg-rank-oracle text-black font-mono" data-testid="badge-gold">
-            [ GOLD ] bonus active today.
+            [ GOLD ] 2x stars bonus - You're the daily winner!
           </Badge>
         )}
       </CardHeader>
@@ -127,12 +127,12 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
       <CardContent className="space-y-4">
         <div className="space-y-2">
           <div className="text-lg font-mono">
-            <span className="text-muted-foreground">The Machine picks:</span>{" "}
-            <span className="font-bold text-foreground" data-testid="text-machine-pick">
+            <span className={data.isGold ? "text-rank-oracle" : "text-muted-foreground"}>The Machine picks:</span>{" "}
+            <span className={`font-bold ${data.isGold ? "text-rank-oracle" : "text-foreground"}`} data-testid="text-machine-pick">
               {data.prediction.machinePick}
             </span>
           </div>
-          <div className="text-lg font-mono text-muted-foreground" data-testid="text-confidence">
+          <div className={`text-lg font-mono ${data.isGold ? "text-rank-oracle" : "text-muted-foreground"}`} data-testid="text-confidence">
             Confidence: {data.prediction.confidencePct}%
           </div>
         </div>
