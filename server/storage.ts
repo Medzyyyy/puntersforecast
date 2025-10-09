@@ -1,0 +1,369 @@
+import {
+  users,
+  teams,
+  matches,
+  predictions,
+  picks,
+  grading,
+  pointsLedger,
+  achievements,
+  userAchievements,
+  dailyGold,
+  communityCounter,
+  threads,
+  threadParticipants,
+  messages,
+  follows,
+  notifications,
+  type User,
+  type UpsertUser,
+  type Team,
+  type InsertTeam,
+  type Match,
+  type InsertMatch,
+  type Prediction,
+  type InsertPrediction,
+  type Pick,
+  type InsertPick,
+  type Grading,
+  type InsertGrading,
+  type PointsLedger,
+  type InsertPointsLedger,
+  type Achievement,
+  type InsertAchievement,
+  type UserAchievement,
+  type InsertUserAchievement,
+  type DailyGold,
+  type InsertDailyGold,
+  type CommunityCounter,
+  type InsertCommunityCounter,
+  type Thread,
+  type InsertThread,
+  type ThreadParticipant,
+  type InsertThreadParticipant,
+  type Message,
+  type InsertMessage,
+  type Follow,
+  type InsertFollow,
+  type Notification,
+  type InsertNotification,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, sql, ilike, or, gte } from "drizzle-orm";
+
+export interface IStorage {
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  updateUser(id: string, data: Partial<User>): Promise<User | undefined>;
+  searchUsers(query: string): Promise<User[]>;
+  
+  getTeam(id: string): Promise<Team | undefined>;
+  createTeam(team: InsertTeam): Promise<Team>;
+  
+  getMatch(id: string): Promise<Match | undefined>;
+  createMatch(match: InsertMatch): Promise<Match>;
+  updateMatch(id: string, data: Partial<Match>): Promise<Match | undefined>;
+  getMatches(filters?: any): Promise<Match[]>;
+  
+  createPrediction(prediction: InsertPrediction): Promise<Prediction>;
+  getPredictionByMatchId(matchId: string): Promise<Prediction | undefined>;
+  
+  createPick(pick: InsertPick): Promise<Pick>;
+  getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
+  getPicksByMatch(matchId: string): Promise<Pick[]>;
+  
+  getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined>;
+  updateCommunityCounter(matchId: string, data: Partial<CommunityCounter>): Promise<CommunityCounter>;
+  
+  getDailyGold(date: Date): Promise<DailyGold | undefined>;
+  createDailyGold(gold: InsertDailyGold): Promise<DailyGold>;
+  updateDailyGold(date: Date, data: Partial<DailyGold>): Promise<DailyGold | undefined>;
+  
+  createGrading(grading: InsertGrading): Promise<Grading>;
+  getGradingByMatchId(matchId: string): Promise<Grading | undefined>;
+  
+  createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger>;
+  getUserPointsHistory(userId: string): Promise<PointsLedger[]>;
+  
+  getAllAchievements(): Promise<Achievement[]>;
+  createAchievement(achievement: InsertAchievement): Promise<Achievement>;
+  getUserAchievements(userId: string): Promise<UserAchievement[]>;
+  createUserAchievement(userAchievement: InsertUserAchievement): Promise<UserAchievement>;
+  
+  createFollow(follow: InsertFollow): Promise<Follow>;
+  deleteFollow(followerId: string, followeeId: string): Promise<void>;
+  isFollowing(followerId: string, followeeId: string): Promise<boolean>;
+  
+  createThread(thread: InsertThread): Promise<Thread>;
+  getThread(id: string): Promise<Thread | undefined>;
+  addThreadParticipant(participant: InsertThreadParticipant): Promise<void>;
+  getThreadMessages(threadId: string): Promise<Message[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
+  
+  createNotification(notification: InsertNotification): Promise<Notification>;
+  getUserNotifications(userId: string): Promise<Notification[]>;
+  markNotificationAsRead(id: string): Promise<void>;
+  
+  getLeaderboard(period: string, board: string): Promise<any[]>;
+}
+
+export class DatabaseStorage implements IStorage {
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
+  }
+
+  async updateUser(id: string, data: Partial<User>): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return user;
+  }
+
+  async searchUsers(query: string): Promise<User[]> {
+    return await db
+      .select()
+      .from(users)
+      .where(or(ilike(users.username, `%${query}%`), ilike(users.email, `%${query}%`)))
+      .limit(20);
+  }
+
+  async getTeam(id: string): Promise<Team | undefined> {
+    const [team] = await db.select().from(teams).where(eq(teams.id, id));
+    return team;
+  }
+
+  async createTeam(team: InsertTeam): Promise<Team> {
+    const [newTeam] = await db.insert(teams).values(team).returning();
+    return newTeam;
+  }
+
+  async getMatch(id: string): Promise<Match | undefined> {
+    const [match] = await db.select().from(matches).where(eq(matches.id, id));
+    return match;
+  }
+
+  async createMatch(match: InsertMatch): Promise<Match> {
+    const [newMatch] = await db.insert(matches).values(match).returning();
+    return newMatch;
+  }
+
+  async updateMatch(id: string, data: Partial<Match>): Promise<Match | undefined> {
+    const [match] = await db
+      .update(matches)
+      .set(data)
+      .where(eq(matches.id, id))
+      .returning();
+    return match;
+  }
+
+  async getMatches(filters?: any): Promise<Match[]> {
+    return await db.select().from(matches).orderBy(desc(matches.startTime)).limit(50);
+  }
+
+  async createPrediction(prediction: InsertPrediction): Promise<Prediction> {
+    const [newPrediction] = await db.insert(predictions).values(prediction).returning();
+    return newPrediction;
+  }
+
+  async getPredictionByMatchId(matchId: string): Promise<Prediction | undefined> {
+    const [prediction] = await db.select().from(predictions).where(eq(predictions.matchId, matchId));
+    return prediction;
+  }
+
+  async createPick(pick: InsertPick): Promise<Pick> {
+    const [newPick] = await db.insert(picks).values(pick).returning();
+    return newPick;
+  }
+
+  async getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined> {
+    const [pick] = await db
+      .select()
+      .from(picks)
+      .where(and(eq(picks.userId, userId), eq(picks.matchId, matchId)));
+    return pick;
+  }
+
+  async getPicksByMatch(matchId: string): Promise<Pick[]> {
+    return await db.select().from(picks).where(eq(picks.matchId, matchId));
+  }
+
+  async getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined> {
+    const [counter] = await db.select().from(communityCounter).where(eq(communityCounter.matchId, matchId));
+    return counter;
+  }
+
+  async updateCommunityCounter(matchId: string, data: Partial<CommunityCounter>): Promise<CommunityCounter> {
+    const [counter] = await db
+      .insert(communityCounter)
+      .values({ matchId, ...data, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: communityCounter.matchId,
+        set: { ...data, updatedAt: new Date() },
+      })
+      .returning();
+    return counter;
+  }
+
+  async getDailyGold(date: Date): Promise<DailyGold | undefined> {
+    const [gold] = await db.select().from(dailyGold).where(eq(dailyGold.goldDate, date));
+    return gold;
+  }
+
+  async createDailyGold(gold: InsertDailyGold): Promise<DailyGold> {
+    const [newGold] = await db.insert(dailyGold).values(gold).returning();
+    return newGold;
+  }
+
+  async updateDailyGold(date: Date, data: Partial<DailyGold>): Promise<DailyGold | undefined> {
+    const [gold] = await db
+      .update(dailyGold)
+      .set(data)
+      .where(eq(dailyGold.goldDate, date))
+      .returning();
+    return gold;
+  }
+
+  async createGrading(gradingData: InsertGrading): Promise<Grading> {
+    const [newGrading] = await db.insert(grading).values(gradingData).returning();
+    return newGrading;
+  }
+
+  async getGradingByMatchId(matchId: string): Promise<Grading | undefined> {
+    const [gradingResult] = await db.select().from(grading).where(eq(grading.matchId, matchId));
+    return gradingResult;
+  }
+
+  async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {
+    const [newEntry] = await db.insert(pointsLedger).values(entry).returning();
+    return newEntry;
+  }
+
+  async getUserPointsHistory(userId: string): Promise<PointsLedger[]> {
+    return await db
+      .select()
+      .from(pointsLedger)
+      .where(eq(pointsLedger.userId, userId))
+      .orderBy(desc(pointsLedger.createdAt));
+  }
+
+  async getAllAchievements(): Promise<Achievement[]> {
+    return await db.select().from(achievements);
+  }
+
+  async createAchievement(achievement: InsertAchievement): Promise<Achievement> {
+    const [newAchievement] = await db.insert(achievements).values(achievement).returning();
+    return newAchievement;
+  }
+
+  async getUserAchievements(userId: string): Promise<UserAchievement[]> {
+    return await db
+      .select()
+      .from(userAchievements)
+      .where(eq(userAchievements.userId, userId));
+  }
+
+  async createUserAchievement(userAchievement: InsertUserAchievement): Promise<UserAchievement> {
+    const [newUserAchievement] = await db
+      .insert(userAchievements)
+      .values(userAchievement)
+      .returning();
+    return newUserAchievement;
+  }
+
+  async createFollow(follow: InsertFollow): Promise<Follow> {
+    const [newFollow] = await db.insert(follows).values(follow).returning();
+    return newFollow;
+  }
+
+  async deleteFollow(followerId: string, followeeId: string): Promise<void> {
+    await db
+      .delete(follows)
+      .where(and(eq(follows.followerId, followerId), eq(follows.followeeId, followeeId)));
+  }
+
+  async isFollowing(followerId: string, followeeId: string): Promise<boolean> {
+    const [result] = await db
+      .select()
+      .from(follows)
+      .where(and(eq(follows.followerId, followerId), eq(follows.followeeId, followeeId)));
+    return !!result;
+  }
+
+  async createThread(thread: InsertThread): Promise<Thread> {
+    const [newThread] = await db.insert(threads).values(thread).returning();
+    return newThread;
+  }
+
+  async getThread(id: string): Promise<Thread | undefined> {
+    const [thread] = await db.select().from(threads).where(eq(threads.id, id));
+    return thread;
+  }
+
+  async addThreadParticipant(participant: InsertThreadParticipant): Promise<void> {
+    await db.insert(threadParticipants).values(participant);
+  }
+
+  async getThreadMessages(threadId: string): Promise<Message[]> {
+    return await db
+      .select()
+      .from(messages)
+      .where(eq(messages.threadId, threadId))
+      .orderBy(messages.createdAt);
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [newMessage] = await db.insert(messages).values(message).returning();
+    return newMessage;
+  }
+
+  async createNotification(notification: InsertNotification): Promise<Notification> {
+    const [newNotification] = await db.insert(notifications).values(notification).returning();
+    return newNotification;
+  }
+
+  async getUserNotifications(userId: string): Promise<Notification[]> {
+    return await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userId))
+      .orderBy(desc(notifications.createdAt))
+      .limit(50);
+  }
+
+  async markNotificationAsRead(id: string): Promise<void> {
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(eq(notifications.id, id));
+  }
+
+  async getLeaderboard(period: string, board: string): Promise<any[]> {
+    return [];
+  }
+}
+
+export const storage = new DatabaseStorage();

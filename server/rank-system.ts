@@ -1,0 +1,106 @@
+import { storage } from "./storage";
+import type { User } from "@shared/schema";
+
+const RANK_THRESHOLDS = {
+  ROOKIE: 0,
+  APPRENTICE: 10,
+  CHALLENGER: 30,
+  MASTER: 75,
+  SLAYER: 150,
+  ORACLE: 300,
+};
+
+export async function updateUserStars(
+  userId: string,
+  isCorrect: boolean,
+  isGold: boolean
+): Promise<{
+  user: User;
+  starsDelta: number;
+  oldRank: string;
+  newRank: string;
+  newStreak: number;
+  streakBonus: number;
+}> {
+  const user = await storage.getUser(userId);
+  if (!user) throw new Error("User not found");
+
+  const oldRank = user.rank;
+  let starsDelta = 0;
+  let streakBonus = 0;
+  let newStreak = user.currentStreak;
+
+  if (isCorrect) {
+    newStreak = user.currentStreak + 1;
+    starsDelta = 1;
+
+    if (newStreak % 3 === 0) {
+      streakBonus = 4;
+      starsDelta += streakBonus;
+    }
+
+    if (isGold) {
+      starsDelta += 1;
+    }
+  } else {
+    newStreak = 0;
+    const canLoseStars = !["ROOKIE", "APPRENTICE"].includes(user.rank);
+    if (canLoseStars) {
+      starsDelta = -1;
+    }
+  }
+
+  const newStars = Math.max(0, user.stars + starsDelta);
+  const newRank = calculateRank(newStars);
+  const newBestStreak = Math.max(user.bestStreak, newStreak);
+
+  const updatedUser = await storage.updateUser(userId, {
+    stars: newStars,
+    currentStreak: newStreak,
+    bestStreak: newBestStreak,
+    rank: newRank,
+  });
+
+  if (!updatedUser) throw new Error("Failed to update user");
+
+  await storage.createPointsLedger({
+    userId,
+    matchId: "",
+    delta: starsDelta,
+    reason: isCorrect ? "WIN" : "LOSS",
+  });
+
+  if (streakBonus > 0) {
+    await storage.createPointsLedger({
+      userId,
+      delta: streakBonus,
+      reason: "STREAK_BONUS",
+    });
+  }
+
+  if (isGold && isCorrect) {
+    await storage.createPointsLedger({
+      userId,
+      delta: 1,
+      reason: "GOLD_BONUS",
+    });
+  }
+
+  return {
+    user: updatedUser,
+    starsDelta,
+    oldRank,
+    newRank,
+    newStreak,
+    streakBonus,
+  };
+}
+
+function calculateRank(stars: number): string {
+  if (stars >= RANK_THRESHOLDS.ORACLE) return "ORACLE";
+  if (stars >= RANK_THRESHOLDS.SLAYER) return "SLAYER";
+  if (stars >= RANK_THRESHOLDS.MASTER) return "MASTER";
+  if (stars >= RANK_THRESHOLDS.CHALLENGER) return "CHALLENGER";
+  if (stars >= RANK_THRESHOLDS.APPRENTICE) return "APPRENTICE";
+  return "ROOKIE";
+}

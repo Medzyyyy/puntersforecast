@@ -1,0 +1,355 @@
+import { sql } from 'drizzle-orm';
+import { relations } from 'drizzle-orm';
+import {
+  index,
+  jsonb,
+  pgTable,
+  timestamp,
+  varchar,
+  boolean,
+  integer,
+  text,
+  unique,
+  primaryKey,
+} from "drizzle-orm/pg-core";
+import { createInsertSchema, createSelectSchema } from "drizzle-zod";
+import { z } from "zod";
+
+// Session storage table (mandatory for Replit Auth)
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+// User storage table (mandatory for Replit Auth, extended for PuntersForecast)
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  username: varchar("username").unique(),
+  rank: varchar("rank").notNull().default("ROOKIE"),
+  stars: integer("stars").notNull().default(0),
+  bestStreak: integer("best_streak").notNull().default(0),
+  currentStreak: integer("current_streak").notNull().default(0),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  country: varchar("country"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type UpsertUser = typeof users.$inferInsert;
+export type User = typeof users.$inferSelect;
+
+export const insertUserSchema = createInsertSchema(users);
+export const selectUserSchema = createSelectSchema(users);
+
+// Teams table
+export const teams = pgTable("teams", {
+  id: varchar("id").primaryKey(),
+  name: varchar("name").notNull(),
+  shortCode: varchar("short_code").notNull(),
+  league: varchar("league").notNull(),
+});
+
+export type Team = typeof teams.$inferSelect;
+export type InsertTeam = typeof teams.$inferInsert;
+
+// Matches table
+export const matches = pgTable("matches", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sport: varchar("sport").notNull(),
+  league: varchar("league").notNull(),
+  homeTeamId: varchar("home_team_id").notNull().references(() => teams.id),
+  awayTeamId: varchar("away_team_id").notNull().references(() => teams.id),
+  startTime: timestamp("start_time").notNull(),
+  status: varchar("status").notNull().default("SCHEDULED"),
+  scoreHome: integer("score_home").notNull().default(0),
+  scoreAway: integer("score_away").notNull().default(0),
+  clock: varchar("clock"),
+  officialResult: varchar("official_result"),
+  feedUrl: varchar("feed_url"),
+  roomThreadId: varchar("room_thread_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Match = typeof matches.$inferSelect;
+export type InsertMatch = typeof matches.$inferInsert;
+
+// Predictions table
+export const predictions = pgTable("predictions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().unique().references(() => matches.id),
+  machinePick: varchar("machine_pick").notNull(),
+  confidencePct: integer("confidence_pct").notNull(),
+  analysisAt: timestamp("analysis_at").notNull(),
+  modelVersion: varchar("model_version").notNull(),
+  rationaleBullets: jsonb("rationale_bullets").notNull(),
+  sources: jsonb("sources").notNull(),
+  contentHash: varchar("content_hash").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Prediction = typeof predictions.$inferSelect;
+export type InsertPrediction = typeof predictions.$inferInsert;
+
+// Picks table
+export const picks = pgTable("picks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  choice: varchar("choice").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueUserMatch: unique().on(table.matchId, table.userId),
+}));
+
+export type Pick = typeof picks.$inferSelect;
+export type InsertPick = typeof picks.$inferInsert;
+
+export const insertPickSchema = createInsertSchema(picks, {
+  choice: z.enum(["AGREE", "DISAGREE"]),
+}).omit({ id: true, createdAt: true });
+
+// Grading table
+export const grading = pgTable("grading", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().unique().references(() => matches.id),
+  isMachineCorrect: boolean("is_machine_correct").notNull(),
+  finalizedAt: timestamp("finalized_at").notNull(),
+});
+
+export type Grading = typeof grading.$inferSelect;
+export type InsertGrading = typeof grading.$inferInsert;
+
+// Points ledger table
+export const pointsLedger = pgTable("points_ledger", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  matchId: varchar("match_id").references(() => matches.id),
+  delta: integer("delta").notNull(),
+  reason: varchar("reason").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type PointsLedger = typeof pointsLedger.$inferSelect;
+export type InsertPointsLedger = typeof pointsLedger.$inferInsert;
+
+// Achievements table
+export const achievements = pgTable("achievements", {
+  id: varchar("id").primaryKey(),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  tier: varchar("tier").notNull(),
+  type: varchar("type").notNull(),
+  progressNeeded: integer("progress_needed"),
+});
+
+export type Achievement = typeof achievements.$inferSelect;
+export type InsertAchievement = typeof achievements.$inferInsert;
+
+// User achievements table
+export const userAchievements = pgTable("user_achievements", {
+  userId: varchar("user_id").notNull().references(() => users.id),
+  achievementId: varchar("achievement_id").notNull().references(() => achievements.id),
+  unlockedAt: timestamp("unlocked_at").defaultNow(),
+  progress: integer("progress").notNull().default(0),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.achievementId] }),
+}));
+
+export type UserAchievement = typeof userAchievements.$inferSelect;
+export type InsertUserAchievement = typeof userAchievements.$inferInsert;
+
+// Daily gold table
+export const dailyGold = pgTable("daily_gold", {
+  goldDate: timestamp("gold_date").primaryKey(),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  status: varchar("status").notNull().default("PENDING"),
+  revealedBy: varchar("revealed_by").references(() => users.id),
+  revealedAt: timestamp("revealed_at"),
+  autoReason: varchar("auto_reason"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type DailyGold = typeof dailyGold.$inferSelect;
+export type InsertDailyGold = typeof dailyGold.$inferInsert;
+
+// Community counter table
+export const communityCounter = pgTable("community_counter", {
+  matchId: varchar("match_id").primaryKey().references(() => matches.id),
+  agreeCount: integer("agree_count").notNull().default(0),
+  disagreeCount: integer("disagree_count").notNull().default(0),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type CommunityCounter = typeof communityCounter.$inferSelect;
+export type InsertCommunityCounter = typeof communityCounter.$inferInsert;
+
+// Threads table (for chat rooms and DMs)
+export const threads = pgTable("threads", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  isDM: boolean("is_dm").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Thread = typeof threads.$inferSelect;
+export type InsertThread = typeof threads.$inferInsert;
+
+// Thread participants table
+export const threadParticipants = pgTable("thread_participants", {
+  threadId: varchar("thread_id").notNull().references(() => threads.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.threadId, table.userId] }),
+}));
+
+export type ThreadParticipant = typeof threadParticipants.$inferSelect;
+export type InsertThreadParticipant = typeof threadParticipants.$inferInsert;
+
+// Messages table
+export const messages = pgTable("messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  threadId: varchar("thread_id").notNull().references(() => threads.id),
+  userId: varchar("user_id").references(() => users.id),
+  kind: varchar("kind").notNull(),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Message = typeof messages.$inferSelect;
+export type InsertMessage = typeof messages.$inferInsert;
+
+export const insertMessageSchema = createInsertSchema(messages, {
+  kind: z.enum(["USER", "SYSTEM"]),
+}).omit({ id: true, createdAt: true });
+
+// Follows table
+export const follows = pgTable("follows", {
+  followerId: varchar("follower_id").notNull().references(() => users.id),
+  followeeId: varchar("followee_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.followerId, table.followeeId] }),
+}));
+
+export type Follow = typeof follows.$inferSelect;
+export type InsertFollow = typeof follows.$inferInsert;
+
+// Notifications table
+export const notifications = pgTable("notifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  type: varchar("type").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  isRead: boolean("is_read").notNull().default(false),
+  relatedMatchId: varchar("related_match_id").references(() => matches.id),
+  relatedUserId: varchar("related_user_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Notification = typeof notifications.$inferSelect;
+export type InsertNotification = typeof notifications.$inferInsert;
+
+// Relations
+export const usersRelations = relations(users, ({ many }) => ({
+  picks: many(picks),
+  pointsLedger: many(pointsLedger),
+  userAchievements: many(userAchievements),
+  following: many(follows, { relationName: "follower" }),
+  followers: many(follows, { relationName: "followee" }),
+  messages: many(messages),
+  notifications: many(notifications),
+}));
+
+export const teamsRelations = relations(teams, ({ many }) => ({
+  homeMatches: many(matches, { relationName: "homeTeam" }),
+  awayMatches: many(matches, { relationName: "awayTeam" }),
+}));
+
+export const matchesRelations = relations(matches, ({ one, many }) => ({
+  homeTeam: one(teams, {
+    fields: [matches.homeTeamId],
+    references: [teams.id],
+    relationName: "homeTeam",
+  }),
+  awayTeam: one(teams, {
+    fields: [matches.awayTeamId],
+    references: [teams.id],
+    relationName: "awayTeam",
+  }),
+  prediction: one(predictions),
+  picks: many(picks),
+  grading: one(grading),
+  communityCounter: one(communityCounter),
+  dailyGold: one(dailyGold),
+}));
+
+export const predictionsRelations = relations(predictions, ({ one }) => ({
+  match: one(matches, {
+    fields: [predictions.matchId],
+    references: [matches.id],
+  }),
+}));
+
+export const picksRelations = relations(picks, ({ one }) => ({
+  match: one(matches, {
+    fields: [picks.matchId],
+    references: [matches.id],
+  }),
+  user: one(users, {
+    fields: [picks.userId],
+    references: [users.id],
+  }),
+}));
+
+export const threadsRelations = relations(threads, ({ many }) => ({
+  participants: many(threadParticipants),
+  messages: many(messages),
+}));
+
+export const messagesRelations = relations(messages, ({ one }) => ({
+  thread: one(threads, {
+    fields: [messages.threadId],
+    references: [threads.id],
+  }),
+  user: one(users, {
+    fields: [messages.userId],
+    references: [users.id],
+  }),
+}));
+
+export const followsRelations = relations(follows, ({ one }) => ({
+  follower: one(users, {
+    fields: [follows.followerId],
+    references: [users.id],
+    relationName: "follower",
+  }),
+  followee: one(users, {
+    fields: [follows.followeeId],
+    references: [users.id],
+    relationName: "followee",
+  }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+  relatedMatch: one(matches, {
+    fields: [notifications.relatedMatchId],
+    references: [matches.id],
+  }),
+  relatedUser: one(users, {
+    fields: [notifications.relatedUserId],
+    references: [users.id],
+  }),
+}));

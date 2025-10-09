@@ -1,0 +1,91 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { Badge } from "@/components/ui/badge";
+import { formatDistanceToNow } from "date-fns";
+
+interface CompletedMatch {
+  id: string;
+  homeTeam: string;
+  awayTeam: string;
+  league: string;
+  startTime: string;
+  status: string;
+  scoreHome: number;
+  scoreAway: number;
+  clock?: string;
+  machinePick: string;
+  userChoice?: string;
+  isGold: boolean;
+}
+
+export default function Completed() {
+  const { data: matches, isLoading } = useQuery<CompletedMatch[]>({
+    queryKey: ["/api/completed/live"],
+    refetchInterval: 10000,
+  });
+
+  const statusColor = (status: string) => {
+    if (status === "LIVE") return "bg-green-600 text-white";
+    if (status === "PROVISIONAL") return "bg-yellow-600 text-black";
+    if (status === "FINAL") return "bg-muted text-muted-foreground";
+    return "bg-muted";
+  };
+
+  return (
+    <div className="container mx-auto py-8 px-4">
+      <h1 className="text-3xl font-mono font-bold mb-6" data-testid="text-page-title">
+        Completed Matches
+      </h1>
+
+      {isLoading && (
+        <div className="text-center p-8 text-muted-foreground">Loading...</div>
+      )}
+
+      {!isLoading && (!matches || matches.length === 0) && (
+        <div className="text-center p-8 text-muted-foreground">No completed matches yet</div>
+      )}
+
+      <div className="space-y-3">
+        {matches?.map((match) => (
+          <Link key={match.id} href={`/completed/${match.id}`}>
+            <div
+              className="flex items-center justify-between p-4 border border-border hover-elevate active-elevate-2 cursor-pointer"
+              data-testid={`match-${match.id}`}
+            >
+              <div className="flex-1 space-y-2">
+                <div className="flex items-center gap-3">
+                  <Badge className={statusColor(match.status)}>
+                    {match.status}
+                  </Badge>
+                  {match.isGold && (
+                    <Badge className="bg-rank-oracle text-black">GOLD</Badge>
+                  )}
+                  <span className="text-sm text-muted-foreground uppercase">
+                    {match.league}
+                  </span>
+                </div>
+
+                <div className="font-mono font-semibold text-lg">
+                  {match.homeTeam} {match.scoreHome} - {match.scoreAway} {match.awayTeam}
+                </div>
+
+                {match.clock && (
+                  <div className="text-sm text-muted-foreground">{match.clock}</div>
+                )}
+
+                <div className="text-sm text-muted-foreground">
+                  Machine: {match.machinePick}
+                  {match.userChoice && ` • You: ${match.userChoice}`}
+                </div>
+              </div>
+
+              <div className="text-sm text-muted-foreground">
+                {formatDistanceToNow(new Date(match.startTime), { addSuffix: true })}
+              </div>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}

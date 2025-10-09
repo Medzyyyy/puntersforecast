@@ -1,0 +1,597 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
+import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
+import { updateUserStars } from "./rank-system";
+import { seedDatabase } from "./seed-data";
+import { insertPickSchema, insertMessageSchema } from "@shared/schema";
+
+let wss: WebSocketServer;
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  await setupAuth(app);
+
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  app.get('/api/predictions/spotlight', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      const matches = await storage.getMatches();
+      const scheduledMatch = matches.find(m => m.status === "SCHEDULED");
+      
+      if (!scheduledMatch) {
+        return res.status(404).json({ message: "No predictions available" });
+      }
+
+      const prediction = await storage.getPredictionByMatchId(scheduledMatch.id);
+      if (!prediction) {
+        return res.status(404).json({ message: "No prediction found" });
+      }
+
+      const homeTeam = await storage.getTeam(scheduledMatch.homeTeamId);
+      const awayTeam = await storage.getTeam(scheduledMatch.awayTeamId);
+      
+      const userPick = await storage.getUserPickForMatch(userId, scheduledMatch.id);
+      
+      const goldDate = new Date();
+      goldDate.setHours(0, 0, 0, 0);
+      const dailyGold = await storage.getDailyGold(goldDate);
+      const isGold = dailyGold?.matchId === scheduledMatch.id && dailyGold.status === "REVEALED";
+
+      let communityStats = null;
+      if (userPick) {
+        const counter = await storage.getCommunityCounter(scheduledMatch.id);
+        if (counter) {
+          const totalCount = counter.agreeCount + counter.disagreeCount;
+          communityStats = {
+            agreeCount: counter.agreeCount,
+            disagreeCount: counter.disagreeCount,
+            totalCount,
+            agreePercent: totalCount >= 25 ? Math.round((counter.agreeCount / totalCount) * 100) : 0,
+            disagreePercent: totalCount >= 25 ? Math.round((counter.disagreeCount / totalCount) * 100) : 0,
+          };
+        }
+      }
+
+      res.json({
+        match: {
+          id: scheduledMatch.id,
+          sport: scheduledMatch.sport,
+          league: scheduledMatch.league,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          startTime: scheduledMatch.startTime,
+          status: scheduledMatch.status,
+        },
+        prediction: {
+          machinePick: prediction.machinePick,
+          confidencePct: prediction.confidencePct,
+          rationaleBullets: prediction.rationaleBullets as string[],
+        },
+        isGold,
+        userPick: userPick ? { choice: userPick.choice } : undefined,
+        communityStats,
+      });
+    } catch (error) {
+      console.error("Error fetching spotlight:", error);
+      res.status(500).json({ message: "Failed to fetch prediction" });
+    }
+  });
+
+  app.post('/api/picks', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const validated = insertPickSchema.parse(req.body);
+
+      const existingPick = await storage.getUserPickForMatch(userId, validated.matchId);
+      if (existingPick) {
+        return res.status(400).json({ message: "Pick already made for this match" });
+      }
+
+      await storage.createPick({
+        matchId: validated.matchId,
+        userId,
+        choice: validated.choice,
+      });
+
+      const counter = await storage.getCommunityCounter(validated.matchId);
+      const newAgree = validated.choice === "AGREE" ? (counter?.agreeCount || 0) + 1 : (counter?.agreeCount || 0);
+      const newDisagree = validated.choice === "DISAGREE" ? (counter?.disagreeCount || 0) + 1 : (counter?.disagreeCount || 0);
+
+      await storage.updateCommunityCounter(validated.matchId, {
+        agreeCount: newAgree,
+        disagreeCount: newDisagree,
+      });
+
+      const user = await storage.getUser(userId);
+      if (user && !user.username) {
+        const randomUsername = `punter${Math.random().toString(36).substring(2, 8)}`;
+        await storage.updateUser(userId, { username: randomUsername });
+      }
+
+      const achievements = await storage.getUserAchievements(userId);
+      if (achievements.length === 0) {
+        await storage.createUserAchievement({
+          userId,
+          achievementId: "first_pick",
+          progress: 1,
+        });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error creating pick:", error);
+      res.status(500).json({ message: "Failed to create pick" });
+    }
+  });
+
+  app.get('/api/community/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { matchId } = req.params;
+
+      const userPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!userPick) {
+        return res.status(403).json({ message: "Must make a pick to view community stats" });
+      }
+
+      const counter = await storage.getCommunityCounter(matchId);
+      res.json(counter || { agreeCount: 0, disagreeCount: 0 });
+    } catch (error) {
+      console.error("Error fetching community stats:", error);
+      res.status(500).json({ message: "Failed to fetch community stats" });
+    }
+  });
+
+  app.get('/api/completed/live', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const matches = await storage.getMatches();
+      
+      const completedMatches = await Promise.all(
+        matches
+          .filter(m => ["LIVE", "PROVISIONAL", "FINAL"].includes(m.status))
+          .map(async (match) => {
+            const homeTeam = await storage.getTeam(match.homeTeamId);
+            const awayTeam = await storage.getTeam(match.awayTeamId);
+            const prediction = await storage.getPredictionByMatchId(match.id);
+            const userPick = await storage.getUserPickForMatch(userId, match.id);
+
+            const goldDate = new Date(match.startTime);
+            goldDate.setHours(0, 0, 0, 0);
+            const dailyGold = await storage.getDailyGold(goldDate);
+
+            return {
+              id: match.id,
+              homeTeam: homeTeam?.name || "",
+              awayTeam: awayTeam?.name || "",
+              league: match.league,
+              startTime: match.startTime,
+              status: match.status,
+              scoreHome: match.scoreHome,
+              scoreAway: match.scoreAway,
+              clock: match.clock,
+              machinePick: prediction?.machinePick || "",
+              userChoice: userPick?.choice,
+              isGold: dailyGold?.matchId === match.id,
+            };
+          })
+      );
+
+      res.json(completedMatches);
+    } catch (error) {
+      console.error("Error fetching completed matches:", error);
+      res.status(500).json({ message: "Failed to fetch completed matches" });
+    }
+  });
+
+  app.get('/api/completed/:matchId/recap', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { matchId } = req.params;
+
+      const match = await storage.getMatch(matchId);
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      const prediction = await storage.getPredictionByMatchId(match.id);
+      const userPick = await storage.getUserPickForMatch(userId, match.id);
+      const grading = await storage.getGradingByMatchId(match.id);
+
+      const goldDate = new Date(match.startTime);
+      goldDate.setHours(0, 0, 0, 0);
+      const dailyGold = await storage.getDailyGold(goldDate);
+
+      let userResult;
+      if (userPick && grading) {
+        const userWasCorrect = 
+          (userPick.choice === "AGREE" && grading.isMachineCorrect) ||
+          (userPick.choice === "DISAGREE" && !grading.isMachineCorrect);
+
+        const user = await storage.getUser(userId);
+        userResult = {
+          choice: userPick.choice,
+          wasCorrect: userWasCorrect,
+          starsDelta: userWasCorrect ? 1 : -1,
+          newStreak: user?.currentStreak || 0,
+          streakProgress: `${user?.currentStreak || 0}/3`,
+        };
+      }
+
+      res.json({
+        match: {
+          id: match.id,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          league: match.league,
+          sport: match.sport,
+          startTime: match.startTime,
+          status: match.status,
+          scoreHome: match.scoreHome,
+          scoreAway: match.scoreAway,
+          officialResult: match.officialResult || "",
+        },
+        prediction: prediction ? {
+          machinePick: prediction.machinePick,
+          confidencePct: prediction.confidencePct,
+          rationaleBullets: prediction.rationaleBullets as string[],
+          sources: prediction.sources as any[],
+          analysisAt: prediction.analysisAt,
+          modelVersion: prediction.modelVersion,
+          contentHash: prediction.contentHash,
+        } : null,
+        userResult,
+        isGold: dailyGold?.matchId === match.id,
+      });
+    } catch (error) {
+      console.error("Error fetching recap:", error);
+      res.status(500).json({ message: "Failed to fetch recap" });
+    }
+  });
+
+  app.get('/api/leaderboards', isAuthenticated, async (req: any, res) => {
+    try {
+      const { period = "all", board = "stars" } = req.query;
+      res.json([]);
+    } catch (error) {
+      console.error("Error fetching leaderboards:", error);
+      res.status(500).json({ message: "Failed to fetch leaderboards" });
+    }
+  });
+
+  app.get('/api/users/search', isAuthenticated, async (req: any, res) => {
+    try {
+      const { q } = req.query;
+      if (!q || typeof q !== "string") {
+        return res.json([]);
+      }
+
+      const users = await storage.searchUsers(q);
+      const results = users.map(user => ({
+        id: user.id,
+        username: user.username || user.email || "Unknown",
+        rank: user.rank,
+        stars: user.stars,
+        achievements: [],
+      }));
+
+      res.json(results);
+    } catch (error) {
+      console.error("Error searching users:", error);
+      res.status(500).json({ message: "Failed to search users" });
+    }
+  });
+
+  app.get('/api/users/:userId/summary', isAuthenticated, async (req: any, res) => {
+    try {
+      const currentUserId = req.user.claims.sub;
+      const { userId } = req.params;
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const achievements = await storage.getUserAchievements(userId);
+      const achievementDetails = await Promise.all(
+        achievements.map(async (ua) => {
+          const ach = await storage.getAllAchievements();
+          const achievement = ach.find(a => a.id === ua.achievementId);
+          return achievement ? {
+            id: achievement.id,
+            title: achievement.title,
+            tier: achievement.tier,
+            unlockedAt: ua.unlockedAt,
+          } : null;
+        })
+      );
+
+      const isFollowing = await storage.isFollowing(currentUserId, userId);
+
+      res.json({
+        user: {
+          id: user.id,
+          username: user.username || user.email || "Unknown",
+          email: user.email || "",
+          rank: user.rank,
+          stars: user.stars,
+          currentStreak: user.currentStreak,
+          bestStreak: user.bestStreak,
+          emailVerified: user.emailVerified,
+        },
+        stats: {
+          totalPicks: 0,
+          correctPicks: 0,
+          winRate: 0,
+        },
+        achievements: achievementDetails.filter(a => a !== null),
+        recentPicks: [],
+        isFollowing,
+        canMessage: false,
+      });
+    } catch (error) {
+      console.error("Error fetching user summary:", error);
+      res.status(500).json({ message: "Failed to fetch user summary" });
+    }
+  });
+
+  app.post('/api/follow/:userId', isAuthenticated, async (req: any, res) => {
+    try {
+      const followerId = req.user.claims.sub;
+      const { userId } = req.params;
+
+      await storage.createFollow({
+        followerId,
+        followeeId: userId,
+      });
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error creating follow:", error);
+      res.status(500).json({ message: "Failed to follow user" });
+    }
+  });
+
+  app.delete('/api/follow/:userId', isAuthenticated, async (req: any, res) => {
+    try {
+      const followerId = req.user.claims.sub;
+      const { userId } = req.params;
+
+      await storage.deleteFollow(followerId, userId);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting follow:", error);
+      res.status(500).json({ message: "Failed to unfollow user" });
+    }
+  });
+
+  app.get('/api/achievements', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const allAchievements = await storage.getAllAchievements();
+      const userAchievements = await storage.getUserAchievements(userId);
+
+      const achievements = allAchievements.map(ach => {
+        const userAch = userAchievements.find(ua => ua.achievementId === ach.id);
+        return {
+          ...ach,
+          unlocked: !!userAch,
+          progress: userAch?.progress || 0,
+          unlockedAt: userAch?.unlockedAt,
+        };
+      });
+
+      res.json(achievements);
+    } catch (error) {
+      console.error("Error fetching achievements:", error);
+      res.status(500).json({ message: "Failed to fetch achievements" });
+    }
+  });
+
+  app.get('/api/notifications', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const notifications = await storage.getUserNotifications(userId);
+
+      res.json(notifications.map(n => ({
+        id: n.id,
+        type: n.type,
+        title: n.title,
+        message: n.message,
+        isRead: n.isRead,
+        createdAt: n.createdAt,
+      })));
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      res.status(500).json({ message: "Failed to fetch notifications" });
+    }
+  });
+
+  app.get('/api/matches/:matchId/chat', isAuthenticated, async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+      const match = await storage.getMatch(matchId);
+      
+      if (!match || !match.roomThreadId) {
+        return res.json([]);
+      }
+
+      const messages = await storage.getThreadMessages(match.roomThreadId);
+
+      const messagesWithUsers = await Promise.all(
+        messages.map(async (msg) => {
+          if (msg.kind === "SYSTEM") {
+            return {
+              id: msg.id,
+              kind: msg.kind,
+              text: msg.text,
+              createdAt: msg.createdAt,
+            };
+          }
+
+          const user = msg.userId ? await storage.getUser(msg.userId) : null;
+          return {
+            id: msg.id,
+            userId: msg.userId,
+            username: user?.username || user?.email || "Unknown",
+            rank: user?.rank || "ROOKIE",
+            kind: msg.kind,
+            text: msg.text,
+            createdAt: msg.createdAt,
+          };
+        })
+      );
+
+      res.json(messagesWithUsers);
+    } catch (error) {
+      console.error("Error fetching chat messages:", error);
+      res.status(500).json({ message: "Failed to fetch messages" });
+    }
+  });
+
+  app.post('/api/matches/:matchId/chat', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { matchId } = req.params;
+      const { text } = req.body;
+
+      const userPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!userPick) {
+        return res.status(403).json({ message: "Must make a pick to post messages" });
+      }
+
+      const match = await storage.getMatch(matchId);
+      if (!match || !match.roomThreadId) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      const message = await storage.createMessage({
+        threadId: match.roomThreadId,
+        userId,
+        kind: "USER",
+        text,
+      });
+
+      if (wss) {
+        wss.clients.forEach((client) => {
+          if (client.readyState === WebSocket.OPEN) {
+            client.send(JSON.stringify({
+              type: "chat",
+              data: { matchId, messageId: message.id },
+            }));
+          }
+        });
+      }
+
+      res.json(message);
+    } catch (error) {
+      console.error("Error posting message:", error);
+      res.status(500).json({ message: "Failed to post message" });
+    }
+  });
+
+  app.patch('/api/notifications/:id/read', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      await storage.markNotificationAsRead(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error marking notification as read:", error);
+      res.status(500).json({ message: "Failed to mark notification as read" });
+    }
+  });
+
+  app.post('/api/admin/grade-match/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+      const { officialResult } = req.body;
+
+      const match = await storage.updateMatch(matchId, {
+        status: "FINAL",
+        officialResult,
+      });
+
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      const prediction = await storage.getPredictionByMatchId(matchId);
+      if (!prediction) {
+        return res.status(404).json({ message: "Prediction not found" });
+      }
+
+      const isMachineCorrect = 
+        (prediction.machinePick === "HOME" && officialResult === "HOME") ||
+        (prediction.machinePick === "AWAY" && officialResult === "AWAY") ||
+        (prediction.machinePick === "DRAW" && officialResult === "DRAW");
+
+      await storage.createGrading({
+        matchId,
+        isMachineCorrect,
+      });
+
+      const picks = await storage.getPicksByMatch(matchId);
+      
+      const goldDate = new Date(match.startTime);
+      goldDate.setHours(0, 0, 0, 0);
+      const dailyGold = await storage.getDailyGold(goldDate);
+      const isGoldMatch = dailyGold?.matchId === matchId;
+
+      for (const pick of picks) {
+        const userWasCorrect = 
+          (pick.choice === "AGREE" && isMachineCorrect) ||
+          (pick.choice === "DISAGREE" && !isMachineCorrect);
+
+        await updateUserStars(pick.userId, userWasCorrect, isGoldMatch);
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error grading match:", error);
+      res.status(500).json({ message: "Failed to grade match" });
+    }
+  });
+
+  app.post('/api/admin/seed', async (req, res) => {
+    try {
+      await seedDatabase();
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error seeding database:", error);
+      res.status(500).json({ message: "Failed to seed database" });
+    }
+  });
+
+  const httpServer = createServer(app);
+
+  wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+
+  wss.on('connection', (ws: WebSocket) => {
+    console.log('WebSocket client connected');
+
+    ws.on('message', (data) => {
+      console.log('Received:', data.toString());
+    });
+
+    ws.on('close', () => {
+      console.log('WebSocket client disconnected');
+    });
+  });
+
+  return httpServer;
+}
