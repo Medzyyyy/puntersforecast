@@ -40,6 +40,8 @@ interface ProfileData {
   }>;
   isFollowing?: boolean;
   canMessage?: boolean;
+  followersCount: number;
+  followingCount: number;
 }
 
 export default function Profile() {
@@ -150,6 +152,22 @@ export default function Profile() {
             </div>
           </div>
 
+          <div className="grid sm:grid-cols-2 gap-4 border-t border-border pt-6">
+            <div className="space-y-1">
+              <div className="text-2xl font-mono font-bold" data-testid="text-followers">
+                {data.followersCount}
+              </div>
+              <div className="text-sm text-muted-foreground">Followers</div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-2xl font-mono font-bold" data-testid="text-following">
+                {data.followingCount}
+              </div>
+              <div className="text-sm text-muted-foreground">Following</div>
+            </div>
+          </div>
+
           <div className="border-t border-border pt-6">
             <h3 className="font-mono font-bold mb-3">Achievements</h3>
             <div className="flex flex-wrap gap-2">
@@ -171,10 +189,19 @@ export default function Profile() {
           </div>
 
           <div className="border-t border-border pt-6">
-            <h3 className="font-mono font-bold mb-3">Recent Picks</h3>
+            <h3 className="font-mono font-bold mb-3">
+              Recent Picks
+              {!isOwnProfile && (
+                <span className="text-sm text-muted-foreground font-normal ml-2">
+                  (shared matchups only)
+                </span>
+              )}
+            </h3>
             <div className="space-y-2">
               {data.recentPicks.length === 0 ? (
-                <div className="text-sm text-muted-foreground">No shared picks</div>
+                <div className="text-sm text-muted-foreground">
+                  {isOwnProfile ? "No picks yet" : "No shared picks"}
+                </div>
               ) : (
                 data.recentPicks.map((pick, i) => (
                   <div

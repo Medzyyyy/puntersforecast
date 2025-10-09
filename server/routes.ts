@@ -398,11 +398,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const isFollowing = await storage.isFollowing(currentUserId, userId);
       const stats = await storage.getUserStats(userId);
-      const recentPicks = await storage.getUserRecentPicks(userId, 10);
+      
+      let recentPicks = await storage.getUserRecentPicks(userId, 10);
+      
+      if (currentUserId !== userId) {
+        const currentUserPicks = await storage.getUserRecentPicks(currentUserId, 100);
+        const currentUserMatchIds = new Set(currentUserPicks.map(p => p.matchId));
+        recentPicks = recentPicks.filter(pick => currentUserMatchIds.has(pick.matchId));
+      }
 
       const isMutualFollow = currentUserId !== userId 
         ? await storage.isFollowing(userId, currentUserId) 
         : false;
+
+      const followers = await storage.getFollowers(userId);
+      const following = await storage.getFollowing(userId);
 
       res.json({
         user: {
@@ -420,6 +430,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         recentPicks,
         isFollowing,
         canMessage: isFollowing && isMutualFollow,
+        followersCount: followers.length,
+        followingCount: following.length,
       });
     } catch (error) {
       console.error("Error fetching user summary:", error);
