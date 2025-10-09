@@ -1,0 +1,145 @@
+# PuntersForecast
+
+## Overview
+
+PuntersForecast is a minimalist, terminal-inspired sports prediction platform where "The Machine" (an AI system) posts daily predictions for NBA and EPL matches. Users can agree or disagree with predictions, earn stars for correct picks, build streaks, and climb through a rank-based progression system from Rookie to Oracle. The application features real-time chat for each match, achievements, leaderboards, and a retro monochrome aesthetic with strict design constraints.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+
+**Core Technology Stack:**
+- React 18 with TypeScript for type safety
+- Vite as the build tool and development server
+- Wouter for lightweight client-side routing
+- TanStack Query (React Query) for server state management and caching
+- Tailwind CSS for utility-first styling with custom configuration
+
+**Design System:**
+- Shadcn/ui component library with Radix UI primitives
+- Custom monochrome color palette enforced through CSS variables
+- Terminal aesthetic with monospace fonts (JetBrains Mono, IBM Plex Mono, Inter Mono)
+- Zero border radius, no gradients or shadows, ASCII-style visual elements
+- Custom rank system with color-coded tags and specific typography rules
+
+**State Management:**
+- Server state managed via TanStack Query with aggressive caching (staleTime: Infinity)
+- Real-time updates via WebSocket integration for chat and match status
+- Custom hooks for authentication (useAuth) and WebSocket connections (useWebSocket)
+- Query client configured to handle 401 errors with two behaviors: returnNull or throw
+
+**Key Features:**
+- Authentication-gated content with automatic redirect to login
+- Real-time chat rooms per match using WebSocket connections
+- Dynamic prediction cards with user interaction (Agree/Disagree)
+- Profile pages with user stats, achievements, and recent picks
+- Leaderboard system with multiple views (daily, weekly, all-time)
+- Search functionality for users
+- Notifications panel
+
+### Backend Architecture
+
+**Core Technology Stack:**
+- Node.js with Express.js framework
+- TypeScript for type safety across the stack
+- Drizzle ORM for type-safe database operations
+- WebSocket (ws) for real-time bidirectional communication
+
+**Authentication & Session Management:**
+- Replit Auth integration using OpenID Connect (OIDC)
+- Passport.js strategy for authentication flow
+- PostgreSQL-backed session storage using connect-pg-simple
+- Session-based authentication with httpOnly cookies
+- Custom middleware (isAuthenticated) for protected routes
+
+**API Design:**
+- RESTful endpoints under /api namespace
+- Authentication required for all user-specific operations
+- Query parameter support for filtering (leaderboards, search)
+- Structured error handling with consistent status codes
+- Request/response logging middleware with duration tracking
+
+**Real-Time Features:**
+- WebSocket server running alongside HTTP server
+- Separate message types for chat and match updates
+- Automatic reconnection logic on client disconnection
+- Broadcasting system for real-time updates across connected clients
+
+**Business Logic:**
+- Rank progression system with star accumulation thresholds
+- Streak tracking with bonus stars every 3 correct picks
+- Daily gold pick system for bonus stars
+- Achievement system with bronze/silver/gold/special tiers
+- Community statistics aggregation for prediction consensus
+
+### Data Storage
+
+**Database:**
+- PostgreSQL via Neon serverless platform
+- Drizzle ORM with schema-first approach
+- Type-safe queries using drizzle-zod for validation
+
+**Schema Design:**
+- Users table with rank, stars, streak tracking, email verification
+- Teams table supporting multiple leagues (NBA, EPL)
+- Matches table with status progression (SCHEDULED → LIVE → PROVISIONAL → FINAL)
+- Predictions table with machine picks, confidence, rationale, and sources
+- Picks table for user choices linked to matches
+- Grading table for result verification and star calculation
+- Points ledger for transaction history
+- Achievements and user_achievements for gamification
+- Daily gold table for special highlighted matches
+- Community counter for aggregate statistics
+- Threads, messages, and thread_participants for chat system
+- Follows table for social features
+- Notifications table for user alerts
+- Sessions table for authentication state
+
+**Data Relationships:**
+- One-to-many: Users to Picks, Matches to Predictions
+- Many-to-many: Users to Achievements (via user_achievements)
+- Thread-based messaging with participant tracking
+- Follow system for user-to-user relationships
+
+**Migration Strategy:**
+- Drizzle Kit for schema migrations
+- Migration files stored in /migrations directory
+- Schema defined in shared/schema.ts for client/server sharing
+
+### External Dependencies
+
+**Authentication:**
+- Replit Auth (OIDC provider) for user authentication
+- Google OAuth integration (configured but not implemented in MVP)
+- Email verification system (SMTP configuration required)
+
+**Real-Time Communication:**
+- WebSocket protocol for bidirectional messaging
+- Socket.io client/server compatibility layer (imported but using native ws)
+
+**External Data Providers (Configured but not implemented):**
+- ESPN API for sports data
+- TheSportsDB API for team/league information
+- Odds API for betting lines
+- SERP API for web scraping/analysis
+
+**Development Tools:**
+- Replit-specific plugins for development (cartographer, dev banner, runtime error overlay)
+- TSX for TypeScript execution in development
+- ESBuild for production bundling
+
+**UI Component Libraries:**
+- Radix UI primitives for accessible components
+- Class Variance Authority (CVA) for component variants
+- CMDK for command menu functionality
+- Date-fns for date formatting
+- Vaul for drawer components
+
+**Validation & Forms:**
+- Zod for schema validation
+- React Hook Form with Hookform Resolvers for form management
+- Drizzle-zod for database schema validation

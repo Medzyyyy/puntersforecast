@@ -115,7 +115,7 @@ export type InsertPick = typeof picks.$inferInsert;
 
 export const insertPickSchema = createInsertSchema(picks, {
   choice: z.enum(["AGREE", "DISAGREE"]),
-}).omit({ id: true, createdAt: true });
+}).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table
 export const grading = pgTable("grading", {
