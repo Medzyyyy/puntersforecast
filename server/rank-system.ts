@@ -1,4 +1,5 @@
 import { storage } from "./storage";
+import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked } from "./notifications";
 import type { User } from "@shared/schema";
 
 const RANK_THRESHOLDS = {
@@ -84,6 +85,31 @@ export async function updateUserStars(
       delta: 1,
       reason: "GOLD_BONUS",
     });
+  }
+
+  if (newRank !== oldRank) {
+    await notifyRankUp(userId, newRank, oldRank);
+    await notifyFollowerActivity(userId, "rank_up");
+  }
+
+  if (newStreak === 3 || newStreak === 10) {
+    const achievementId = newStreak === 3 ? "win_streak_3" : "win_streak_10";
+    const achievements = await storage.getAllAchievements();
+    const achievement = achievements.find(a => a.id === achievementId);
+    
+    if (achievement) {
+      const existingAchievement = await storage.getUserAchievements(userId);
+      const hasAchievement = existingAchievement.some(ua => ua.achievementId === achievementId);
+      
+      if (!hasAchievement) {
+        await storage.createUserAchievement({
+          userId,
+          achievementId,
+          progress: newStreak,
+        });
+        await notifyAchievementUnlocked(userId, achievement.title, achievement.description);
+      }
+    }
   }
 
   return {

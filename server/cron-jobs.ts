@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { storage } from "./storage";
+import { notifyMatchStart } from "./notifications";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 
 function generateMockPrediction(matchId: string): InsertPrediction {
@@ -168,6 +169,35 @@ async function goldAutoReveal() {
   }
 }
 
+async function checkMatchStarts() {
+  console.log("[CRON] Checking for matches starting soon");
+
+  try {
+    const now = new Date();
+    const in15Minutes = new Date(now.getTime() + 15 * 60 * 1000);
+
+    const matches = await storage.getMatches();
+    const startingSoon = matches.filter(
+      (match) =>
+        match.status === "SCHEDULED" &&
+        match.startTime >= now &&
+        match.startTime <= in15Minutes
+    );
+
+    for (const match of startingSoon) {
+      await storage.updateMatch(match.id, { status: "LIVE" });
+      await notifyMatchStart(match.id);
+      console.log(`[CRON] Match ${match.id} starting soon, sent notifications`);
+    }
+
+    if (startingSoon.length === 0) {
+      console.log("[CRON] No matches starting in the next 15 minutes");
+    }
+  } catch (error) {
+    console.error("[CRON] Error checking match starts:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -185,6 +215,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Gold auto-reveal at 18:00 UTC");
+
+  cron.schedule("*/15 * * * *", checkMatchStarts, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Match start notifications every 15 minutes");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

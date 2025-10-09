@@ -6,6 +6,7 @@ import { setupAuth, isAuthenticated } from "./replitAuth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs } from "./cron-jobs";
+import { notifyFollowerActivity, notifyMatchStart } from "./notifications";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 
 let wss: WebSocketServer;
@@ -127,6 +128,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           userId,
           achievementId: "first_pick",
           progress: 1,
+        });
+      }
+
+      const match = await storage.getMatch(validated.matchId);
+      if (match) {
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        
+        await notifyFollowerActivity(userId, "pick", {
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          result: validated.choice,
         });
       }
 
@@ -547,6 +560,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.createGrading({
         matchId,
         isMachineCorrect,
+        finalizedAt: new Date(),
       });
 
       const picks = await storage.getPicksByMatch(matchId);

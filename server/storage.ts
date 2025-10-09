@@ -94,6 +94,7 @@ export interface IStorage {
   createFollow(follow: InsertFollow): Promise<Follow>;
   deleteFollow(followerId: string, followeeId: string): Promise<void>;
   isFollowing(followerId: string, followeeId: string): Promise<boolean>;
+  getFollowers(followeeId: string): Promise<Follow[]>;
   
   createThread(thread: InsertThread): Promise<Thread>;
   getThread(id: string): Promise<Thread | undefined>;
@@ -313,6 +314,13 @@ export class DatabaseStorage implements IStorage {
       .from(follows)
       .where(and(eq(follows.followerId, followerId), eq(follows.followeeId, followeeId)));
     return !!result;
+  }
+
+  async getFollowers(followeeId: string): Promise<Follow[]> {
+    return await db
+      .select()
+      .from(follows)
+      .where(eq(follows.followeeId, followeeId));
   }
 
   async createThread(thread: InsertThread): Promise<Thread> {
