@@ -5,6 +5,7 @@ import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
+import { initializeCronJobs } from "./cron-jobs";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 
 let wss: WebSocketServer;
@@ -595,6 +596,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log('WebSocket client disconnected');
     });
   });
+
+  initializeCronJobs();
 
   return httpServer;
 }
