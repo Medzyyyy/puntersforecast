@@ -198,6 +198,13 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
         disagreeCount: 0,
       });
 
+      const match = await storage.getMatch(matchId);
+      if (match && !match.roomThreadId) {
+        const thread = await storage.createThread({ isDM: false });
+        await storage.updateMatch(matchId, { roomThreadId: thread.id });
+        console.log(`[PREDICTION ENGINE] Created thread ${thread.id} for match ${matchId}`);
+      }
+
       console.log(`[PREDICTION ENGINE] Generated prediction for ${matchId}: ${prediction.machinePick} (${prediction.confidencePct}%)`);
     } catch (error) {
       console.error(`[PREDICTION ENGINE] Error generating prediction for ${matchId}:`, error);

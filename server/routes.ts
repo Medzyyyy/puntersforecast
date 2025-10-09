@@ -696,6 +696,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         disagreeCount: 0,
       });
 
+      const match = await storage.getMatch(matchId);
+      if (match && !match.roomThreadId) {
+        const thread = await storage.createThread({ isDM: false });
+        await storage.updateMatch(matchId, { roomThreadId: thread.id });
+      }
+
       res.json({ 
         success: true, 
         prediction: {
