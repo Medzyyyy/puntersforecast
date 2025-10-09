@@ -22,29 +22,19 @@ function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  if (isLoading || !isAuthenticated) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        {!isLoading && <Header />}
-        <Switch>
-          <Route path="/" component={Landing} />
-          <Route component={NotFound} />
-        </Switch>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen flex flex-col">
       <Header onMenuClick={() => setMenuOpen(true)} />
       
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-64 p-0">
-          <div className="py-6">
-            <NavigationMenu onNavigate={() => setMenuOpen(false)} />
-          </div>
-        </SheetContent>
-      </Sheet>
+      {isAuthenticated && (
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0">
+            <div className="py-6">
+              <NavigationMenu onNavigate={() => setMenuOpen(false)} />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
 
       <main className="flex-1">
         <Switch>

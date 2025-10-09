@@ -39,8 +39,7 @@ interface PredictionData {
   };
 }
 
-export function PredictionCard({ data }: { data: PredictionData }) {
-  const { isAuthenticated } = useAuth();
+export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: { data: PredictionData; isAuthenticated: boolean; showAnalysis?: boolean }) {
   const { toast } = useToast();
   const [chatOpen, setChatOpen] = useState(false);
 
@@ -52,7 +51,9 @@ export function PredictionCard({ data }: { data: PredictionData }) {
       });
     },
     onSuccess: () => {
+      // Invalidate both endpoints to ensure UI refreshes
       queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] });
       toast({
         title: "Pick recorded",
         description: "Your prediction is locked.",
@@ -136,17 +137,28 @@ export function PredictionCard({ data }: { data: PredictionData }) {
           </div>
         </div>
 
-        <div className="space-y-1">
-          {data.prediction.rationaleBullets.map((bullet, i) => (
-            <div key={i} className="text-sm font-mono text-muted-foreground">
-              • {bullet}
-            </div>
-          ))}
-        </div>
+        {showAnalysis && (
+          <div className="space-y-1">
+            {data.prediction.rationaleBullets.map((bullet, i) => (
+              <div key={i} className="text-sm font-mono text-muted-foreground">
+                • {bullet}
+              </div>
+            ))}
+          </div>
+        )}
 
         {!isAuthenticated && (
-          <div className="text-sm text-muted-foreground text-center py-4">
-            Login to make your pick
+          <div className="pt-4">
+            <Button
+              asChild
+              className="w-full font-mono text-base hover-elevate active-elevate-2"
+              size="lg"
+              data-testid="button-login-cta"
+            >
+              <a href="/api/login">
+                Log in / Sign up to bet against the machine
+              </a>
+            </Button>
           </div>
         )}
 

@@ -111,9 +111,14 @@ export function Header({ onMenuClick }: HeaderProps) {
           )}
 
           {!isAuthenticated && (
-            <Button asChild data-testid="button-login">
-              <a href="/api/login">Login</a>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button asChild variant="ghost" data-testid="button-login" className="hover-elevate active-elevate-2">
+                <a href="/api/login">Log in</a>
+              </Button>
+              <Button asChild data-testid="button-signup" className="hover-elevate active-elevate-2">
+                <a href="/api/login">Sign up</a>
+              </Button>
+            </div>
           )}
         </div>
       </div>

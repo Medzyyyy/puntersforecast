@@ -26,6 +26,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Public endpoint for random predictions (no auth required)
+  app.get('/api/predictions/random', async (req: any, res) => {
+    try {
+      const matches = await storage.getMatches();
+      const scheduledMatches = matches.filter(m => m.status === "SCHEDULED");
+      
+      if (scheduledMatches.length === 0) {
+        return res.status(404).json({ message: "No predictions available" });
+      }
+
+      // Get random match
+      const randomMatch = scheduledMatches[Math.floor(Math.random() * scheduledMatches.length)];
+
+      const prediction = await storage.getPredictionByMatchId(randomMatch.id);
+      if (!prediction) {
+        return res.status(404).json({ message: "No prediction found" });
+      }
+
+      const homeTeam = await storage.getTeam(randomMatch.homeTeamId);
+      const awayTeam = await storage.getTeam(randomMatch.awayTeamId);
+      
+      // Check if user is authenticated
+      const userId = req.user?.claims?.sub;
+      const userPick = userId ? await storage.getUserPickForMatch(userId, randomMatch.id) : null;
+      
+      const goldDate = new Date();
+      goldDate.setHours(0, 0, 0, 0);
+      const dailyGold = await storage.getDailyGold(goldDate);
+      const isGold = dailyGold?.matchId === randomMatch.id && dailyGold.status === "REVEALED";
+
+      // Never expose community stats on public endpoint to prevent data leakage
+      res.json({
+        match: {
+          id: randomMatch.id,
+          sport: randomMatch.sport,
+          league: randomMatch.league,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          startTime: randomMatch.startTime,
+          status: randomMatch.status,
+        },
+        prediction: {
+          machinePick: prediction.machinePick,
+          confidencePct: prediction.confidencePct,
+          rationaleBullets: prediction.rationaleBullets as string[],
+        },
+        isGold,
+        userPick: userPick ? { choice: userPick.choice } : undefined,
+        communityStats: null, // Always null on public endpoint
+      });
+    } catch (error) {
+      console.error("Error fetching random prediction:", error);
+      res.status(500).json({ message: "Failed to fetch prediction" });
+    }
+  });
+
   app.get('/api/predictions/spotlight', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;

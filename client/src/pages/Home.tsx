@@ -1,32 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { PredictionCard } from "@/components/PredictionCard";
-import { useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { RefreshCw } from "lucide-react";
 
 export default function Home() {
-  const { toast } = useToast();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const { data: prediction, isLoading, error } = useQuery({
-    queryKey: ["/api/predictions/spotlight"],
-    enabled: isAuthenticated,
+  const { data: prediction, isLoading, error } = useQuery<any>({
+    queryKey: ["/api/predictions/random", refreshKey],
+    enabled: true, // Always enabled, works for both auth and non-auth users
   });
 
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      toast({
-        title: "Unauthorized",
-        description: "You are logged out. Logging in again...",
-        variant: "destructive",
-      });
-      setTimeout(() => {
-        window.location.href = "/api/login";
-      }, 500);
-    }
-  }, [isAuthenticated, authLoading, toast]);
+  const handleRefresh = () => {
+    setRefreshKey(prev => prev + 1);
+  };
 
-  if (authLoading || isLoading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-muted-foreground font-mono">Loading...</div>
@@ -56,10 +48,24 @@ export default function Home() {
         <h1 className="text-4xl font-mono font-bold mb-2" data-testid="text-page-title">
           THE MACHINE
         </h1>
-        <p className="text-muted-foreground font-mono">Today's spotlight prediction</p>
+        <p className="text-muted-foreground font-mono">Daily predictions from the AI</p>
       </div>
 
-      <PredictionCard data={prediction} />
+      <div className="max-w-2xl mx-auto space-y-4">
+        <PredictionCard data={prediction} isAuthenticated={isAuthenticated} />
+        
+        <div className="flex justify-center">
+          <Button
+            onClick={handleRefresh}
+            variant="outline"
+            className="gap-2 hover-elevate active-elevate-2"
+            data-testid="button-refresh"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Next Prediction
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
