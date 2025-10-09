@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { notifyMatchStart } from "./notifications";
+import { syncNBAMatches, syncEPLMatches, updateLiveScores } from "./sports-api";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 
 function generateMockPrediction(matchId: string): InsertPrediction {
@@ -41,6 +42,10 @@ async function dailyPredictionGeneration() {
   console.log("[CRON] Running daily prediction generation at 00:00 UTC");
 
   try {
+    console.log("[CRON] Syncing match data from ESPN API...");
+    await syncNBAMatches();
+    await syncEPLMatches();
+
     const now = new Date();
     const today = new Date(Date.UTC(
       now.getUTCFullYear(),
@@ -220,6 +225,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Match start notifications every 15 minutes");
+
+  cron.schedule("*/2 * * * *", updateLiveScores, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Live score updates every 2 minutes");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

@@ -52,9 +52,11 @@ export const selectUserSchema = createSelectSchema(users);
 
 // Teams table
 export const teams = pgTable("teams", {
-  id: varchar("id").primaryKey(),
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name").notNull(),
   shortCode: varchar("short_code").notNull(),
+  abbreviation: varchar("abbreviation"),
+  logo: varchar("logo"),
   league: varchar("league").notNull(),
 });
 
@@ -64,6 +66,7 @@ export type InsertTeam = typeof teams.$inferInsert;
 // Matches table
 export const matches = pgTable("matches", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  externalId: varchar("external_id").unique(),
   sport: varchar("sport").notNull(),
   league: varchar("league").notNull(),
   homeTeamId: varchar("home_team_id").notNull().references(() => teams.id),

@@ -59,9 +59,11 @@ export interface IStorage {
   searchUsers(query: string): Promise<User[]>;
   
   getTeam(id: string): Promise<Team | undefined>;
+  getTeamByName(name: string): Promise<Team | undefined>;
   createTeam(team: InsertTeam): Promise<Team>;
   
   getMatch(id: string): Promise<Match | undefined>;
+  getMatchByExternalId(externalId: string): Promise<Match | undefined>;
   createMatch(match: InsertMatch): Promise<Match>;
   updateMatch(id: string, data: Partial<Match>): Promise<Match | undefined>;
   getMatches(filters?: any): Promise<Match[]>;
@@ -159,6 +161,11 @@ export class DatabaseStorage implements IStorage {
     return team;
   }
 
+  async getTeamByName(name: string): Promise<Team | undefined> {
+    const [team] = await db.select().from(teams).where(eq(teams.name, name));
+    return team;
+  }
+
   async createTeam(team: InsertTeam): Promise<Team> {
     const [newTeam] = await db.insert(teams).values(team).returning();
     return newTeam;
@@ -166,6 +173,11 @@ export class DatabaseStorage implements IStorage {
 
   async getMatch(id: string): Promise<Match | undefined> {
     const [match] = await db.select().from(matches).where(eq(matches.id, id));
+    return match;
+  }
+
+  async getMatchByExternalId(externalId: string): Promise<Match | undefined> {
+    const [match] = await db.select().from(matches).where(eq(matches.externalId, externalId));
     return match;
   }
 

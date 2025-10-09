@@ -76,6 +76,19 @@ Preferred communication style: Simple, everyday language.
 - Achievement system with bronze/silver/gold/special tiers
 - Community statistics aggregation for prediction consensus
 
+**Automated Cron Jobs (UTC timezone):**
+- **Daily 00:00 UTC:** Sync ESPN API data, generate predictions for today's matches, select daily gold pick
+- **Daily 18:00 UTC:** Auto-reveal gold pick results and award bonus stars
+- **Every 2 minutes:** Update live scores from ESPN API for ongoing matches
+- **Every 15 minutes:** Check for matches starting soon and send notifications
+
+**Notification System:**
+- Rank-ups triggered automatically when user reaches new star thresholds
+- Achievement unlocks notified immediately upon completion
+- Match start notifications sent 15 minutes before scheduled time
+- Follower activity notifications for picks made by followed users
+- All notifications stored in database with read/unread status
+
 ### Data Storage
 
 **Database:**
@@ -121,11 +134,15 @@ Preferred communication style: Simple, everyday language.
 - WebSocket protocol for bidirectional messaging
 - Socket.io client/server compatibility layer (imported but using native ws)
 
-**External Data Providers (Configured but not implemented):**
-- ESPN API for sports data
-- TheSportsDB API for team/league information
-- Odds API for betting lines
-- SERP API for web scraping/analysis
+**External Data Providers:**
+- **ESPN Hidden API (ACTIVE):** Free, no-auth REST API for NBA and EPL live scores, schedules, and match data
+  - NBA endpoint: `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard`
+  - EPL endpoint: `https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard`
+  - Synced daily at 00:00 UTC and every 2 minutes for live score updates
+  - Auto-creates teams and matches with external IDs for deduplication
+- TheSportsDB API for team/league information (available for future use)
+- Odds API for betting lines (available for future use)
+- SERP API for web scraping/analysis (available for future use)
 
 **Development Tools:**
 - Replit-specific plugins for development (cartographer, dev banner, runtime error overlay)
