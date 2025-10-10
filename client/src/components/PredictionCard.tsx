@@ -157,8 +157,8 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
         </div>
 
         {data.isGold && (
-          <Badge className="w-fit bg-rank-oracle text-black font-mono" data-testid="badge-gold">
-            [ GOLD ] 2x stars bonus!
+          <Badge className="w-fit bg-yellow-600 dark:bg-yellow-500 text-black font-mono" data-testid="badge-gold">
+            [ GOLD ] 5 stars!
           </Badge>
         )}
       </CardHeader>
@@ -166,7 +166,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
       <CardContent className="space-y-4">
         <div className="text-center py-2">
           <div className="text-sm font-mono text-muted-foreground mb-1">Predicted Winner</div>
-          <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-rank-oracle" : "text-foreground"}`} data-testid="text-machine-pick">
+          <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`} data-testid="text-machine-pick">
             {data.prediction.machinePick}
           </div>
         </div>

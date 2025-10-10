@@ -65,7 +65,7 @@ export async function updateUserStars(
 
   await storage.createPointsLedger({
     userId,
-    matchId: "",
+    matchId: matchDetails?.matchId || null,
     delta: starsDelta,
     reason: isCorrect ? (isGold ? "GOLD_WIN" : "WIN") : "LOSS",
   });
