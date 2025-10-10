@@ -239,6 +239,17 @@ async function updatePlayByPlay() {
   }
 }
 
+async function dailyChatCleanup() {
+  console.log("[CRON] Running daily chat cleanup at 01:00 UTC");
+
+  try {
+    const deletedCount = await storage.deleteOldMatchChatMessages(24);
+    console.log(`[CRON] Deleted ${deletedCount} match chat messages older than 24 hours`);
+  } catch (error) {
+    console.error("[CRON] Error in daily chat cleanup:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -271,6 +282,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Play-by-play updates every 2 minutes");
+
+  cron.schedule("0 1 * * *", dailyChatCleanup, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Daily chat cleanup at 01:00 UTC");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

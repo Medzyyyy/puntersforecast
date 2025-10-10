@@ -52,7 +52,7 @@ import {
   type InsertNotification,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, ilike, or, gte, isNotNull } from "drizzle-orm";
+import { eq, and, desc, sql, ilike, or, gte, isNotNull, inArray, lt } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -107,6 +107,7 @@ export interface IStorage {
   addThreadParticipant(participant: InsertThreadParticipant): Promise<void>;
   getThreadMessages(threadId: string): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
+  deleteOldMatchChatMessages(hoursOld: number): Promise<number>;
   getUserActiveMatchChats(userId: string): Promise<any[]>;
   findOrCreateDMThread(participantIds: string[]): Promise<Thread>;
   getUserDMThreads(userId: string): Promise<any[]>;
@@ -378,6 +379,34 @@ export class DatabaseStorage implements IStorage {
   async createMessage(message: InsertMessage): Promise<Message> {
     const [newMessage] = await db.insert(messages).values(message).returning();
     return newMessage;
+  }
+
+  async deleteOldMatchChatMessages(hoursOld: number): Promise<number> {
+    const cutoffTime = new Date();
+    cutoffTime.setHours(cutoffTime.getHours() - hoursOld);
+
+    const matchThreads = await db
+      .select({ threadId: matches.roomThreadId })
+      .from(matches)
+      .where(isNotNull(matches.roomThreadId));
+
+    const threadIds = matchThreads.map(t => t.threadId).filter(Boolean) as string[];
+
+    if (threadIds.length === 0) {
+      return 0;
+    }
+
+    const result = await db
+      .delete(messages)
+      .where(
+        and(
+          inArray(messages.threadId, threadIds),
+          lt(messages.createdAt, cutoffTime)
+        )
+      )
+      .returning();
+
+    return result.length;
   }
 
   async getUserActiveMatchChats(userId: string): Promise<any[]> {
