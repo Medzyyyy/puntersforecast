@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { formatDistanceToNow } from "date-fns";
+import { Check, X } from "lucide-react";
 
 interface CompletedMatch {
   id: string;
@@ -16,6 +17,8 @@ interface CompletedMatch {
   machinePick: string;
   userChoice?: string;
   isGold: boolean;
+  isMachineCorrect?: boolean;
+  isUserCorrect?: boolean;
 }
 
 export default function Completed() {
@@ -73,9 +76,29 @@ export default function Completed() {
                   <div className="text-sm text-muted-foreground">{match.clock}</div>
                 )}
 
-                <div className="text-sm text-muted-foreground">
-                  Machine: {match.machinePick}
-                  {match.userChoice && ` • You: ${match.userChoice}`}
+                <div className="flex items-center gap-4 text-sm">
+                  <div className="flex items-center gap-1">
+                    <span className="text-muted-foreground">Machine: {match.machinePick}</span>
+                    {match.isMachineCorrect !== undefined && (
+                      match.isMachineCorrect ? (
+                        <Check className="w-4 h-4 text-green-500" data-testid={`machine-correct-${match.id}`} />
+                      ) : (
+                        <X className="w-4 h-4 text-red-500" data-testid={`machine-wrong-${match.id}`} />
+                      )
+                    )}
+                  </div>
+                  {match.userChoice && (
+                    <div className="flex items-center gap-1">
+                      <span className="text-muted-foreground">You: {match.userChoice}</span>
+                      {match.isUserCorrect !== undefined && (
+                        match.isUserCorrect ? (
+                          <Check className="w-4 h-4 text-green-500" data-testid={`user-correct-${match.id}`} />
+                        ) : (
+                          <X className="w-4 h-4 text-red-500" data-testid={`user-wrong-${match.id}`} />
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -240,10 +240,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const awayTeam = await storage.getTeam(match.awayTeamId);
             const prediction = await storage.getPredictionByMatchId(match.id);
             const userPick = await storage.getUserPickForMatch(userId, match.id);
+            const grading = await storage.getGradingByMatchId(match.id);
 
             const goldDate = new Date(match.startTime);
             goldDate.setHours(0, 0, 0, 0);
             const dailyGold = await storage.getDailyGold(goldDate);
+
+            let isMachineCorrect: boolean | undefined;
+            let isUserCorrect: boolean | undefined;
+
+            if (grading) {
+              isMachineCorrect = grading.isMachineCorrect;
+              
+              if (userPick) {
+                isUserCorrect = 
+                  (userPick.choice === "AGREE" && grading.isMachineCorrect) ||
+                  (userPick.choice === "DISAGREE" && !grading.isMachineCorrect);
+              }
+            }
 
             return {
               id: match.id,
@@ -258,6 +272,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               machinePick: prediction?.machinePick || "",
               userChoice: userPick?.choice,
               isGold: dailyGold?.matchId === match.id && dailyGold.revealedBy === userId,
+              isMachineCorrect,
+              isUserCorrect,
             };
           })
       );
