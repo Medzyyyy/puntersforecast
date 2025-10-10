@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked } from "./notifications";
+import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notifyStarsEarned, notifyStarsLost } from "./notifications";
 import type { User } from "@shared/schema";
 
 const RANK_THRESHOLDS = {
@@ -14,7 +14,8 @@ const RANK_THRESHOLDS = {
 export async function updateUserStars(
   userId: string,
   isCorrect: boolean,
-  isGold: boolean
+  isGold: boolean,
+  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string }
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -85,6 +86,14 @@ export async function updateUserStars(
       delta: 1,
       reason: "GOLD_BONUS",
     });
+  }
+
+  if (matchDetails) {
+    if (isCorrect && starsDelta > 0) {
+      await notifyStarsEarned(userId, starsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
+    } else if (!isCorrect && starsDelta < 0) {
+      await notifyStarsLost(userId, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
+    }
   }
 
   if (newRank !== oldRank) {

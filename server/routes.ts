@@ -6,7 +6,7 @@ import { setupAuth, isAuthenticated } from "./replitAuth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, dailyGoldSelection } from "./cron-jobs";
-import { notifyFollowerActivity, notifyMatchStart } from "./notifications";
+import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 
@@ -841,14 +841,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       goldDate.setHours(0, 0, 0, 0);
       const dailyGold = await storage.getDailyGold(goldDate);
 
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+
       for (const pick of picks) {
         const userWasCorrect = 
           (pick.choice === "AGREE" && isMachineCorrect) ||
           (pick.choice === "DISAGREE" && !isMachineCorrect);
 
         const isGoldWinner = dailyGold?.matchId === matchId && dailyGold?.revealedBy === pick.userId;
-        await updateUserStars(pick.userId, userWasCorrect, isGoldWinner);
+        await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {
+          matchId,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+        });
       }
+
+      await notifyMatchEnded(matchId);
 
       res.json({ success: true });
     } catch (error) {

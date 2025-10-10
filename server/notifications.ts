@@ -95,3 +95,64 @@ export async function notifyAchievementUnlocked(userId: string, achievementTitle
     console.error("[NOTIFICATIONS] Error sending achievement notification:", error);
   }
 }
+
+export async function notifyStarsEarned(userId: string, stars: number, matchDetails: { homeTeam: string; awayTeam: string }) {
+  try {
+    const notification: InsertNotification = {
+      userId,
+      type: "stars_earned",
+      title: "Stars Earned!",
+      message: `You earned ${stars} star${stars > 1 ? 's' : ''} for your correct prediction on ${matchDetails.homeTeam} vs ${matchDetails.awayTeam}`,
+    };
+
+    await storage.createNotification(notification);
+    console.log(`[NOTIFICATIONS] Sent stars earned notification to user ${userId}: +${stars} stars`);
+  } catch (error) {
+    console.error("[NOTIFICATIONS] Error sending stars earned notification:", error);
+  }
+}
+
+export async function notifyStarsLost(userId: string, matchDetails: { homeTeam: string; awayTeam: string }) {
+  try {
+    const notification: InsertNotification = {
+      userId,
+      type: "stars_lost",
+      title: "Stars Lost",
+      message: `You lost 1 star for your incorrect prediction on ${matchDetails.homeTeam} vs ${matchDetails.awayTeam}`,
+    };
+
+    await storage.createNotification(notification);
+    console.log(`[NOTIFICATIONS] Sent stars lost notification to user ${userId}: -1 star`);
+  } catch (error) {
+    console.error("[NOTIFICATIONS] Error sending stars lost notification:", error);
+  }
+}
+
+export async function notifyMatchEnded(matchId: string) {
+  try {
+    const match = await storage.getMatch(matchId);
+    if (!match) return;
+
+    const homeTeam = await storage.getTeam(match.homeTeamId);
+    const awayTeam = await storage.getTeam(match.awayTeamId);
+
+    const picks = await storage.getPicksByMatch(matchId);
+    const userIds = Array.from(new Set(picks.map(p => p.userId)));
+
+    for (const userId of userIds) {
+      const notification: InsertNotification = {
+        userId,
+        type: "match_end",
+        title: "Match Ended",
+        message: `${homeTeam?.name} vs ${awayTeam?.name} has ended. Final: ${match.scoreHome}-${match.scoreAway}`,
+        relatedMatchId: matchId,
+      };
+
+      await storage.createNotification(notification);
+    }
+
+    console.log(`[NOTIFICATIONS] Sent match end notifications for ${matchId} to ${userIds.length} users`);
+  } catch (error) {
+    console.error("[NOTIFICATIONS] Error sending match end notifications:", error);
+  }
+}
