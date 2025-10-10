@@ -3,11 +3,14 @@ import { useRoute } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { RankTag } from "@/components/RankTag";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
+import { EyeOff } from "lucide-react";
 
 interface ProfileData {
   user: {
@@ -19,12 +22,13 @@ interface ProfileData {
     currentStreak: number;
     bestStreak: number;
     emailVerified: boolean;
+    hideRecord?: boolean;
   };
   stats: {
     totalPicks: number;
     correctPicks: number;
     winRate: number;
-  };
+  } | null;
   achievements: Array<{
     id: string;
     title: string;
@@ -80,6 +84,37 @@ export default function Profile() {
     },
   });
 
+  const privacyMutation = useMutation({
+    mutationFn: async (hideRecord: boolean) => {
+      await apiRequest("PATCH", "/api/users/settings", { hideRecord });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "summary"] });
+      toast({
+        title: "Privacy Updated",
+        description: "Your prediction record visibility has been updated.",
+      });
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error as Error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update privacy settings.",
+        variant: "destructive",
+      });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -129,6 +164,24 @@ export default function Profile() {
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {isOwnProfile && (
+            <div className="flex items-center justify-between p-3 bg-muted/50 border border-border">
+              <div className="flex items-center gap-2">
+                <EyeOff className="h-4 w-4 text-muted-foreground" />
+                <Label htmlFor="hide-record" className="text-sm font-mono cursor-pointer">
+                  Hide prediction record from others
+                </Label>
+              </div>
+              <Switch
+                id="hide-record"
+                checked={data.user.hideRecord || false}
+                onCheckedChange={(checked) => privacyMutation.mutate(checked)}
+                disabled={privacyMutation.isPending}
+                data-testid="switch-hide-record"
+              />
+            </div>
+          )}
+
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <div className="text-2xl font-mono font-bold" data-testid="text-stars">
@@ -137,19 +190,28 @@ export default function Profile() {
               <div className="text-sm text-muted-foreground">Stars</div>
             </div>
 
-            <div className="space-y-1">
-              <div className="text-2xl font-mono font-bold" data-testid="text-win-rate">
-                {data.stats.winRate}%
-              </div>
-              <div className="text-sm text-muted-foreground">Win Rate</div>
-            </div>
+            {data.stats ? (
+              <>
+                <div className="space-y-1">
+                  <div className="text-2xl font-mono font-bold" data-testid="text-win-rate">
+                    {data.stats.winRate}%
+                  </div>
+                  <div className="text-sm text-muted-foreground">Win Rate</div>
+                </div>
 
-            <div className="space-y-1">
-              <div className="text-2xl font-mono font-bold" data-testid="text-streak">
-                {data.user.currentStreak}/{data.user.bestStreak}
+                <div className="space-y-1">
+                  <div className="text-2xl font-mono font-bold" data-testid="text-streak">
+                    {data.user.currentStreak}/{data.user.bestStreak}
+                  </div>
+                  <div className="text-sm text-muted-foreground">Current/Best Streak</div>
+                </div>
+              </>
+            ) : (
+              <div className="col-span-2 flex items-center justify-center py-4 text-muted-foreground text-sm font-mono">
+                <EyeOff className="h-4 w-4 mr-2" />
+                This user has hidden their prediction record
               </div>
-              <div className="text-sm text-muted-foreground">Current/Best Streak</div>
-            </div>
+            )}
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4 border-t border-border pt-6">
