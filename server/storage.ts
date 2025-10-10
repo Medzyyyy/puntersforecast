@@ -9,6 +9,7 @@ import {
   achievements,
   userAchievements,
   dailyGold,
+  userSeenPredictions,
   communityCounter,
   threads,
   threadParticipants,
@@ -84,6 +85,10 @@ export interface IStorage {
   getDailyGold(date: Date): Promise<DailyGold | undefined>;
   createDailyGold(gold: InsertDailyGold): Promise<DailyGold>;
   updateDailyGold(date: Date, data: Partial<DailyGold>): Promise<DailyGold | undefined>;
+  
+  addSeenPrediction(userId: string, matchId: string, seenDate: Date): Promise<void>;
+  getSeenPredictions(userId: string, seenDate: Date): Promise<string[]>;
+  clearOldSeenPredictions(userId: string, beforeDate: Date): Promise<void>;
   
   createGrading(grading: InsertGrading): Promise<Grading>;
   getGradingByMatchId(matchId: string): Promise<Grading | undefined>;
@@ -272,6 +277,33 @@ export class DatabaseStorage implements IStorage {
       .where(eq(dailyGold.goldDate, date))
       .returning();
     return gold;
+  }
+
+  async addSeenPrediction(userId: string, matchId: string, seenDate: Date): Promise<void> {
+    const dateStr = seenDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    await db.insert(userSeenPredictions).values({ userId, matchId, seenDate: dateStr }).onConflictDoNothing();
+  }
+
+  async getSeenPredictions(userId: string, seenDate: Date): Promise<string[]> {
+    const dateStr = seenDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    const results = await db
+      .select({ matchId: userSeenPredictions.matchId })
+      .from(userSeenPredictions)
+      .where(and(
+        eq(userSeenPredictions.userId, userId),
+        eq(userSeenPredictions.seenDate, dateStr)
+      ));
+    return results.map(r => r.matchId);
+  }
+
+  async clearOldSeenPredictions(userId: string, beforeDate: Date): Promise<void> {
+    const dateStr = beforeDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    await db.delete(userSeenPredictions).where(
+      and(
+        eq(userSeenPredictions.userId, userId),
+        lt(userSeenPredictions.seenDate, dateStr)
+      )
+    );
   }
 
   async createGrading(gradingData: InsertGrading): Promise<Grading> {

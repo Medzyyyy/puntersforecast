@@ -170,19 +170,32 @@ export const userAchievements = pgTable("user_achievements", {
 export type UserAchievement = typeof userAchievements.$inferSelect;
 export type InsertUserAchievement = typeof userAchievements.$inferInsert;
 
-// Daily gold table
+// Daily gold table (lottery winner per day)
 export const dailyGold = pgTable("daily_gold", {
   goldDate: timestamp("gold_date").primaryKey(),
-  matchId: varchar("match_id").notNull().references(() => matches.id),
-  status: varchar("status").notNull().default("PENDING"),
-  revealedBy: varchar("revealed_by").references(() => users.id),
-  revealedAt: timestamp("revealed_at"),
-  autoReason: varchar("auto_reason"),
+  winnerId: varchar("winner_id").notNull().references(() => users.id),
+  claimed: boolean("claimed").notNull().default(false),
+  claimedAt: timestamp("claimed_at"),
+  claimedMatchId: varchar("claimed_match_id").references(() => matches.id),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
 export type DailyGold = typeof dailyGold.$inferSelect;
 export type InsertDailyGold = typeof dailyGold.$inferInsert;
+
+// User seen predictions table (for prediction rotation)
+export const userSeenPredictions = pgTable("user_seen_predictions", {
+  userId: varchar("user_id").notNull().references(() => users.id),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  seenDate: varchar("seen_date").notNull(), // YYYY-MM-DD format
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.matchId, table.seenDate] }),
+  seenDateIdx: index("user_seen_date_idx").on(table.userId, table.seenDate),
+}));
+
+export type UserSeenPrediction = typeof userSeenPredictions.$inferSelect;
+export type InsertUserSeenPrediction = typeof userSeenPredictions.$inferInsert;
 
 // Community counter table
 export const communityCounter = pgTable("community_counter", {
