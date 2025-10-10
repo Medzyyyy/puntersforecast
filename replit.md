@@ -78,6 +78,7 @@ Preferred communication style: Simple, everyday language.
 
 **Automated Cron Jobs (UTC timezone):**
 - **Daily 00:00 UTC:** Sync ESPN API data, generate predictions for today's matches, select daily gold pick
+- **Daily 01:00 UTC:** Delete match chat messages older than 24 hours (daily cleanup)
 - **Daily 18:00 UTC:** Auto-reveal gold pick results and award bonus stars
 - **Every 2 minutes:** Update live scores from ESPN API for ongoing matches
 - **Every 15 minutes:** Check for matches starting soon and send notifications
@@ -142,12 +143,22 @@ Preferred communication style: Simple, everyday language.
   - Auto-creates teams and matches with external IDs for deduplication
 - **Groq LLM API (ACTIVE):** Ultra-fast AI inference for automated prediction generation
   - Model: Mixtral-8x7b-32768 (276 tokens/second, $0.27/M tokens)
-  - Generates match predictions with confidence scores and 4-point rationale
+  - Generates match predictions with enhanced analysis using real sports data
   - OpenAI-compatible API with Groq's LPU hardware acceleration
   - Used in daily 00:00 UTC cron job and manual admin endpoint
-- TheSportsDB API for team/league information (available for future use)
-- Odds API for betting lines (available for future use)
-- SERP API for web scraping/analysis (available for future use)
+- **Odds API (ACTIVE):** Betting odds and line movement analysis
+  - Free tier: 500 credits/month, current odds snapshots only
+  - Paid tier: Historical odds with multiple timestamps for line movement tracking
+  - Provides American odds format for home/away teams
+  - Used in prediction engine to enhance AI analysis with betting context
+- **SportsDB API (ACTIVE):** Team statistics and historical data
+  - Free tier available for basic team/league information
+  - Provides head-to-head records, recent form, and team stats
+  - Used to enrich AI predictions with historical context
+- **SerpAPI (ACTIVE):** Web search and news aggregation
+  - 100 free searches/month for news analysis
+  - Used to fetch recent team news, injuries, and expert analysis
+  - Provides real-time context for prediction reasoning
 
 **Development Tools:**
 - Replit-specific plugins for development (cartographer, dev banner, runtime error overlay)
