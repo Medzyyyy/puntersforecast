@@ -49,7 +49,7 @@ export default function Leaderboards() {
         </Tabs>
 
         <Tabs value={board} onValueChange={(v) => setBoard(v as Board)}>
-          <TabsList className="grid w-full max-w-2xl grid-cols-4">
+          <TabsList className="grid w-full max-w-4xl grid-cols-4 gap-2">
             <TabsTrigger value="stars" data-testid="tab-stars">
               Stars
             </TabsTrigger>

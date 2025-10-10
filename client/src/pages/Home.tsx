@@ -43,27 +43,33 @@ export default function Home() {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      <div className="text-center mb-8">
-        <h1 className="text-4xl font-mono font-bold mb-2" data-testid="text-page-title">
-          THE MACHINE
-        </h1>
-        <p className="text-muted-foreground font-mono">Daily predictions from the AI</p>
+    <div className="flex flex-col h-[calc(100vh-4rem)]">
+      <div className="sticky top-0 z-50 bg-background border-b border-border">
+        <div className="container mx-auto px-4 py-6 text-center">
+          <h1 className="text-4xl font-mono font-bold mb-2" data-testid="text-page-title">
+            THE MACHINE
+          </h1>
+          <p className="text-muted-foreground font-mono">Daily predictions from the AI</p>
+        </div>
       </div>
 
-      <div className="max-w-2xl mx-auto space-y-4">
-        <PredictionCard data={prediction} isAuthenticated={isAuthenticated} />
-        
-        <div className="flex justify-center">
-          <Button
-            onClick={handleRefresh}
-            variant="outline"
-            className="gap-2 hover-elevate active-elevate-2"
-            data-testid="button-refresh"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Next Prediction
-          </Button>
+      <div className="flex-1 overflow-y-auto">
+        <div className="container mx-auto px-4 py-8">
+          <div className="max-w-2xl mx-auto space-y-4">
+            <PredictionCard data={prediction} isAuthenticated={isAuthenticated} />
+            
+            <div className="flex justify-center">
+              <Button
+                onClick={handleRefresh}
+                variant="outline"
+                className="gap-2 hover-elevate active-elevate-2"
+                data-testid="button-refresh"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Next Prediction
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

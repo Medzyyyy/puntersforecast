@@ -14,80 +14,80 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
 
-  --background: 0 0% 5%;
+  --background: 0 0% 98%;
 
-  --foreground: 0 0% 100%;
+  --foreground: 0 0% 5%;
 
-  --border: 0 0% 20%;
+  --border: 0 0% 85%;
 
-  --card: 0 0% 8%;
+  --card: 0 0% 95%;
 
-  --card-foreground: 0 0% 100%;
+  --card-foreground: 0 0% 5%;
 
-  --card-border: 0 0% 15%;
+  --card-border: 0 0% 88%;
 
-  --sidebar: 0 0% 5%;
+  --sidebar: 0 0% 98%;
 
-  --sidebar-foreground: 0 0% 100%;
+  --sidebar-foreground: 0 0% 5%;
 
-  --sidebar-border: 0 0% 15%;
+  --sidebar-border: 0 0% 88%;
 
-  --sidebar-primary: 0 0% 100%;
+  --sidebar-primary: 0 0% 5%;
 
-  --sidebar-primary-foreground: 0 0% 0%;
+  --sidebar-primary-foreground: 0 0% 100%;
 
-  --sidebar-accent: 0 0% 15%;
+  --sidebar-accent: 0 0% 90%;
 
-  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-accent-foreground: 0 0% 5%;
 
-  --sidebar-ring: 0 0% 100%;
+  --sidebar-ring: 0 0% 5%;
 
-  --popover: 0 0% 8%;
+  --popover: 0 0% 95%;
 
-  --popover-foreground: 0 0% 100%;
+  --popover-foreground: 0 0% 5%;
 
-  --popover-border: 0 0% 20%;
+  --popover-border: 0 0% 85%;
 
-  --primary: 0 0% 100%;
+  --primary: 0 0% 5%;
 
-  --primary-foreground: 0 0% 0%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 0 0% 15%;
+  --secondary: 0 0% 90%;
 
-  --secondary-foreground: 0 0% 100%;
+  --secondary-foreground: 0 0% 5%;
 
-  --muted: 0 0% 12%;
+  --muted: 0 0% 92%;
 
-  --muted-foreground: 0 0% 80%;
+  --muted-foreground: 0 0% 35%;
 
-  --accent: 0 0% 15%;
+  --accent: 0 0% 90%;
 
-  --accent-foreground: 0 0% 100%;
+  --accent-foreground: 0 0% 5%;
 
   --destructive: 0 84% 45%;
 
   --destructive-foreground: 0 0% 100%;
 
-  --input: 0 0% 65%;
-  --ring: 0 0% 10%;
-  --chart-1: 0 0% 20%;
-  --chart-2: 0 0% 30%;
-  --chart-3: 0 0% 25%;
-  --chart-4: 0 0% 35%;
-  --chart-5: 0 0% 28%;
+  --input: 0 0% 80%;
+  --ring: 0 0% 90%;
+  --chart-1: 0 0% 80%;
+  --chart-2: 0 0% 70%;
+  --chart-3: 0 0% 75%;
+  --chart-4: 0 0% 65%;
+  --chart-5: 0 0% 72%;
 
   --font-sans: JetBrains Mono, IBM Plex Mono, monospace;
   --font-serif: JetBrains Mono, IBM Plex Mono, monospace;
   --font-mono: JetBrains Mono, IBM Plex Mono, monospace;
   --radius: 0rem;
   
-  --rank-rookie: 0 0% 67%;
-  --rank-apprentice: 0 0% 73%;
-  --rank-challenger: 0 0% 100%;
-  --rank-master: 0 0% 100%;
-  --rank-slayer: 0 0% 100%;
-  --rank-oracle: 43 74% 55%;
-  --rank-admin: 0 0% 100%;
+  --rank-rookie: 0 0% 40%;
+  --rank-apprentice: 0 0% 30%;
+  --rank-challenger: 0 0% 10%;
+  --rank-master: 0 0% 5%;
+  --rank-slayer: 0 0% 0%;
+  --rank-oracle: 43 74% 45%;
+  --rank-admin: 0 0% 0%;
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-sm: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 0px 0px 0px hsl(0 0% 0% / 0.00);

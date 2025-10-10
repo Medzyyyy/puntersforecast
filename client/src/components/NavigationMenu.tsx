@@ -2,6 +2,9 @@ import { Link, useLocation } from "wouter";
 import { Home, Trophy, CheckSquare, MessageSquare, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { Separator } from "@/components/ui/separator";
 
 const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
@@ -16,6 +19,10 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
+  
+  const { data: matchChats = [] } = useQuery<any[]>({
+    queryKey: ["/api/match-chats"],
+  });
 
   return (
     <nav className="flex flex-col gap-2 p-4">
@@ -40,6 +47,55 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           </Link>
         );
       })}
+      
+      <Separator className="my-2" />
+      
+      <div className="px-3 py-2">
+        <h3 className="text-xs font-mono font-semibold text-muted-foreground uppercase tracking-wider">
+          Match Chats
+        </h3>
+      </div>
+      
+      {matchChats.length === 0 ? (
+        <div className="px-3 py-4 text-sm text-muted-foreground font-mono">
+          No active chats
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {matchChats.map((chat) => {
+            const isActive = location === `/match-chat/${chat.matchId}`;
+            
+            return (
+              <Link key={chat.matchId} href={`/match-chat/${chat.matchId}`}>
+                <Button
+                  variant="ghost"
+                  className={cn(
+                    "w-full justify-start gap-3 hover-elevate active-elevate-2 h-auto py-2",
+                    isActive && "bg-accent"
+                  )}
+                  onClick={onNavigate}
+                  data-testid={`link-chat-${chat.matchId}`}
+                >
+                  <MessageSquare className="h-4 w-4 shrink-0" />
+                  <div className="flex flex-col items-start gap-1 flex-1 min-w-0">
+                    <div className="font-mono font-semibold text-sm truncate w-full">
+                      {chat.homeTeam} vs {chat.awayTeam}
+                    </div>
+                    <div className="text-xs text-muted-foreground font-mono">
+                      {format(new Date(chat.startTime), "MMM d, h:mm a")}
+                    </div>
+                  </div>
+                  {chat.unreadCount > 0 && (
+                    <div className="shrink-0 bg-primary text-primary-foreground text-xs font-mono px-1.5 py-0.5" data-testid={`badge-unread-${chat.matchId}`}>
+                      {chat.unreadCount}
+                    </div>
+                  )}
+                </Button>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </nav>
   );
 }
