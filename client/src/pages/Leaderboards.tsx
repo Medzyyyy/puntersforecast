@@ -66,17 +66,17 @@ export default function Leaderboards() {
         </Tabs>
 
         <div className="border border-border">
-          <div className="grid grid-cols-12 gap-4 p-4 border-b border-border font-mono text-sm text-muted-foreground">
-            <div className="col-span-1">#</div>
-            <div className="col-span-3">Rank</div>
-            <div className="col-span-3">Username</div>
-            <div className="col-span-2">
+          <div className="grid grid-cols-12 gap-6 p-5 border-b border-border font-mono text-sm text-muted-foreground">
+            <div className="col-span-1 flex items-center">#</div>
+            <div className="col-span-2 flex items-center">Rank</div>
+            <div className="col-span-3 flex items-center">Username</div>
+            <div className="col-span-2 flex items-center">
               {board === "stars" && "Stars"}
               {board === "slayers" && "Acc"}
               {board === "streaks" && "Streak"}
               {board === "followed" && "Followers"}
             </div>
-            <div className="col-span-3">Achievements</div>
+            <div className="col-span-4 flex items-center">Achievements</div>
           </div>
 
           {isLoading && (
@@ -90,21 +90,21 @@ export default function Leaderboards() {
           {entries?.map((entry) => (
             <Link key={entry.userId} href={`/profile/${entry.userId}`}>
               <div
-                className="grid grid-cols-12 gap-4 p-4 border-b border-border last:border-b-0 hover-elevate active-elevate-2 cursor-pointer font-mono text-sm"
+                className="grid grid-cols-12 gap-6 p-5 border-b border-border last:border-b-0 hover-elevate active-elevate-2 cursor-pointer font-mono text-sm items-center"
                 data-testid={`leaderboard-entry-${entry.position}`}
               >
                 <div className="col-span-1">{entry.position}</div>
-                <div className="col-span-3">
+                <div className="col-span-2">
                   <RankTag rank={entry.rank as any} />
                 </div>
-                <div className="col-span-3 font-semibold">{entry.username}</div>
+                <div className="col-span-3 font-semibold truncate">{entry.username}</div>
                 <div className="col-span-2">
                   {board === "stars" && `${entry.stars}★`}
                   {board === "slayers" && `${entry.accuracy}%`}
                   {board === "streaks" && entry.streak}
                   {board === "followed" && entry.followers}
                 </div>
-                <div className="col-span-3 text-muted-foreground">
+                <div className="col-span-4 text-muted-foreground truncate">
                   {entry.achievements.slice(0, 2).join(" ")}
                 </div>
               </div>
