@@ -4,11 +4,11 @@ import type { User } from "@shared/schema";
 
 const RANK_THRESHOLDS = {
   ROOKIE: 0,
-  APPRENTICE: 10,
-  CHALLENGER: 30,
-  MASTER: 75,
-  SLAYER: 150,
-  ORACLE: 300,
+  APPRENTICE: 15,
+  CHALLENGER: 35,
+  MASTER: 80,
+  SLAYER: 155,
+  ORACLE: 305,
 };
 
 export async function updateUserStars(
@@ -34,15 +34,13 @@ export async function updateUserStars(
 
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
-    starsDelta = 1;
+    
+    // Gold picks give 5 stars, regular picks give 1 star
+    starsDelta = isGold ? 5 : 1;
 
     if (newStreak % 3 === 0) {
       streakBonus = 4;
       starsDelta += streakBonus;
-    }
-
-    if (isGold) {
-      starsDelta += 1;
     }
   } else {
     newStreak = 0;
@@ -69,7 +67,7 @@ export async function updateUserStars(
     userId,
     matchId: "",
     delta: starsDelta,
-    reason: isCorrect ? "WIN" : "LOSS",
+    reason: isCorrect ? (isGold ? "GOLD_WIN" : "WIN") : "LOSS",
   });
 
   if (streakBonus > 0) {
@@ -77,14 +75,6 @@ export async function updateUserStars(
       userId,
       delta: streakBonus,
       reason: "STREAK_BONUS",
-    });
-  }
-
-  if (isGold && isCorrect) {
-    await storage.createPointsLedger({
-      userId,
-      delta: 1,
-      reason: "GOLD_BONUS",
     });
   }
 
