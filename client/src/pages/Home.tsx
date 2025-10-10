@@ -42,6 +42,32 @@ export default function Home() {
     );
   }
 
+  // Check if end of day
+  if (prediction.endOfDay) {
+    return (
+      <div className="flex flex-col h-[calc(100vh-4rem)]">
+        <div className="sticky top-0 z-50 bg-background border-b border-border">
+          <div className="container mx-auto px-4 py-6 text-center">
+            <h1 className="text-4xl font-mono font-bold" data-testid="text-page-title">
+              THE MACHINE
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex-1 flex items-center justify-center">
+          <div className="max-w-md text-center space-y-4 px-4">
+            <div className="text-2xl font-mono font-bold" data-testid="text-end-of-day-title">
+              That's all for today!
+            </div>
+            <div className="text-muted-foreground font-mono" data-testid="text-end-of-day-message">
+              Check back tomorrow for more predictions.
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)]">
       <div className="sticky top-0 z-50 bg-background border-b border-border">
