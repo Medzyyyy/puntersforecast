@@ -145,7 +145,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
                 <MessageSquare className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-full sm:max-w-lg p-0">
+            <SheetContent side="right" className="w-full sm:max-w-md p-0">
               <ChatDrawer
                 matchId={data.match.id}
                 matchTitle={`${data.match.homeTeam} @ ${data.match.awayTeam}`}
