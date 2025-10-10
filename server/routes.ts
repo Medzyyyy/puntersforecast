@@ -389,27 +389,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch('/api/users/settings', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user.claims.sub;
-      const { hideRecord } = req.body;
-
-      if (typeof hideRecord !== "boolean") {
-        return res.status(400).json({ message: "hideRecord must be a boolean" });
-      }
-
-      const updatedUser = await storage.updateUser(userId, { hideRecord });
-      if (!updatedUser) {
-        return res.status(404).json({ message: "User not found" });
-      }
-
-      res.json({ success: true, hideRecord: updatedUser.hideRecord });
-    } catch (error) {
-      console.error("Error updating user settings:", error);
-      res.status(500).json({ message: "Failed to update settings" });
-    }
-  });
-
   app.get('/api/users/:userId/summary', isAuthenticated, async (req: any, res) => {
     try {
       const currentUserId = req.user.claims.sub;
@@ -452,8 +431,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const followers = await storage.getFollowers(userId);
       const following = await storage.getFollowing(userId);
 
-      const shouldHideStats = user.hideRecord && currentUserId !== userId;
-
       res.json({
         user: {
           id: user.id,
@@ -464,9 +441,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
           emailVerified: user.emailVerified,
-          hideRecord: user.hideRecord,
         },
-        stats: shouldHideStats ? null : stats,
+        stats,
         achievements: achievementDetails.filter(a => a !== null),
         recentPicks,
         isFollowing,
