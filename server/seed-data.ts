@@ -29,26 +29,34 @@ export async function seedDatabase() {
     }
   }
 
-  const tomorrow = new Date();
+  // Create multiple matches for testing
+  const now = new Date();
+  const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(19, 0, 0, 0);
 
-  const thread = await storage.createThread({ isDM: false });
+  const twoDaysOut = new Date(now);
+  twoDaysOut.setDate(twoDaysOut.getDate() + 2);
+  twoDaysOut.setHours(18, 0, 0, 0);
 
-  const match: InsertMatch = {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  yesterday.setHours(20, 0, 0, 0);
+
+  // Match 1: Scheduled NBA game
+  const thread1 = await storage.createThread({ isDM: false });
+  const match1: InsertMatch = {
     sport: "nba",
     league: "NBA",
     homeTeamId: "BOS",
     awayTeamId: "LAL",
     startTime: tomorrow,
     status: "SCHEDULED",
-    roomThreadId: thread.id,
+    roomThreadId: thread1.id,
   };
-
-  const createdMatch = await storage.createMatch(match);
-
-  const prediction: InsertPrediction = {
-    matchId: createdMatch.id,
+  const createdMatch1 = await storage.createMatch(match1);
+  const prediction1: InsertPrediction = {
+    matchId: createdMatch1.id,
     machinePick: "HOME",
     confidencePct: 68,
     analysisAt: new Date(),
@@ -61,16 +69,116 @@ export async function seedDatabase() {
     ],
     sources: [
       { title: "ESPN Game Preview", url: "https://espn.com", kind: "preview", capturedAt: new Date().toISOString() },
-      { title: "NBA Injury Report", url: "https://nba.com", kind: "injury", capturedAt: new Date().toISOString() },
     ],
-    contentHash: "mock-hash-123456",
+    contentHash: "mock-hash-1",
   };
+  await storage.createPrediction(prediction1);
+  await storage.updateCommunityCounter(createdMatch1.id, { agreeCount: 0, disagreeCount: 0 });
 
-  await storage.createPrediction(prediction);
+  // Match 2: Scheduled EPL game
+  const thread2 = await storage.createThread({ isDM: false });
+  const match2: InsertMatch = {
+    sport: "soccer",
+    league: "EPL",
+    homeTeamId: "MCI",
+    awayTeamId: "LIV",
+    startTime: twoDaysOut,
+    status: "SCHEDULED",
+    roomThreadId: thread2.id,
+  };
+  const createdMatch2 = await storage.createMatch(match2);
+  const prediction2: InsertPrediction = {
+    matchId: createdMatch2.id,
+    machinePick: "HOME",
+    confidencePct: 72,
+    analysisAt: new Date(),
+    modelVersion: "v1.0-mock",
+    rationaleBullets: [
+      "MCI unbeaten at home in last 15 matches",
+      "Strong attacking form with 3+ goals in 5 straight",
+      "LIV defensive injuries affecting stability",
+      "Historical dominance: MCI 7-2 vs LIV at home",
+    ],
+    sources: [
+      { title: "Premier League Preview", url: "https://premierleague.com", kind: "preview", capturedAt: new Date().toISOString() },
+    ],
+    contentHash: "mock-hash-2",
+  };
+  await storage.createPrediction(prediction2);
+  await storage.updateCommunityCounter(createdMatch2.id, { agreeCount: 0, disagreeCount: 0 });
 
-  await storage.updateCommunityCounter(createdMatch.id, {
-    agreeCount: 0,
-    disagreeCount: 0,
+  // Match 3: Another scheduled NBA game
+  const thread3 = await storage.createThread({ isDM: false });
+  const match3: InsertMatch = {
+    sport: "nba",
+    league: "NBA",
+    homeTeamId: "GSW",
+    awayTeamId: "PHX",
+    startTime: tomorrow,
+    status: "SCHEDULED",
+    roomThreadId: thread3.id,
+  };
+  const createdMatch3 = await storage.createMatch(match3);
+  const prediction3: InsertPrediction = {
+    matchId: createdMatch3.id,
+    machinePick: "AWAY",
+    confidencePct: 61,
+    analysisAt: new Date(),
+    modelVersion: "v1.0-mock",
+    rationaleBullets: [
+      "PHX riding 6-game winning streak",
+      "GSW injury concerns in frontcourt",
+      "PHX averaging 118 PPG in last 5 games",
+      "Road warriors: PHX 8-2 away this month",
+    ],
+    sources: [
+      { title: "NBA Stats", url: "https://nba.com", kind: "stats", capturedAt: new Date().toISOString() },
+    ],
+    contentHash: "mock-hash-3",
+  };
+  await storage.createPrediction(prediction3);
+  await storage.updateCommunityCounter(createdMatch3.id, { agreeCount: 0, disagreeCount: 0 });
+
+  // Match 4: Completed match (for testing completed tab)
+  const thread4 = await storage.createThread({ isDM: false });
+  const match4: InsertMatch = {
+    sport: "nba",
+    league: "NBA",
+    homeTeamId: "MIA",
+    awayTeamId: "NYK",
+    startTime: yesterday,
+    status: "FINAL",
+    scoreHome: 108,
+    scoreAway: 102,
+    officialResult: "HOME",
+    roomThreadId: thread4.id,
+  };
+  const createdMatch4 = await storage.createMatch(match4);
+  const prediction4: InsertPrediction = {
+    matchId: createdMatch4.id,
+    machinePick: "HOME",
+    confidencePct: 65,
+    analysisAt: new Date(),
+    modelVersion: "v1.0-mock",
+    rationaleBullets: [
+      "MIA strong home record this season",
+      "NYK struggle on back-to-back games",
+      "MIA's defense ranks top 5 in league",
+      "Key matchup advantage in the paint",
+    ],
+    sources: [
+      { title: "Game Analysis", url: "https://espn.com", kind: "preview", capturedAt: new Date().toISOString() },
+    ],
+    contentHash: "mock-hash-4",
+  };
+  await storage.createPrediction(prediction4);
+  await storage.updateCommunityCounter(createdMatch4.id, { agreeCount: 0, disagreeCount: 0 });
+  
+  // Grade the completed match
+  await storage.createGrading({
+    matchId: createdMatch4.id,
+    isMachineCorrect: true,
+    finalizedAt: new Date(),
   });
 
   const goldDate = new Date();
@@ -79,7 +187,7 @@ export async function seedDatabase() {
   try {
     await storage.createDailyGold({
       goldDate,
-      matchId: createdMatch.id,
+      matchId: createdMatch1.id,
       status: "PENDING",
     });
   } catch (e) {
