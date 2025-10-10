@@ -1,5 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
+import { db } from "./db";
+import { users } from "@shared/schema";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
@@ -94,7 +96,7 @@ async function dailyPredictionGeneration() {
 }
 
 export async function dailyGoldSelection() {
-  console.log("[CRON] Running daily gold selection at 00:00 UTC");
+  console.log("[CRON] Running daily gold lottery at 00:00 UTC");
 
   try {
     const now = new Date();
@@ -107,56 +109,35 @@ export async function dailyGoldSelection() {
 
     const existingGold = await storage.getDailyGold(today);
     if (existingGold) {
-      console.log("[CRON] Gold already selected for today");
+      console.log("[CRON] Gold lottery already completed for today");
       return;
     }
 
-    const allMatches = await storage.getMatches();
-    const todayMatches = allMatches.filter(
-      (match) => {
-        const matchDate = new Date(match.startTime);
-        const matchUTCDay = new Date(Date.UTC(
-          matchDate.getUTCFullYear(),
-          matchDate.getUTCMonth(),
-          matchDate.getUTCDate(),
-          0, 0, 0, 0
-        ));
-        return match.status !== "FINAL" && matchUTCDay.getTime() === today.getTime();
-      }
-    );
+    // Count total registered users
+    const allUsers = await db.select({ id: users.id }).from(users);
+    const userCount = allUsers.length;
 
-    if (todayMatches.length === 0) {
-      console.log("[CRON] No matches available for gold selection today");
+    console.log(`[CRON] Total registered users: ${userCount}`);
+
+    if (userCount < 100) {
+      console.log("[CRON] Not enough users (need 100+). No gold lottery today.");
       return;
     }
 
-    const allPicks = [];
-    for (const match of todayMatches) {
-      const picks = await storage.getPicksByMatch(match.id);
-      for (const pick of picks) {
-        allPicks.push({ match, pick });
-      }
-    }
+    // Pick a random user
+    const randomIndex = Math.floor(Math.random() * userCount);
+    const winner = allUsers[randomIndex];
 
-    if (allPicks.length > 0) {
-      const randomIndex = Math.floor(Math.random() * allPicks.length);
-      const { match: selectedMatch, pick: selectedPick } = allPicks[randomIndex];
+    const goldData: InsertDailyGold = {
+      goldDate: today,
+      winnerId: winner.id,
+      claimed: false,
+    };
 
-      const goldData: InsertDailyGold = {
-        goldDate: today,
-        matchId: selectedMatch.id,
-        status: "REVEALED",
-        revealedBy: selectedPick.userId,
-        revealedAt: now,
-      };
-
-      await storage.createDailyGold(goldData);
-      console.log(`[CRON] Selected user ${selectedPick.userId} as daily gold winner for match ${selectedMatch.id} on ${today.toISOString()}`);
-    } else {
-      console.log("[CRON] No picks yet for today's matches, gold selection deferred until first pick");
-    }
+    await storage.createDailyGold(goldData);
+    console.log(`[CRON] 🎯 User ${winner.id} won today's gold lottery! (5 stars available on first prediction)`);
   } catch (error) {
-    console.error("[CRON] Error in daily gold selection:", error);
+    console.error("[CRON] Error in daily gold lottery:", error);
   }
 }
 
