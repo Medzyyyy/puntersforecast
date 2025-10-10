@@ -673,7 +673,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "participantIds is required and must be a non-empty array" });
       }
 
-      const allParticipantIds = [...new Set([userId, ...participantIds])];
+      const allParticipantIds = Array.from(new Set([userId, ...participantIds]));
       
       for (const targetId of participantIds) {
         const isFollowing = await storage.isFollowing(userId, targetId);

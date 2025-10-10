@@ -1,6 +1,9 @@
 import OpenAI from "openai";
 import { storage } from "./storage";
 import type { InsertPrediction, Team, Match } from "@shared/schema";
+import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
+import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
+import { searchMatchNews, summarizeNews } from "./services/serp-api";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -32,7 +35,46 @@ interface PredictionResult {
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
   const { match, homeTeam, awayTeam } = context;
 
-  const prompt = `You are "The Machine" - an elite sports prediction AI system. Analyze this ${match.league} match and provide a data-driven prediction.
+  console.log(`[PREDICTION ENGINE] Gathering data for ${homeTeam.name} vs ${awayTeam.name}`);
+
+  const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
+  const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
+
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles] = await Promise.all([
+    getOddsForMatch(sport, homeTeam.name, awayTeam.name),
+    getTeamInfo(homeTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
+    getTeamInfo(awayTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
+    searchMatchNews(homeTeam.name, awayTeam.name, sportName),
+  ]);
+
+  const [homeForm, awayForm] = await Promise.all([
+    homeTeamInfo ? getTeamLastResults(homeTeamInfo.teamId, 5) : [],
+    awayTeamInfo ? getTeamLastResults(awayTeamInfo.teamId, 5) : [],
+  ]);
+
+  const historicalOdds = oddsData ? await getHistoricalOdds(sport, homeTeam.name, awayTeam.name) : [];
+  const lineMovement = analyzeLineMovement(historicalOdds);
+  const newsSummary = summarizeNews(newsArticles);
+
+  const oddsInfo = oddsData && oddsData.bookmakers.length > 0
+    ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
+        .filter(m => m.key === 'h2h')
+        .map(m => m.outcomes.map(o => `- ${o.name}: ${o.price > 0 ? '+' : ''}${o.price}`).join('\n'))
+        .join('\n')}\nLine Movement: ${lineMovement}`
+    : 'Betting odds unavailable';
+
+  const teamStatsInfo = `
+HOME TEAM (${homeTeam.name}):
+${homeTeamInfo ? `- Recent Form (last 5): ${homeForm.join('-') || 'N/A'}` : '- Stats unavailable'}
+
+AWAY TEAM (${awayTeam.name}):
+${awayTeamInfo ? `- Recent Form (last 5): ${awayForm.join('-') || 'N/A'}` : '- Stats unavailable'}`;
+
+  const newsInfo = newsArticles.length > 0
+    ? `\nRECENT NEWS & ANALYSIS:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
+    : '';
+
+  const prompt = `You are "The Machine" - an elite sports prediction AI system. Analyze this ${match.league} match using real data and provide a data-driven prediction.
 
 MATCH DETAILS:
 - League: ${match.league}
@@ -40,17 +82,24 @@ MATCH DETAILS:
 - Away Team: ${awayTeam.name}
 - Match Time: ${match.startTime.toISOString()}
 
+${oddsInfo}
+
+${teamStatsInfo}${newsInfo}
+
 TASK: Generate a prediction with the following structure:
 
 1. PREDICTION: Choose either "HOME" or "AWAY" as the winner
 2. CONFIDENCE: Provide a confidence percentage (55-85%)
 3. RATIONALE: Provide exactly 4 bullet points of analysis (keep each under 100 characters)
+   - Use the actual data provided (odds, form, news)
+   - Be specific and reference the real information
+   - Avoid generic statements
 
 Rules:
 - Be decisive and data-focused
-- Each rationale point should be concise and specific
-- Confidence should reflect realistic certainty (avoid extremes)
-- Consider team strength, home advantage, recent form
+- Each rationale point must reference actual data from above
+- Confidence should reflect the strength of available data
+- Consider all factors: odds, line movement, team form, news
 
 Respond in this exact JSON format:
 {
@@ -95,24 +144,51 @@ Respond in this exact JSON format:
       }
     }
 
+    const sources = [];
+    
+    if (oddsData) {
+      sources.push({
+        title: `Odds from ${oddsData.bookmakers[0]?.title || 'The Odds API'}`,
+        url: "https://the-odds-api.com",
+        kind: "odds",
+        capturedAt: new Date().toISOString(),
+      });
+    }
+    
+    if (homeTeamInfo || awayTeamInfo) {
+      sources.push({
+        title: "Team Statistics - TheSportsDB",
+        url: "https://www.thesportsdb.com",
+        kind: "stats",
+        capturedAt: new Date().toISOString(),
+      });
+    }
+
+    if (newsArticles.length > 0) {
+      newsArticles.slice(0, 2).forEach(article => {
+        sources.push({
+          title: article.title,
+          url: article.link,
+          kind: "news",
+          capturedAt: new Date().toISOString(),
+        });
+      });
+    }
+
+    if (sources.length === 0) {
+      sources.push({
+        title: "ESPN Stats & Analytics",
+        url: "https://www.espn.com",
+        kind: "stats",
+        capturedAt: new Date().toISOString(),
+      });
+    }
+
     return {
       machinePick: parsed.pick === "HOME" ? "HOME" : "AWAY",
       confidencePct: Math.min(Math.max(parsed.confidence || 65, 55), 85),
       rationaleBullets: parsed.rationale.slice(0, 4),
-      sources: [
-        {
-          title: "ESPN Stats & Analytics",
-          url: "https://www.espn.com",
-          kind: "stats",
-          capturedAt: new Date().toISOString(),
-        },
-        {
-          title: "Historical Match Data",
-          url: "https://www.thesportsdb.com",
-          kind: "history",
-          capturedAt: new Date().toISOString(),
-        },
-      ],
+      sources,
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
