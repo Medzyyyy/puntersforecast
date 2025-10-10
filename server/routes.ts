@@ -27,7 +27,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Public endpoint for random predictions (no auth required)
-  app.get('/api/predictions/random', async (req: any, res) => {
+  // The :offset parameter is just for cache-busting on the frontend
+  app.get('/api/predictions/random/:offset?', async (req: any, res) => {
     try {
       const matches = await storage.getMatches();
       const scheduledMatches = matches.filter(m => m.status === "SCHEDULED");

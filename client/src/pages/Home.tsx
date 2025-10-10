@@ -46,10 +46,9 @@ export default function Home() {
     <div className="flex flex-col h-[calc(100vh-4rem)]">
       <div className="sticky top-0 z-50 bg-background border-b border-border">
         <div className="container mx-auto px-4 py-6 text-center">
-          <h1 className="text-4xl font-mono font-bold mb-2" data-testid="text-page-title">
+          <h1 className="text-4xl font-mono font-bold" data-testid="text-page-title">
             THE MACHINE
           </h1>
-          <p className="text-muted-foreground font-mono">Daily predictions from the AI</p>
         </div>
       </div>
 

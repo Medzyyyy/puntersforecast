@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,9 +39,49 @@ interface PredictionData {
   };
 }
 
+function useCountdown(targetDate: string) {
+  const [timeLeft, setTimeLeft] = useState("");
+
+  useEffect(() => {
+    const calculateTimeLeft = () => {
+      const now = new Date().getTime();
+      const target = new Date(targetDate).getTime();
+      const difference = target - now;
+
+      if (difference <= 0) {
+        return "Match has started";
+      }
+
+      const days = Math.floor(difference / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((difference % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60));
+
+      if (days > 0) {
+        return `Starts in ${days}d ${hours}h`;
+      } else if (hours > 0) {
+        return `Starts in ${hours}h ${minutes}m`;
+      } else if (minutes > 0) {
+        return `Starts in ${minutes}m`;
+      } else {
+        return "Starting soon";
+      }
+    };
+
+    setTimeLeft(calculateTimeLeft());
+    const timer = setInterval(() => {
+      setTimeLeft(calculateTimeLeft());
+    }, 60000); // Update every minute
+
+    return () => clearInterval(timer);
+  }, [targetDate]);
+
+  return timeLeft;
+}
+
 export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: { data: PredictionData; isAuthenticated: boolean; showAnalysis?: boolean }) {
   const { toast } = useToast();
   const [chatOpen, setChatOpen] = useState(false);
+  const countdown = useCountdown(data.match.startTime);
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
@@ -85,15 +125,14 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
   return (
     <Card className="max-w-2xl mx-auto">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="text-sm text-muted-foreground uppercase tracking-wider">
-              {data.match.league} · {data.match.sport}
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2 flex-1">
+            <div className="text-base font-mono text-muted-foreground" data-testid="text-countdown">
+              {countdown}
             </div>
             <CardTitle className="text-2xl font-mono" data-testid="text-match-title">
               {data.match.homeTeam} @ {data.match.awayTeam}
             </CardTitle>
-            <div className="text-sm text-muted-foreground">{formattedDate}</div>
           </div>
           <Sheet open={chatOpen} onOpenChange={setChatOpen}>
             <SheetTrigger asChild>
@@ -119,33 +158,18 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
 
         {data.isGold && (
           <Badge className="w-fit bg-rank-oracle text-black font-mono" data-testid="badge-gold">
-            [ GOLD ] 2x stars bonus - You're the daily winner!
+            [ GOLD ] 2x stars bonus!
           </Badge>
         )}
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <div className="text-lg font-mono">
-            <span className={data.isGold ? "text-rank-oracle" : "text-muted-foreground"}>The Machine picks:</span>{" "}
-            <span className={`font-bold ${data.isGold ? "text-rank-oracle" : "text-foreground"}`} data-testid="text-machine-pick">
-              {data.prediction.machinePick}
-            </span>
-          </div>
-          <div className={`text-lg font-mono ${data.isGold ? "text-rank-oracle" : "text-muted-foreground"}`} data-testid="text-confidence">
-            Confidence: {data.prediction.confidencePct}%
+        <div className="text-center py-2">
+          <div className="text-sm font-mono text-muted-foreground mb-1">Predicted Winner</div>
+          <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-rank-oracle" : "text-foreground"}`} data-testid="text-machine-pick">
+            {data.prediction.machinePick}
           </div>
         </div>
-
-        {showAnalysis && (
-          <div className="space-y-1">
-            {data.prediction.rationaleBullets.map((bullet, i) => (
-              <div key={i} className="text-sm font-mono text-muted-foreground">
-                • {bullet}
-              </div>
-            ))}
-          </div>
-        )}
 
         {!isAuthenticated && (
           <div className="pt-4">
