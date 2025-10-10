@@ -30,6 +30,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
     try {
+      const userId = req.user?.claims?.sub;
+      
+      // Get today's date in YYYY-MM-DD format
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      
+      // Get all scheduled matches with predictions
       const matches = await storage.getMatches();
       const scheduledMatches = matches.filter(m => m.status === "SCHEDULED");
       
@@ -37,8 +44,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "No predictions available" });
       }
 
-      // Get random match
-      const randomMatch = scheduledMatches[Math.floor(Math.random() * scheduledMatches.length)];
+      // Filter out matches user has already seen today (if authenticated)
+      let unseenMatches = scheduledMatches;
+      if (userId) {
+        const seenPredictions = await storage.getSeenPredictions(userId, todayStr);
+        const seenMatchIds = new Set(seenPredictions.map((sp: { matchId: string }) => sp.matchId));
+        unseenMatches = scheduledMatches.filter(m => !seenMatchIds.has(m.id));
+        
+        // If no unseen matches, return end-of-day message
+        if (unseenMatches.length === 0) {
+          return res.json({
+            endOfDay: true,
+            message: "That's all for today! Check back tomorrow for more predictions.",
+          });
+        }
+      }
+
+      // Get random match from unseen
+      const randomMatch = unseenMatches[Math.floor(Math.random() * unseenMatches.length)];
 
       const prediction = await storage.getPredictionByMatchId(randomMatch.id);
       if (!prediction) {
@@ -48,14 +71,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const homeTeam = await storage.getTeam(randomMatch.homeTeamId);
       const awayTeam = await storage.getTeam(randomMatch.awayTeamId);
       
-      // Check if user is authenticated
-      const userId = req.user?.claims?.sub;
       const userPick = userId ? await storage.getUserPickForMatch(userId, randomMatch.id) : null;
       
-      const goldDate = new Date();
-      goldDate.setHours(0, 0, 0, 0);
-      const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = userId && dailyGold?.matchId === randomMatch.id && dailyGold.revealedBy === userId;
+      // Check if user is today's gold lottery winner
+      let isGold = false;
+      if (userId) {
+        const today = new Date(Date.UTC(
+          now.getUTCFullYear(),
+          now.getUTCMonth(),
+          now.getUTCDate(),
+          0, 0, 0, 0
+        ));
+        const dailyGold = await storage.getDailyGold(today);
+        
+        // User gets gold on their FIRST prediction if they're the winner and haven't claimed yet
+        if (dailyGold && dailyGold.winnerId === userId && !dailyGold.claimed) {
+          isGold = true;
+          
+          // Mark gold as claimed when user sees their first prediction
+          await storage.updateDailyGold(today, {
+            claimed: true,
+            claimedAt: new Date(),
+            claimedMatchId: randomMatch.id,
+          });
+        }
+        
+        // Record that user has seen this match today
+        await storage.createSeenPrediction({
+          userId,
+          matchId: randomMatch.id,
+          seenDate: todayStr,
+        });
+      }
 
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
@@ -104,10 +151,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const userPick = await storage.getUserPickForMatch(userId, scheduledMatch.id);
       
-      const goldDate = new Date();
-      goldDate.setHours(0, 0, 0, 0);
+      const now = new Date();
+      const goldDate = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        0, 0, 0, 0
+      ));
       const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = dailyGold?.matchId === scheduledMatch.id && dailyGold.revealedBy === userId;
+      const isGold = dailyGold?.winnerId === userId && dailyGold.claimedMatchId === scheduledMatch.id;
 
       let communityStats = null;
       if (userPick) {
@@ -243,8 +295,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const userPick = await storage.getUserPickForMatch(userId, match.id);
             const grading = await storage.getGradingByMatchId(match.id);
 
-            const goldDate = new Date(match.startTime);
-            goldDate.setHours(0, 0, 0, 0);
+            const matchDate = new Date(match.startTime);
+            const goldDate = new Date(Date.UTC(
+              matchDate.getUTCFullYear(),
+              matchDate.getUTCMonth(),
+              matchDate.getUTCDate(),
+              0, 0, 0, 0
+            ));
             const dailyGold = await storage.getDailyGold(goldDate);
 
             let isMachineCorrect: boolean | undefined;
@@ -272,7 +329,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               clock: match.clock,
               machinePick: prediction?.machinePick || "",
               userChoice: userPick?.choice,
-              isGold: dailyGold?.matchId === match.id && dailyGold.revealedBy === userId,
+              isGold: dailyGold?.winnerId === userId && dailyGold.claimedMatchId === match.id,
               isMachineCorrect,
               isUserCorrect,
             };
@@ -302,10 +359,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userPick = await storage.getUserPickForMatch(userId, match.id);
       const grading = await storage.getGradingByMatchId(match.id);
 
-      const goldDate = new Date(match.startTime);
-      goldDate.setHours(0, 0, 0, 0);
+      const matchDate = new Date(match.startTime);
+      const goldDate = new Date(Date.UTC(
+        matchDate.getUTCFullYear(),
+        matchDate.getUTCMonth(),
+        matchDate.getUTCDate(),
+        0, 0, 0, 0
+      ));
       const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = dailyGold?.matchId === match.id && dailyGold.revealedBy === userId;
+      const isGold = dailyGold?.winnerId === userId && dailyGold.claimedMatchId === match.id;
 
       let userResult;
       if (userPick && grading) {
@@ -838,8 +900,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const picks = await storage.getPicksByMatch(matchId);
       
-      const goldDate = new Date(match.startTime);
-      goldDate.setHours(0, 0, 0, 0);
+      const matchDate = new Date(match.startTime);
+      const goldDate = new Date(Date.UTC(
+        matchDate.getUTCFullYear(),
+        matchDate.getUTCMonth(),
+        matchDate.getUTCDate(),
+        0, 0, 0, 0
+      ));
       const dailyGold = await storage.getDailyGold(goldDate);
 
       const homeTeam = await storage.getTeam(match.homeTeamId);
@@ -850,7 +917,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           (pick.choice === "AGREE" && isMachineCorrect) ||
           (pick.choice === "DISAGREE" && !isMachineCorrect);
 
-        const isGoldWinner = dailyGold?.matchId === matchId && dailyGold?.revealedBy === pick.userId;
+        const isGoldWinner = dailyGold?.winnerId === pick.userId && dailyGold?.claimedMatchId === matchId;
         await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {
           matchId,
           homeTeam: homeTeam?.name || "",
