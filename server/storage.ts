@@ -108,6 +108,9 @@ export interface IStorage {
   getThreadMessages(threadId: string): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   getUserActiveMatchChats(userId: string): Promise<any[]>;
+  findOrCreateDMThread(participantIds: string[]): Promise<Thread>;
+  getUserDMThreads(userId: string): Promise<any[]>;
+  getThreadParticipants(threadId: string): Promise<any[]>;
   
   createPlayByPlayEvent(event: InsertPlayByPlayEvent): Promise<PlayByPlayEvent>;
   getPlayByPlayEvents(matchId: string): Promise<PlayByPlayEvent[]>;
@@ -399,6 +402,106 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`));
     
     return result;
+  }
+
+  async findOrCreateDMThread(participantIds: string[]): Promise<Thread> {
+    const sortedIds = [...participantIds].sort();
+    
+    const existingThreads = await db
+      .select({
+        threadId: threadParticipants.threadId,
+        thread: threads,
+        participantCount: sql<number>`COUNT(*)`.as('participant_count'),
+      })
+      .from(threadParticipants)
+      .innerJoin(threads, eq(threadParticipants.threadId, threads.id))
+      .where(eq(threads.isDM, true))
+      .groupBy(threadParticipants.threadId, threads.id, threads.isDM, threads.createdAt)
+      .having(sql`COUNT(*) = ${sortedIds.length}`);
+    
+    for (const result of existingThreads) {
+      const participants = await db
+        .select({ userId: threadParticipants.userId })
+        .from(threadParticipants)
+        .where(eq(threadParticipants.threadId, result.threadId));
+      
+      const threadUserIds = participants.map(p => p.userId).sort();
+      if (JSON.stringify(threadUserIds) === JSON.stringify(sortedIds)) {
+        return result.thread;
+      }
+    }
+    
+    const [newThread] = await db.insert(threads).values({ isDM: true }).returning();
+    
+    for (const userId of participantIds) {
+      await db.insert(threadParticipants).values({
+        threadId: newThread.id,
+        userId,
+      });
+    }
+    
+    return newThread;
+  }
+
+  async getUserDMThreads(userId: string): Promise<any[]> {
+    const userThreads = await db
+      .select({
+        threadId: threadParticipants.threadId,
+        thread: threads,
+      })
+      .from(threadParticipants)
+      .innerJoin(threads, eq(threadParticipants.threadId, threads.id))
+      .where(and(
+        eq(threadParticipants.userId, userId),
+        eq(threads.isDM, true)
+      ));
+    
+    const threadsWithParticipants = await Promise.all(
+      userThreads.map(async ({ threadId, thread }) => {
+        const participants = await db
+          .select({
+            userId: users.id,
+            username: users.username,
+            rank: users.rank,
+            profileImageUrl: users.profileImageUrl,
+          })
+          .from(threadParticipants)
+          .innerJoin(users, eq(threadParticipants.userId, users.id))
+          .where(eq(threadParticipants.threadId, threadId));
+        
+        const lastMessage = await db
+          .select()
+          .from(messages)
+          .where(eq(messages.threadId, threadId))
+          .orderBy(desc(messages.createdAt))
+          .limit(1);
+        
+        return {
+          ...thread,
+          participants,
+          lastMessage: lastMessage[0] || null,
+        };
+      })
+    );
+    
+    return threadsWithParticipants.sort((a, b) => {
+      const aTime = a.lastMessage?.createdAt?.getTime() || 0;
+      const bTime = b.lastMessage?.createdAt?.getTime() || 0;
+      return bTime - aTime;
+    });
+  }
+
+  async getThreadParticipants(threadId: string): Promise<any[]> {
+    return await db
+      .select({
+        userId: users.id,
+        username: users.username,
+        rank: users.rank,
+        profileImageUrl: users.profileImageUrl,
+      })
+      .from(threadParticipants)
+      .innerJoin(users, eq(threadParticipants.userId, users.id))
+      .where(eq(threadParticipants.threadId, threadId));
   }
 
   async createPlayByPlayEvent(event: InsertPlayByPlayEvent): Promise<PlayByPlayEvent> {

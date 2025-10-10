@@ -18,6 +18,7 @@ import CompletedDetail from "@/pages/CompletedDetail";
 import Profile from "@/pages/Profile";
 import Achievements from "@/pages/Achievements";
 import Messages from "@/pages/Messages";
+import DMThread from "@/pages/DMThread";
 import Settings from "@/pages/Settings";
 import MatchChat from "@/pages/MatchChat";
 import NotFound from "@/pages/not-found";
@@ -49,6 +50,7 @@ function Router() {
           <Route path="/profile/:id" component={Profile} />
           <Route path="/achievements" component={Achievements} />
           <Route path="/messages" component={Messages} />
+          <Route path="/messages/:threadId" component={DMThread} />
           <Route path="/settings" component={Settings} />
           <Route path="/match-chat/:matchId" component={MatchChat} />
           <Route component={NotFound} />

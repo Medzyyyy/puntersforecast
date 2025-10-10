@@ -628,6 +628,167 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/dm-threads', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.passport?.user;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const dmThreads = await storage.getUserDMThreads(userId);
+      res.json(dmThreads);
+    } catch (error) {
+      console.error("Error fetching DM threads:", error);
+      res.status(500).json({ message: "Failed to fetch DM threads" });
+    }
+  });
+
+  app.post('/api/dm-threads', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.passport?.user;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { participantIds } = req.body;
+      
+      if (!participantIds || !Array.isArray(participantIds) || participantIds.length === 0) {
+        return res.status(400).json({ message: "participantIds is required and must be a non-empty array" });
+      }
+
+      const allParticipantIds = [...new Set([userId, ...participantIds])];
+      
+      for (const targetId of participantIds) {
+        const isFollowing = await storage.isFollowing(userId, targetId);
+        if (!isFollowing) {
+          return res.status(403).json({ message: "Can only DM users you follow" });
+        }
+      }
+
+      const thread = await storage.findOrCreateDMThread(allParticipantIds);
+      const participants = await storage.getThreadParticipants(thread.id);
+      
+      res.json({ ...thread, participants });
+    } catch (error) {
+      console.error("Error creating DM thread:", error);
+      res.status(500).json({ message: "Failed to create DM thread" });
+    }
+  });
+
+  app.post('/api/dm-threads/:threadId/participants', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.passport?.user;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { threadId } = req.params;
+      const { participantIds } = req.body;
+
+      if (!participantIds || !Array.isArray(participantIds) || participantIds.length === 0) {
+        return res.status(400).json({ message: "participantIds is required and must be a non-empty array" });
+      }
+
+      const existingParticipants = await storage.getThreadParticipants(threadId);
+      const isParticipant = existingParticipants.some(p => p.userId === userId);
+      
+      if (!isParticipant) {
+        return res.status(403).json({ message: "Must be a participant to add others" });
+      }
+
+      for (const newUserId of participantIds) {
+        const isFollowing = await storage.isFollowing(userId, newUserId);
+        if (!isFollowing) {
+          return res.status(403).json({ message: `Cannot add user ${newUserId}: you must be following them` });
+        }
+
+        const alreadyParticipant = existingParticipants.some(p => p.userId === newUserId);
+        if (!alreadyParticipant) {
+          await storage.addThreadParticipant({
+            threadId,
+            userId: newUserId,
+          });
+        }
+      }
+
+      const updatedParticipants = await storage.getThreadParticipants(threadId);
+      res.json({ participants: updatedParticipants });
+    } catch (error) {
+      console.error("Error adding participants:", error);
+      res.status(500).json({ message: "Failed to add participants" });
+    }
+  });
+
+  app.get('/api/dm-threads/:threadId/messages', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.passport?.user;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { threadId } = req.params;
+      
+      const participants = await storage.getThreadParticipants(threadId);
+      const isParticipant = participants.some(p => p.userId === userId);
+      
+      if (!isParticipant) {
+        return res.status(403).json({ message: "Must be a participant to view messages" });
+      }
+
+      const messages = await storage.getThreadMessages(threadId);
+      res.json(messages);
+    } catch (error) {
+      console.error("Error fetching messages:", error);
+      res.status(500).json({ message: "Failed to fetch messages" });
+    }
+  });
+
+  app.post('/api/dm-threads/:threadId/messages', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.passport?.user;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { threadId } = req.params;
+      const { text } = req.body;
+
+      if (!text || typeof text !== 'string' || text.trim().length === 0) {
+        return res.status(400).json({ message: "Message text is required" });
+      }
+
+      const participants = await storage.getThreadParticipants(threadId);
+      const isParticipant = participants.some(p => p.userId === userId);
+      
+      if (!isParticipant) {
+        return res.status(403).json({ message: "Must be a participant to send messages" });
+      }
+
+      const message = await storage.createMessage({
+        threadId,
+        userId,
+        kind: "USER",
+        text: text.trim(),
+      });
+
+      if (wss) {
+        wss.clients.forEach((client) => {
+          if (client.readyState === WebSocket.OPEN) {
+            client.send(JSON.stringify({
+              type: "dm",
+              data: { threadId, messageId: message.id },
+            }));
+          }
+        });
+      }
+
+      res.json(message);
+    } catch (error) {
+      console.error("Error sending message:", error);
+      res.status(500).json({ message: "Failed to send message" });
+    }
+  });
+
   app.post('/api/admin/grade-match/:matchId', isAuthenticated, async (req: any, res) => {
     try {
       const { matchId } = req.params;
