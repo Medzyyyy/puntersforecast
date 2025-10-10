@@ -68,24 +68,59 @@ export async function getHistoricalOdds(sport: 'basketball_nba' | 'soccer_epl', 
   try {
     const currentOdds = await getOddsForMatch(sport, homeTeam, awayTeam);
     if (!currentOdds || !currentOdds.bookmakers.length) {
+      console.log('[ODDS-API] No current odds available for historical analysis');
       return [];
     }
 
-    const h2hMarket = currentOdds.bookmakers[0].markets.find(m => m.key === 'h2h');
-    if (!h2hMarket) {
-      return [];
-    }
-
-    const homeOdds = h2hMarket.outcomes.find(o => o.name === currentOdds.home_team)?.price || 0;
-    const awayOdds = h2hMarket.outcomes.find(o => o.name === currentOdds.away_team)?.price || 0;
-
-    return [{
-      timestamp: new Date().toISOString(),
-      odds: {
-        home: homeOdds,
-        away: awayOdds
+    const eventId = currentOdds.id;
+    const historicalUrl = `${BASE_URL}/historical/sports/${sport}/events/${eventId}/odds?apiKey=${ODDS_API_KEY}&regions=us&markets=h2h&oddsFormat=american`;
+    
+    const historicalResponse = await fetch(historicalUrl);
+    
+    if (!historicalResponse.ok) {
+      console.log('[ODDS-API] Historical odds endpoint unavailable, using snapshot only');
+      
+      const h2hMarket = currentOdds.bookmakers[0].markets.find(m => m.key === 'h2h');
+      if (!h2hMarket) {
+        return [];
       }
-    }];
+
+      const homeOdds = h2hMarket.outcomes.find(o => o.name === currentOdds.home_team)?.price || 0;
+      const awayOdds = h2hMarket.outcomes.find(o => o.name === currentOdds.away_team)?.price || 0;
+
+      return [{
+        timestamp: new Date().toISOString(),
+        odds: {
+          home: homeOdds,
+          away: awayOdds
+        }
+      }];
+    }
+
+    const historicalData = await historicalResponse.json() as any;
+    
+    if (!historicalData.data || historicalData.data.length === 0) {
+      console.log('[ODDS-API] No historical data points available');
+      return [];
+    }
+
+    const historicalOdds: HistoricalOdds[] = historicalData.data.map((snapshot: any) => {
+      const bookmaker = snapshot.bookmakers?.[0];
+      const h2hMarket = bookmaker?.markets?.find((m: any) => m.key === 'h2h');
+      
+      const homeOdds = h2hMarket?.outcomes?.find((o: any) => o.name === currentOdds.home_team)?.price || 0;
+      const awayOdds = h2hMarket?.outcomes?.find((o: any) => o.name === currentOdds.away_team)?.price || 0;
+
+      return {
+        timestamp: snapshot.timestamp || new Date().toISOString(),
+        odds: {
+          home: homeOdds,
+          away: awayOdds
+        }
+      };
+    });
+
+    return historicalOdds.filter(h => h.odds.home !== 0 || h.odds.away !== 0);
   } catch (error) {
     console.error('[ODDS-API] Historical odds error:', error);
     return [];
@@ -93,8 +128,16 @@ export async function getHistoricalOdds(sport: 'basketball_nba' | 'soccer_epl', 
 }
 
 export function analyzeLineMovement(historicalOdds: HistoricalOdds[]): string {
-  if (historicalOdds.length < 2) {
-    return "Insufficient data for line movement analysis";
+  if (historicalOdds.length === 0) {
+    return "No odds data available";
+  }
+
+  if (historicalOdds.length === 1) {
+    const current = historicalOdds[0];
+    if (current.odds.home === 0 && current.odds.away === 0) {
+      return "No valid odds data";
+    }
+    return `Current snapshot only - Home: ${current.odds.home > 0 ? '+' : ''}${current.odds.home}, Away: ${current.odds.away > 0 ? '+' : ''}${current.odds.away}`;
   }
 
   const initial = historicalOdds[0];
