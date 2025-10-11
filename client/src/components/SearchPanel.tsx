@@ -17,7 +17,7 @@ export function SearchPanel() {
   const [query, setQuery] = useState("");
 
   const { data: results, isLoading } = useQuery<SearchResult[]>({
-    queryKey: ["/api/users/search", { q: query }],
+    queryKey: [`/api/users/search?q=${encodeURIComponent(query)}`],
     enabled: query.length > 0,
   });
 
