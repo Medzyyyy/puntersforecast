@@ -39,7 +39,9 @@ Preferred communication style: Simple, everyday language.
 - Profile pages with user stats, achievements, and recent picks
 - Leaderboard system with multiple views (daily, weekly, all-time)
 - Search functionality for users
-- Notifications panel
+- Notifications panel with unread count and mark as read functionality
+- Comprehensive settings page with password management, email preferences, and notification controls
+- DM system with group chat support: adding participants to 2-person DM creates new group thread
 
 ### Backend Architecture
 
@@ -68,6 +70,8 @@ Preferred communication style: Simple, everyday language.
 - Separate message types for chat and match updates
 - Automatic reconnection logic on client disconnection
 - Broadcasting system for real-time updates across connected clients
+- Consistent chat message format: [RANK]username: message (used in both match chat and DMs)
+- Group chat logic: converting 2-person DM to group creates new thread instead of modifying original
 
 **Business Logic:**
 - Rank progression system with star accumulation thresholds
@@ -89,6 +93,10 @@ Preferred communication style: Simple, everyday language.
 - Match start notifications sent 15 minutes before scheduled time
 - Follower activity notifications for picks made by followed users
 - All notifications stored in database with read/unread status
+- Mark individual notifications as read via PATCH endpoint
+- Mark all notifications as read with single API call
+- Unread count badge displayed in header
+- User preferences control which notifications are sent (rank-up, achievement, match start, follower picks)
 
 ### Data Storage
 
