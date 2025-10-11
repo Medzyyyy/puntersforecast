@@ -12,6 +12,8 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 import Home from "@/pages/Home";
 import Signup from "@/pages/Signup";
+import ForgotPassword from "@/pages/ForgotPassword";
+import ResetPassword from "@/pages/ResetPassword";
 import Leaderboards from "@/pages/Leaderboards";
 import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
@@ -45,6 +47,8 @@ function Router() {
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/signup" component={Signup} />
+          <Route path="/forgot-password" component={ForgotPassword} />
+          <Route path="/reset-password/:token" component={ResetPassword} />
           <Route path="/leaderboards" component={Leaderboards} />
           <Route path="/completed" component={Completed} />
           <Route path="/completed/:id" component={CompletedDetail} />

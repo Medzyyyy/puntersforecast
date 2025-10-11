@@ -172,16 +172,22 @@ router.post("/forgot-password", async (req, res) => {
   try {
     const validated = forgotPasswordSchema.parse(req.body);
     
+    console.log(`[AUTH] Forgot password request for email: ${validated.email}`);
+    
     // Find user by email
     const user = await storage.getUserByEmail(validated.email);
     
+    console.log(`[AUTH] User lookup result:`, user ? `Found user ${user.id}` : 'No user found');
+    
     // Always return success to prevent email enumeration
     if (!user) {
+      console.log('[AUTH] No user found, returning success (email enumeration protection)');
       return res.json({ message: "If that email exists, a password reset link has been sent" });
     }
     
     // Check if user has password (not Replit Auth user)
     if (!user.password) {
+      console.log(`[AUTH] User ${user.id} has no password (Replit Auth user), returning success`);
       return res.json({ message: "If that email exists, a password reset link has been sent" });
     }
     
@@ -189,18 +195,28 @@ router.post("/forgot-password", async (req, res) => {
     const resetToken = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
     
+    console.log(`[AUTH] Generated token for user ${user.id}, expires at ${expiresAt}`);
+    
     // Delete any existing tokens for this user
     await storage.deleteUserPasswordResetTokens(user.id);
     
     // Create new reset token
-    await storage.createPasswordResetToken({
+    const createdToken = await storage.createPasswordResetToken({
       userId: user.id,
       token: resetToken,
       expiresAt,
     });
     
-    // Send email
-    await sendPasswordResetEmail(validated.email, resetToken, user.username || 'User');
+    console.log(`[AUTH] Created password reset token:`, createdToken);
+    
+    // Send email (catch errors to prevent email enumeration and handle test environment restrictions)
+    try {
+      await sendPasswordResetEmail(validated.email, resetToken, user.username || 'User');
+      console.log(`[AUTH] Sent password reset email to ${validated.email}`);
+    } catch (emailError: any) {
+      console.error(`[AUTH] Failed to send email (continuing anyway for security):`, emailError.message);
+      // Continue anyway - don't reveal if email failed for enumeration protection
+    }
     
     res.json({ message: "If that email exists, a password reset link has been sent" });
   } catch (error) {
