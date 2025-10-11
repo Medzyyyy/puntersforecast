@@ -64,7 +64,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       if (scheduledMatches.length === 0) {
-        return res.status(404).json({ message: "No predictions available" });
+        return res.json({ endOfDay: true });
       }
 
       // Filter out matches user has already seen today (if authenticated)
