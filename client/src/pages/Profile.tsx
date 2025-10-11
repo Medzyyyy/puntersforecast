@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useRoute } from "wouter";
+import { useRoute, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,15 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useState } from "react";
+
+interface FollowerUser {
+  id: string;
+  username: string;
+  rank: string;
+  stars: number;
+}
 
 interface ProfileData {
   user: {
@@ -46,10 +55,22 @@ export default function Profile() {
   const [, params] = useRoute("/profile/:id");
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
+  const [followersOpen, setFollowersOpen] = useState(false);
+  const [followingOpen, setFollowingOpen] = useState(false);
 
   const { data, isLoading } = useQuery<ProfileData>({
     queryKey: ["/api/users", params?.id, "summary"],
     enabled: !!params?.id,
+  });
+
+  const { data: followers = [] } = useQuery<FollowerUser[]>({
+    queryKey: [`/api/users/${params?.id}/followers`],
+    enabled: followersOpen && !!params?.id,
+  });
+
+  const { data: following = [] } = useQuery<FollowerUser[]>({
+    queryKey: [`/api/users/${params?.id}/following`],
+    enabled: followingOpen && !!params?.id,
   });
 
   const followMutation = useMutation({
@@ -75,6 +96,26 @@ export default function Profile() {
         }, 500);
         return;
       }
+    },
+  });
+
+  const unfollowMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      await apiRequest("DELETE", `/api/follow/${userId}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${params?.id}/following`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "summary"] });
+    },
+  });
+
+  const removeFollowerMutation = useMutation({
+    mutationFn: async (followerId: string) => {
+      await apiRequest("DELETE", `/api/users/${params?.id}/remove-follower/${followerId}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${params?.id}/followers`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "summary"] });
     },
   });
 
@@ -150,19 +191,95 @@ export default function Profile() {
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4 border-t border-border pt-6">
-            <div className="space-y-1">
-              <div className="text-2xl font-mono font-bold" data-testid="text-followers">
-                {data.followersCount}
-              </div>
-              <div className="text-sm text-muted-foreground">Followers</div>
-            </div>
+            <Sheet open={followersOpen} onOpenChange={setFollowersOpen}>
+              <SheetTrigger asChild>
+                <button className="space-y-1 text-left hover-elevate active-elevate-2 p-2 -m-2" data-testid="button-followers">
+                  <div className="text-2xl font-mono font-bold" data-testid="text-followers">
+                    {data.followersCount}
+                  </div>
+                  <div className="text-sm text-muted-foreground">Followers</div>
+                </button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle className="font-mono">Followers</SheetTitle>
+                </SheetHeader>
+                <div className="mt-6 space-y-2">
+                  {followers && followers.length > 0 ? (
+                    followers.map((follower) => (
+                      <div key={follower.id} className="flex items-center justify-between p-3 border border-border">
+                        <Link href={`/profile/${follower.id}`}>
+                          <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`follower-${follower.id}`}>
+                            <RankTag rank={follower.rank as any} />
+                            <span className="font-mono font-semibold">{follower.username}</span>
+                          </button>
+                        </Link>
+                        {isOwnProfile && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => removeFollowerMutation.mutate(follower.id)}
+                            disabled={removeFollowerMutation.isPending}
+                            data-testid={`button-remove-${follower.id}`}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-sm text-muted-foreground text-center py-8">
+                      No followers yet
+                    </div>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
 
-            <div className="space-y-1">
-              <div className="text-2xl font-mono font-bold" data-testid="text-following">
-                {data.followingCount}
-              </div>
-              <div className="text-sm text-muted-foreground">Following</div>
-            </div>
+            <Sheet open={followingOpen} onOpenChange={setFollowingOpen}>
+              <SheetTrigger asChild>
+                <button className="space-y-1 text-left hover-elevate active-elevate-2 p-2 -m-2" data-testid="button-following">
+                  <div className="text-2xl font-mono font-bold" data-testid="text-following">
+                    {data.followingCount}
+                  </div>
+                  <div className="text-sm text-muted-foreground">Following</div>
+                </button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle className="font-mono">Following</SheetTitle>
+                </SheetHeader>
+                <div className="mt-6 space-y-2">
+                  {following && following.length > 0 ? (
+                    following.map((user) => (
+                      <div key={user.id} className="flex items-center justify-between p-3 border border-border">
+                        <Link href={`/profile/${user.id}`}>
+                          <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`following-${user.id}`}>
+                            <RankTag rank={user.rank as any} />
+                            <span className="font-mono font-semibold">{user.username}</span>
+                          </button>
+                        </Link>
+                        {isOwnProfile && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => unfollowMutation.mutate(user.id)}
+                            disabled={unfollowMutation.isPending}
+                            data-testid={`button-unfollow-${user.id}`}
+                          >
+                            Unfollow
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-sm text-muted-foreground text-center py-8">
+                      Not following anyone yet
+                    </div>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
           </div>
 
           <div className="border-t border-border pt-6">

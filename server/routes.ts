@@ -657,6 +657,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/users/:userId/followers', isAuthenticated, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      
+      const followers = await storage.getFollowers(userId);
+      const followerDetails = await Promise.all(
+        followers.map(async (follow) => {
+          const user = await storage.getUser(follow.followerId);
+          if (!user) return null;
+          
+          return {
+            id: user.id,
+            username: user.username || user.email || "Unknown",
+            rank: user.rank || "ROOKIE",
+            stars: user.stars || 0,
+          };
+        })
+      );
+
+      res.json(followerDetails.filter(user => user !== null));
+    } catch (error) {
+      console.error("Error fetching followers:", error);
+      res.status(500).json({ message: "Failed to fetch followers" });
+    }
+  });
+
+  app.delete('/api/users/:userId/remove-follower/:followerId', isAuthenticated, async (req: any, res) => {
+    try {
+      const currentUserId = req.session.userId;
+      const { userId, followerId } = req.params;
+
+      if (currentUserId !== userId) {
+        return res.status(403).json({ message: "Can only remove followers from your own profile" });
+      }
+
+      await storage.deleteFollow(followerId, currentUserId);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing follower:", error);
+      res.status(500).json({ message: "Failed to remove follower" });
+    }
+  });
+
+  app.get('/api/users/:userId/following', isAuthenticated, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      
+      const following = await storage.getFollowing(userId);
+      const followingDetails = await Promise.all(
+        following.map(async (follow) => {
+          const user = await storage.getUser(follow.followeeId);
+          if (!user) return null;
+          
+          return {
+            id: user.id,
+            username: user.username || user.email || "Unknown",
+            rank: user.rank || "ROOKIE",
+            stars: user.stars || 0,
+          };
+        })
+      );
+
+      res.json(followingDetails.filter(user => user !== null));
+    } catch (error) {
+      console.error("Error fetching following:", error);
+      res.status(500).json({ message: "Failed to fetch following" });
+    }
+  });
+
   app.get('/api/achievements', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;

@@ -17,33 +17,72 @@ import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDistanceToNow } from "date-fns";
 
+interface SearchUser {
+  id: string;
+  username: string;
+  rank: string;
+  stars: number;
+  profileImageUrl?: string;
+}
+
+interface DMThread {
+  id: string;
+  participants: Array<{
+    userId: string;
+    username: string;
+    rank: string;
+    profileImageUrl?: string;
+  }>;
+  lastMessage?: {
+    text: string;
+    createdAt: string;
+  };
+}
+
+interface FollowRelation {
+  followeeId: string;
+}
+
+interface UserSummary {
+  user: any;
+  stats: any;
+  achievements: any[];
+  recentPicks: any[];
+  isFollowing?: boolean;
+  canMessage?: boolean;
+  followersCount: number;
+  followingCount: number;
+  following?: FollowRelation[];
+}
+
 export default function Messages() {
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [isNewDMOpen, setIsNewDMOpen] = useState(false);
 
-  const { data: dmThreads, isLoading } = useQuery({
+  const { data: dmThreads, isLoading } = useQuery<DMThread[]>({
     queryKey: ["/api/dm-threads"],
     enabled: !!user,
   });
 
-  const { data: searchResults } = useQuery({
-    queryKey: ["/api/users/search", searchQuery],
+  const { data: searchResults } = useQuery<SearchUser[]>({
+    queryKey: [`/api/users/search?q=${encodeURIComponent(searchQuery)}`],
     enabled: searchQuery.length > 0,
   });
 
-  const { data: following } = useQuery({
+  const { data: following } = useQuery<UserSummary, Error, FollowRelation[]>({
     queryKey: [`/api/users/${user?.id}/summary`],
     enabled: !!user,
-    select: (data: any) => data.following || [],
+    select: (data): FollowRelation[] => data.following || [],
   });
 
-  const createDMThreadMutation = useMutation({
+  const createDMThreadMutation = useMutation<DMThread, Error, string[]>({
     mutationFn: async (participantIds: string[]) => {
-      return await apiRequest("POST", "/api/dm-threads", { participantIds });
+      const response = await apiRequest("POST", "/api/dm-threads", { participantIds });
+      return await response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data: DMThread) => {
       queryClient.invalidateQueries({ queryKey: ["/api/dm-threads"] });
       setIsNewDMOpen(false);
       setSelectedUsers([]);
@@ -63,9 +102,9 @@ export default function Messages() {
     return colors[rank] || "bg-slate-500";
   };
 
-  const getThreadTitle = (thread: any) => {
+  const getThreadTitle = (thread: DMThread) => {
     const otherParticipants = thread.participants.filter(
-      (p: any) => p.userId !== user?.id
+      (p) => p.userId !== user?.id
     );
     
     if (otherParticipants.length === 0) return "You";
@@ -118,8 +157,8 @@ export default function Messages() {
 
               {searchQuery && searchResults && (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {searchResults.map((user: any) => {
-                    const isFollowing = following?.some((f: any) => f.followeeId === user.id);
+                  {searchResults.map((user) => {
+                    const isFollowing = following?.some((f) => f.followeeId === user.id);
                     const isSelected = selectedUsers.includes(user.id);
                     
                     if (!isFollowing) return null;
@@ -158,7 +197,7 @@ export default function Messages() {
               {selectedUsers.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {selectedUsers.map(userId => {
-                    const user = searchResults?.find((u: any) => u.id === userId);
+                    const user = searchResults?.find((u) => u.id === userId);
                     if (!user) return null;
                     return (
                       <Badge key={userId} variant="secondary" className="gap-1">
@@ -199,7 +238,7 @@ export default function Messages() {
         </div>
       ) : dmThreads && dmThreads.length > 0 ? (
         <div className="space-y-2">
-          {dmThreads.map((thread: any) => (
+          {dmThreads.map((thread) => (
             <Link key={thread.id} href={`/messages/${thread.id}`}>
               <button
                 className="w-full p-4 border rounded-md hover-elevate text-left"
@@ -208,9 +247,9 @@ export default function Messages() {
                 <div className="flex items-center gap-3">
                   <div className="flex -space-x-2">
                     {thread.participants
-                      .filter((p: any) => p.userId !== user.id)
+                      .filter((p) => p.userId !== user.id)
                       .slice(0, 3)
-                      .map((p: any) => (
+                      .map((p) => (
                         <Avatar key={p.userId} className="w-10 h-10 border-2 border-background">
                           <AvatarImage src={p.profileImageUrl} />
                           <AvatarFallback>{p.username?.[0]?.toUpperCase()}</AvatarFallback>

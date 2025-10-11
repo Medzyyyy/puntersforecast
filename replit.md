@@ -38,10 +38,12 @@ Preferred communication style: Simple, everyday language.
 - Dynamic prediction cards with user interaction (Agree/Disagree)
 - Profile pages with user stats, achievements, and recent picks
 - Leaderboard system with multiple views (daily, weekly, all-time)
-- Search functionality for users
+- Search functionality for users (fixed query parameter bug in October 2025)
 - Notifications panel with unread count and mark as read functionality
 - Comprehensive settings page with password management, email preferences, and notification controls
-- DM system with group chat support: adding participants to 2-person DM creates new group thread
+- DM system with group chat support and user search for messaging
+- Clickable followers/following lists with Sheet dialogs
+- Unfollow and remove follower functionality
 
 ### Backend Architecture
 
