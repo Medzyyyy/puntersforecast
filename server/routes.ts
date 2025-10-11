@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./auth";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, dailyGoldSelection } from "./cron-jobs";
@@ -13,13 +13,24 @@ import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 let wss: WebSocketServer;
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  setupAuth(app);
+  await setupAuth(app);
+
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
 
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
     try {
-      const userId = req.user?.id;
+      const userId = req.user?.claims?.sub;
       
       // Get today's date in UTC
       const now = new Date();
@@ -116,7 +127,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/predictions/spotlight', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       
       const matches = await storage.getMatches();
       const scheduledMatch = matches.find(m => m.status === "SCHEDULED");
@@ -187,7 +198,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/picks', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const validated = insertPickSchema.parse(req.body);
 
       const existingPick = await storage.getUserPickForMatch(userId, validated.matchId);
@@ -248,7 +259,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/community/:matchId', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const { matchId } = req.params;
 
       const userPick = await storage.getUserPickForMatch(userId, matchId);
@@ -266,7 +277,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/completed/live', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const matches = await storage.getMatches();
       
       const completedMatches = await Promise.all(
@@ -329,7 +340,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/completed/:matchId/recap', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const { matchId } = req.params;
 
       const match = await storage.getMatch(matchId);
@@ -437,7 +448,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/users/:userId/summary', isAuthenticated, async (req: any, res) => {
     try {
-      const currentUserId = req.user.id;
+      const currentUserId = req.user.claims.sub;
       const { userId } = req.params;
 
       const user = await storage.getUser(userId);
@@ -504,7 +515,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/follow/:userId', isAuthenticated, async (req: any, res) => {
     try {
-      const followerId = req.user.id;
+      const followerId = req.user.claims.sub;
       const { userId } = req.params;
 
       await storage.createFollow({
@@ -521,7 +532,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete('/api/follow/:userId', isAuthenticated, async (req: any, res) => {
     try {
-      const followerId = req.user.id;
+      const followerId = req.user.claims.sub;
       const { userId } = req.params;
 
       await storage.deleteFollow(followerId, userId);
@@ -535,7 +546,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/achievements', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const allAchievements = await storage.getAllAchievements();
       const userAchievements = await storage.getUserAchievements(userId);
 
@@ -558,7 +569,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/match-chats', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const activeChats = await storage.getUserActiveMatchChats(userId);
       res.json(activeChats);
     } catch (error) {
@@ -569,7 +580,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/notifications', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const notifications = await storage.getUserNotifications(userId);
 
       res.json(notifications.map(n => ({
@@ -630,7 +641,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/matches/:matchId/chat', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
+      const userId = req.user.claims.sub;
       const { matchId } = req.params;
       const { text } = req.body;
 

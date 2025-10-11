@@ -13,7 +13,6 @@ import { useState } from "react";
 import { SearchPanel } from "./SearchPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { LoginModal } from "./LoginModal";
 
 interface HeaderProps {
   onMenuClick?: () => void;
