@@ -12,7 +12,7 @@ export async function generateUniqueUsername(): Promise<string> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const completion = await groq.chat.completions.create({
-        model: "mixtral-8x7b-32768",
+        model: "llama-3.1-8b-instant",
         messages: [
           {
             role: "system",
