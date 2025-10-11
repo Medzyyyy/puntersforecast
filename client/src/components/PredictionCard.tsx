@@ -179,7 +179,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
               size="lg"
               data-testid="button-login-cta"
             >
-              <a href="/api/login">
+              <a href="/signup">
                 Sign up to beat the machine
               </a>
             </Button>
