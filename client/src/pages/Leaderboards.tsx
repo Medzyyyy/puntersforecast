@@ -74,7 +74,7 @@ export default function Leaderboards() {
               {board === "stars" && "Stars"}
               {board === "slayers" && "Acc"}
               {board === "streaks" && "Streak"}
-              {board === "followed" && "Followers"}
+              {board === "followed" && "Flwrs"}
             </div>
             <div className="col-span-4 flex items-center">Achievements</div>
           </div>
