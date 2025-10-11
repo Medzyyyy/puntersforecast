@@ -143,6 +143,7 @@ export const grading = pgTable("grading", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   matchId: varchar("match_id").notNull().unique().references(() => matches.id),
   isMachineCorrect: boolean("is_machine_correct").notNull(),
+  postMortemAnalysis: text("post_mortem_analysis"),
   finalizedAt: timestamp("finalized_at").notNull(),
 });
 
