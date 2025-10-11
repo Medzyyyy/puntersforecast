@@ -22,9 +22,12 @@ export async function sendPasswordResetEmail(
               body {
                 font-family: 'Courier New', Courier, monospace;
                 background-color: #000000;
-                color: #ffffff;
+                color: #ffffff !important;
                 padding: 20px;
                 line-height: 1.6;
+              }
+              p {
+                color: #ffffff !important;
               }
               .container {
                 max-width: 600px;
@@ -41,7 +44,10 @@ export async function sendPasswordResetEmail(
               .header h1 {
                 font-size: 18px;
                 margin: 0;
-                color: #ffffff;
+                color: #ffffff !important;
+              }
+              .header p {
+                color: #ffffff !important;
               }
               .button {
                 display: inline-block;
@@ -61,7 +67,10 @@ export async function sendPasswordResetEmail(
                 color: #cccccc;
               }
               a {
-                color: #ffffff;
+                color: #ffffff !important;
+              }
+              strong {
+                color: #ffffff !important;
               }
             </style>
           </head>
@@ -79,7 +88,7 @@ export async function sendPasswordResetEmail(
               <a href="${resetUrl}" class="button">RESET PASSWORD</a>
               
               <p>Or copy and paste this link into your browser:</p>
-              <p style="word-break: break-all;">${resetUrl}</p>
+              <p style="word-break: break-all; color: #ffffff !important;">${resetUrl}</p>
               
               <p>This link will expire in <strong>1 hour</strong>.</p>
               
