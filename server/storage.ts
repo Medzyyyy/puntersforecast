@@ -75,6 +75,7 @@ export interface IStorage {
   createMatch(match: InsertMatch): Promise<Match>;
   updateMatch(id: string, data: Partial<Match>): Promise<Match | undefined>;
   getMatches(filters?: any): Promise<Match[]>;
+  getMatchesByTeams(homeTeamId: string, awayTeamId: string, sport: string, league: string): Promise<Match[]>;
   
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
   getPredictionByMatchId(matchId: string): Promise<Prediction | undefined>;
@@ -230,6 +231,22 @@ export class DatabaseStorage implements IStorage {
 
   async getMatches(filters?: any): Promise<Match[]> {
     return await db.select().from(matches).orderBy(desc(matches.startTime)).limit(50);
+  }
+
+  async getMatchesByTeams(homeTeamId: string, awayTeamId: string, sport: string, league: string): Promise<Match[]> {
+    return await db.select()
+      .from(matches)
+      .where(
+        and(
+          eq(matches.sport, sport),
+          eq(matches.league, league),
+          or(
+            and(eq(matches.homeTeamId, homeTeamId), eq(matches.awayTeamId, awayTeamId)),
+            and(eq(matches.homeTeamId, awayTeamId), eq(matches.awayTeamId, homeTeamId))
+          )
+        )
+      )
+      .orderBy(desc(matches.startTime));
   }
 
   async createPrediction(prediction: InsertPrediction): Promise<Prediction> {
