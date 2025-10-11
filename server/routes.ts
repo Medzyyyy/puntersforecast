@@ -67,14 +67,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({ endOfDay: true });
       }
       
-      const scheduledMatches = activeMatches;
+      // Filter matches to only those WITH predictions (prevents 404 errors)
+      const matchesWithPredictions = [];
+      for (const match of activeMatches) {
+        const prediction = await storage.getPredictionByMatchId(match.id);
+        if (prediction) {
+          matchesWithPredictions.push(match);
+        }
+      }
+
+      if (matchesWithPredictions.length === 0) {
+        return res.json({ endOfDay: true });
+      }
 
       // Filter out matches user has already seen today (if authenticated)
-      let unseenMatches = scheduledMatches;
+      let unseenMatches = matchesWithPredictions;
       if (userId) {
         const seenMatchIds = await storage.getSeenPredictions(userId, todayUTC);
         const seenSet = new Set(seenMatchIds);
-        unseenMatches = scheduledMatches.filter(m => !seenSet.has(m.id));
+        unseenMatches = matchesWithPredictions.filter(m => !seenSet.has(m.id));
         
         // If no unseen matches, return end-of-day message
         if (unseenMatches.length === 0) {
@@ -85,12 +96,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Get random match from unseen
+      // Get random match from unseen (all have predictions guaranteed)
       const randomMatch = unseenMatches[Math.floor(Math.random() * unseenMatches.length)];
 
+      // Get prediction (guaranteed to exist due to earlier filtering)
       const prediction = await storage.getPredictionByMatchId(randomMatch.id);
       if (!prediction) {
-        return res.status(404).json({ message: "No prediction found" });
+        // This should never happen due to earlier filtering, but TypeScript needs the check
+        return res.status(500).json({ message: "Internal error: prediction not found" });
       }
 
       const homeTeam = await storage.getTeam(randomMatch.homeTeamId);

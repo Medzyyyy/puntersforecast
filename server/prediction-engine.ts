@@ -145,17 +145,45 @@ Respond in this exact JSON format:
     const latency = Date.now() - startTime;
     console.log(`[PREDICTION ENGINE] Groq request completed in ${latency}ms`);
 
-    const responseText = completion.choices[0]?.message?.content || "";
+    let responseText = completion.choices[0]?.message?.content || "";
     
+    // Extract JSON object from response (may have markdown code blocks)
+    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      throw new Error("No JSON found in LLM response");
+    }
+    
+    responseText = jsonMatch[0];
+    
+    // Parse JSON with proper error handling for control characters
     let parsed;
     try {
+      // Try parsing directly first
       parsed = JSON.parse(responseText);
-    } catch {
-      const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        parsed = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error("Invalid JSON response from LLM");
+    } catch (parseError) {
+      // If direct parsing fails, it's likely due to unescaped newlines in string values
+      // Fix by properly escaping newlines, tabs, and other control characters within string values
+      const fixedJson = responseText.replace(
+        /"([^"]*?)"/g, 
+        (match, content) => {
+          // Escape control characters within string values
+          const escaped = content
+            .replace(/\\/g, '\\\\')  // Escape backslashes first
+            .replace(/\n/g, '\\n')   // Escape newlines
+            .replace(/\r/g, '\\r')   // Escape carriage returns
+            .replace(/\t/g, '\\t')   // Escape tabs
+            .replace(/"/g, '\\"');   // Escape quotes
+          return `"${escaped}"`;
+        }
+      );
+      
+      try {
+        parsed = JSON.parse(fixedJson);
+      } catch (secondError) {
+        console.error('[PREDICTION ENGINE] Original error:', parseError);
+        console.error('[PREDICTION ENGINE] Fixed JSON attempt error:', secondError);
+        console.error('[PREDICTION ENGINE] Response text:', responseText.substring(0, 1000));
+        throw new Error("Failed to parse LLM JSON response");
       }
     }
 
