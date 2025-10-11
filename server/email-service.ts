@@ -39,8 +39,9 @@ export async function sendPasswordResetEmail(
                 margin-bottom: 20px;
               }
               .header h1 {
-                font-size: 24px;
+                font-size: 18px;
                 margin: 0;
+                color: #ffffff;
               }
               .button {
                 display: inline-block;
@@ -67,7 +68,7 @@ export async function sendPasswordResetEmail(
           <body>
             <div class="container">
               <div class="header">
-                <h1>▸ PUNTERSFORECAST</h1>
+                <h1>▸ PUNTERS FORECAST</h1>
                 <p>Password Reset Request</p>
               </div>
               
