@@ -185,6 +185,12 @@ router.get("/user", async (req, res) => {
       currentStreak: user.currentStreak,
       bestStreak: user.bestStreak,
       profileImageUrl: user.profileImageUrl,
+      canChangePassword: !!user.password,
+      emailNotifications: user.emailNotifications,
+      notifyRankUp: user.notifyRankUp,
+      notifyAchievement: user.notifyAchievement,
+      notifyMatchStart: user.notifyMatchStart,
+      notifyFollowerPick: user.notifyFollowerPick,
     });
   } catch (error) {
     console.error("[AUTH] Get user error:", error);

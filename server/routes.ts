@@ -464,6 +464,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.patch('/api/user/preferences', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { emailNotifications, notifyRankUp, notifyAchievement, notifyMatchStart, notifyFollowerPick } = req.body;
+      
+      const updates: any = {};
+      if (typeof emailNotifications === 'boolean') updates.emailNotifications = emailNotifications;
+      if (typeof notifyRankUp === 'boolean') updates.notifyRankUp = notifyRankUp;
+      if (typeof notifyAchievement === 'boolean') updates.notifyAchievement = notifyAchievement;
+      if (typeof notifyMatchStart === 'boolean') updates.notifyMatchStart = notifyMatchStart;
+      if (typeof notifyFollowerPick === 'boolean') updates.notifyFollowerPick = notifyFollowerPick;
+
+      await storage.updateUser(userId, updates);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating preferences:", error);
+      res.status(500).json({ message: "Failed to update preferences" });
+    }
+  });
+
+  app.post('/api/user/change-password', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { currentPassword, newPassword } = req.body;
+      
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ message: "Current and new password are required" });
+      }
+
+      if (newPassword.length < 6) {
+        return res.status(400).json({ message: "New password must be at least 6 characters" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user || !user.password) {
+        return res.status(400).json({ message: "Cannot change password for this account" });
+      }
+
+      const bcrypt = await import('bcrypt');
+      const validPassword = await bcrypt.compare(currentPassword, user.password);
+      if (!validPassword) {
+        return res.status(400).json({ message: "Current password is incorrect" });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await storage.updateUser(userId, { password: hashedPassword });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error changing password:", error);
+      res.status(500).json({ message: "Failed to change password" });
+    }
+  });
+
   app.get('/api/users/:userId/summary', isAuthenticated, async (req: any, res) => {
     try {
       const currentUserId = req.user.claims.sub;

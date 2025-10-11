@@ -41,6 +41,11 @@ export const users = pgTable("users", {
   currentStreak: integer("current_streak").notNull().default(0),
   emailVerified: boolean("email_verified").notNull().default(false),
   country: varchar("country"),
+  emailNotifications: boolean("email_notifications").notNull().default(true),
+  notifyRankUp: boolean("notify_rank_up").notNull().default(true),
+  notifyAchievement: boolean("notify_achievement").notNull().default(true),
+  notifyMatchStart: boolean("notify_match_start").notNull().default(true),
+  notifyFollowerPick: boolean("notify_follower_pick").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
