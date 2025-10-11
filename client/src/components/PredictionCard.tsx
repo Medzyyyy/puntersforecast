@@ -175,12 +175,12 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
           <div className="pt-4">
             <Button
               asChild
-              className="w-full font-mono text-base hover-elevate active-elevate-2"
+              className="w-full font-mono text-sm hover-elevate active-elevate-2"
               size="lg"
               data-testid="button-login-cta"
             >
               <a href="/api/login">
-                Log in / Sign up to bet against the machine
+                Sign up to beat the machine
               </a>
             </Button>
           </div>
