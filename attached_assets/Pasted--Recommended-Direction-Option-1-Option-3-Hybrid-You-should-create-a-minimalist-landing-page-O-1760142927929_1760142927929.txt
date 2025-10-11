@@ -1,0 +1,100 @@
+🧭 Recommended Direction: Option 1 + Option 3 Hybrid
+
+You should create a minimalist landing page (Option 1) and add a short onboarding flow (Option 3) after the first login.
+
+Why both?
+
+The landing page sells the concept before the user even clicks “Log in.”
+
+The onboarding delivers the dopamine hook right after login — before they ever see the first prediction.
+
+Together, these two steps create a clean “see it → understand it → play it” journey that fits your brand perfectly.
+
+✳️ Option 1 — Minimalist Landing Page
+
+Keep it short, black background, white text, elegant typeface.
+Use it as a splash page that sets tone and credibility.
+
+Suggested Layout
+──────────────────────────────
+[ PuntersForecast ⚙ ]
+Play Against The Machine.
+
+AI predicts sports outcomes.
+You decide whether to agree or disagree.
+
+Every pick earns stars.
+Every win builds your rank.
+Somewhere in today’s feed, a hidden Gold prediction awaits.
+
+[ Get Started ]   [ Learn More ]
+──────────────────────────────
+
+“Learn More” expands into:
+
+How it works (Agree/Disagree)
+
+Rank system overview (stars, streaks)
+
+Simple explanation of The Machine
+
+“No gambling. Just prediction skill.”
+
+“Get Started” button:
+
+➡ Redirects to Replit Auth (OIDC)
+After login, it immediately routes to the Onboarding screen.
+
+🪄 Option 3 — Onboarding Flow (After First Login)
+
+Make this lightweight and text-only — still in the same minimalist tone.
+3–4 steps max, each shown as a short modal or slide:
+
+Slide 1 — Welcome
+
+Welcome to PuntersForecast.
+The Machine predicts. You decide whether to agree or disagree.
+Every decision earns XP and stars.
+
+Slide 2 — The Game
+
+Each day, you’ll get a new set of predictions.
+You can only play with today’s matches — no repeats, no do-overs.
+When you’re done, The Machine will tell you: No more predictions for today.
+
+Slide 3 — Gold Prediction
+
+Somewhere in the mix, a special hidden prediction exists.
+Find it. Win it. Earn +5 stars.
+
+Slide 4 — Ready?
+
+You’re all set.
+Start playing and see if you can outsmart The Machine.
+[Start Playing]
+
+🧱 Option 2 — Improved In-App Login Prompt (For Unauthenticated Users)
+
+Even with a landing page, unauthenticated users who go straight to /play should still see a friendly, compelling login message under the prediction card:
+
+“You can view today’s AI predictions,
+but only members can challenge The Machine.”
+[ Log in / Sign up to Play ]
+
+Below the button, add a small text:
+
+Earn stars. Build streaks. Climb the ranks.
+
+That phrasing converts better than “Log in to bet.”
+
+💡 Optional (Later): Custom Pre-Auth Page
+
+Once you have traction, you can replace the Replit-hosted login with your own page that wraps the Replit Auth redirect in your design.
+For now, it’s not essential — your hybrid setup will already feel professional and on-brand.
+
+✅ Summary
+Step	Purpose	Tone
+Landing Page	Explain & excite before login	Minimalist, cinematic
+Replit Auth	Simple login	Native redirect
+Onboarding	Teach core loops, Gold mechanic	Interactive text
+Main App	Daily loop, predictions, stars	Familiar minimalist UI
