@@ -47,25 +47,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         0, 0, 0, 0
       ));
       
-      // Get all scheduled matches with predictions for TODAY only
+      // Get all scheduled matches with predictions in the time window
+      // Show predictions: 12 hours before game to 1 hour after game start
+      const currentTime = now.getTime();
       const matches = await storage.getMatches();
-      const scheduledMatches = matches.filter(m => {
+      const activeMatches = matches.filter(m => {
         if (m.status !== "SCHEDULED") return false;
         
-        // Filter to only today's matches (UTC)
-        const matchDate = new Date(m.startTime);
-        const matchUTCDay = new Date(Date.UTC(
-          matchDate.getUTCFullYear(),
-          matchDate.getUTCMonth(),
-          matchDate.getUTCDate(),
-          0, 0, 0, 0
-        ));
-        return matchUTCDay.getTime() === todayUTC.getTime();
+        const matchTime = new Date(m.startTime).getTime();
+        const twelveHoursBefore = matchTime - (12 * 60 * 60 * 1000);
+        const oneHourAfter = matchTime + (1 * 60 * 60 * 1000);
+        
+        return currentTime >= twelveHoursBefore && currentTime <= oneHourAfter;
       });
       
-      if (scheduledMatches.length === 0) {
+      if (activeMatches.length === 0) {
         return res.json({ endOfDay: true });
       }
+      
+      const scheduledMatches = activeMatches;
 
       // Filter out matches user has already seen today (if authenticated)
       let unseenMatches = scheduledMatches;
