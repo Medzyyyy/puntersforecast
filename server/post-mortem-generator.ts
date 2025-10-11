@@ -1,0 +1,79 @@
+import OpenAI from "openai";
+import type { Match, Prediction } from "@shared/schema";
+import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
+import { searchMatchNews } from "./services/serp-api";
+import { getOddsForMatch } from "./services/odds-api";
+
+const groq = new OpenAI({
+  apiKey: process.env.GROQ_API_KEY || "",
+  baseURL: "https://api.groq.com/openai/v1",
+});
+
+interface PostMortemContext {
+  match: Match;
+  prediction: Prediction;
+  homeTeamName: string;
+  awayTeamName: string;
+  actualWinner: "HOME" | "AWAY" | "DRAW";
+}
+
+export async function generatePostMortemAnalysis(context: PostMortemContext): Promise<string> {
+  const { match, prediction, homeTeamName, awayTeamName, actualWinner } = context;
+  
+  console.log(`[POST-MORTEM] Analyzing why prediction failed for ${homeTeamName} vs ${awayTeamName}`);
+
+  const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
+  const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
+
+  const [homeTeamInfo, awayTeamInfo, newsArticles] = await Promise.all([
+    getTeamInfo(homeTeamName, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
+    getTeamInfo(awayTeamName, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
+    searchMatchNews(homeTeamName, awayTeamName, sportName),
+  ]);
+
+  const actualWinnerName = actualWinner === "HOME" ? homeTeamName : actualWinner === "AWAY" ? awayTeamName : "DRAW";
+  const predictedWinner = prediction.machinePick === "HOME" ? homeTeamName : prediction.machinePick === "AWAY" ? awayTeamName : "DRAW";
+
+  const matchResult = `Final Score: ${homeTeamName} ${match.scoreHome} - ${match.scoreAway} ${awayTeamName}`;
+
+  const newsInfo = newsArticles.length > 0
+    ? `\nMATCH AFTERMATH:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
+    : '';
+
+  const prompt = `You are "The Machine" - analyzing why your prediction was WRONG. Be brutally honest and educational.
+
+ORIGINAL PREDICTION:
+- Predicted Winner: ${predictedWinner}
+- Confidence: ${prediction.confidencePct}%
+- Reasoning: ${Array.isArray(prediction.rationaleBullets) ? (prediction.rationaleBullets as string[]).join('; ') : 'No reasoning available'}
+
+ACTUAL RESULT:
+- ${matchResult}
+- Actual Winner: ${actualWinnerName}
+
+${newsInfo}
+
+TASK: Provide a concise post-mortem analysis (3-5 sentences) explaining:
+1. What key factor(s) did I overlook or misjudge?
+2. What happened in the match that contradicted my prediction?
+3. What should I learn for future predictions between these teams?
+
+Be specific, reference the match data, and focus on actionable insights. Write in first person as "The Machine" admitting the mistake.`;
+
+  try {
+    const completion = await groq.chat.completions.create({
+      model: "mixtral-8x7b-32768",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7,
+      max_tokens: 500,
+    });
+
+    const analysis = completion.choices[0]?.message?.content?.trim() || "Analysis unavailable";
+    console.log(`[POST-MORTEM] Generated analysis: ${analysis.substring(0, 100)}...`);
+    
+    return analysis;
+  } catch (error) {
+    console.error("[POST-MORTEM] Error generating analysis:", error);
+    return "Unable to generate post-mortem analysis at this time.";
+  }
+}

@@ -1062,9 +1062,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         (prediction.machinePick === "AWAY" && officialResult === "AWAY") ||
         (prediction.machinePick === "DRAW" && officialResult === "DRAW");
 
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+
+      let postMortemAnalysis: string | undefined;
+      if (!isMachineCorrect && homeTeam && awayTeam) {
+        const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
+        postMortemAnalysis = await generatePostMortemAnalysis({
+          match,
+          prediction,
+          homeTeamName: homeTeam.name,
+          awayTeamName: awayTeam.name,
+          actualWinner: officialResult as "HOME" | "AWAY" | "DRAW",
+        });
+      }
+
       await storage.createGrading({
         matchId,
         isMachineCorrect,
+        postMortemAnalysis,
         finalizedAt: new Date(),
       });
 
@@ -1078,9 +1094,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         0, 0, 0, 0
       ));
       const dailyGold = await storage.getDailyGold(goldDate);
-
-      const homeTeam = await storage.getTeam(match.homeTeamId);
-      const awayTeam = await storage.getTeam(match.awayTeamId);
 
       for (const pick of picks) {
         const userWasCorrect = 
