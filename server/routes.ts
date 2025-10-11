@@ -32,9 +32,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user?.claims?.sub;
       
-      // Get today's date
+      // Get today's date in UTC
       const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const todayUTC = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        0, 0, 0, 0
+      ));
       
       // Get all scheduled matches with predictions
       const matches = await storage.getMatches();
@@ -47,7 +52,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Filter out matches user has already seen today (if authenticated)
       let unseenMatches = scheduledMatches;
       if (userId) {
-        const seenMatchIds = await storage.getSeenPredictions(userId, today);
+        const seenMatchIds = await storage.getSeenPredictions(userId, todayUTC);
         const seenSet = new Set(seenMatchIds);
         unseenMatches = scheduledMatches.filter(m => !seenSet.has(m.id));
         
@@ -76,20 +81,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Check if user is today's gold lottery winner
       let isGold = false;
       if (userId) {
-        const today = new Date(Date.UTC(
-          now.getUTCFullYear(),
-          now.getUTCMonth(),
-          now.getUTCDate(),
-          0, 0, 0, 0
-        ));
-        const dailyGold = await storage.getDailyGold(today);
+        const dailyGold = await storage.getDailyGold(todayUTC);
         
         // User gets gold on their FIRST prediction if they're the winner and haven't claimed yet
         if (dailyGold && dailyGold.winnerId === userId && !dailyGold.claimed) {
           isGold = true;
           
           // Mark gold as claimed when user sees their first prediction
-          await storage.updateDailyGold(today, {
+          await storage.updateDailyGold(todayUTC, {
             claimed: true,
             claimedAt: new Date(),
             claimedMatchId: randomMatch.id,
@@ -97,7 +96,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         // Record that user has seen this match today
-        await storage.addSeenPrediction(userId, randomMatch.id, today);
+        await storage.addSeenPrediction(userId, randomMatch.id, todayUTC);
       }
 
       // Never expose community stats on public endpoint to prevent data leakage
