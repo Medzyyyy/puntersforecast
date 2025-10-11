@@ -900,6 +900,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "participantIds is required and must be a non-empty array" });
       }
 
+      const existingThread = await storage.getThread(threadId);
+      if (!existingThread) {
+        return res.status(404).json({ message: "Thread not found" });
+      }
+
       const existingParticipants = await storage.getThreadParticipants(threadId);
       const isParticipant = existingParticipants.some(p => p.userId === userId);
       
@@ -912,18 +917,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!isFollowing) {
           return res.status(403).json({ message: `Cannot add user ${newUserId}: you must be following them` });
         }
+      }
 
-        const alreadyParticipant = existingParticipants.some(p => p.userId === newUserId);
-        if (!alreadyParticipant) {
+      const newParticipantIds = participantIds.filter(
+        id => !existingParticipants.some(p => p.userId === id)
+      );
+
+      if (newParticipantIds.length === 0) {
+        return res.status(400).json({ message: "All users are already participants" });
+      }
+
+      if (existingThread.isDM && existingParticipants.length === 2) {
+        const allParticipantIds = [
+          ...existingParticipants.map(p => p.userId),
+          ...newParticipantIds
+        ];
+
+        const newThread = await storage.createThread({ isDM: false });
+        
+        for (const participantId of allParticipantIds) {
           await storage.addThreadParticipant({
-            threadId,
-            userId: newUserId,
+            threadId: newThread.id,
+            userId: participantId,
           });
         }
+
+        const newParticipants = await storage.getThreadParticipants(newThread.id);
+        return res.json({ 
+          newThread: true,
+          thread: newThread,
+          participants: newParticipants 
+        });
+      }
+
+      for (const newUserId of newParticipantIds) {
+        await storage.addThreadParticipant({
+          threadId,
+          userId: newUserId,
+        });
       }
 
       const updatedParticipants = await storage.getThreadParticipants(threadId);
-      res.json({ participants: updatedParticipants });
+      res.json({ 
+        newThread: false,
+        participants: updatedParticipants 
+      });
     } catch (error) {
       console.error("Error adding participants:", error);
       res.status(500).json({ message: "Failed to add participants" });

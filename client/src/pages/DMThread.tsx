@@ -73,11 +73,17 @@ export default function DMThread() {
 
   const addParticipantsMutation = useMutation({
     mutationFn: async (participantIds: string[]) => {
-      return await apiRequest("POST", `/api/dm-threads/${threadId}/participants`, { participantIds });
+      const response = await apiRequest("POST", `/api/dm-threads/${threadId}/participants`, { participantIds });
+      return await response.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/dm-threads/${threadId}`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dm-threads"] });
+    onSuccess: (data) => {
+      if (data.newThread && data.thread) {
+        queryClient.invalidateQueries({ queryKey: ["/api/dm-threads"] });
+        navigate(`/messages/${data.thread.id}`);
+      } else {
+        queryClient.invalidateQueries({ queryKey: [`/api/dm-threads/${threadId}`] });
+        queryClient.invalidateQueries({ queryKey: ["/api/dm-threads"] });
+      }
       setIsAddParticipantOpen(false);
       setSelectedUsers([]);
       setSearchQuery("");
