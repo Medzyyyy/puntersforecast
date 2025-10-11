@@ -155,33 +155,78 @@ Respond in this exact JSON format:
     
     responseText = jsonMatch[0];
     
-    // Parse JSON with proper error handling for control characters
+    // Robust JSON parsing that handles control characters and malformed strings
+    // Strategy: Normalize control characters BEFORE attempting to parse
+    const normalizeJsonString = (json: string): string => {
+      // This approach fixes literal newlines/tabs/etc that break JSON parsing
+      // We'll manually walk through the string and fix unescaped control chars in string contexts
+      
+      let result = '';
+      let inString = false;
+      let escapeNext = false;
+      
+      for (let i = 0; i < json.length; i++) {
+        const char = json[i];
+        
+        if (escapeNext) {
+          // Previous char was backslash, keep current char as-is
+          result += char;
+          escapeNext = false;
+          continue;
+        }
+        
+        if (char === '\\') {
+          result += char;
+          escapeNext = true;
+          continue;
+        }
+        
+        if (char === '"') {
+          result += char;
+          inString = !inString;
+          continue;
+        }
+        
+        // Only process control characters when inside a string
+        if (inString) {
+          if (char === '\n') {
+            result += '\\n';
+            continue;
+          }
+          if (char === '\r') {
+            result += '\\r';
+            continue;
+          }
+          if (char === '\t') {
+            result += '\\t';
+            continue;
+          }
+          // Handle other control characters (ASCII 0-31 except those above)
+          const charCode = char.charCodeAt(0);
+          if (charCode < 32) {
+            // Skip other control chars
+            continue;
+          }
+        }
+        
+        result += char;
+      }
+      
+      return result;
+    };
+    
     let parsed;
     try {
       // Try parsing directly first
       parsed = JSON.parse(responseText);
     } catch (parseError) {
-      // If direct parsing fails, it's likely due to unescaped newlines in string values
-      // Fix by properly escaping newlines, tabs, and other control characters within string values
-      const fixedJson = responseText.replace(
-        /"([^"]*?)"/g, 
-        (match, content) => {
-          // Escape control characters within string values
-          const escaped = content
-            .replace(/\\/g, '\\\\')  // Escape backslashes first
-            .replace(/\n/g, '\\n')   // Escape newlines
-            .replace(/\r/g, '\\r')   // Escape carriage returns
-            .replace(/\t/g, '\\t')   // Escape tabs
-            .replace(/"/g, '\\"');   // Escape quotes
-          return `"${escaped}"`;
-        }
-      );
-      
+      // If that fails, normalize control characters and try again
       try {
-        parsed = JSON.parse(fixedJson);
+        const normalizedJson = normalizeJsonString(responseText);
+        parsed = JSON.parse(normalizedJson);
       } catch (secondError) {
         console.error('[PREDICTION ENGINE] Original error:', parseError);
-        console.error('[PREDICTION ENGINE] Fixed JSON attempt error:', secondError);
+        console.error('[PREDICTION ENGINE] Normalized parsing error:', secondError);
         console.error('[PREDICTION ENGINE] Response text:', responseText.substring(0, 1000));
         throw new Error("Failed to parse LLM JSON response");
       }
