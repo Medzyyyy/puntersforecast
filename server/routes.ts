@@ -577,12 +577,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         user: {
           id: user.id,
           username: user.username || user.email || "Unknown",
-          email: user.email || "",
           rank: user.rank,
           stars: user.stars,
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
-          emailVerified: user.emailVerified,
         },
         stats,
         achievements: achievementDetails.filter(a => a !== null),

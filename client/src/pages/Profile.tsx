@@ -13,12 +13,10 @@ interface ProfileData {
   user: {
     id: string;
     username: string;
-    email: string;
     rank: string;
     stars: number;
     currentStreak: number;
     bestStreak: number;
-    emailVerified: boolean;
   };
   stats: {
     totalPicks: number;
@@ -110,7 +108,6 @@ export default function Profile() {
                   {data.user.username}
                 </CardTitle>
               </div>
-              <div className="text-sm text-muted-foreground">{data.user.email}</div>
             </div>
 
             {!isOwnProfile && (
