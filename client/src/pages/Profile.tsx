@@ -211,7 +211,7 @@ export default function Profile() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-muted-foreground">{pick.choice}</span>
-                      {pick.wasCorrect !== undefined && (
+                      {pick.wasCorrect !== undefined ? (
                         <span
                           className={
                             pick.wasCorrect ? "text-green-500" : "text-destructive"
@@ -219,6 +219,10 @@ export default function Profile() {
                         >
                           {pick.wasCorrect ? "✓" : "✗"}
                         </span>
+                      ) : (
+                        <Badge variant="secondary" className="text-xs font-mono">
+                          PENDING
+                        </Badge>
                       )}
                     </div>
                   </div>

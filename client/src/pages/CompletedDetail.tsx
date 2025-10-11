@@ -132,6 +132,15 @@ export default function CompletedDetail() {
               <div className="font-mono">
                 The Machine picked: <span className="font-bold">{prediction.machinePick}</span> (
                 {prediction.confidencePct}%)
+                {grading && (
+                  <span
+                    className={
+                      grading.isMachineCorrect ? "text-green-500 ml-2" : "text-destructive ml-2"
+                    }
+                  >
+                    {grading.isMachineCorrect ? "✓" : "✗"}
+                  </span>
+                )}
               </div>
             ) : (
               <div className="font-mono text-muted-foreground">
