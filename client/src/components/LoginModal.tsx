@@ -134,20 +134,33 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
                 {loginMutation.isPending ? "Logging in..." : "Log In"}
               </Button>
 
-              <p className="text-sm text-center text-muted-foreground font-mono">
-                Don't have an account?{" "}
-                <button
-                  type="button"
-                  className="text-primary underline-offset-4 hover:underline font-mono"
-                  onClick={() => {
-                    onOpenChange(false);
-                    navigate("/signup");
-                  }}
-                  data-testid="link-signup"
-                >
-                  Sign up
-                </button>
-              </p>
+              <div className="space-y-2">
+                <div className="text-center">
+                  <Button
+                    asChild
+                    variant="ghost"
+                    className="font-mono text-sm"
+                    data-testid="link-forgot-password"
+                  >
+                    <a href="/forgot-password">Forgot password?</a>
+                  </Button>
+                </div>
+
+                <p className="text-sm text-center text-muted-foreground font-mono">
+                  Don't have an account?{" "}
+                  <button
+                    type="button"
+                    className="text-primary underline-offset-4 hover:underline font-mono"
+                    onClick={() => {
+                      onOpenChange(false);
+                      navigate("/signup");
+                    }}
+                    data-testid="link-signup"
+                  >
+                    Sign up
+                  </button>
+                </p>
+              </div>
             </div>
           </form>
         </Form>
