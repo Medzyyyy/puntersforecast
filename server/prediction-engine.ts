@@ -4,6 +4,7 @@ import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
 import { searchMatchNews, summarizeNews } from "./services/serp-api";
+import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -40,11 +41,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
   const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
 
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups] = await Promise.all([
     getOddsForMatch(sport, homeTeam.name, awayTeam.name),
     getTeamInfo(homeTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     getTeamInfo(awayTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     searchMatchNews(homeTeam.name, awayTeam.name, sportName),
+    getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
   ]);
 
   const [homeForm, awayForm] = await Promise.all([
@@ -74,7 +76,11 @@ ${awayTeamInfo ? `- Recent Form (last 5): ${awayForm.join('-') || 'N/A'}` : '- S
     ? `\nRECENT NEWS & ANALYSIS:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
     : '';
 
-  const prompt = `You are "The Machine" - an elite sports prediction AI system. Analyze this ${match.league} match using real data and provide a data-driven prediction.
+  const historicalInfo = historicalMatchups.length > 0
+    ? `\n${formatHistoryForPrompt(historicalMatchups)}\n\nLEARNING DIRECTIVE: Review past predictions and post-mortem analyses above. Identify patterns in what went wrong before and adjust your analysis accordingly. If past predictions failed due to overlooking certain factors, prioritize those factors now.`
+    : '';
+
+  const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
 
 MATCH DETAILS:
 - League: ${match.league}
