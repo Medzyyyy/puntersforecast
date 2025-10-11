@@ -194,27 +194,235 @@ export async function seedDatabase() {
   }
 
   const achievementsData: InsertAchievement[] = [
+    // Bronze tier - Starter achievements
     {
       id: "first_pick",
       title: "[FIRST PICK]",
       description: "Made your first prediction",
       tier: "BRONZE",
       type: "ONESHOT",
+      isSecret: false,
     },
+    
+    // Silver tier - Win streaks
     {
       id: "win_streak_3",
       title: "[STREAK3]",
       description: "Win 3 predictions in a row",
       tier: "SILVER",
       type: "ONESHOT",
+      isSecret: false,
     },
+    {
+      id: "win_streak_5",
+      title: "[STREAK5]",
+      description: "Win 5 predictions in a row",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Win streaks
     {
       id: "win_streak_10",
       title: "[STREAK10]",
       description: "Win 10 predictions in a row",
       tier: "GOLD",
       type: "ONESHOT",
+      isSecret: false,
     },
+    {
+      id: "win_streak_15",
+      title: "[STREAK15]",
+      description: "Win 15 predictions in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "win_streak_20",
+      title: "[STREAK20]",
+      description: "Win 20 predictions in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Bronze tier - Star milestones
+    {
+      id: "stars_50",
+      title: "[STARS50]",
+      description: "Earn 50 stars",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Star milestones
+    {
+      id: "stars_100",
+      title: "[STARS100]",
+      description: "Earn 100 stars",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Star milestones
+    {
+      id: "stars_500",
+      title: "[STARS500]",
+      description: "Earn 500 stars",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Accuracy achievements (min 20 picks)
+    {
+      id: "accuracy_75",
+      title: "[ACC75]",
+      description: "Reach 75% accuracy (min 20 picks)",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Accuracy achievements
+    {
+      id: "accuracy_80",
+      title: "[ACC80]",
+      description: "Reach 80% accuracy (min 20 picks)",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "accuracy_90",
+      title: "[ACC90]",
+      description: "Reach 90% accuracy (min 20 picks)",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Bronze tier - Pick milestones
+    {
+      id: "picks_10",
+      title: "[PICKS10]",
+      description: "Make 10 predictions",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Pick milestones
+    {
+      id: "picks_50",
+      title: "[PICKS50]",
+      description: "Make 50 predictions",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Pick milestones
+    {
+      id: "picks_100",
+      title: "[PICKS100]",
+      description: "Make 100 predictions",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - AI Slayer achievements
+    {
+      id: "slayer_5",
+      title: "[SLAYER5]",
+      description: "Beat The Machine 5 times",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - AI Slayer achievements
+    {
+      id: "slayer_10",
+      title: "[SLAYER10]",
+      description: "Beat The Machine 10 times",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "slayer_25",
+      title: "[SLAYER25]",
+      description: "Beat The Machine 25 times",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Bronze tier - Social achievements
+    {
+      id: "social_5",
+      title: "[SOCIAL5]",
+      description: "Get 5 followers",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Social achievements
+    {
+      id: "social_10",
+      title: "[SOCIAL10]",
+      description: "Get 10 followers",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Social achievements
+    {
+      id: "social_25",
+      title: "[SOCIAL25]",
+      description: "Get 25 followers",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Rank achievement
+    {
+      id: "reach_oracle",
+      title: "[ORACLE]",
+      description: "Reach Oracle rank",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Additional milestones
+    {
+      id: "stars_1000",
+      title: "[STARS1K]",
+      description: "Earn 1000 stars",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "picks_250",
+      title: "[PICKS250]",
+      description: "Make 250 predictions",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // SECRET - Special tier - Gold prediction
     {
       id: "gold_winner",
       title: "[GOLDx1]",
@@ -222,13 +430,7 @@ export async function seedDatabase() {
       tier: "SPECIAL",
       type: "PROGRESS",
       progressNeeded: 1,
-    },
-    {
-      id: "reach_oracle",
-      title: "[ORACLE]",
-      description: "Reach Oracle rank",
-      tier: "GOLD",
-      type: "ONESHOT",
+      isSecret: true,
     },
   ];
 

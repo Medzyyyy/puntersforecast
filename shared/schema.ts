@@ -172,6 +172,7 @@ export const achievements = pgTable("achievements", {
   tier: varchar("tier").notNull(),
   type: varchar("type").notNull(),
   progressNeeded: integer("progress_needed"),
+  isSecret: boolean("is_secret").notNull().default(false),
 });
 
 export type Achievement = typeof achievements.$inferSelect;

@@ -542,18 +542,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const achievements = await storage.getUserAchievements(userId);
-      const achievementDetails = await Promise.all(
-        achievements.map(async (ua) => {
-          const ach = await storage.getAllAchievements();
-          const achievement = ach.find(a => a.id === ua.achievementId);
+      const allAchievements = await storage.getAllAchievements();
+      const achievementDetails = achievements
+        .map((ua) => {
+          const achievement = allAchievements.find(a => a.id === ua.achievementId);
           return achievement ? {
             id: achievement.id,
             title: achievement.title,
             tier: achievement.tier,
             unlockedAt: ua.unlockedAt,
+            isSecret: achievement.isSecret,
           } : null;
         })
-      );
+        .filter(ach => {
+          // Filter out null values and secret achievements unless user is viewing own profile
+          if (!ach) return false;
+          // Only show secret achievements on user's own profile
+          if (ach.isSecret && currentUserId !== userId) {
+            return false;
+          }
+          return true;
+        });
 
       const isFollowing = await storage.isFollowing(currentUserId, userId);
       const stats = await storage.getUserStats(userId);
@@ -633,15 +642,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allAchievements = await storage.getAllAchievements();
       const userAchievements = await storage.getUserAchievements(userId);
 
-      const achievements = allAchievements.map(ach => {
-        const userAch = userAchievements.find(ua => ua.achievementId === ach.id);
-        return {
-          ...ach,
-          unlocked: !!userAch,
-          progress: userAch?.progress || 0,
-          unlockedAt: userAch?.unlockedAt,
-        };
-      });
+      const achievements = allAchievements
+        .map(ach => {
+          const userAch = userAchievements.find(ua => ua.achievementId === ach.id);
+          return {
+            ...ach,
+            unlocked: !!userAch,
+            progress: userAch?.progress || 0,
+            unlockedAt: userAch?.unlockedAt,
+          };
+        })
+        .filter(ach => {
+          // Only show secret achievements if the user has unlocked them
+          if (ach.isSecret) {
+            return ach.unlocked;
+          }
+          return true;
+        });
 
       res.json(achievements);
     } catch (error) {
