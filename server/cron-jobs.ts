@@ -41,43 +41,44 @@ function generateMockPrediction(matchId: string): InsertPrediction {
   };
 }
 
-async function dailyPredictionGeneration() {
-  console.log("[CRON] Running daily prediction generation at 00:00 UTC");
+async function hourlyPredictionGeneration() {
+  console.log("[CRON] Running hourly prediction generation");
 
   try {
-    console.log("[CRON] Syncing match data from ESPN API...");
-    await syncNBAMatches();
-    await syncEPLMatches();
-
+    // Sync matches for yesterday, today, and tomorrow
     const now = new Date();
-    const today = new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      0, 0, 0, 0
-    ));
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const today = new Date(now);
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const tomorrow = new Date(today);
-    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const yesterdayStr = yesterday.toISOString().split('T')[0].replace(/-/g, '');
+    const todayStr = today.toISOString().split('T')[0].replace(/-/g, '');
+    const tomorrowStr = tomorrow.toISOString().split('T')[0].replace(/-/g, '');
+
+    console.log("[CRON] Syncing match data from ESPN API for 3-day range...");
+    await syncNBAMatches([yesterdayStr, todayStr, tomorrowStr]);
+    await syncEPLMatches([yesterdayStr, todayStr, tomorrowStr]);
+
+    // Find games starting in 12-13 hours from now
+    const currentTime = now.getTime();
+    const twelveHoursFromNow = currentTime + (12 * 60 * 60 * 1000);
+    const thirteenHoursFromNow = currentTime + (13 * 60 * 60 * 1000);
 
     const scheduledMatches = await storage.getMatches();
-    const todayMatches = scheduledMatches.filter(
+    const matchesNeedingPredictions = scheduledMatches.filter(
       (match) => {
-        const matchDate = new Date(match.startTime);
-        const matchUTCDay = new Date(Date.UTC(
-          matchDate.getUTCFullYear(),
-          matchDate.getUTCMonth(),
-          matchDate.getUTCDate(),
-          0, 0, 0, 0
-        ));
-        return match.status === "SCHEDULED" && matchUTCDay.getTime() === today.getTime();
+        if (match.status !== "SCHEDULED") return false;
+        const matchTime = new Date(match.startTime).getTime();
+        return matchTime >= twelveHoursFromNow && matchTime < thirteenHoursFromNow;
       }
     );
 
-    console.log(`[CRON] Found ${todayMatches.length} scheduled matches for today (UTC)`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} matches starting in 12-13 hours`);
 
     const matchIdsNeedingPredictions = [];
-    for (const match of todayMatches) {
+    for (const match of matchesNeedingPredictions) {
       const existingPrediction = await storage.getPredictionByMatchId(match.id);
       if (!existingPrediction) {
         matchIdsNeedingPredictions.push(match.id);
@@ -89,9 +90,9 @@ async function dailyPredictionGeneration() {
       await batchGeneratePredictions(matchIdsNeedingPredictions);
     }
 
-    console.log("[CRON] Daily prediction generation complete");
+    console.log("[CRON] Hourly prediction generation complete");
   } catch (error) {
-    console.error("[CRON] Error in daily prediction generation:", error);
+    console.error("[CRON] Error in hourly prediction generation:", error);
   }
 }
 
@@ -237,10 +238,10 @@ async function dailyChatCleanup() {
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
-  cron.schedule("0 0 * * *", dailyPredictionGeneration, {
+  cron.schedule("0 * * * *", hourlyPredictionGeneration, {
     timezone: "UTC",
   });
-  console.log("[CRON] Scheduled: Daily prediction generation at 00:00 UTC");
+  console.log("[CRON] Scheduled: Hourly prediction generation (every hour)");
 
   cron.schedule("0 0 * * *", dailyGoldSelection, {
     timezone: "UTC",

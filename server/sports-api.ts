@@ -71,10 +71,21 @@ export async function fetchEPLScoreboard(date?: string): Promise<ESPNEvent[]> {
   }
 }
 
-export async function syncNBAMatches(date?: string): Promise<number> {
-  console.log(`[SYNC] Syncing NBA matches for ${date || "today"}...`);
+export async function syncNBAMatches(dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing NBA matches for ${dates ? dates.join(', ') : "today"}...`);
 
-  const events = await fetchNBAScoreboard(date);
+  // Fetch all dates
+  const allEvents: ESPNEvent[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) {
+      const events = await fetchNBAScoreboard(date);
+      allEvents.push(...events);
+    }
+  } else {
+    allEvents.push(...await fetchNBAScoreboard());
+  }
+  
+  const events = allEvents;
   let synced = 0;
 
   for (const event of events) {
@@ -151,10 +162,21 @@ export async function syncNBAMatches(date?: string): Promise<number> {
   return synced;
 }
 
-export async function syncEPLMatches(date?: string): Promise<number> {
-  console.log(`[SYNC] Syncing EPL matches for ${date || "today"}...`);
+export async function syncEPLMatches(dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing EPL matches for ${dates ? dates.join(', ') : "today"}...`);
 
-  const events = await fetchEPLScoreboard(date);
+  // Fetch all dates
+  const allEvents: ESPNEvent[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) {
+      const events = await fetchEPLScoreboard(date);
+      allEvents.push(...events);
+    }
+  } else {
+    allEvents.push(...await fetchEPLScoreboard());
+  }
+  
+  const events = allEvents;
   let synced = 0;
 
   for (const event of events) {
