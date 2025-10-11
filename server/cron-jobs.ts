@@ -1,7 +1,8 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users } from "@shared/schema";
+import { users, messages, matches } from "@shared/schema";
+import { eq } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
@@ -221,17 +222,52 @@ async function updatePlayByPlay() {
   }
 }
 
-async function dailyChatCleanup() {
-  console.log("[CRON] Running daily chat cleanup at 00:00 UTC (midnight)");
+async function matchChatCleanup() {
+  console.log("[CRON] Running match chat cleanup (1 hour after game ends)");
 
   try {
-    const deletedMessagesCount = await storage.deleteOldMatchChatMessages(24);
-    console.log(`[CRON] Deleted ${deletedMessagesCount} match chat messages older than 24 hours`);
-
-    const clearedThreadsCount = await storage.clearOldMatchThreads(24);
-    console.log(`[CRON] Cleared ${clearedThreadsCount} old match thread references`);
+    // Find all FINAL matches
+    const allMatches = await storage.getMatches();
+    const finalMatches = allMatches.filter(m => m.status === 'FINAL');
+    
+    let totalDeleted = 0;
+    let totalCleared = 0;
+    
+    for (const match of finalMatches) {
+      // Check if game ended more than 1 hour ago
+      const now = new Date();
+      const matchEndTime = new Date(match.startTime);
+      // Assume game duration: NBA = 3 hours, EPL = 2 hours
+      const gameDuration = match.league === 'NBA' ? 3 : 2;
+      matchEndTime.setHours(matchEndTime.getHours() + gameDuration);
+      
+      const oneHourAfterEnd = new Date(matchEndTime);
+      oneHourAfterEnd.setHours(oneHourAfterEnd.getHours() + 1);
+      
+      if (now >= oneHourAfterEnd && match.roomThreadId) {
+        // Delete messages for this specific match thread
+        const result = await db.delete(messages)
+          .where(eq(messages.threadId, match.roomThreadId))
+          .returning();
+        
+        if (result.length > 0) {
+          console.log(`[CRON] Deleted ${result.length} messages for match ${match.id} (ended ${oneHourAfterEnd.toISOString()})`);
+          totalDeleted += result.length;
+        }
+        
+        // Clear thread reference from match
+        await db.update(matches)
+          .set({ roomThreadId: null })
+          .where(eq(matches.id, match.id));
+        totalCleared++;
+      }
+    }
+    
+    if (totalDeleted > 0) {
+      console.log(`[CRON] Total: Deleted ${totalDeleted} messages from ${totalCleared} match threads`);
+    }
   } catch (error) {
-    console.error("[CRON] Error in daily chat cleanup:", error);
+    console.error("[CRON] Error in match chat cleanup:", error);
   }
 }
 
@@ -268,10 +304,10 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: Play-by-play updates every 2 minutes");
 
-  cron.schedule("0 0 * * *", dailyChatCleanup, {
+  cron.schedule("*/15 * * * *", matchChatCleanup, {
     timezone: "UTC",
   });
-  console.log("[CRON] Scheduled: Daily chat cleanup at 00:00 UTC (midnight)");
+  console.log("[CRON] Scheduled: Match chat cleanup every 15 minutes (1h after game ends)");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }
