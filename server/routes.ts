@@ -26,17 +26,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/user/complete-onboarding', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user.claims.sub;
-      await storage.updateUser(userId, { onboardingCompleted: true });
-      res.json({ success: true });
-    } catch (error) {
-      console.error("Error completing onboarding:", error);
-      res.status(500).json({ message: "Failed to complete onboarding" });
-    }
-  });
-
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {

@@ -39,7 +39,6 @@ export const users = pgTable("users", {
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   emailVerified: boolean("email_verified").notNull().default(false),
-  onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
   country: varchar("country"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
