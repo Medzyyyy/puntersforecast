@@ -416,6 +416,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
+          fullAnalysis: prediction.fullAnalysis,
           sources: prediction.sources as any[],
           analysisAt: prediction.analysisAt,
           modelVersion: prediction.modelVersion,

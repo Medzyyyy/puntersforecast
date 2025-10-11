@@ -112,6 +112,7 @@ export const predictions = pgTable("predictions", {
   analysisAt: timestamp("analysis_at").notNull(),
   modelVersion: varchar("model_version").notNull(),
   rationaleBullets: jsonb("rationale_bullets").notNull(),
+  fullAnalysis: text("full_analysis"),
   sources: jsonb("sources").notNull(),
   contentHash: varchar("content_hash").notNull(),
   createdAt: timestamp("created_at").defaultNow(),

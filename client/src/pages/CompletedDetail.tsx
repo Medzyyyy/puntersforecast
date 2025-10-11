@@ -24,6 +24,7 @@ interface CompletedDetailData {
     machinePick: string;
     confidencePct: number;
     rationaleBullets: string[];
+    fullAnalysis: string | null;
     sources: Array<{ title: string; url: string; kind: string; capturedAt: string }>;
     analysisAt: string;
     modelVersion: string;
@@ -180,13 +181,19 @@ export default function CompletedDetail() {
               </div>
               <div className="border-t border-border my-2" />
 
-              <div className="space-y-1" data-testid="text-machine-analysis">
-                {prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
-                  prediction.rationaleBullets.map((bullet, i) => (
-                    <div key={i} className="text-sm font-mono text-muted-foreground">
-                      • {bullet}
-                    </div>
-                  ))
+              <div data-testid="text-machine-analysis">
+                {prediction.fullAnalysis ? (
+                  <div className="text-sm font-mono text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                    {prediction.fullAnalysis}
+                  </div>
+                ) : prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
+                  <div className="space-y-1">
+                    {prediction.rationaleBullets.map((bullet, i) => (
+                      <div key={i} className="text-sm font-mono text-muted-foreground">
+                        • {bullet}
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <div className="text-sm font-mono text-muted-foreground">
                     Analysis data unavailable for this match.

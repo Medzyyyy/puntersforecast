@@ -25,6 +25,7 @@ interface PredictionResult {
   machinePick: "HOME" | "AWAY";
   confidencePct: number;
   rationaleBullets: string[];
+  fullAnalysis: string;
   sources: Array<{
     title: string;
     url: string;
@@ -96,21 +97,29 @@ TASK: Generate a prediction with the following structure:
 
 1. PREDICTION: Choose either "HOME" or "AWAY" as the winner
 2. CONFIDENCE: Provide a confidence percentage (55-85%)
-3. RATIONALE: Provide exactly 4 bullet points of analysis (keep each under 100 characters)
-   - Use the actual data provided (odds, form, news)
-   - Be specific and reference the real information
-   - Avoid generic statements
+3. FULL ANALYSIS: Write a comprehensive 3-4 paragraph prose analysis explaining your prediction
+   - First paragraph: Analyze the team with the advantage and why
+   - Second paragraph: Discuss key matchup factors and tactical considerations
+   - Third paragraph: Reference betting odds, line movement, and recent form
+   - Fourth paragraph (optional): Summarize why this prediction is justified
+   - Use actual data provided (odds, form, news, historical matchups)
+   - Be specific and reference real information
+   - Write in a confident, analytical tone
+   - Aim for 300-400 words total
+4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
 
 Rules:
 - Be decisive and data-focused
-- Each rationale point must reference actual data from above
+- Full analysis must be detailed and comprehensive
+- Each bullet point must reference actual data from above
 - Confidence should reflect the strength of available data
-- Consider all factors: odds, line movement, team form, news
+- Consider all factors: odds, line movement, team form, news, historical patterns
 
 Respond in this exact JSON format:
 {
   "pick": "HOME" or "AWAY",
   "confidence": 55-85,
+  "fullAnalysis": "comprehensive prose analysis here...",
   "rationale": ["point1", "point2", "point3", "point4"]
 }`;
 
@@ -130,7 +139,7 @@ Respond in this exact JSON format:
         },
       ],
       temperature: 0.7,
-      max_tokens: 500,
+      max_tokens: 1200,
     });
 
     const latency = Date.now() - startTime;
@@ -194,6 +203,7 @@ Respond in this exact JSON format:
       machinePick: parsed.pick === "HOME" ? "HOME" : "AWAY",
       confidencePct: Math.min(Math.max(parsed.confidence || 65, 55), 85),
       rationaleBullets: parsed.rationale.slice(0, 4),
+      fullAnalysis: parsed.fullAnalysis || "Analysis unavailable.",
       sources,
     };
   } catch (error) {
@@ -209,6 +219,7 @@ Respond in this exact JSON format:
         "Head-to-head record supports this outcome",
         "Statistical analysis shows favorable conditions",
       ],
+      fullAnalysis: "Analysis system temporarily unavailable. This prediction is based on historical patterns and statistical modeling.",
       sources: [
         {
           title: "ESPN Game Preview",
@@ -255,6 +266,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     analysisAt: new Date(),
     modelVersion: "v2.0-groq-mixtral",
     rationaleBullets: result.rationaleBullets,
+    fullAnalysis: result.fullAnalysis,
     sources: result.sources,
     contentHash,
   };
