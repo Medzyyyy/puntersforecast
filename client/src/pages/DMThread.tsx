@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ArrowLeft, Send, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDistanceToNow } from "date-fns";
+import { RankTag } from "@/components/RankTag";
 import {
   Dialog,
   DialogContent,
@@ -111,17 +112,6 @@ export default function DMThread() {
     if (selectedUsers.length > 0) {
       addParticipantsMutation.mutate(selectedUsers);
     }
-  };
-
-  const getRankColor = (rank: string) => {
-    const colors: Record<string, string> = {
-      ROOKIE: "text-slate-500",
-      APPRENTICE: "text-blue-500",
-      VETERAN: "text-purple-500",
-      MASTER: "text-orange-500",
-      ORACLE: "text-yellow-500",
-    };
-    return colors[rank] || "text-slate-500";
   };
 
   const getThreadTitle = () => {
@@ -245,23 +235,16 @@ export default function DMThread() {
           return (
             <div
               key={message.id}
-              className={`flex gap-3 ${isOwnMessage ? "flex-row-reverse" : ""}`}
+              className="font-mono text-sm break-words"
               data-testid={`message-${message.id}`}
             >
-              <Avatar className="w-8 h-8 flex-shrink-0">
-                <AvatarImage src={sender?.profileImageUrl} />
-                <AvatarFallback>{sender?.username?.[0]?.toUpperCase()}</AvatarFallback>
-              </Avatar>
-              <div className={`flex-1 min-w-0 ${isOwnMessage ? "text-right" : ""}`}>
-                <div className="flex items-baseline gap-2 mb-1">
-                  <span className={`font-mono text-sm font-semibold ${getRankColor(sender?.rank || "ROOKIE")}`}>
-                    [{sender?.rank || "ROOKIE"}] {sender?.username || "Unknown"}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatDistanceToNow(new Date(message.createdAt), { addSuffix: true })}
-                  </span>
-                </div>
-                <p className="text-sm break-words">{message.text}</p>
+              <div className="flex items-baseline gap-1 mb-1">
+                <RankTag rank={sender?.rank as any} className="flex-shrink-0" />
+                <span className="font-semibold">{sender?.username || "Unknown"}:</span>
+                <span className="text-foreground flex-1">{message.text}</span>
+                <span className="text-xs text-muted-foreground flex-shrink-0">
+                  {formatDistanceToNow(new Date(message.createdAt), { addSuffix: true })}
+                </span>
               </div>
             </div>
           );
