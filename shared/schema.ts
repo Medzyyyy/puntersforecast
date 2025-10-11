@@ -26,14 +26,15 @@ export const sessions = pgTable(
   (table) => [index("IDX_session_expire").on(table.expire)],
 );
 
-// User storage table (mandatory for Replit Auth, extended for PuntersForecast)
+// User storage table (extended for PuntersForecast with custom auth)
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  email: varchar("email").unique(),
-  firstName: varchar("first_name"),
-  lastName: varchar("last_name"),
+  email: varchar("email").unique().notNull(),
+  password: varchar("password").notNull(),
+  firstName: varchar("first_name").notNull(),
+  lastName: varchar("last_name").notNull(),
   profileImageUrl: varchar("profile_image_url"),
-  username: varchar("username").unique(),
+  username: varchar("username").unique().notNull(),
   rank: varchar("rank").notNull().default("ROOKIE"),
   stars: integer("stars").notNull().default(0),
   bestStreak: integer("best_streak").notNull().default(0),
