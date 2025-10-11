@@ -22,7 +22,7 @@ export async function sendPasswordResetEmail(
               body {
                 font-family: 'Courier New', Courier, monospace;
                 background-color: #000000;
-                color: #00ff00;
+                color: #ffffff;
                 padding: 20px;
                 line-height: 1.6;
               }
@@ -30,17 +30,21 @@ export async function sendPasswordResetEmail(
                 max-width: 600px;
                 margin: 0 auto;
                 background-color: #0a0a0a;
-                border: 2px solid #00ff00;
+                border: 2px solid #ffffff;
                 padding: 30px;
               }
               .header {
-                border-bottom: 2px solid #00ff00;
+                border-bottom: 2px solid #ffffff;
                 padding-bottom: 20px;
                 margin-bottom: 20px;
               }
+              .header h1 {
+                font-size: 24px;
+                margin: 0;
+              }
               .button {
                 display: inline-block;
-                background-color: #00ff00;
+                background-color: #ffffff;
                 color: #000000;
                 padding: 12px 24px;
                 text-decoration: none;
@@ -49,14 +53,14 @@ export async function sendPasswordResetEmail(
                 border: none;
               }
               .footer {
-                border-top: 2px solid #00ff00;
+                border-top: 2px solid #ffffff;
                 margin-top: 30px;
                 padding-top: 20px;
                 font-size: 12px;
-                color: #00aa00;
+                color: #cccccc;
               }
               a {
-                color: #00ff00;
+                color: #ffffff;
               }
             </style>
           </head>
