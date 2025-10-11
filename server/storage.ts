@@ -56,7 +56,7 @@ import {
   type InsertPasswordResetToken,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, ilike, or, gte, isNotNull, inArray, lt } from "drizzle-orm";
+import { eq, and, desc, sql, ilike, or, gte, lte, isNotNull, inArray, lt } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -118,6 +118,7 @@ export interface IStorage {
   getThreadMessages(threadId: string): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   deleteOldMatchChatMessages(hoursOld: number): Promise<number>;
+  clearOldMatchThreads(hoursOld: number): Promise<number>;
   getUserActiveMatchChats(userId: string): Promise<any[]>;
   findOrCreateDMThread(participantIds: string[]): Promise<Thread>;
   getUserDMThreads(userId: string): Promise<any[]>;
@@ -474,7 +475,40 @@ export class DatabaseStorage implements IStorage {
     return result.length;
   }
 
+  async clearOldMatchThreads(hoursOld: number): Promise<number> {
+    const cutoffTime = new Date();
+    cutoffTime.setHours(cutoffTime.getHours() - hoursOld);
+
+    const result = await db
+      .update(matches)
+      .set({ roomThreadId: null })
+      .where(
+        and(
+          isNotNull(matches.roomThreadId),
+          lt(matches.startTime, cutoffTime),
+          inArray(matches.status, ['FINAL', 'PROVISIONAL'])
+        )
+      )
+      .returning();
+
+    return result.length;
+  }
+
   async getUserActiveMatchChats(userId: string): Promise<any[]> {
+    const now = new Date();
+    const todayStart = new Date(Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      0, 0, 0, 0
+    ));
+    const todayEnd = new Date(Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      23, 59, 59, 999
+    ));
+
     const result = await db
       .select({
         matchId: matches.id,
@@ -491,7 +525,14 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(teams, eq(matches.homeTeamId, teams.id))
       .where(and(
         eq(picks.userId, userId),
-        isNotNull(matches.roomThreadId)
+        isNotNull(matches.roomThreadId),
+        or(
+          and(
+            gte(matches.startTime, todayStart),
+            lte(matches.startTime, todayEnd)
+          ),
+          inArray(matches.status, ['LIVE', 'SCHEDULED'])
+        )
       ))
       .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`));
     

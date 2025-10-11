@@ -224,8 +224,11 @@ async function dailyChatCleanup() {
   console.log("[CRON] Running daily chat cleanup at 00:00 UTC (midnight)");
 
   try {
-    const deletedCount = await storage.deleteOldMatchChatMessages(24);
-    console.log(`[CRON] Deleted ${deletedCount} match chat messages older than 24 hours`);
+    const deletedMessagesCount = await storage.deleteOldMatchChatMessages(24);
+    console.log(`[CRON] Deleted ${deletedMessagesCount} match chat messages older than 24 hours`);
+
+    const clearedThreadsCount = await storage.clearOldMatchThreads(24);
+    console.log(`[CRON] Cleared ${clearedThreadsCount} old match thread references`);
   } catch (error) {
     console.error("[CRON] Error in daily chat cleanup:", error);
   }
