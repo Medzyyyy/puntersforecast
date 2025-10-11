@@ -134,8 +134,8 @@ export interface IStorage {
   getUserRecentPicks(userId: string, limit?: number): Promise<any[]>;
 
   createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
-  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
-  deletePasswordResetToken(token: string): Promise<void>;
+  getPasswordResetTokenById(id: string): Promise<PasswordResetToken | undefined>;
+  deletePasswordResetTokenById(id: string): Promise<void>;
   deleteUserPasswordResetTokens(userId: string): Promise<void>;
 }
 
@@ -809,18 +809,18 @@ export class DatabaseStorage implements IStorage {
     return token;
   }
 
-  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+  async getPasswordResetTokenById(id: string): Promise<PasswordResetToken | undefined> {
     const [resetToken] = await db
       .select()
       .from(passwordResetTokens)
-      .where(eq(passwordResetTokens.token, token));
+      .where(eq(passwordResetTokens.id, id));
     return resetToken;
   }
 
-  async deletePasswordResetToken(token: string): Promise<void> {
+  async deletePasswordResetTokenById(id: string): Promise<void> {
     await db
       .delete(passwordResetTokens)
-      .where(eq(passwordResetTokens.token, token));
+      .where(eq(passwordResetTokens.id, id));
   }
 
   async deleteUserPasswordResetTokens(userId: string): Promise<void> {

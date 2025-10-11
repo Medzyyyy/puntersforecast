@@ -191,27 +191,33 @@ router.post("/forgot-password", async (req, res) => {
       return res.json({ message: "If that email exists, a password reset link has been sent" });
     }
     
-    // Generate reset token
-    const resetToken = crypto.randomBytes(32).toString('hex');
+    // Generate reset token (plaintext for email)
+    const plaintextToken = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
     
     console.log(`[AUTH] Generated token for user ${user.id}, expires at ${expiresAt}`);
     
+    // Hash the plaintext token before storing (security best practice)
+    const hashedToken = await bcrypt.hash(plaintextToken, 10);
+    
     // Delete any existing tokens for this user
     await storage.deleteUserPasswordResetTokens(user.id);
     
-    // Create new reset token
+    // Create new reset token (store hashed version)
     const createdToken = await storage.createPasswordResetToken({
       userId: user.id,
-      token: resetToken,
+      token: hashedToken,
       expiresAt,
     });
     
-    console.log(`[AUTH] Created password reset token:`, createdToken);
+    console.log(`[AUTH] Created password reset token with ID: ${createdToken.id}`);
     
-    // Send email (catch errors to prevent email enumeration and handle test environment restrictions)
+    // Combine token ID and plaintext for URL (format: {tokenId}:{plaintextToken})
+    const resetTokenForEmail = `${createdToken.id}:${plaintextToken}`;
+    
+    // Send email with combined token (catch errors to prevent email enumeration and handle test environment restrictions)
     try {
-      await sendPasswordResetEmail(validated.email, resetToken, user.username || 'User');
+      await sendPasswordResetEmail(validated.email, resetTokenForEmail, user.username || 'User');
       console.log(`[AUTH] Sent password reset email to ${validated.email}`);
     } catch (emailError: any) {
       console.error(`[AUTH] Failed to send email (continuing anyway for security):`, emailError.message);
@@ -233,8 +239,21 @@ router.post("/reset-password", async (req, res) => {
   try {
     const validated = resetPasswordSchema.parse(req.body);
     
-    // Find reset token
-    const resetToken = await storage.getPasswordResetToken(validated.token);
+    // Token format is: {tokenId}:{plaintextToken}
+    const tokenParts = validated.token.split(':');
+    
+    if (tokenParts.length !== 2) {
+      return res.status(400).json({ message: "Invalid or expired reset link" });
+    }
+    
+    const [tokenId, plaintextToken] = tokenParts;
+    
+    if (!tokenId || !plaintextToken) {
+      return res.status(400).json({ message: "Invalid or expired reset link" });
+    }
+    
+    // Get specific token by ID (efficient lookup)
+    const resetToken = await storage.getPasswordResetTokenById(tokenId);
     
     if (!resetToken) {
       return res.status(400).json({ message: "Invalid or expired reset link" });
@@ -242,8 +261,14 @@ router.post("/reset-password", async (req, res) => {
     
     // Check if token is expired
     if (new Date() > resetToken.expiresAt) {
-      await storage.deletePasswordResetToken(validated.token);
+      await storage.deletePasswordResetTokenById(resetToken.id);
       return res.status(400).json({ message: "Reset link has expired" });
+    }
+    
+    // Verify token matches (compare plaintext against hashed)
+    const isValid = await bcrypt.compare(plaintextToken, resetToken.token);
+    if (!isValid) {
+      return res.status(400).json({ message: "Invalid or expired reset link" });
     }
     
     // Hash new password
@@ -255,7 +280,7 @@ router.post("/reset-password", async (req, res) => {
     });
     
     // Delete the used token
-    await storage.deletePasswordResetToken(validated.token);
+    await storage.deletePasswordResetTokenById(resetToken.id);
     
     res.json({ message: "Password reset successfully" });
   } catch (error) {
