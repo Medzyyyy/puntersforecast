@@ -8,6 +8,14 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform wh
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Fixes (October 2025)
+
+**Prediction Caching Issue (Oct 11, 2025):**
+- Fixed critical bug where unauthenticated users saw "That's all for today!" due to aggressive caching
+- Root cause: TanStack Query `staleTime: Infinity` + HTTP 304 Not Modified responses
+- Solution: Override `staleTime: 0` for predictions query + add `Cache-Control: no-store` headers
+- Predictions now always fetch fresh data for both authenticated and unauthenticated users
+
 ## System Architecture
 
 ### Frontend Architecture

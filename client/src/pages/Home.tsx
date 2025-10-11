@@ -12,6 +12,8 @@ export default function Home() {
   const { data: prediction, isLoading, error } = useQuery<any>({
     queryKey: ["/api/predictions/random", refreshKey],
     enabled: true, // Always enabled, works for both auth and non-auth users
+    staleTime: 0, // Override global staleTime - always fetch fresh predictions
+    refetchOnMount: true, // Refetch when component mounts
   });
 
   const handleRefresh = () => {

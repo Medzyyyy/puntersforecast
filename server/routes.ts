@@ -34,6 +34,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
+    // Disable HTTP caching for predictions - they change frequently
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    
     try {
       // Support both custom auth (session) and legacy Replit auth
       const userId = req.session?.userId || req.user?.claims?.sub;
