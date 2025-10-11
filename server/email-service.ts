@@ -1,0 +1,104 @@
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+export async function sendPasswordResetEmail(
+  to: string,
+  resetToken: string,
+  username: string
+) {
+  const resetUrl = `${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}/reset-password/${resetToken}`;
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: 'PuntersForecast <onboarding@resend.dev>',
+      to,
+      subject: '[PuntersForecast] Password Reset Request',
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <style>
+              body {
+                font-family: 'Courier New', Courier, monospace;
+                background-color: #000000;
+                color: #00ff00;
+                padding: 20px;
+                line-height: 1.6;
+              }
+              .container {
+                max-width: 600px;
+                margin: 0 auto;
+                background-color: #0a0a0a;
+                border: 2px solid #00ff00;
+                padding: 30px;
+              }
+              .header {
+                border-bottom: 2px solid #00ff00;
+                padding-bottom: 20px;
+                margin-bottom: 20px;
+              }
+              .button {
+                display: inline-block;
+                background-color: #00ff00;
+                color: #000000;
+                padding: 12px 24px;
+                text-decoration: none;
+                font-weight: bold;
+                margin: 20px 0;
+                border: none;
+              }
+              .footer {
+                border-top: 2px solid #00ff00;
+                margin-top: 30px;
+                padding-top: 20px;
+                font-size: 12px;
+                color: #00aa00;
+              }
+              a {
+                color: #00ff00;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>▸ PUNTERSFORECAST</h1>
+                <p>Password Reset Request</p>
+              </div>
+              
+              <p>Hello <strong>${username}</strong>,</p>
+              
+              <p>You requested to reset your password. Click the button below to create a new password:</p>
+              
+              <a href="${resetUrl}" class="button">RESET PASSWORD</a>
+              
+              <p>Or copy and paste this link into your browser:</p>
+              <p style="word-break: break-all;">${resetUrl}</p>
+              
+              <p>This link will expire in <strong>1 hour</strong>.</p>
+              
+              <p>If you didn't request this password reset, you can safely ignore this email.</p>
+              
+              <div class="footer">
+                <p>▸ PuntersForecast - The Machine's predictions never sleep</p>
+                <p>This is an automated message. Please do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.error('[EMAIL] Failed to send password reset email:', error);
+      throw new Error('Failed to send password reset email');
+    }
+
+    console.log('[EMAIL] Password reset email sent to:', to);
+    return data;
+  } catch (error) {
+    console.error('[EMAIL] Error sending password reset email:', error);
+    throw error;
+  }
+}
