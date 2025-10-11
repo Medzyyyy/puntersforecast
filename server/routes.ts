@@ -47,9 +47,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         0, 0, 0, 0
       ));
       
-      // Get all scheduled matches with predictions
+      // Get all scheduled matches with predictions for TODAY only
       const matches = await storage.getMatches();
-      const scheduledMatches = matches.filter(m => m.status === "SCHEDULED");
+      const scheduledMatches = matches.filter(m => {
+        if (m.status !== "SCHEDULED") return false;
+        
+        // Filter to only today's matches (UTC)
+        const matchDate = new Date(m.startTime);
+        const matchUTCDay = new Date(Date.UTC(
+          matchDate.getUTCFullYear(),
+          matchDate.getUTCMonth(),
+          matchDate.getUTCDate(),
+          0, 0, 0, 0
+        ));
+        return matchUTCDay.getTime() === todayUTC.getTime();
+      });
       
       if (scheduledMatches.length === 0) {
         return res.status(404).json({ message: "No predictions available" });
