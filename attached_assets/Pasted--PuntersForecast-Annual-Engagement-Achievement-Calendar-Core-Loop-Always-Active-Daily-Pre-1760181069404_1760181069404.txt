@@ -1,0 +1,162 @@
+🗓️ PuntersForecast Annual Engagement & Achievement Calendar
+🎯 Core Loop (Always Active)
+
+Daily Prediction: “The Machine predicts one key matchup per sport.”
+
+Gold Prediction: One per UTC day, revealed by first viewer.
+
+XP & Stars: Universal across all sports.
+
+Leaderboards: Daily / Weekly / Seasonal.
+
+Achievements: Dynamically unlock based on streaks, sports diversity, Golds, etc.
+
+📆 Month-by-Month Breakdown
+JAN – APR | NBA & NFL Playoffs Era
+
+Focus: Intensity, high stakes, and streaks.
+Sports: NBA (primary), NFL playoffs, EPL.
+Engagement Events:
+
+“Playoff Slayer Season” leaderboard (NBA only)
+
+“Super Bowl Gold Event” — 3× XP Gold prediction
+
+“Streak Wars” challenge: hold a 7+ win streak across any sport
+
+Achievements:
+
+Title	Description
+Playoff Slayer	10 correct NBA playoff picks
+Gridiron Oracle	Outsmarted The Machine on the Super Bowl
+Hot Streak	7+ streak during any playoff week
+Perfect 5	5-for-5 in one week
+MAY – JUL | Off-Season Transition (NBA off, MLB + Soccer on)
+
+Focus: Retention, variety, discovery.
+Sports: MLB, UEFA, international soccer tournaments (Euro, Copa, Olympic qualifiers).
+Engagement Events:
+
+“Summer Season Leaderboard” — resets every June 1
+
+“World Gold” — Gold predictions across multiple sports
+
+“Beat History Week” — historical replays: users re-predict past AI picks
+
+Achievements:
+
+Title	Description
+Summer Slayer	Top 1% in Summer leaderboard
+Multi-Sport Mind	Predicted 3+ different sports in a week
+World Champion	Correctly picked 5 international finals
+Time Traveler	Beat The Machine on 10 archived matches
+AUG – SEP | NFL Kick-off + Soccer Season Start
+
+Focus: Return of hype, daily activity.
+Sports: NFL, Soccer (EPL, La Liga), MLB.
+Engagement Events:
+
+“Kick-Off Weekend” — double XP for first NFL week
+
+“Rivalry Week” — classic matchups (e.g., Man U v Liverpool)
+
+“Follower Challenge” — agree/disagree contests between mutual followers
+
+Achievements:
+
+Title	Description
+Season Opener	First pick of a new season
+Gridiron Rookie	10 NFL predictions logged
+Rival Crusher	Beat The Machine on a rivalry game
+Social Slayer	Won 5 predictions where a followed user disagreed
+OCT – DEC | NBA Returns + World Series + NFL Mid-Season
+
+Focus: Big-event rhythm + multi-sport chaos.
+Sports: NBA, NFL, MLB postseason, Soccer.
+Engagement Events:
+
+“Crossover Challenge” — streak across 3 different sports
+
+“Gold Rush Month (Nov)” — 2× Gold predictions weekly
+
+“Top Predictor of the Year” — Dec 31 snapshot with payouts
+
+Achievements:
+
+Title	Description
+Cross-Sport Master	3-sport streak of 5 wins
+Gold Collector	10 Gold predictions correct lifetime
+Machine Whisperer	70% season accuracy (min 50 picks)
+Year’s End Oracle	Top 10 finish in Yearly leaderboard
+🕹 Evergreen (Year-Round) Achievement Pool
+
+These stay active all year, regardless of season:
+
+Category	Achievement	Description
+Streaks	Streak 3 / 7 / 10 / 20	Hit win streak milestones
+Volume	Pick 25 / 100 / 500	Longevity rewards
+Gold Events	Gold Discoverer / Gold Winner / Gold 3 Streak	Daily-gold participation
+Accuracy	AI Slayer 50 / 80	Beat The Machine’s high-confidence picks
+Social	Mutual 5 / Mutual 10	Build network of predictors
+Special	History Buff	Beat 10 archived games
+Diversity	Global Gambler	Predicted in 5+ sports
+Consistency	Daily Grind 30	Pick daily for 30 consecutive days
+🧠 Engagement Architecture
+Loop	Duration	Trigger	Reward
+Micro	Daily	New prediction appears	XP + Stars
+Mid	Weekly	Gold prediction + streak recap	Leaderboard placement
+Macro	Seasonal	Major sports season	Titles, payouts, badges
+Meta	Annual	Yearly reset (Top Predictor)	Prestige + real prize
+🔔 Retention Systems
+
+Daily Reminder Notifications
+
+“Today’s Gold is live.”
+
+“Your 3-day streak is hot — keep it going.”
+
+“You’re 1 win away from Streak 7!”
+
+Weekly Recap Email (when emails enabled)
+
+“You gained +5 Stars this week.”
+
+“Top Predictor leaderboard closes in 12 hours.”
+
+Off-Season Flashbacks
+
+Random replay of famous games (“Beat The Machine on 2016 Finals!”).
+
+Badges in Leaderboards
+
+Display top achievements inline: [STREAK10] [AI SLAYER].
+
+💰 Prize & Monetization Hooks (Future)
+
+Top Predictor of the Week: small cash/crypto/credit payout.
+
+Season Winners: merch or premium months.
+
+Premium Pass Event: early access to Gold or seasonal XP multipliers.
+
+🧩 Developer Notes
+
+All achievements defined as JSON configs (/config/achievements.json), so new ones can be added without redeploy.
+
+Seasonal leaderboards auto-archive and reset (e.g., season_key = "NBA_2025").
+
+Gold events and special tournaments triggered via admin console.
+
+Analytics dashboard tracks DAU, streak retention, season participation.
+
+🔑 TL;DR
+
+Engagement after the NBA season doesn’t come from more NBA — it comes from continuity of dopamine loops:
+
+Rotate sports, not mechanics.
+
+Reset leaderboards seasonally.
+
+Use special events + achievements as mini-seasons.
+
+Keep daily prediction cadence alive with at least one active league.
