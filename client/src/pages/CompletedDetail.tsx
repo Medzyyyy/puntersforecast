@@ -29,6 +29,10 @@ interface CompletedDetailData {
     modelVersion: string;
     contentHash: string;
   };
+  grading: {
+    isMachineCorrect: boolean;
+    postMortemAnalysis: string | null;
+  } | null;
   userResult?: {
     choice: string;
     wasCorrect: boolean;
@@ -64,7 +68,7 @@ export default function CompletedDetail() {
     );
   }
 
-  const { match, prediction, userResult, isGold } = data;
+  const { match, prediction, grading, userResult, isGold } = data;
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-3xl">
@@ -149,6 +153,18 @@ export default function CompletedDetail() {
               ))}
             </div>
           </div>
+
+          {grading && !grading.isMachineCorrect && (
+            <div className="border-t border-border pt-6">
+              <div className="text-sm text-destructive mb-2 font-mono">
+                Why The Machine Got This Wrong
+              </div>
+              <div className="border-t border-border my-2" />
+              <div className="text-sm font-mono text-muted-foreground" data-testid="text-post-mortem">
+                {grading.postMortemAnalysis || "Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark."}
+              </div>
+            </div>
+          )}
 
           <div className="border-t border-border pt-6">
             <button

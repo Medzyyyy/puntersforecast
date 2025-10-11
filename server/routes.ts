@@ -421,6 +421,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           modelVersion: prediction.modelVersion,
           contentHash: prediction.contentHash,
         } : null,
+        grading: grading ? {
+          isMachineCorrect: grading.isMachineCorrect,
+          postMortemAnalysis: grading.postMortemAnalysis,
+        } : null,
         userResult,
         isGold,
       });
@@ -1067,14 +1071,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       let postMortemAnalysis: string | undefined;
       if (!isMachineCorrect && homeTeam && awayTeam) {
-        const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
-        postMortemAnalysis = await generatePostMortemAnalysis({
-          match,
-          prediction,
-          homeTeamName: homeTeam.name,
-          awayTeamName: awayTeam.name,
-          actualWinner: officialResult as "HOME" | "AWAY" | "DRAW",
-        });
+        try {
+          const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
+          postMortemAnalysis = await generatePostMortemAnalysis({
+            match,
+            prediction,
+            homeTeamName: homeTeam.name,
+            awayTeamName: awayTeam.name,
+            actualWinner: officialResult as "HOME" | "AWAY" | "DRAW",
+          });
+        } catch (error) {
+          console.error("[POST-MORTEM] Failed to generate analysis:", error);
+          postMortemAnalysis = "The Machine's analysis system encountered an error while processing this result. The prediction was incorrect, but a detailed post-mortem could not be generated at this time.";
+        }
       }
 
       await storage.createGrading({

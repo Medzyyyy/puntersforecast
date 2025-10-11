@@ -80,6 +80,13 @@ Preferred communication style: Simple, everyday language.
 - Achievement system with bronze/silver/gold/special tiers
 - Community statistics aggregation for prediction consensus
 
+**AI Learning System:**
+- Post-mortem analysis: When Machine predictions are incorrect, Groq AI generates analysis explaining why the prediction failed
+- Historical matchup lookup: Fetches past predictions and outcomes for same team pairings (filtered by sport/league)
+- Prediction enhancement: AI reviews past failures and post-mortem analyses when making new predictions for repeat matchups
+- Learning directive: AI is explicitly instructed to identify patterns in past mistakes and adjust analysis accordingly
+- Completed match pages display post-mortem analysis in "Why The Machine Got This Wrong" section
+
 **Automated Cron Jobs (UTC timezone):**
 - **Daily 00:00 UTC:** Sync ESPN API data, generate predictions for today's matches, select daily gold pick
 - **Daily 01:00 UTC:** Delete match chat messages older than 24 hours (daily cleanup)
