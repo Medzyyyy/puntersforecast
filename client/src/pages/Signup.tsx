@@ -22,6 +22,7 @@ const signupSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
   email: z.string().email("Invalid email address"),
+  username: z.string().optional(),
   password: z.string().min(8, "Password must be at least 8 characters"),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
@@ -35,6 +36,7 @@ export default function Signup() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [generatedUsername, setGeneratedUsername] = useState<string | null>(null);
+  const [usernameWasGenerated, setUsernameWasGenerated] = useState(false);
 
   const form = useForm<SignupForm>({
     resolver: zodResolver(signupSchema),
@@ -42,6 +44,7 @@ export default function Signup() {
       firstName: "",
       lastName: "",
       email: "",
+      username: "",
       password: "",
       confirmPassword: "",
     },
@@ -53,15 +56,19 @@ export default function Signup() {
         firstName: data.firstName,
         lastName: data.lastName,
         email: data.email,
+        username: data.username,
         password: data.password,
       }) as any;
       return response;
     },
     onSuccess: (data: any) => {
       setGeneratedUsername(data.user.username);
+      setUsernameWasGenerated(data.usernameGenerated);
       toast({
         title: "Account created!",
-        description: `Your username is: ${data.user.username}`,
+        description: data.usernameGenerated 
+          ? `Your AI-generated username is: ${data.user.username}`
+          : `Welcome, ${data.user.username}!`,
       });
       
       // Redirect to home after 2 seconds
@@ -94,7 +101,9 @@ export default function Signup() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="text-center space-y-2">
-              <p className="text-muted-foreground font-mono">Your AI-generated username:</p>
+              <p className="text-muted-foreground font-mono">
+                {usernameWasGenerated ? "Your AI-generated username:" : "Your username:"}
+              </p>
               <p className="text-2xl font-mono font-bold text-primary" data-testid="text-generated-username">
                 {generatedUsername}
               </p>
@@ -168,6 +177,25 @@ export default function Signup() {
                         type="email" 
                         className="font-mono"
                         data-testid="input-email"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="username"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="font-mono">Username (Optional)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        {...field} 
+                        className="font-mono"
+                        placeholder="Leave empty for AI-generated"
+                        data-testid="input-username"
                       />
                     </FormControl>
                     <FormMessage />

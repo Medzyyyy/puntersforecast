@@ -13,6 +13,7 @@ const signupSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
+  username: z.string().optional(),
 });
 
 const loginSchema = z.object({
@@ -40,8 +41,24 @@ router.post("/signup", async (req, res) => {
       return res.status(400).json({ message: "Email already registered" });
     }
 
-    // Generate unique username using Groq
-    const username = await generateUniqueUsername();
+    let username: string;
+    let usernameGenerated = false;
+
+    // If username provided, check if it's available
+    if (validated.username && validated.username.trim()) {
+      const trimmedUsername = validated.username.trim();
+      const existingUsername = await storage.getUserByUsername(trimmedUsername);
+      
+      if (existingUsername) {
+        return res.status(400).json({ message: "Username already taken" });
+      }
+      
+      username = trimmedUsername;
+    } else {
+      // Generate unique username using Groq
+      username = await generateUniqueUsername();
+      usernameGenerated = true;
+    }
     
     // Hash password
     const hashedPassword = await bcrypt.hash(validated.password, 10);
@@ -66,7 +83,8 @@ router.post("/signup", async (req, res) => {
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,
-      }
+      },
+      usernameGenerated,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
