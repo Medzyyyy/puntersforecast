@@ -138,16 +138,19 @@ export default function CompletedDetail() {
           </div>
 
           <div className="border-t border-border pt-6">
-            <div className="text-sm text-muted-foreground mb-2">
-              Reasoning (captured {new Date(prediction.analysisAt).toLocaleString()}; model{" "}
-              {prediction.modelVersion}; hash {prediction.contentHash.slice(0, 6)}...
-              {prediction.contentHash.slice(-3)})
+            <div className="text-sm font-mono mb-2">
+              The Machine's Analysis
+            </div>
+            <div className="text-xs text-muted-foreground mb-2">
+              Captured {new Date(prediction.analysisAt).toLocaleString()} • Model{" "}
+              {prediction.modelVersion} • Hash {prediction.contentHash.slice(0, 6)}...
+              {prediction.contentHash.slice(-3)}
             </div>
             <div className="border-t border-border my-2" />
 
-            <div className="space-y-1">
+            <div className="space-y-1" data-testid="text-machine-analysis">
               {prediction.rationaleBullets.map((bullet, i) => (
-                <div key={i} className="text-sm font-mono">
+                <div key={i} className="text-sm font-mono text-muted-foreground">
                   • {bullet}
                 </div>
               ))}
