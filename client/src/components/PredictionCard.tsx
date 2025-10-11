@@ -172,7 +172,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
         </div>
 
         {!isAuthenticated && (
-          <div className="pt-4">
+          <div className="pt-4 space-y-3">
+            <p className="text-center font-mono text-sm text-muted-foreground" data-testid="text-login-prompt">
+              You can view today's AI predictions,<br />
+              but only members can challenge The Machine.
+            </p>
             <Button
               asChild
               className="w-full font-mono text-base hover-elevate active-elevate-2"
@@ -180,9 +184,12 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
               data-testid="button-login-cta"
             >
               <a href="/api/login">
-                Log in / Sign up to bet against the machine
+                Log in / Sign up to Play
               </a>
             </Button>
+            <p className="text-center font-mono text-xs text-muted-foreground">
+              Earn stars. Build streaks. Climb the ranks.
+            </p>
           </div>
         )}
 

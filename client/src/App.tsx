@@ -11,7 +11,7 @@ import { useState } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 import Landing from "@/pages/Landing";
-import Home from "@/pages/Home";
+import Play from "@/pages/Play";
 import Leaderboards from "@/pages/Leaderboards";
 import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
@@ -27,23 +27,40 @@ function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-muted-foreground font-mono">Loading...</div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <Switch>
+        <Route path="/" component={Landing} />
+        <Route path="/play" component={Play} />
+        <Route component={Landing} />
+      </Switch>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header onMenuClick={() => setMenuOpen(true)} />
       
-      {isAuthenticated && (
-        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetContent side="left" className="w-64 p-0">
-            <div className="py-6">
-              <NavigationMenu onNavigate={() => setMenuOpen(false)} />
-            </div>
-          </SheetContent>
-        </Sheet>
-      )}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0">
+          <div className="py-6">
+            <NavigationMenu onNavigate={() => setMenuOpen(false)} />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <main className="flex-1">
         <Switch>
-          <Route path="/" component={Home} />
+          <Route path="/" component={Play} />
+          <Route path="/play" component={Play} />
           <Route path="/leaderboards" component={Leaderboards} />
           <Route path="/completed" component={Completed} />
           <Route path="/completed/:id" component={CompletedDetail} />
