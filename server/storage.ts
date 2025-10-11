@@ -17,6 +17,7 @@ import {
   playByPlayEvents,
   follows,
   notifications,
+  passwordResetTokens,
   type User,
   type UpsertUser,
   type Team,
@@ -51,6 +52,8 @@ import {
   type InsertFollow,
   type Notification,
   type InsertNotification,
+  type PasswordResetToken,
+  type InsertPasswordResetToken,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, ilike, or, gte, isNotNull, inArray, lt } from "drizzle-orm";
@@ -129,6 +132,11 @@ export interface IStorage {
   getLeaderboard(period: string, board: string): Promise<any[]>;
   getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }>;
   getUserRecentPicks(userId: string, limit?: number): Promise<any[]>;
+
+  createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  deletePasswordResetToken(token: string): Promise<void>;
+  deleteUserPasswordResetTokens(userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -791,6 +799,34 @@ export class DatabaseStorage implements IStorage {
     );
 
     return picksWithTeams;
+  }
+
+  async createPasswordResetToken(tokenData: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [token] = await db
+      .insert(passwordResetTokens)
+      .values(tokenData)
+      .returning();
+    return token;
+  }
+
+  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const [resetToken] = await db
+      .select()
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.token, token));
+    return resetToken;
+  }
+
+  async deletePasswordResetToken(token: string): Promise<void> {
+    await db
+      .delete(passwordResetTokens)
+      .where(eq(passwordResetTokens.token, token));
+  }
+
+  async deleteUserPasswordResetTokens(userId: string): Promise<void> {
+    await db
+      .delete(passwordResetTokens)
+      .where(eq(passwordResetTokens.userId, userId));
   }
 }
 

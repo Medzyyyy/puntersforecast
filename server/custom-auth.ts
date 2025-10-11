@@ -1,7 +1,9 @@
 import bcrypt from "bcrypt";
 import { Router } from "express";
+import crypto from "crypto";
 import { storage } from "./storage";
 import { generateUniqueUsername } from "./username-generator";
+import { sendPasswordResetEmail } from "./email-service";
 import { z } from "zod";
 
 const router = Router();
@@ -16,6 +18,15 @@ const signupSchema = z.object({
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email("Invalid email address"),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(1, "Token is required"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 // Signup endpoint
@@ -153,6 +164,90 @@ router.get("/user", async (req, res) => {
   } catch (error) {
     console.error("[AUTH] Get user error:", error);
     res.status(500).json({ message: "Failed to get user" });
+  }
+});
+
+// Forgot password endpoint
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const validated = forgotPasswordSchema.parse(req.body);
+    
+    // Find user by email
+    const user = await storage.getUserByEmail(validated.email);
+    
+    // Always return success to prevent email enumeration
+    if (!user) {
+      return res.json({ message: "If that email exists, a password reset link has been sent" });
+    }
+    
+    // Check if user has password (not Replit Auth user)
+    if (!user.password) {
+      return res.json({ message: "If that email exists, a password reset link has been sent" });
+    }
+    
+    // Generate reset token
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+    
+    // Delete any existing tokens for this user
+    await storage.deleteUserPasswordResetTokens(user.id);
+    
+    // Create new reset token
+    await storage.createPasswordResetToken({
+      userId: user.id,
+      token: resetToken,
+      expiresAt,
+    });
+    
+    // Send email
+    await sendPasswordResetEmail(validated.email, resetToken, user.username || 'User');
+    
+    res.json({ message: "If that email exists, a password reset link has been sent" });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0].message });
+    }
+    console.error("[AUTH] Forgot password error:", error);
+    res.status(500).json({ message: "Failed to process request" });
+  }
+});
+
+// Reset password endpoint
+router.post("/reset-password", async (req, res) => {
+  try {
+    const validated = resetPasswordSchema.parse(req.body);
+    
+    // Find reset token
+    const resetToken = await storage.getPasswordResetToken(validated.token);
+    
+    if (!resetToken) {
+      return res.status(400).json({ message: "Invalid or expired reset link" });
+    }
+    
+    // Check if token is expired
+    if (new Date() > resetToken.expiresAt) {
+      await storage.deletePasswordResetToken(validated.token);
+      return res.status(400).json({ message: "Reset link has expired" });
+    }
+    
+    // Hash new password
+    const hashedPassword = await bcrypt.hash(validated.password, 10);
+    
+    // Update user password
+    await storage.updateUser(resetToken.userId, {
+      password: hashedPassword,
+    });
+    
+    // Delete the used token
+    await storage.deletePasswordResetToken(validated.token);
+    
+    res.json({ message: "Password reset successfully" });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0].message });
+    }
+    console.error("[AUTH] Reset password error:", error);
+    res.status(500).json({ message: "Failed to reset password" });
   }
 });
 
