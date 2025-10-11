@@ -47,12 +47,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         0, 0, 0, 0
       ));
       
-      // Get all scheduled matches with predictions in the time window
+      // Get all matches with predictions in the time window
       // Show predictions: 12 hours before game to 1 hour after game start
+      // Include both SCHEDULED and LIVE matches (LIVE matches stay visible for 1h after start)
       const currentTime = now.getTime();
       const matches = await storage.getMatches();
       const activeMatches = matches.filter(m => {
-        if (m.status !== "SCHEDULED") return false;
+        // Only show SCHEDULED or LIVE matches (not PROVISIONAL or FINAL)
+        if (m.status !== "SCHEDULED" && m.status !== "LIVE") return false;
         
         const matchTime = new Date(m.startTime).getTime();
         const twelveHoursBefore = matchTime - (12 * 60 * 60 * 1000);
