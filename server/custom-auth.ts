@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { storage } from "./storage";
 import { generateUniqueUsername } from "./username-generator";
 import { sendPasswordResetEmail } from "./email-service";
+import { isProfaneUsername } from "./profanity-filter";
 import { z } from "zod";
 
 const router = Router();
@@ -47,6 +48,12 @@ router.post("/signup", async (req, res) => {
     // If username provided, check if it's available
     if (validated.username && validated.username.trim()) {
       const trimmedUsername = validated.username.trim();
+      
+      // Check for profanity
+      if (isProfaneUsername(trimmedUsername)) {
+        return res.status(400).json({ message: "Username contains inappropriate content" });
+      }
+      
       const existingUsername = await storage.getUserByUsername(trimmedUsername);
       
       if (existingUsername) {

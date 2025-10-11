@@ -58,12 +58,26 @@ export default function Signup() {
         email: data.email,
         username: data.username,
         password: data.password,
-      }) as any;
-      return response;
+      });
+      const json = await response.json();
+      console.log('[SIGNUP] Response:', json);
+      return json;
     },
     onSuccess: (data: any) => {
+      console.log('[SIGNUP] Success data:', data);
+      
+      if (!data || !data.user) {
+        console.error('[SIGNUP] Invalid response structure:', data);
+        toast({
+          title: "Signup error",
+          description: "Invalid server response",
+          variant: "destructive",
+        });
+        return;
+      }
+      
       setGeneratedUsername(data.user.username);
-      setUsernameWasGenerated(data.usernameGenerated);
+      setUsernameWasGenerated(data.usernameGenerated || false);
       toast({
         title: "Account created!",
         description: data.usernameGenerated 

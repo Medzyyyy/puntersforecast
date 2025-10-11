@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { storage } from "./storage";
+import { isProfaneUsername } from "./profanity-filter";
 
 const groq = new OpenAI({
   apiKey: process.env.GROQ_API_KEY,
@@ -22,6 +23,7 @@ export async function generateUniqueUsername(): Promise<string> {
 - Is memorable and cool
 - Examples: SportsOracle, PredictorPro, OddsWhisperer, ProphetPunter, VisionaryBet
 - NO numbers, NO special characters, just letters
+- MUST be family-friendly and appropriate (NO profanity, offensive, or inappropriate content)
 - Return ONLY the username, nothing else`
           },
           {
@@ -45,6 +47,12 @@ export async function generateUniqueUsername(): Promise<string> {
       
       if (cleanUsername.length < 6 || cleanUsername.length > 15) {
         console.log(`[USERNAME] Generated username "${cleanUsername}" invalid length, retrying...`);
+        continue;
+      }
+
+      // Check for profanity
+      if (isProfaneUsername(cleanUsername)) {
+        console.log(`[USERNAME] Generated username "${cleanUsername}" contains profanity, retrying...`);
         continue;
       }
 
