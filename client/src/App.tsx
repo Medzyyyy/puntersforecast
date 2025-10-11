@@ -10,8 +10,8 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useState } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
-import Landing from "@/pages/Landing";
 import Home from "@/pages/Home";
+import Signup from "@/pages/Signup";
 import Leaderboards from "@/pages/Leaderboards";
 import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
@@ -44,6 +44,7 @@ function Router() {
       <main className="flex-1">
         <Switch>
           <Route path="/" component={Home} />
+          <Route path="/signup" component={Signup} />
           <Route path="/leaderboards" component={Leaderboards} />
           <Route path="/completed" component={Completed} />
           <Route path="/completed/:id" component={CompletedDetail} />

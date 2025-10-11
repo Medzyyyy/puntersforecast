@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import { setupAuth, isAuthenticated as replitIsAuthenticated } from "./replitAuth";
+import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, dailyGoldSelection } from "./cron-jobs";
@@ -15,7 +16,11 @@ let wss: WebSocketServer;
 export async function registerRoutes(app: Express): Promise<Server> {
   await setupAuth(app);
 
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+  // Mount custom auth routes
+  app.use('/api/auth', customAuthRouter);
+
+  // Legacy Replit auth endpoint (for backward compatibility)
+  app.get('/api/auth/replit-user', replitIsAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
@@ -30,7 +35,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
     try {
-      const userId = req.user?.claims?.sub;
+      // Support both custom auth (session) and legacy Replit auth
+      const userId = req.session?.userId || req.user?.claims?.sub;
       
       // Get today's date in UTC
       const now = new Date();

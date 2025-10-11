@@ -10,9 +10,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { SearchPanel } from "./SearchPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { LoginModal } from "./LoginModal";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -22,6 +26,29 @@ export function Header({ onMenuClick }: HeaderProps) {
   const { isAuthenticated, user } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const { toast } = useToast();
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/auth/logout", {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({
+        title: "Logged out",
+        description: "You've been logged out successfully",
+      });
+      window.location.href = "/";
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to logout",
+        variant: "destructive",
+      });
+    },
+  });
 
   return (
     <header className="border-b border-border bg-background sticky top-0 z-50">
@@ -109,10 +136,11 @@ export function Header({ onMenuClick }: HeaderProps) {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <a href="/api/logout" data-testid="link-logout">
-                      Logout
-                    </a>
+                  <DropdownMenuItem 
+                    onSelect={() => logoutMutation.mutate()}
+                    data-testid="button-logout"
+                  >
+                    Logout
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -121,16 +149,23 @@ export function Header({ onMenuClick }: HeaderProps) {
 
           {!isAuthenticated && (
             <div className="flex items-center gap-2">
-              <Button asChild variant="ghost" data-testid="button-login" className="hover-elevate active-elevate-2">
-                <a href="/api/login">Log in</a>
+              <Button 
+                variant="ghost" 
+                data-testid="button-login" 
+                className="hover-elevate active-elevate-2"
+                onClick={() => setLoginOpen(true)}
+              >
+                Log in
               </Button>
               <Button asChild data-testid="button-signup" className="hover-elevate active-elevate-2">
-                <a href="/api/login">Sign up</a>
+                <Link href="/signup">Sign up</Link>
               </Button>
             </div>
           )}
         </div>
       </div>
+
+      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} />
     </header>
   );
 }
