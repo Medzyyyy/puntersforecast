@@ -10,13 +10,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchPanel } from "./SearchPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { LoginModal } from "./LoginModal";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { Badge } from "@/components/ui/badge";
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -28,6 +29,12 @@ export function Header({ onMenuClick }: HeaderProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const { toast } = useToast();
+
+  const { data: unreadCount } = useQuery<{ count: number }>({
+    queryKey: ["/api/notifications/unread-count"],
+    enabled: isAuthenticated,
+    refetchInterval: 30000,
+  });
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
@@ -97,9 +104,17 @@ export function Header({ onMenuClick }: HeaderProps) {
                     variant="ghost"
                     size="icon"
                     data-testid="button-notifications"
-                    className="hover-elevate active-elevate-2"
+                    className="hover-elevate active-elevate-2 relative"
                   >
                     <Bell className="h-5 w-5" />
+                    {unreadCount && unreadCount.count > 0 && (
+                      <Badge 
+                        className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs bg-destructive text-destructive-foreground"
+                        data-testid="badge-unread-count"
+                      >
+                        {unreadCount.count > 9 ? '9+' : unreadCount.count}
+                      </Badge>
+                    )}
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="right" className="w-full sm:max-w-md">
