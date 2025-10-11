@@ -50,16 +50,16 @@ export default function Leaderboards() {
 
         <Tabs value={board} onValueChange={(v) => setBoard(v as Board)}>
           <TabsList className="grid w-full max-w-4xl grid-cols-4 gap-2">
-            <TabsTrigger value="stars" data-testid="tab-stars" className="text-xs">
+            <TabsTrigger value="stars" data-testid="tab-stars" className="text-[11px]">
               Stars
             </TabsTrigger>
-            <TabsTrigger value="slayers" data-testid="tab-slayers" className="text-xs">
+            <TabsTrigger value="slayers" data-testid="tab-slayers" className="text-[11px]">
               AI Slayers
             </TabsTrigger>
-            <TabsTrigger value="streaks" data-testid="tab-streaks" className="text-xs">
+            <TabsTrigger value="streaks" data-testid="tab-streaks" className="text-[11px]">
               Streak Kings
             </TabsTrigger>
-            <TabsTrigger value="followed" data-testid="tab-followed" className="text-xs">
+            <TabsTrigger value="followed" data-testid="tab-followed" className="text-[11px]">
               Most Followed
             </TabsTrigger>
           </TabsList>
