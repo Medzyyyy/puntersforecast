@@ -258,10 +258,10 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: Match start notifications every 15 minutes");
 
-  cron.schedule("*/2 * * * *", updateLiveScores, {
+  cron.schedule("*/1 * * * *", updateLiveScores, {
     timezone: "UTC",
   });
-  console.log("[CRON] Scheduled: Live score updates every 2 minutes");
+  console.log("[CRON] Scheduled: Live score updates every 1 minute (BALLDONTLIE)");
 
   cron.schedule("*/2 * * * *", updatePlayByPlay, {
     timezone: "UTC",

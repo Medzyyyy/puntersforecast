@@ -254,13 +254,57 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
 }
 
 export async function updateLiveScores(): Promise<void> {
-  console.log("[SYNC] Updating live scores...");
+  console.log("[SYNC] Updating live scores with BALLDONTLIE...");
 
   try {
-    await Promise.all([
-      syncNBAMatches(),
-      syncEPLMatches(),
-    ]);
+    // Import here to avoid circular dependencies
+    const { getNBAGames, parseBalldontlieStatus } = await import('./balldontlie-api');
+    
+    // Get today's games from BALLDONTLIE
+    const today = new Date().toISOString().split('T')[0];
+    const balldontlieGames = await getNBAGames([today]);
+    
+    console.log(`[SYNC] Retrieved ${balldontlieGames.length} NBA games from BALLDONTLIE`);
+    
+    // Update each game in our database
+    for (const game of balldontlieGames) {
+      try {
+        // Find matching teams by name (BALLDONTLIE uses full_name which matches our team names)
+        const homeTeam = await storage.getTeamByName(game.home_team.full_name);
+        const awayTeam = await storage.getTeamByName(game.visitor_team.full_name);
+        
+        if (!homeTeam || !awayTeam) {
+          console.log(`[SYNC] Skipping game - teams not found: ${game.home_team.abbreviation} vs ${game.visitor_team.abbreviation}`);
+          continue;
+        }
+        
+        // Find existing match by teams and date
+        const allMatches = await storage.getMatches();
+        const existingMatch = allMatches.find(m => 
+          m.homeTeamId === homeTeam.id && 
+          m.awayTeamId === awayTeam.id &&
+          new Date(m.startTime).toDateString() === new Date(game.date).toDateString()
+        );
+        
+        if (existingMatch) {
+          const status = parseBalldontlieStatus(game);
+          await storage.updateMatch(existingMatch.id, {
+            status,
+            scoreHome: game.home_team_score,
+            scoreAway: game.visitor_team_score,
+          });
+          
+          if (status === 'LIVE') {
+            console.log(`[SYNC] Updated LIVE: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - ${game.visitor_team_score}-${game.home_team_score} (${game.status})`);
+          }
+        }
+      } catch (error) {
+        console.error(`[SYNC] Error updating game ${game.id}:`, error);
+      }
+    }
+    
+    // Also sync EPL from ESPN (BALLDONTLIE EPL requires different tier)
+    await syncEPLMatches();
   } catch (error) {
     console.error("[SYNC] Error updating live scores:", error);
   }
