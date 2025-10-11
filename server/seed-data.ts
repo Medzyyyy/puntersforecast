@@ -1,4 +1,6 @@
 import { storage } from "./storage";
+import { db } from "./db";
+import { achievements } from "@shared/schema";
 import type { InsertTeam, InsertMatch, InsertPrediction, InsertAchievement } from "@shared/schema";
 
 export async function seedDatabase() {
@@ -436,8 +438,22 @@ export async function seedDatabase() {
 
   for (const achievement of achievementsData) {
     try {
-      await storage.createAchievement(achievement);
+      await db
+        .insert(achievements)
+        .values(achievement)
+        .onConflictDoUpdate({
+          target: achievements.id,
+          set: {
+            title: achievement.title,
+            description: achievement.description,
+            tier: achievement.tier,
+            type: achievement.type,
+            progressNeeded: achievement.progressNeeded,
+            isSecret: achievement.isSecret,
+          },
+        });
     } catch (e) {
+      console.error(`Error seeding achievement ${achievement.id}:`, e);
     }
   }
 
