@@ -47,7 +47,7 @@ export default function CompletedDetail() {
   const [, params] = useRoute("/completed/:id");
   const [sourcesOpen, setSourcesOpen] = useState(false);
 
-  const { data, isLoading } = useQuery<CompletedDetailData>({
+  const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
     enabled: !!params?.id,
   });
@@ -56,6 +56,26 @@ export default function CompletedDetail() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-muted-foreground font-mono">Loading...</div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen gap-4">
+        <div className="text-destructive font-mono">
+          Failed to load match details
+        </div>
+        <div className="text-sm text-muted-foreground font-mono">
+          {error instanceof Error ? error.message : "An unexpected error occurred"}
+        </div>
+        <Button
+          onClick={() => refetch()}
+          variant="outline"
+          data-testid="button-retry"
+        >
+          Retry
+        </Button>
       </div>
     );
   }
@@ -107,10 +127,16 @@ export default function CompletedDetail() {
 
         <CardContent className="space-y-6">
           <div className="space-y-2">
-            <div className="font-mono">
-              The Machine picked: <span className="font-bold">{prediction.machinePick}</span> (
-              {prediction.confidencePct}%)
-            </div>
+            {prediction ? (
+              <div className="font-mono">
+                The Machine picked: <span className="font-bold">{prediction.machinePick}</span> (
+                {prediction.confidencePct}%)
+              </div>
+            ) : (
+              <div className="font-mono text-muted-foreground">
+                No prediction available for this match
+              </div>
+            )}
 
             {userResult && (
               <div className="p-4 border border-border space-y-1">
@@ -137,25 +163,38 @@ export default function CompletedDetail() {
             )}
           </div>
 
-          <div className="border-t border-border pt-6">
-            <div className="text-sm font-mono mb-2">
-              The Machine's Analysis
-            </div>
-            <div className="text-xs text-muted-foreground mb-2">
-              Captured {new Date(prediction.analysisAt).toLocaleString()} • Model{" "}
-              {prediction.modelVersion} • Hash {prediction.contentHash.slice(0, 6)}...
-              {prediction.contentHash.slice(-3)}
-            </div>
-            <div className="border-t border-border my-2" />
+          {prediction && (
+            <div className="border-t border-border pt-6">
+              <div className="text-sm font-mono mb-2">
+                The Machine's Analysis
+              </div>
+              <div className="text-xs text-muted-foreground mb-2">
+                Captured {new Date(prediction.analysisAt).toLocaleString()} • Model{" "}
+                {prediction.modelVersion}
+                {prediction.contentHash && prediction.contentHash.length >= 9 ? (
+                  <> • Hash {prediction.contentHash.slice(0, 6)}...
+                  {prediction.contentHash.slice(-3)}</>
+                ) : prediction.contentHash ? (
+                  <> • Hash {prediction.contentHash}</>
+                ) : null}
+              </div>
+              <div className="border-t border-border my-2" />
 
-            <div className="space-y-1" data-testid="text-machine-analysis">
-              {prediction.rationaleBullets.map((bullet, i) => (
-                <div key={i} className="text-sm font-mono text-muted-foreground">
-                  • {bullet}
-                </div>
-              ))}
+              <div className="space-y-1" data-testid="text-machine-analysis">
+                {prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
+                  prediction.rationaleBullets.map((bullet, i) => (
+                    <div key={i} className="text-sm font-mono text-muted-foreground">
+                      • {bullet}
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-sm font-mono text-muted-foreground">
+                    Analysis data unavailable for this match.
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {grading && !grading.isMachineCorrect && (
             <div className="border-t border-border pt-6">
@@ -169,30 +208,32 @@ export default function CompletedDetail() {
             </div>
           )}
 
-          <div className="border-t border-border pt-6">
-            <button
-              onClick={() => setSourcesOpen(!sourcesOpen)}
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-              data-testid="button-toggle-sources"
-            >
-              Sources ({prediction.sources.length})
-              {sourcesOpen ? (
-                <ChevronUp className="h-4 w-4" />
-              ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
-            </button>
+          {prediction && prediction.sources && prediction.sources.length > 0 && (
+            <div className="border-t border-border pt-6">
+              <button
+                onClick={() => setSourcesOpen(!sourcesOpen)}
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                data-testid="button-toggle-sources"
+              >
+                Sources ({prediction.sources.length})
+                {sourcesOpen ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
+              </button>
 
-            {sourcesOpen && (
-              <div className="mt-2 space-y-1 pl-4">
-                {prediction.sources.map((source, i) => (
-                  <div key={i} className="text-sm font-mono text-muted-foreground">
-                    - {source.title} ({source.kind})
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+              {sourcesOpen && (
+                <div className="mt-2 space-y-1 pl-4">
+                  {prediction.sources.map((source, i) => (
+                    <div key={i} className="text-sm font-mono text-muted-foreground">
+                      - {source.title} ({source.kind})
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
