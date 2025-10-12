@@ -100,11 +100,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         description: "Your prediction is locked.",
       });
       
-      // Trigger parent component to load next prediction
+      // Trigger parent component to load next prediction after toast is visible
       if (onPickSuccess) {
         setTimeout(() => {
           onPickSuccess();
-        }, 500);
+        }, 1500);
       }
     },
     onError: (error) => {
