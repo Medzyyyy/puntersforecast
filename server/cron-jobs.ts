@@ -62,21 +62,20 @@ async function hourlyPredictionGeneration() {
     await syncNBAMatches([yesterdayStr, todayStr, tomorrowStr]);
     await syncEPLMatches([yesterdayStr, todayStr, tomorrowStr]);
 
-    // Find games starting in 12-13 hours from now
+    // Find games starting within the next 12 hours
     const currentTime = now.getTime();
     const twelveHoursFromNow = currentTime + (12 * 60 * 60 * 1000);
-    const thirteenHoursFromNow = currentTime + (13 * 60 * 60 * 1000);
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
       (match) => {
         if (match.status !== "SCHEDULED") return false;
         const matchTime = new Date(match.startTime).getTime();
-        return matchTime >= twelveHoursFromNow && matchTime < thirteenHoursFromNow;
+        return matchTime >= currentTime && matchTime <= twelveHoursFromNow;
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} matches starting in 12-13 hours`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} matches starting within 12 hours`);
 
     const matchIdsNeedingPredictions = [];
     for (const match of matchesNeedingPredictions) {
