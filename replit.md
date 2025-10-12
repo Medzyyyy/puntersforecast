@@ -40,6 +40,18 @@ Preferred communication style: Simple, everyday language.
 - Auto-refreshes every 3 seconds with cache-control headers to prevent stale data
 - New GET /api/matches/:matchId endpoint returns match with team abbreviations and current scores
 
+**Chat Rank Display Fix (Oct 12, 2025):**
+- Fixed bug where chat messages showed empty brackets "[]" instead of user rank
+- Root cause: Backend sends `rank` field but frontend was looking for `userRank`
+- Updated MatchChat.tsx interface and display to use correct `rank` field
+- Messages now display properly: "[ROOKIE] username: message text"
+
+**Messaging Search Fix (Oct 12, 2025):**
+- Fixed bug where messaging search showed no results even for followed users
+- Root cause: Backend wasn't including `following` array in /api/users/:userId/summary response
+- Frontend needs this array to filter search results to only show followed users
+- Added `following` to API response - users can now search and message people they follow
+
 ## System Architecture
 
 ### Frontend Architecture
