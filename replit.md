@@ -5,6 +5,7 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform wh
 
 ## Recent Changes & Fixes
 - **2025-10-12:** Fixed prediction generation cron job - Changed from narrow 12-13 hour window to full 0-12 hour window, ensuring all upcoming matches get predictions (no more missed games).
+- **2025-10-12:** Fixed leaderboard TanStack Query bug - Changed from object parameter to proper query string format, fixing malformed `/api/leaderboards/[object Object]` requests.
 - **2025-10-12:** Fixed streak bonus calculation - Regular 3-streak now awards 4 stars (1+3), Gold 3-streak awards 9 stars (5+4), removed duplicate ledger entries.
 - **2025-10-12:** Enhanced profile page - Machine's pick now underlined, shows ✓/✗ for graded picks.
 - **2025-10-12:** Fixed leaderboard - Added position numbers and achievements display, optimized to prevent N+1 queries.
