@@ -9,6 +9,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Send } from "lucide-react";
+import { useWebSocket } from "@/hooks/useWebSocket";
 
 interface ChatMessage {
   id: string;
@@ -50,6 +51,7 @@ export default function MatchChat() {
   const [message, setMessage] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
   const playByPlayEndRef = useRef<HTMLDivElement>(null);
+  const { lastMessage: wsMessage } = useWebSocket();
 
   const { data: messages, isLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/matches", params?.matchId, "chat"],
@@ -106,6 +108,18 @@ export default function MatchChat() {
   useEffect(() => {
     playByPlayEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [playByPlayEvents]);
+
+  // Listen for WebSocket score updates and invalidate match query for instant refresh
+  useEffect(() => {
+    if (wsMessage && wsMessage.type === "score_update" && wsMessage.data.matchId === params?.matchId) {
+      queryClient.invalidateQueries({ queryKey: ["/api/matches", params?.matchId] });
+    }
+    
+    // Also listen for chat messages to refresh chat
+    if (wsMessage && wsMessage.type === "chat" && wsMessage.data.matchId === params?.matchId) {
+      queryClient.invalidateQueries({ queryKey: ["/api/matches", params?.matchId, "chat"] });
+    }
+  }, [wsMessage, params?.matchId]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

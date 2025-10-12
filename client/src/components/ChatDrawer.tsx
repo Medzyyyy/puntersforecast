@@ -69,6 +69,11 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
     if (wsMessage && wsMessage.type === "chat" && wsMessage.data.matchId === matchId) {
       refetch();
     }
+    
+    // Listen for score updates and invalidate match query for instant refresh
+    if (wsMessage && wsMessage.type === "score_update" && wsMessage.data.matchId === matchId) {
+      queryClient.invalidateQueries({ queryKey: ["/api/matches", matchId] });
+    }
   }, [wsMessage, matchId, refetch]);
 
   const sendMutation = useMutation({

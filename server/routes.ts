@@ -1356,3 +1356,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   return httpServer;
 }
+
+// Export function to broadcast score updates via WebSocket
+export function broadcastScoreUpdate(matchId: string) {
+  if (wss) {
+    wss.clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(JSON.stringify({
+          type: "score_update",
+          data: { matchId },
+        }));
+      }
+    });
+  }
+}

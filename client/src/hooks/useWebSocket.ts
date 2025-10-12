@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 interface WebSocketMessage {
-  type: "chat" | "match_update";
+  type: "chat" | "match_update" | "score_update" | "dm";
   data: any;
 }
 

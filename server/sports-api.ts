@@ -238,7 +238,16 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
       };
 
       if (existingMatch) {
+        const oldScoreHome = existingMatch.scoreHome;
+        const oldScoreAway = existingMatch.scoreAway;
+        
         await storage.updateMatch(existingMatch.id, matchData);
+        
+        // Broadcast score update if score changed
+        const { broadcastScoreUpdate } = await import('./routes');
+        if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
+          broadcastScoreUpdate(existingMatch.id);
+        }
       } else {
         await storage.createMatch(matchData);
       }
@@ -259,6 +268,7 @@ export async function updateLiveScores(): Promise<void> {
   try {
     // Import here to avoid circular dependencies
     const { getNBAGames, parseBalldontlieStatus } = await import('./balldontlie-api');
+    const { broadcastScoreUpdate } = await import('./routes');
     
     // Get today's games from BALLDONTLIE
     const today = new Date().toISOString().split('T')[0];
@@ -288,11 +298,21 @@ export async function updateLiveScores(): Promise<void> {
         
         if (existingMatch) {
           const status = parseBalldontlieStatus(game);
+          const oldScoreHome = existingMatch.scoreHome;
+          const oldScoreAway = existingMatch.scoreAway;
+          const newScoreHome = game.home_team_score;
+          const newScoreAway = game.visitor_team_score;
+          
           await storage.updateMatch(existingMatch.id, {
             status,
-            scoreHome: game.home_team_score,
-            scoreAway: game.visitor_team_score,
+            scoreHome: newScoreHome,
+            scoreAway: newScoreAway,
           });
+          
+          // Broadcast score update if score changed
+          if (oldScoreHome !== newScoreHome || oldScoreAway !== newScoreAway) {
+            broadcastScoreUpdate(existingMatch.id);
+          }
           
           if (status === 'LIVE') {
             console.log(`[SYNC] Updated LIVE: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - ${game.visitor_team_score}-${game.home_team_score} (${game.status})`);
