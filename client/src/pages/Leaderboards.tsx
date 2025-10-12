@@ -24,7 +24,7 @@ export default function Leaderboards() {
   const [board, setBoard] = useState<Board>("stars");
 
   const { data: entries, isLoading } = useQuery<LeaderboardEntry[]>({
-    queryKey: ["/api/leaderboards", { period, board }],
+    queryKey: [`/api/leaderboards?period=${period}&board=${board}`],
   });
 
   return (
