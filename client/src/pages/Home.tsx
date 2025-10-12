@@ -83,7 +83,11 @@ export default function Home() {
       <div className="flex-1 overflow-y-auto">
         <div className="container mx-auto px-4 py-8">
           <div className="max-w-2xl mx-auto space-y-4">
-            <PredictionCard data={prediction} isAuthenticated={isAuthenticated} />
+            <PredictionCard 
+              data={prediction} 
+              isAuthenticated={isAuthenticated}
+              onPickSuccess={handleRefresh}
+            />
             
             <div className="flex justify-center">
               <Button

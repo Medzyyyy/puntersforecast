@@ -78,17 +78,18 @@ function useCountdown(targetDate: string) {
   return timeLeft;
 }
 
-export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: { data: PredictionData; isAuthenticated: boolean; showAnalysis?: boolean }) {
+export function PredictionCard({ data, isAuthenticated, showAnalysis = false, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; showAnalysis?: boolean; onPickSuccess?: () => void }) {
   const { toast } = useToast();
   const [chatOpen, setChatOpen] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      return await apiRequest("POST", "/api/picks", {
+      const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
       });
+      return await response.json();
     },
     onSuccess: () => {
       // Invalidate both endpoints to ensure UI refreshes
@@ -98,8 +99,16 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
         title: "Pick recorded",
         description: "Your prediction is locked.",
       });
+      
+      // Trigger parent component to load next prediction
+      if (onPickSuccess) {
+        setTimeout(() => {
+          onPickSuccess();
+        }, 500);
+      }
     },
     onError: (error) => {
+      console.error("Pick mutation error:", error);
       if (isUnauthorizedError(error as Error)) {
         toast({
           title: "Unauthorized",
