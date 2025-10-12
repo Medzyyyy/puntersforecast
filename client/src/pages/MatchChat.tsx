@@ -16,7 +16,7 @@ interface ChatMessage {
   text: string;
   userId?: string;
   username?: string;
-  userRank?: string;
+  rank?: string;
   createdAt: string;
 }
 
@@ -184,7 +184,7 @@ export default function MatchChat() {
                   className="p-2 border border-border font-mono text-sm break-words"
                   data-testid={`chat-message-${msg.id}`}
                 >
-                  [{msg.userRank}] {msg.username}: {msg.text}
+                  [{msg.rank}] {msg.username}: {msg.text}
                 </div>
               ))
             )}
