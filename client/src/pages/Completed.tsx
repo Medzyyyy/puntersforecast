@@ -78,7 +78,9 @@ export default function Completed() {
 
                 <div className="flex items-center gap-4 text-sm">
                   <div className="flex items-center gap-1">
-                    <span className="text-muted-foreground">Machine: {match.machinePick}</span>
+                    <span className="text-muted-foreground">
+                      Machine: {match.machinePick === "HOME" ? match.homeTeam : match.machinePick === "AWAY" ? match.awayTeam : match.machinePick}
+                    </span>
                     {match.isMachineCorrect !== undefined && (
                       match.isMachineCorrect ? (
                         <Check className="w-4 h-4 text-green-500" data-testid={`machine-correct-${match.id}`} />

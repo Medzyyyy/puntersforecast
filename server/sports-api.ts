@@ -1,5 +1,6 @@
 import { storage } from "./storage";
 import type { InsertMatch, InsertTeam } from "@shared/schema";
+import { notifyMatchEnded } from "./notifications";
 
 const ESPN_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports";
 
@@ -238,6 +239,7 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
       };
 
       if (existingMatch) {
+        const oldStatus = existingMatch.status;
         const oldScoreHome = existingMatch.scoreHome;
         const oldScoreAway = existingMatch.scoreAway;
         
@@ -247,6 +249,12 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
         const { broadcastScoreUpdate } = await import('./routes');
         if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
           broadcastScoreUpdate(existingMatch.id);
+        }
+        
+        // Auto-grade match if it just became FINAL
+        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
+          console.log(`[SYNC] EPL match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+          await autoGradeMatch(existingMatch.id);
         }
       } else {
         await storage.createMatch(matchData);
@@ -298,6 +306,7 @@ export async function updateLiveScores(): Promise<void> {
         
         if (existingMatch) {
           const status = parseBalldontlieStatus(game);
+          const oldStatus = existingMatch.status;
           const oldScoreHome = existingMatch.scoreHome;
           const oldScoreAway = existingMatch.scoreAway;
           const newScoreHome = game.home_team_score;
@@ -312,6 +321,12 @@ export async function updateLiveScores(): Promise<void> {
           // Broadcast score update if score changed
           if (oldScoreHome !== newScoreHome || oldScoreAway !== newScoreAway) {
             broadcastScoreUpdate(existingMatch.id);
+          }
+          
+          // Auto-grade match if it just became FINAL
+          if (oldStatus !== 'FINAL' && status === 'FINAL') {
+            console.log(`[SYNC] Match completed: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - Triggering auto-grade`);
+            await autoGradeMatch(existingMatch.id);
           }
           
           if (status === 'LIVE') {
@@ -503,5 +518,114 @@ export async function fetchEPLPlayByPlay(eventId: string): Promise<any[]> {
   } catch (error) {
     console.error(`[ESPN API] Error fetching EPL play-by-play for ${eventId}:`, error);
     return [];
+  }
+}
+
+// Automatic grading function for completed matches
+export async function autoGradeMatch(matchId: string): Promise<void> {
+  try {
+    const match = await storage.getMatch(matchId);
+    if (!match) {
+      console.log(`[AUTO-GRADE] Match ${matchId} not found`);
+      return;
+    }
+
+    // Check if already graded
+    const existingGrading = await storage.getGradingByMatchId(matchId);
+    if (existingGrading) {
+      console.log(`[AUTO-GRADE] Match ${matchId} already graded`);
+      return;
+    }
+
+    // Determine winner from scores
+    let officialResult: "HOME" | "AWAY" | "DRAW";
+    if (match.scoreHome > match.scoreAway) {
+      officialResult = "HOME";
+    } else if (match.scoreAway > match.scoreHome) {
+      officialResult = "AWAY";
+    } else {
+      officialResult = "DRAW";
+    }
+
+    // Update match with official result
+    await storage.updateMatch(matchId, { officialResult });
+
+    // Get prediction
+    const prediction = await storage.getPredictionByMatchId(matchId);
+    if (!prediction) {
+      console.log(`[AUTO-GRADE] No prediction found for match ${matchId}`);
+      return;
+    }
+
+    // Calculate if machine was correct
+    const isMachineCorrect = 
+      (prediction.machinePick === "HOME" && officialResult === "HOME") ||
+      (prediction.machinePick === "AWAY" && officialResult === "AWAY") ||
+      (prediction.machinePick === "DRAW" && officialResult === "DRAW");
+
+    // Get teams for post-mortem
+    const homeTeam = await storage.getTeam(match.homeTeamId);
+    const awayTeam = await storage.getTeam(match.awayTeamId);
+
+    // Generate post-mortem if Machine was wrong
+    let postMortemAnalysis: string | undefined;
+    if (!isMachineCorrect && homeTeam && awayTeam) {
+      try {
+        const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
+        postMortemAnalysis = await generatePostMortemAnalysis({
+          match,
+          prediction,
+          homeTeamName: homeTeam.name,
+          awayTeamName: awayTeam.name,
+          actualWinner: officialResult,
+        });
+      } catch (error) {
+        console.error("[AUTO-GRADE] Failed to generate post-mortem:", error);
+        postMortemAnalysis = "The Machine's analysis system encountered an error while processing this result.";
+      }
+    }
+
+    // Create grading record
+    await storage.createGrading({
+      matchId,
+      isMachineCorrect,
+      postMortemAnalysis,
+      finalizedAt: new Date(),
+    });
+
+    // Process user picks and award stars
+    const picks = await storage.getPicksByMatch(matchId);
+    
+    const matchDate = new Date(match.startTime);
+    const goldDate = new Date(Date.UTC(
+      matchDate.getUTCFullYear(),
+      matchDate.getUTCMonth(),
+      matchDate.getUTCDate(),
+      0, 0, 0, 0
+    ));
+    const dailyGold = await storage.getDailyGold(goldDate);
+
+    // Import updateUserStars from rank-system
+    const { updateUserStars } = await import("./rank-system");
+
+    for (const pick of picks) {
+      const userWasCorrect = 
+        (pick.choice === "AGREE" && isMachineCorrect) ||
+        (pick.choice === "DISAGREE" && !isMachineCorrect);
+
+      const isGoldWinner = dailyGold?.winnerId === pick.userId && dailyGold?.claimedMatchId === matchId;
+      await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {
+        matchId,
+        homeTeam: homeTeam?.name || "",
+        awayTeam: awayTeam?.name || "",
+      });
+    }
+
+    // Send notifications
+    await notifyMatchEnded(matchId);
+
+    console.log(`[AUTO-GRADE] Successfully graded match ${matchId}: ${officialResult} (Machine: ${isMachineCorrect ? "✓" : "✗"})`);
+  } catch (error) {
+    console.error(`[AUTO-GRADE] Error grading match ${matchId}:`, error);
   }
 }
