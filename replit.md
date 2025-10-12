@@ -33,6 +33,13 @@ Preferred communication style: Simple, everyday language.
 - Events refresh every 3 seconds with quarter, clock, description, and score
 - Format: "Q1 12:00 Player action Score" in monospace terminal style
 
+**Live Score Header Display (Oct 12, 2025):**
+- Added live score display to match chat headers (both ChatDrawer and MatchChat page)
+- LIVE matches now show real-time score using team abbreviations instead of "Live Play-by-Play" text
+- Format: "OKC 70 - 84 IND" (away score - home score with team abbreviations)
+- Auto-refreshes every 3 seconds with cache-control headers to prevent stale data
+- New GET /api/matches/:matchId endpoint returns match with team abbreviations and current scores
+
 ## System Architecture
 
 ### Frontend Architecture
