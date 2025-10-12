@@ -4,6 +4,7 @@
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform where an AI system ("The Machine") provides daily NBA and EPL match predictions. Users can interact with predictions, earn stars for correct picks, build streaks, and progress through a rank-based system. The platform features real-time match chat, achievements, leaderboards, and adheres to a retro monochrome aesthetic with strict design constraints. Its core purpose is to engage users through gamified sports predictions and social interaction within a unique, nostalgic interface.
 
 ## Recent Changes & Fixes
+- **2025-10-12:** Fixed production deployment authentication - Updated session middleware to properly handle cookies in production (secure flag environment-aware, added sameSite: 'lax'), resolving 401/500 errors on published app.
 - **2025-10-12:** Fixed prediction generation cron job - Changed from narrow 12-13 hour window to full 0-12 hour window, ensuring all upcoming matches get predictions (no more missed games).
 - **2025-10-12:** Fixed leaderboard TanStack Query bug - Changed from object parameter to proper query string format, fixing malformed `/api/leaderboards/[object Object]` requests.
 - **2025-10-12:** Fixed streak bonus calculation - Regular 3-streak now awards 4 stars (1+3), Gold 3-streak awards 9 stars (5+4), removed duplicate ledger entries.
