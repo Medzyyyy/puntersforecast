@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
+import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
@@ -40,6 +41,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Mount custom auth routes
   app.use('/api/auth', customAuthRouter);
+
+  // Database initialization endpoint - visit this once after deployment to set up production database
+  app.get('/api/admin/init-database', async (req, res) => {
+    try {
+      // Check if already initialized by checking if users table exists
+      const result = await pool.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_schema = 'public' 
+          AND table_name = 'users'
+        );
+      `);
+      
+      const tablesExist = result.rows[0].exists;
+      
+      if (tablesExist) {
+        return res.json({ 
+          message: 'Database already initialized',
+          status: 'already_setup'
+        });
+      }
+
+      // Run seed-data to initialize all tables and seed data
+      await seedDatabase();
+      
+      // Initialize daily gold lottery
+      await dailyGoldSelection();
+
+      res.json({ 
+        message: 'Production database initialized successfully! All tables created and seeded.',
+        status: 'initialized'
+      });
+    } catch (error: any) {
+      console.error('[DB-INIT] Error initializing database:', error);
+      res.status(500).json({ 
+        message: 'Failed to initialize database',
+        error: error.message
+      });
+    }
+  });
 
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
