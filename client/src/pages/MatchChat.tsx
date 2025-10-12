@@ -20,15 +20,17 @@ interface ChatMessage {
   createdAt: string;
 }
 
-interface PlayByPlayEvent {
+interface MatchData {
   id: string;
-  eventType: string;
-  description: string;
-  period?: number;
-  clock?: string;
-  scoreHome?: number;
-  scoreAway?: number;
-  eventTime: string;
+  homeTeamAbbr: string;
+  awayTeamAbbr: string;
+  homeTeam: string;
+  awayTeam: string;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  status: string;
+  clock: string | null;
+  startTime: string;
 }
 
 export default function MatchChat() {
@@ -37,7 +39,6 @@ export default function MatchChat() {
   const { toast } = useToast();
   const [message, setMessage] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const playByPlayEndRef = useRef<HTMLDivElement>(null);
 
   const { data: messages, isLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/matches", params?.matchId, "chat"],
@@ -45,8 +46,8 @@ export default function MatchChat() {
     refetchInterval: 3000,
   });
 
-  const { data: playByPlayEvents } = useQuery<PlayByPlayEvent[]>({
-    queryKey: ["/api/matches", params?.matchId, "play-by-play"],
+  const { data: matchData } = useQuery<MatchData>({
+    queryKey: ["/api/matches", params?.matchId],
     enabled: !!params?.matchId,
     refetchInterval: 3000,
   });
@@ -85,10 +86,6 @@ export default function MatchChat() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  useEffect(() => {
-    playByPlayEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [playByPlayEvents]);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
@@ -107,43 +104,26 @@ export default function MatchChat() {
 
   return (
     <div className="container mx-auto py-4 px-4 max-w-6xl h-[calc(100vh-4rem)] flex flex-col gap-4">
-      <Card className="flex-[3] flex flex-col overflow-hidden">
-        <CardHeader className="py-3">
-          <CardTitle className="text-lg font-mono">Live Play-by-Play</CardTitle>
-        </CardHeader>
-        <CardContent className="flex-1 overflow-y-auto p-3 space-y-2">
-          {!playByPlayEvents || playByPlayEvents.length === 0 ? (
-            <div className="text-sm text-muted-foreground font-mono">
-              No updates yet. Play-by-play will appear here when the match starts.
+      {matchData && (
+        <Card className="overflow-hidden">
+          <CardContent className="p-6 text-center">
+            <div className="text-4xl font-mono font-bold" data-testid="text-live-score">
+              {matchData.homeTeamAbbr} {matchData.scoreHome ?? 0} - {matchData.scoreAway ?? 0} {matchData.awayTeamAbbr}
             </div>
-          ) : (
-            playByPlayEvents.map((event) => (
-              <div
-                key={event.id}
-                className="p-2 border border-border text-sm font-mono"
-                data-testid={`play-by-play-${event.id}`}
-              >
-                <div className="flex justify-between items-start gap-2">
-                  <div className="flex-1">
-                    {event.period && event.clock && (
-                      <span className="text-muted-foreground mr-2">
-                        Q{event.period} {event.clock}
-                      </span>
-                    )}
-                    {event.description}
-                  </div>
-                  {event.scoreHome !== undefined && event.scoreAway !== undefined && (
-                    <span className="text-muted-foreground whitespace-nowrap">
-                      {event.scoreHome}-{event.scoreAway}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-          <div ref={playByPlayEndRef} />
-        </CardContent>
-      </Card>
+            <div className="text-sm text-muted-foreground font-mono mt-2">
+              {matchData.status === "LIVE" && matchData.clock && (
+                <span data-testid="text-game-clock">{matchData.clock}</span>
+              )}
+              {matchData.status === "SCHEDULED" && (
+                <span data-testid="text-match-status">Scheduled: {new Date(matchData.startTime).toLocaleString()}</span>
+              )}
+              {(matchData.status === "FINAL" || matchData.status === "PROVISIONAL") && (
+                <span data-testid="text-match-status">{matchData.status}</span>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="flex-[5] flex flex-col overflow-hidden">
         <CardHeader className="py-3">
