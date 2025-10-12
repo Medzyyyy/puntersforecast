@@ -39,6 +39,7 @@ export function getSession() {
     cookie: {
       httpOnly: true,
       secure: true,
+      sameSite: 'none',
       maxAge: sessionTtl,
     },
   });
@@ -148,8 +149,16 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
     const config = await getOidcConfig();
     const tokenResponse = await client.refreshTokenGrant(config, refreshToken);
     updateUserSession(user, tokenResponse);
-    return next();
+    
+    req.session.save((err) => {
+      if (err) {
+        console.error("Error saving session after token refresh:", err);
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      return next();
+    });
   } catch (error) {
+    console.error("Error refreshing token:", error);
     res.status(401).json({ message: "Unauthorized" });
     return;
   }

@@ -338,19 +338,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const match = await storage.getMatch(validated.matchId);
-      if (match) {
-        const homeTeam = await storage.getTeam(match.homeTeamId);
-        const awayTeam = await storage.getTeam(match.awayTeamId);
-        
-        await notifyFollowerActivity(userId, "pick", {
-          homeTeam: homeTeam?.name || "",
-          awayTeam: awayTeam?.name || "",
-          result: validated.choice,
-        });
-      }
-
       res.json({ success: true });
+
+      setImmediate(async () => {
+        try {
+          const match = await storage.getMatch(validated.matchId);
+          if (match) {
+            const homeTeam = await storage.getTeam(match.homeTeamId);
+            const awayTeam = await storage.getTeam(match.awayTeamId);
+            
+            await notifyFollowerActivity(userId, "pick", {
+              homeTeam: homeTeam?.name || "",
+              awayTeam: awayTeam?.name || "",
+              result: validated.choice,
+            });
+          }
+        } catch (error) {
+          console.error("Error sending follower notifications:", error);
+        }
+      });
     } catch (error) {
       console.error("Error creating pick:", error);
       res.status(500).json({ message: "Failed to create pick" });
