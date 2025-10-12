@@ -52,6 +52,14 @@ Preferred communication style: Simple, everyday language.
 - Frontend needs this array to filter search results to only show followed users
 - Added `following` to API response - users can now search and message people they follow
 
+**Auto-Grading System Implementation (Oct 12, 2025):**
+- **Problem:** Grading table was empty because auto-grading code was added AFTER existing matches finished
+- **Solution:** Added retroactive grading check to all sync functions (NBA/EPL/BALLDONTLIE)
+- **Cron Job:** New 5-minute cron job checks for ungraded FINAL matches and triggers auto-grading
+- **Results:** Successfully graded 18 historical FINAL matches on first run
+- **Completed Tab:** Now displays ✓/✗ indicators for Machine and User picks based on grading records
+- **Limitations:** Matches without predictions skip grading (old test data, not user-facing issue)
+
 ## System Architecture
 
 ### Frontend Architecture
