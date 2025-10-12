@@ -74,6 +74,7 @@ export default function Messages() {
   const { data: following } = useQuery<UserSummary, Error, FollowRelation[]>({
     queryKey: [`/api/users/${user?.id}/summary`],
     enabled: !!user,
+    staleTime: 0,
     select: (data): FollowRelation[] => data.following || [],
   });
 
