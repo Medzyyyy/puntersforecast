@@ -1009,6 +1009,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/dm-threads', isAuthenticated, async (req: any, res) => {
     try {
+      console.log('[DM] Session data:', { 
+        sessionId: req.sessionID,
+        hasSession: !!req.session,
+        userId: req.session?.userId,
+        allSessionData: req.session 
+      });
+      
       const userId = req.session.userId;
 
       const { participantIds } = req.body;
