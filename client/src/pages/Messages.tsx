@@ -162,15 +162,6 @@ export default function Messages() {
                     const isFollowing = following?.some((f) => f.followeeId === user.id);
                     const isSelected = selectedUsers.includes(user.id);
                     
-                    console.log('[MESSAGES] User check:', {
-                      userId: user.id,
-                      username: user.username,
-                      following: following,
-                      isFollowing,
-                      isSelected,
-                      selectedUsers
-                    });
-                    
                     if (!isFollowing) return null;
 
                     return (

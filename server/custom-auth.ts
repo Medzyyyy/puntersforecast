@@ -325,22 +325,12 @@ router.post("/reset-password", async (req, res) => {
 
 // Middleware to check if user is authenticated
 export function isAuthenticated(req: any, res: any, next: any) {
-  console.log('[AUTH] isAuthenticated check:', {
-    hasSession: !!req.session,
-    sessionId: req.sessionID,
-    userId: req.session?.userId,
-    sessionKeys: req.session ? Object.keys(req.session) : [],
-    cookie: req.session?.cookie,
-  });
-  
   const userId = req.session?.userId;
   
   if (!userId) {
-    console.log('[AUTH] No userId in session - rejecting');
     return res.status(401).json({ message: "Unauthorized" });
   }
   
-  console.log('[AUTH] User authenticated:', userId);
   next();
 }
 
