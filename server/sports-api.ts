@@ -149,6 +149,15 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
 
       if (existingMatch) {
         await storage.updateMatch(existingMatch.id, matchData);
+        
+        // Check if FINAL match needs grading (retroactive grading for matches that finished before auto-grade was implemented)
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+            await autoGradeMatch(existingMatch.id);
+          }
+        }
       } else {
         await storage.createMatch(matchData);
       }
@@ -256,6 +265,15 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
           console.log(`[SYNC] EPL match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
           await autoGradeMatch(existingMatch.id);
         }
+        
+        // Check if FINAL match needs grading (retroactive grading for matches that finished before auto-grade was implemented)
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+            await autoGradeMatch(existingMatch.id);
+          }
+        }
       } else {
         await storage.createMatch(matchData);
       }
@@ -327,6 +345,15 @@ export async function updateLiveScores(): Promise<void> {
           if (oldStatus !== 'FINAL' && status === 'FINAL') {
             console.log(`[SYNC] Match completed: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - Triggering auto-grade`);
             await autoGradeMatch(existingMatch.id);
+          }
+          
+          // Check if FINAL match needs grading (retroactive grading for matches that finished before auto-grade was implemented)
+          if (status === 'FINAL') {
+            const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+            if (!existingGrading) {
+              console.log(`[SYNC] Found ungraded FINAL match: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - Triggering auto-grade`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
           
           if (status === 'LIVE') {

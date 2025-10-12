@@ -1299,6 +1299,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/admin/grade-ungraded', isAuthenticated, async (req: any, res) => {
+    try {
+      const { autoGradeMatch } = await import('./sports-api');
+      
+      // Find all FINAL matches without grading
+      const allMatches = await storage.getMatches();
+      const finalMatches = allMatches.filter(m => m.status === 'FINAL');
+      
+      const ungradedMatches = [];
+      for (const match of finalMatches) {
+        const existingGrading = await storage.getGradingByMatchId(match.id);
+        if (!existingGrading) {
+          ungradedMatches.push(match);
+        }
+      }
+      
+      console.log(`[ADMIN] Found ${ungradedMatches.length} ungraded FINAL matches`);
+      
+      // Grade each ungraded match
+      for (const match of ungradedMatches) {
+        console.log(`[ADMIN] Grading match ${match.id}`);
+        await autoGradeMatch(match.id);
+      }
+      
+      res.json({ 
+        success: true, 
+        gradedCount: ungradedMatches.length,
+        matches: ungradedMatches.map(m => m.id)
+      });
+    } catch (error) {
+      console.error("Error grading ungraded matches:", error);
+      res.status(500).json({ message: "Failed to grade matches" });
+    }
+  });
+
   app.post('/api/admin/generate-prediction/:matchId', isAuthenticated, async (req: any, res) => {
     try {
       const { matchId } = req.params;

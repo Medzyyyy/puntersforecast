@@ -222,6 +222,37 @@ async function updatePlayByPlay() {
   }
 }
 
+async function gradeUngradedMatches() {
+  console.log("[CRON] Checking for ungraded FINAL matches");
+
+  try {
+    const { autoGradeMatch } = await import('./sports-api');
+    
+    // Find all FINAL matches
+    const allMatches = await storage.getMatches();
+    const finalMatches = allMatches.filter(m => m.status === 'FINAL');
+    
+    let gradedCount = 0;
+    
+    for (const match of finalMatches) {
+      const existingGrading = await storage.getGradingByMatchId(match.id);
+      if (!existingGrading) {
+        console.log(`[CRON] Found ungraded FINAL match: ${match.id} - Triggering auto-grade`);
+        await autoGradeMatch(match.id);
+        gradedCount++;
+      }
+    }
+    
+    if (gradedCount > 0) {
+      console.log(`[CRON] Graded ${gradedCount} previously ungraded FINAL matches`);
+    } else {
+      console.log("[CRON] No ungraded FINAL matches found");
+    }
+  } catch (error) {
+    console.error("[CRON] Error grading ungraded matches:", error);
+  }
+}
+
 async function matchChatCleanup() {
   console.log("[CRON] Running match chat cleanup (1 hour after game ends)");
 
@@ -303,6 +334,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Play-by-play updates every 2 minutes");
+
+  cron.schedule("*/5 * * * *", gradeUngradedMatches, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Ungraded match check every 5 minutes");
 
   cron.schedule("*/15 * * * *", matchChatCleanup, {
     timezone: "UTC",
