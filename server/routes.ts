@@ -2,7 +2,6 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated as replitIsAuthenticated } from "./replitAuth";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
@@ -14,22 +13,8 @@ import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 let wss: WebSocketServer;
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  await setupAuth(app);
-
   // Mount custom auth routes
   app.use('/api/auth', customAuthRouter);
-
-  // Legacy Replit auth endpoint (for backward compatibility)
-  app.get('/api/auth/replit-user', replitIsAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user.claims.sub;
-      const user = await storage.getUser(userId);
-      res.json(user);
-    } catch (error) {
-      console.error("Error fetching user:", error);
-      res.status(500).json({ message: "Failed to fetch user" });
-    }
-  });
 
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
@@ -40,8 +25,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.setHeader('Expires', '0');
     
     try {
-      // Support both custom auth (session) and legacy Replit auth
-      const userId = req.session?.userId || req.user?.claims?.sub;
+      // Get user ID from custom auth session
+      const userId = req.session?.userId;
       
       // Get today's date in UTC
       const now = new Date();
@@ -1045,7 +1030,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/dm-threads/:threadId/participants', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.session?.passport?.user;
+      const userId = req.session?.userId;
       if (!userId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
@@ -1127,7 +1112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/dm-threads/:threadId/messages', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.session?.passport?.user;
+      const userId = req.session?.userId;
       if (!userId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
@@ -1151,7 +1136,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/dm-threads/:threadId/messages', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.session?.passport?.user;
+      const userId = req.session?.userId;
       if (!userId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
