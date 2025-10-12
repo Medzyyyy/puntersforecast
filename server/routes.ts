@@ -629,6 +629,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         canMessage: isFollowing && isMutualFollow,
         followersCount: followers.length,
         followingCount: following.length,
+        following,
       });
     } catch (error) {
       console.error("Error fetching user summary:", error);
