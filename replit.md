@@ -16,6 +16,12 @@ Preferred communication style: Simple, everyday language.
 - Solution: Override `staleTime: 0` for predictions query + add `Cache-Control: no-store` headers
 - Predictions now always fetch fresh data for both authenticated and unauthenticated users
 
+**Prediction Display Improvements (Oct 12, 2025):**
+- Fixed locked state bug: Unauthenticated users were incorrectly seeing "Your prediction is locked"
+- Changed prediction display to show actual team names (e.g., "Memphis Grizzlies") instead of "HOME" or "AWAY"
+- Added confidence percentage display below team name (e.g., "70% confidence")
+- Unauthenticated users now correctly see "Sign up to beat the machine" button
+
 ## System Architecture
 
 ### Frontend Architecture
