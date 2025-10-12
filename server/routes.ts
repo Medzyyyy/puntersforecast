@@ -145,16 +145,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId) {
         const dailyGold = await storage.getDailyGold(todayUTC);
         
-        // User gets gold on their FIRST prediction if they're the winner and haven't claimed yet
-        if (dailyGold && dailyGold.winnerId === userId && !dailyGold.claimed) {
-          isGold = true;
-          
-          // Mark gold as claimed when user sees their first prediction
-          await storage.updateDailyGold(todayUTC, {
-            claimed: true,
-            claimedAt: new Date(),
-            claimedMatchId: randomMatch.id,
-          });
+        if (dailyGold && dailyGold.winnerId === userId) {
+          // Show gold if:
+          // 1. Not claimed yet (first time seeing prediction)
+          // 2. Already claimed AND this is the gold match (persist across refreshes)
+          if (!dailyGold.claimed) {
+            isGold = true;
+            // Mark gold as claimed when user sees their first prediction
+            await storage.updateDailyGold(todayUTC, {
+              claimed: true,
+              claimedAt: new Date(),
+              claimedMatchId: randomMatch.id,
+            });
+          } else if (dailyGold.claimedMatchId === randomMatch.id) {
+            // This is their gold match - keep showing it as gold
+            isGold = true;
+          }
         }
       }
 
