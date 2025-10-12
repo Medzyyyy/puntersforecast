@@ -997,10 +997,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/dm-threads', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.session?.passport?.user;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
+      const userId = req.session.userId;
 
       const dmThreads = await storage.getUserDMThreads(userId);
       res.json(dmThreads);
@@ -1012,10 +1009,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/dm-threads', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.session?.passport?.user;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
+      const userId = req.session.userId;
 
       const { participantIds } = req.body;
       
