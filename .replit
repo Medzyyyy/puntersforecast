@@ -15,20 +15,12 @@ localPort = 5000
 externalPort = 80
 
 [[ports]]
-localPort = 33647
+localPort = 35709
 externalPort = 5000
-
-[[ports]]
-localPort = 34413
-externalPort = 8008
 
 [[ports]]
 localPort = 37343
 externalPort = 4200
-
-[[ports]]
-localPort = 39347
-externalPort = 6000
 
 [[ports]]
 localPort = 41393
@@ -43,24 +35,8 @@ localPort = 41741
 externalPort = 3001
 
 [[ports]]
-localPort = 42127
-externalPort = 5173
-
-[[ports]]
 localPort = 45023
 externalPort = 3000
-
-[[ports]]
-localPort = 46115
-externalPort = 6800
-
-[[ports]]
-localPort = 46197
-externalPort = 8080
-
-[[ports]]
-localPort = 46425
-externalPort = 8000
 
 [env]
 PORT = "5000"

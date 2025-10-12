@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 type Rank = "ROOKIE" | "APPRENTICE" | "CHALLENGER" | "MASTER" | "SLAYER" | "ORACLE" | "ADMIN";
 
 interface RankTagProps {
-  rank: Rank;
+  rank?: Rank | string;
   className?: string;
 }
 
@@ -28,17 +28,19 @@ const rankStyles: Record<Rank, string> = {
 };
 
 export function RankTag({ rank, className }: RankTagProps) {
+  const safeRank = (rank?.toUpperCase() || "ROOKIE") as Rank;
+  
   return (
     <span
       className={cn(
         "font-mono text-sm uppercase",
-        rankColors[rank],
-        rankStyles[rank],
+        rankColors[safeRank],
+        rankStyles[safeRank],
         className
       )}
-      data-testid={`rank-tag-${rank.toLowerCase()}`}
+      data-testid={`rank-tag-${safeRank.toLowerCase()}`}
     >
-      [{rank}]
+      [{safeRank}]
     </span>
   );
 }
