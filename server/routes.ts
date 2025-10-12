@@ -91,24 +91,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({ endOfDay: true });
       }
 
-      // Filter out matches user has already seen today (if authenticated)
-      let unseenMatches = matchesWithPredictions;
+      // For logged-in users: filter out matches where they've already made a pick
+      // For unauthenticated users: show all predictions (no filtering)
+      let availableMatches = matchesWithPredictions;
       if (userId) {
-        const seenMatchIds = await storage.getSeenPredictions(userId, todayUTC);
-        const seenSet = new Set(seenMatchIds);
-        unseenMatches = matchesWithPredictions.filter(m => !seenSet.has(m.id));
+        // Check each match to see if user has already made a pick
+        const matchesWithoutPicks = [];
+        for (const match of matchesWithPredictions) {
+          const userPick = await storage.getUserPickForMatch(userId, match.id);
+          if (!userPick) {
+            matchesWithoutPicks.push(match);
+          }
+        }
         
-        // If no unseen matches, return end-of-day message
-        if (unseenMatches.length === 0) {
+        // If user has picked on all available predictions, return end-of-day message
+        if (matchesWithoutPicks.length === 0) {
           return res.json({
             endOfDay: true,
             message: "That's all for today! Check back tomorrow for more predictions.",
           });
         }
+        
+        availableMatches = matchesWithoutPicks;
       }
 
-      // Get random match from unseen (all have predictions guaranteed)
-      const randomMatch = unseenMatches[Math.floor(Math.random() * unseenMatches.length)];
+      // Get random match from available matches (all have predictions guaranteed)
+      const randomMatch = availableMatches[Math.floor(Math.random() * availableMatches.length)];
 
       // Get prediction (guaranteed to exist due to earlier filtering)
       const prediction = await storage.getPredictionByMatchId(randomMatch.id);
@@ -138,9 +146,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             claimedMatchId: randomMatch.id,
           });
         }
-        
-        // Record that user has seen this match today
-        await storage.addSeenPrediction(userId, randomMatch.id, todayUTC);
       }
 
       // Never expose community stats on public endpoint to prevent data leakage

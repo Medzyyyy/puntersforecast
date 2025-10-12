@@ -18,6 +18,17 @@ interface Message {
   createdAt: string;
 }
 
+interface PlayByPlayEvent {
+  id: string;
+  eventType: string;
+  description: string;
+  period?: number;
+  clock?: string;
+  scoreHome?: number;
+  scoreAway?: number;
+  eventTime: string;
+}
+
 interface ChatDrawerProps {
   matchId: string;
   matchTitle: string;
@@ -33,6 +44,11 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
 
   const { data: messages, refetch } = useQuery<Message[]>({
     queryKey: ["/api/matches", matchId, "chat"],
+  });
+
+  const { data: playByPlayEvents } = useQuery<PlayByPlayEvent[]>({
+    queryKey: ["/api/matches", matchId, "play-by-play"],
+    refetchInterval: 3000,
   });
 
   useEffect(() => {
@@ -70,6 +86,31 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
         </h3>
       </div>
 
+      {/* Play-by-Play Section */}
+      {status === "LIVE" && playByPlayEvents && playByPlayEvents.length > 0 && (
+        <div className="border-b border-border p-3 max-h-48 overflow-y-auto">
+          <h4 className="font-mono text-xs text-muted-foreground mb-2">LIVE PLAY-BY-PLAY</h4>
+          <div className="space-y-1">
+            {playByPlayEvents.slice(-5).reverse().map((event) => (
+              <div
+                key={event.id}
+                className="text-xs font-mono text-muted-foreground"
+                data-testid={`play-by-play-${event.id}`}
+              >
+                {event.period && event.clock && (
+                  <span className="mr-2">Q{event.period} {event.clock}</span>
+                )}
+                {event.description}
+                {event.scoreHome !== undefined && event.scoreAway !== undefined && (
+                  <span className="ml-2">{event.scoreHome}-{event.scoreAway}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Chat Messages Section */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {!messages || messages.length === 0 ? (
           <div className="text-sm text-muted-foreground text-center py-8">

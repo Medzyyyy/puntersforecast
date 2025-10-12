@@ -169,9 +169,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false }: 
           <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`} data-testid="text-machine-pick">
             {data.prediction.machinePick === "HOME" ? data.match.homeTeam : data.match.awayTeam}
           </div>
-          <div className="text-sm font-mono text-muted-foreground mt-1">
-            {data.prediction.confidencePct}% confidence
-          </div>
         </div>
 
         {!isAuthenticated && (
