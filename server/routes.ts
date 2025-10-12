@@ -919,36 +919,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/matches/:matchId', async (req, res) => {
-    try {
-      const { matchId } = req.params;
-      const match = await storage.getMatch(matchId);
-      
-      if (!match) {
-        return res.status(404).json({ message: "Match not found" });
-      }
-
-      const homeTeam = await storage.getTeam(match.homeTeamId);
-      const awayTeam = await storage.getTeam(match.awayTeamId);
-
-      res.json({
-        id: match.id,
-        homeTeamAbbr: homeTeam?.abbreviation || homeTeam?.id || match.homeTeamId,
-        awayTeamAbbr: awayTeam?.abbreviation || awayTeam?.id || match.awayTeamId,
-        homeTeam: homeTeam?.name || "",
-        awayTeam: awayTeam?.name || "",
-        scoreHome: match.scoreHome,
-        scoreAway: match.scoreAway,
-        status: match.status,
-        clock: match.clock,
-        startTime: match.startTime,
-      });
-    } catch (error) {
-      console.error("Error fetching match:", error);
-      res.status(500).json({ message: "Failed to fetch match" });
-    }
-  });
-
   app.patch('/api/notifications/:id/read', isAuthenticated, async (req: any, res) => {
     try {
       const { id } = req.params;
