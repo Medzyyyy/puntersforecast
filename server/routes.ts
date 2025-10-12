@@ -1,6 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import session from "express-session";
+import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
@@ -13,6 +15,29 @@ import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 let wss: WebSocketServer;
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Set up session middleware for custom auth
+  const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 7 days
+  const pgStore = connectPg(session);
+  const sessionStore = new pgStore({
+    conString: process.env.DATABASE_URL,
+    createTableIfMissing: false,
+    ttl: sessionTtl,
+    tableName: "sessions",
+  });
+  
+  app.set("trust proxy", 1);
+  app.use(session({
+    secret: process.env.SESSION_SECRET!,
+    store: sessionStore,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      secure: true,
+      maxAge: sessionTtl,
+    },
+  }));
+
   // Mount custom auth routes
   app.use('/api/auth', customAuthRouter);
 
