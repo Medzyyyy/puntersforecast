@@ -19,8 +19,19 @@ Preferred communication style: Simple, everyday language.
 **Prediction Display Improvements (Oct 12, 2025):**
 - Fixed locked state bug: Unauthenticated users were incorrectly seeing "Your prediction is locked"
 - Changed prediction display to show actual team names (e.g., "Memphis Grizzlies") instead of "HOME" or "AWAY"
-- Added confidence percentage display below team name (e.g., "70% confidence")
 - Unauthenticated users now correctly see "Sign up to beat the machine" button
+
+**Prediction Tracking System Overhaul (Oct 12, 2025):**
+- **Critical Bug Fixed:** Removed incorrect "seen predictions" tracking that affected both authenticated and unauthenticated users
+- **Unauthenticated users:** Can now refresh infinitely to see random predictions (no tracking whatsoever)
+- **Logged-in users:** Only excluded from predictions they've actually MADE PICKS on (not just viewed)
+- Result: Users can browse all predictions freely; only see "That's all for today!" after making picks on all available predictions
+
+**Play-by-Play Display Added (Oct 12, 2025):**
+- Added live play-by-play events to ChatDrawer component
+- LIVE matches now show last 5 play-by-play events at top of chat drawer
+- Events refresh every 3 seconds with quarter, clock, description, and score
+- Format: "Q1 12:00 Player action Score" in monospace terminal style
 
 ## System Architecture
 
