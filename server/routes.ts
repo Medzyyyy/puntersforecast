@@ -8,7 +8,7 @@ import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
-import { initializeCronJobs, dailyGoldSelection } from "./cron-jobs";
+import { initializeCronJobs, getMelbourneDateKey } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
@@ -97,14 +97,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get user ID from custom auth session
       const userId = req.session?.userId;
       
-      // Get today's date in UTC
+      // Get today's date in Melbourne timezone for gold lottery
       const now = new Date();
-      const todayUTC = new Date(Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate(),
-        0, 0, 0, 0
-      ));
+      const todayUTC = getMelbourneDateKey();
       
       // Get all matches with predictions in the time window
       // Show predictions: 12 hours before game to end of game
@@ -259,13 +254,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const userPick = await storage.getUserPickForMatch(userId, scheduledMatch.id);
       
-      const now = new Date();
-      const goldDate = new Date(Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate(),
-        0, 0, 0, 0
-      ));
+      const goldDate = getMelbourneDateKey();
       const dailyGold = await storage.getDailyGold(goldDate);
       const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === scheduledMatch.id;
 
@@ -361,8 +350,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      await dailyGoldSelection();
-
       res.json({ success: true });
     } catch (error) {
       console.error("Error creating pick:", error);
@@ -404,12 +391,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const grading = await storage.getGradingByMatchId(match.id);
 
             const matchDate = new Date(match.startTime);
-            const goldDate = new Date(Date.UTC(
-              matchDate.getUTCFullYear(),
-              matchDate.getUTCMonth(),
-              matchDate.getUTCDate(),
-              0, 0, 0, 0
-            ));
+            const goldDate = getMelbourneDateKey(matchDate);
             const dailyGold = await storage.getDailyGold(goldDate);
 
             let isMachineCorrect: boolean | undefined;
@@ -468,12 +450,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const grading = await storage.getGradingByMatchId(match.id);
 
       const matchDate = new Date(match.startTime);
-      const goldDate = new Date(Date.UTC(
-        matchDate.getUTCFullYear(),
-        matchDate.getUTCMonth(),
-        matchDate.getUTCDate(),
-        0, 0, 0, 0
-      ));
+      const goldDate = getMelbourneDateKey(matchDate);
       const dailyGold = await storage.getDailyGold(goldDate);
       const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id;
 
@@ -1336,12 +1313,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const picks = await storage.getPicksByMatch(matchId);
       
       const matchDate = new Date(match.startTime);
-      const goldDate = new Date(Date.UTC(
-        matchDate.getUTCFullYear(),
-        matchDate.getUTCMonth(),
-        matchDate.getUTCDate(),
-        0, 0, 0, 0
-      ));
+      const goldDate = getMelbourneDateKey(matchDate);
       const dailyGold = await storage.getDailyGold(goldDate);
 
       for (const pick of picks) {

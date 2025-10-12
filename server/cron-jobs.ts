@@ -8,6 +8,28 @@ import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, f
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 
+// Helper function to get today's date in Melbourne timezone for gold lottery
+// Returns a normalized UTC date key based on Melbourne's calendar date
+export function getMelbourneDateKey(referenceDate?: Date): Date {
+  const now = referenceDate || new Date();
+  
+  // Get date components in Melbourne timezone
+  const formatter = new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'Australia/Melbourne',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+  
+  const parts = formatter.formatToParts(now);
+  const year = parseInt(parts.find(p => p.type === 'year')!.value);
+  const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1; // JS months are 0-indexed
+  const day = parseInt(parts.find(p => p.type === 'day')!.value);
+  
+  // Return normalized UTC date using Melbourne's calendar date
+  return new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
+}
+
 function generateMockPrediction(matchId: string): InsertPrediction {
   const confidencePct = Math.floor(Math.random() * 30) + 55;
   const machinePick = Math.random() > 0.5 ? "HOME" : "AWAY";
@@ -97,17 +119,10 @@ async function hourlyPredictionGeneration() {
 }
 
 export async function dailyGoldSelection() {
-  console.log("[CRON] Running daily gold lottery at 00:00 UTC");
+  console.log("[CRON] Running daily gold lottery at 00:00 Melbourne time");
 
   try {
-    const now = new Date();
-    const today = new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      0, 0, 0, 0
-    ));
-
+    const today = getMelbourneDateKey();
     const existingGold = await storage.getDailyGold(today);
     if (existingGold) {
       console.log("[CRON] Gold lottery already completed for today");
@@ -310,9 +325,9 @@ export function initializeCronJobs() {
   console.log("[CRON] Scheduled: Hourly prediction generation (every hour)");
 
   cron.schedule("0 0 * * *", dailyGoldSelection, {
-    timezone: "UTC",
+    timezone: "Australia/Melbourne",
   });
-  console.log("[CRON] Scheduled: Daily gold selection at 00:00 UTC");
+  console.log("[CRON] Scheduled: Daily gold selection at 00:00 Melbourne time");
 
   cron.schedule("0 18 * * *", goldAutoReveal, {
     timezone: "UTC",
