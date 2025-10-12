@@ -43,7 +43,8 @@ interface ProfileData {
     homeTeam: string;
     awayTeam: string;
     choice: string;
-    wasCorrect?: boolean;
+    machinePick?: string;
+    wasCorrect?: boolean | null;
   }>;
   isFollowing?: boolean;
   canMessage?: boolean;
@@ -324,11 +325,17 @@ export default function Profile() {
                     data-testid={`recent-pick-${i}`}
                   >
                     <div className="font-mono">
-                      {pick.homeTeam} @ {pick.awayTeam}
+                      <span className={pick.machinePick === "HOME" ? "underline" : ""}>
+                        {pick.homeTeam}
+                      </span>
+                      {" @ "}
+                      <span className={pick.machinePick === "AWAY" ? "underline" : ""}>
+                        {pick.awayTeam}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-muted-foreground">{pick.choice}</span>
-                      {pick.wasCorrect !== undefined ? (
+                      {pick.wasCorrect !== null && pick.wasCorrect !== undefined ? (
                         <span
                           className={
                             pick.wasCorrect ? "text-green-500" : "text-destructive"

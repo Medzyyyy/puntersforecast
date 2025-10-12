@@ -39,7 +39,8 @@ export async function updateUserStars(
     starsDelta = isGold ? 5 : 1;
 
     if (newStreak % 3 === 0) {
-      streakBonus = 4;
+      // Streak bonus: +3 for regular picks, +4 for gold picks
+      streakBonus = isGold ? 4 : 3;
       starsDelta += streakBonus;
     }
   } else {
@@ -69,14 +70,6 @@ export async function updateUserStars(
     delta: starsDelta,
     reason: isCorrect ? (isGold ? "GOLD_WIN" : "WIN") : "LOSS",
   });
-
-  if (streakBonus > 0) {
-    await storage.createPointsLedger({
-      userId,
-      delta: streakBonus,
-      reason: "STREAK_BONUS",
-    });
-  }
 
   if (matchDetails) {
     if (isCorrect && starsDelta > 0) {

@@ -480,7 +480,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { period = "all", board = "stars" } = req.query;
       const leaderboard = await storage.getLeaderboard(period as string, board as string);
-      res.json(leaderboard);
+      
+      // Cache achievements lookup once for all users
+      const allAchievements = await storage.getAllAchievements();
+      
+      const leaderboardWithExtras = await Promise.all(
+        leaderboard.map(async (entry, index) => {
+          const userAchievements = await storage.getUserAchievements(entry.userId);
+          
+          const achievements = userAchievements
+            .map(ua => {
+              const achievement = allAchievements.find(a => a.id === ua.achievementId);
+              return achievement?.title || "";
+            })
+            .filter(title => title !== "");
+          
+          return {
+            ...entry,
+            position: index + 1,
+            achievements,
+          };
+        })
+      );
+      
+      res.json(leaderboardWithExtras);
     } catch (error) {
       console.error("Error fetching leaderboards:", error);
       res.status(500).json({ message: "Failed to fetch leaderboards" });

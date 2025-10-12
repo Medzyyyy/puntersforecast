@@ -852,12 +852,11 @@ export class DatabaseStorage implements IStorage {
         const homeTeam = await this.getTeam(pick.homeTeamId);
         const awayTeam = await this.getTeam(pick.awayTeamId);
 
-        let result: string | null = null;
+        let wasCorrect: boolean | null = null;
         if (pick.isMachineCorrect !== null) {
           const userAgreed = pick.pickChoice === "AGREE";
           const machineWasCorrect = pick.isMachineCorrect;
-          const userWasCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
-          result = userWasCorrect ? "CORRECT" : "INCORRECT";
+          wasCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
         }
 
         return {
@@ -867,7 +866,8 @@ export class DatabaseStorage implements IStorage {
           homeTeam: homeTeam?.name || "",
           awayTeam: awayTeam?.name || "",
           matchStatus: pick.matchStatus,
-          result,
+          machinePick: pick.machinePick,
+          wasCorrect,
           createdAt: pick.pickCreatedAt,
         };
       })

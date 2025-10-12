@@ -65,7 +65,7 @@ export function NotificationsPanel() {
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 overflow-y-auto max-h-[500px]">
         {isLoading && (
           <div className="text-sm text-muted-foreground p-4 text-center">
             Loading...
