@@ -563,6 +563,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get('/api/users/:userId/summary', isAuthenticated, async (req: any, res) => {
+    // Disable HTTP caching for user data
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    
     try {
       const currentUserId = req.session.userId;
       const { userId } = req.params;
