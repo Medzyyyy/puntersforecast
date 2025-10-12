@@ -29,6 +29,15 @@ interface PlayByPlayEvent {
   eventTime: string;
 }
 
+interface MatchDetails {
+  id: string;
+  homeTeamAbbr: string;
+  awayTeamAbbr: string;
+  scoreHome: number;
+  scoreAway: number;
+  status: string;
+}
+
 interface ChatDrawerProps {
   matchId: string;
   matchTitle: string;
@@ -44,6 +53,11 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
 
   const { data: messages, refetch } = useQuery<Message[]>({
     queryKey: ["/api/matches", matchId, "chat"],
+  });
+
+  const { data: match } = useQuery<MatchDetails>({
+    queryKey: ["/api/matches", matchId],
+    refetchInterval: 3000,
   });
 
   const { data: playByPlayEvents } = useQuery<PlayByPlayEvent[]>({
@@ -89,7 +103,11 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
       {/* Play-by-Play Section */}
       {status === "LIVE" && playByPlayEvents && playByPlayEvents.length > 0 && (
         <div className="border-b border-border p-3 max-h-48 overflow-y-auto">
-          <h4 className="font-mono text-xs text-muted-foreground mb-2">LIVE PLAY-BY-PLAY</h4>
+          <h4 className="font-mono text-xs text-muted-foreground mb-2">
+            {match 
+              ? `${match.awayTeamAbbr} ${match.scoreAway || 0} - ${match.scoreHome || 0} ${match.homeTeamAbbr}`
+              : "LIVE PLAY-BY-PLAY"}
+          </h4>
           <div className="space-y-1">
             {playByPlayEvents.slice(-5).reverse().map((event) => (
               <div

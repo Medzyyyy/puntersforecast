@@ -31,6 +31,18 @@ interface PlayByPlayEvent {
   eventTime: string;
 }
 
+interface MatchDetails {
+  id: string;
+  homeTeamAbbr: string;
+  awayTeamAbbr: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  scoreHome: number;
+  scoreAway: number;
+  status: string;
+  startTime: string;
+}
+
 export default function MatchChat() {
   const [, params] = useRoute("/match-chat/:matchId");
   const { user: currentUser } = useAuth();
@@ -41,6 +53,12 @@ export default function MatchChat() {
 
   const { data: messages, isLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/matches", params?.matchId, "chat"],
+    enabled: !!params?.matchId,
+    refetchInterval: 3000,
+  });
+
+  const { data: match } = useQuery<MatchDetails>({
+    queryKey: ["/api/matches", params?.matchId],
     enabled: !!params?.matchId,
     refetchInterval: 3000,
   });
@@ -109,7 +127,11 @@ export default function MatchChat() {
     <div className="container mx-auto py-4 px-4 max-w-6xl h-[calc(100vh-4rem)] flex flex-col gap-4">
       <Card className="flex-[3] flex flex-col overflow-hidden">
         <CardHeader className="py-3">
-          <CardTitle className="text-lg font-mono">Live Play-by-Play</CardTitle>
+          <CardTitle className="text-lg font-mono">
+            {match && match.status === "LIVE" 
+              ? `${match.awayTeamAbbr} ${match.scoreAway || 0} - ${match.scoreHome || 0} ${match.homeTeamAbbr}`
+              : "Live Play-by-Play"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 overflow-y-auto p-3 space-y-2">
           {!playByPlayEvents || playByPlayEvents.length === 0 ? (
