@@ -211,7 +211,7 @@ Preferred communication style: Simple, everyday language.
   - Synced daily at 00:00 UTC and every 2 minutes for live score updates
   - Auto-creates teams and matches with external IDs for deduplication
 - **Groq LLM API (ACTIVE):** Ultra-fast AI inference for automated prediction generation
-  - Model: Mixtral-8x7b-32768 (276 tokens/second, $0.27/M tokens)
+  - Model: Llama-3.3-70B-Versatile (general-purpose, high-quality reasoning)
   - Generates match predictions with enhanced analysis using real sports data
   - OpenAI-compatible API with Groq's LPU hardware acceleration
   - Used in daily 00:00 UTC cron job and manual admin endpoint

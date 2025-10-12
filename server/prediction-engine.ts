@@ -337,7 +337,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     machinePick: result.machinePick,
     confidencePct: result.confidencePct,
     analysisAt: new Date(),
-    modelVersion: "v2.0-groq-mixtral",
+    modelVersion: "v2.0-groq-llama3.3",
     rationaleBullets: result.rationaleBullets,
     fullAnalysis: result.fullAnalysis,
     sources: result.sources,
