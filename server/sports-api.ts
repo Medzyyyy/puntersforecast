@@ -289,83 +289,75 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
 }
 
 export async function updateLiveScores(): Promise<void> {
-  console.log("[SYNC] Updating live scores with BALLDONTLIE...");
+  console.log("[SYNC] Updating live scores from ESPN play-by-play...");
 
   try {
-    // Import here to avoid circular dependencies
-    const { getNBAGames, parseBalldontlieStatus } = await import('./balldontlie-api');
     const { broadcastScoreUpdate } = await import('./routes');
     
-    // Get today's games from BALLDONTLIE
-    const today = new Date().toISOString().split('T')[0];
-    const balldontlieGames = await getNBAGames([today]);
+    // Get all live matches
+    const allMatches = await storage.getMatches();
+    const liveMatches = allMatches.filter(m => m.status === 'LIVE' && m.externalId);
     
-    console.log(`[SYNC] Retrieved ${balldontlieGames.length} NBA games from BALLDONTLIE`);
+    console.log(`[SYNC] Found ${liveMatches.length} LIVE matches to update`);
     
-    // Update each game in our database
-    for (const game of balldontlieGames) {
+    // Update each live match from ESPN play-by-play
+    for (const match of liveMatches) {
       try {
-        // Find matching teams by name (BALLDONTLIE uses full_name which matches our team names)
-        const homeTeam = await storage.getTeamByName(game.home_team.full_name);
-        const awayTeam = await storage.getTeamByName(game.visitor_team.full_name);
+        // Fetch ESPN summary data directly
+        const url = match.league === "NBA" 
+          ? `${ESPN_BASE_URL}/basketball/nba/summary?event=${match.externalId}`
+          : `${ESPN_BASE_URL}/soccer/eng.1/summary?event=${match.externalId}`;
         
-        if (!homeTeam || !awayTeam) {
-          console.log(`[SYNC] Skipping game - teams not found: ${game.home_team.abbreviation} vs ${game.visitor_team.abbreviation}`);
-          continue;
+        const response = await fetch(url);
+        if (!response.ok) continue;
+        
+        const data: ESPNSummary = await response.json();
+        const competition = data.header?.competitions?.[0];
+        
+        if (!competition) continue;
+        
+        // Get scores from header (most reliable source)
+        const homeCompetitor = competition.competitors?.find(c => c.homeAway === 'home');
+        const awayCompetitor = competition.competitors?.find(c => c.homeAway === 'away');
+        
+        // Check if match is completed
+        const isFinal = competition.status?.type?.completed || false;
+        
+        const oldStatus = match.status;
+        const oldScoreHome = match.scoreHome;
+        const oldScoreAway = match.scoreAway;
+        
+        // Parse scores as integers, fallback to current scores if parsing fails
+        const parsedHomeScore = homeCompetitor ? parseInt(homeCompetitor.score) : NaN;
+        const parsedAwayScore = awayCompetitor ? parseInt(awayCompetitor.score) : NaN;
+        
+        const newScoreHome = !isNaN(parsedHomeScore) ? parsedHomeScore : match.scoreHome;
+        const newScoreAway = !isNaN(parsedAwayScore) ? parsedAwayScore : match.scoreAway;
+        
+        // Update match scores and status
+        await storage.updateMatch(match.id, {
+          status: isFinal ? "FINAL" : match.status,
+          scoreHome: newScoreHome,
+          scoreAway: newScoreAway,
+        });
+        
+        // Broadcast update if score changed OR status changed
+        if (oldScoreHome !== newScoreHome || oldScoreAway !== newScoreAway || (oldStatus !== 'FINAL' && isFinal)) {
+          console.log(`[SYNC] Updated scores: ${match.id} - ${newScoreAway}-${newScoreHome} (${isFinal ? 'FINAL' : 'LIVE'})`);
+          broadcastScoreUpdate(match.id);
         }
         
-        // Find existing match by teams and date
-        const allMatches = await storage.getMatches();
-        const existingMatch = allMatches.find(m => 
-          m.homeTeamId === homeTeam.id && 
-          m.awayTeamId === awayTeam.id &&
-          new Date(m.startTime).toDateString() === new Date(game.date).toDateString()
-        );
-        
-        if (existingMatch) {
-          const status = parseBalldontlieStatus(game);
-          const oldStatus = existingMatch.status;
-          const oldScoreHome = existingMatch.scoreHome;
-          const oldScoreAway = existingMatch.scoreAway;
-          const newScoreHome = game.home_team_score;
-          const newScoreAway = game.visitor_team_score;
-          
-          await storage.updateMatch(existingMatch.id, {
-            status,
-            scoreHome: newScoreHome,
-            scoreAway: newScoreAway,
-          });
-          
-          // Broadcast score update if score changed
-          if (oldScoreHome !== newScoreHome || oldScoreAway !== newScoreAway) {
-            broadcastScoreUpdate(existingMatch.id);
-          }
-          
-          // Auto-grade match if it just became FINAL
-          if (oldStatus !== 'FINAL' && status === 'FINAL') {
-            console.log(`[SYNC] Match completed: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - Triggering auto-grade`);
-            await autoGradeMatch(existingMatch.id);
-          }
-          
-          // Check if FINAL match needs grading (retroactive grading for matches that finished before auto-grade was implemented)
-          if (status === 'FINAL') {
-            const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
-            if (!existingGrading) {
-              console.log(`[SYNC] Found ungraded FINAL match: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - Triggering auto-grade`);
-              await autoGradeMatch(existingMatch.id);
-            }
-          }
-          
-          if (status === 'LIVE') {
-            console.log(`[SYNC] Updated LIVE: ${game.visitor_team.abbreviation} @ ${game.home_team.abbreviation} - ${game.visitor_team_score}-${game.home_team_score} (${game.status})`);
-          }
+        // Auto-grade match if it just became FINAL
+        if (oldStatus !== 'FINAL' && isFinal) {
+          console.log(`[SYNC] Match completed: ${match.id} - Triggering auto-grade`);
+          await autoGradeMatch(match.id);
         }
       } catch (error) {
-        console.error(`[SYNC] Error updating game ${game.id}:`, error);
+        console.error(`[SYNC] Error updating live match ${match.id}:`, error);
       }
     }
     
-    // Also sync EPL from ESPN (BALLDONTLIE EPL requires different tier)
+    // Also sync EPL matches (to update status changes)
     await syncEPLMatches();
   } catch (error) {
     console.error("[SYNC] Error updating live scores:", error);
@@ -396,6 +388,11 @@ interface ESPNSummary {
           description?: string;
         };
       };
+      competitors?: Array<{
+        id: string;
+        homeAway: string;
+        score: string;
+      }>;
     }>;
   };
 }
