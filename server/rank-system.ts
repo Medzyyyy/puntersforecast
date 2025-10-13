@@ -39,8 +39,8 @@ export async function updateUserStars(
     starsDelta = isGold ? 5 : 1;
 
     if (newStreak % 3 === 0) {
-      // Streak bonus: +3 for regular picks, +4 for gold picks
-      streakBonus = isGold ? 4 : 3;
+      // Streak bonus: +1 for regular picks, +2 for gold picks
+      streakBonus = isGold ? 2 : 1;
       starsDelta += streakBonus;
     }
   } else {
