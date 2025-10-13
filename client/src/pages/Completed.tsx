@@ -4,6 +4,13 @@ import { Badge } from "@/components/ui/badge";
 import { formatDistanceToNow } from "date-fns";
 import { Check, X } from "lucide-react";
 
+interface MachineStats {
+  currentStreak: number;
+  bestStreak: number;
+  totalCorrect: number;
+  totalGraded: number;
+}
+
 interface CompletedMatch {
   id: string;
   homeTeam: string;
@@ -27,6 +34,11 @@ export default function Completed() {
     refetchInterval: 10000,
   });
 
+  const { data: machineStats } = useQuery<MachineStats>({
+    queryKey: ["/api/machine/stats"],
+    refetchInterval: 60000,
+  });
+
   const statusColor = (status: string) => {
     if (status === "LIVE") return "bg-green-600 text-white";
     if (status === "PROVISIONAL") return "bg-yellow-600 text-black";
@@ -36,9 +48,22 @@ export default function Completed() {
 
   return (
     <div className="container mx-auto py-8 px-4">
-      <h1 className="text-3xl font-mono font-bold mb-6" data-testid="text-page-title">
-        Completed Matches
-      </h1>
+      <div className="flex items-center gap-6 mb-6">
+        <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
+          Completed Matches
+        </h1>
+        
+        {machineStats && (
+          <div className="flex flex-col items-center border-l border-border pl-6">
+            <div className="text-2xl font-mono font-bold leading-none" data-testid="text-machine-streak">
+              {machineStats.currentStreak}/{machineStats.bestStreak}
+            </div>
+            <div className="text-sm text-muted-foreground mt-1">
+              Current/Best Streak
+            </div>
+          </div>
+        )}
+      </div>
 
       {isLoading && (
         <div className="text-center p-8 text-muted-foreground">Loading...</div>

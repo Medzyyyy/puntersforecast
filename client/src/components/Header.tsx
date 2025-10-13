@@ -36,16 +36,6 @@ export function Header({ onMenuClick }: HeaderProps) {
     refetchInterval: 30000,
   });
 
-  const { data: machineStats } = useQuery<{
-    currentStreak: number;
-    bestStreak: number;
-    totalCorrect: number;
-    totalGraded: number;
-  }>({
-    queryKey: ["/api/machine/stats"],
-    refetchInterval: 60000,
-  });
-
   const logoutMutation = useMutation({
     mutationFn: async () => {
       return await apiRequest("POST", "/api/auth/logout", {});
@@ -87,17 +77,6 @@ export function Header({ onMenuClick }: HeaderProps) {
               PuntersForecast
             </h1>
           </Link>
-          
-          {machineStats && (
-            <div className="hidden sm:flex flex-col items-center ml-4 border-l border-border pl-4">
-              <div className="text-2xl font-mono font-bold leading-none" data-testid="text-machine-streak">
-                {machineStats.currentStreak}/{machineStats.bestStreak}
-              </div>
-              <div className="text-sm text-muted-foreground mt-1">
-                Current/Best Streak
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
