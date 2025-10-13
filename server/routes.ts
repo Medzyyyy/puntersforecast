@@ -352,7 +352,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const achievements = await storage.getUserAchievements(userId);
-      if (achievements.length === 0) {
+      const hasFirstPick = achievements.some(a => a.achievementId === "first_pick");
+      if (!hasFirstPick) {
         await storage.createUserAchievement({
           userId,
           achievementId: "first_pick",
