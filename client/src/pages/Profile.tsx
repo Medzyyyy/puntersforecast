@@ -306,16 +306,11 @@ export default function Profile() {
           <div className="border-t border-border pt-6">
             <h3 className="font-mono font-bold mb-3">
               Recent Picks
-              {!isOwnProfile && (
-                <span className="text-sm text-muted-foreground font-normal ml-2">
-                  (shared matchups only)
-                </span>
-              )}
             </h3>
             <div className="space-y-2">
               {data.recentPicks.length === 0 ? (
                 <div className="text-sm text-muted-foreground">
-                  {isOwnProfile ? "No picks yet" : "No shared picks"}
+                  No picks yet
                 </div>
               ) : (
                 data.recentPicks.map((pick, i) => (

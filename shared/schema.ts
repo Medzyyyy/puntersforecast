@@ -229,6 +229,19 @@ export const communityCounter = pgTable("community_counter", {
 export type CommunityCounter = typeof communityCounter.$inferSelect;
 export type InsertCommunityCounter = typeof communityCounter.$inferInsert;
 
+// Machine stats table (singleton for tracking The Machine's performance)
+export const machineStats = pgTable("machine_stats", {
+  id: varchar("id").primaryKey().default("singleton"),
+  currentStreak: integer("current_streak").notNull().default(0),
+  bestStreak: integer("best_streak").notNull().default(0),
+  totalCorrect: integer("total_correct").notNull().default(0),
+  totalGraded: integer("total_graded").notNull().default(0),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type MachineStats = typeof machineStats.$inferSelect;
+export type InsertMachineStats = typeof machineStats.$inferInsert;
+
 // Threads table (for chat rooms and DMs)
 export const threads = pgTable("threads", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

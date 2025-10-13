@@ -620,6 +620,24 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       finalizedAt: new Date(),
     });
 
+    // Update machine stats (streak tracking)
+    const machineStats = await storage.getMachineStats();
+    if (isMachineCorrect) {
+      const newCurrentStreak = machineStats.currentStreak + 1;
+      const newBestStreak = Math.max(newCurrentStreak, machineStats.bestStreak);
+      await storage.updateMachineStats({
+        currentStreak: newCurrentStreak,
+        bestStreak: newBestStreak,
+        totalCorrect: machineStats.totalCorrect + 1,
+        totalGraded: machineStats.totalGraded + 1,
+      });
+    } else {
+      await storage.updateMachineStats({
+        currentStreak: 0,
+        totalGraded: machineStats.totalGraded + 1,
+      });
+    }
+
     // Process user picks and award stars
     const picks = await storage.getPicksByMatch(matchId);
     

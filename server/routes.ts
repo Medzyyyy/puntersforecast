@@ -673,13 +673,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isFollowing = await storage.isFollowing(currentUserId, userId);
       const stats = await storage.getUserStats(userId);
       
-      let recentPicks = await storage.getUserRecentPicks(userId, 10);
-      
-      if (currentUserId !== userId) {
-        const currentUserPicks = await storage.getUserRecentPicks(currentUserId, 100);
-        const currentUserMatchIds = new Set(currentUserPicks.map(p => p.matchId));
-        recentPicks = recentPicks.filter(pick => currentUserMatchIds.has(pick.matchId));
-      }
+      // Show all recent picks to everyone (no participation requirement)
+      const recentPicks = await storage.getUserRecentPicks(userId, 10);
 
       const isMutualFollow = currentUserId !== userId 
         ? await storage.isFollowing(userId, currentUserId) 
@@ -810,6 +805,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching following:", error);
       res.status(500).json({ message: "Failed to fetch following" });
+    }
+  });
+
+  app.get('/api/machine/stats', async (_req, res) => {
+    try {
+      const stats = await storage.getMachineStats();
+      res.json({
+        currentStreak: stats.currentStreak,
+        bestStreak: stats.bestStreak,
+        totalCorrect: stats.totalCorrect,
+        totalGraded: stats.totalGraded,
+      });
+    } catch (error) {
+      console.error("Error fetching machine stats:", error);
+      res.status(500).json({ message: "Failed to fetch machine stats" });
     }
   });
 

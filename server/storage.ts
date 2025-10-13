@@ -11,6 +11,7 @@ import {
   dailyGold,
   userSeenPredictions,
   communityCounter,
+  machineStats,
   threads,
   threadParticipants,
   messages,
@@ -40,6 +41,8 @@ import {
   type InsertDailyGold,
   type CommunityCounter,
   type InsertCommunityCounter,
+  type MachineStats,
+  type InsertMachineStats,
   type Thread,
   type InsertThread,
   type ThreadParticipant,
@@ -136,6 +139,9 @@ export interface IStorage {
   getLeaderboard(period: string, board: string): Promise<any[]>;
   getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }>;
   getUserRecentPicks(userId: string, limit?: number): Promise<any[]>;
+
+  getMachineStats(): Promise<MachineStats>;
+  updateMachineStats(data: Partial<MachineStats>): Promise<MachineStats>;
 
   createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
   getPasswordResetTokenById(id: string): Promise<PasswordResetToken | undefined>;
@@ -874,6 +880,27 @@ export class DatabaseStorage implements IStorage {
     );
 
     return picksWithTeams;
+  }
+
+  async getMachineStats(): Promise<MachineStats> {
+    const [stats] = await db.select().from(machineStats).where(eq(machineStats.id, 'singleton'));
+    if (!stats) {
+      const [newStats] = await db
+        .insert(machineStats)
+        .values({ id: 'singleton' })
+        .returning();
+      return newStats;
+    }
+    return stats;
+  }
+
+  async updateMachineStats(data: Partial<MachineStats>): Promise<MachineStats> {
+    const [updated] = await db
+      .update(machineStats)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(machineStats.id, 'singleton'))
+      .returning();
+    return updated;
   }
 
   async createPasswordResetToken(tokenData: InsertPasswordResetToken): Promise<PasswordResetToken> {
