@@ -91,20 +91,21 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       });
       return await response.json();
     },
-    onSuccess: () => {
-      // Invalidate both endpoints to ensure UI refreshes
-      queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] });
+    onSuccess: async () => {
+      // Invalidate both endpoints and wait for completion
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] })
+      ]);
+      
       toast({
         title: "Pick recorded",
         description: "Your prediction is locked.",
       });
       
-      // Trigger parent component to load next prediction after toast is visible
+      // Load next prediction after cache is invalidated
       if (onPickSuccess) {
-        setTimeout(() => {
-          onPickSuccess();
-        }, 1500);
+        onPickSuccess();
       }
     },
     onError: (error) => {

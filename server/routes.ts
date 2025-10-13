@@ -8,7 +8,7 @@ import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
-import { initializeCronJobs, getMelbourneDateKey } from "./cron-jobs";
+import { initializeCronJobs, getMelbourneDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
@@ -102,25 +102,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const todayUTC = getMelbourneDateKey();
       
       // Get all matches with predictions in the time window
-      // Show predictions: 12 hours before game to end of game
-      // SCHEDULED: Show 12h before to 1h after start
-      // LIVE: Show for entire duration of game (up to 4h after start)
+      // ONLY show SCHEDULED matches (hide LIVE/FINAL to prevent cheating)
+      // Show from 12 hours before match start until match start time (no grace period)
       const currentTime = now.getTime();
       const matches = await storage.getMatches();
       const activeMatches = matches.filter(m => {
-        // Only show SCHEDULED or LIVE matches (not PROVISIONAL or FINAL)
-        if (m.status !== "SCHEDULED" && m.status !== "LIVE") return false;
+        // Only show SCHEDULED matches - once LIVE, they disappear from hero page
+        if (m.status !== "SCHEDULED") return false;
         
         const matchTime = new Date(m.startTime).getTime();
         const twelveHoursBefore = matchTime - (12 * 60 * 60 * 1000);
         
-        // LIVE matches stay visible for up to 4 hours after start (covers most games)
-        // SCHEDULED matches show from 12h before to 1h after
-        const visibilityEnd = m.status === "LIVE" 
-          ? matchTime + (4 * 60 * 60 * 1000)  // 4 hours for LIVE
-          : matchTime + (1 * 60 * 60 * 1000);  // 1 hour for SCHEDULED
-        
-        return currentTime >= twelveHoursBefore && currentTime <= visibilityEnd;
+        // Show SCHEDULED matches from 12h before to match start (strict cutoff)
+        return currentTime >= twelveHoursBefore && currentTime <= matchTime;
       });
       
       if (activeMatches.length === 0) {
@@ -237,8 +231,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session.userId;
       
+      // Only show SCHEDULED matches that haven't started yet (same logic as random endpoint)
+      const currentTime = Date.now();
       const matches = await storage.getMatches();
-      const scheduledMatch = matches.find(m => m.status === "SCHEDULED");
+      const scheduledMatch = matches.find(m => {
+        if (m.status !== "SCHEDULED") return false;
+        const matchTime = new Date(m.startTime).getTime();
+        return currentTime <= matchTime;
+      });
       
       if (!scheduledMatch) {
         return res.status(404).json({ message: "No predictions available" });
@@ -301,7 +301,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/picks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const validated = insertPickSchema.parse(req.body);
+      
+      // Validate request body - return 400 for validation errors
+      const parseResult = insertPickSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ message: "Invalid request data" });
+      }
+      const validated = parseResult.data;
+
+      // Validate match status and time - only allow picks on SCHEDULED matches before start time
+      const match = await storage.getMatch(validated.matchId);
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+      if (match.status !== "SCHEDULED") {
+        return res.status(400).json({ message: "Cannot pick on matches that have started or finished" });
+      }
+      
+      // Additional time-based check - reject picks after match start time (even if status hasn't updated)
+      const currentTime = Date.now();
+      const matchStartTime = new Date(match.startTime).getTime();
+      if (currentTime > matchStartTime) {
+        return res.status(400).json({ message: "Match has already started" });
+      }
 
       const existingPick = await storage.getUserPickForMatch(userId, validated.matchId);
       if (existingPick) {
