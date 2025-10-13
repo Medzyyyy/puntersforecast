@@ -2,7 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
-import { seedDatabase } from "./seed-data";
+import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements } from "./seed-data";
 
 const app = express();
 app.use(express.json());
@@ -39,17 +39,18 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Auto-seed achievements if missing
+  // Auto-seed/update achievements
   try {
-    const existingAchievements = await storage.getAllAchievements();
-    if (existingAchievements.length === 0) {
-      console.log("[STARTUP] No achievements found - auto-seeding...");
-      await seedDatabase();
-    } else {
-      console.log(`[STARTUP] Found ${existingAchievements.length} achievements - skipping seed`);
-    }
+    await seedAchievements();
   } catch (error) {
-    console.error("[STARTUP] Error checking/seeding achievements:", error);
+    console.error("[STARTUP] Error seeding achievements:", error);
+  }
+
+  // Award early adopter achievements retroactively
+  try {
+    await awardEarlyAdopterAchievements();
+  } catch (error) {
+    console.error("[STARTUP] Error awarding early adopter achievements:", error);
   }
 
   const server = await registerRoutes(app);

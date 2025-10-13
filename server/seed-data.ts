@@ -1,6 +1,6 @@
 import { storage } from "./storage";
 import { db } from "./db";
-import { achievements } from "@shared/schema";
+import { achievements, users } from "@shared/schema";
 import type { InsertTeam, InsertMatch, InsertPrediction, InsertAchievement } from "@shared/schema";
 
 export async function seedDatabase() {
@@ -424,6 +424,32 @@ export async function seedDatabase() {
       isSecret: false,
     },
     
+    // Early Adopter achievements
+    {
+      id: "early_pioneer",
+      title: "[PIONEER]",
+      description: "Joined in the first week",
+      tier: "PURPLE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "early_bird",
+      title: "[EARLYBIRD]",
+      description: "Joined in the first month",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "founder_member",
+      title: "[FOUNDERMEMBER]",
+      description: "Joined in the first year",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
     // SECRET - Special tier - Gold prediction
     {
       id: "gold_winner",
@@ -458,4 +484,375 @@ export async function seedDatabase() {
   }
 
   console.log("Database seeded successfully!");
+}
+
+export async function seedAchievements() {
+  const achievementsData: InsertAchievement[] = [
+    // Bronze tier - Starter achievements
+    {
+      id: "first_pick",
+      title: "[FIRST PICK]",
+      description: "Made your first prediction",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Win streaks
+    {
+      id: "win_streak_3",
+      title: "[STREAK3]",
+      description: "Win 3 predictions in a row",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "win_streak_5",
+      title: "[STREAK5]",
+      description: "Win 5 predictions in a row",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Win streaks
+    {
+      id: "win_streak_10",
+      title: "[STREAK10]",
+      description: "Win 10 predictions in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "win_streak_15",
+      title: "[STREAK15]",
+      description: "Win 15 predictions in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "win_streak_20",
+      title: "[STREAK20]",
+      description: "Win 20 predictions in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Bronze tier - Star milestones
+    {
+      id: "stars_50",
+      title: "[STARS50]",
+      description: "Earn 50 stars",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Star milestones
+    {
+      id: "stars_100",
+      title: "[STARS100]",
+      description: "Earn 100 stars",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Star milestones
+    {
+      id: "stars_500",
+      title: "[STARS500]",
+      description: "Earn 500 stars",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Accuracy achievements (min 20 picks)
+    {
+      id: "accuracy_75",
+      title: "[ACC75]",
+      description: "Reach 75% accuracy (min 20 picks)",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Accuracy achievements
+    {
+      id: "accuracy_80",
+      title: "[ACC80]",
+      description: "Reach 80% accuracy (min 20 picks)",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "accuracy_90",
+      title: "[ACC90]",
+      description: "Reach 90% accuracy (min 20 picks)",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Bronze tier - Pick milestones
+    {
+      id: "picks_10",
+      title: "[PICKS10]",
+      description: "Make 10 predictions",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Pick milestones
+    {
+      id: "picks_50",
+      title: "[PICKS50]",
+      description: "Make 50 predictions",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Pick milestones
+    {
+      id: "picks_100",
+      title: "[PICKS100]",
+      description: "Make 100 predictions",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - AI Legend achievements
+    {
+      id: "slayer_5",
+      title: "[LEGEND5]",
+      description: "Beat The Machine 5 times",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - AI Legend achievements
+    {
+      id: "slayer_10",
+      title: "[LEGEND10]",
+      description: "Beat The Machine 10 times",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "slayer_25",
+      title: "[LEGEND25]",
+      description: "Beat The Machine 25 times",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Bronze tier - Social achievements
+    {
+      id: "social_5",
+      title: "[SOCIAL5]",
+      description: "Get 5 followers",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Silver tier - Social achievements
+    {
+      id: "social_10",
+      title: "[SOCIAL10]",
+      description: "Get 10 followers",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Social achievements
+    {
+      id: "social_25",
+      title: "[SOCIAL25]",
+      description: "Get 25 followers",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Rank achievement
+    {
+      id: "reach_oracle",
+      title: "[ORACLE]",
+      description: "Reach Oracle rank",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Gold tier - Additional milestones
+    {
+      id: "stars_1000",
+      title: "[STARS1K]",
+      description: "Earn 1000 stars",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "picks_250",
+      title: "[PICKS250]",
+      description: "Make 250 predictions",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // Early Adopter achievements
+    {
+      id: "early_pioneer",
+      title: "[PIONEER]",
+      description: "Joined in the first week",
+      tier: "PURPLE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "early_bird",
+      title: "[EARLYBIRD]",
+      description: "Joined in the first month",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    {
+      id: "founder_member",
+      title: "[FOUNDERMEMBER]",
+      description: "Joined in the first year",
+      tier: "BRONZE",
+      type: "ONESHOT",
+      isSecret: false,
+    },
+    
+    // SECRET - Special tier - Gold prediction
+    {
+      id: "gold_winner",
+      title: "[GOLDx1]",
+      description: "Win a gold prediction",
+      tier: "SPECIAL",
+      type: "PROGRESS",
+      progressNeeded: 1,
+      isSecret: true,
+    },
+  ];
+
+  for (const achievement of achievementsData) {
+    try {
+      await db
+        .insert(achievements)
+        .values(achievement)
+        .onConflictDoUpdate({
+          target: achievements.id,
+          set: {
+            title: achievement.title,
+            description: achievement.description,
+            tier: achievement.tier,
+            type: achievement.type,
+            progressNeeded: achievement.progressNeeded,
+            isSecret: achievement.isSecret,
+          },
+        });
+    } catch (e) {
+      console.error(`Error seeding achievement ${achievement.id}:`, e);
+    }
+  }
+  
+  console.log("[STARTUP] Achievements seeded/updated successfully");
+}
+
+export async function awardEarlyAdopterAchievements() {
+  try {
+    console.log("[EARLY ADOPTER] Checking for early adopter achievements...");
+    
+    const allUsers = await db.select().from(users);
+    if (allUsers.length === 0) {
+      console.log("[EARLY ADOPTER] No users found, skipping");
+      return;
+    }
+
+    const sortedUsers = allUsers
+      .filter((u: any) => u.createdAt)
+      .sort((a: any, b: any) => new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime());
+    
+    if (sortedUsers.length === 0) {
+      console.log("[EARLY ADOPTER] No users with createdAt found, skipping");
+      return;
+    }
+
+    const launchDate = new Date(sortedUsers[0].createdAt!);
+    const oneWeekAfterLaunch = new Date(launchDate);
+    oneWeekAfterLaunch.setDate(oneWeekAfterLaunch.getDate() + 7);
+    
+    const oneMonthAfterLaunch = new Date(launchDate);
+    oneMonthAfterLaunch.setMonth(oneMonthAfterLaunch.getMonth() + 1);
+    
+    const oneYearAfterLaunch = new Date(launchDate);
+    oneYearAfterLaunch.setFullYear(oneYearAfterLaunch.getFullYear() + 1);
+
+    console.log(`[EARLY ADOPTER] Launch date: ${launchDate.toISOString()}`);
+    console.log(`[EARLY ADOPTER] First week cutoff: ${oneWeekAfterLaunch.toISOString()}`);
+    console.log(`[EARLY ADOPTER] First month cutoff: ${oneMonthAfterLaunch.toISOString()}`);
+    console.log(`[EARLY ADOPTER] First year cutoff: ${oneYearAfterLaunch.toISOString()}`);
+
+    let pioneersAwarded = 0;
+    let earlyBirdsAwarded = 0;
+    let foundersAwarded = 0;
+
+    for (const user of sortedUsers) {
+      const userSignupDate = new Date(user.createdAt!);
+      const existingAchievements = await storage.getUserAchievements(user.id);
+      const achievementIds = existingAchievements.map(a => a.achievementId);
+
+      if (userSignupDate <= oneWeekAfterLaunch && !achievementIds.includes('early_pioneer')) {
+        await storage.createUserAchievement({
+          userId: user.id,
+          achievementId: 'early_pioneer',
+          progress: 1,
+        });
+        pioneersAwarded++;
+      }
+
+      if (userSignupDate <= oneMonthAfterLaunch && !achievementIds.includes('early_bird')) {
+        await storage.createUserAchievement({
+          userId: user.id,
+          achievementId: 'early_bird',
+          progress: 1,
+        });
+        earlyBirdsAwarded++;
+      }
+
+      if (userSignupDate <= oneYearAfterLaunch && !achievementIds.includes('founder_member')) {
+        await storage.createUserAchievement({
+          userId: user.id,
+          achievementId: 'founder_member',
+          progress: 1,
+        });
+        foundersAwarded++;
+      }
+    }
+
+    console.log(`[EARLY ADOPTER] Awarded ${pioneersAwarded} PIONEER achievements`);
+    console.log(`[EARLY ADOPTER] Awarded ${earlyBirdsAwarded} EARLYBIRD achievements`);
+    console.log(`[EARLY ADOPTER] Awarded ${foundersAwarded} FOUNDERMEMBER achievements`);
+  } catch (error) {
+    console.error("[EARLY ADOPTER] Error awarding early adopter achievements:", error);
+  }
 }
