@@ -4,6 +4,10 @@
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform where an AI system ("The Machine") provides daily NBA and EPL match predictions. Users can interact with predictions, earn stars for correct picks, build streaks, and progress through a rank-based system. The platform features real-time match chat, achievements, leaderboards, and adheres to a retro monochrome aesthetic with strict design constraints. Its core purpose is to engage users through gamified sports predictions and social interaction within a unique, nostalgic interface.
 
 ## Recent Changes & Fixes
+- **2025-10-13:** Added automatic achievement seeding on server startup - System checks if achievements exist and seeds them if empty, ensuring both production and development have achievements without manual intervention (24 visible + 1 secret achievement).
+- **2025-10-13:** Removed participation requirement - All predictions and analysis now visible to everyone (even if they didn't participate), encouraging user engagement by showing what they missed.
+- **2025-10-13:** Created Machine stats tracking system - Tracks The Machine's current streak and best-ever streak in singleton machine_stats table, updates automatically on every match grading.
+- **2025-10-13:** Added Machine stats display to header - Shows current/best streak in large number format matching user profile styling (e.g., "3/5" with label below), updates every minute.
 - **2025-10-12:** Fixed production deployment authentication - Updated session middleware to properly handle cookies in production (secure flag environment-aware, added sameSite: 'lax'), resolving 401/500 errors on published app.
 - **2025-10-12:** Fixed prediction generation cron job - Changed from narrow 12-13 hour window to full 0-12 hour window, ensuring all upcoming matches get predictions (no more missed games).
 - **2025-10-12:** Fixed leaderboard TanStack Query bug - Changed from object parameter to proper query string format, fixing malformed `/api/leaderboards/[object Object]` requests.
