@@ -63,7 +63,8 @@ export function RankTag({ rank, className }: RankTagProps) {
       )}
       data-testid={`rank-tag-${normalizedRank.toLowerCase()}`}
     >
-      [{abbreviation}]
+      <span className="hidden md:inline">{normalizedRank}</span>
+      <span className="md:hidden">[{abbreviation}]</span>
     </span>
   );
 }
