@@ -21,7 +21,7 @@ export default function Achievements() {
 
   const tierColor = (tier: string) => {
     if (tier === "BRONZE") return "bg-orange-700 text-white";
-    if (tier === "SILVER") return "bg-gray-400 text-black";
+    if (tier === "SILVER") return "bg-white text-black border border-border";
     if (tier === "GOLD") return "bg-rank-oracle text-black";
     if (tier === "PLATINUM") return "bg-pink-500 text-white";
     if (tier === "SPECIAL") return "bg-purple-600 text-white";

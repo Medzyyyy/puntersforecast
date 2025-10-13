@@ -61,7 +61,7 @@ export default function Profile() {
 
   const getTierBadgeClass = (tier: string) => {
     const bronzeClass = "bg-orange-700 text-white";
-    const silverClass = "bg-gray-400 text-black";
+    const silverClass = "bg-white text-black border border-border";
     const goldClass = "bg-rank-oracle text-black";
     const platinumClass = "bg-pink-500 text-white";
     const specialClass = "bg-purple-600 text-white";
