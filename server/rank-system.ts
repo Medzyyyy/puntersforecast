@@ -3,13 +3,25 @@ import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notify
 import type { User } from "@shared/schema";
 
 const RANK_THRESHOLDS = {
-  ROOKIE: 0,
-  APPRENTICE: 15,
-  CHALLENGER: 35,
-  MASTER: 80,
-  SLAYER: 155,
-  ORACLE: 305,
+  Rookie: 0,
+  Challenger: 15,
+  Elite: 35,
+  Master: 80,
+  Legend: 155,
+  Oracle: 305,
 };
+
+function normalizeRank(rank: string): string {
+  const legacyMap: Record<string, string> = {
+    ROOKIE: "Rookie",
+    APPRENTICE: "Challenger",
+    CHALLENGER: "Elite",
+    MASTER: "Master",
+    SLAYER: "Legend",
+    ORACLE: "Oracle",
+  };
+  return legacyMap[rank] || rank;
+}
 
 export async function updateUserStars(
   userId: string,
@@ -27,7 +39,7 @@ export async function updateUserStars(
   const user = await storage.getUser(userId);
   if (!user) throw new Error("User not found");
 
-  const oldRank = user.rank;
+  const oldRank = normalizeRank(user.rank);
   let starsDelta = 0;
   let streakBonus = 0;
   let newStreak = user.currentStreak;
@@ -45,7 +57,8 @@ export async function updateUserStars(
     }
   } else {
     newStreak = 0;
-    const canLoseStars = !["ROOKIE", "APPRENTICE"].includes(user.rank);
+    const normalizedRank = normalizeRank(user.rank);
+    const canLoseStars = !["Rookie", "Challenger"].includes(normalizedRank);
     if (canLoseStars) {
       starsDelta = -1;
     }
@@ -115,10 +128,10 @@ export async function updateUserStars(
 }
 
 function calculateRank(stars: number): string {
-  if (stars >= RANK_THRESHOLDS.ORACLE) return "ORACLE";
-  if (stars >= RANK_THRESHOLDS.SLAYER) return "SLAYER";
-  if (stars >= RANK_THRESHOLDS.MASTER) return "MASTER";
-  if (stars >= RANK_THRESHOLDS.CHALLENGER) return "CHALLENGER";
-  if (stars >= RANK_THRESHOLDS.APPRENTICE) return "APPRENTICE";
-  return "ROOKIE";
+  if (stars >= RANK_THRESHOLDS.Oracle) return "Oracle";
+  if (stars >= RANK_THRESHOLDS.Legend) return "Legend";
+  if (stars >= RANK_THRESHOLDS.Master) return "Master";
+  if (stars >= RANK_THRESHOLDS.Elite) return "Elite";
+  if (stars >= RANK_THRESHOLDS.Challenger) return "Challenger";
+  return "Rookie";
 }

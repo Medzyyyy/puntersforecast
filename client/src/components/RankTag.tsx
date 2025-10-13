@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type Rank = "ROOKIE" | "APPRENTICE" | "CHALLENGER" | "MASTER" | "SLAYER" | "ORACLE" | "ADMIN";
+type Rank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" | "ADMIN";
 
 interface RankTagProps {
   rank?: Rank | string;
@@ -8,39 +8,62 @@ interface RankTagProps {
 }
 
 const rankColors: Record<Rank, string> = {
-  ROOKIE: "text-rank-rookie",
-  APPRENTICE: "text-rank-apprentice",
-  CHALLENGER: "text-rank-challenger",
-  MASTER: "text-rank-master",
-  SLAYER: "text-rank-slayer",
-  ORACLE: "text-rank-oracle",
+  Rookie: "text-rank-rookie",
+  Challenger: "text-rank-apprentice",
+  Elite: "text-rank-challenger",
+  Master: "text-rank-master",
+  Legend: "text-rank-slayer",
+  Oracle: "text-rank-oracle",
   ADMIN: "text-rank-admin",
 };
 
 const rankStyles: Record<Rank, string> = {
-  ROOKIE: "",
-  APPRENTICE: "",
-  CHALLENGER: "",
-  MASTER: "font-[500] [font-variant:small-caps]",
-  SLAYER: "tracking-[1px]",
-  ORACLE: "",
+  Rookie: "",
+  Challenger: "",
+  Elite: "",
+  Master: "font-[500] [font-variant:small-caps]",
+  Legend: "tracking-[1px]",
+  Oracle: "",
   ADMIN: "underline decoration-[#FF69B4]",
 };
 
+const rankAbbreviations: Record<Rank, string> = {
+  Rookie: "RKE",
+  Challenger: "CHL",
+  Elite: "ELT",
+  Master: "MTR",
+  Legend: "LGD",
+  Oracle: "ORC",
+  ADMIN: "ADM",
+};
+
+function normalizeRank(rank: string): Rank {
+  const legacyMap: Record<string, Rank> = {
+    ROOKIE: "Rookie",
+    APPRENTICE: "Challenger",
+    CHALLENGER: "Elite",
+    MASTER: "Master",
+    SLAYER: "Legend",
+    ORACLE: "Oracle",
+  };
+  return (legacyMap[rank.toUpperCase()] || rank) as Rank;
+}
+
 export function RankTag({ rank, className }: RankTagProps) {
-  const safeRank = (rank?.toUpperCase() || "ROOKIE") as Rank;
+  const normalizedRank = normalizeRank(rank || "Rookie");
+  const abbreviation = rankAbbreviations[normalizedRank] || "RKE";
   
   return (
     <span
       className={cn(
         "font-mono text-sm uppercase",
-        rankColors[safeRank],
-        rankStyles[safeRank],
+        rankColors[normalizedRank],
+        rankStyles[normalizedRank],
         className
       )}
-      data-testid={`rank-tag-${safeRank.toLowerCase()}`}
+      data-testid={`rank-tag-${normalizedRank.toLowerCase()}`}
     >
-      [{safeRank}]
+      [{abbreviation}]
     </span>
   );
 }

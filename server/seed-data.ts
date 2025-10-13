@@ -338,20 +338,20 @@ export async function seedDatabase() {
       isSecret: false,
     },
     
-    // Silver tier - AI Slayer achievements
+    // Silver tier - AI Legend achievements
     {
       id: "slayer_5",
-      title: "[SLAYER5]",
+      title: "[LEGEND5]",
       description: "Beat The Machine 5 times",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
     },
     
-    // Gold tier - AI Slayer achievements
+    // Gold tier - AI Legend achievements
     {
       id: "slayer_10",
-      title: "[SLAYER10]",
+      title: "[LEGEND10]",
       description: "Beat The Machine 10 times",
       tier: "GOLD",
       type: "ONESHOT",
@@ -359,7 +359,7 @@ export async function seedDatabase() {
     },
     {
       id: "slayer_25",
-      title: "[SLAYER25]",
+      title: "[LEGEND25]",
       description: "Beat The Machine 25 times",
       tier: "GOLD",
       type: "ONESHOT",

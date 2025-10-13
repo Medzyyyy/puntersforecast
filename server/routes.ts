@@ -770,10 +770,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const user = await storage.getUser(follow.followerId);
           if (!user) return null;
           
+          const legacyMap: Record<string, string> = {
+            ROOKIE: "Rookie", APPRENTICE: "Challenger", CHALLENGER: "Elite",
+            MASTER: "Master", SLAYER: "Legend", ORACLE: "Oracle",
+          };
+          const normalizedRank = legacyMap[user.rank] || user.rank || "Rookie";
+          
           return {
             id: user.id,
             username: user.username || user.email || "Unknown",
-            rank: user.rank || "ROOKIE",
+            rank: normalizedRank,
             stars: user.stars || 0,
           };
         })
@@ -814,10 +820,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const user = await storage.getUser(follow.followeeId);
           if (!user) return null;
           
+          const legacyMap: Record<string, string> = {
+            ROOKIE: "Rookie", APPRENTICE: "Challenger", CHALLENGER: "Elite",
+            MASTER: "Master", SLAYER: "Legend", ORACLE: "Oracle",
+          };
+          const normalizedRank = legacyMap[user.rank] || user.rank || "Rookie";
+          
           return {
             id: user.id,
             username: user.username || user.email || "Unknown",
-            rank: user.rank || "ROOKIE",
+            rank: normalizedRank,
             stars: user.stars || 0,
           };
         })
@@ -956,11 +968,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           const user = msg.userId ? await storage.getUser(msg.userId) : null;
+          const legacyMap: Record<string, string> = {
+            ROOKIE: "Rookie", APPRENTICE: "Challenger", CHALLENGER: "Elite",
+            MASTER: "Master", SLAYER: "Legend", ORACLE: "Oracle",
+          };
+          const normalizedRank = user?.rank ? (legacyMap[user.rank] || user.rank) : "Rookie";
+          
           return {
             id: msg.id,
             userId: msg.userId,
             username: user?.username || user?.email || "Unknown",
-            rank: user?.rank || "ROOKIE",
+            rank: normalizedRank,
             kind: msg.kind,
             text: msg.text,
             createdAt: msg.createdAt,

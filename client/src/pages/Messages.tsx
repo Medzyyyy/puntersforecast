@@ -93,14 +93,25 @@ export default function Messages() {
   });
 
   const getRankColor = (rank: string) => {
-    const colors: Record<string, string> = {
-      ROOKIE: "bg-slate-500",
-      APPRENTICE: "bg-blue-500",
-      VETERAN: "bg-purple-500",
-      MASTER: "bg-orange-500",
-      ORACLE: "bg-yellow-500",
+    const legacyMap: Record<string, string> = {
+      ROOKIE: "Rookie",
+      APPRENTICE: "Challenger",
+      CHALLENGER: "Elite",
+      MASTER: "Master",
+      SLAYER: "Legend",
+      ORACLE: "Oracle",
     };
-    return colors[rank] || "bg-slate-500";
+    const normalizedRank = legacyMap[rank.toUpperCase()] || rank;
+    
+    const colors: Record<string, string> = {
+      Rookie: "bg-slate-500",
+      Challenger: "bg-blue-500",
+      Elite: "bg-purple-500",
+      Master: "bg-orange-500",
+      Legend: "bg-yellow-500",
+      Oracle: "bg-amber-500",
+    };
+    return colors[normalizedRank] || "bg-slate-500";
   };
 
   const getThreadTitle = (thread: DMThread) => {
