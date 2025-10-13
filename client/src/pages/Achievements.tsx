@@ -23,7 +23,7 @@ export default function Achievements() {
     if (tier === "BRONZE") return "bg-orange-700 text-white";
     if (tier === "SILVER") return "bg-gray-400 text-black";
     if (tier === "GOLD") return "bg-rank-oracle text-black";
-    if (tier === "PLATINUM") return "bg-gray-300 text-black";
+    if (tier === "PLATINUM") return "bg-slate-200 text-black";
     if (tier === "SPECIAL") return "bg-purple-600 text-white";
     return "bg-muted";
   };
