@@ -130,7 +130,9 @@ export default function CompletedDetail() {
           <div className="space-y-2">
             {prediction ? (
               <div className="font-mono">
-                The Machine picked: <span className="font-bold">{prediction.machinePick}</span> (
+                The Machine picked: <span className="font-bold">
+                  {prediction.machinePick === "HOME" ? match.homeTeam : prediction.machinePick === "AWAY" ? match.awayTeam : prediction.machinePick}
+                </span> (
                 {prediction.confidencePct}%)
                 {grading && (
                   <span
