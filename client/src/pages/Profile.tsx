@@ -59,6 +59,22 @@ export default function Profile() {
   const [followersOpen, setFollowersOpen] = useState(false);
   const [followingOpen, setFollowingOpen] = useState(false);
 
+  const getTierBadgeClass = (tier: string) => {
+    const bronzeClass = "bg-orange-700 text-white";
+    const silverClass = "bg-gray-400 text-black";
+    const goldClass = "bg-rank-oracle text-black";
+    const platinumClass = "bg-pink-500 text-white";
+    const specialClass = "bg-purple-600 text-white";
+    const defaultClass = "bg-secondary text-secondary-foreground";
+
+    if (tier === "BRONZE") return bronzeClass;
+    if (tier === "SILVER") return silverClass;
+    if (tier === "GOLD") return goldClass;
+    if (tier === "PLATINUM") return platinumClass;
+    if (tier === "SPECIAL") return specialClass;
+    return defaultClass;
+  };
+
   const { data, isLoading } = useQuery<ProfileData>({
     queryKey: ["/api/users", params?.id, "summary"],
     enabled: !!params?.id,
@@ -292,8 +308,7 @@ export default function Profile() {
                 data.achievements.map((achievement) => (
                   <Badge
                     key={achievement.id}
-                    variant="secondary"
-                    className="font-mono"
+                    className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
                     data-testid={`achievement-${achievement.id}`}
                   >
                     {achievement.title}
