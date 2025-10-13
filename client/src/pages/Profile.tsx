@@ -305,15 +305,20 @@ export default function Profile() {
               {data.achievements.length === 0 ? (
                 <div className="text-sm text-muted-foreground">No achievements yet</div>
               ) : (
-                data.achievements.map((achievement) => (
-                  <Badge
-                    key={achievement.id}
-                    className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
-                    data-testid={`achievement-${achievement.id}`}
-                  >
-                    {achievement.title}
-                  </Badge>
-                ))
+                [...data.achievements]
+                  .sort((a, b) => {
+                    const tierOrder = { BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4, SPECIAL: 5 };
+                    return (tierOrder[a.tier as keyof typeof tierOrder] || 0) - (tierOrder[b.tier as keyof typeof tierOrder] || 0);
+                  })
+                  .map((achievement) => (
+                    <Badge
+                      key={achievement.id}
+                      className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
+                      data-testid={`achievement-${achievement.id}`}
+                    >
+                      {achievement.title}
+                    </Badge>
+                  ))
               )}
             </div>
           </div>
