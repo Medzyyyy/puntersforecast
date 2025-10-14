@@ -9,6 +9,18 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
+import { Link } from "wouter";
+import { ExternalLink, Download, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { User } from "@shared/schema";
 
 type UserWithPreferences = User & {
@@ -23,6 +35,7 @@ export default function Settings() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   const { data: userData } = useQuery<UserWithPreferences>({
     queryKey: ['/api/auth/user'],
@@ -65,6 +78,64 @@ export default function Settings() {
       toast({
         title: "Error",
         description: error.message || "Failed to change password. Please check your current password.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('DELETE', '/api/user/account');
+    },
+    onSuccess: () => {
+      toast({
+        title: "Account deleted",
+        description: "Your account has been permanently deleted.",
+      });
+      window.location.href = '/';
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete account. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const exportDataMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/user/export-data', {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to export data');
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `puntersforecast-data-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      
+      toast({
+        title: "Data exported",
+        description: "Your data has been downloaded successfully.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to export data. Please try again.",
         variant: "destructive",
       });
     },
@@ -300,7 +371,109 @@ export default function Settings() {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-mono">Privacy & Legal</CardTitle>
+            <CardDescription>View our privacy policy and terms of service</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Link href="/privacy">
+              <Button 
+                variant="outline" 
+                className="w-full justify-between font-mono"
+                data-testid="button-privacy-policy"
+              >
+                Privacy Policy
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Link href="/terms">
+              <Button 
+                variant="outline" 
+                className="w-full justify-between font-mono"
+                data-testid="button-terms-of-service"
+              >
+                Terms of Service
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-mono">Data & Privacy</CardTitle>
+            <CardDescription>Manage your personal data and account</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div>
+              <Button
+                onClick={() => exportDataMutation.mutate()}
+                disabled={exportDataMutation.isPending}
+                variant="outline"
+                className="w-full justify-between font-mono"
+                data-testid="button-export-data"
+              >
+                <span className="flex items-center gap-2">
+                  <Download className="h-4 w-4" />
+                  Download My Data
+                </span>
+                {exportDataMutation.isPending && "..."}
+              </Button>
+              <p className="text-xs text-muted-foreground mt-2">
+                Export all your personal data in JSON format (GDPR data portability)
+              </p>
+            </div>
+            
+            <Separator />
+            
+            <div>
+              <Button
+                onClick={() => setShowDeleteDialog(true)}
+                disabled={deleteAccountMutation.isPending}
+                variant="destructive"
+                className="w-full justify-between font-mono"
+                data-testid="button-delete-account"
+              >
+                <span className="flex items-center gap-2">
+                  <Trash2 className="h-4 w-4" />
+                  Delete Account
+                </span>
+              </Button>
+              <p className="text-xs text-muted-foreground mt-2">
+                Permanently delete your account and all associated data
+              </p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
+
+      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-mono">Delete Account</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete your account? This action cannot be undone. All your data including predictions, messages, achievements, and profile information will be permanently deleted within 30 days.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="font-mono" data-testid="button-cancel-delete">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                deleteAccountMutation.mutate();
+                setShowDeleteDialog(false);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 font-mono"
+              data-testid="button-confirm-delete"
+            >
+              Delete Permanently
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
