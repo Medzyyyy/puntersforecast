@@ -3,7 +3,11 @@
 ## Overview
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform where an AI system ("The Machine") provides daily NBA and EPL match predictions. Users can interact with predictions, earn stars for correct picks, build streaks, and progress through a rank-based system. The platform features real-time match chat, achievements, leaderboards, and adheres to a retro monochrome aesthetic with strict design constraints. Its core purpose is to engage users through gamified sports predictions and social interaction within a unique, nostalgic interface.
 
+**Launch Date:** October 13, 2025
+
 ## Recent Changes & Fixes
+- **2025-10-13 (LAUNCH DAY):** Removed all mock/seed data from production - Application now displays only real NBA and EPL matches from ESPN API with authentic AI-generated predictions. Mock data seeding functions removed from server startup and routes to ensure clean production launch.
+- **2025-10-13:** Early adopter achievement system confirmed working - System automatically detects launch date from first user signup and awards [PIONEER] (first week), [EARLYBIRD] (first month), and [FOUNDERMEMBER] (first year) badges retroactively on each server startup.
 - **2025-10-13:** Updated achievement styling - Changed PLATINUM tier color to hot pink (bg-pink-500) for [PIONEER] achievement. Added color-coded achievement badges in profile page - now displays bronze/silver/gold/platinum badges with their respective tier colors instead of generic secondary styling.
 - **2025-10-13:** Fixed [FIRST PICK] achievement bug - Changed from checking achievements.length === 0 to checking specifically for first_pick achievement, fixing issue where users with early adopter badges couldn't earn [FIRST PICK].
 - **2025-10-13:** Added early adopter achievements - Created 3 new time-based achievements: [PIONEER] (PLATINUM tier, joined in first week), [EARLYBIRD] (SILVER tier, joined in first month), [FOUNDERMEMBER] (BRONZE tier, joined in first year). Server startup automatically awards these retroactively to qualifying users based on createdAt timestamp, ensuring both dev and production users receive appropriate badges.
