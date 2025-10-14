@@ -5,6 +5,7 @@ import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./servi
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
 import { searchMatchNews, summarizeNews } from "./services/serp-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
+import { getNBAInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/injuries";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -32,6 +33,8 @@ interface PredictionResult {
     kind: string;
     capturedAt: string;
   }>;
+  homeInjuries?: InjuryReport[];
+  awayInjuries?: InjuryReport[];
 }
 
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
@@ -42,6 +45,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
   const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
 
+  // Fetch injury data for NBA matches
+  const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
+  
   const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups] = await Promise.all([
     getOddsForMatch(sport, homeTeam.name, awayTeam.name),
     getTeamInfo(homeTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
@@ -81,6 +87,11 @@ ${awayTeamInfo ? `- Recent Form (last 5): ${awayForm.join('-') || 'N/A'}` : '- S
     ? `\n${formatHistoryForPrompt(historicalMatchups)}\n\nLEARNING DIRECTIVE: Review past predictions and post-mortem analyses above. Identify patterns in what went wrong before and adjust your analysis accordingly. If past predictions failed due to overlooking certain factors, prioritize those factors now.`
     : '';
 
+  // Format injury information for AI analysis
+  const injuryInfo = injuryData.length > 0 
+    ? `\nINJURY REPORT (CRITICAL FACTOR):\n${formatInjuriesForAI(injuryData)}\n\n⚠️ IMPORTANT: Injuries significantly impact game outcomes. Players listed as OUT cannot play. Questionable players may be limited or miss the game. Factor this heavily into your analysis.`
+    : '';
+
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
 
 MATCH DETAILS:
@@ -91,7 +102,7 @@ MATCH DETAILS:
 
 ${oddsInfo}
 
-${teamStatsInfo}${newsInfo}
+${teamStatsInfo}${newsInfo}${injuryInfo}
 
 TASK: Generate a prediction with the following structure:
 
@@ -272,12 +283,31 @@ Respond in this exact JSON format:
       });
     }
 
+    // Add injury data source if available
+    if (injuryData.length > 0) {
+      sources.push({
+        title: "NBA Injury Reports - RapidAPI",
+        url: "https://rapidapi.com/nichustm/api/nba-injuries-reports",
+        kind: "injuries",
+        capturedAt: new Date().toISOString(),
+      });
+    }
+
+    // Get critical injuries for storage
+    // Note: RapidAPI returns league-wide injuries. We store the same list
+    // in both fields since we can't filter by team at this layer.
+    // The AI prompt includes all injuries, and frontend can display them
+    // as league context rather than team-specific alerts.
+    const criticalInjuries = getCriticalInjuries(injuryData);
+
     return {
       machinePick: parsed.pick === "HOME" ? "HOME" : "AWAY",
       confidencePct: Math.min(Math.max(parsed.confidence || 65, 55), 85),
       rationaleBullets: parsed.rationale.slice(0, 4),
       fullAnalysis: parsed.fullAnalysis || "Analysis unavailable.",
       sources,
+      homeInjuries: criticalInjuries,
+      awayInjuries: criticalInjuries,
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
@@ -342,6 +372,8 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     fullAnalysis: result.fullAnalysis,
     sources: result.sources,
     contentHash,
+    homeInjuries: result.homeInjuries || [],
+    awayInjuries: result.awayInjuries || [],
   };
 }
 

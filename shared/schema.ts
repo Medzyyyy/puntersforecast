@@ -115,6 +115,8 @@ export const predictions = pgTable("predictions", {
   fullAnalysis: text("full_analysis"),
   sources: jsonb("sources").notNull(),
   contentHash: varchar("content_hash").notNull(),
+  homeInjuries: jsonb("home_injuries"),
+  awayInjuries: jsonb("away_injuries"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

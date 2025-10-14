@@ -6,10 +6,17 @@ import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { ChatDrawer } from "./ChatDrawer";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, AlertCircle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
+
+interface InjuryReport {
+  playerName: string;
+  status: string;
+  description: string;
+  date?: string;
+}
 
 interface PredictionData {
   match: {
@@ -25,6 +32,8 @@ interface PredictionData {
     machinePick: string;
     confidencePct: number;
     rationaleBullets: string[];
+    homeInjuries?: InjuryReport[];
+    awayInjuries?: InjuryReport[];
   };
   isGold: boolean;
   userPick?: {
@@ -174,6 +183,35 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {/* Injury Alerts - League-wide context */}
+        {data.match.league === 'NBA' && data.prediction.homeInjuries && data.prediction.homeInjuries.length > 0 ? (
+          <div className="border border-red-600/50 dark:border-red-500/50 bg-red-600/5 dark:bg-red-500/5 p-3" data-testid="injury-alert">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-500 flex-shrink-0 mt-0.5" />
+              <div className="flex-1 space-y-1">
+                <div className="font-mono text-xs text-red-600 dark:text-red-500 font-bold">
+                  NBA INJURY CONTEXT
+                </div>
+                <div className="font-mono text-xs text-muted-foreground">
+                  {data.prediction.homeInjuries
+                    .filter(injury => injury.status === "Out" || injury.status === "Questionable")
+                    .slice(0, 5)
+                    .map((injury, idx) => (
+                      <div key={idx} data-testid={`injury-${idx}`}>
+                        {injury.playerName}: {injury.status} ({injury.description})
+                      </div>
+                    ))}
+                  {data.prediction.homeInjuries.length > 5 && (
+                    <div className="text-muted-foreground/70 mt-1">
+                      + {data.prediction.homeInjuries.length - 5} more injuries league-wide
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         <div className="text-center py-2">
           <div className="text-sm font-mono text-muted-foreground mb-1">The Machine predicts</div>
           <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`} data-testid="text-machine-pick">

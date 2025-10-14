@@ -3,6 +3,7 @@ import type { Match, Prediction } from "@shared/schema";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
 import { searchMatchNews } from "./services/serp-api";
 import { getOddsForMatch } from "./services/odds-api";
+import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
 
 const groq = new OpenAI({
   apiKey: process.env.GROQ_API_KEY || "",
@@ -25,6 +26,9 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
   const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
   const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
 
+  // Fetch injury data for NBA matches
+  const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
+
   const [homeTeamInfo, awayTeamInfo, newsArticles] = await Promise.all([
     getTeamInfo(homeTeamName, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     getTeamInfo(awayTeamName, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
@@ -40,6 +44,10 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
     ? `\nMATCH AFTERMATH:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
     : '';
 
+  const injuryInfo = injuryData.length > 0 
+    ? `\n\nINJURY CONTEXT:\n${formatInjuriesForAI(injuryData)}\n\n⚠️ If you overlooked these injuries in your original prediction, acknowledge it.`
+    : '';
+
   const prompt = `You are "The Machine" - analyzing why your prediction was WRONG. Be brutally honest and educational.
 
 ORIGINAL PREDICTION:
@@ -51,7 +59,7 @@ ACTUAL RESULT:
 - ${matchResult}
 - Actual Winner: ${actualWinnerName}
 
-${newsInfo}
+${newsInfo}${injuryInfo}
 
 TASK: Provide a concise post-mortem analysis (3-5 sentences) explaining:
 1. What key factor(s) did I overlook or misjudge?
