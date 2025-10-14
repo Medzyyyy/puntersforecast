@@ -33,8 +33,7 @@ interface PredictionResult {
     kind: string;
     capturedAt: string;
   }>;
-  homeInjuries?: InjuryReport[];
-  awayInjuries?: InjuryReport[];
+  leagueInjuries?: InjuryReport[];
 }
 
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
@@ -294,10 +293,9 @@ Respond in this exact JSON format:
     }
 
     // Get critical injuries for storage
-    // Note: RapidAPI returns league-wide injuries. We store the same list
-    // in both fields since we can't filter by team at this layer.
-    // The AI prompt includes all injuries, and frontend can display them
-    // as league context rather than team-specific alerts.
+    // Note: RapidAPI returns league-wide injuries without team associations.
+    // We store them as league context, and the AI uses this data when
+    // making predictions by contextualizing which players affect each matchup.
     const criticalInjuries = getCriticalInjuries(injuryData);
 
     return {
@@ -306,8 +304,7 @@ Respond in this exact JSON format:
       rationaleBullets: parsed.rationale.slice(0, 4),
       fullAnalysis: parsed.fullAnalysis || "Analysis unavailable.",
       sources,
-      homeInjuries: criticalInjuries,
-      awayInjuries: criticalInjuries,
+      leagueInjuries: criticalInjuries,
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
@@ -372,8 +369,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     fullAnalysis: result.fullAnalysis,
     sources: result.sources,
     contentHash,
-    homeInjuries: result.homeInjuries || [],
-    awayInjuries: result.awayInjuries || [],
+    leagueInjuries: result.leagueInjuries || [],
   };
 }
 
