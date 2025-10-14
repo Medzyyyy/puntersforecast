@@ -1,10 +1,10 @@
 import OpenAI from "openai";
 
-const API_SPORTS_KEY = process.env.api_sports_key;
+const API_SPORTS_KEY = process.env.API_SPORTS_BASKETBALL_KEY;
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 if (!API_SPORTS_KEY) {
-  console.error("❌ api_sports_key not found in environment");
+  console.error("❌ API_SPORTS_BASKETBALL_KEY not found in environment");
   process.exit(1);
 }
 
@@ -53,6 +53,8 @@ async function searchTeam(teamName: string): Promise<TeamData | null> {
     const url = `https://api-basketball.p.rapidapi.com/teams?search=${encodeURIComponent(teamName)}`;
     const response = await fetch(url, { headers: rapidApiHeaders });
     const data = await response.json();
+    
+    console.log(`[DEBUG] Searching for "${teamName}":`, JSON.stringify(data, null, 2));
     
     if (data.response && data.response.length > 0) {
       return data.response[0];
