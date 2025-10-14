@@ -1060,8 +1060,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({
         ...match,
-        homeTeamAbbr: homeTeam?.abbreviation || homeTeam?.id || "",
-        awayTeamAbbr: awayTeam?.abbreviation || awayTeam?.id || "",
+        homeTeamAbbr: homeTeam?.abbreviation || homeTeam?.shortCode || homeTeam?.id || "",
+        awayTeamAbbr: awayTeam?.abbreviation || awayTeam?.shortCode || awayTeam?.id || "",
         homeTeamName: homeTeam?.name || "",
         awayTeamName: awayTeam?.name || "",
       });
