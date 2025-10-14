@@ -26,6 +26,50 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform wh
 - **2025-10-12:** Fixed leaderboard - Added position numbers and achievements display, optimized to prevent N+1 queries.
 - **2025-10-12:** Added scrolling to notifications panel (max-height 500px with overflow-y-auto).
 
+## GDPR Compliance & Privacy Features
+- **2025-10-14:** Implemented comprehensive GDPR compliance system to address data privacy requirements for EU users and demonstrate commitment to user privacy globally.
+
+### Privacy Infrastructure
+- **Consent System:** Users must accept Privacy Policy and Terms of Service before using the platform. ConsentDialog appears on first login, records consentedAt timestamp in user schema, and blocks app access until consent is given.
+- **Legal Pages:** Created dedicated /privacy and /terms pages with comprehensive GDPR-compliant policies explaining data collection, usage, legal basis, user rights, and contact information.
+
+### User Data Rights (GDPR Article 15-20)
+- **Right to Access (Article 15):** GET /api/auth/user/export endpoint provides complete data export in JSON format including profile, all picks, achievements, followers/following, notifications, and chat messages. Downloadable via "Download My Data" button in Settings → Privacy & Data.
+- **Right to Erasure (Article 17):** DELETE /api/auth/user/delete endpoint performs cascading deletion of all user data: picks, achievements, follows, notifications, messages, thread participants, points ledger, seen predictions, password reset tokens, and user record. Includes double confirmation UI to prevent accidental deletion. Accessible via "Delete My Account" button in Settings → Privacy & Data.
+- **Right to Rectification (Article 16):** Users can update their profile information (name, username, email, country) through Settings page.
+- **Right to Data Portability (Article 20):** Export feature provides machine-readable JSON format for easy data transfer.
+
+### Database Schema Changes
+- Added `consentedAt` timestamp field to users table to track when users accepted privacy policy and terms
+- Field is nullable to support existing users (legacy users without consent timestamp are prompted on next login)
+
+### Privacy Policy Highlights
+- Explains data collection: account info (email, name), activity data (picks, chat), technical data (sessions, IP)
+- Describes data usage: service operation, social features, AI improvement, security
+- States legal basis: consent, contract fulfillment, legitimate interests
+- No data selling to third parties
+- Minimum age: 16 years
+- Data retention: active account duration + legal compliance period
+- International transfers with GDPR safeguards
+- Contact: privacy@puntersforecast.com, DPO: dpo@puntersforecast.com
+
+### Terms of Service Highlights
+- User eligibility (16+ years), account security responsibilities
+- Service description with disclaimers (predictions for entertainment only, no gambling services)
+- Acceptable use policy (no harassment, spam, cheating, illegal activity)
+- Content ownership (users retain ownership, grant platform license to operate)
+- AI predictions disclaimer (no accuracy guarantees, not financial advice)
+- Termination rights for violations, account deletion option
+- Limitation of liability, indemnification clauses
+- Dispute resolution and governing law provisions
+
+### Implementation Details
+- Consent flow integrated into App.tsx with useEffect hook checking consentedAt field
+- Export endpoint retrieves all user data without pagination limits for complete GDPR compliance
+- Delete endpoint uses correct foreign key deletion order to prevent constraint violations
+- Privacy settings integrated into existing Settings page as new "Privacy & Data" card
+- All endpoints require authentication via session middleware
+
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 

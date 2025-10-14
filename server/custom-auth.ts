@@ -6,6 +6,20 @@ import { generateUniqueUsername } from "./username-generator";
 import { sendPasswordResetEmail } from "./email-service";
 import { isProfaneUsername } from "./profanity-filter";
 import { z } from "zod";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
+import { 
+  picks, 
+  notifications, 
+  threadParticipants,
+  userAchievements,
+  follows,
+  messages,
+  pointsLedger,
+  userSeenPredictions,
+  passwordResetTokens,
+  users,
+} from "@shared/schema";
 
 const router = Router();
 
@@ -191,10 +205,39 @@ router.get("/user", async (req, res) => {
       notifyAchievement: user.notifyAchievement,
       notifyMatchStart: user.notifyMatchStart,
       notifyFollowerPick: user.notifyFollowerPick,
+      consentedAt: user.consentedAt,
     });
   } catch (error) {
     console.error("[AUTH] Get user error:", error);
     res.status(500).json({ message: "Failed to get user" });
+  }
+});
+
+// Record user consent endpoint
+router.post("/user/consent", async (req, res) => {
+  try {
+    const userId = (req.session as any)?.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    
+    // Update user's consentedAt timestamp
+    const updatedUser = await storage.updateUser(userId, {
+      consentedAt: new Date(),
+    });
+    
+    if (!updatedUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    
+    res.json({ 
+      message: "Consent recorded successfully",
+      consentedAt: updatedUser.consentedAt,
+    });
+  } catch (error) {
+    console.error("[AUTH] Consent error:", error);
+    res.status(500).json({ message: "Failed to record consent" });
   }
 });
 
@@ -320,6 +363,159 @@ router.post("/reset-password", async (req, res) => {
     }
     console.error("[AUTH] Reset password error:", error);
     res.status(500).json({ message: "Failed to reset password" });
+  }
+});
+
+// Export all user data endpoint (GDPR compliance)
+router.get("/user/export", async (req, res) => {
+  try {
+    const userId = (req.session as any)?.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    
+    // Get user profile
+    const user = await storage.getUser(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    
+    // Get all user picks (without limit)
+    const allPicks = await db
+      .select()
+      .from(picks)
+      .where(eq(picks.userId, userId));
+    
+    // Get all user achievements
+    const achievements = await storage.getUserAchievements(userId);
+    
+    // Get all followers and following
+    const followers = await storage.getFollowers(userId);
+    const following = await storage.getFollowing(userId);
+    
+    // Get all user notifications (without limit)
+    const allNotifications = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userId));
+    
+    // Get all chat threads the user is part of
+    const userThreads = await db
+      .select()
+      .from(threadParticipants)
+      .where(eq(threadParticipants.userId, userId));
+    
+    // Get all messages from those threads
+    const chatMessages = [];
+    for (const thread of userThreads) {
+      const messages = await storage.getThreadMessages(thread.threadId);
+      chatMessages.push(...messages);
+    }
+    
+    // Prepare export data
+    const exportData = {
+      exportDate: new Date().toISOString(),
+      profile: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        rank: user.rank,
+        stars: user.stars,
+        currentStreak: user.currentStreak,
+        bestStreak: user.bestStreak,
+        profileImageUrl: user.profileImageUrl,
+        country: user.country,
+        consentedAt: user.consentedAt,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      },
+      picks: allPicks,
+      achievements: achievements,
+      social: {
+        followers: followers,
+        following: following,
+      },
+      notifications: allNotifications,
+      chatMessages: chatMessages,
+    };
+    
+    // Set headers for file download
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="puntersforecast-data-${userId}-${Date.now()}.json"`);
+    
+    res.json(exportData);
+  } catch (error) {
+    console.error("[AUTH] Export data error:", error);
+    res.status(500).json({ message: "Failed to export data" });
+  }
+});
+
+// Delete user account and all associated data endpoint (GDPR compliance)
+router.delete("/user/delete", async (req, res) => {
+  try {
+    const userId = (req.session as any)?.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    
+    // Verify user exists
+    const user = await storage.getUser(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    
+    // Delete all user data in order (foreign key constraints)
+    console.log(`[AUTH] Deleting all data for user ${userId}`);
+    
+    // 1. Delete password reset tokens
+    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+    
+    // 2. Delete user seen predictions
+    await db.delete(userSeenPredictions).where(eq(userSeenPredictions.userId, userId));
+    
+    // 3. Delete points ledger entries
+    await db.delete(pointsLedger).where(eq(pointsLedger.userId, userId));
+    
+    // 4. Delete user achievements
+    await db.delete(userAchievements).where(eq(userAchievements.userId, userId));
+    
+    // 5. Delete user picks
+    await db.delete(picks).where(eq(picks.userId, userId));
+    
+    // 6. Delete follows (both as follower and followee)
+    await db.delete(follows).where(eq(follows.followerId, userId));
+    await db.delete(follows).where(eq(follows.followeeId, userId));
+    
+    // 7. Delete notifications
+    await db.delete(notifications).where(eq(notifications.userId, userId));
+    
+    // 8. Delete messages sent by user
+    await db.delete(messages).where(eq(messages.userId, userId));
+    
+    // 9. Delete thread participants (remove from all threads)
+    await db.delete(threadParticipants).where(eq(threadParticipants.userId, userId));
+    
+    // 10. Finally, delete the user record
+    await db.delete(users).where(eq(users.id, userId));
+    
+    // Destroy session
+    req.session.destroy((err) => {
+      if (err) {
+        console.error("[AUTH] Session destroy error during account deletion:", err);
+      }
+    });
+    
+    res.clearCookie("connect.sid");
+    
+    console.log(`[AUTH] Successfully deleted user ${userId} and all associated data`);
+    res.json({ message: "Account deleted successfully" });
+  } catch (error) {
+    console.error("[AUTH] Delete account error:", error);
+    res.status(500).json({ message: "Failed to delete account" });
   }
 });
 

@@ -7,8 +7,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { NavigationMenu } from "@/components/NavigationMenu";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { ConsentDialog } from "@/components/ConsentDialog";
 
 import Home from "@/pages/Home";
 import Signup from "@/pages/Signup";
@@ -23,24 +24,40 @@ import Messages from "@/pages/Messages";
 import DMThread from "@/pages/DMThread";
 import Settings from "@/pages/Settings";
 import MatchChat from "@/pages/MatchChat";
+import Privacy from "@/pages/Privacy";
+import Terms from "@/pages/Terms";
 import NotFound from "@/pages/not-found";
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [consentDialogOpen, setConsentDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated && user && !user.consentedAt) {
+      setConsentDialogOpen(true);
+    }
+  }, [isAuthenticated, user]);
 
   return (
     <div className="min-h-screen flex flex-col">
       <Header onMenuClick={() => setMenuOpen(true)} />
       
       {isAuthenticated && (
-        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetContent side="left" className="w-64 p-0">
-            <div className="py-6">
-              <NavigationMenu onNavigate={() => setMenuOpen(false)} />
-            </div>
-          </SheetContent>
-        </Sheet>
+        <>
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetContent side="left" className="w-64 p-0">
+              <div className="py-6">
+                <NavigationMenu onNavigate={() => setMenuOpen(false)} />
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <ConsentDialog 
+            open={consentDialogOpen} 
+            onConsent={() => setConsentDialogOpen(false)}
+          />
+        </>
       )}
 
       <main className="flex-1">
@@ -57,7 +74,10 @@ function Router() {
           <Route path="/messages" component={Messages} />
           <Route path="/messages/:threadId" component={DMThread} />
           <Route path="/settings" component={Settings} />
+          <Route path="/settings/privacy" component={Settings} />
           <Route path="/match-chat/:matchId" component={MatchChat} />
+          <Route path="/privacy" component={Privacy} />
+          <Route path="/terms" component={Terms} />
           <Route component={NotFound} />
         </Switch>
       </main>
