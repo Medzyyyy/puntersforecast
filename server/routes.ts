@@ -7,6 +7,7 @@ import { storage } from "./storage";
 import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
+import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getMelbourneDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
@@ -65,11 +66,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      // Run seed-data to initialize all tables and seed data
+      await seedDatabase();
+      
       // Initialize daily gold lottery
       await dailyGoldSelection();
 
       res.json({ 
-        message: 'Production database initialized successfully!',
+        message: 'Production database initialized successfully! All tables created and seeded.',
         status: 'initialized'
       });
     } catch (error: any) {
@@ -1060,8 +1064,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({
         ...match,
-        homeTeamAbbr: homeTeam?.abbreviation || homeTeam?.shortCode || homeTeam?.id || "",
-        awayTeamAbbr: awayTeam?.abbreviation || awayTeam?.shortCode || awayTeam?.id || "",
+        homeTeamAbbr: homeTeam?.abbreviation || homeTeam?.id || "",
+        awayTeamAbbr: awayTeam?.abbreviation || awayTeam?.id || "",
         homeTeamName: homeTeam?.name || "",
         awayTeamName: awayTeam?.name || "",
       });
@@ -1391,7 +1395,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Removed seed endpoint - no mock data in production
+  app.post('/api/admin/seed', async (req, res) => {
+    try {
+      await seedDatabase();
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error seeding database:", error);
+      res.status(500).json({ message: "Failed to seed database" });
+    }
+  });
 
   app.post('/api/admin/grade-ungraded', isAuthenticated, async (req: any, res) => {
     try {

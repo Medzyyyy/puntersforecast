@@ -46,7 +46,6 @@ export const users = pgTable("users", {
   notifyAchievement: boolean("notify_achievement").notNull().default(true),
   notifyMatchStart: boolean("notify_match_start").notNull().default(true),
   notifyFollowerPick: boolean("notify_follower_pick").notNull().default(true),
-  consentedAt: timestamp("consented_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
