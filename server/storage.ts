@@ -68,6 +68,8 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   updateUser(id: string, data: Partial<User>): Promise<User | undefined>;
   searchUsers(query: string): Promise<User[]>;
+  deleteUserAccount(userId: string): Promise<void>;
+  exportUserData(userId: string): Promise<any>;
   
   getTeam(id: string): Promise<Team | undefined>;
   getTeamByName(name: string): Promise<Team | undefined>;
@@ -197,6 +199,44 @@ export class DatabaseStorage implements IStorage {
       .from(users)
       .where(or(ilike(users.username, `%${query}%`), ilike(users.email, `%${query}%`)))
       .limit(20);
+  }
+
+  async deleteUserAccount(userId: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.delete(notifications).where(eq(notifications.userId, userId));
+      await tx.delete(follows).where(or(eq(follows.followerId, userId), eq(follows.followeeId, userId)));
+      await tx.delete(userAchievements).where(eq(userAchievements.userId, userId));
+      await tx.delete(pointsLedger).where(eq(pointsLedger.userId, userId));
+      await tx.delete(picks).where(eq(picks.userId, userId));
+      await tx.delete(userSeenPredictions).where(eq(userSeenPredictions.userId, userId));
+      await tx.delete(messages).where(eq(messages.userId, userId));
+      await tx.delete(threadParticipants).where(eq(threadParticipants.userId, userId));
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+      await tx.delete(users).where(eq(users.id, userId));
+    });
+  }
+
+  async exportUserData(userId: string): Promise<any> {
+    const user = await this.getUser(userId);
+    const userPicks = await db.select().from(picks).where(eq(picks.userId, userId));
+    const userPoints = await db.select().from(pointsLedger).where(eq(pointsLedger.userId, userId));
+    const userAchievementsData = await db.select().from(userAchievements).where(eq(userAchievements.userId, userId));
+    const userMessages = await db.select().from(messages).where(eq(messages.userId, userId));
+    const userFollowers = await db.select().from(follows).where(eq(follows.followeeId, userId));
+    const userFollowing = await db.select().from(follows).where(eq(follows.followerId, userId));
+    const userNotifications = await db.select().from(notifications).where(eq(notifications.userId, userId));
+
+    return {
+      user,
+      picks: userPicks,
+      pointsHistory: userPoints,
+      achievements: userAchievementsData,
+      messages: userMessages,
+      followers: userFollowers,
+      following: userFollowing,
+      notifications: userNotifications,
+      exportDate: new Date().toISOString(),
+    };
   }
 
   async getTeam(id: string): Promise<Team | undefined> {
