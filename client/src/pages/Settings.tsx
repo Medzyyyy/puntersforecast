@@ -9,6 +9,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
+import { Link } from "wouter";
+import { ExternalLink } from "lucide-react";
 import type { User } from "@shared/schema";
 
 type UserWithPreferences = User & {
@@ -396,6 +398,38 @@ export default function Settings() {
                 </Button>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-mono">Legal</CardTitle>
+            <CardDescription>Review our legal policies and terms</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Link href="/privacy">
+              <a className="flex items-center justify-between p-3 hover-elevate active-elevate-2 rounded-md border" data-testid="link-privacy-policy">
+                <div>
+                  <div className="font-mono font-semibold">Privacy Policy</div>
+                  <div className="text-sm text-muted-foreground">
+                    Learn how we collect and use your data
+                  </div>
+                </div>
+                <ExternalLink className="h-4 w-4 text-muted-foreground" />
+              </a>
+            </Link>
+            
+            <Link href="/terms">
+              <a className="flex items-center justify-between p-3 hover-elevate active-elevate-2 rounded-md border" data-testid="link-terms-of-service">
+                <div>
+                  <div className="font-mono font-semibold">Terms of Service</div>
+                  <div className="text-sm text-muted-foreground">
+                    Read our terms and acceptable use policy
+                  </div>
+                </div>
+                <ExternalLink className="h-4 w-4 text-muted-foreground" />
+              </a>
+            </Link>
           </CardContent>
         </Card>
       </div>
