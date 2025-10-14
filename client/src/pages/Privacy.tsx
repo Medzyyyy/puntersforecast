@@ -201,10 +201,7 @@ export default function Privacy() {
                 If you have questions about this Privacy Policy or want to exercise your rights, contact us at:
               </p>
               <p className="mt-2 font-mono">
-                Email: privacy@puntersforecast.com
-              </p>
-              <p className="mt-4">
-                <strong>Data Protection Officer:</strong> For GDPR-related inquiries, you may also contact our DPO at dpo@puntersforecast.com
+                Email: admin@puntersforecast.com
               </p>
               <p className="mt-4">
                 <strong>Supervisory Authority:</strong> You have the right to lodge a complaint with your local data protection authority if you believe we have violated your privacy rights.

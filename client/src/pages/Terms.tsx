@@ -233,11 +233,7 @@ export default function Terms() {
             <div className="text-muted-foreground">
               <p>For questions about these Terms, contact us at:</p>
               <p className="mt-2 font-mono">
-                Email: legal@puntersforecast.com
-              </p>
-              <p className="mt-2">
-                PuntersForecast<br />
-                [Your Company Address]
+                Email: admin@puntersforecast.com
               </p>
             </div>
           </section>
