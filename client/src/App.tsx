@@ -6,7 +6,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { NavigationMenu } from "@/components/NavigationMenu";
-import { Footer } from "@/components/Footer";
 import { CookieBanner } from "@/components/CookieBanner";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useState } from "react";
@@ -68,7 +67,6 @@ function Router() {
         </Switch>
       </main>
       
-      <Footer />
       <CookieBanner />
     </div>
   );
