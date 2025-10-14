@@ -147,6 +147,8 @@ export interface IStorage {
   getPasswordResetTokenById(id: string): Promise<PasswordResetToken | undefined>;
   deletePasswordResetTokenById(id: string): Promise<void>;
   deleteUserPasswordResetTokens(userId: string): Promise<void>;
+  
+  deleteMockPredictionsAndMatches(): Promise<{ predictionsDeleted: number; matchesDeleted: number; }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -929,6 +931,67 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(passwordResetTokens)
       .where(eq(passwordResetTokens.userId, userId));
+  }
+
+  async deleteMockPredictionsAndMatches(): Promise<{ predictionsDeleted: number; matchesDeleted: number; }> {
+    const mockPredictions = await db
+      .select()
+      .from(predictions)
+      .where(eq(predictions.modelVersion, 'v1.0-mock'));
+    
+    const mockMatchIds = mockPredictions.map(p => p.matchId);
+    
+    let predictionsDeleted = 0;
+    let matchesDeleted = 0;
+
+    if (mockMatchIds.length > 0) {
+      await db.transaction(async (tx) => {
+        const matchesWithThreads = await tx
+          .select({ roomThreadId: matches.roomThreadId })
+          .from(matches)
+          .where(inArray(matches.id, mockMatchIds));
+        
+        const threadIds = matchesWithThreads
+          .map(m => m.roomThreadId)
+          .filter((id): id is string => id !== null);
+        
+        if (threadIds.length > 0) {
+          await tx.delete(messages).where(inArray(messages.threadId, threadIds));
+          await tx.delete(threadParticipants).where(inArray(threadParticipants.threadId, threadIds));
+          await tx.delete(threads).where(inArray(threads.id, threadIds));
+        }
+        
+        await tx.delete(picks).where(inArray(picks.matchId, mockMatchIds));
+        
+        await tx.delete(grading).where(inArray(grading.matchId, mockMatchIds));
+        
+        await tx.delete(communityCounter).where(inArray(communityCounter.matchId, mockMatchIds));
+        
+        await tx.delete(userSeenPredictions).where(inArray(userSeenPredictions.matchId, mockMatchIds));
+        
+        await tx.delete(playByPlayEvents).where(inArray(playByPlayEvents.matchId, mockMatchIds));
+        
+        await tx.delete(notifications).where(inArray(notifications.relatedMatchId, mockMatchIds));
+        
+        await tx.delete(dailyGold).where(inArray(dailyGold.claimedMatchId, mockMatchIds));
+        
+        await tx.delete(pointsLedger).where(inArray(pointsLedger.matchId, mockMatchIds));
+        
+        const deletedPredictions = await tx
+          .delete(predictions)
+          .where(eq(predictions.modelVersion, 'v1.0-mock'))
+          .returning();
+        predictionsDeleted = deletedPredictions.length;
+
+        const deletedMatches = await tx
+          .delete(matches)
+          .where(inArray(matches.id, mockMatchIds))
+          .returning();
+        matchesDeleted = deletedMatches.length;
+      });
+    }
+
+    return { predictionsDeleted, matchesDeleted };
   }
 }
 

@@ -53,6 +53,18 @@ app.use((req, res, next) => {
     console.error("[STARTUP] Error awarding early adopter achievements:", error);
   }
 
+  // Clean up mock data in production
+  if (process.env.NODE_ENV === "production") {
+    try {
+      const result = await storage.deleteMockPredictionsAndMatches();
+      if (result.predictionsDeleted > 0 || result.matchesDeleted > 0) {
+        console.log(`[CLEANUP] Removed ${result.predictionsDeleted} mock predictions and ${result.matchesDeleted} mock matches from production`);
+      }
+    } catch (error) {
+      console.error("[CLEANUP] Error removing mock data:", error);
+    }
+  }
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
