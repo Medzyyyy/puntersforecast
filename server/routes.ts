@@ -536,6 +536,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get current week info
+  app.get('/api/leaderboards/week-info', async (req: any, res) => {
+    try {
+      const { start, end } = storage.getCurrentWeekBoundaries();
+      res.json({
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+        weekNumber: Math.ceil((end.getTime() - new Date(end.getFullYear(), 0, 1).getTime()) / (7 * 24 * 60 * 60 * 1000)),
+      });
+    } catch (error) {
+      console.error("Error fetching week info:", error);
+      res.status(500).json({ message: "Failed to fetch week info" });
+    }
+  });
+
   app.get('/api/leaderboards', isAuthenticated, async (req: any, res) => {
     try {
       const { period = "all", board = "stars" } = req.query;
@@ -567,6 +582,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching leaderboards:", error);
       res.status(500).json({ message: "Failed to fetch leaderboards" });
+    }
+  });
+
+  // Admin endpoint to export weekly winners for prize distribution
+  // TODO: Replace with proper role-based authorization system
+  app.get('/api/admin/weekly-winners', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      
+      // Simple admin check - only allow specific admin user ID
+      // Admin user ID from environment variable or default (set ADMIN_USER_ID in secrets)
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046'; // Default to current user for testing
+      
+      if (userId !== adminUserId) {
+        return res.status(403).json({ 
+          message: "Forbidden: Admin access required" 
+        });
+      }
+
+      const { start, end } = storage.getCurrentWeekBoundaries();
+      const leaderboard = await storage.getLeaderboard("weekly", "stars");
+      
+      if (!leaderboard || leaderboard.length === 0) {
+        return res.json({
+          weekStart: start.toISOString(),
+          weekEnd: end.toISOString(),
+          winners: [],
+        });
+      }
+
+      // Get top 10 winners with full details
+      const winners = await Promise.all(
+        leaderboard.slice(0, 10).map(async (entry, index) => {
+          const user = await storage.getUser(entry.userId);
+          const userAchievements = await storage.getUserAchievements(entry.userId);
+          const allAchievements = await storage.getAllAchievements();
+          
+          const achievements = userAchievements
+            .map(ua => {
+              const achievement = allAchievements.find(a => a.id === ua.achievementId);
+              return achievement?.title || "";
+            })
+            .filter(title => title !== "");
+
+          return {
+            position: index + 1,
+            userId: entry.userId,
+            username: entry.username || entry.email || "Unknown",
+            email: entry.email,
+            stars: entry.stars || 0,
+            rank: entry.rank,
+            emailVerified: user?.emailVerified || false,
+            achievements,
+          };
+        })
+      );
+
+      res.json({
+        weekStart: start.toISOString(),
+        weekEnd: end.toISOString(),
+        exportedAt: new Date().toISOString(),
+        winners,
+      });
+    } catch (error) {
+      console.error("Error exporting weekly winners:", error);
+      res.status(500).json({ message: "Failed to export weekly winners" });
     }
   });
 

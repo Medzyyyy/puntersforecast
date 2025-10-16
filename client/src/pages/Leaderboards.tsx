@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { Link } from "wouter";
+import { Calendar } from "lucide-react";
 
 interface LeaderboardEntry {
   position: number;
@@ -16,6 +17,12 @@ interface LeaderboardEntry {
   achievements: string[];
 }
 
+interface WeekInfo {
+  startDate: string;
+  endDate: string;
+  weekNumber: number;
+}
+
 type Period = "daily" | "weekly" | "all";
 type Board = "stars" | "slayers" | "streaks" | "followed";
 
@@ -26,6 +33,15 @@ export default function Leaderboards() {
   const { data: entries, isLoading } = useQuery<LeaderboardEntry[]>({
     queryKey: [`/api/leaderboards?period=${period}&board=${board}`],
   });
+
+  const { data: weekInfo } = useQuery<WeekInfo>({
+    queryKey: ["/api/leaderboards/week-info"],
+    enabled: period === "weekly",
+  });
+
+  const formatDate = (date: Date) => {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   return (
     <div className="container mx-auto py-8 px-4">
@@ -47,6 +63,18 @@ export default function Leaderboards() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
+
+        {period === "weekly" && weekInfo && (
+          <div className="bg-primary/10 border border-primary/30 p-4 flex items-center gap-3 font-mono" data-testid="week-info-banner">
+            <Calendar className="h-4 w-4 text-primary" />
+            <div className="text-sm">
+              <span className="text-muted-foreground">Current Week:</span>{" "}
+              <span className="font-bold text-primary">
+                {formatDate(new Date(weekInfo.startDate))} - {formatDate(new Date(weekInfo.endDate))}
+              </span>
+            </div>
+          </div>
+        )}
 
         <Tabs value={board} onValueChange={(v) => setBoard(v as Board)}>
           <TabsList className="grid w-full max-w-4xl grid-cols-4 gap-2">

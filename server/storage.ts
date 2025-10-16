@@ -736,6 +736,22 @@ export class DatabaseStorage implements IStorage {
     return result[0]?.count || 0;
   }
 
+  // Get current calendar week boundaries (Monday-Sunday)
+  getCurrentWeekBoundaries(): { start: Date; end: Date } {
+    const now = new Date();
+    const start = new Date(now);
+    const dayOfWeek = start.getUTCDay(); // 0 = Sunday, 1 = Monday, etc.
+    const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // If Sunday, go back 6 days to Monday
+    start.setUTCDate(start.getUTCDate() - daysToSubtract);
+    start.setUTCHours(0, 0, 0, 0);
+    
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 6); // Sunday
+    end.setUTCHours(23, 59, 59, 999);
+    
+    return { start, end };
+  }
+
   async getLeaderboard(period: string, board: string): Promise<any[]> {
     const now = new Date();
     let dateFilter: Date | undefined;
@@ -744,9 +760,9 @@ export class DatabaseStorage implements IStorage {
       dateFilter = new Date(now);
       dateFilter.setHours(0, 0, 0, 0);
     } else if (period === "weekly") {
-      dateFilter = new Date(now);
-      dateFilter.setDate(now.getDate() - 7);
-      dateFilter.setHours(0, 0, 0, 0);
+      // Use calendar week (Monday-Sunday)
+      const { start } = this.getCurrentWeekBoundaries();
+      dateFilter = start;
     }
 
     if (board === "stars") {
