@@ -84,6 +84,7 @@ export interface IStorage {
   
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
   getPredictionByMatchId(matchId: string): Promise<Prediction | undefined>;
+  getAllPredictionsForExport(): Promise<any[]>;
   
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
@@ -306,6 +307,35 @@ export class DatabaseStorage implements IStorage {
   async getPredictionByMatchId(matchId: string): Promise<Prediction | undefined> {
     const [prediction] = await db.select().from(predictions).where(eq(predictions.matchId, matchId));
     return prediction;
+  }
+
+  async getAllPredictionsForExport(): Promise<any[]> {
+    // Get all predictions with their matches
+    const allPredictions = await db
+      .select()
+      .from(predictions)
+      .orderBy(desc(predictions.createdAt));
+    
+    const results = await Promise.all(
+      allPredictions.map(async (pred) => {
+        const match = await this.getMatch(pred.matchId);
+        if (!match) return null;
+        
+        const homeTeam = await this.getTeam(match.homeTeamId);
+        const awayTeam = await this.getTeam(match.awayTeamId);
+        const gradingData = await this.getGradingByMatchId(pred.matchId);
+        
+        return {
+          prediction: pred,
+          match,
+          homeTeam,
+          awayTeam,
+          grading: gradingData || null,
+        };
+      })
+    );
+    
+    return results.filter(r => r !== null);
   }
 
   async createPick(pick: InsertPick): Promise<Pick> {

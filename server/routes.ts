@@ -298,6 +298,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Export feed for Reddit promotion - no auth required (public endpoint)
+  app.get('/api/predictions/export-feed', async (req: any, res) => {
+    try {
+      const allData = await storage.getAllPredictionsForExport();
+      res.json(allData);
+    } catch (error) {
+      console.error("Error fetching export feed:", error);
+      res.status(500).json({ message: "Failed to fetch export feed" });
+    }
+  });
+
   app.post('/api/picks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
