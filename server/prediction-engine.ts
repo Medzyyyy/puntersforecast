@@ -108,28 +108,57 @@ TASK: Generate a prediction with the following structure:
 1. PREDICTION: Choose either "HOME" or "AWAY" as the winner
 2. CONFIDENCE: Provide a confidence percentage (55-85%)
 3. FULL ANALYSIS: Write a comprehensive 3-4 paragraph prose analysis explaining your prediction
-   - First paragraph: Analyze the team with the advantage and why
-   - Second paragraph: Discuss key matchup factors and tactical considerations
-   - Third paragraph: Reference betting odds, line movement, and recent form
-   - Fourth paragraph (optional): Summarize why this prediction is justified
-   - Use actual data provided (odds, form, news, historical matchups)
-   - Be specific and reference real information
-   - Write in a confident, analytical tone
+   
+   CRITICAL - Your analysis MUST include these SPECIFIC details woven naturally into the prose:
+   
+   ✓ BETTING ODDS: Always cite exact numbers with +/- symbols
+      Example: "${homeTeam.name} enter as -165 favorites with ${awayTeam.name} at +140"
+      NOT: "betting favors the home team" or "odds look good"
+   
+   ✓ PLAYER NAMES & STATS: Reference specific players with concrete numbers
+      Example: "Zion Williamson averaging 28.4 PPG and 8.2 RPG while shooting 61% from the field"
+      NOT: "star player performing well" or "key contributors in form"
+   
+   ✓ INJURY DETAILS: Name injured players with status and body part
+      Example: "Paolo Banchero (OUT - ankle sprain) and Franz Wagner (QUESTIONABLE - illness)"
+      NOT: "dealing with injuries" or "key players unavailable"
+   
+   ✓ TEAM FORM: Use exact records and numbers
+      Example: "4-1 recent form with 118 PPG average" or "2-3 road slide allowing 58 PPG in the paint"
+      NOT: "good recent form" or "struggling lately"
+   
+   ✓ LINE MOVEMENT: Cite specific point movements when available
+      Example: "line moved 8 points toward LAL indicating sharp money"
+      NOT: "betting trends favor" or "money coming in"
+   
+   ✓ HEAD-TO-HEAD: Use concrete historical stats
+      Example: "Pelicans won 7 of last 10 with 9.8 point average margin when Zion plays"
+      NOT: "historically dominated" or "good matchup record"
+
+   TRANSPARENCY RULES - If data is unavailable:
+   - Acknowledge honestly: "While betting odds are unavailable for this matchup..."
+   - NEVER fabricate specific numbers, player stats, or odds
+   - Work with whatever data IS available
+   - Still provide confident analysis using historical context and general team knowledge
+   
+   Structure:
+   - First paragraph: Betting context (odds, line movement) + team with advantage
+   - Second paragraph: Key player matchups, injuries, tactical factors with SPECIFIC names/stats
+   - Third paragraph: Recent form, head-to-head history with CONCRETE numbers
+   - Fourth paragraph (optional): Synthesize why prediction is justified
    - Aim for 300-400 words total
+   - Write in confident, analytical tone
+
 4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
 
-Rules:
-- Be decisive and data-focused
-- Full analysis must be detailed and comprehensive
-- Each bullet point must reference actual data from above
-- Confidence should reflect the strength of available data
-- Consider all factors: odds, line movement, team form, news, historical patterns
+EXAMPLE of required specificity level:
+"The Pelicans enter as -165 home favorites with the Magic at +140, and the line has moved 6 points toward New Orleans indicating sharp money. Zion Williamson has been dominant averaging 28.4 PPG and 8.2 RPG while shooting 61% from the field over his last five games. The key injury factor heavily favors New Orleans - Orlando's Paolo Banchero is OUT (ankle sprain) while Franz Wagner is QUESTIONABLE (illness), potentially leaving the Magic without their top two scorers who combine for 45 PPG."
 
 Respond in this exact JSON format:
 {
   "pick": "HOME" or "AWAY",
   "confidence": 55-85,
-  "fullAnalysis": "comprehensive prose analysis here...",
+  "fullAnalysis": "comprehensive prose analysis with SPECIFIC details as shown above...",
   "rationale": ["point1", "point2", "point3", "point4"]
 }`;
 
