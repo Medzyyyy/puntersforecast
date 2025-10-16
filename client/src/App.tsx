@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -26,11 +26,20 @@ import Settings from "@/pages/Settings";
 import MatchChat from "@/pages/MatchChat";
 import Privacy from "@/pages/Privacy";
 import Terms from "@/pages/Terms";
+import MachineFeed from "@/pages/MachineFeed";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [location] = useLocation();
+  
+  // Hidden feed page - no header, no navigation
+  const isHiddenFeed = location === "/m7k9p2x8q4n6w3j5";
+
+  if (isHiddenFeed) {
+    return <MachineFeed />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
