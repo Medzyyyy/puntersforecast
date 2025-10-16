@@ -6,6 +6,7 @@ import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
 import { searchMatchNews, summarizeNews } from "./services/serp-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getNBAInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/injuries";
+import { getTeamTopPlayers } from "./services/api-sports-basketball";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -47,12 +48,14 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   // Fetch injury data for NBA matches
   const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster] = await Promise.all([
     getOddsForMatch(sport, homeTeam.name, awayTeam.name),
     getTeamInfo(homeTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     getTeamInfo(awayTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     searchMatchNews(homeTeam.name, awayTeam.name, sportName),
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
+    match.league === 'NBA' ? getTeamTopPlayers(homeTeam.name, "12", 5) : Promise.resolve(""),
+    match.league === 'NBA' ? getTeamTopPlayers(awayTeam.name, "12", 5) : Promise.resolve(""),
   ]);
 
   const [homeForm, awayForm] = await Promise.all([
@@ -70,6 +73,22 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         .map(m => m.outcomes.map(o => `- ${o.name}: ${o.price > 0 ? '+' : ''}${o.price}`).join('\n'))
         .join('\n')}\nLine Movement: ${lineMovement}`
     : 'Betting odds unavailable';
+
+  const rosterInfo = match.league === 'NBA' && (homeRoster || awayRoster)
+    ? `\nCURRENT TEAM ROSTERS (2024-2025 SEASON):
+
+HOME TEAM (${homeTeam.name}) CURRENT ROSTER:
+${homeRoster || 'Roster data unavailable'}
+
+AWAY TEAM (${awayTeam.name}) CURRENT ROSTER:
+${awayRoster || 'Roster data unavailable'}
+
+⚠️ CRITICAL ROSTER ACCURACY: 
+- Use ONLY the player names listed above from the CURRENT 2024-2025 roster
+- Do NOT reference players from previous seasons who have transferred teams
+- If a player is not listed above, they are NOT on the current roster
+- These are verified current rosters - DO NOT make assumptions about player locations`
+    : '';
 
   const teamStatsInfo = `
 HOME TEAM (${homeTeam.name}):
@@ -101,7 +120,7 @@ MATCH DETAILS:
 
 ${oddsInfo}
 
-${teamStatsInfo}${newsInfo}${injuryInfo}
+${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 
 TASK: Generate a prediction with the following structure:
 
