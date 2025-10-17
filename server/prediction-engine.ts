@@ -3,7 +3,7 @@ import { storage } from "./storage";
 import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
-import { searchMatchNews, summarizeNews } from "./services/serp-api";
+import { searchMatchNews, summarizeNews } from "./services/brave-search-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getNBAInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/injuries";
 import { getTeamTopPlayers } from "./services/api-sports-basketball";
