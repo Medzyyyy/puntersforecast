@@ -41,6 +41,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const { match, homeTeam, awayTeam } = context;
 
   console.log(`[PREDICTION ENGINE] Gathering data for ${homeTeam.name} vs ${awayTeam.name}`);
+  console.log(`[PREDICTION ENGINE] Match: ${match.id}, League: ${match.league}, Time: ${match.startTime.toISOString()}`);
 
   const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
   const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
@@ -67,12 +68,13 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const lineMovement = analyzeLineMovement(historicalOdds);
   const newsSummary = summarizeNews(newsArticles);
 
-  const oddsInfo = oddsData && oddsData.bookmakers.length > 0
+  const hasOdds = oddsData && oddsData.bookmakers.length > 0;
+  const oddsInfo = hasOdds
     ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
         .filter(m => m.key === 'h2h')
         .map(m => m.outcomes.map(o => `- ${o.name}: ${o.price > 0 ? '+' : ''}${o.price}`).join('\n'))
         .join('\n')}\nLine Movement: ${lineMovement}`
-    : 'Betting odds unavailable';
+    : '⚠️ BETTING ODDS: NOT AVAILABLE - Do not invent or estimate odds';
 
   const rosterInfo = match.league === 'NBA' && (homeRoster || awayRoster)
     ? `\nCURRENT TEAM ROSTERS (2024-2025 SEASON):
@@ -90,12 +92,15 @@ ${awayRoster || 'Roster data unavailable'}
 - These are verified current rosters - DO NOT make assumptions about player locations`
     : '';
 
+  const hasHomeStats = homeTeamInfo && homeForm.length > 0;
+  const hasAwayStats = awayTeamInfo && awayForm.length > 0;
+  
   const teamStatsInfo = `
 HOME TEAM (${homeTeam.name}):
-${homeTeamInfo ? `- Recent Form (last 5): ${homeForm.join('-') || 'N/A'}` : '- Stats unavailable'}
+${hasHomeStats ? `- Recent Form (last 5): ${homeForm.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}
 
 AWAY TEAM (${awayTeam.name}):
-${awayTeamInfo ? `- Recent Form (last 5): ${awayForm.join('-') || 'N/A'}` : '- Stats unavailable'}`;
+${hasAwayStats ? `- Recent Form (last 5): ${awayForm.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}`;
 
   const newsInfo = newsArticles.length > 0
     ? `\nRECENT NEWS & ANALYSIS:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
@@ -106,12 +111,39 @@ ${awayTeamInfo ? `- Recent Form (last 5): ${awayForm.join('-') || 'N/A'}` : '- S
     : '';
 
   // Format injury information for AI analysis
-  const injuryInfo = injuryData.length > 0 
+  const hasInjuryData = injuryData.length > 0;
+  const injuryInfo = hasInjuryData
     ? `\nINJURY REPORT (CRITICAL FACTOR):\n${formatInjuriesForAI(injuryData)}\n\n⚠️ IMPORTANT: Injuries significantly impact game outcomes. Players listed as OUT cannot play. Questionable players may be limited or miss the game. Factor this heavily into your analysis.`
-    : '';
+    : '\n⚠️ INJURY DATA: NOT AVAILABLE - Do not invent or estimate player injury statuses';
+
+  // Create data availability summary
+  const hasNews = newsArticles.length > 0;
+  const hasRoster = match.league === 'NBA' && (homeRoster || awayRoster);
+  
+  // Log data availability for debugging
+  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}`);
+  
+  const dataAvailability = `
+=================================================================
+DATA AVAILABILITY SUMMARY - READ THIS FIRST:
+=================================================================
+Betting Odds: ${hasOdds ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Team Form Stats: HOME ${hasHomeStats ? 'AVAILABLE' : 'NOT AVAILABLE'} | AWAY ${hasAwayStats ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Injury Reports: ${hasInjuryData ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Current Rosters: ${hasRoster ? 'AVAILABLE' : 'NOT AVAILABLE'}
+News Articles: ${hasNews ? 'AVAILABLE' : 'NOT AVAILABLE'}
+
+CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
+- If odds are NOT AVAILABLE, say "betting odds unavailable" - DO NOT invent odds
+- If stats are NOT AVAILABLE, acknowledge this - DO NOT fabricate win/loss records
+- If injuries NOT AVAILABLE, do not mention specific player injuries
+- If rosters NOT AVAILABLE, do not cite specific player names/stats
+- NEVER make up specific numbers, percentages, or statistics
+=================================================================
+`;
 
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-
+${dataAvailability}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
@@ -154,11 +186,12 @@ TASK: Generate a prediction with the following structure:
       Example: "Pelicans won 7 of last 10 with 9.8 point average margin when Zion plays"
       NOT: "historically dominated" or "good matchup record"
 
-   TRANSPARENCY RULES - If data is unavailable:
-   - Acknowledge honestly: "While betting odds are unavailable for this matchup..."
-   - NEVER fabricate specific numbers, player stats, or odds
-   - Work with whatever data IS available
-   - Still provide confident analysis using historical context and general team knowledge
+   ANTI-HALLUCINATION RULES (MANDATORY):
+   - Check the DATA AVAILABILITY SUMMARY above - ONLY use data marked AVAILABLE
+   - If data is NOT AVAILABLE, explicitly state it: "While betting odds are unavailable for this matchup..."
+   - NEVER EVER fabricate: specific odds numbers (+150, -120), exact player stats (25.3 PPG), injury details, win/loss records (3-2 last 5), specific percentages
+   - If you don't have real data, use general analysis: "based on historical performance" NOT "won 7 of last 10"
+   - It is BETTER to say "data unavailable" than to make up plausible-sounding fake numbers
    
    Structure:
    - First paragraph: Betting context (odds, line movement) + team with advantage

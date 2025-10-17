@@ -58,7 +58,12 @@ export async function getNBAInjuries(date: Date = new Date()): Promise<InjuryRep
     );
 
     if (!response.ok) {
-      throw new Error(`RapidAPI returned ${response.status}: ${response.statusText}`);
+      const errorText = await response.text();
+      console.warn(`[INJURIES] API returned ${response.status} for ${dateStr}: ${errorText.substring(0, 200)}`);
+      
+      // Cache empty result to avoid repeated failed requests
+      injuryCache.set(dateStr, { data: [], timestamp: Date.now() });
+      return [];
     }
 
     const data = await response.json() as RapidAPIResponse;
@@ -81,7 +86,9 @@ export async function getNBAInjuries(date: Date = new Date()): Promise<InjuryRep
     console.log(`[INJURIES] Fetched ${injuries.length} injury reports for ${dateStr}`);
     return injuries;
   } catch (error) {
-    console.error("[INJURIES] Error fetching injury data:", error);
+    console.warn("[INJURIES] Failed to fetch injury data, continuing without it:", error);
+    // Cache empty result to avoid repeated failed requests
+    injuryCache.set(dateStr, { data: [], timestamp: Date.now() });
     return [];
   }
 }
