@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { Match, Prediction } from "@shared/schema";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
-import { searchMatchNews } from "./services/serp-api";
+import { searchMatchNews } from "./services/brave-search-api";
 import { getOddsForMatch } from "./services/odds-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
 
