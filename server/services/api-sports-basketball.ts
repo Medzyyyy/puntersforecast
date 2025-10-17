@@ -7,6 +7,18 @@ if (!API_KEY) {
   console.warn("[API-SPORTS-BASKETBALL] WARNING: API_SPORTS_BASKETBALL_KEY not set");
 }
 
+// Team name mapping for API-Sports Basketball compatibility
+// Our DB uses shorter names, but the API requires full team names
+const TEAM_NAME_MAPPING: Record<string, string> = {
+  'LA Clippers': 'Los Angeles Clippers',
+  'LA Lakers': 'Los Angeles Lakers',
+  // Add more mappings as needed
+};
+
+function normalizeTeamName(teamName: string): string {
+  return TEAM_NAME_MAPPING[teamName] || teamName;
+}
+
 interface PlayerStats {
   playerId: string;
   playerName: string;
@@ -57,14 +69,15 @@ async function makeApiRequest(endpoint: string, params: Record<string, string> =
 }
 
 async function getTeamIdByName(teamName: string, league: string = "12"): Promise<string | null> {
+  const normalizedName = normalizeTeamName(teamName);
   const data = await makeApiRequest("/teams", {
     league,
     season: "2024-2025",
-    search: teamName,
+    search: normalizedName,
   });
 
   if (!data || !data.response || data.response.length === 0) {
-    console.warn(`[API-SPORTS-BASKETBALL] No team found for: ${teamName}`);
+    console.warn(`[API-SPORTS-BASKETBALL] No team found for: ${teamName} (normalized: ${normalizedName})`);
     return null;
   }
 
