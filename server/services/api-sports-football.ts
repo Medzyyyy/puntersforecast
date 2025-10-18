@@ -155,3 +155,63 @@ export async function getTeamTopPlayers(teamName: string, league: string = "39",
 
   return formatted;
 }
+
+// Fetch live match events (goals, cards, substitutions) for a specific fixture
+interface MatchEvent {
+  time: { elapsed: number; extra: number | null };
+  team: { id: number; name: string };
+  player: { id: number; name: string };
+  assist?: { id: number; name: string };
+  type: string; // "Goal", "Card", "subst"
+  detail: string; // "Normal Goal", "Yellow Card", "Substitution 1", etc.
+  comments: string | null;
+}
+
+interface FixtureResponse {
+  fixture: {
+    id: number;
+    status: { long: string; short: string; elapsed: number | null };
+  };
+  goals: { home: number | null; away: number | null };
+  score: {
+    fulltime: { home: number | null; away: number | null };
+    halftime: { home: number | null; away: number | null };
+  };
+  events: MatchEvent[];
+}
+
+export async function getFixtureEvents(fixtureId: string): Promise<MatchEvent[]> {
+  if (!API_KEY) {
+    console.warn('[API-SPORTS-FOOTBALL] Cannot fetch fixture events - no API key');
+    return [];
+  }
+
+  const url = new URL('/fixtures', BASE_URL);
+  url.searchParams.append('id', fixtureId);
+
+  try {
+    const response = await fetch(url.toString(), {
+      headers: {
+        "x-apisports-key": API_KEY,
+      },
+    });
+
+    if (!response.ok) {
+      console.error(`[API-SPORTS-FOOTBALL] HTTP ${response.status} for fixture ${fixtureId}`);
+      return [];
+    }
+
+    const data = await response.json();
+    
+    if (!data.response || data.response.length === 0) {
+      console.warn(`[API-SPORTS-FOOTBALL] No fixture data for ${fixtureId}`);
+      return [];
+    }
+
+    const fixtureData: FixtureResponse = data.response[0];
+    return fixtureData.events || [];
+  } catch (error) {
+    console.error(`[API-SPORTS-FOOTBALL] Error fetching fixture events for ${fixtureId}:`, error);
+    return [];
+  }
+}

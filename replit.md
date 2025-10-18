@@ -37,11 +37,11 @@ The platform features a retro monochrome aesthetic with a terminal-inspired desi
 *   **WebSocket Protocol:** Utilized for bidirectional messaging between client and server.
 
 ### External Data Providers
-*   **ESPN Hidden API:** Provides real-time NBA and EPL live scores, schedules, and match data. ✅ **Status: Working**
+*   **ESPN Hidden API:** Provides real-time NBA and EPL live scores, schedules, match data, and play-by-play events. ✅ **Status: Working** - Used for both NBA and EPL play-by-play updates (goals, scoring plays, period ends). Cron job fetches events every 2 minutes for live matches.
 *   **Groq LLM API:** Powers automated prediction generation and AI post-mortem analysis using Llama-3.3-70B-Versatile. ✅ **Status: Working**
 *   **Odds API:** Provides betting odds and line movement analysis. ✅ **Status: Working** - New key configured 2025-10-18. Currently tracking 42 NBA games and 20 EPL games with 8+ bookmakers per match.
 *   **SportsDB API:** Supplies team statistics and historical data. ✅ **Status: Working**
 *   **BallsDontLie API:** Fetches NBA team form and recent results for prediction analysis. ✅ **Status: Working**
 *   **Brave Search API:** Used for web search and news aggregation with freshness filters (past week for match news, past day for injury news). ✅ **Status: Working** - Provides 2,000 free queries/month, 5x cheaper than SerpAPI, and no rate limits.
 *   **ESPN Injury API:** Provides real-time NBA injury reports with player names, status (Out/Day-To-Day/Questionable), detailed descriptions, and update dates. ✅ **Status: Working** - Free public API, no authentication required, 1-hour cache, supports all 30 NBA teams. Replaced broken RapidAPI on 2025-10-18.
-*   **API-Sports Basketball:** Fetches current NBA team rosters for accurate player-team associations. ✅ **Status: Working** - Uses direct api-sports.io (NOT RapidAPI).
+*   **API-Sports Basketball & Football:** Fetches current NBA and EPL team rosters for accurate player-team associations. ✅ **Status: Working** - Uses direct api-sports.io (NOT RapidAPI). Same API key works for both basketball and football. Helper function getFixtureEvents() available for future API-Sports-based play-by-play if needed.
