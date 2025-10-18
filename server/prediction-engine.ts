@@ -11,7 +11,7 @@ import {
   summarizeNews 
 } from "./services/brave-search-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
-import { getNBAInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/injuries";
+import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
 import { getTeamTopPlayers } from "./services/api-sports-basketball";
 
 if (!process.env.GROQ_API_KEY) {
@@ -52,8 +52,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
   const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
 
-  // Fetch injury data for NBA matches
-  const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
+  // Fetch injury data for NBA matches from ESPN
+  const injuryData = match.league === 'NBA' ? await getESPNInjuries(homeTeam.name, awayTeam.name) : [];
   
   // Check if game is within 2 hours - fetch breaking news if so
   const timeUntilGame = match.startTime.getTime() - Date.now();
