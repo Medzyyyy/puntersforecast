@@ -220,8 +220,20 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
 =================================================================
 `;
 
+  const wisdomOfCrowdsEducation = hasOdds ? `
+
+📚 WISDOM OF CROWDS PRINCIPLE:
+When thousands of informed bettors risk real money, the collective odds become remarkably accurate predictors. The betting market aggregates:
+- Statistical analysis from thousands of sharp bettors
+- Insider knowledge and local intelligence
+- Real-time injury/lineup updates
+- Financial stakes that ensure serious analysis
+
+The odds represent the "wisdom of crowds" - a consensus probability that often outperforms individual expert predictions. When the market sets a team at -150, that means ~60% implied win probability based on collective intelligence. This is a powerful baseline for your analysis.
+` : '';
+
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}
+${dataAvailability}${wisdomOfCrowdsEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
@@ -240,9 +252,10 @@ TASK: Generate a prediction with the following structure:
    
    CRITICAL - Your analysis MUST include these SPECIFIC details woven naturally into the prose:
    
-   ✓ BETTING ODDS: Always cite exact numbers with +/- symbols
-      Example: "${homeTeam.name} enter as -165 favorites with ${awayTeam.name} at +140"
+   ✓ BETTING ODDS: Always cite exact numbers with +/- symbols and explain what they mean
+      Example: "${homeTeam.name} enter as -165 favorites with ${awayTeam.name} at +140, reflecting the market's collective assessment that ${homeTeam.name} have roughly 62% win probability"
       NOT: "betting favors the home team" or "odds look good"
+      ${hasOdds ? 'IMPORTANT: Reference the wisdom of crowds principle - the odds represent thousands of informed bettors\' collective intelligence' : ''}
    
    ✓ PLAYER NAMES & STATS: Reference specific players with concrete numbers
       Example: "Zion Williamson averaging 28.4 PPG and 8.2 RPG while shooting 61% from the field"

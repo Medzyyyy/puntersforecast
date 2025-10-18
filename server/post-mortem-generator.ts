@@ -51,6 +51,26 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
     ? `\n\nINJURY CONTEXT:\n${formatInjuriesForAI(injuryData)}\n\n⚠️ If you overlooked these injuries in your original prediction, acknowledge it.`
     : '';
 
+  // Check if the original prediction had odds data
+  const hadOddsInPrediction = Array.isArray(prediction.sources) && prediction.sources.some((s: any) => s.kind === 'odds');
+  
+  const wisdomOfCrowdsContext = hadOddsInPrediction ? `
+
+📚 WISDOM OF CROWDS ANALYSIS:
+Your original prediction had access to betting odds, which represent the collective intelligence of thousands of informed bettors risking real money. These odds aggregate:
+- Statistical analysis from sharp bettors
+- Insider knowledge and local intelligence  
+- Real-time injury/lineup updates
+- Financial stakes ensuring serious analysis
+
+If the betting market (wisdom of crowds) predicted the opposite of what you chose, analyze:
+- Did you have valid reasons to go against the market consensus?
+- Was there information you had that the market didn't?
+- Or did you underweight the market's collective wisdom?
+
+The market is often right - deviating from it requires strong justification.
+` : '';
+
   const prompt = `You are "The Machine" - analyzing why your prediction was WRONG. Be brutally honest and educational.
 
 ORIGINAL PREDICTION:
@@ -62,12 +82,13 @@ ACTUAL RESULT:
 - ${matchResult}
 - Actual Winner: ${actualWinnerName}
 
-${newsInfo}${injuryInfo}
+${newsInfo}${injuryInfo}${wisdomOfCrowdsContext}
 
 TASK: Provide a concise post-mortem analysis (3-5 sentences) explaining:
 1. What key factor(s) did I overlook or misjudge?
 2. What happened in the match that contradicted my prediction?
-3. What should I learn for future predictions between these teams?
+3. ${hadOddsInPrediction ? 'If the betting odds predicted the opposite, did I have valid reasons to go against the wisdom of crowds?' : 'What should I learn for future predictions?'}
+4. What should I learn for future predictions between these teams?
 
 Be specific, reference the match data, and focus on actionable insights. Write in first person as "The Machine" admitting the mistake.`;
 
