@@ -84,7 +84,8 @@ export type InsertTeam = typeof teams.$inferInsert;
 // Matches table
 export const matches = pgTable("matches", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  externalId: varchar("external_id").unique(),
+  externalId: varchar("external_id").unique(), // ESPN event ID
+  apiSportsFixtureId: varchar("api_sports_fixture_id"), // API-Sports fixture ID for EPL
   sport: varchar("sport").notNull(),
   league: varchar("league").notNull(),
   homeTeamId: varchar("home_team_id").notNull().references(() => teams.id),

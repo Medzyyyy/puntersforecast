@@ -235,8 +235,20 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
         ? "LIVE"
         : "SCHEDULED";
 
+      // Try to find API-Sports fixture ID for EPL matches (for play-by-play events)
+      let apiSportsFixtureId: string | undefined = undefined;
+      try {
+        const { findFixtureId } = await import('./services/api-sports-football');
+        const matchDate = new Date(event.date);
+        const dateStr = matchDate.toISOString().split('T')[0]; // YYYY-MM-DD
+        apiSportsFixtureId = await findFixtureId(dateStr, homeCompetitor.team.displayName, awayCompetitor.team.displayName) || undefined;
+      } catch (error) {
+        console.warn(`[SYNC] Could not fetch API-Sports fixture ID for ${homeCompetitor.team.abbreviation} vs ${awayCompetitor.team.abbreviation}:`, error);
+      }
+
       const matchData: InsertMatch = {
         externalId: event.id,
+        apiSportsFixtureId,
         sport: "SOCCER",
         league: "EPL",
         homeTeamId: homeTeam.id,
@@ -471,90 +483,84 @@ export async function fetchNBAPlayByPlay(eventId: string): Promise<any[]> {
   }
 }
 
-export async function fetchEPLPlayByPlay(eventId: string): Promise<any[]> {
+export async function fetchEPLPlayByPlay(matchId: string): Promise<any[]> {
   try {
-    // First try to get ESPN summary for basic info
-    const url = `${ESPN_BASE_URL}/soccer/eng.1/summary?event=${eventId}`;
-    const response = await fetch(url);
+    // Get match from database to retrieve API-Sports fixture ID
+    const match = await storage.getMatch(matchId);
     
-    if (!response.ok) {
-      console.warn(`[ESPN API] Failed to fetch EPL summary for ${eventId}: ${response.status}`);
+    if (!match) {
+      console.warn(`[API-SPORTS] Match ${matchId} not found`);
       return [];
     }
 
-    const data: ESPNSummary = await response.json();
+    if (!match.apiSportsFixtureId) {
+      console.warn(`[API-SPORTS] No API-Sports fixture ID for match ${matchId}`);
+      return [];
+    }
+
+    // Fetch events from API-Sports Football
+    const { getFixtureEvents } = await import('./services/api-sports-football');
+    const apiEvents = await getFixtureEvents(match.apiSportsFixtureId);
+    
+    if (!apiEvents || apiEvents.length === 0) {
+      console.log(`[API-SPORTS] No events found for fixture ${match.apiSportsFixtureId}`);
+      return [];
+    }
+
+    // Transform API-Sports events to our format
     const events: any[] = [];
-
-    // Extract scoring plays from ESPN (goals, penalties, own goals)
-    if (data.scoringPlays && data.scoringPlays.length > 0) {
-      for (const play of data.scoringPlays) {
-        const eventTime = play.wallclock ? new Date(play.wallclock) : new Date();
-        events.push({
-          espnId: play.id,
-          eventType: "GOAL",
-          description: play.text,
-          period: play.period?.number || 1,
-          clock: play.clock?.displayValue || "",
-          scoreHome: play.homeScore,
-          scoreAway: play.awayScore,
-          eventTime,
-        });
+    
+    for (const event of apiEvents) {
+      const eventTime = new Date();
+      let eventType = "PLAY";
+      
+      // Map API-Sports event types
+      if (event.type === "Goal") {
+        eventType = "GOAL";
+      } else if (event.type === "Card") {
+        eventType = "CARD";
+      } else if (event.type === "subst") {
+        eventType = "SUBSTITUTION";
+      } else {
+        continue; // Skip other event types
       }
-    }
 
-    // Extract other plays if available (cards, substitutions, etc.)
-    if (data.plays && data.plays.length > 0) {
-      for (const play of data.plays) {
-        const playType = play.type?.text || "";
-        const eventTime = play.wallclock ? new Date(play.wallclock) : new Date();
-        
-        let eventType = "PLAY";
-        if (playType.toLowerCase().includes("goal")) {
-          eventType = "GOAL";
-        } else if (playType.toLowerCase().includes("card") || playType.toLowerCase().includes("yellow") || playType.toLowerCase().includes("red")) {
-          eventType = "CARD";
-        } else if (playType.toLowerCase().includes("substitution") || playType.toLowerCase().includes("sub")) {
-          eventType = "SUBSTITUTION";
-        } else if (playType.toLowerCase().includes("penalty")) {
-          eventType = "PENALTY";
-        } else if (playType.toLowerCase().includes("half") || playType.toLowerCase().includes("end")) {
-          eventType = "PERIOD_END";
-        }
-
-        // Avoid duplicates with scoring plays
-        const isDuplicate = events.some(e => e.espnId === play.id);
-        if (!isDuplicate) {
-          events.push({
-            espnId: play.id,
-            eventType,
-            description: play.text,
-            period: play.period?.number || 1,
-            clock: play.clock?.displayValue || "",
-            scoreHome: play.homeScore,
-            scoreAway: play.awayScore,
-            eventTime,
-          });
-        }
+      // Build description
+      let description = event.detail;
+      if (event.player?.name) {
+        description = `${event.player.name} - ${event.detail}`;
       }
-    }
+      if (event.assist?.name && eventType === "GOAL") {
+        description += ` (Assist: ${event.assist.name})`;
+      }
 
-    // Add FINAL event if match is completed
-    const status = data.header?.competitions?.[0]?.status;
-    if (status?.type?.completed) {
       events.push({
-        espnId: `final-${eventId}`,
+        espnId: `apisports-${match.apiSportsFixtureId}-${event.time.elapsed}-${event.type}-${event.player.id}`,
+        eventType,
+        description,
+        period: event.time.elapsed > 45 ? 2 : 1,
+        clock: `${event.time.elapsed}'${event.time.extra ? '+' + event.time.extra : ''}`,
+        teamName: event.team.name,
+        eventTime,
+      });
+    }
+
+    // Add FINAL event if match is complete
+    if (match.status === "FINAL") {
+      events.push({
+        espnId: `final-${matchId}`,
         eventType: "FINAL",
-        description: `FULL TIME: ${status.type.description || "Match Complete"}`,
+        description: `FULL TIME: Match Complete`,
         period: 2,
         clock: "90:00",
         eventTime: new Date(),
       });
     }
 
-    console.log(`[ESPN API] Fetched ${events.length} EPL play-by-play events for ${eventId}`);
+    console.log(`[API-SPORTS] Fetched ${events.length} EPL play-by-play events for match ${matchId}`);
     return events;
   } catch (error) {
-    console.error(`[ESPN API] Error fetching EPL play-by-play for ${eventId}:`, error);
+    console.error(`[API-SPORTS] Error fetching EPL play-by-play for match ${matchId}:`, error);
     return [];
   }
 }

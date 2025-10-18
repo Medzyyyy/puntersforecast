@@ -204,7 +204,7 @@ async function updatePlayByPlay() {
         if (match.league === "NBA") {
           events = await fetchNBAPlayByPlay(match.externalId!);
         } else if (match.league === "EPL") {
-          events = await fetchEPLPlayByPlay(match.externalId!);
+          events = await fetchEPLPlayByPlay(match.id); // Pass match ID to look up API-Sports fixture ID
         }
 
         const existingEvents = await storage.getPlayByPlayEvents(match.id);

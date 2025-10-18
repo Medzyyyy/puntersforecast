@@ -180,6 +180,68 @@ interface FixtureResponse {
   events: MatchEvent[];
 }
 
+// Find API-Sports fixture ID by date and team names
+export async function findFixtureId(
+  date: string, // Format: YYYY-MM-DD
+  homeTeamName: string,
+  awayTeamName: string
+): Promise<string | null> {
+  if (!API_KEY) {
+    console.warn('[API-SPORTS-FOOTBALL] Cannot search fixtures - no API key');
+    return null;
+  }
+
+  const url = new URL('/fixtures', BASE_URL);
+  url.searchParams.append('league', '39'); // EPL league ID
+  url.searchParams.append('season', new Date(date).getFullYear().toString());
+  url.searchParams.append('date', date);
+
+  try {
+    const response = await fetch(url.toString(), {
+      headers: {
+        "x-apisports-key": API_KEY,
+      },
+    });
+
+    if (!response.ok) {
+      console.error(`[API-SPORTS-FOOTBALL] HTTP ${response.status} searching fixtures for ${date}`);
+      return null;
+    }
+
+    const data = await response.json();
+    
+    if (!data.response || data.response.length === 0) {
+      console.warn(`[API-SPORTS-FOOTBALL] No fixtures found for ${date}`);
+      return null;
+    }
+
+    // Normalize team names for matching
+    const normalizedHome = normalizeTeamName(homeTeamName).toLowerCase();
+    const normalizedAway = normalizeTeamName(awayTeamName).toLowerCase();
+
+    // Find matching fixture
+    for (const fixture of data.response) {
+      const apiHome = fixture.teams?.home?.name?.toLowerCase() || '';
+      const apiAway = fixture.teams?.away?.name?.toLowerCase() || '';
+
+      // Check if team names match (exact or contains)
+      const homeMatch = apiHome.includes(normalizedHome) || normalizedHome.includes(apiHome);
+      const awayMatch = apiAway.includes(normalizedAway) || normalizedAway.includes(apiAway);
+
+      if (homeMatch && awayMatch) {
+        console.log(`[API-SPORTS-FOOTBALL] Found fixture ${fixture.fixture.id} for ${homeTeamName} vs ${awayTeamName}`);
+        return fixture.fixture.id.toString();
+      }
+    }
+
+    console.warn(`[API-SPORTS-FOOTBALL] No matching fixture for ${homeTeamName} vs ${awayTeamName} on ${date}`);
+    return null;
+  } catch (error) {
+    console.error(`[API-SPORTS-FOOTBALL] Error searching fixtures:`, error);
+    return null;
+  }
+}
+
 export async function getFixtureEvents(fixtureId: string): Promise<MatchEvent[]> {
   if (!API_KEY) {
     console.warn('[API-SPORTS-FOOTBALL] Cannot fetch fixture events - no API key');
