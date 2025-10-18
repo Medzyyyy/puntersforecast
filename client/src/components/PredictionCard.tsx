@@ -92,7 +92,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const countdown = useCountdown(data.match.startTime);
 
   const pickMutation = useMutation({
-    mutationFn: async (choice: "AGREE" | "DISAGREE") => {
+    mutationFn: async (choice: "AGREE" | "DISAGREE" | "HOME" | "AWAY" | "DRAW") => {
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
@@ -214,7 +214,9 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         <div className="text-center py-2">
           <div className="text-sm font-mono text-muted-foreground mb-1">The Machine predicts</div>
           <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`} data-testid="text-machine-pick">
-            {data.prediction.machinePick === "HOME" ? data.match.homeTeam : data.match.awayTeam}
+            {data.prediction.machinePick === "HOME" ? data.match.homeTeam : 
+             data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
+             "DRAW"}
           </div>
         </div>
 
@@ -234,25 +236,60 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         )}
 
         {isAuthenticated && !hasPicked && (
-          <div className="flex gap-3 pt-2">
-            <Button
-              className="flex-1 font-mono text-base hover-elevate active-elevate-2"
-              onClick={() => pickMutation.mutate("AGREE")}
-              disabled={pickMutation.isPending}
-              data-testid="button-agree"
-            >
-              [ AGREE ]
-            </Button>
-            <Button
-              variant="secondary"
-              className="flex-1 font-mono text-base hover-elevate active-elevate-2"
-              onClick={() => pickMutation.mutate("DISAGREE")}
-              disabled={pickMutation.isPending}
-              data-testid="button-disagree"
-            >
-              [ DISAGREE ]
-            </Button>
-          </div>
+          data.match.league === "EPL" ? (
+            <div className="space-y-2 pt-2">
+              <div className="text-xs font-mono text-muted-foreground text-center mb-2">
+                Make your pick
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Button
+                  className="font-mono text-sm hover-elevate active-elevate-2"
+                  onClick={() => pickMutation.mutate("HOME")}
+                  disabled={pickMutation.isPending}
+                  data-testid="button-pick-home"
+                >
+                  {data.match.homeTeam.split(' ').pop()}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="font-mono text-sm hover-elevate active-elevate-2"
+                  onClick={() => pickMutation.mutate("DRAW")}
+                  disabled={pickMutation.isPending}
+                  data-testid="button-pick-draw"
+                >
+                  DRAW
+                </Button>
+                <Button
+                  className="font-mono text-sm hover-elevate active-elevate-2"
+                  onClick={() => pickMutation.mutate("AWAY")}
+                  disabled={pickMutation.isPending}
+                  data-testid="button-pick-away"
+                >
+                  {data.match.awayTeam.split(' ').pop()}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-3 pt-2">
+              <Button
+                className="flex-1 font-mono text-base hover-elevate active-elevate-2"
+                onClick={() => pickMutation.mutate("AGREE")}
+                disabled={pickMutation.isPending}
+                data-testid="button-agree"
+              >
+                [ AGREE ]
+              </Button>
+              <Button
+                variant="secondary"
+                className="flex-1 font-mono text-base hover-elevate active-elevate-2"
+                onClick={() => pickMutation.mutate("DISAGREE")}
+                disabled={pickMutation.isPending}
+                data-testid="button-disagree"
+              >
+                [ DISAGREE ]
+              </Button>
+            </div>
+          )
         )}
 
         {hasPicked && (

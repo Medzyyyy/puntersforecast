@@ -1,0 +1,157 @@
+import memoizee from "memoizee";
+
+const API_KEY = process.env.API_SPORTS_BASKETBALL_KEY; // Same key works for football
+const BASE_URL = "https://v3.football.api-sports.io";
+
+if (!API_KEY) {
+  console.warn("[API-SPORTS-FOOTBALL] WARNING: API_SPORTS_BASKETBALL_KEY not set");
+}
+
+// Team name mapping for API-Sports Football compatibility
+const TEAM_NAME_MAPPING: Record<string, string> = {
+  'Man City': 'Manchester City',
+  'Man United': 'Manchester United',
+  'Newcastle': 'Newcastle United',
+  'Wolves': 'Wolverhampton Wanderers',
+  'Brighton': 'Brighton & Hove Albion',
+  'West Ham': 'West Ham United',
+  'Nottm Forest': 'Nottingham Forest',
+  'Nottingham Forest': 'Nottingham',
+  // Add more as needed
+};
+
+function normalizeTeamName(teamName: string): string {
+  return TEAM_NAME_MAPPING[teamName] || teamName;
+}
+
+interface PlayerInfo {
+  playerId: string;
+  playerName: string;
+  position: string;
+  jerseyNumber: string;
+  nationality: string;
+  age: number;
+}
+
+interface TeamRoster {
+  teamId: string;
+  teamName: string;
+  players: PlayerInfo[];
+}
+
+async function makeApiRequest(endpoint: string, params: Record<string, string> = {}) {
+  if (!API_KEY) {
+    console.warn(`[API-SPORTS-FOOTBALL] Skipping ${endpoint} - no API key`);
+    return null;
+  }
+
+  const url = new URL(endpoint, BASE_URL);
+  Object.entries(params).forEach(([key, value]) => {
+    url.searchParams.append(key, value);
+  });
+
+  try {
+    const response = await fetch(url.toString(), {
+      headers: {
+        "x-apisports-key": API_KEY,
+      },
+    });
+
+    if (!response.ok) {
+      console.error(`[API-SPORTS-FOOTBALL] HTTP ${response.status} for ${endpoint}`);
+      return null;
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error(`[API-SPORTS-FOOTBALL] Error fetching ${endpoint}:`, error);
+    return null;
+  }
+}
+
+async function getTeamIdByName(teamName: string, league: string = "39"): Promise<string | null> {
+  const normalizedName = normalizeTeamName(teamName);
+  const data = await makeApiRequest("/teams", {
+    league, // 39 = Premier League
+    season: "2024",
+    search: normalizedName,
+  });
+
+  if (!data || !data.response || data.response.length === 0) {
+    console.warn(`[API-SPORTS-FOOTBALL] No team found for: ${teamName} (normalized: ${normalizedName})`);
+    return null;
+  }
+
+  return data.response[0].team.id.toString();
+}
+
+async function getTeamRosterUncached(teamName: string, league: string = "39"): Promise<TeamRoster | null> {
+  const teamId = await getTeamIdByName(teamName, league);
+  
+  if (!teamId) {
+    return null;
+  }
+
+  const data = await makeApiRequest("/players/squads", {
+    team: teamId,
+  });
+
+  if (!data || !data.response || data.response.length === 0) {
+    console.warn(`[API-SPORTS-FOOTBALL] No roster found for team: ${teamName}`);
+    return null;
+  }
+
+  const squadData = data.response[0];
+  const players: PlayerInfo[] = squadData.players.slice(0, 15).map((playerData: any) => ({
+    playerId: playerData.id?.toString() || "",
+    playerName: playerData.name || "Unknown",
+    position: playerData.position || "N/A",
+    jerseyNumber: playerData.number?.toString() || "N/A",
+    nationality: playerData.nationality || "Unknown",
+    age: playerData.age || 0,
+  }));
+
+  return {
+    teamId,
+    teamName,
+    players,
+  };
+}
+
+export const getTeamRoster = memoizee(getTeamRosterUncached, {
+  promise: true,
+  maxAge: 24 * 60 * 60 * 1000, // Cache for 24 hours
+  preFetch: true,
+});
+
+export async function getTeamTopPlayers(teamName: string, league: string = "39", limit: number = 5): Promise<string> {
+  const roster = await getTeamRoster(teamName, league);
+  
+  if (!roster || roster.players.length === 0) {
+    return `Roster data unavailable for ${teamName}`;
+  }
+
+  const topPlayers = roster.players.slice(0, limit);
+  
+  // Group by position
+  const positionGroups: Record<string, PlayerInfo[]> = {};
+  topPlayers.forEach(p => {
+    const pos = p.position || "Unknown";
+    if (!positionGroups[pos]) positionGroups[pos] = [];
+    positionGroups[pos].push(p);
+  });
+
+  // Format as readable list with positions
+  const formatted = topPlayers
+    .map(p => {
+      const parts = [p.position, p.playerName];
+      if (p.jerseyNumber && p.jerseyNumber !== "N/A") {
+        parts.push(`(#${p.jerseyNumber})`);
+      }
+      return `- ${parts.join(": ")}`;
+    })
+    .join("\n");
+
+  return formatted;
+}

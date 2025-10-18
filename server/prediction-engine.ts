@@ -12,7 +12,8 @@ import {
 } from "./services/brave-search-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
-import { getTeamTopPlayers } from "./services/api-sports-basketball";
+import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/api-sports-basketball";
+import { getTeamTopPlayers as getTeamTopPlayersFootball } from "./services/api-sports-football";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -30,7 +31,7 @@ interface PredictionContext {
 }
 
 interface PredictionResult {
-  machinePick: "HOME" | "AWAY";
+  machinePick: "HOME" | "AWAY" | "DRAW";
   confidencePct: number;
   rationaleBullets: string[];
   fullAnalysis: string;
@@ -66,8 +67,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     getTeamInfo(awayTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     searchMatchNews(homeTeam.name, awayTeam.name, sportName),
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
-    match.league === 'NBA' ? getTeamTopPlayers(homeTeam.name, "12", 5) : Promise.resolve(""),
-    match.league === 'NBA' ? getTeamTopPlayers(awayTeam.name, "12", 5) : Promise.resolve(""),
+    match.league === 'NBA' ? getTeamTopPlayersBasketball(homeTeam.name, "12", 5) : getTeamTopPlayersFootball(homeTeam.name, "39", 5),
+    match.league === 'NBA' ? getTeamTopPlayersBasketball(awayTeam.name, "12", 5) : getTeamTopPlayersFootball(awayTeam.name, "39", 5),
     searchTeamForm(homeTeam.name, sportName),
     searchTeamForm(awayTeam.name, sportName),
     isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName) : Promise.resolve([]),
@@ -246,7 +247,7 @@ ${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 
 TASK: Generate a prediction with the following structure:
 
-1. PREDICTION: Choose either "HOME" or "AWAY" as the winner
+1. PREDICTION: ${match.league === 'EPL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : 'Choose either "HOME" or "AWAY" as the winner. NBA does not have draws - you MUST pick either HOME or AWAY'}
 2. CONFIDENCE: Provide a confidence percentage (55-85%)
 3. FULL ANALYSIS: Write a comprehensive 3-4 paragraph prose analysis explaining your prediction
    
@@ -299,7 +300,7 @@ EXAMPLE of required specificity level:
 
 Respond in this exact JSON format:
 {
-  "pick": "HOME" or "AWAY",
+  "pick": ${match.league === 'EPL' ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
   "confidence": 55-85,
   "fullAnalysis": "comprehensive prose analysis with SPECIFIC details as shown above...",
   "rationale": ["point1", "point2", "point3", "point4"]

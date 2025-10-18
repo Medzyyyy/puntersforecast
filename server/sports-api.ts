@@ -651,9 +651,18 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     const { updateUserStars } = await import("./rank-system");
 
     for (const pick of picks) {
-      const userWasCorrect = 
-        (pick.choice === "AGREE" && isMachineCorrect) ||
-        (pick.choice === "DISAGREE" && !isMachineCorrect);
+      let userWasCorrect = false;
+      
+      // Handle direct picks (HOME/AWAY/DRAW for EPL)
+      if (pick.choice === "HOME" || pick.choice === "AWAY" || pick.choice === "DRAW") {
+        userWasCorrect = pick.choice === officialResult;
+      } 
+      // Handle AGREE/DISAGREE (traditional system)
+      else {
+        userWasCorrect = 
+          (pick.choice === "AGREE" && isMachineCorrect) ||
+          (pick.choice === "DISAGREE" && !isMachineCorrect);
+      }
 
       const isGoldWinner = dailyGold?.winnerId === pick.userId && dailyGold?.claimedMatchId === matchId;
       await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {

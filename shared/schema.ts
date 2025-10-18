@@ -137,7 +137,7 @@ export type Pick = typeof picks.$inferSelect;
 export type InsertPick = typeof picks.$inferInsert;
 
 export const insertPickSchema = createInsertSchema(picks, {
-  choice: z.enum(["AGREE", "DISAGREE"]),
+  choice: z.enum(["AGREE", "DISAGREE", "HOME", "AWAY", "DRAW"]),
 }).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table
