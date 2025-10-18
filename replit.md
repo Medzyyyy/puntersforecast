@@ -38,7 +38,7 @@ The platform features a retro monochrome aesthetic with a terminal-inspired desi
 ### External Data Providers
 *   **ESPN Hidden API:** Provides real-time NBA and EPL live scores, schedules, and match data. ✅ **Status: Working**
 *   **Groq LLM API:** Powers automated prediction generation and AI post-mortem analysis using Llama-3.3-70B-Versatile. ✅ **Status: Working**
-*   **Odds API:** Provides betting odds and line movement analysis. ✅ **Status: Working**
+*   **Odds API:** Provides betting odds and line movement analysis. ✅ **Status: Working** - New key configured 2025-10-18. Currently tracking 42 NBA games and 20 EPL games with 8+ bookmakers per match.
 *   **SportsDB API:** Supplies team statistics and historical data. ✅ **Status: Working**
 *   **BallsDontLie API:** Fetches NBA team form and recent results for prediction analysis. ✅ **Status: Working**
 *   **Brave Search API:** Used for web search and news aggregation with freshness filters (past week for match news, past day for injury news). ✅ **Status: Working** - Provides 2,000 free queries/month, 5x cheaper than SerpAPI, and no rate limits.
