@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { Match, Prediction } from "@shared/schema";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
-import { searchMatchNews } from "./services/brave-search-api";
+import { searchGameRecap } from "./services/brave-search-api";
 import { getOddsForMatch } from "./services/odds-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
 
@@ -29,10 +29,13 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
   // Fetch injury data for NBA matches
   const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
 
-  const [homeTeamInfo, awayTeamInfo, newsArticles] = await Promise.all([
+  // Format game date for more targeted recap search
+  const gameDate = match.startTime.toISOString().split('T')[0];
+  
+  const [homeTeamInfo, awayTeamInfo, gameRecaps] = await Promise.all([
     getTeamInfo(homeTeamName, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     getTeamInfo(awayTeamName, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
-    searchMatchNews(homeTeamName, awayTeamName, sportName),
+    searchGameRecap(homeTeamName, awayTeamName, sportName, gameDate),
   ]);
 
   const actualWinnerName = actualWinner === "HOME" ? homeTeamName : actualWinner === "AWAY" ? awayTeamName : "DRAW";
@@ -40,9 +43,9 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
 
   const matchResult = `Final Score: ${homeTeamName} ${match.scoreHome} - ${match.scoreAway} ${awayTeamName}`;
 
-  const newsInfo = newsArticles.length > 0
-    ? `\nMATCH AFTERMATH:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
-    : '';
+  const newsInfo = gameRecaps.length > 0
+    ? `\nPOST-GAME ANALYSIS & RECAPS:\n${gameRecaps.slice(0, 5).map((a: any) => `- ${a.title} (${a.source})\n  ${a.snippet.substring(0, 150)}...`).join('\n\n')}\n\n⚠️ Review the post-game analysis above carefully - what actually happened in the match that your prediction missed?`
+    : '\n⚠️ No post-game recaps available - analyze based on the final score and your original reasoning.';
 
   const injuryInfo = injuryData.length > 0 
     ? `\n\nINJURY CONTEXT:\n${formatInjuriesForAI(injuryData)}\n\n⚠️ If you overlooked these injuries in your original prediction, acknowledge it.`

@@ -3,7 +3,13 @@ import { storage } from "./storage";
 import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
-import { searchMatchNews, summarizeNews } from "./services/brave-search-api";
+import { 
+  searchMatchNews, 
+  searchPlayerNews, 
+  searchTeamForm, 
+  searchBreakingNews, 
+  summarizeNews 
+} from "./services/brave-search-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getNBAInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/injuries";
 import { getTeamTopPlayers } from "./services/api-sports-basketball";
@@ -49,7 +55,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   // Fetch injury data for NBA matches
   const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster] = await Promise.all([
+  // Check if game is within 2 hours - fetch breaking news if so
+  const timeUntilGame = match.startTime.getTime() - Date.now();
+  const hoursUntilGame = timeUntilGame / (1000 * 60 * 60);
+  const isGameSoon = hoursUntilGame > 0 && hoursUntilGame <= 2;
+  
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews] = await Promise.all([
     getOddsForMatch(sport, homeTeam.name, awayTeam.name),
     getTeamInfo(homeTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     getTeamInfo(awayTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
@@ -57,12 +68,57 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
     match.league === 'NBA' ? getTeamTopPlayers(homeTeam.name, "12", 5) : Promise.resolve(""),
     match.league === 'NBA' ? getTeamTopPlayers(awayTeam.name, "12", 5) : Promise.resolve(""),
+    searchTeamForm(homeTeam.name, sportName),
+    searchTeamForm(awayTeam.name, sportName),
+    isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName) : Promise.resolve([]),
   ]);
+  
+  if (isGameSoon && breakingNews.length > 0) {
+    console.log(`[PREDICTION ENGINE] Game is within 2 hours - fetched ${breakingNews.length} breaking news articles`);
+  }
 
   const [homeForm, awayForm] = await Promise.all([
     homeTeamInfo ? getTeamLastResults(homeTeamInfo.teamId, 5) : [],
     awayTeamInfo ? getTeamLastResults(awayTeamInfo.teamId, 5) : [],
   ]);
+  
+  // Extract player names from roster for player-specific news searches
+  // Roster format is lines like "- Guard: Stephen Curry (#30)"
+  const extractPlayerNames = (rosterText: string, limit: number = 3): string[] => {
+    if (!rosterText) return [];
+    const lines = rosterText.split('\n');
+    const playerNames: string[] = [];
+    
+    for (const line of lines) {
+      if (playerNames.length >= limit) break;
+      // Match pattern like "- Guard: Stephen Curry (#30)"
+      const match = line.match(/- (?:Guard|Forward|Center|Midfielder|Defender|Goalkeeper):\s+([^(]+)\s*\(/i);
+      if (match && match[1]) {
+        playerNames.push(match[1].trim());
+      }
+    }
+    
+    return playerNames;
+  };
+  
+  const homePlayerNames = extractPlayerNames(homeRoster as string, 3);
+  const awayPlayerNames = extractPlayerNames(awayRoster as string, 3);
+  
+  // Fetch player-specific news for key players (top 3 per team)
+  let playerNews: any[] = [];
+  if (match.league === 'NBA') {
+    const playerNewsPromises = [
+      ...homePlayerNames.map(name => searchPlayerNews(name, homeTeam.name, sportName)),
+      ...awayPlayerNames.map(name => searchPlayerNews(name, awayTeam.name, sportName)),
+    ];
+    
+    const allPlayerNews = await Promise.all(playerNewsPromises);
+    playerNews = allPlayerNews.flat();
+    
+    if (playerNews.length > 0) {
+      console.log(`[PREDICTION ENGINE] Fetched ${playerNews.length} player-specific news articles for ${homePlayerNames.concat(awayPlayerNames).join(', ')}`);
+    }
+  }
 
   const historicalOdds = oddsData ? await getHistoricalOdds(sport, homeTeam.name, awayTeam.name) : [];
   const lineMovement = analyzeLineMovement(historicalOdds);
@@ -102,8 +158,22 @@ ${hasHomeStats ? `- Recent Form (last 5): ${homeForm.join('-')}` : '- ⚠️ Rec
 AWAY TEAM (${awayTeam.name}):
 ${hasAwayStats ? `- Recent Form (last 5): ${awayForm.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}`;
 
-  const newsInfo = newsArticles.length > 0
-    ? `\nRECENT NEWS & ANALYSIS:\n${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n')}`
+  // Combine all news sources
+  const allNews = [...newsArticles, ...homeFormNews, ...awayFormNews, ...playerNews, ...breakingNews];
+  const newsInfo = allNews.length > 0
+    ? `\nRECENT NEWS & ANALYSIS:
+Match Preview:
+${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n') || '- No match preview news available'}
+
+Team Form & Performance:
+${homeFormNews.slice(0, 2).map(a => `- ${homeTeam.name}: ${a.title} (${a.source})`).join('\n') || ''}
+${awayFormNews.slice(0, 2).map(a => `- ${awayTeam.name}: ${a.title} (${a.source})`).join('\n') || ''}
+
+${playerNews.length > 0 ? `Player News & Updates:
+${playerNews.slice(0, 4).map(a => `- ${a.title} (${a.source})`).join('\n')}` : ''}
+
+${breakingNews.length > 0 ? `⚠️ BREAKING NEWS (LAST HOUR):
+${breakingNews.map(a => `- ${a.title} (${a.source})`).join('\n')}` : ''}`
     : '';
 
   const historicalInfo = historicalMatchups.length > 0
@@ -118,10 +188,13 @@ ${hasAwayStats ? `- Recent Form (last 5): ${awayForm.join('-')}` : '- ⚠️ Rec
 
   // Create data availability summary
   const hasNews = newsArticles.length > 0;
+  const hasTeamFormNews = homeFormNews.length > 0 || awayFormNews.length > 0;
+  const hasPlayerNews = playerNews.length > 0;
+  const hasBreakingNews = breakingNews.length > 0;
   const hasRoster = match.league === 'NBA' && (homeRoster || awayRoster);
   
   // Log data availability for debugging
-  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}`);
+  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}, TeamFormNews=${hasTeamFormNews}, PlayerNews=${hasPlayerNews}, BreakingNews=${hasBreakingNews}`);
   
   const dataAvailability = `
 =================================================================
@@ -131,13 +204,18 @@ Betting Odds: ${hasOdds ? 'AVAILABLE' : 'NOT AVAILABLE'}
 Team Form Stats: HOME ${hasHomeStats ? 'AVAILABLE' : 'NOT AVAILABLE'} | AWAY ${hasAwayStats ? 'AVAILABLE' : 'NOT AVAILABLE'}
 Injury Reports: ${hasInjuryData ? 'AVAILABLE' : 'NOT AVAILABLE'}
 Current Rosters: ${hasRoster ? 'AVAILABLE' : 'NOT AVAILABLE'}
-News Articles: ${hasNews ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Match Preview News: ${hasNews ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Team Form News: ${hasTeamFormNews ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Player-Specific News: ${hasPlayerNews ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Breaking News (last hour): ${hasBreakingNews ? 'AVAILABLE' : 'NOT AVAILABLE'}
 
 CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
 - If odds are NOT AVAILABLE, say "betting odds unavailable" - DO NOT invent odds
 - If stats are NOT AVAILABLE, acknowledge this - DO NOT fabricate win/loss records
 - If injuries NOT AVAILABLE, do not mention specific player injuries
 - If rosters NOT AVAILABLE, do not cite specific player names/stats
+- Use news sources when available to enrich your analysis with current context
+- Breaking news may contain critical last-minute information (lineup changes, injuries)
 - NEVER make up specific numbers, percentages, or statistics
 =================================================================
 `;
@@ -343,10 +421,48 @@ Respond in this exact JSON format:
       });
     }
 
+    // Add match preview news
     if (newsArticles.length > 0) {
       newsArticles.slice(0, 2).forEach(article => {
         sources.push({
           title: article.title,
+          url: article.link,
+          kind: "news",
+          capturedAt: new Date().toISOString(),
+        });
+      });
+    }
+    
+    // Add team form news
+    if (homeFormNews.length > 0 || awayFormNews.length > 0) {
+      const formArticles = [...homeFormNews, ...awayFormNews].slice(0, 2);
+      formArticles.forEach(article => {
+        sources.push({
+          title: article.title,
+          url: article.link,
+          kind: "news",
+          capturedAt: new Date().toISOString(),
+        });
+      });
+    }
+    
+    // Add player-specific news
+    if (playerNews.length > 0) {
+      playerNews.slice(0, 2).forEach(article => {
+        sources.push({
+          title: article.title,
+          url: article.link,
+          kind: "news",
+          capturedAt: new Date().toISOString(),
+        });
+      });
+    }
+    
+    // Add breaking news if available
+    if (breakingNews.length > 0) {
+      breakingNews.forEach(article => {
+        sources.push({
+          title: `⚠️ BREAKING: ${article.title}`,
           url: article.link,
           kind: "news",
           capturedAt: new Date().toISOString(),
