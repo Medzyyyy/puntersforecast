@@ -14,6 +14,14 @@ import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history
 import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/api-sports-basketball";
 import { getTeamTopPlayers as getTeamTopPlayersFootball } from "./services/api-sports-football";
+import { 
+  fetchNBANews, 
+  fetchEPLNews, 
+  fetchNBATeamInfo, 
+  fetchEPLTeamInfo,
+  type ESPNArticle,
+  type ESPNTeamInfo
+} from "./services/espn-news";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -61,7 +69,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const hoursUntilGame = timeUntilGame / (1000 * 60 * 60);
   const isGameSoon = hoursUntilGame > 0 && hoursUntilGame <= 2;
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnNews, espnHomeTeamInfo, espnAwayTeamInfo] = await Promise.all([
     getOddsForMatch(sport, homeTeam.name, awayTeam.name),
     getTeamInfo(homeTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
     getTeamInfo(awayTeam.name, match.league === 'NBA' ? 'NBA' : 'English Premier League'),
@@ -72,6 +80,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     searchTeamForm(homeTeam.name, sportName),
     searchTeamForm(awayTeam.name, sportName),
     isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName) : Promise.resolve([]),
+    match.league === 'NBA' ? fetchNBANews() : fetchEPLNews(),
+    match.league === 'NBA' ? fetchNBATeamInfo(homeTeam.abbreviation || homeTeam.shortCode) : fetchEPLTeamInfo(homeTeam.abbreviation || homeTeam.shortCode),
+    match.league === 'NBA' ? fetchNBATeamInfo(awayTeam.abbreviation || awayTeam.shortCode) : fetchEPLTeamInfo(awayTeam.abbreviation || awayTeam.shortCode),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -152,17 +163,33 @@ ${awayRoster || 'Roster data unavailable'}
   const hasHomeStats = homeTeamInfo && homeForm.length > 0;
   const hasAwayStats = awayTeamInfo && awayForm.length > 0;
   
+  // Format ESPN team info (standings, records)
+  const espnTeamStatsInfo = (espnHomeTeamInfo || espnAwayTeamInfo) ? `
+ESPN TEAM STANDINGS & RECORDS:
+${espnHomeTeamInfo?.team?.standingSummary ? `- ${homeTeam.name}: ${espnHomeTeamInfo.team.standingSummary}` : ''}
+${espnAwayTeamInfo?.team?.standingSummary ? `- ${awayTeam.name}: ${espnAwayTeamInfo.team.standingSummary}` : ''}
+${espnHomeTeamInfo?.team?.record?.items?.[0]?.summary ? `- ${homeTeam.name} Record: ${espnHomeTeamInfo.team.record.items[0].summary}` : ''}
+${espnAwayTeamInfo?.team?.record?.items?.[0]?.summary ? `- ${awayTeam.name} Record: ${espnAwayTeamInfo.team.record.items[0].summary}` : ''}
+` : '';
+  
   const teamStatsInfo = `
 HOME TEAM (${homeTeam.name}):
 ${hasHomeStats ? `- Recent Form (last 5): ${homeForm.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}
 
 AWAY TEAM (${awayTeam.name}):
-${hasAwayStats ? `- Recent Form (last 5): ${awayForm.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}`;
+${hasAwayStats ? `- Recent Form (last 5): ${awayForm.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}${espnTeamStatsInfo}`;
+
+  // ESPN News headlines (free, high-quality source)
+  const espnNewsHeadlines = espnNews && espnNews.length > 0
+    ? `\nESPN ${sportName} HEADLINES (Latest):
+${espnNews.slice(0, 5).filter(a => !a.premium).map(a => `- ${a.headline}`).join('\n')}`
+    : '';
 
   // Combine all news sources
   const allNews = [...newsArticles, ...homeFormNews, ...awayFormNews, ...playerNews, ...breakingNews];
-  const newsInfo = allNews.length > 0
-    ? `\nRECENT NEWS & ANALYSIS:
+  const newsInfo = (allNews.length > 0 || espnNewsHeadlines)
+    ? `\nRECENT NEWS & ANALYSIS:${espnNewsHeadlines}
+
 Match Preview:
 ${newsArticles.slice(0, 3).map(a => `- ${a.title} (${a.source})`).join('\n') || '- No match preview news available'}
 
@@ -193,9 +220,11 @@ ${breakingNews.map(a => `- ${a.title} (${a.source})`).join('\n')}` : ''}`
   const hasPlayerNews = playerNews.length > 0;
   const hasBreakingNews = breakingNews.length > 0;
   const hasRoster = match.league === 'NBA' && (homeRoster || awayRoster);
+  const hasESPNNews = espnNews && espnNews.length > 0;
+  const hasESPNTeamInfo = espnHomeTeamInfo || espnAwayTeamInfo;
   
   // Log data availability for debugging
-  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}, TeamFormNews=${hasTeamFormNews}, PlayerNews=${hasPlayerNews}, BreakingNews=${hasBreakingNews}`);
+  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}, TeamFormNews=${hasTeamFormNews}, PlayerNews=${hasPlayerNews}, BreakingNews=${hasBreakingNews}, ESPNNews=${hasESPNNews}, ESPNTeamInfo=${hasESPNTeamInfo}`);
   
   const dataAvailability = `
 =================================================================
