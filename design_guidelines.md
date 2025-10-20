@@ -12,12 +12,25 @@
 - Primary text: `#FFFFFF` (white)
 - Secondary text: `#CCCCCC` (light gray)
 
-**Rank Tag Colors:**
-- Rookie: `#AAAAAA`
-- Apprentice: `#BBBBBB`
-- Challenger/Master/Slayer: `#FFFFFF`
-- Oracle: `#D4AF37` (gold)
-- Admin: `#FFFFFF` with `#FF69B4` (pink) underline
+**Rank Tag Colors (Vibrant Scheme):**
+
+*Dark Mode (black background):*
+- Rookie: Bright cyan `hsl(200 95% 65%)`
+- Challenger: Bright purple `hsl(280 95% 70%)`
+- Elite: Bright orange `hsl(25 95% 65%)`
+- Master: Bright green `hsl(140 95% 60%)`
+- Legend: Bright red/pink `hsl(350 95% 65%)`
+- Oracle: Gold `hsl(43 74% 55%)`
+- Admin: White `hsl(0 0% 100%)`
+
+*Light Mode (white background):*
+- Rookie: Dark cyan `hsl(200 95% 40%)`
+- Challenger: Dark purple `hsl(280 95% 45%)`
+- Elite: Dark orange `hsl(25 95% 45%)`
+- Master: Dark green `hsl(140 95% 40%)`
+- Legend: Dark red/pink `hsl(350 95% 45%)`
+- Oracle: Dark gold `hsl(43 74% 40%)`
+- Admin: Dark gray `hsl(0 0% 10%)`
 
 ### B. Typography
 
