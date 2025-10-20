@@ -306,7 +306,11 @@ ${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 TASK: Generate a prediction with the following structure:
 
 1. PREDICTION: ${match.league === 'EPL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : 'Choose either "HOME" or "AWAY" as the winner. NBA does not have draws - you MUST pick either HOME or AWAY'}
-2. CONFIDENCE: Provide a confidence percentage (55-85%)
+2. CONFIDENCE: Provide a confidence percentage (35-85%)
+   - Use 35-50% for very uncertain matches (evenly matched, draw likely, close odds, both teams struggling)
+   - Use 50-65% for moderately confident picks (slight edge, some factors favor one side)
+   - Use 65-80% for fairly confident picks (clear advantage, key injuries, strong form difference)
+   - Use 80-85% for very strong picks (major favorites, multiple decisive factors)
 3. FULL ANALYSIS: Write a comprehensive 3-4 paragraph prose analysis explaining your prediction
    
    CRITICAL - Your analysis MUST include these SPECIFIC details woven naturally into the prose:
@@ -359,7 +363,7 @@ EXAMPLE of required specificity level:
 Respond in this exact JSON format:
 {
   "pick": ${match.league === 'EPL' ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
-  "confidence": 55-85,
+  "confidence": 35-85,
   "fullAnalysis": "comprehensive prose analysis with SPECIFIC details as shown above...",
   "rationale": ["point1", "point2", "point3", "point4"]
 }`;
