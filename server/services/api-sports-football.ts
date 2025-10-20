@@ -72,18 +72,34 @@ async function makeApiRequest(endpoint: string, params: Record<string, string> =
 
 async function getTeamIdByName(teamName: string, league: string = "39"): Promise<string | null> {
   const normalizedName = normalizeTeamName(teamName);
+  // Use current year for EPL season (e.g., 2024-2025 season uses "2025")
+  const currentSeason = new Date().getFullYear().toString();
+  
+  // Fetch all teams for the league/season (search parameter doesn't work well)
   const data = await makeApiRequest("/teams", {
     league, // 39 = Premier League
-    season: "2024",
-    search: normalizedName,
+    season: currentSeason,
   });
 
   if (!data || !data.response || data.response.length === 0) {
+    console.warn(`[API-SPORTS-FOOTBALL] No teams found for league ${league} season ${currentSeason}`);
+    return null;
+  }
+
+  // Find team by name matching (case-insensitive, partial match)
+  const team = data.response.find((item: any) => {
+    const apiTeamName = item.team.name.toLowerCase();
+    const searchName = normalizedName.toLowerCase();
+    return apiTeamName.includes(searchName) || searchName.includes(apiTeamName);
+  });
+
+  if (!team) {
     console.warn(`[API-SPORTS-FOOTBALL] No team found for: ${teamName} (normalized: ${normalizedName})`);
     return null;
   }
 
-  return data.response[0].team.id.toString();
+  console.log(`[API-SPORTS-FOOTBALL] Found team: ${team.team.name} (ID: ${team.team.id})`);
+  return team.team.id.toString();
 }
 
 async function getTeamRosterUncached(teamName: string, league: string = "39"): Promise<TeamRoster | null> {
