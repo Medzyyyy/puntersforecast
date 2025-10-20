@@ -84,8 +84,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     searchTeamForm(awayTeam.name, sportName),
     isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName) : Promise.resolve([]),
     match.league === 'NBA' ? fetchNBANews() : fetchEPLNews(),
-    match.league === 'NBA' ? fetchNBATeamInfo(homeTeam.abbreviation || homeTeam.shortCode) : fetchEPLTeamInfo(homeTeam.abbreviation || homeTeam.shortCode),
-    match.league === 'NBA' ? fetchNBATeamInfo(awayTeam.abbreviation || awayTeam.shortCode) : fetchEPLTeamInfo(awayTeam.abbreviation || awayTeam.shortCode),
+    match.league === 'NBA' 
+      ? fetchNBATeamInfo(homeTeam.abbreviation || homeTeam.shortCode) 
+      : (homeTeam.espnTeamId ? fetchEPLTeamInfo(homeTeam.espnTeamId) : Promise.resolve(null)),
+    match.league === 'NBA' 
+      ? fetchNBATeamInfo(awayTeam.abbreviation || awayTeam.shortCode) 
+      : (awayTeam.espnTeamId ? fetchEPLTeamInfo(awayTeam.espnTeamId) : Promise.resolve(null)),
     match.externalId ? (match.league === 'NBA' ? fetchNBAGameSummary(match.externalId) : fetchEPLGameSummary(match.externalId)) : Promise.resolve(null),
   ]);
   
