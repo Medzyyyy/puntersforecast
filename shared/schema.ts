@@ -74,6 +74,7 @@ export const teams = pgTable("teams", {
   name: varchar("name").notNull(),
   shortCode: varchar("short_code").notNull(),
   abbreviation: varchar("abbreviation"),
+  espnTeamId: varchar("espn_team_id"), // ESPN numeric team ID for API lookups
   logo: varchar("logo"),
   league: varchar("league").notNull(),
 });
