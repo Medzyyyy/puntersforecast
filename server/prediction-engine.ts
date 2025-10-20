@@ -13,7 +13,7 @@ import {
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/api-sports-basketball";
-import { getTeamTopPlayers as getTeamTopPlayersFootball } from "./services/api-sports-football";
+import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/api-sports-football";
 import { 
   fetchNBANews, 
   fetchEPLNews, 
@@ -64,8 +64,18 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
   const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
 
-  // Fetch injury data for NBA matches from ESPN
-  const injuryData = match.league === 'NBA' ? await getESPNInjuries(homeTeam.name, awayTeam.name) : [];
+  // Fetch injury data - NBA from ESPN, EPL from API-Sports
+  const injuryData = match.league === 'NBA' 
+    ? await getESPNInjuries(homeTeam.name, awayTeam.name)
+    : await getEPLInjuries(homeTeam.name, awayTeam.name).then(injuries => 
+        injuries.map(inj => ({
+          playerName: inj.player,
+          status: inj.type, // "Missing Fixture", "Doubtful", etc.
+          description: inj.status, // "fitness", "Achilles tendon problems", etc.
+          date: new Date().toISOString(),
+          teamName: inj.team,
+        }))
+      );
   
   // Check if game is within 2 hours - fetch breaking news if so
   const timeUntilGame = match.startTime.getTime() - Date.now();
@@ -237,7 +247,7 @@ ${breakingNews.map(a => `- ${a.title} (${a.source})`).join('\n')}` : ''}`
   const hasTeamFormNews = homeFormNews.length > 0 || awayFormNews.length > 0;
   const hasPlayerNews = playerNews.length > 0;
   const hasBreakingNews = breakingNews.length > 0;
-  const hasRoster = match.league === 'NBA' && (homeRoster || awayRoster);
+  const hasRoster = !!(homeRoster && (homeRoster as string).length > 0) || !!(awayRoster && (awayRoster as string).length > 0);
   const hasESPNNews = espnNews && espnNews.length > 0;
   const hasESPNTeamInfo = espnHomeTeamInfo || espnAwayTeamInfo;
   const hasESPNGameStats = espnGameSummary?.boxscore?.teams;

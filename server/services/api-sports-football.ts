@@ -293,3 +293,58 @@ export async function getFixtureEvents(fixtureId: string): Promise<MatchEvent[]>
     return [];
   }
 }
+
+// Fetch EPL team injuries from API-Sports
+interface EPLInjury {
+  player: string;
+  status: string; // e.g., "fitness", "Achilles tendon problems"
+  type: string; // e.g., "Missing Fixture", "Doubtful"
+}
+
+async function getTeamInjuriesUncached(teamName: string): Promise<EPLInjury[]> {
+  const teamId = await getTeamIdByName(teamName, "39");
+  
+  if (!teamId) {
+    return [];
+  }
+
+  const data = await makeApiRequest("/injuries", {
+    team: teamId,
+  });
+
+  if (!data || !data.response || data.response.length === 0) {
+    return [];
+  }
+
+  const injuries: EPLInjury[] = data.response.map((item: any) => ({
+    player: item.player.name || "Unknown",
+    status: item.player.reason || "Injured",
+    type: item.player.type || "Unknown",
+  }));
+
+  return injuries;
+}
+
+export const getTeamInjuries = memoizee(getTeamInjuriesUncached, {
+  promise: true,
+  maxAge: 60 * 60 * 1000, // Cache for 1 hour
+  preFetch: true,
+});
+
+export async function getEPLInjuries(homeTeamName: string, awayTeamName: string): Promise<Array<{ team: string; player: string; status: string; type: string }>> {
+  const [homeInjuries, awayInjuries] = await Promise.all([
+    getTeamInjuries(homeTeamName),
+    getTeamInjuries(awayTeamName),
+  ]);
+
+  const combined = [
+    ...homeInjuries.map(inj => ({ team: homeTeamName, ...inj })),
+    ...awayInjuries.map(inj => ({ team: awayTeamName, ...inj })),
+  ];
+
+  if (combined.length > 0) {
+    console.log(`[API-SPORTS-FOOTBALL] Found ${combined.length} injuries (${homeInjuries.length} for ${homeTeamName}, ${awayInjuries.length} for ${awayTeamName})`);
+  }
+
+  return combined;
+}
