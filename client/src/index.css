@@ -81,13 +81,13 @@
   --font-mono: JetBrains Mono, IBM Plex Mono, monospace;
   --radius: 0rem;
   
-  --rank-rookie: 0 0% 40%;
-  --rank-apprentice: 0 0% 30%;
-  --rank-challenger: 0 0% 10%;
-  --rank-master: 0 0% 5%;
-  --rank-slayer: 0 0% 0%;
-  --rank-oracle: 43 74% 45%;
-  --rank-admin: 0 0% 0%;
+  --rank-rookie: 200 95% 40%;
+  --rank-apprentice: 280 95% 45%;
+  --rank-challenger: 25 95% 45%;
+  --rank-master: 140 95% 40%;
+  --rank-slayer: 350 95% 45%;
+  --rank-oracle: 43 74% 40%;
+  --rank-admin: 0 0% 10%;
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-sm: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
@@ -200,6 +200,14 @@
   --chart-3: 0 0% 80%;
   --chart-4: 0 0% 70%;
   --chart-5: 0 0% 78%;
+
+  --rank-rookie: 200 95% 65%;
+  --rank-apprentice: 280 95% 70%;
+  --rank-challenger: 25 95% 65%;
+  --rank-master: 140 95% 60%;
+  --rank-slayer: 350 95% 65%;
+  --rank-oracle: 43 74% 55%;
+  --rank-admin: 0 0% 100%;
 
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
