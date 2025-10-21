@@ -311,34 +311,31 @@ TASK: Generate a prediction with the following structure:
    - Use 50-65% for moderately confident picks (slight edge, some factors favor one side)
    - Use 65-80% for fairly confident picks (clear advantage, key injuries, strong form difference)
    - Use 80-85% for very strong picks (major favorites, multiple decisive factors)
-3. FULL ANALYSIS: Write a comprehensive 3-4 paragraph prose analysis explaining your prediction
+3. FULL ANALYSIS: Write a CONDENSED 2-3 paragraph analysis explaining your prediction
    
-   CRITICAL - Your analysis MUST include these SPECIFIC details woven naturally into the prose:
+   CRITICAL - Your analysis MUST:
+   - Be SHORT and PUNCHY (100-120 words total - NOT 300+ words)
+   - Use **bold text** to emphasize critical points (odds, key injuries, main advantage)
+   - Lead with odds and implied probability in ONE strong opening sentence
+   - Consolidate all information - don't repeat yourself
    
-   ✓ BETTING ODDS: Always cite exact numbers with +/- symbols and explain what they mean
-      Example: "${homeTeam.name} enter as -165 favorites with ${awayTeam.name} at +140, reflecting the market's collective assessment that ${homeTeam.name} have roughly 62% win probability"
-      NOT: "betting favors the home team" or "odds look good"
+   SPECIFIC DETAILS REQUIRED (woven naturally into prose):
+   
+   ✓ BETTING ODDS: Always cite exact numbers with +/- symbols and implied probability
+      Example: "**The Thunder are heavy -285 favorites (74% implied win probability) over the +230 Rockets, signaling strong market confidence in Oklahoma City's dominance.**"
+      NOT: "betting favors the home team" or generic statements
       ${hasOdds ? 'IMPORTANT: Reference the wisdom of crowds principle - the odds represent thousands of informed bettors\' collective intelligence' : ''}
    
-   ✓ PLAYER NAMES & STATS: Reference specific players with concrete numbers
-      Example: "Zion Williamson averaging 28.4 PPG and 8.2 RPG while shooting 61% from the field"
-      NOT: "star player performing well" or "key contributors in form"
+   ✓ INJURY DETAILS: Consolidate ALL injuries in one concise section with player names and status
+      Example: "**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford."
+      NOT: Separate paragraphs for each team's injuries
    
-   ✓ INJURY DETAILS: Name injured players with status and body part
-      Example: "Paolo Banchero (OUT - ankle sprain) and Franz Wagner (QUESTIONABLE - illness)"
-      NOT: "dealing with injuries" or "key players unavailable"
+   ✓ TEAM FORM & ADVANTAGE: Combine form, standings, and home advantage into one focused statement
+      Example: "**Despite Oklahoma City's injuries, their 4-2 record and 1st place Northwest Division standing—combined with home-court advantage and Houston's limited roster—gives them a clear edge.**"
+      NOT: Multiple paragraphs repeating the same points
    
-   ✓ TEAM FORM: Use exact records and numbers
-      Example: "4-1 recent form with 118 PPG average" or "2-3 road slide allowing 58 PPG in the paint"
-      NOT: "good recent form" or "struggling lately"
-   
-   ✓ LINE MOVEMENT: Cite specific point movements when available
-      Example: "line moved 8 points toward LAL indicating sharp money"
-      NOT: "betting trends favor" or "money coming in"
-   
-   ✓ HEAD-TO-HEAD: Use concrete historical stats
-      Example: "Pelicans won 7 of last 10 with 9.8 point average margin when Zion plays"
-      NOT: "historically dominated" or "good matchup record"
+   ✓ FINAL SYNTHESIS: ONE sentence conclusion
+      Example: "**The prediction favors the Thunder based on favorable odds, superior recent form, home advantage, and Houston's devastating injury situation.**"
 
    ANTI-HALLUCINATION RULES (MANDATORY):
    - Check the DATA AVAILABILITY SUMMARY above - ONLY use data marked AVAILABLE
@@ -347,18 +344,24 @@ TASK: Generate a prediction with the following structure:
    - If you don't have real data, use general analysis: "based on historical performance" NOT "won 7 of last 10"
    - It is BETTER to say "data unavailable" than to make up plausible-sounding fake numbers
    
-   Structure:
-   - First paragraph: Betting context (odds, line movement) + team with advantage
-   - Second paragraph: Key player matchups, injuries, tactical factors with SPECIFIC names/stats
-   - Third paragraph: Recent form, head-to-head history with CONCRETE numbers
-   - Fourth paragraph (optional): Synthesize why prediction is justified
-   - Aim for 300-400 words total
-   - Write in confident, analytical tone
+   CONDENSED Structure (100-120 words):
+   - Paragraph 1: Lead with odds + implied probability in ONE bold sentence
+   - Paragraph 2: Consolidate ALL injuries for both teams in ONE section
+   - Paragraph 3: Combine form, standings, home advantage into ONE focused statement
+   - Paragraph 4 (optional): ONE sentence final synthesis
+   - Remove ALL repetitive language - every sentence must add new information
+   - Write in confident, analytical tone with bold emphasis on key points
 
 4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
 
-EXAMPLE of required specificity level:
-"The Pelicans enter as -165 home favorites with the Magic at +140, and the line has moved 6 points toward New Orleans indicating sharp money. Zion Williamson has been dominant averaging 28.4 PPG and 8.2 RPG while shooting 61% from the field over his last five games. The key injury factor heavily favors New Orleans - Orlando's Paolo Banchero is OUT (ankle sprain) while Franz Wagner is QUESTIONABLE (illness), potentially leaving the Magic without their top two scorers who combine for 45 PPG."
+EXAMPLE of required CONDENSED format (100-120 words):
+"**The Thunder are heavy -285 favorites (74% implied win probability) over the +230 Rockets, signaling strong market confidence in Oklahoma City's dominance.**
+
+**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Isaiah Crawford, Dorian Finney-Smith, Jae'Sean Tate, and Fred VanVleet.
+
+**Despite Oklahoma City's injuries, their 4-2 record and 1st place Northwest Division standing—combined with home-court advantage and Houston's limited roster—gives them a clear edge.** The Rockets' 4-0 record doesn't reflect their true strength given these absences.
+
+**The prediction favors the Thunder based on favorable odds, superior recent form, home advantage, and Houston's devastating injury situation.**"
 
 Respond in this exact JSON format:
 {
