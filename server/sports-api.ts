@@ -306,11 +306,18 @@ export async function updateLiveScores(): Promise<void> {
   try {
     const { broadcastScoreUpdate } = await import('./routes');
     
-    // Get all live matches
+    // Get all live matches AND scheduled matches that should be in progress
     const allMatches = await storage.getMatches();
-    const liveMatches = allMatches.filter(m => m.status === 'LIVE' && m.externalId);
+    const now = new Date();
+    const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000); // NBA games are ~3 hours, check 4 hours back
     
-    console.log(`[SYNC] Found ${liveMatches.length} LIVE matches to update`);
+    const liveMatches = allMatches.filter(m => {
+      if (!m.externalId) return false;
+      // Include LIVE matches or SCHEDULED matches that started in the last 4 hours
+      return m.status === 'LIVE' || (m.status === 'SCHEDULED' && m.startTime <= now && m.startTime >= fourHoursAgo);
+    });
+    
+    console.log(`[SYNC] Found ${liveMatches.length} LIVE/potentially-live matches to update`);
     
     // Update each live match from ESPN play-by-play
     for (const match of liveMatches) {
@@ -332,8 +339,9 @@ export async function updateLiveScores(): Promise<void> {
         const homeCompetitor = competition.competitors?.find(c => c.homeAway === 'home');
         const awayCompetitor = competition.competitors?.find(c => c.homeAway === 'away');
         
-        // Check if match is completed
+        // Check if match is completed or in progress
         const isFinal = competition.status?.type?.completed || false;
+        const isInProgress = competition.status?.type?.state === 'in' || false;
         
         const oldStatus = match.status;
         const oldScoreHome = match.scoreHome;
@@ -346,16 +354,25 @@ export async function updateLiveScores(): Promise<void> {
         const newScoreHome = !isNaN(parsedHomeScore) ? parsedHomeScore : match.scoreHome;
         const newScoreAway = !isNaN(parsedAwayScore) ? parsedAwayScore : match.scoreAway;
         
+        // Determine new status: FINAL if completed, LIVE if in progress, otherwise keep current
+        let newStatus = match.status;
+        if (isFinal) {
+          newStatus = "FINAL";
+        } else if (isInProgress || (parsedHomeScore > 0 || parsedAwayScore > 0)) {
+          // Also mark as LIVE if either team has scored (handles edge cases)
+          newStatus = "LIVE";
+        }
+        
         // Update match scores and status
         await storage.updateMatch(match.id, {
-          status: isFinal ? "FINAL" : match.status,
+          status: newStatus,
           scoreHome: newScoreHome,
           scoreAway: newScoreAway,
         });
         
         // Broadcast update if score changed OR status changed
-        if (oldScoreHome !== newScoreHome || oldScoreAway !== newScoreAway || (oldStatus !== 'FINAL' && isFinal)) {
-          console.log(`[SYNC] Updated scores: ${match.id} - ${newScoreAway}-${newScoreHome} (${isFinal ? 'FINAL' : 'LIVE'})`);
+        if (oldScoreHome !== newScoreHome || oldScoreAway !== newScoreAway || oldStatus !== newStatus) {
+          console.log(`[SYNC] Updated: ${match.id} - ${newScoreAway}-${newScoreHome} (${newStatus}${oldStatus !== newStatus ? ` was ${oldStatus}` : ''})`);
           broadcastScoreUpdate(match.id);
         }
         
