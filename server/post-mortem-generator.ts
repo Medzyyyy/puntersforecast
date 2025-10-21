@@ -84,13 +84,32 @@ ACTUAL RESULT:
 
 ${newsInfo}${injuryInfo}${wisdomOfCrowdsContext}
 
-TASK: Provide a concise post-mortem analysis (3-5 sentences) explaining:
-1. What key factor(s) did I overlook or misjudge?
-2. What happened in the match that contradicted my prediction?
-3. ${hadOddsInPrediction ? 'If the betting odds predicted the opposite, did I have valid reasons to go against the wisdom of crowds?' : 'What should I learn for future predictions?'}
-4. What should I learn for future predictions between these teams?
+TASK: Provide a CONDENSED post-mortem analysis (80-100 words total) in this exact format:
 
-Be specific, reference the match data, and focus on actionable insights. Write in first person as "The Machine" admitting the mistake.`;
+CRITICAL - Your analysis MUST:
+- Be SHORT and PUNCHY (80-100 words total)
+- Use **bold text** to emphasize key points (main oversight, critical factors, lessons)
+- Lead with the primary reason the prediction failed
+- Consolidate information - don't repeat yourself
+
+CONDENSED Structure (80-100 words):
+- Paragraph 1: **Lead with the main reason prediction failed** in ONE bold sentence (key oversight, underestimation, unexpected factor)
+- Paragraph 2: **What happened in the match** - Consolidate match events, tactical shifts, key moments with specific details (scores, player performances, tactical changes)
+- Paragraph 3: **Lesson learned** - ONE sentence synthesis of what to improve for future predictions
+
+EXAMPLE of required CONDENSED format (FIRST PERSON):
+"**I underestimated Fulham's defensive resilience and tactical discipline, leading to my 70% confidence pick for Arsenal failing.**
+
+**What happened:** Fulham deployed a compact 5-3-2 formation that neutralized Arsenal's wing play, with Mitrović scoring twice on counter-attacks (31', 58'). Arsenal dominated possession (68%) but struggled to break down Fulham's organized defense, managing only 2 shots on target despite 18 total attempts. The betting odds (-180 Arsenal) reflected market consensus that Arsenal's attacking superiority would prevail.
+
+**Lesson learned:** When facing well-organized defensive setups, possession dominance doesn't guarantee goals—I must weigh clinical finishing potential over territorial control."
+
+Requirements:
+- Reference SPECIFIC match data (scores, tactics, player names, formations)
+- Use **bold** for critical points
+- Write in first person as "The Machine" admitting the mistake
+- Focus on actionable insights
+- Remove ALL repetitive language`;
 
   try {
     const completion = await groq.chat.completions.create({
