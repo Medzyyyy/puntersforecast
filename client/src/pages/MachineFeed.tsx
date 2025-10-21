@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { FormattedAnalysis } from "@/lib/formatAnalysis";
 
 interface FeedItem {
   prediction: {
@@ -182,8 +183,11 @@ export default function MachineFeed() {
                     {item.prediction.fullAnalysis && (
                       <div className="mb-3">
                         <div className="font-bold mb-1">Full Analysis:</div>
-                        <div className="text-sm whitespace-pre-wrap bg-muted p-3 rounded border border-border">
-                          {item.prediction.fullAnalysis}
+                        <div className="bg-muted p-3 rounded border border-border">
+                          <FormattedAnalysis 
+                            text={item.prediction.fullAnalysis}
+                            className="text-sm leading-relaxed"
+                          />
                         </div>
                       </div>
                     )}
@@ -191,8 +195,11 @@ export default function MachineFeed() {
                     {isGraded && item.grading?.postMortemAnalysis && (
                       <div>
                         <div className="font-bold mb-1">Post-Mortem Analysis:</div>
-                        <div className="text-sm whitespace-pre-wrap bg-muted p-3 rounded border border-border">
-                          {item.grading.postMortemAnalysis}
+                        <div className="bg-muted p-3 rounded border border-border">
+                          <FormattedAnalysis 
+                            text={item.grading.postMortemAnalysis}
+                            className="text-sm leading-relaxed"
+                          />
                         </div>
                       </div>
                     )}

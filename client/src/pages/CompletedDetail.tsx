@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
+import { FormattedAnalysis } from "@/lib/formatAnalysis";
 
 interface CompletedDetailData {
   match: {
@@ -194,9 +195,10 @@ export default function CompletedDetail() {
 
               <div data-testid="text-machine-analysis">
                 {prediction.fullAnalysis ? (
-                  <div className="text-sm font-mono text-muted-foreground whitespace-pre-wrap leading-relaxed">
-                    {prediction.fullAnalysis}
-                  </div>
+                  <FormattedAnalysis 
+                    text={prediction.fullAnalysis}
+                    className="text-sm font-mono text-muted-foreground leading-relaxed"
+                  />
                 ) : prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
                   <div className="space-y-1">
                     {prediction.rationaleBullets.map((bullet, i) => (
@@ -220,8 +222,17 @@ export default function CompletedDetail() {
                 Why The Machine Got This Wrong
               </div>
               <div className="border-t border-border my-2" />
-              <div className="text-sm font-mono text-muted-foreground" data-testid="text-post-mortem">
-                {grading.postMortemAnalysis || "Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark."}
+              <div data-testid="text-post-mortem">
+                {grading.postMortemAnalysis ? (
+                  <FormattedAnalysis 
+                    text={grading.postMortemAnalysis}
+                    className="text-sm font-mono text-muted-foreground leading-relaxed"
+                  />
+                ) : (
+                  <div className="text-sm font-mono text-muted-foreground">
+                    Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark.
+                  </div>
+                )}
               </div>
             </div>
           )}
