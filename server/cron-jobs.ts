@@ -167,23 +167,36 @@ async function checkMatchStarts() {
   try {
     const now = new Date();
     const in15Minutes = new Date(now.getTime() + 15 * 60 * 1000);
+    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000); // Check games that started up to 1 hour ago
 
     const matches = await storage.getMatches();
-    const startingSoon = matches.filter(
+    
+    // Find matches starting in the next 15 minutes OR that started in the last hour but are still SCHEDULED
+    const matchesNeedingUpdate = matches.filter(
       (match) =>
-        match.status === "SCHEDULED" &&
-        match.startTime >= now &&
-        match.startTime <= in15Minutes
+        match.status === "SCHEDULED" && (
+          // Starting in the next 15 minutes
+          (match.startTime >= now && match.startTime <= in15Minutes) ||
+          // OR already started (within last hour) but still marked SCHEDULED (missed window)
+          (match.startTime >= oneHourAgo && match.startTime < now)
+        )
     );
 
-    for (const match of startingSoon) {
+    for (const match of matchesNeedingUpdate) {
+      const alreadyStarted = match.startTime < now;
       await storage.updateMatch(match.id, { status: "LIVE" });
-      await notifyMatchStart(match.id);
-      console.log(`[CRON] Match ${match.id} starting soon, sent notifications`);
+      
+      // Only send notifications for matches that haven't started yet
+      if (!alreadyStarted) {
+        await notifyMatchStart(match.id);
+        console.log(`[CRON] Match ${match.id} starting soon, sent notifications`);
+      } else {
+        console.log(`[CRON] Match ${match.id} already started (missed detection window), marked LIVE without notifications`);
+      }
     }
 
-    if (startingSoon.length === 0) {
-      console.log("[CRON] No matches starting in the next 15 minutes");
+    if (matchesNeedingUpdate.length === 0) {
+      console.log("[CRON] No matches need status updates");
     }
   } catch (error) {
     console.error("[CRON] Error checking match starts:", error);
