@@ -84,27 +84,42 @@ async function hourlyPredictionGeneration() {
     await syncNBAMatches([yesterdayStr, todayStr, tomorrowStr]);
     await syncEPLMatches([yesterdayStr, todayStr, tomorrowStr]);
 
-    // Find games starting within the next 12 hours
+    // Find ALL scheduled games that haven't started yet (not just 12-hour window)
+    // This ensures we retry previously skipped matches when data becomes available
     const currentTime = now.getTime();
-    const twelveHoursFromNow = currentTime + (12 * 60 * 60 * 1000);
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
       (match) => {
         if (match.status !== "SCHEDULED") return false;
         const matchTime = new Date(match.startTime).getTime();
-        return matchTime >= currentTime && matchTime <= twelveHoursFromNow;
+        // Only predict matches that haven't started yet
+        return matchTime >= currentTime;
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} matches starting within 12 hours`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches without predictions`);
 
     const matchIdsNeedingPredictions = [];
+    const matchIdsBeingRetried = [];
+    
     for (const match of matchesNeedingPredictions) {
       const existingPrediction = await storage.getPredictionByMatchId(match.id);
       if (!existingPrediction) {
+        const timeUntilMatch = new Date(match.startTime).getTime() - currentTime;
+        const hoursUntilMatch = Math.floor(timeUntilMatch / (1000 * 60 * 60));
+        
+        // Track if this is a retry (match is more than 12 hours away, previously skipped)
+        if (hoursUntilMatch > 12) {
+          matchIdsBeingRetried.push(match.id);
+        }
+        
         matchIdsNeedingPredictions.push(match.id);
       }
+    }
+    
+    if (matchIdsBeingRetried.length > 0) {
+      console.log(`[CRON] 🔄 Retrying ${matchIdsBeingRetried.length} previously skipped matches (data may now be available)`);
     }
 
     if (matchIdsNeedingPredictions.length > 0) {

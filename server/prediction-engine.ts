@@ -748,8 +748,12 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
       }
 
       console.log(`[PREDICTION ENGINE] Generated prediction for ${matchId}: ${prediction.machinePick} (${prediction.confidencePct}%)`);
-    } catch (error) {
-      console.error(`[PREDICTION ENGINE] Error generating prediction for ${matchId}:`, error);
+    } catch (error: any) {
+      if (error.message?.includes('INSUFFICIENT_DATA')) {
+        console.log(`[PREDICTION ENGINE] ⏭️  Skipping ${matchId}: Insufficient data (will retry next hour)`);
+      } else {
+        console.error(`[PREDICTION ENGINE] Error generating prediction for ${matchId}:`, error);
+      }
     }
   }
 
