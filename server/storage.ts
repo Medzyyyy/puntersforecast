@@ -5,6 +5,7 @@ import {
   predictions,
   picks,
   grading,
+  analyticsLearnings,
   pointsLedger,
   achievements,
   userAchievements,
@@ -31,6 +32,8 @@ import {
   type InsertPick,
   type Grading,
   type InsertGrading,
+  type AnalyticsLearning,
+  type InsertAnalyticsLearning,
   type PointsLedger,
   type InsertPointsLedger,
   type Achievement,
@@ -103,6 +106,9 @@ export interface IStorage {
   
   createGrading(grading: InsertGrading): Promise<Grading>;
   getGradingByMatchId(matchId: string): Promise<Grading | undefined>;
+  
+  createAnalyticsLearning(learning: InsertAnalyticsLearning): Promise<AnalyticsLearning>;
+  getRelevantLearnings(teamId?: string, league?: string, factorType?: string): Promise<AnalyticsLearning[]>;
   
   createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger>;
   getUserPointsHistory(userId: string): Promise<PointsLedger[]>;
@@ -426,6 +432,40 @@ export class DatabaseStorage implements IStorage {
   async getGradingByMatchId(matchId: string): Promise<Grading | undefined> {
     const [gradingResult] = await db.select().from(grading).where(eq(grading.matchId, matchId));
     return gradingResult;
+  }
+
+  async createAnalyticsLearning(learningData: InsertAnalyticsLearning): Promise<AnalyticsLearning> {
+    const [newLearning] = await db.insert(analyticsLearnings).values(learningData).returning();
+    return newLearning;
+  }
+
+  async getRelevantLearnings(teamId?: string, league?: string, factorType?: string): Promise<AnalyticsLearning[]> {
+    const conditions = [];
+    
+    if (teamId) {
+      conditions.push(eq(analyticsLearnings.teamId, teamId));
+    }
+    
+    if (league) {
+      conditions.push(eq(analyticsLearnings.league, league));
+    }
+    
+    if (factorType) {
+      conditions.push(eq(analyticsLearnings.factorType, factorType));
+    }
+    
+    if (conditions.length === 0) {
+      // No filters - return empty array to avoid returning all learnings
+      return [];
+    }
+    
+    const learnings = await db
+      .select()
+      .from(analyticsLearnings)
+      .where(or(...conditions))
+      .orderBy(desc(analyticsLearnings.confidence), desc(analyticsLearnings.createdAt));
+    
+    return learnings;
   }
 
   async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {
