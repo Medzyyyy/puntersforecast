@@ -1479,8 +1479,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           postMortemAnalysis = await generatePostMortemAnalysis({
             match,
             prediction,
-            homeTeamName: homeTeam.name,
-            awayTeamName: awayTeam.name,
+            homeTeam,
+            awayTeam,
             actualWinner: officialResult as "HOME" | "AWAY" | "DRAW",
           });
         } catch (error) {

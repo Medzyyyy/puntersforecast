@@ -636,8 +636,8 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
         postMortemAnalysis = await generatePostMortemAnalysis({
           match,
           prediction,
-          homeTeamName: homeTeam.name,
-          awayTeamName: awayTeam.name,
+          homeTeam,
+          awayTeam,
           actualWinner: officialResult,
         });
       } catch (error) {

@@ -1,9 +1,11 @@
 import OpenAI from "openai";
-import type { Match, Prediction } from "@shared/schema";
+import type { Match, Prediction, Team } from "@shared/schema";
 import { getTeamInfo, getTeamLastResults } from "./services/sportsdb-api";
 import { searchGameRecap } from "./services/brave-search-api";
 import { getOddsForMatch } from "./services/odds-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
+import { extractPatternsFromPostMortem } from "./services/pattern-extraction";
+import { storage } from "./storage";
 
 const groq = new OpenAI({
   apiKey: process.env.GROQ_API_KEY || "",
@@ -13,13 +15,15 @@ const groq = new OpenAI({
 interface PostMortemContext {
   match: Match;
   prediction: Prediction;
-  homeTeamName: string;
-  awayTeamName: string;
+  homeTeam: Team;
+  awayTeam: Team;
   actualWinner: "HOME" | "AWAY" | "DRAW";
 }
 
 export async function generatePostMortemAnalysis(context: PostMortemContext): Promise<string> {
-  const { match, prediction, homeTeamName, awayTeamName, actualWinner } = context;
+  const { match, prediction, homeTeam, awayTeam, actualWinner } = context;
+  const homeTeamName = homeTeam.name;
+  const awayTeamName = awayTeam.name;
   
   console.log(`[POST-MORTEM] Analyzing why prediction failed for ${homeTeamName} vs ${awayTeamName}`);
 
@@ -121,6 +125,38 @@ Requirements:
 
     const analysis = completion.choices[0]?.message?.content?.trim() || "Analysis unavailable";
     console.log(`[POST-MORTEM] Generated analysis: ${analysis.substring(0, 100)}...`);
+    
+    // Extract learning patterns from the post-mortem
+    try {
+      const patterns = extractPatternsFromPostMortem(
+        analysis,
+        match,
+        homeTeam,
+        awayTeam,
+        prediction.machinePick as "HOME" | "AWAY" | "DRAW",
+        actualWinner
+      );
+      
+      console.log(`[POST-MORTEM] Extracted ${patterns.length} learning patterns`);
+      
+      // Store each pattern in the database
+      for (const pattern of patterns) {
+        await storage.createAnalyticsLearning({
+          matchId: match.id,
+          teamId: pattern.teamId,
+          league: pattern.league,
+          factorType: pattern.factorType,
+          adjustment: pattern.adjustment,
+          confidence: 1.0, // Start with base confidence
+          pattern: pattern.pattern,
+        });
+        
+        console.log(`[POST-MORTEM] Stored learning: ${pattern.factorType} adjustment ${pattern.adjustment > 0 ? '+' : ''}${(pattern.adjustment * 100).toFixed(0)}%`);
+      }
+    } catch (learningError) {
+      console.error("[POST-MORTEM] Error extracting/storing learning patterns:", learningError);
+      // Don't fail the whole post-mortem if learning extraction fails
+    }
     
     return analysis;
   } catch (error) {
