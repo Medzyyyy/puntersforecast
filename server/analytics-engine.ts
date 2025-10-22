@@ -1,6 +1,7 @@
 import type { Team, Match } from "@shared/schema";
 import type { ESPNTeamInfo } from "./services/espn-news";
 import type { InjuryReport } from "./services/espn-injuries";
+import { storage } from "./storage";
 
 interface TeamAnalytics {
   teamName: string;
@@ -253,9 +254,102 @@ function calculateRestAdvantage(
 }
 
 /**
+ * Query and apply learned weight adjustments based on historical post-mortems
+ * Returns adjusted weights and logs what was learned
+ */
+async function applyLearnedAdjustments(params: {
+  homeTeam: Team;
+  awayTeam: Team;
+  league: string;
+}): Promise<{
+  weights: {
+    teamStats: number;
+    injuries: number;
+    h2h: number;
+    rest: number;
+    home: number;
+  };
+  appliedLearnings: string[];
+}> {
+  const { homeTeam, awayTeam, league } = params;
+  
+  // Base weights
+  const baseWeights = {
+    teamStats: 0.35,  // 35%
+    injuries: 0.25,   // 25%
+    h2h: 20,          // 20 points max
+    rest: 10,         // 10 points max
+    home: 10,         // 10 points max
+  };
+  
+  const appliedLearnings: string[] = [];
+  
+  try {
+    // Query learnings for this context (both teams + league-wide)
+    const learnings = await storage.getRelevantLearnings(homeTeam.id, awayTeam.id, league);
+    
+    if (learnings.length === 0) {
+      console.log(`[ANALYTICS-LEARNING] No historical learnings found for this matchup`);
+      return { weights: baseWeights, appliedLearnings };
+    }
+    
+    console.log(`[ANALYTICS-LEARNING] Found ${learnings.length} relevant learning patterns`);
+    
+    // Aggregate adjustments by factor type
+    const adjustments: Record<string, number[]> = {};
+    
+    for (const learning of learnings) {
+      if (!adjustments[learning.factorType]) {
+        adjustments[learning.factorType] = [];
+      }
+      adjustments[learning.factorType].push(learning.adjustment * learning.confidence);
+    }
+    
+    // Apply average adjustments to weights (capped at ±10%)
+    const adjustedWeights = { ...baseWeights };
+    
+    for (const [factorType, values] of Object.entries(adjustments)) {
+      const avgAdjustment = values.reduce((sum, val) => sum + val, 0) / values.length;
+      const cappedAdjustment = Math.max(-0.10, Math.min(0.10, avgAdjustment));
+      
+      switch (factorType) {
+        case "offense":
+        case "defense":
+          adjustedWeights.teamStats += cappedAdjustment;
+          appliedLearnings.push(`Team stats ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}% (${factorType})`);
+          break;
+        case "injuries":
+          adjustedWeights.injuries += cappedAdjustment;
+          appliedLearnings.push(`Injuries ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}%`);
+          break;
+        case "h2h":
+          adjustedWeights.h2h += cappedAdjustment * 20; // Scale to points
+          appliedLearnings.push(`H2H ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}%`);
+          break;
+        case "rest":
+          adjustedWeights.rest += cappedAdjustment * 10; // Scale to points
+          appliedLearnings.push(`Rest ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}%`);
+          break;
+        case "home":
+          adjustedWeights.home += cappedAdjustment * 10; // Scale to points
+          appliedLearnings.push(`Home ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}%`);
+          break;
+      }
+    }
+    
+    console.log(`[ANALYTICS-LEARNING] Applied ${appliedLearnings.length} weight adjustments`);
+    
+    return { weights: adjustedWeights, appliedLearnings };
+  } catch (error) {
+    console.error("[ANALYTICS-LEARNING] Error applying learnings:", error);
+    return { weights: baseWeights, appliedLearnings };
+  }
+}
+
+/**
  * Main analytics engine - calculates win probabilities from multiple factors
  */
-export function calculateWinProbability(params: {
+export async function calculateWinProbability(params: {
   match: Match;
   homeTeam: Team;
   awayTeam: Team;
@@ -270,7 +364,7 @@ export function calculateWinProbability(params: {
   homeESPNInfo: ESPNTeamInfo | null;
   awayESPNInfo: ESPNTeamInfo | null;
   oddsData: any;
-}): AnalyticsResult {
+}): Promise<AnalyticsResult> {
   const {
     match,
     homeTeam,
@@ -289,6 +383,13 @@ export function calculateWinProbability(params: {
   } = params;
 
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
+  
+  // Query and apply learned weight adjustments
+  const { weights, appliedLearnings } = await applyLearnedAdjustments({
+    homeTeam,
+    awayTeam,
+    league: match.league,
+  });
 
   // Calculate individual team analytics
   // Calculate rest advantage from recent game data (using match start time as reference)
@@ -300,7 +401,7 @@ export function calculateWinProbability(params: {
     defensiveRating: calculateDefensiveRating(homeTeamInfo, homeRecentResults, match.league),
     recentFormScore: calculateRecentForm(homeRecentResults, homeTeam.name),
     injuryImpact: calculateInjuryImpact(injuries, homeTeam.name, homeRoster),
-    homeAdvantage: 10, // 10 point advantage for home team (10% of total score)
+    homeAdvantage: weights.home, // Learned weight for home advantage
     restAdvantage: homeRestAdv, // -10 to +10 based on rest differential
     h2hRecord: 0, // Will be calculated
   };
@@ -316,35 +417,39 @@ export function calculateWinProbability(params: {
     h2hRecord: 0,
   };
 
-  // Calculate H2H advantages
+  // Calculate H2H advantages (scale by learned weight)
   const h2h = calculateH2HAdvantage(historicalMatchups, homeTeam.id, awayTeam.id);
-  homeAnalytics.h2hRecord = h2h.homeAdvantage;
-  awayAnalytics.h2hRecord = h2h.awayAdvantage;
+  homeAnalytics.h2hRecord = (h2h.homeAdvantage / 20) * weights.h2h; // Normalize and apply learned weight
+  awayAnalytics.h2hRecord = (h2h.awayAdvantage / 20) * weights.h2h;
 
-  // Calculate composite scores using required weighting:
-  // 35% team stats (offensive + defensive ratings combined)
-  // 25% injuries
-  // 20% H2H history
-  // 10% rest advantage
-  // 10% home advantage
+  // Scale rest advantage by learned weight
+  homeAnalytics.restAdvantage = (homeRestAdv / 10) * weights.rest;
+  awayAnalytics.restAdvantage = (-homeRestAdv / 10) * weights.rest;
+
+  // Calculate composite scores using learned weights
+  // Base: 35% team stats, 25% injuries, 20% H2H, 10% rest, 10% home
+  // Adjusted by historical learnings (±5-10% per factor)
   
   const homeTeamStatsComponent = (homeAnalytics.offensiveRating + homeAnalytics.defensiveRating) / 2;
   const awayTeamStatsComponent = (awayAnalytics.offensiveRating + awayAnalytics.defensiveRating) / 2;
   
   const homeScore =
-    homeTeamStatsComponent * 0.35 +           // 35% team stats (combined off/def)
-    homeAnalytics.injuryImpact * 0.25 +       // 25% injuries
-    homeAnalytics.h2hRecord +                 // 20% H2H (already scaled -20 to +20)
-    homeAnalytics.restAdvantage +             // 10% rest (already scaled -10 to +10)
-    homeAnalytics.homeAdvantage;              // 10% home (scaled to 10 max)
+    homeTeamStatsComponent * weights.teamStats +  // Learned weight for team stats
+    homeAnalytics.injuryImpact * weights.injuries + // Learned weight for injuries
+    homeAnalytics.h2hRecord +                      // Already scaled by learned weight
+    homeAnalytics.restAdvantage +                  // Already scaled by learned weight
+    homeAnalytics.homeAdvantage;                   // Already scaled by learned weight
 
   const awayScore =
-    awayTeamStatsComponent * 0.35 +           // 35% team stats (combined off/def)
-    awayAnalytics.injuryImpact * 0.25 +       // 25% injuries
-    awayAnalytics.h2hRecord +                 // 20% H2H (already scaled -20 to +20)
-    awayAnalytics.restAdvantage;              // 10% rest (already scaled -10 to +10)
+    awayTeamStatsComponent * weights.teamStats +  // Learned weight for team stats
+    awayAnalytics.injuryImpact * weights.injuries + // Learned weight for injuries
+    awayAnalytics.h2hRecord +                      // Already scaled by learned weight
+    awayAnalytics.restAdvantage;                   // Already scaled by learned weight
 
   console.log(`[ANALYTICS] Home score: ${homeScore.toFixed(1)}, Away score: ${awayScore.toFixed(1)}`);
+  if (appliedLearnings.length > 0) {
+    console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);
+  }
 
   // Convert to probabilities
   let homeWinProb: number;

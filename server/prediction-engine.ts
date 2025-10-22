@@ -171,7 +171,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   console.log(`[PREDICTION ENGINE] ✓ Data quality check passed (odds + both teams' stats) - proceeding with prediction`);
 
   // ANALYTICS ENGINE - Calculate independent prediction BEFORE prompting LLM
-  const analyticsResult = calculateWinProbability({
+  const analyticsResult = await calculateWinProbability({
     match,
     homeTeam,
     awayTeam,

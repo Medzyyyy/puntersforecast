@@ -62,7 +62,7 @@ import {
   type InsertPasswordResetToken,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, ilike, or, gte, lte, isNotNull, inArray, lt } from "drizzle-orm";
+import { eq, and, desc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -108,7 +108,7 @@ export interface IStorage {
   getGradingByMatchId(matchId: string): Promise<Grading | undefined>;
   
   createAnalyticsLearning(learning: InsertAnalyticsLearning): Promise<AnalyticsLearning>;
-  getRelevantLearnings(teamId?: string, league?: string, factorType?: string): Promise<AnalyticsLearning[]>;
+  getRelevantLearnings(homeTeamId: string, awayTeamId: string, league: string): Promise<AnalyticsLearning[]>;
   
   createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger>;
   getUserPointsHistory(userId: string): Promise<PointsLedger[]>;
@@ -439,30 +439,25 @@ export class DatabaseStorage implements IStorage {
     return newLearning;
   }
 
-  async getRelevantLearnings(teamId?: string, league?: string, factorType?: string): Promise<AnalyticsLearning[]> {
-    const conditions = [];
-    
-    if (teamId) {
-      conditions.push(eq(analyticsLearnings.teamId, teamId));
-    }
-    
-    if (league) {
-      conditions.push(eq(analyticsLearnings.league, league));
-    }
-    
-    if (factorType) {
-      conditions.push(eq(analyticsLearnings.factorType, factorType));
-    }
-    
-    if (conditions.length === 0) {
-      // No filters - return empty array to avoid returning all learnings
-      return [];
-    }
+  async getRelevantLearnings(homeTeamId: string, awayTeamId: string, league: string): Promise<AnalyticsLearning[]> {
+    // Get learnings that are:
+    // 1. Specific to home team OR
+    // 2. Specific to away team OR
+    // 3. League-wide (no team specified)
     
     const learnings = await db
       .select()
       .from(analyticsLearnings)
-      .where(or(...conditions))
+      .where(
+        or(
+          eq(analyticsLearnings.teamId, homeTeamId),
+          eq(analyticsLearnings.teamId, awayTeamId),
+          and(
+            isNull(analyticsLearnings.teamId),
+            eq(analyticsLearnings.league, league)
+          )
+        )
+      )
       .orderBy(desc(analyticsLearnings.confidence), desc(analyticsLearnings.createdAt));
     
     return learnings;
