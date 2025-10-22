@@ -25,6 +25,7 @@ import {
   type ESPNTeamInfo,
   type ESPNGameSummary
 } from "./services/espn-news";
+import { calculateWinProbability } from "./analytics-engine";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -153,6 +154,31 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const historicalOdds = oddsData ? await getHistoricalOdds(sport, homeTeam.name, awayTeam.name) : [];
   const lineMovement = analyzeLineMovement(historicalOdds);
   const newsSummary = summarizeNews(newsArticles);
+
+  // ANALYTICS ENGINE - Calculate independent prediction BEFORE prompting LLM
+  const analyticsResult = calculateWinProbability({
+    match,
+    homeTeam,
+    awayTeam,
+    homeTeamInfo,
+    awayTeamInfo,
+    homeRecentResults: homeForm,
+    awayRecentResults: awayForm,
+    injuries: injuryData,
+    homeRoster: homeRoster as string,
+    awayRoster: awayRoster as string,
+    historicalMatchups,
+    homeESPNInfo: espnHomeTeamInfo,
+    awayESPNInfo: espnAwayTeamInfo,
+    oddsData,
+  });
+
+  console.log(`[ANALYTICS] Independent prediction: ${analyticsResult.recommendation} (${Math.max(analyticsResult.homeWinProbability, analyticsResult.awayWinProbability, analyticsResult.drawProbability).toFixed(1)}% confidence)`);
+  console.log(`[ANALYTICS] Key factors: ${analyticsResult.keyFactors.join(', ')}`);
+  
+  if (analyticsResult.marketComparison?.disagrees) {
+    console.log(`[ANALYTICS] ⚠️ DISAGREEMENT WITH MARKET: ${analyticsResult.marketComparison.reason}`);
+  }
 
   const hasOdds = oddsData && oddsData.bookmakers.length > 0;
   const oddsInfo = hasOdds
@@ -291,8 +317,43 @@ When thousands of informed bettors risk real money, the collective odds become r
 The odds represent the "wisdom of crowds" - a consensus probability that often outperforms individual expert predictions. When the market sets a team at -150, that means ~60% implied win probability based on collective intelligence. This is a powerful baseline for your analysis.
 ` : '';
 
+  const analyticsGuidance = `
+=================================================================
+ANALYTICS ENGINE RECOMMENDATION:
+=================================================================
+Our multi-factor analytics engine has independently analyzed this matchup:
+
+RECOMMENDATION: ${analyticsResult.recommendation}
+WIN PROBABILITIES:
+- ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
+- ${awayTeam.name}: ${analyticsResult.awayWinProbability}%${match.league === 'EPL' ? `\n- Draw: ${analyticsResult.drawProbability}%` : ''}
+
+CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
+
+KEY ANALYTICAL FACTORS:
+${analyticsResult.keyFactors.map(f => `- ${f}`).join('\n')}
+${analyticsResult.marketComparison?.disagrees ? `\n⚠️ VALUE ALERT: ${analyticsResult.marketComparison.reason}\nThe analytics suggest the betting market may be mispricing this matchup. When you see this, explain WHY the analytics disagree with the crowd.` : ''}
+
+TEAM ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
+
+${awayTeam.name} (AWAY):
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+
+INSTRUCTION: Use this analytics recommendation as your PRIMARY guidance. The numbers above are calculated from real data (team stats, injuries, form, H2H history). You should STRONGLY consider following the analytics recommendation unless you have compelling reasons from the news/odds to disagree. If you disagree with analytics, explain why in your analysis.
+=================================================================
+`;
+
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${wisdomOfCrowdsEducation}
+${dataAvailability}${analyticsGuidance}${wisdomOfCrowdsEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
