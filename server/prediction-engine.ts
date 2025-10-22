@@ -155,6 +155,20 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const lineMovement = analyzeLineMovement(historicalOdds);
   const newsSummary = summarizeNews(newsArticles);
 
+  // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
+  const hasOdds = oddsData && oddsData.bookmakers.length > 0;
+  const hasHomeStats = homeTeamInfo && homeForm.length > 0;
+  const hasAwayStats = awayTeamInfo && awayForm.length > 0;
+  const hasAnyStats = hasHomeStats || hasAwayStats;
+  
+  if (!hasOdds || !hasAnyStats) {
+    console.log(`[PREDICTION ENGINE] ⚠️ INSUFFICIENT DATA for ${homeTeam.name} vs ${awayTeam.name}`);
+    console.log(`[PREDICTION ENGINE] - Odds available: ${hasOdds}, Stats available: ${hasAnyStats} (Home: ${hasHomeStats}, Away: ${hasAwayStats})`);
+    throw new Error("INSUFFICIENT_DATA: Cannot generate prediction without betting odds and team stats. This match will be retried in the next hourly cycle.");
+  }
+  
+  console.log(`[PREDICTION ENGINE] ✓ Data quality check passed - proceeding with prediction`);
+
   // ANALYTICS ENGINE - Calculate independent prediction BEFORE prompting LLM
   const analyticsResult = calculateWinProbability({
     match,
@@ -180,7 +194,6 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[ANALYTICS] ⚠️ DISAGREEMENT WITH MARKET: ${analyticsResult.marketComparison.reason}`);
   }
 
-  const hasOdds = oddsData && oddsData.bookmakers.length > 0;
   const oddsInfo = hasOdds
     ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
         .filter(m => m.key === 'h2h')
@@ -203,9 +216,6 @@ ${awayRoster || 'Roster data unavailable'}
 - If a player is not listed above, they are NOT on the current roster
 - These are verified current rosters - DO NOT make assumptions about player locations`
     : '';
-
-  const hasHomeStats = homeTeamInfo && homeForm.length > 0;
-  const hasAwayStats = awayTeamInfo && awayForm.length > 0;
   
   // Format ESPN team info (standings, records)
   const espnTeamStatsInfo = (espnHomeTeamInfo || espnAwayTeamInfo) ? `
