@@ -212,11 +212,12 @@ function calculateH2HAdvantage(
 /**
  * Calculate rest advantage based on recent game schedule
  * Returns -10 to +10 (positive favors home team)
+ * Uses match start time as reference point, not current time
  */
 function calculateRestAdvantage(
   homeRecentResults: any[],
   awayRecentResults: any[],
-  league: string
+  matchStartTime: Date
 ): number {
   // If we don't have recent results data, return neutral
   if (!homeRecentResults?.length || !awayRecentResults?.length) {
@@ -231,26 +232,22 @@ function calculateRestAdvantage(
     return 0;
   }
 
-  // Calculate days since last game for each team
-  const now = new Date();
+  // Calculate days of rest before THIS match (use match start time, not current time)
+  const matchTime = matchStartTime.getTime();
   const homeDaysSinceGame = Math.floor(
-    (now.getTime() - new Date(homeMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
+    (matchTime - new Date(homeMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
   );
   const awayDaysSinceGame = Math.floor(
-    (now.getTime() - new Date(awayMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
+    (matchTime - new Date(awayMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
   );
 
   // Calculate rest differential (positive = home team has more rest)
   const restDifferential = homeDaysSinceGame - awayDaysSinceGame;
 
-  // NBA: Back-to-back (1 day) is tough, 2+ days is rested
-  // EPL: Similar logic but less impactful
-  const maxImpact = league === "NBA" ? 10 : 7;
-
-  // Scale to -10 to +10 range
+  // Scale to -10 to +10 range for ALL leagues (no exceptions)
   // If home team has 3+ more days rest = +10 advantage
   // If away team has 3+ more days rest = -10 disadvantage
-  const scaledAdvantage = Math.max(-maxImpact, Math.min(maxImpact, restDifferential * 3));
+  const scaledAdvantage = Math.max(-10, Math.min(10, restDifferential * 3));
 
   return scaledAdvantage;
 }
@@ -294,8 +291,8 @@ export function calculateWinProbability(params: {
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
 
   // Calculate individual team analytics
-  // Calculate rest advantage from recent game data
-  const homeRestAdv = calculateRestAdvantage(homeRecentResults, awayRecentResults, match.league);
+  // Calculate rest advantage from recent game data (using match start time as reference)
+  const homeRestAdv = calculateRestAdvantage(homeRecentResults, awayRecentResults, match.startTime);
   
   const homeAnalytics: TeamAnalytics = {
     teamName: homeTeam.name,
