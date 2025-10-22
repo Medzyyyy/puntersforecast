@@ -210,6 +210,52 @@ function calculateH2HAdvantage(
 }
 
 /**
+ * Calculate rest advantage based on recent game schedule
+ * Returns -10 to +10 (positive favors home team)
+ */
+function calculateRestAdvantage(
+  homeRecentResults: any[],
+  awayRecentResults: any[],
+  league: string
+): number {
+  // If we don't have recent results data, return neutral
+  if (!homeRecentResults?.length || !awayRecentResults?.length) {
+    return 0;
+  }
+
+  // Get most recent game date for each team
+  const homeMostRecent = homeRecentResults[0]; // Assume sorted by recent first
+  const awayMostRecent = awayRecentResults[0];
+
+  if (!homeMostRecent?.dateEvent || !awayMostRecent?.dateEvent) {
+    return 0;
+  }
+
+  // Calculate days since last game for each team
+  const now = new Date();
+  const homeDaysSinceGame = Math.floor(
+    (now.getTime() - new Date(homeMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
+  );
+  const awayDaysSinceGame = Math.floor(
+    (now.getTime() - new Date(awayMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  // Calculate rest differential (positive = home team has more rest)
+  const restDifferential = homeDaysSinceGame - awayDaysSinceGame;
+
+  // NBA: Back-to-back (1 day) is tough, 2+ days is rested
+  // EPL: Similar logic but less impactful
+  const maxImpact = league === "NBA" ? 10 : 7;
+
+  // Scale to -10 to +10 range
+  // If home team has 3+ more days rest = +10 advantage
+  // If away team has 3+ more days rest = -10 disadvantage
+  const scaledAdvantage = Math.max(-maxImpact, Math.min(maxImpact, restDifferential * 3));
+
+  return scaledAdvantage;
+}
+
+/**
  * Main analytics engine - calculates win probabilities from multiple factors
  */
 export function calculateWinProbability(params: {
@@ -248,14 +294,17 @@ export function calculateWinProbability(params: {
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
 
   // Calculate individual team analytics
+  // Calculate rest advantage from recent game data
+  const homeRestAdv = calculateRestAdvantage(homeRecentResults, awayRecentResults, match.league);
+  
   const homeAnalytics: TeamAnalytics = {
     teamName: homeTeam.name,
     offensiveRating: calculateOffensiveRating(homeTeamInfo, homeRecentResults, match.league),
     defensiveRating: calculateDefensiveRating(homeTeamInfo, homeRecentResults, match.league),
     recentFormScore: calculateRecentForm(homeRecentResults, homeTeam.name),
     injuryImpact: calculateInjuryImpact(injuries, homeTeam.name, homeRoster),
-    homeAdvantage: match.league === "NBA" ? 6 : 8, // Home court/field advantage
-    restAdvantage: 0, // TODO: Calculate from schedule data
+    homeAdvantage: 10, // 10 point advantage for home team (10% of total score)
+    restAdvantage: homeRestAdv, // -10 to +10 based on rest differential
     h2hRecord: 0, // Will be calculated
   };
 
@@ -266,7 +315,7 @@ export function calculateWinProbability(params: {
     recentFormScore: calculateRecentForm(awayRecentResults, awayTeam.name),
     injuryImpact: calculateInjuryImpact(injuries, awayTeam.name, awayRoster),
     homeAdvantage: 0,
-    restAdvantage: 0,
+    restAdvantage: -homeRestAdv, // Opposite of home team's advantage
     h2hRecord: 0,
   };
 
@@ -275,21 +324,28 @@ export function calculateWinProbability(params: {
   homeAnalytics.h2hRecord = h2h.homeAdvantage;
   awayAnalytics.h2hRecord = h2h.awayAdvantage;
 
-  // Calculate composite scores (weighted sum)
+  // Calculate composite scores using required weighting:
+  // 35% team stats (offensive + defensive ratings combined)
+  // 25% injuries
+  // 20% H2H history
+  // 10% rest advantage
+  // 10% home advantage
+  
+  const homeTeamStatsComponent = (homeAnalytics.offensiveRating + homeAnalytics.defensiveRating) / 2;
+  const awayTeamStatsComponent = (awayAnalytics.offensiveRating + awayAnalytics.defensiveRating) / 2;
+  
   const homeScore =
-    homeAnalytics.offensiveRating * 0.25 +
-    homeAnalytics.defensiveRating * 0.25 +
-    homeAnalytics.recentFormScore * 0.20 +
-    homeAnalytics.injuryImpact * 0.15 +
-    homeAnalytics.homeAdvantage +
-    homeAnalytics.h2hRecord * 0.15;
+    homeTeamStatsComponent * 0.35 +           // 35% team stats (combined off/def)
+    homeAnalytics.injuryImpact * 0.25 +       // 25% injuries
+    homeAnalytics.h2hRecord +                 // 20% H2H (already scaled -20 to +20)
+    homeAnalytics.restAdvantage +             // 10% rest (already scaled -10 to +10)
+    homeAnalytics.homeAdvantage;              // 10% home (scaled to 10 max)
 
   const awayScore =
-    awayAnalytics.offensiveRating * 0.25 +
-    awayAnalytics.defensiveRating * 0.25 +
-    awayAnalytics.recentFormScore * 0.20 +
-    awayAnalytics.injuryImpact * 0.15 +
-    awayAnalytics.h2hRecord * 0.15;
+    awayTeamStatsComponent * 0.35 +           // 35% team stats (combined off/def)
+    awayAnalytics.injuryImpact * 0.25 +       // 25% injuries
+    awayAnalytics.h2hRecord +                 // 20% H2H (already scaled -20 to +20)
+    awayAnalytics.restAdvantage;              // 10% rest (already scaled -10 to +10)
 
   console.log(`[ANALYTICS] Home score: ${homeScore.toFixed(1)}, Away score: ${awayScore.toFixed(1)}`);
 

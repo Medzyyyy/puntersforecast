@@ -156,18 +156,19 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const newsSummary = summarizeNews(newsArticles);
 
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
+  // Must have: odds + BOTH teams' stats to prevent hallucination and biased analytics
   const hasOdds = oddsData && oddsData.bookmakers.length > 0;
   const hasHomeStats = homeTeamInfo && homeForm.length > 0;
   const hasAwayStats = awayTeamInfo && awayForm.length > 0;
-  const hasAnyStats = hasHomeStats || hasAwayStats;
+  const hasBothTeamStats = hasHomeStats && hasAwayStats;
   
-  if (!hasOdds || !hasAnyStats) {
+  if (!hasOdds || !hasBothTeamStats) {
     console.log(`[PREDICTION ENGINE] ⚠️ INSUFFICIENT DATA for ${homeTeam.name} vs ${awayTeam.name}`);
-    console.log(`[PREDICTION ENGINE] - Odds available: ${hasOdds}, Stats available: ${hasAnyStats} (Home: ${hasHomeStats}, Away: ${hasAwayStats})`);
-    throw new Error("INSUFFICIENT_DATA: Cannot generate prediction without betting odds and team stats. This match will be retried in the next hourly cycle.");
+    console.log(`[PREDICTION ENGINE] - Odds: ${hasOdds ? '✓' : '✗'}, Home Stats: ${hasHomeStats ? '✓' : '✗'}, Away Stats: ${hasAwayStats ? '✓' : '✗'}`);
+    throw new Error("INSUFFICIENT_DATA: Require betting odds AND both teams' stats for balanced analytics. Will retry when data is available.");
   }
   
-  console.log(`[PREDICTION ENGINE] ✓ Data quality check passed - proceeding with prediction`);
+  console.log(`[PREDICTION ENGINE] ✓ Data quality check passed (odds + both teams' stats) - proceeding with prediction`);
 
   // ANALYTICS ENGINE - Calculate independent prediction BEFORE prompting LLM
   const analyticsResult = calculateWinProbability({
