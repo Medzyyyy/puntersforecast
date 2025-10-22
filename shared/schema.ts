@@ -11,6 +11,7 @@ import {
   text,
   unique,
   primaryKey,
+  real,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -153,6 +154,26 @@ export const grading = pgTable("grading", {
 
 export type Grading = typeof grading.$inferSelect;
 export type InsertGrading = typeof grading.$inferInsert;
+
+// Analytics learnings table - stores patterns extracted from post-mortems
+export const analyticsLearnings = pgTable("analytics_learnings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").references(() => matches.id), // Optional: specific match this learning came from
+  teamId: varchar("team_id").references(() => teams.id), // Optional: team-specific learning
+  league: varchar("league"), // NBA or EPL - for league-wide learnings
+  factorType: varchar("factor_type").notNull(), // defense, offense, injuries, rest, home, h2h
+  adjustment: real("adjustment").notNull(), // Weight adjustment (-0.1 to +0.1, e.g., 0.05 = +5%)
+  confidence: real("confidence").notNull().default(1.0), // Confidence in this learning (starts at 1.0)
+  pattern: text("pattern").notNull(), // The extracted pattern text from post-mortem
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_learnings_team").on(table.teamId),
+  index("idx_learnings_league").on(table.league),
+  index("idx_learnings_factor").on(table.factorType),
+]);
+
+export type AnalyticsLearning = typeof analyticsLearnings.$inferSelect;
+export type InsertAnalyticsLearning = typeof analyticsLearnings.$inferInsert;
 
 // Points ledger table
 export const pointsLedger = pgTable("points_ledger", {
