@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Send, Share2, Check } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import { GuestUsernameModal } from "@/components/GuestUsernameModal";
 
 interface ChatMessage {
   id: string;
@@ -18,6 +19,8 @@ interface ChatMessage {
   userId?: string;
   username?: string;
   rank?: string;
+  isGuest?: boolean;
+  guestUsername?: string;
   createdAt: string;
 }
 
@@ -51,6 +54,10 @@ export default function MatchChat() {
   const { toast } = useToast();
   const [message, setMessage] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
+  const [showGuestModal, setShowGuestModal] = useState(false);
+  const [guestUsername, setGuestUsername] = useState<string>(() => {
+    return localStorage.getItem("guestUsername") || "";
+  });
   const chatEndRef = useRef<HTMLDivElement>(null);
   const playByPlayEndRef = useRef<HTMLDivElement>(null);
   const { lastMessage: wsMessage } = useWebSocket();
@@ -81,7 +88,14 @@ export default function MatchChat() {
 
   const sendMessageMutation = useMutation({
     mutationFn: async (text: string) => {
-      await apiRequest("POST", `/api/matches/${params?.matchId}/chat`, { text });
+      const payload: { text: string; isGuest?: boolean; guestUsername?: string } = { text };
+      
+      if (!currentUser && guestUsername) {
+        payload.isGuest = true;
+        payload.guestUsername = guestUsername;
+      }
+      
+      await apiRequest("POST", `/api/matches/${params?.matchId}/chat`, payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
@@ -152,6 +166,20 @@ export default function MatchChat() {
         variant: "destructive",
       });
     }
+  };
+
+  const handleGuestUsernameSubmit = (username: string) => {
+    setGuestUsername(username);
+    localStorage.setItem("guestUsername", username);
+    setShowGuestModal(false);
+    toast({
+      title: "Welcome!",
+      description: `Chatting as ${username}`,
+    });
+  };
+
+  const handleJoinChat = () => {
+    setShowGuestModal(true);
   };
 
   const canParticipate = currentUser && userPick;
@@ -247,7 +275,15 @@ export default function MatchChat() {
                   className="p-2 border border-border font-mono text-sm break-words"
                   data-testid={`chat-message-${msg.id}`}
                 >
-                  [{msg.rank}] {msg.username}: {msg.text}
+                  {msg.isGuest ? (
+                    <>
+                      <span className="text-muted-foreground">[Guest]</span> {msg.guestUsername}: {msg.text}
+                    </>
+                  ) : (
+                    <>
+                      [{msg.rank}] {msg.username}: {msg.text}
+                    </>
+                  )}
                 </div>
               ))
             )}
@@ -255,21 +291,71 @@ export default function MatchChat() {
           </div>
 
           {!currentUser ? (
-            <div className="p-3 border-t border-border">
-              <div className="text-sm font-mono text-center space-y-2">
-                <p className="text-muted-foreground">
-                  Viewing as guest. Sign in to join the conversation.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => (window.location.href = "/api/login")}
-                  data-testid="button-sign-in-chat"
-                  className="w-full"
-                >
-                  Sign In to Chat
-                </Button>
+            guestUsername ? (
+              <form
+                onSubmit={handleSubmit}
+                className="p-3 border-t border-border"
+                data-testid="form-chat"
+              >
+                <div className="flex gap-2">
+                  <Input
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder={`Chatting as ${guestUsername}...`}
+                    disabled={sendMessageMutation.isPending}
+                    className="flex-1 font-mono"
+                    data-testid="input-message"
+                  />
+                  <Button
+                    type="submit"
+                    size="icon"
+                    disabled={sendMessageMutation.isPending || !message.trim()}
+                    data-testid="button-send"
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Chatting as guest: {guestUsername}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => (window.location.href = "/api/login")}
+                    data-testid="button-sign-in-chat"
+                  >
+                    Sign in for full features
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="p-3 border-t border-border">
+                <div className="text-sm font-mono text-center space-y-2">
+                  <p className="text-muted-foreground">
+                    Join the conversation as a guest
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={handleJoinChat}
+                      data-testid="button-join-chat-guest"
+                      className="flex-1"
+                    >
+                      Join Chat as Guest
+                    </Button>
+                    <Button
+                      variant="default"
+                      onClick={() => (window.location.href = "/api/login")}
+                      data-testid="button-sign-in-chat"
+                      className="flex-1"
+                    >
+                      Sign In
+                    </Button>
+                  </div>
+                </div>
               </div>
-            </div>
+            )
           ) : !userPick ? (
             <div className="p-3 border-t border-border">
               <div className="text-sm font-mono text-center space-y-2">
@@ -312,6 +398,12 @@ export default function MatchChat() {
           )}
         </CardContent>
       </Card>
+
+      <GuestUsernameModal
+        isOpen={showGuestModal}
+        onClose={() => setShowGuestModal(false)}
+        onSubmit={handleGuestUsernameSubmit}
+      />
     </div>
   );
 }
