@@ -564,7 +564,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/leaderboards', isAuthenticated, async (req: any, res) => {
+  app.get('/api/leaderboards', async (req: any, res) => {
     try {
       const { period = "all", board = "stars" } = req.query;
       const leaderboard = await storage.getLeaderboard(period as string, board as string);
@@ -892,7 +892,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/users/:userId/followers', isAuthenticated, async (req: any, res) => {
+  app.get('/api/users/:userId/followers', async (req: any, res) => {
     try {
       const { userId } = req.params;
       
@@ -942,7 +942,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/users/:userId/following', isAuthenticated, async (req: any, res) => {
+  app.get('/api/users/:userId/following', async (req: any, res) => {
     try {
       const { userId } = req.params;
       
