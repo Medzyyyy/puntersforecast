@@ -9,12 +9,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchPanel } from "./SearchPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { LoginModal } from "./LoginModal";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
@@ -25,9 +25,9 @@ interface HeaderProps {
 
 export function Header({ onMenuClick }: HeaderProps) {
   const { isAuthenticated, user } = useAuth();
+  const { showLoginModal } = useAuthModal();
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
   const { toast } = useToast();
 
   const { data: unreadCount } = useQuery<{ count: number }>({
@@ -166,7 +166,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                 variant="ghost" 
                 data-testid="button-login" 
                 className="hover-elevate active-elevate-2"
-                onClick={() => setLoginOpen(true)}
+                onClick={showLoginModal}
               >
                 Log in
               </Button>
@@ -177,8 +177,6 @@ export function Header({ onMenuClick }: HeaderProps) {
           )}
         </div>
       </div>
-
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} />
     </header>
   );
 }

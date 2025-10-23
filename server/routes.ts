@@ -786,14 +786,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/users/:userId/summary', isAuthenticated, async (req: any, res) => {
+  app.get('/api/users/:userId/summary', async (req: any, res) => {
     // Disable HTTP caching for user data
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
     
     try {
-      const currentUserId = req.session.userId;
+      const currentUserId = req.session?.userId || null;
       const { userId } = req.params;
 
       const user = await storage.getUser(userId);
@@ -824,13 +824,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return true;
         });
 
-      const isFollowing = await storage.isFollowing(currentUserId, userId);
+      const isFollowing = currentUserId ? await storage.isFollowing(currentUserId, userId) : false;
       const stats = await storage.getUserStats(userId);
       
       // Show all recent picks to everyone (no participation requirement)
       const recentPicks = await storage.getUserRecentPicks(userId, 10);
 
-      const isMutualFollow = currentUserId !== userId 
+      const isMutualFollow = currentUserId && currentUserId !== userId 
         ? await storage.isFollowing(userId, currentUserId) 
         : false;
 

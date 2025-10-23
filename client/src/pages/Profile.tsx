@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RankTag } from "@/components/RankTag";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -54,7 +55,8 @@ interface ProfileData {
 
 export default function Profile() {
   const [, params] = useRoute("/profile/:id");
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isAuthenticated } = useAuth();
+  const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [followersOpen, setFollowersOpen] = useState(false);
   const [followingOpen, setFollowingOpen] = useState(false);
@@ -171,12 +173,18 @@ export default function Profile() {
             {!isOwnProfile && (
               <div className="flex gap-2">
                 <Button
-                  onClick={() => followMutation.mutate()}
+                  onClick={() => {
+                    if (!isAuthenticated) {
+                      showLoginModal();
+                    } else {
+                      followMutation.mutate();
+                    }
+                  }}
                   disabled={followMutation.isPending}
                   data-testid="button-follow"
                   className="hover-elevate active-elevate-2"
                 >
-                  {data.isFollowing ? "Following" : "Follow"}
+                  {data.isFollowing ? "Following" : isAuthenticated ? "Follow" : "Sign in to Follow"}
                 </Button>
               </div>
             )}
