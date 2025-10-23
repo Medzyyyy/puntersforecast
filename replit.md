@@ -17,8 +17,8 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 ### Feature Specifications
 *   **Gamification:** Users earn stars for correct picks, build streaks, and advance through a rank-based system (Rookie to Oracle). Includes achievements and leaderboards.
-*   **Prediction System:** The AI ("The Machine") provides daily NBA and EPL match predictions with detailed analysis, integrating betting odds, player stats, injury details, team form, and head-to-head stats. Predictions are generated only for scheduled matches.
-*   **Social Interaction:** Features real-time match chat, direct messaging (including group chat), and a comprehensive notification system.
+*   **Prediction System:** The AI ("The Machine") provides daily NBA and EPL match predictions with detailed analysis, integrating betting odds, player stats, injury details, team form, and head-to-head stats. Predictions are generated only for scheduled matches. Betting odds are mentioned in the analysis for transparency but not used as a calculation factor (0% weight in metrics).
+*   **Social Interaction:** Features real-time match chat (publicly accessible with shareable links), direct messaging (including group chat), and a comprehensive notification system. Match chats are viewable by anyone without authentication, but only logged-in users who have made picks can participate. Share buttons on prediction cards and chat pages allow viral distribution of match conversations.
 *   **Data Management:** Automated cron jobs handle data syncing, prediction generation, live score updates, and notification triggers. An automatic cleanup system removes mock data in production.
 *   **GDPR Compliance:** Includes Privacy Policy, Terms of Service, a cookie banner, and user options for data export and account deletion.
 
