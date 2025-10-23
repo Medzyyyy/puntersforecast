@@ -1608,6 +1608,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/admin/generate-predictions', async (req: any, res) => {
+    try {
+      console.log("[ADMIN] Manually triggering prediction generation...");
+      
+      const { hourlyPredictionGeneration } = await import('./cron-jobs');
+      
+      // Run the hourly prediction generation asynchronously
+      hourlyPredictionGeneration().catch(err => {
+        console.error("[ADMIN] Error in async prediction generation:", err);
+      });
+      
+      res.json({ 
+        success: true, 
+        message: "Prediction generation started. Check logs for progress." 
+      });
+    } catch (error) {
+      console.error("[ADMIN] Error triggering prediction generation:", error);
+      res.status(500).json({ message: "Failed to trigger prediction generation" });
+    }
+  });
+
   app.post('/api/admin/regenerate-tomorrow', isAuthenticated, async (req: any, res) => {
     try {
       console.log("[ADMIN] Starting regeneration of tomorrow's predictions...");

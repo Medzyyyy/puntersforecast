@@ -64,7 +64,7 @@ function generateMockPrediction(matchId: string): InsertPrediction {
   };
 }
 
-async function hourlyPredictionGeneration() {
+export async function hourlyPredictionGeneration() {
   console.log("[CRON] Running hourly prediction generation");
 
   try {
