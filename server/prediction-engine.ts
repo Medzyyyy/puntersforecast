@@ -316,39 +316,31 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
 =================================================================
 `;
 
-  const oddsContextEducation = hasOdds ? `
-
-📊 BETTING ODDS CONTEXT:
-The betting odds provided below are for REFERENCE and VALUE detection only:
-- Odds show what the betting market thinks, but this is NOT your decision-maker
-- Your prediction is based on the analytics engine's independent multi-factor analysis
-- When your analytics disagree with the market, that signals a VALUE opportunity
-- Use odds to provide context to users, but analytics drive your pick
-` : '';
-
   const analyticsGuidance = `
 =================================================================
-🎯 ANALYTICS ENGINE DECISION (YOUR PRIMARY DIRECTIVE):
+🎯 THE MACHINE'S ANALYTICS-FIRST PREDICTION (PRIMARY DIRECTIVE):
 =================================================================
-Our multi-factor analytics engine has independently calculated this matchup using:
-- 35% Team Stats (offense/defense ratings)
-- 25% Injury Impact (roster health analysis)
-- 20% Head-to-Head History (historical matchups)
-- 10% Rest Advantage (days between games)
-- 10% Home Court Advantage (venue factors)
+The Machine uses INDEPENDENT multi-factor statistical analysis to make predictions.
+Betting odds are NOT a decision factor - they're reference data for VALUE detection.
 
-⚡ FINAL ANALYTICS DECISION: ${analyticsResult.recommendation}
+PREDICTION METHODOLOGY - Analytics weights (100% total):
+• 35% Team Performance Stats (offensive/defensive efficiency, pace, shooting)
+• 25% Injury Impact (roster health, key player availability)  
+• 20% Head-to-Head History (recent matchup results, trends)
+• 10% Rest Advantage (fatigue, days between games)
+• 10% Home Court Advantage (venue factors, travel)
+• 0% Betting Odds (reference only - NOT a prediction factor)
 
-WIN PROBABILITIES (calculated independently):
+⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
+
+INDEPENDENT WIN PROBABILITIES (analytics-calculated):
 - ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
 - ${awayTeam.name}: ${analyticsResult.awayWinProbability}%${match.league === 'EPL' ? `\n- Draw: ${analyticsResult.drawProbability}%` : ''}
 
 CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
 
-KEY ANALYTICAL FACTORS:
-${analyticsResult.keyFactors.map(f => `- ${f}`).join('\n')}
-
-${analyticsResult.marketComparison?.disagrees ? `\n🎯 VALUE OPPORTUNITY DETECTED!\n${analyticsResult.marketComparison.reason}\n\nThis disagreement INCREASES your confidence - the analytics have identified an edge that the market missed. Explain WHY the analytics found value that the crowd didn't see.` : ''}
+KEY ANALYTICAL FACTORS (what drove this pick):
+${analyticsResult.keyFactors.map(f => `✓ ${f}`).join('\n')}
 
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
@@ -364,13 +356,43 @@ ${awayTeam.name} (AWAY):
 - Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 
-⚠️ CRITICAL INSTRUCTION - READ CAREFULLY:
-This analytics recommendation is your FINAL DECISION. You MUST follow it.
-The analytics ran FIRST, calculated independently, and this is what you're predicting.
-Betting odds (if available) are provided for context and transparency only.
-Your job is to EXPLAIN why the analytics made this pick, not to second-guess it.
+${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 VALUE OPPORTUNITY ALERT! 🎯
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The Machine's analytics DISAGREE with the betting market!
+
+${analyticsResult.marketComparison.reason}
+
+This is a VALUE opportunity where analytics identify an edge the market missed.
+Your analysis should HIGHLIGHT why analytics see value that Vegas doesn't.
+This disagreement INCREASES confidence - explain the analytical edge clearly.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
+⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+The analytics decision above is FINAL. This is what you're predicting.
+The analytics engine ran FIRST and calculated this pick independently.
+Your job: EXPLAIN the analytical reasoning behind this pick.
+DO NOT second-guess or override the analytics recommendation.
+${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
 =================================================================
 `;
+
+  const oddsContextEducation = hasOdds ? `
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📊 BETTING MARKET REFERENCE (Context Only - Not Decision Factor):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The odds below show what the betting market thinks.
+This is NOT how The Machine makes predictions - it's reference data.
+
+Purpose of odds data:
+✓ Detect VALUE when analytics disagree with market
+✓ Provide market context to users for transparency
+✓ Show implied probability for comparison
+✗ NOT used as a decision-making factor
+
+The Machine's pick is based purely on statistical analysis above.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : '';
 
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
 ${dataAvailability}${analyticsGuidance}${oddsContextEducation}
@@ -387,11 +409,12 @@ ${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 TASK: Generate a prediction with the following structure:
 
 1. PREDICTION: ${match.league === 'EPL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : 'Choose either "HOME" or "AWAY" as the winner. NBA does not have draws - you MUST pick either HOME or AWAY'}
-2. CONFIDENCE: Provide a confidence percentage (35-85%)
-   - Use 35-50% for very uncertain matches (evenly matched, draw likely, close odds, both teams struggling)
-   - Use 50-65% for moderately confident picks (slight edge, some factors favor one side)
-   - Use 65-80% for fairly confident picks (clear advantage, key injuries, strong form difference)
-   - Use 80-85% for very strong picks (major favorites, multiple decisive factors)
+2. CONFIDENCE: Provide a confidence percentage (35-85%) based on ANALYTICS STRENGTH
+   - Use 35-50% for very uncertain matches (evenly matched analytics, conflicting factors, limited data quality)
+   - Use 50-65% for moderately confident picks (slight analytical edge, one or two favorable factors)
+   - Use 65-80% for fairly confident picks (clear analytical advantage, multiple strong factors aligned)
+   - Use 80-85% for very strong picks (overwhelming analytical consensus, all major factors decisive)
+   - NOTE: If analytics disagree with market (VALUE), this typically INCREASES confidence by 5-10%
 3. FULL ANALYSIS: Write a CONDENSED 2-3 paragraph analysis explaining your prediction
    
    CRITICAL - Your analysis MUST:
@@ -404,12 +427,12 @@ TASK: Generate a prediction with the following structure:
    SPECIFIC DETAILS REQUIRED (woven naturally into prose):
    
    ✓ ANALYTICS DECISION: Lead with your pick based on the analytics recommendation above
-      Example: "**The analytics engine favors Oklahoma City (65% win probability) based on superior defensive ratings, home advantage, and Houston's injury-depleted roster.**"
-      NOT: Leading with odds or generic statements
+      Example: "**The Machine's analytics favor Oklahoma City (65% win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**"
+      NOT: Leading with odds, market favorite, or generic statements
    
-   ✓ ${hasOdds ? 'BETTING ODDS CONTEXT: Mention odds as market reference with implied probability' : 'DATA-DRIVEN ANALYSIS: Focus on team stats, injuries, and form'}
-      ${hasOdds ? 'Example: "The betting market aligns with this assessment, setting the Thunder as -285 favorites (74% implied)."' : 'Example: "Team statistics and injury reports support this conclusion."'}
-      ${hasOdds ? 'NOT: Treating odds as the primary decision factor' : ''}
+   ✓ ${hasOdds ? 'MARKET COMPARISON (OPTIONAL): Briefly note if market agrees/disagrees with analytics' : 'DATA-DRIVEN ANALYSIS: Focus on team stats, injuries, and form'}
+      ${hasOdds ? 'Agreement Example: "The betting market agrees, installing the Thunder as favorites." OR Disagreement Example: "🎯 VALUE ALERT: Despite being underdogs, analytics favor Houston based on superior efficiency ratings."' : 'Example: "Team statistics and injury reports drive this conclusion."'}
+      ${hasOdds ? 'NOT: Saying "Thunder are -285 favorites" as if that\'s WHY you picked them' : ''}
    
    ✓ INJURY DETAILS: Consolidate ALL injuries in one concise section with player names and status
       Example: "**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford."
@@ -441,13 +464,26 @@ TASK: Generate a prediction with the following structure:
 4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
 
 EXAMPLE of required ANALYTICS-FIRST format (100-120 words):
-"**The analytics engine favors Oklahoma City (65% win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**
 
-${hasOdds ? '**The betting market aligns with this assessment**, setting the Thunder as -285 favorites (74% implied probability) over the +230 Rockets.\n\n' : ''}**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Isaiah Crawford, Dorian Finney-Smith, Jae'Sean Tate, and Fred VanVleet.
+${hasOdds ? 
+`WHEN ANALYTICS AGREE WITH MARKET:
+"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).** The betting market agrees with this assessment.
 
-**Oklahoma City's 4-2 record and 1st place Northwest Division standing—combined with home-court advantage—creates a decisive edge over the injury-riddled Rockets.** The Rockets' 4-0 record doesn't reflect their true strength given these absences.
+**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford.
 
-**The analytics strongly favor the Thunder based on superior defensive metrics, home advantage, and Houston's devastating injury situation.**"
+**Oklahoma City's strong defensive metrics, home-court advantage, and Houston's devastating injury situation create a decisive analytical edge.**"
+
+WHEN ANALYTICS DISAGREE WITH MARKET (VALUE OPPORTUNITY):
+"**The Machine's analytics favor New Orleans (62% calculated win probability) despite being betting underdogs, based on superior offensive efficiency (78/100 vs 65/100), minimal injury impact (95/100 vs 52/100), and strong recent form (4-1 vs 1-4).** 🎯 VALUE ALERT: Analytics identify an edge the market missed.
+
+**Key injuries favor New Orleans:** Spurs miss Victor Wembanyama (knee) and Keldon Johnson (ankle), while the Pelicans are near-fully healthy with only minor absences.
+
+**The analytics strongly favor New Orleans based on superior offensive metrics, roster health, and San Antonio's depleted lineup - creating value against the betting market.**"` :
+`"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**
+
+**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford.
+
+**Oklahoma City's strong defensive metrics, home-court advantage, and Houston's devastating injury situation create a decisive analytical edge.**"`}
 
 Respond in this exact JSON format:
 {
