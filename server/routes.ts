@@ -397,14 +397,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/community/:matchId', isAuthenticated, async (req: any, res) => {
+  app.get('/api/community/:matchId', async (req: any, res) => {
     try {
-      const userId = req.session.userId;
+      const userId = req.session?.userId;
       const { matchId } = req.params;
 
-      const userPick = await storage.getUserPickForMatch(userId, matchId);
-      if (!userPick) {
-        return res.status(403).json({ message: "Must make a pick to view community stats" });
+      if (userId) {
+        const userPick = await storage.getUserPickForMatch(userId, matchId);
+        if (!userPick) {
+          return res.status(403).json({ message: "Must make a pick to view community stats" });
+        }
       }
 
       const counter = await storage.getCommunityCounter(matchId);
@@ -415,9 +417,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/completed/live', isAuthenticated, async (req: any, res) => {
+  app.get('/api/completed/live', async (req: any, res) => {
     try {
-      const userId = req.session.userId;
+      const userId = req.session?.userId;
       const matches = await storage.getMatches();
       
       const completedMatches = await Promise.all(
@@ -427,7 +429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const homeTeam = await storage.getTeam(match.homeTeamId);
             const awayTeam = await storage.getTeam(match.awayTeamId);
             const prediction = await storage.getPredictionByMatchId(match.id);
-            const userPick = await storage.getUserPickForMatch(userId, match.id);
+            const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
             const grading = await storage.getGradingByMatchId(match.id);
 
             const matchDate = new Date(match.startTime);
@@ -459,7 +461,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               clock: match.clock,
               machinePick: prediction?.machinePick || "",
               userChoice: userPick?.choice,
-              isGold: dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id,
+              isGold: userId && dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id,
               isMachineCorrect,
               isUserCorrect,
             };
@@ -473,9 +475,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/completed/:matchId/recap', isAuthenticated, async (req: any, res) => {
+  app.get('/api/completed/:matchId/recap', async (req: any, res) => {
     try {
-      const userId = req.session.userId;
+      const userId = req.session?.userId;
       const { matchId } = req.params;
 
       const match = await storage.getMatch(matchId);
@@ -486,16 +488,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const homeTeam = await storage.getTeam(match.homeTeamId);
       const awayTeam = await storage.getTeam(match.awayTeamId);
       const prediction = await storage.getPredictionByMatchId(match.id);
-      const userPick = await storage.getUserPickForMatch(userId, match.id);
+      const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
       const grading = await storage.getGradingByMatchId(match.id);
 
       const matchDate = new Date(match.startTime);
       const goldDate = getMelbourneDateKey(matchDate);
       const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id;
+      const isGold = userId && dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id;
 
       let userResult;
-      if (userPick && grading) {
+      if (userId && userPick && grading) {
         const userWasCorrect = 
           (userPick.choice === "AGREE" && grading.isMachineCorrect) ||
           (userPick.choice === "DISAGREE" && !grading.isMachineCorrect);
@@ -1075,7 +1077,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/matches/:matchId/chat', isAuthenticated, async (req: any, res) => {
+  app.get('/api/matches/:matchId/chat', async (req: any, res) => {
     try {
       const { matchId } = req.params;
       const match = await storage.getMatch(matchId);

@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { ChatDrawer } from "./ChatDrawer";
 import { MessageSquare, AlertCircle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 
@@ -88,8 +89,17 @@ function useCountdown(targetDate: string) {
 
 export function PredictionCard({ data, isAuthenticated, showAnalysis = false, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; showAnalysis?: boolean; onPickSuccess?: () => void }) {
   const { toast } = useToast();
+  const { showLoginModal } = useAuthModal();
   const [chatOpen, setChatOpen] = useState(false);
   const countdown = useCountdown(data.match.startTime);
+
+  const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
+    if (!isAuthenticated) {
+      showLoginModal();
+      return;
+    }
+    pickMutation.mutate(choice);
+  };
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
@@ -220,26 +230,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         </div>
 
-        {!isAuthenticated && (
-          <div className="pt-4">
-            <Button
-              asChild
-              className="w-full font-mono text-sm hover-elevate active-elevate-2"
-              size="lg"
-              data-testid="button-login-cta"
-            >
-              <a href="/signup">
-                Sign up to beat the machine
-              </a>
-            </Button>
-          </div>
-        )}
-
-        {isAuthenticated && !hasPicked && (
+        {!hasPicked && (
           <div className="flex gap-3 pt-2">
             <Button
               className="flex-1 font-mono text-base hover-elevate active-elevate-2"
-              onClick={() => pickMutation.mutate("AGREE")}
+              onClick={() => handlePickAttempt("AGREE")}
               disabled={pickMutation.isPending}
               data-testid="button-agree"
             >
@@ -248,7 +243,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
             <Button
               variant="secondary"
               className="flex-1 font-mono text-base hover-elevate active-elevate-2"
-              onClick={() => pickMutation.mutate("DISAGREE")}
+              onClick={() => handlePickAttempt("DISAGREE")}
               disabled={pickMutation.isPending}
               data-testid="button-disagree"
             >

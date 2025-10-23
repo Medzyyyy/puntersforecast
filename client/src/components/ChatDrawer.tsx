@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RankTag } from "./RankTag";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Send } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -46,7 +47,8 @@ interface ChatDrawerProps {
 }
 
 export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatDrawerProps) {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const { showLoginModal } = useAuthModal();
   const [message, setMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { lastMessage: wsMessage } = useWebSocket();
@@ -137,7 +139,7 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {!messages || messages.length === 0 ? (
           <div className="text-sm text-muted-foreground text-center py-8">
-            {userHasPicked ? "No messages yet. Start the conversation!" : "Make a pick to join the chat."}
+            {!isAuthenticated ? "Sign in to join the chat" : userHasPicked ? "No messages yet. Start the conversation!" : "Make a pick to join the chat."}
           </div>
         ) : (
           messages.map((msg) => (
@@ -163,7 +165,17 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
         <div ref={messagesEndRef} />
       </div>
 
-      {userHasPicked ? (
+      {!isAuthenticated ? (
+        <div className="p-4 border-t border-border">
+          <Button
+            onClick={showLoginModal}
+            className="w-full hover-elevate active-elevate-2"
+            data-testid="button-sign-in-chat"
+          >
+            Sign in to chat
+          </Button>
+        </div>
+      ) : userHasPicked ? (
         <form onSubmit={handleSend} className="p-4 border-t border-border">
           <div className="flex gap-2">
             <Input

@@ -1,10 +1,12 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, CheckSquare, MessageSquare, Award } from "lucide-react";
+import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Separator } from "@/components/ui/separator";
+import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 
 const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
@@ -19,13 +21,34 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
+  const { isAuthenticated } = useAuth();
+  const { showLoginModal } = useAuthModal();
   
   const { data: matchChats = [] } = useQuery<any[]>({
     queryKey: ["/api/match-chats"],
+    enabled: isAuthenticated,
+    retry: false,
   });
 
   return (
     <nav className="flex flex-col gap-2 p-4">
+      {!isAuthenticated && (
+        <>
+          <Button
+            onClick={() => {
+              showLoginModal();
+              onNavigate?.();
+            }}
+            className="w-full justify-start gap-3 hover-elevate active-elevate-2"
+            data-testid="button-sign-in"
+          >
+            <LogIn className="h-5 w-5" />
+            <span>Sign In</span>
+          </Button>
+          <Separator className="my-2" />
+        </>
+      )}
+      
       {navItems.map((item) => {
         const Icon = item.icon;
         const isActive = location === item.href;
@@ -48,21 +71,23 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         );
       })}
       
-      <Separator className="my-2" />
+      {isAuthenticated && <Separator className="my-2" />}
       
-      <div className="px-3 py-2">
-        <h3 className="text-xs font-mono font-semibold text-muted-foreground uppercase tracking-wider">
-          Match Chats
-        </h3>
-      </div>
-      
-      {matchChats.length === 0 ? (
-        <div className="px-3 py-4 text-sm text-muted-foreground font-mono">
-          No active chats
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1">
-          {matchChats.map((chat) => {
+      {isAuthenticated && (
+        <>
+          <div className="px-3 py-2">
+            <h3 className="text-xs font-mono font-semibold text-muted-foreground uppercase tracking-wider">
+              Match Chats
+            </h3>
+          </div>
+          
+          {matchChats.length === 0 ? (
+            <div className="px-3 py-4 text-sm text-muted-foreground font-mono">
+              No active chats
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {matchChats.map((chat) => {
             const isActive = location === `/match-chat/${chat.matchId}`;
             
             return (
@@ -93,8 +118,10 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
                 </Button>
               </Link>
             );
-          })}
-        </div>
+              })}
+            </div>
+          )}
+        </>
       )}
     </nav>
   );

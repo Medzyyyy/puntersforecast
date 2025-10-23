@@ -7,7 +7,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { NavigationMenu } from "@/components/NavigationMenu";
 import { CookieBanner } from "@/components/CookieBanner";
+import { LoginModal } from "@/components/LoginModal";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { AuthModalProvider } from "@/contexts/AuthModalContext";
 import { useState } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
@@ -45,15 +47,13 @@ function Router() {
     <div className="min-h-screen flex flex-col">
       <Header onMenuClick={() => setMenuOpen(true)} />
       
-      {isAuthenticated && (
-        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetContent side="left" className="w-64 p-0">
-            <div className="py-6">
-              <NavigationMenu onNavigate={() => setMenuOpen(false)} />
-            </div>
-          </SheetContent>
-        </Sheet>
-      )}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0">
+          <div className="py-6">
+            <NavigationMenu onNavigate={() => setMenuOpen(false)} />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <main className="flex-1">
         <Switch>
@@ -77,6 +77,7 @@ function Router() {
       </main>
       
       <CookieBanner />
+      <LoginModal />
     </div>
   );
 }
@@ -85,10 +86,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
+        <AuthModalProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Router />
+          </TooltipProvider>
+        </AuthModalProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

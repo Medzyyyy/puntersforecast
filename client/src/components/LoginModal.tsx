@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -30,12 +31,8 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-interface LoginModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-export function LoginModal({ open, onOpenChange }: LoginModalProps) {
+export function LoginModal() {
+  const { isLoginModalOpen, hideLoginModal } = useAuthModal();
   const [, navigate] = useLocation();
   const { toast } = useToast();
 
@@ -57,9 +54,8 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
         description: "You're now logged in",
       });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      onOpenChange(false);
+      hideLoginModal();
       form.reset();
-      navigate("/");
     },
     onError: (error: any) => {
       toast({
@@ -75,7 +71,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={isLoginModalOpen} onOpenChange={hideLoginModal}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-mono text-2xl">Log In</DialogTitle>
@@ -152,7 +148,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
                     type="button"
                     className="text-primary underline-offset-4 hover:underline font-mono"
                     onClick={() => {
-                      onOpenChange(false);
+                      hideLoginModal();
                       navigate("/signup");
                     }}
                     data-testid="link-signup"
