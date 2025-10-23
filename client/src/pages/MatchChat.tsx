@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useRoute } from "wouter";
+import { useRoute, useLocation } from "wouter";
 import { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
-import { Send } from "lucide-react";
+import { Send, Share2, Check } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 
 interface ChatMessage {
@@ -46,9 +46,11 @@ interface MatchDetails {
 
 export default function MatchChat() {
   const [, params] = useRoute("/match-chat/:matchId");
+  const [, navigate] = useLocation();
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
   const [message, setMessage] = useState("");
+  const [linkCopied, setLinkCopied] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const playByPlayEndRef = useRef<HTMLDivElement>(null);
   const { lastMessage: wsMessage } = useWebSocket();
@@ -69,6 +71,12 @@ export default function MatchChat() {
     queryKey: ["/api/matches", params?.matchId, "play-by-play"],
     enabled: !!params?.matchId,
     refetchInterval: 3000,
+  });
+
+  const { data: userPick } = useQuery<{ pick: string } | null>({
+    queryKey: ["/api/picks", params?.matchId],
+    enabled: !!params?.matchId && !!currentUser,
+    retry: false,
   });
 
   const sendMessageMutation = useMutation({
@@ -127,6 +135,27 @@ export default function MatchChat() {
     sendMessageMutation.mutate(message.trim());
   };
 
+  const handleShareLink = async () => {
+    const url = `${window.location.origin}/match-chat/${params?.matchId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      toast({
+        title: "Link copied!",
+        description: "Share this match chat with anyone",
+      });
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch (error) {
+      toast({
+        title: "Failed to copy",
+        description: "Please copy the URL manually",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const canParticipate = currentUser && userPick;
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -183,7 +212,27 @@ export default function MatchChat() {
 
       <Card className="flex-[5] flex flex-col overflow-hidden">
         <CardHeader className="py-3">
-          <CardTitle className="text-lg font-mono">Match Chat</CardTitle>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-lg font-mono">Match Chat</CardTitle>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleShareLink}
+              data-testid="button-share-chat"
+            >
+              {linkCopied ? (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4 mr-2" />
+                  Share
+                </>
+              )}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="flex-1 flex flex-col p-0">
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
@@ -205,28 +254,62 @@ export default function MatchChat() {
             <div ref={chatEndRef} />
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            className="p-3 border-t border-border flex gap-2"
-            data-testid="form-chat"
-          >
-            <Input
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Type your message..."
-              disabled={sendMessageMutation.isPending}
-              className="flex-1 font-mono"
-              data-testid="input-message"
-            />
-            <Button
-              type="submit"
-              size="icon"
-              disabled={sendMessageMutation.isPending || !message.trim()}
-              data-testid="button-send"
+          {!currentUser ? (
+            <div className="p-3 border-t border-border">
+              <div className="text-sm font-mono text-center space-y-2">
+                <p className="text-muted-foreground">
+                  Viewing as guest. Sign in to join the conversation.
+                </p>
+                <Button
+                  variant="outline"
+                  onClick={() => (window.location.href = "/api/login")}
+                  data-testid="button-sign-in-chat"
+                  className="w-full"
+                >
+                  Sign In to Chat
+                </Button>
+              </div>
+            </div>
+          ) : !userPick ? (
+            <div className="p-3 border-t border-border">
+              <div className="text-sm font-mono text-center space-y-2">
+                <p className="text-muted-foreground">
+                  Make a prediction to join the conversation.
+                </p>
+                <Button
+                  variant="outline"
+                  onClick={() => navigate("/")}
+                  data-testid="button-make-pick-chat"
+                  className="w-full"
+                >
+                  Make a Prediction
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              className="p-3 border-t border-border flex gap-2"
+              data-testid="form-chat"
             >
-              <Send className="h-4 w-4" />
-            </Button>
-          </form>
+              <Input
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Type your message..."
+                disabled={sendMessageMutation.isPending}
+                className="flex-1 font-mono"
+                data-testid="input-message"
+              />
+              <Button
+                type="submit"
+                size="icon"
+                disabled={sendMessageMutation.isPending || !message.trim()}
+                data-testid="button-send"
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            </form>
+          )}
         </CardContent>
       </Card>
     </div>

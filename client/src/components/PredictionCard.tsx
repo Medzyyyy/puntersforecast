@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { ChatDrawer } from "./ChatDrawer";
-import { MessageSquare, AlertCircle } from "lucide-react";
+import { MessageSquare, AlertCircle, Share2, Check } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
@@ -91,6 +91,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
   const [chatOpen, setChatOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
@@ -99,6 +100,25 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       return;
     }
     pickMutation.mutate(choice);
+  };
+
+  const handleShareChat = async () => {
+    const url = `${window.location.origin}/match-chat/${data.match.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      toast({
+        title: "Link copied!",
+        description: "Share this match chat with anyone",
+      });
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch (error) {
+      toast({
+        title: "Failed to copy",
+        description: "Please copy the URL manually",
+        variant: "destructive",
+      });
+    }
   };
 
   const pickMutation = useMutation({
@@ -162,26 +182,41 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               {data.match.homeTeam} @ {data.match.awayTeam}
             </CardTitle>
           </div>
-          <Sheet open={chatOpen} onOpenChange={setChatOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-testid="button-open-chat"
-                className="hover-elevate active-elevate-2"
-              >
-                <MessageSquare className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="right" className="w-full sm:max-w-md p-0">
-              <ChatDrawer
-                matchId={data.match.id}
-                matchTitle={`${data.match.homeTeam} @ ${data.match.awayTeam}`}
-                status={data.match.status}
-                userHasPicked={hasPicked}
-              />
-            </SheetContent>
-          </Sheet>
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleShareChat}
+              data-testid="button-share-chat-card"
+              className="hover-elevate active-elevate-2"
+            >
+              {linkCopied ? (
+                <Check className="h-5 w-5" />
+              ) : (
+                <Share2 className="h-5 w-5" />
+              )}
+            </Button>
+            <Sheet open={chatOpen} onOpenChange={setChatOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  data-testid="button-open-chat"
+                  className="hover-elevate active-elevate-2"
+                >
+                  <MessageSquare className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-full sm:max-w-md p-0">
+                <ChatDrawer
+                  matchId={data.match.id}
+                  matchTitle={`${data.match.homeTeam} @ ${data.match.awayTeam}`}
+                  status={data.match.status}
+                  userHasPicked={hasPicked}
+                />
+              </SheetContent>
+            </Sheet>
+          </div>
         </div>
 
         {data.isGold && (
