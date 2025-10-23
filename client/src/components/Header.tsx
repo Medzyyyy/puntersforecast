@@ -61,17 +61,15 @@ export function Header({ onMenuClick }: HeaderProps) {
     <header className="border-b border-border bg-background sticky top-0 z-50">
       <div className="flex items-center justify-between h-14 px-4">
         <div className="flex items-center gap-4">
-          {isAuthenticated && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onMenuClick}
-              data-testid="button-nav-menu"
-              className="hover-elevate active-elevate-2"
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onMenuClick}
+            data-testid="button-nav-menu"
+            className="hover-elevate active-elevate-2"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
           <Link href="/">
             <h1 className="text-xl font-mono font-bold tracking-tight" data-testid="text-logo">
               PuntersForecast
