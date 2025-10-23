@@ -670,33 +670,10 @@ Respond in this exact JSON format:
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
-    console.warn("[PREDICTION ENGINE] Falling back to default prediction logic");
+    console.error("[PREDICTION ENGINE] ⏭️  Skipping prediction generation due to AI failure (will retry next hour)");
     
-    return {
-      machinePick: Math.random() > 0.5 ? "HOME" : "AWAY",
-      confidencePct: Math.floor(Math.random() * 15) + 60,
-      rationaleBullets: [
-        "Historical performance suggests competitive advantage",
-        "Recent form indicates strong momentum",
-        "Head-to-head record supports this outcome",
-        "Statistical analysis shows favorable conditions",
-      ],
-      fullAnalysis: "Analysis system temporarily unavailable. This prediction is based on historical patterns and statistical modeling.",
-      sources: [
-        {
-          title: "ESPN Game Preview",
-          url: "https://www.espn.com",
-          kind: "preview",
-          capturedAt: new Date().toISOString(),
-        },
-        {
-          title: "Sports Statistics",
-          url: "https://stats.com",
-          kind: "stats",
-          capturedAt: new Date().toISOString(),
-        },
-      ],
-    };
+    // Throw error to skip this prediction rather than using placeholder text
+    throw new Error(`AI prediction generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }
 
