@@ -294,6 +294,8 @@ export const messages = pgTable("messages", {
   userId: varchar("user_id").references(() => users.id),
   kind: varchar("kind").notNull(),
   text: text("text").notNull(),
+  isGuest: boolean("is_guest").notNull().default(false),
+  guestUsername: varchar("guest_username"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
