@@ -1113,6 +1113,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             rank: normalizedRank,
             kind: msg.kind,
             text: msg.text,
+            isGuest: msg.isGuest || false,
+            guestUsername: msg.guestUsername,
             createdAt: msg.createdAt,
           };
         })
@@ -1125,15 +1127,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/matches/:matchId/chat', isAuthenticated, async (req: any, res) => {
+  app.post('/api/matches/:matchId/chat', async (req: any, res) => {
     try {
-      const userId = req.session.userId;
+      const userId = req.session?.userId;
       const { matchId } = req.params;
-      const { text } = req.body;
+      const { text, isGuest, guestUsername } = req.body;
 
-      const userPick = await storage.getUserPickForMatch(userId, matchId);
-      if (!userPick) {
-        return res.status(403).json({ message: "Must make a pick to post messages" });
+      // Validate input
+      if (!text || !text.trim()) {
+        return res.status(400).json({ message: "Message text is required" });
       }
 
       const match = await storage.getMatch(matchId);
@@ -1141,11 +1143,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Match not found" });
       }
 
+      // Handle guest messages
+      if (isGuest) {
+        if (!guestUsername || !guestUsername.trim()) {
+          return res.status(400).json({ message: "Guest username is required" });
+        }
+
+        const message = await storage.createMessage({
+          threadId: match.roomThreadId,
+          userId: null,
+          kind: "USER",
+          text: text.trim(),
+          isGuest: true,
+          guestUsername: guestUsername.trim(),
+        });
+
+        if (wss) {
+          wss.clients.forEach((client) => {
+            if (client.readyState === WebSocket.OPEN) {
+              client.send(JSON.stringify({
+                type: "chat",
+                data: { matchId, messageId: message.id },
+              }));
+            }
+          });
+        }
+
+        return res.json(message);
+      }
+
+      // Handle authenticated user messages (requires pick)
+      if (!userId) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+
+      const userPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!userPick) {
+        return res.status(403).json({ message: "Must make a pick to post messages" });
+      }
+
       const message = await storage.createMessage({
         threadId: match.roomThreadId,
         userId,
         kind: "USER",
-        text,
+        text: text.trim(),
       });
 
       if (wss) {
