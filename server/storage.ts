@@ -87,6 +87,7 @@ export interface IStorage {
   
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
   getPredictionByMatchId(matchId: string): Promise<Prediction | undefined>;
+  deletePrediction(matchId: string): Promise<void>;
   getAllPredictionsForExport(): Promise<any[]>;
   
   createPick(pick: InsertPick): Promise<Pick>;
@@ -313,6 +314,10 @@ export class DatabaseStorage implements IStorage {
   async getPredictionByMatchId(matchId: string): Promise<Prediction | undefined> {
     const [prediction] = await db.select().from(predictions).where(eq(predictions.matchId, matchId));
     return prediction;
+  }
+
+  async deletePrediction(matchId: string): Promise<void> {
+    await db.delete(predictions).where(eq(predictions.matchId, matchId));
   }
 
   async getAllPredictionsForExport(): Promise<any[]> {

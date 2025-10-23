@@ -1606,6 +1606,103 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/admin/regenerate-tomorrow', isAuthenticated, async (req: any, res) => {
+    try {
+      console.log("[ADMIN] Starting regeneration of tomorrow's predictions...");
+      
+      // Get Melbourne timezone date for tomorrow
+      const now = new Date();
+      const tomorrow = new Date(now);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      
+      // Get all matches for tomorrow
+      const allMatches = await storage.getMatches();
+      const tomorrowMatches = allMatches.filter(m => {
+        const matchDate = new Date(m.startTime);
+        const matchMelbourneDate = new Intl.DateTimeFormat('en-AU', {
+          timeZone: 'Australia/Melbourne',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(matchDate);
+        
+        const tomorrowMelbourneDate = new Intl.DateTimeFormat('en-AU', {
+          timeZone: 'Australia/Melbourne',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).format(tomorrow);
+        
+        return matchMelbourneDate === tomorrowMelbourneDate && m.status === 'SCHEDULED';
+      });
+      
+      console.log(`[ADMIN] Found ${tomorrowMatches.length} scheduled matches for tomorrow`);
+      
+      if (tomorrowMatches.length === 0) {
+        return res.json({ success: true, message: "No matches scheduled for tomorrow", regeneratedCount: 0 });
+      }
+      
+      // Delete existing predictions and regenerate
+      const results = [];
+      for (const match of tomorrowMatches) {
+        try {
+          // Delete existing prediction if it exists
+          const existingPrediction = await storage.getPredictionByMatchId(match.id);
+          if (existingPrediction) {
+            await storage.deletePrediction(match.id);
+            console.log(`[ADMIN] Deleted existing prediction for match ${match.id}`);
+          }
+          
+          // Regenerate prediction
+          const prediction = await generatePrediction(match.id);
+          await storage.createPrediction(prediction);
+          
+          // Reset community counter
+          await storage.updateCommunityCounter(match.id, {
+            agreeCount: 0,
+            disagreeCount: 0,
+          });
+          
+          const homeTeam = await storage.getTeam(match.homeTeamId);
+          const awayTeam = await storage.getTeam(match.awayTeamId);
+          
+          results.push({
+            matchId: match.id,
+            match: `${homeTeam?.name} vs ${awayTeam?.name}`,
+            pick: prediction.machinePick,
+            confidence: prediction.confidencePct,
+            success: true
+          });
+          
+          console.log(`[ADMIN] ✓ Regenerated: ${homeTeam?.name} vs ${awayTeam?.name} - ${prediction.machinePick} (${prediction.confidencePct}%)`);
+        } catch (error: any) {
+          const homeTeam = await storage.getTeam(match.homeTeamId);
+          const awayTeam = await storage.getTeam(match.awayTeamId);
+          console.error(`[ADMIN] ✗ Failed to regenerate ${homeTeam?.name} vs ${awayTeam?.name}:`, error.message);
+          results.push({
+            matchId: match.id,
+            match: `${homeTeam?.name} vs ${awayTeam?.name}`,
+            success: false,
+            error: error.message
+          });
+        }
+      }
+      
+      const successCount = results.filter(r => r.success).length;
+      console.log(`[ADMIN] Regeneration complete: ${successCount}/${tomorrowMatches.length} successful`);
+      
+      res.json({ 
+        success: true, 
+        regeneratedCount: successCount,
+        totalMatches: tomorrowMatches.length,
+        results
+      });
+    } catch (error: any) {
+      console.error("[ADMIN] Error regenerating tomorrow's predictions:", error);
+      res.status(500).json({ message: "Failed to regenerate predictions", error: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
