@@ -506,27 +506,29 @@ export async function calculateWinProbability(params: {
   homeAnalytics.restAdvantage = (homeRestAdv / 10) * weights.rest;
   awayAnalytics.restAdvantage = (-homeRestAdv / 10) * weights.rest;
 
-  // Calculate composite scores using learned weights
-  // Base: 35% team stats, 25% injuries, 20% H2H, 10% rest, 10% home
+  // Calculate win probability using differential scoring (home minus away)
+  // This ensures away teams can win when they're significantly better
+  // Weights: 35% team stats, 25% injuries, 20% H2H, 10% rest, 10% home
   // Adjusted by historical learnings (±5-10% per factor)
   
   const homeTeamStatsComponent = (homeAnalytics.offensiveRating + homeAnalytics.defensiveRating) / 2;
   const awayTeamStatsComponent = (awayAnalytics.offensiveRating + awayAnalytics.defensiveRating) / 2;
   
-  const homeScore =
-    homeTeamStatsComponent * weights.teamStats +  // Learned weight for team stats
-    homeAnalytics.injuryImpact * weights.injuries + // Learned weight for injuries
-    homeAnalytics.h2hRecord +                      // Already scaled by learned weight
-    homeAnalytics.restAdvantage +                  // Already scaled by learned weight
-    homeAnalytics.homeAdvantage;                   // Already scaled by learned weight
-
-  const awayScore =
-    awayTeamStatsComponent * weights.teamStats +  // Learned weight for team stats
-    awayAnalytics.injuryImpact * weights.injuries + // Learned weight for injuries
-    awayAnalytics.h2hRecord +                      // Already scaled by learned weight
-    awayAnalytics.restAdvantage;                   // Already scaled by learned weight
-
-  console.log(`[ANALYTICS] Home score: ${homeScore.toFixed(1)}, Away score: ${awayScore.toFixed(1)}`);
+  // Calculate differentials (positive favors home, negative favors away)
+  const teamStatsDiff = (homeTeamStatsComponent - awayTeamStatsComponent) * weights.teamStats;
+  const injuryDiff = (homeAnalytics.injuryImpact - awayAnalytics.injuryImpact) * weights.injuries;
+  const h2hDiff = homeAnalytics.h2hRecord - awayAnalytics.h2hRecord; // Already scaled
+  const restDiff = homeAnalytics.restAdvantage - awayAnalytics.restAdvantage; // Already scaled
+  
+  // Home advantage: bounded contextual score (0-4 points for home team)
+  // This gives home teams a modest edge without guaranteeing wins
+  const homeAdvantageDiff = Math.min(4, weights.home * 0.4);
+  
+  // Net rating differential (sum of all weighted factors)
+  const netDifferential = teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff;
+  
+  console.log(`[ANALYTICS] Differentials - TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}`);
+  console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);
   }
@@ -536,7 +538,7 @@ export async function calculateWinProbability(params: {
   let awayWinProb: number;
   let drawProb = 0;
 
-  const scoreDiff = homeScore - awayScore;
+  const scoreDiff = netDifferential;
 
   if (match.league === "EPL") {
     // EPL has draws - use sigmoid function with draw zone
