@@ -2,12 +2,11 @@ import { Link, useLocation } from "wouter";
 import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueries } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
-import { useWebSocket } from "@/hooks/useWebSocket";
 
 const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
@@ -31,19 +30,20 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
     retry: false,
   });
 
-  // Fetch user counts for each match chat
-  const userCountQueries = matchChats.map(chat => 
-    useQuery<{ count: number }>({
+  // Fetch user counts for each match chat using useQueries (Rules of Hooks compliant)
+  const userCountQueries = useQueries({
+    queries: matchChats.map(chat => ({
       queryKey: ["/api/matches", chat.matchId, "user-count"],
       enabled: isAuthenticated && !!chat.matchId,
       refetchInterval: 5000, // Refresh every 5 seconds
       retry: false,
-    })
-  );
+    })),
+  });
 
   const getUserCountForMatch = (matchId: string): number => {
-    const query = userCountQueries.find((_, idx) => matchChats[idx]?.matchId === matchId);
-    return query?.data?.count || 0;
+    const idx = matchChats.findIndex(chat => chat.matchId === matchId);
+    if (idx === -1) return 0;
+    return (userCountQueries[idx]?.data as { count: number } | undefined)?.count || 0;
   };
 
   return (
