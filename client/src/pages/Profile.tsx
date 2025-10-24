@@ -331,52 +331,54 @@ export default function Profile() {
             </div>
           </div>
 
-          <div className="border-t border-border pt-6">
-            <h3 className="font-mono font-bold mb-3">
-              Recent Picks
-            </h3>
-            <div className="space-y-2">
-              {data.recentPicks.length === 0 ? (
-                <div className="text-sm text-muted-foreground">
-                  No picks yet
-                </div>
-              ) : (
-                data.recentPicks.map((pick, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between p-3 border border-border text-sm"
-                    data-testid={`recent-pick-${i}`}
-                  >
-                    <div className="font-mono">
-                      <span className={pick.machinePick === "HOME" ? "underline" : ""}>
-                        {pick.homeTeam}
-                      </span>
-                      {" @ "}
-                      <span className={pick.machinePick === "AWAY" ? "underline" : ""}>
-                        {pick.awayTeam}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">{pick.choice}</span>
-                      {pick.wasCorrect !== null && pick.wasCorrect !== undefined ? (
-                        <span
-                          className={
-                            pick.wasCorrect ? "text-green-500" : "text-destructive"
-                          }
-                        >
-                          {pick.wasCorrect ? "✓" : "✗"}
-                        </span>
-                      ) : (
-                        <Badge variant="secondary" className="text-xs font-mono">
-                          PENDING
-                        </Badge>
-                      )}
-                    </div>
+          {isAuthenticated && (
+            <div className="border-t border-border pt-6">
+              <h3 className="font-mono font-bold mb-3">
+                Recent Picks
+              </h3>
+              <div className="space-y-2">
+                {data.recentPicks.length === 0 ? (
+                  <div className="text-sm text-muted-foreground">
+                    No picks yet
                   </div>
-                ))
-              )}
+                ) : (
+                  data.recentPicks.map((pick, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between p-3 border border-border text-sm"
+                      data-testid={`recent-pick-${i}`}
+                    >
+                      <div className="font-mono">
+                        <span className={pick.machinePick === "HOME" ? "underline" : ""}>
+                          {pick.homeTeam}
+                        </span>
+                        {" @ "}
+                        <span className={pick.machinePick === "AWAY" ? "underline" : ""}>
+                          {pick.awayTeam}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">{pick.choice}</span>
+                        {pick.wasCorrect !== null && pick.wasCorrect !== undefined ? (
+                          <span
+                            className={
+                              pick.wasCorrect ? "text-green-500" : "text-destructive"
+                            }
+                          >
+                            {pick.wasCorrect ? "✓" : "✗"}
+                          </span>
+                        ) : (
+                          <Badge variant="secondary" className="text-xs font-mono">
+                            PENDING
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
     </div>
