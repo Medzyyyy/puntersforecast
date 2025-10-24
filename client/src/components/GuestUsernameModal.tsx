@@ -17,6 +17,13 @@ interface GuestUsernameModalProps {
   onSubmit: (username: string) => void;
 }
 
+// Basic client-side profanity check (server has comprehensive list)
+const containsBadWords = (text: string): boolean => {
+  const lowerText = text.toLowerCase();
+  const badWords = ['fuck', 'shit', 'bitch', 'bastard', 'cunt', 'nigger', 'nigga', 'retard', 'whore', 'nazi', 'hitler', 'damn', 'dick', 'cock', 'piss', 'slut', 'fag', 'ass', 'rape', 'kill'];
+  return badWords.some(word => lowerText.includes(word));
+};
+
 export function GuestUsernameModal({ isOpen, onClose, onSubmit }: GuestUsernameModalProps) {
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
@@ -43,6 +50,11 @@ export function GuestUsernameModal({ isOpen, onClose, onSubmit }: GuestUsernameM
     
     if (!/^[a-zA-Z0-9_-]+$/.test(trimmedUsername)) {
       setError("Username can only contain letters, numbers, dashes, and underscores");
+      return;
+    }
+    
+    if (containsBadWords(trimmedUsername)) {
+      setError("Username contains inappropriate language");
       return;
     }
     
