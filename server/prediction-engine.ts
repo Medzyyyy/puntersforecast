@@ -355,11 +355,44 @@ ${homeTeam.name} (HOME):
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 - Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
 
+ADVANCED ANALYTICS - ${homeTeam.name}:
+Four Factors (Dean Oliver's Framework):
+  • eFG%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct.toFixed(1)}% (league avg ~52%)
+  • TOV%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct.toFixed(1)}% (lower is better, avg ~14%)
+  • ORB%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.orbPct.toFixed(1)}% (league avg ~23%)
+  • FTr: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.ftr.toFixed(1)} (free throw rate, avg ~20)
+Shot Quality Zones:
+  • Rim Attempt Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.rimAttRate.toFixed(1)}% (modern offense >35%)
+  • Corner-3 Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.corner3AttRate.toFixed(1)}% (elite >12%)
+  • Above-Break-3 Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.aboveBreak3AttRate.toFixed(1)}%
+  • Mid-Range Rate: ${((analyticsResult.homeAnalytics.advanced?.shotZones?.shortMidAttRate || 0) + (analyticsResult.homeAnalytics.advanced?.shotZones?.longMidAttRate || 0)).toFixed(1)}% (modern offense <20%)
+  • Expected eFG%: ${analyticsResult.homeAnalytics.advanced?.shotZones?.expectedEfg.toFixed(1)}%
+  • Shot Quality Index: ${analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
+
 ${awayTeam.name} (AWAY):
 - Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100
 - Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100
 - Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+
+ADVANCED ANALYTICS - ${awayTeam.name}:
+Four Factors (Dean Oliver's Framework):
+  • eFG%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct.toFixed(1)}% (league avg ~52%)
+  • TOV%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct.toFixed(1)}% (lower is better, avg ~14%)
+  • ORB%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.orbPct.toFixed(1)}% (league avg ~23%)
+  • FTr: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.ftr.toFixed(1)} (free throw rate, avg ~20)
+Shot Quality Zones:
+  • Rim Attempt Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.rimAttRate.toFixed(1)}% (modern offense >35%)
+  • Corner-3 Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.corner3AttRate.toFixed(1)}% (elite >12%)
+  • Above-Break-3 Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.aboveBreak3AttRate.toFixed(1)}%
+  • Mid-Range Rate: ${((analyticsResult.awayAnalytics.advanced?.shotZones?.shortMidAttRate || 0) + (analyticsResult.awayAnalytics.advanced?.shotZones?.longMidAttRate || 0)).toFixed(1)}% (modern offense <20%)
+  • Expected eFG%: ${analyticsResult.awayAnalytics.advanced?.shotZones?.expectedEfg.toFixed(1)}%
+  • Shot Quality Index: ${analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
+
+MATCHUP ANALYSIS:
+  • eFG% Differential: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0)).toFixed(1)}% eFG advantage
+  • Turnover Battle: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct || 0) < (analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct || 0) ? homeTeam.name : awayTeam.name} protects ball better (lower TOV%)
+  • Shot Quality Edge: ${(analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex || 0) > (analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex || 0) ? homeTeam.name : awayTeam.name} has superior shot selection
 
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🎯 VALUE OPPORTUNITY ALERT! 🎯

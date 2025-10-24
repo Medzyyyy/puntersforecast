@@ -1,0 +1,68 @@
+🎯 THE MACHINE'S ANALYTICS-FIRST PREDICTION:
+PREDICTION METHODOLOGY - Analytics weights (100% total):
+• 35% Team Performance Stats (NOW INCLUDES):
+  - Four Factors: eFG%, TOV%, ORB%, FTr (per 100 possessions)
+  - Shot Quality Zones: Rim/Mid/Corner-3/Above-break-3 efficiency
+  - Offensive/Defensive Rating differentials
+  
+• 25% Injury Impact (NOW INCLUDES):
+  - Lineup swing calculation (minutes × player impact per 100)
+  - Cluster penalties (multiple ball-handlers out, rim protector gaps)
+  - Spacing Index & Rim Pressure Index impact
+  
+• 20% Head-to-Head History (unchanged)
+• 10% Rest Advantage (NOW INCLUDES):
+  - B2B/3in4/4in6 fatigue modeling
+  - Expected pace adjustments
+  
+• 10% Home Court Advantage (unchanged)
+• 0% Betting Odds (reference only)
+⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
+ADVANCED ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Effective FG%: ${homeAnalytics.eFG_off}% (offense) vs ${homeAnalytics.eFG_def}% (defense)
+- Turnover Rate: ${homeAnalytics.TOV_off}% (offense) vs ${homeAnalytics.TOV_def}% (defense)
+- Offensive Rebound Rate: ${homeAnalytics.ORB}%
+- Free Throw Rate: ${homeAnalytics.FTr}
+- Shot Quality Delta: +${homeAnalytics.shotQualityDelta} (expected eFG advantage)
+- Rim Attempt Rate: ${homeAnalytics.rimRate}% | Corner-3 Rate: ${homeAnalytics.corner3Rate}%
+- Lineup Impact: ${homeAnalytics.lineupSwing > 0 ? '+' : ''}${homeAnalytics.lineupSwing} per 100 poss
+- Spacing Index: ${homeAnalytics.spacingIndex}/100 | Rim Pressure: ${homeAnalytics.rimPressure}/100
+- Rest Factor: ${homeAnalytics.restDays} days (B2B: ${homeAnalytics.b2b ? 'YES' : 'NO'})
+${awayTeam.name} (AWAY):
+[same detailed breakdown]
+MATCHUP EDGES:
+✓ eFG% Differential: ${homeAnalytics.eFG_off - awayAnalytics.eFG_def}% edge for ${winner}
+✓ Shot Zone Advantage: ${winner} favored in ${dominantZone} (${edgeValue}% better)
+✓ Lineup Swing: ${Math.abs(homeSwing - awaySwing)} net advantage for ${winner}
+✓ Pace Control: Expected ${expectedPace} possessions favors ${paceFavoredTeam}
+Updated Analysis Instructions:
+Your analysis MUST reference specific advanced metrics:
+✓ FOUR FACTORS: Mention eFG% differential, turnover battle, rebounding edge
+   Example: "**Golden State holds a decisive +8.5% eFG advantage (58.2% vs 49.7%), 
+   driven by superior rim efficiency (72% vs 61%) and corner-3 volume (24% vs 18%).**"
+✓ LINEUP IMPACT: Reference lineup swing from injuries
+   Example: "**Denver's lineup swing drops -4.2 per 100 possessions with Jokic 
+   (knee) and Murray (ankle) out, eliminating their offensive catalyst.**"
+✓ SHOT ZONES: Highlight zone-specific advantages
+   Example: "**Miami's rim protection (65% allowed) neutralizes Phoenix's paint 
+   attack (71% rim attempt rate), forcing them into contested mid-range.**"
+✓ PACE & POSSESSIONS: Mention expected pace impact
+   Example: "**The expected 98-possession pace favors Dallas's half-court execution 
+   over Atlanta's transition game.**"
+Updated Post-Mortem Prompt:
+LEARNING FROM PAST PREDICTIONS:
+Review what went wrong in previous predictions and identify patterns:
+ADVANCED METRICS TO ANALYZE:
+- Did we misjudge eFG% differential? (shot quality vs volume)
+- Was lineup swing calculation accurate? (injury impact, cluster penalties)
+- Did we miss a shot zone mismatch? (rim vs perimeter advantages)
+- Was pace projection wrong? (affected possession efficiency)
+- Did turnover/rebounding battles swing differently than expected?
+Example Post-Mortem:
+"The Machine predicted OKC by 7 but they lost by 3. POST-MORTEM: We underestimated 
+Houston's corner-3 efficiency (45% actual vs 38% projected) and overvalued OKC's 
+rim protection when their backup center played 28 minutes. Lesson: Weight lineup 
+depth more heavily when starter minutes are uncertain. Adjust rim defense rating 
+down 15% when primary rim protector plays <24 min."
+APPLY THESE LESSONS: [insert relevant learnings for current matchup]
