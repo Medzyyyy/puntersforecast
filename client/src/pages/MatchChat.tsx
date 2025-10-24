@@ -11,6 +11,7 @@ import { isUnauthorizedError } from "@/lib/authUtils";
 import { Send, Share2, Check } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { GuestUsernameModal } from "@/components/GuestUsernameModal";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 
 interface ChatMessage {
   id: string;
@@ -51,6 +52,7 @@ export default function MatchChat() {
   const [, params] = useRoute("/match-chat/:matchId");
   const [, navigate] = useLocation();
   const { user: currentUser } = useAuth();
+  const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [message, setMessage] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
@@ -362,7 +364,7 @@ export default function MatchChat() {
                     </Button>
                     <Button
                       variant="default"
-                      onClick={() => (window.location.href = "/api/login")}
+                      onClick={showLoginModal}
                       data-testid="button-sign-in-chat"
                       className="flex-1"
                     >
