@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 interface WebSocketMessage {
-  type: "chat" | "match_update" | "score_update" | "dm";
+  type: "chat" | "match_update" | "score_update" | "dm" | "user_count";
   data: any;
 }
 
@@ -9,6 +9,7 @@ export function useWebSocket() {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null);
+  const [userCounts, setUserCounts] = useState<Record<string, number>>({});
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
 
   useEffect(() => {
@@ -26,6 +27,15 @@ export function useWebSocket() {
       ws.onmessage = (event) => {
         try {
           const message: WebSocketMessage = JSON.parse(event.data);
+          
+          // Handle user count updates
+          if (message.type === "user_count" && message.data?.matchId) {
+            setUserCounts(prev => ({
+              ...prev,
+              [message.data.matchId]: message.data.count
+            }));
+          }
+          
           setLastMessage(message);
         } catch (error) {
           console.error("Failed to parse WebSocket message:", error);
@@ -68,5 +78,29 @@ export function useWebSocket() {
     }
   };
 
-  return { isConnected, lastMessage, sendMessage };
+  const joinChatRoom = (matchId: string) => {
+    if (wsRef.current && isConnected) {
+      wsRef.current.send(JSON.stringify({ type: "join_chat", matchId }));
+    }
+  };
+
+  const leaveChatRoom = (matchId: string) => {
+    if (wsRef.current && isConnected) {
+      wsRef.current.send(JSON.stringify({ type: "leave_chat", matchId }));
+    }
+  };
+
+  const getUserCount = (matchId: string): number => {
+    return userCounts[matchId] || 0;
+  };
+
+  return { 
+    isConnected, 
+    lastMessage, 
+    sendMessage, 
+    joinChatRoom, 
+    leaveChatRoom,
+    getUserCount,
+    userCounts
+  };
 }
