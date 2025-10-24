@@ -24,13 +24,27 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
-  const { getUserCount } = useWebSocket();
   
   const { data: matchChats = [] } = useQuery<any[]>({
     queryKey: ["/api/match-chats"],
     enabled: isAuthenticated,
     retry: false,
   });
+
+  // Fetch user counts for each match chat
+  const userCountQueries = matchChats.map(chat => 
+    useQuery<{ count: number }>({
+      queryKey: ["/api/matches", chat.matchId, "user-count"],
+      enabled: isAuthenticated && !!chat.matchId,
+      refetchInterval: 5000, // Refresh every 5 seconds
+      retry: false,
+    })
+  );
+
+  const getUserCountForMatch = (matchId: string): number => {
+    const query = userCountQueries.find((_, idx) => matchChats[idx]?.matchId === matchId);
+    return query?.data?.count || 0;
+  };
 
   return (
     <nav className="flex flex-col gap-2 p-4">
@@ -110,10 +124,10 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
                       <span>{format(new Date(chat.startTime), "MMM d, h:mm a")}</span>
-                      {getUserCount(chat.matchId) > 0 && (
+                      {getUserCountForMatch(chat.matchId) > 0 && (
                         <span className="flex items-center gap-1">
                           · <span className="inline-block w-1.5 h-1.5 bg-green-500 rounded-full"></span>
-                          {getUserCount(chat.matchId)}
+                          {getUserCountForMatch(chat.matchId)}
                         </span>
                       )}
                     </div>

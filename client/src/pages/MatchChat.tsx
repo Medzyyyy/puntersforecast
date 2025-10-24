@@ -60,7 +60,7 @@ export default function MatchChat() {
   });
   const chatEndRef = useRef<HTMLDivElement>(null);
   const playByPlayEndRef = useRef<HTMLDivElement>(null);
-  const { lastMessage: wsMessage } = useWebSocket();
+  const { lastMessage: wsMessage, joinChatRoom, leaveChatRoom, getUserCount } = useWebSocket();
 
   const { data: messages, isLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/matches", params?.matchId, "chat"],
@@ -142,6 +142,16 @@ export default function MatchChat() {
       queryClient.invalidateQueries({ queryKey: ["/api/matches", params?.matchId, "chat"] });
     }
   }, [wsMessage, params?.matchId]);
+
+  // Join chat room on mount, leave on unmount
+  useEffect(() => {
+    if (params?.matchId) {
+      joinChatRoom(params.matchId);
+      return () => {
+        leaveChatRoom(params.matchId);
+      };
+    }
+  }, [params?.matchId, joinChatRoom, leaveChatRoom]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -241,7 +251,13 @@ export default function MatchChat() {
       <Card className="flex-[5] flex flex-col overflow-hidden">
         <CardHeader className="py-3">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-lg font-mono">Match Chat</CardTitle>
+            <div className="flex items-center gap-3">
+              <CardTitle className="text-lg font-mono">Match Chat</CardTitle>
+              <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground">
+                <span className="inline-block w-2 h-2 bg-green-500 rounded-full"></span>
+                {getUserCount(params?.matchId || "")} online
+              </div>
+            </div>
             <Button
               size="sm"
               variant="outline"
