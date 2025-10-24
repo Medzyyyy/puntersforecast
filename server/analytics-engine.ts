@@ -64,25 +64,32 @@ function calculateOffensiveRating(
     const fgPctStat = stats.find((s: any) => s.name === "fieldGoalPct" || s.name === "fgPct");
     const threePctStat = stats.find((s: any) => s.name === "threePointFieldGoalPct" || s.name === "3pPct");
     
+    // Calibrated weights: cap total contribution to ±20 points for realistic variance
+    let contributions = 0;
+    
     if (ppgStat) {
       const ppg = ppgStat.value;
-      // NBA: 118+ PPG is elite (top 5), 110-118 is good, 105-110 average, <105 below average
-      rating += (ppg - 110) * 2; // Each point above 110 = +2 rating
+      // NBA: 118+ PPG is elite, 110-118 good, 105-110 average, <105 below average
+      // Weight: 0.75x per PPG (realistic 3-4 PPG gap = ±3 rating points)
+      contributions += (ppg - 112) * 0.75;
     }
     
     if (fgPctStat) {
       const fgPct = fgPctStat.value;
       // NBA: 48%+ FG% is elite, 46-48 good, 44-46 average, <44 poor
-      rating += (fgPct - 46) * 10; // Each % above 46 = +10 rating
+      // Weight: 3x per FG% (2% gap = ±6 rating points)
+      contributions += (fgPct - 46.5) * 3;
     }
     
     if (threePctStat) {
       const threePct = threePctStat.value;
       // NBA: 38%+ 3P% is elite, 36-38 good, 34-36 average, <34 poor
-      rating += (threePct - 36) * 5; // Each % above 36 = +5 rating
+      // Weight: 2x per 3P% (2% gap = ±4 rating points)
+      contributions += (threePct - 36.5) * 2;
     }
     
-    return Math.max(0, Math.min(100, rating));
+    rating += Math.max(-20, Math.min(20, contributions)); // Cap factor contribution
+    return Math.max(30, Math.min(70, rating)); // Keep ratings in realistic 30-70 range
   }
 
   // Fallback: Use recent results scoring trends
@@ -132,25 +139,32 @@ function calculateDefensiveRating(
     const oppFgPctStat = stats.find((s: any) => s.name === "opponentFieldGoalPct" || s.name === "oppFgPct");
     const reboundsStat = stats.find((s: any) => s.name === "avgRebounds" || s.name === "rpg");
     
+    // Calibrated weights: cap total contribution to ±20 points for realistic variance
+    let contributions = 0;
+    
     if (oppPpgStat) {
       const oppPpg = oppPpgStat.value;
-      // NBA: <108 PPG allowed is elite defense, 108-112 good, 112-116 average, >116 poor
-      rating += (112 - oppPpg) * 2; // Each point below 112 = +2 rating
+      // NBA: <110 PPG allowed is elite defense, 110-114 good, 114-118 average, >118 poor
+      // Weight: 0.75x per PPG (3-4 PPG gap = ±3 rating points)
+      contributions += (114 - oppPpg) * 0.75;
     }
     
     if (oppFgPctStat) {
       const oppFgPct = oppFgPctStat.value;
       // NBA: <45% opp FG% is elite defense, 45-47 good, 47-48 average, >48 poor
-      rating += (47 - oppFgPct) * 10; // Each % below 47 = +10 rating
+      // Weight: 3x per FG% (2% gap = ±6 rating points)
+      contributions += (47 - oppFgPct) * 3;
     }
     
     if (reboundsStat) {
       const rpg = reboundsStat.value;
-      // NBA: 46+ RPG is elite, 44-46 good, 42-44 average, <42 poor (defensive rebounding crucial)
-      rating += (rpg - 44) * 2; // Each rebound above 44 = +2 rating
+      // NBA: 46+ RPG is elite, 44-46 good, 42-44 average, <42 poor
+      // Weight: 0.5x per rebound (2 rebound gap = ±1 rating point)
+      contributions += (rpg - 44) * 0.5;
     }
     
-    return Math.max(0, Math.min(100, rating));
+    rating += Math.max(-20, Math.min(20, contributions)); // Cap factor contribution
+    return Math.max(30, Math.min(70, rating)); // Keep ratings in realistic 30-70 range
   }
 
   // Fallback: Use recent results points conceded
