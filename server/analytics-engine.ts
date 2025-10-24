@@ -45,33 +45,52 @@ interface AnalyticsResult {
 
 /**
  * Calculate offensive rating based on available data
+ * Uses ESPN team info stats when available, falls back to recent results
  */
 function calculateOffensiveRating(
   teamInfo: any,
   recentResults: any[],
-  league: string
+  league: string,
+  espnTeamInfo: ESPNTeamInfo | null
 ): number {
   let rating = 50; // baseline
-
-  // From SportsDB team info (has win/loss/draw counts, founded year, etc)
-  if (teamInfo) {
-    // League position/standing (if available in description)
-    const standing = teamInfo.standing;
-    if (standing) {
-      // Higher standing = better offense assumed
-      const standingBonus = Math.max(0, 20 - parseInt(standing)) * 2;
-      rating += standingBonus;
+  
+  // NBA: Use ESPN team stats if available (most accurate)
+  if (league === "NBA" && espnTeamInfo?.team?.record?.items?.[0]?.stats) {
+    const stats = espnTeamInfo.team.record.items[0].stats;
+    
+    // Extract key offensive metrics
+    const ppgStat = stats.find((s: any) => s.name === "avgPoints" || s.name === "ppg");
+    const fgPctStat = stats.find((s: any) => s.name === "fieldGoalPct" || s.name === "fgPct");
+    const threePctStat = stats.find((s: any) => s.name === "threePointFieldGoalPct" || s.name === "3pPct");
+    
+    if (ppgStat) {
+      const ppg = ppgStat.value;
+      // NBA: 118+ PPG is elite (top 5), 110-118 is good, 105-110 average, <105 below average
+      rating += (ppg - 110) * 2; // Each point above 110 = +2 rating
     }
+    
+    if (fgPctStat) {
+      const fgPct = fgPctStat.value;
+      // NBA: 48%+ FG% is elite, 46-48 good, 44-46 average, <44 poor
+      rating += (fgPct - 46) * 10; // Each % above 46 = +10 rating
+    }
+    
+    if (threePctStat) {
+      const threePct = threePctStat.value;
+      // NBA: 38%+ 3P% is elite, 36-38 good, 34-36 average, <34 poor
+      rating += (threePct - 36) * 5; // Each % above 36 = +5 rating
+    }
+    
+    return Math.max(0, Math.min(100, rating));
   }
 
-  // Recent results - analyze scoring trends
+  // Fallback: Use recent results scoring trends
   if (recentResults && recentResults.length > 0) {
     const totalGoals = recentResults.reduce((sum, game) => {
-      // Game format varies, try to extract goals scored
       const homeScore = parseInt(game.homeScore || "0");
       const awayScore = parseInt(game.awayScore || "0");
       
-      // Determine if this team was home or away
       const isHome = game.homeTeam?.includes(teamInfo?.name?.substring(0, 8));
       const goalsScored = isHome ? homeScore : awayScore;
       
@@ -81,8 +100,8 @@ function calculateOffensiveRating(
     const avgGoals = totalGoals / recentResults.length;
     
     if (league === "NBA") {
-      // NBA: 110+ PPG is excellent, 100-110 good, <95 poor
-      rating += (avgGoals - 105) * 0.5;
+      // NBA: 115+ PPG is excellent, 108-115 good, 100-108 average, <100 poor
+      rating += (avgGoals - 108) * 2;
     } else {
       // EPL: 2+ GPG is excellent, 1.5 good, <1 poor
       rating += (avgGoals - 1.5) * 20;
@@ -94,15 +113,47 @@ function calculateOffensiveRating(
 
 /**
  * Calculate defensive rating based on available data
+ * Uses ESPN team info stats when available, falls back to recent results
  */
 function calculateDefensiveRating(
   teamInfo: any,
   recentResults: any[],
-  league: string
+  league: string,
+  espnTeamInfo: ESPNTeamInfo | null
 ): number {
   let rating = 50; // baseline
 
-  // Analyze goals/points conceded in recent games
+  // NBA: Use ESPN team stats if available (most accurate)
+  if (league === "NBA" && espnTeamInfo?.team?.record?.items?.[0]?.stats) {
+    const stats = espnTeamInfo.team.record.items[0].stats;
+    
+    // Extract defensive metrics (opponent stats)
+    const oppPpgStat = stats.find((s: any) => s.name === "avgPointsAgainst" || s.name === "oppPpg");
+    const oppFgPctStat = stats.find((s: any) => s.name === "opponentFieldGoalPct" || s.name === "oppFgPct");
+    const reboundsStat = stats.find((s: any) => s.name === "avgRebounds" || s.name === "rpg");
+    
+    if (oppPpgStat) {
+      const oppPpg = oppPpgStat.value;
+      // NBA: <108 PPG allowed is elite defense, 108-112 good, 112-116 average, >116 poor
+      rating += (112 - oppPpg) * 2; // Each point below 112 = +2 rating
+    }
+    
+    if (oppFgPctStat) {
+      const oppFgPct = oppFgPctStat.value;
+      // NBA: <45% opp FG% is elite defense, 45-47 good, 47-48 average, >48 poor
+      rating += (47 - oppFgPct) * 10; // Each % below 47 = +10 rating
+    }
+    
+    if (reboundsStat) {
+      const rpg = reboundsStat.value;
+      // NBA: 46+ RPG is elite, 44-46 good, 42-44 average, <42 poor (defensive rebounding crucial)
+      rating += (rpg - 44) * 2; // Each rebound above 44 = +2 rating
+    }
+    
+    return Math.max(0, Math.min(100, rating));
+  }
+
+  // Fallback: Use recent results points conceded
   if (recentResults && recentResults.length > 0) {
     const totalConceded = recentResults.reduce((sum, game) => {
       const homeScore = parseInt(game.homeScore || "0");
@@ -117,8 +168,8 @@ function calculateDefensiveRating(
     const avgConceded = totalConceded / recentResults.length;
     
     if (league === "NBA") {
-      // NBA: <100 PPG conceded is excellent, 100-110 average, >115 poor
-      rating += (105 - avgConceded) * 0.5;
+      // NBA: <108 PPG conceded is excellent, 108-112 good, 112-116 average, >116 poor
+      rating += (112 - avgConceded) * 2;
     } else {
       // EPL: <1 GPG conceded excellent, 1-1.5 good, >2 poor
       rating += (1.5 - avgConceded) * 20;
@@ -407,11 +458,11 @@ export async function calculateWinProbability(params: {
   // Calculate rest advantage from recent game data (using match start time as reference)
   const homeRestAdv = calculateRestAdvantage(homeRecentResults, awayRecentResults, match.startTime);
   
-  // Generate advanced metrics summary based on available data
-  const homeOffRating = calculateOffensiveRating(homeTeamInfo, homeRecentResults, match.league);
-  const homeDefRating = calculateDefensiveRating(homeTeamInfo, homeRecentResults, match.league);
-  const awayOffRating = calculateOffensiveRating(awayTeamInfo, awayRecentResults, match.league);
-  const awayDefRating = calculateDefensiveRating(awayTeamInfo, awayRecentResults, match.league);
+  // Generate advanced metrics summary based on available data (use ESPN team stats when available)
+  const homeOffRating = calculateOffensiveRating(homeTeamInfo, homeRecentResults, match.league, homeESPNInfo);
+  const homeDefRating = calculateDefensiveRating(homeTeamInfo, homeRecentResults, match.league, homeESPNInfo);
+  const awayOffRating = calculateOffensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo);
+  const awayDefRating = calculateDefensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo);
   
   const homeAnalytics: TeamAnalytics = {
     teamName: homeTeam.name,
