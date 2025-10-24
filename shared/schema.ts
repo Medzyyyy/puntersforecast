@@ -106,6 +106,136 @@ export const matches = pgTable("matches", {
 export type Match = typeof matches.$inferSelect;
 export type InsertMatch = typeof matches.$inferInsert;
 
+// Team Game Stats - Advanced analytics (Four Factors, shot zones, possession metrics)
+export const teamGameStats = pgTable("team_game_stats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  matchId: varchar("match_id").references(() => matches.id), // Null for rolling/season stats
+  gameDate: timestamp("game_date").notNull(),
+  
+  // Game context
+  isHome: boolean("is_home").notNull(),
+  opponentId: varchar("opponent_id").references(() => teams.id),
+  
+  // Rest & schedule factors
+  restDays: integer("rest_days").notNull().default(0),
+  isBackToBack: boolean("is_back_to_back").notNull().default(false),
+  isThreeInFour: boolean("is_three_in_four").notNull().default(false),
+  isFourInSix: boolean("is_four_in_six").notNull().default(false),
+  
+  // Possession-based metrics (per 100 possessions)
+  possessions: real("possessions"), // Estimated possessions
+  pace: real("pace"), // Possessions per 48 minutes
+  
+  // Four Factors - Offense
+  efgPctOff: real("efg_pct_off"), // Effective FG% = (FGM + 0.5*3PM) / FGA
+  tovPctOff: real("tov_pct_off"), // Turnover %
+  orbPctOff: real("orb_pct_off"), // Offensive rebound %
+  ftrOff: real("ftr_off"), // Free throw rate (FTA / FGA)
+  
+  // Four Factors - Defense
+  efgPctDef: real("efg_pct_def"), // Opponent eFG% allowed
+  tovPctDef: real("tov_pct_def"), // Opponent TOV% forced
+  drbPctDef: real("drb_pct_def"), // Defensive rebound %
+  ftrDef: real("ftr_def"), // Opponent FT rate allowed
+  
+  // Shot zone distribution - Offense (attempt rates)
+  rimAttRateOff: real("rim_att_rate_off"), // % of FGA at rim
+  shortMidAttRateOff: real("short_mid_att_rate_off"), // % of FGA short mid
+  longMidAttRateOff: real("long_mid_att_rate_off"), // % of FGA long mid
+  corner3AttRateOff: real("corner3_att_rate_off"), // % of FGA corner 3
+  aboveBreak3AttRateOff: real("above_break3_att_rate_off"), // % of FGA above-break 3
+  
+  // Shot zone efficiency - Offense (FG% by zone)
+  rimFgPctOff: real("rim_fg_pct_off"),
+  shortMidFgPctOff: real("short_mid_fg_pct_off"),
+  longMidFgPctOff: real("long_mid_fg_pct_off"),
+  corner3FgPctOff: real("corner3_fg_pct_off"),
+  aboveBreak3FgPctOff: real("above_break3_fg_pct_off"),
+  
+  // Shot zone distribution - Defense (opponent rates allowed)
+  rimAttRateDef: real("rim_att_rate_def"),
+  shortMidAttRateDef: real("short_mid_att_rate_def"),
+  longMidAttRateDef: real("long_mid_att_rate_def"),
+  corner3AttRateDef: real("corner3_att_rate_def"),
+  aboveBreak3AttRateDef: real("above_break3_att_rate_def"),
+  
+  // Shot zone efficiency - Defense (opponent FG% allowed)
+  rimFgPctDef: real("rim_fg_pct_def"),
+  shortMidFgPctDef: real("short_mid_fg_pct_def"),
+  longMidFgPctDef: real("long_mid_fg_pct_def"),
+  corner3FgPctDef: real("corner3_fg_pct_def"),
+  aboveBreak3FgPctDef: real("above_break3_fg_pct_def"),
+  
+  // Play style metrics
+  transitionPppOff: real("transition_ppp_off"), // Transition points per possession
+  transitionPppDef: real("transition_ppp_def"),
+  halfCourtPppOff: real("half_court_ppp_off"), // Half-court points per possession
+  halfCourtPppDef: real("half_court_ppp_def"),
+  
+  // Expected shot quality
+  expectedEfgOff: real("expected_efg_off"), // Weighted by zone attempt shares
+  expectedEfgDef: real("expected_efg_def"),
+  
+  // Bench performance
+  benchNetRating: real("bench_net_rating"), // Net rating when bench plays
+  
+  // Rolling window indicator
+  window: varchar("window").notNull(), // 'L5', 'L10', 'SEASON', or 'GAME'
+  
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_team_game_stats_team_date").on(table.teamId, table.gameDate),
+  index("idx_team_game_stats_match").on(table.matchId),
+  index("idx_team_game_stats_window").on(table.window),
+]);
+
+export type TeamGameStats = typeof teamGameStats.$inferSelect;
+export type InsertTeamGameStats = typeof teamGameStats.$inferInsert;
+
+// Player Impact - For lineup impact calculations
+export const playerImpact = pgTable("player_impact", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  playerName: varchar("player_name").notNull(),
+  playerApiId: varchar("player_api_id"), // External API ID for tracking
+  
+  // Game context
+  matchId: varchar("match_id").references(() => matches.id),
+  gameDate: timestamp("game_date").notNull(),
+  
+  // Availability
+  status: varchar("status").notNull(), // 'ACTIVE', 'OUT', 'QUESTIONABLE', 'DOUBTFUL'
+  injuryDescription: text("injury_description"),
+  
+  // Minutes projection
+  projectedMinutes: real("projected_minutes").notNull().default(0),
+  avgMinutesL5: real("avg_minutes_l5"), // Rolling 5-game average
+  avgMinutesL10: real("avg_minutes_l10"), // Rolling 10-game average
+  
+  // Impact metrics (per 100 possessions)
+  impactOffPer100: real("impact_off_per100"), // Offensive impact
+  impactDefPer100: real("impact_def_per100"), // Defensive impact
+  impactNetPer100: real("impact_net_per100"), // Net impact
+  
+  // Role tags
+  roleTag: varchar("role_tag"), // 'PRIMARY_HANDLER', 'SECONDARY_HANDLER', 'WING', 'BIG', 'RIM_PROTECTOR'
+  
+  // Archetype metrics
+  spacingIndex: real("spacing_index"), // 3PA rate weighted contribution
+  rimPressureIndex: real("rim_pressure_index"), // Drives + FTr contribution
+  switchabilityIndex: real("switchability_index"), // Defensive versatility
+  
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_player_impact_team_date").on(table.teamId, table.gameDate),
+  index("idx_player_impact_match").on(table.matchId),
+  index("idx_player_impact_status").on(table.status),
+]);
+
+export type PlayerImpact = typeof playerImpact.$inferSelect;
+export type InsertPlayerImpact = typeof playerImpact.$inferInsert;
+
 // Predictions table
 export const predictions = pgTable("predictions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

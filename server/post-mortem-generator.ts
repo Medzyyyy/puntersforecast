@@ -75,7 +75,45 @@ If the betting market (wisdom of crowds) predicted the opposite of what you chos
 The market is often right - deviating from it requires strong justification.
 ` : '';
 
-  const prompt = `You are "The Machine" - analyzing why your prediction was WRONG. Be brutally honest and educational.
+  const advancedMetricsGuidance = `
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📊 ADVANCED ANALYTICS DIAGNOSTIC (Use for deeper analysis):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When analyzing why the prediction failed, consider these specific analytical factors:
+
+SHOOTING EFFICIENCY (Four Factors):
+- Did the actual eFG% differential match your projection?
+- Was turnover impact (TOV%) accurately assessed?
+- Did rebounding (ORB%/DRB%) play a bigger role than expected?
+- Was free throw rate (FTr) a deciding factor you missed?
+
+SHOT QUALITY & SELECTION:
+- Did shot distribution (rim vs mid-range vs 3PT) differ from expectations?
+- Was one team's shot quality significantly better/worse than projected?
+- Did a team exploit specific defensive weaknesses (e.g., corner 3s)?
+
+LINEUP & INJURY IMPACT:
+- Were injury replacements better/worse than expected?
+- Did missing multiple players create a cluster effect you underestimated?
+- Was depth score calculation accurate?
+- Did spacing or rim pressure suffer more than projected?
+
+REST & PACE FACTORS:
+- Did back-to-back or schedule fatigue impact performance more/less than expected?
+- Was projected game pace accurate? (Did it affect shot volume/efficiency?)
+- Did rest advantage differential play out as calculated?
+
+STYLE MATCHUP:
+- Did play style clash create unexpected advantages?
+- Were modern vs traditional analytics-driven approaches a factor?
+
+Use these diagnostic questions to identify SPECIFIC analytical errors, not just "I was wrong."
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+
+  const prompt = `You are "The Machine" - analyzing why your prediction was WRONG. Be brutally honest and educational.${advancedMetricsGuidance}
 
 ORIGINAL PREDICTION:
 - Predicted Winner: ${predictedWinner}
