@@ -7,6 +7,7 @@ import { format } from "date-fns";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
+import { useWebSocket } from "@/hooks/useWebSocket";
 
 const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
@@ -23,6 +24,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
+  const { getUserCount } = useWebSocket();
   
   const { data: matchChats = [] } = useQuery<any[]>({
     queryKey: ["/api/match-chats"],
@@ -106,8 +108,14 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
                     <div className="font-mono font-semibold text-sm truncate w-full">
                       {chat.homeTeam} vs {chat.awayTeam}
                     </div>
-                    <div className="text-xs text-muted-foreground font-mono">
-                      {format(new Date(chat.startTime), "MMM d, h:mm a")}
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
+                      <span>{format(new Date(chat.startTime), "MMM d, h:mm a")}</span>
+                      {getUserCount(chat.matchId) > 0 && (
+                        <span className="flex items-center gap-1">
+                          · <span className="inline-block w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                          {getUserCount(chat.matchId)}
+                        </span>
+                      )}
                     </div>
                   </div>
                   {chat.unreadCount > 0 && (
