@@ -468,9 +468,9 @@ TASK: Generate a prediction with the following structure:
       Example: "**The Machine's analytics favor Oklahoma City (65% win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**"
       NOT: Leading with odds, market favorite, or generic statements
    
-   ✓ ${hasOdds ? 'MARKET COMPARISON (OPTIONAL): Briefly note if market agrees/disagrees with analytics' : 'DATA-DRIVEN ANALYSIS: Focus on team stats, injuries, and form'}
-      ${hasOdds ? 'Agreement Example: "The betting market agrees, installing the Thunder as favorites." OR Disagreement Example: "🎯 VALUE ALERT: Despite being underdogs, analytics favor Houston based on superior efficiency ratings."' : 'Example: "Team statistics and injury reports drive this conclusion."'}
-      ${hasOdds ? 'NOT: Saying "Thunder are -285 favorites" as if that\'s WHY you picked them' : ''}
+   ✓ ${hasOdds ? 'BETTING ODDS REFERENCE (MANDATORY WHEN AVAILABLE): State the actual odds to show market context' : 'DATA-DRIVEN ANALYSIS: Focus on team stats, injuries, and form'}
+      ${hasOdds ? 'REQUIRED FORMAT: "The betting market has [Team] as [odds] favorites/underdogs." Then note agreement/disagreement.\n      Agreement Example: "The betting market has Thunder as -285 favorites. The Machine\'s analytics agree with this market assessment."\n      Disagreement Example: "🎯 VALUE ALERT: The betting market has Houston as +230 underdogs, but The Machine\'s analytics favor them based on superior efficiency ratings - a clear value opportunity."' : 'Example: "Team statistics and injury reports drive this conclusion."'}
+      ${hasOdds ? 'IMPORTANT: Users pay for odds data - always mention the actual numbers (moneyline, spread if available)' : ''}
    
    ✓ INJURY DETAILS: Consolidate ALL injuries in one concise section with player names and status
       Example: "**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford."
@@ -492,12 +492,13 @@ TASK: Generate a prediction with the following structure:
    
    CONDENSED Structure (100-120 words):
    - Paragraph 1: Lead with ANALYTICS DECISION + win probability in ONE bold sentence
-   - Paragraph 2: ${hasOdds ? 'Reference betting odds as market context (one sentence)' : 'Consolidate injuries for both teams'}
+   - Paragraph 2: ${hasOdds ? 'State ACTUAL BETTING ODDS with specific numbers (e.g., "-150 favorites", "+230 underdogs") and note if analytics agree/disagree' : 'Consolidate injuries for both teams'}
    - Paragraph 3: ${hasOdds ? 'Consolidate ALL injuries for both teams in ONE section' : 'Combine form, standings, advantage into ONE statement'}
    - Paragraph 4: Combine form, standings, ${hasOdds ? 'and advantage' : 'home advantage'} into ONE focused statement
    - Paragraph 5 (optional): ONE sentence final synthesis emphasizing analytics
    - Remove ALL repetitive language - every sentence must add new information
    - Write in confident, analytical tone with bold emphasis on key points
+   ${hasOdds ? '- CRITICAL: Users pay for odds data - you MUST mention the actual moneyline values' : ''}
 
 4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
 
@@ -505,18 +506,18 @@ EXAMPLE of required ANALYTICS-FIRST format (100-120 words):
 
 ${hasOdds ? 
 `WHEN ANALYTICS AGREE WITH MARKET:
-"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).** The betting market agrees with this assessment.
+"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).** The betting market has Oklahoma City as -285 favorites, aligning with The Machine's assessment.
 
 **Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford.
 
 **Oklahoma City's strong defensive metrics, home-court advantage, and Houston's devastating injury situation create a decisive analytical edge.**"
 
 WHEN ANALYTICS DISAGREE WITH MARKET (VALUE OPPORTUNITY):
-"**The Machine's analytics favor New Orleans (62% calculated win probability) despite being betting underdogs, based on superior offensive efficiency (78/100 vs 65/100), minimal injury impact (95/100 vs 52/100), and strong recent form (4-1 vs 1-4).** 🎯 VALUE ALERT: Analytics identify an edge the market missed.
+"**The Machine's analytics favor New Orleans (62% calculated win probability) based on superior offensive efficiency (78/100 vs 65/100), minimal injury impact (95/100 vs 52/100), and strong recent form (4-1 vs 1-4).** 🎯 VALUE ALERT: The betting market has San Antonio as -150 favorites, but analytics identify clear value in the Pelicans.
 
 **Key injuries favor New Orleans:** Spurs miss Victor Wembanyama (knee) and Keldon Johnson (ankle), while the Pelicans are near-fully healthy with only minor absences.
 
-**The analytics strongly favor New Orleans based on superior offensive metrics, roster health, and San Antonio's depleted lineup - creating value against the betting market.**"` :
+**The analytics strongly favor New Orleans based on superior offensive metrics, roster health, and San Antonio's depleted lineup - creating significant value against the betting market.**"` :
 `"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**
 
 **Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford.
