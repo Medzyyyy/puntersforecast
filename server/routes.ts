@@ -827,8 +827,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isFollowing = currentUserId ? await storage.isFollowing(currentUserId, userId) : false;
       const stats = await storage.getUserStats(userId);
       
-      // Show all recent picks to everyone (no participation requirement)
-      const recentPicks = await storage.getUserRecentPicks(userId, 10);
+      // Only show recent picks to authenticated users
+      const recentPicks = currentUserId ? await storage.getUserRecentPicks(userId, 10) : [];
 
       const isMutualFollow = currentUserId && currentUserId !== userId 
         ? await storage.isFollowing(userId, currentUserId) 
@@ -1133,9 +1133,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { matchId } = req.params;
       const { text, isGuest, guestUsername } = req.body;
 
-      // Validate input
-      if (!text || !text.trim()) {
+      // Validate message text
+      if (!text || typeof text !== 'string' || !text.trim()) {
         return res.status(400).json({ message: "Message text is required" });
+      }
+
+      const trimmedText = text.trim();
+      if (trimmedText.length > 500) {
+        return res.status(400).json({ message: "Message text must be less than 500 characters" });
       }
 
       const match = await storage.getMatch(matchId);
@@ -1144,18 +1149,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Handle guest messages
-      if (isGuest) {
-        if (!guestUsername || !guestUsername.trim()) {
+      if (isGuest && !userId) {
+        // Guest message - validate username
+        if (!guestUsername || typeof guestUsername !== 'string' || !guestUsername.trim()) {
           return res.status(400).json({ message: "Guest username is required" });
+        }
+
+        const trimmedUsername = guestUsername.trim();
+        
+        // Server-side validation (matching client-side rules)
+        if (trimmedUsername.length < 2) {
+          return res.status(400).json({ message: "Username must be at least 2 characters" });
+        }
+        
+        if (trimmedUsername.length > 20) {
+          return res.status(400).json({ message: "Username must be less than 20 characters" });
+        }
+        
+        if (!/^[a-zA-Z0-9_-]+$/.test(trimmedUsername)) {
+          return res.status(400).json({ message: "Username can only contain letters, numbers, dashes, and underscores" });
         }
 
         const message = await storage.createMessage({
           threadId: match.roomThreadId,
           userId: null,
           kind: "USER",
-          text: text.trim(),
+          text: trimmedText,
           isGuest: true,
-          guestUsername: guestUsername.trim(),
+          guestUsername: trimmedUsername,
         });
 
         if (wss) {
@@ -1182,11 +1203,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Must make a pick to post messages" });
       }
 
+      // Authenticated users cannot spoof guest messages
       const message = await storage.createMessage({
         threadId: match.roomThreadId,
         userId,
         kind: "USER",
-        text: text.trim(),
+        text: trimmedText,
+        isGuest: false,
+        guestUsername: null,
       });
 
       if (wss) {
