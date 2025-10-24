@@ -12,6 +12,7 @@ import { initializeCronJobs, getMelbourneDateKey, dailyGoldSelection } from "./c
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
+import { isProfaneUsername } from "./profanity-filter";
 
 let wss: WebSocketServer;
 
@@ -1186,6 +1187,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         if (!/^[a-zA-Z0-9_-]+$/.test(trimmedUsername)) {
           return res.status(400).json({ message: "Username can only contain letters, numbers, dashes, and underscores" });
+        }
+        
+        // Check for profanity
+        if (isProfaneUsername(trimmedUsername)) {
+          return res.status(400).json({ message: "Username contains inappropriate language" });
         }
 
         const message = await storage.createMessage({
