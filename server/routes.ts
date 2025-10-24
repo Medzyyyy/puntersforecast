@@ -16,6 +16,32 @@ import { isProfaneUsername } from "./profanity-filter";
 
 let wss: WebSocketServer;
 
+// Track which clients are in which match chat rooms
+// Map<matchId, Set<WebSocket>>
+const chatRooms = new Map<string, Set<WebSocket>>();
+
+// Helper to get user count for a match chat
+function getChatUserCount(matchId: string): number {
+  return chatRooms.get(matchId)?.size || 0;
+}
+
+// Helper to broadcast user count to all clients in a room
+function broadcastUserCount(matchId: string) {
+  const count = getChatUserCount(matchId);
+  const room = chatRooms.get(matchId);
+  
+  if (room) {
+    room.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(JSON.stringify({
+          type: "user_count",
+          data: { matchId, count },
+        }));
+      }
+    });
+  }
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   // Set up session middleware for custom auth
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -1096,6 +1122,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get active user count for a match chat
+  app.get('/api/matches/:matchId/user-count', async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+      const count = getChatUserCount(matchId);
+      res.json({ count });
+    } catch (error) {
+      console.error("Error fetching user count:", error);
+      res.status(500).json({ message: "Failed to fetch user count" });
+    }
+  });
+
   app.get('/api/matches/:matchId/chat', async (req: any, res) => {
     try {
       const { matchId } = req.params;
@@ -1819,14 +1857,74 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket & { currentMatchId?: string }) => {
     console.log('WebSocket client connected');
 
     ws.on('message', (data) => {
-      console.log('Received:', data.toString());
+      try {
+        const message = JSON.parse(data.toString());
+        
+        // Handle join chat room
+        if (message.type === 'join_chat' && message.matchId) {
+          const matchId = message.matchId;
+          
+          // Leave previous room if any
+          if (ws.currentMatchId) {
+            const prevRoom = chatRooms.get(ws.currentMatchId);
+            if (prevRoom) {
+              prevRoom.delete(ws);
+              broadcastUserCount(ws.currentMatchId);
+              if (prevRoom.size === 0) {
+                chatRooms.delete(ws.currentMatchId);
+              }
+            }
+          }
+          
+          // Join new room
+          if (!chatRooms.has(matchId)) {
+            chatRooms.set(matchId, new Set());
+          }
+          chatRooms.get(matchId)!.add(ws);
+          ws.currentMatchId = matchId;
+          
+          // Broadcast updated count
+          broadcastUserCount(matchId);
+          console.log(`WebSocket client joined chat ${matchId} (${getChatUserCount(matchId)} users)`);
+        }
+        
+        // Handle leave chat room
+        if (message.type === 'leave_chat' && message.matchId) {
+          const matchId = message.matchId;
+          const room = chatRooms.get(matchId);
+          if (room) {
+            room.delete(ws);
+            broadcastUserCount(matchId);
+            if (room.size === 0) {
+              chatRooms.delete(matchId);
+            }
+          }
+          if (ws.currentMatchId === matchId) {
+            ws.currentMatchId = undefined;
+          }
+          console.log(`WebSocket client left chat ${matchId}`);
+        }
+      } catch (error) {
+        console.error('WebSocket message error:', error);
+      }
     });
 
     ws.on('close', () => {
+      // Clean up when client disconnects
+      if (ws.currentMatchId) {
+        const room = chatRooms.get(ws.currentMatchId);
+        if (room) {
+          room.delete(ws);
+          broadcastUserCount(ws.currentMatchId);
+          if (room.size === 0) {
+            chatRooms.delete(ws.currentMatchId);
+          }
+        }
+      }
       console.log('WebSocket client disconnected');
     });
   });
