@@ -309,6 +309,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/picks/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { matchId } = req.params;
+
+      const pick = await storage.getUserPickForMatch(userId, matchId);
+      
+      if (!pick) {
+        return res.status(404).json({ message: "No pick found for this match" });
+      }
+
+      res.json({ pick: pick.choice });
+    } catch (error) {
+      console.error("Error fetching user pick:", error);
+      res.status(500).json({ message: "Failed to fetch pick" });
+    }
+  });
+
   app.post('/api/picks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
