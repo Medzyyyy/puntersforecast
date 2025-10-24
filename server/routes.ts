@@ -317,7 +317,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const pick = await storage.getUserPickForMatch(userId, matchId);
       
       if (!pick) {
-        return res.status(404).json({ message: "No pick found for this match" });
+        return res.json(null);
       }
 
       res.json({ pick: pick.choice });
