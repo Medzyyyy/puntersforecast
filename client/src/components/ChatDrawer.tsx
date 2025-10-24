@@ -51,7 +51,7 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
   const { showLoginModal } = useAuthModal();
   const [message, setMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { lastMessage: wsMessage } = useWebSocket();
+  const { lastMessage: wsMessage, joinChatRoom, leaveChatRoom, getUserCount } = useWebSocket();
 
   const { data: messages, refetch } = useQuery<Message[]>({
     queryKey: ["/api/matches", matchId, "chat"],
@@ -92,6 +92,14 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // Join chat room on mount, leave on unmount
+  useEffect(() => {
+    joinChatRoom(matchId);
+    return () => {
+      leaveChatRoom(matchId);
+    };
+  }, [matchId, joinChatRoom, leaveChatRoom]);
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (message.trim() && userHasPicked) {
@@ -102,9 +110,15 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between p-4 border-b border-border">
-        <h3 className="font-mono font-bold" data-testid="text-chat-title">
-          {matchTitle} — Group Chat · {status}
-        </h3>
+        <div className="flex items-center gap-3">
+          <h3 className="font-mono font-bold" data-testid="text-chat-title">
+            {matchTitle} — Group Chat · {status}
+          </h3>
+          <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground" data-testid="text-user-count">
+            <span className="inline-block w-2 h-2 bg-green-500 rounded-full"></span>
+            {getUserCount(matchId)} online
+          </div>
+        </div>
       </div>
 
       {/* Play-by-Play Section */}
