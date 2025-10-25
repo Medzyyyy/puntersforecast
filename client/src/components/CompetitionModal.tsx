@@ -33,17 +33,17 @@ export default function CompetitionModal() {
       {/* Competition Modal */}
       <Dialog open={isOpen} onOpenChange={handleClose}>
         <DialogContent 
-          className="max-w-2xl border-2 border-yellow-500/30 bg-background"
+          className="max-w-2xl max-h-[90svh] border-2 border-yellow-500/30 bg-background flex flex-col"
           data-testid="modal-competition"
         >
-          <DialogHeader>
+          <DialogHeader className="shrink-0">
             <DialogTitle className="flex items-center gap-3 text-2xl font-mono">
               <Trophy className="w-8 h-8 text-yellow-500" />
               <span className="text-yellow-500">$50 USD COMPETITION</span>
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-6 font-mono text-sm">
+          <div className="space-y-6 font-mono text-sm overflow-y-auto pr-2 flex-1 min-h-0">
             {/* Competition Details */}
             <div className="p-4 border border-yellow-500/20 bg-yellow-500/5">
               <div className="flex items-center gap-2 mb-2">
