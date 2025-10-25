@@ -10,8 +10,9 @@ import { CookieBanner } from "@/components/CookieBanner";
 import { LoginModal } from "@/components/LoginModal";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthModalProvider } from "@/contexts/AuthModalContext";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { initializeAnalytics, trackPageView } from "@/lib/analytics";
 
 import Home from "@/pages/Home";
 import Signup from "@/pages/Signup";
@@ -35,6 +36,15 @@ function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [location] = useLocation();
+  const [previousLocation, setPreviousLocation] = useState(location);
+  
+  // Track page views on route change (skip initial render since initializeAnalytics handles it)
+  useEffect(() => {
+    if (location !== previousLocation) {
+      trackPageView(location);
+      setPreviousLocation(location);
+    }
+  }, [location, previousLocation]);
   
   // Hidden feed page - no header, no navigation
   const isHiddenFeed = location === "/m7k9p2x8q4n6w3j5";
@@ -83,6 +93,11 @@ function Router() {
 }
 
 function App() {
+  // Initialize Google Analytics on app mount
+  useEffect(() => {
+    initializeAnalytics();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>

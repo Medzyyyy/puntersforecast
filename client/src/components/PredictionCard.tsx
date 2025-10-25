@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
+import { analytics } from "@/lib/analytics";
 
 interface InjuryReport {
   playerName: string;
@@ -94,6 +95,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const [linkCopied, setLinkCopied] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
+  // Track prediction view on mount
+  useEffect(() => {
+    analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
+  }, [data.match.id, data.match.league]);
+
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
       showLoginModal();
@@ -107,6 +113,10 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopied(true);
+      
+      // Track share click
+      analytics.prediction.share(data.match.id, data.match.league as 'NBA' | 'EPL');
+      
       toast({
         title: "Link copied!",
         description: "Share this match chat with anyone",
@@ -129,7 +139,13 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       });
       return await response.json();
     },
-    onSuccess: async () => {
+    onSuccess: async (_, choice) => {
+      // Track pick made
+      const team = choice === "AGREE" ? 
+        (data.prediction.machinePick === "HOME" ? "home" : "away") :
+        (data.prediction.machinePick === "HOME" ? "away" : "home");
+      analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
+      
       // Invalidate both endpoints and wait for completion
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),

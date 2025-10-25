@@ -12,6 +12,7 @@ import { Send, Share2, Check } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { GuestUsernameModal } from "@/components/GuestUsernameModal";
 import { useAuthModal } from "@/contexts/AuthModalContext";
+import { analytics } from "@/lib/analytics";
 
 interface ChatMessage {
   id: string;
@@ -100,6 +101,11 @@ export default function MatchChat() {
       await apiRequest("POST", `/api/matches/${params?.matchId}/chat`, payload);
     },
     onSuccess: () => {
+      // Track chat message sent
+      if (params?.matchId) {
+        analytics.chat.message(params.matchId, !currentUser);
+      }
+      
       queryClient.invalidateQueries({
         queryKey: ["/api/matches", params?.matchId, "chat"],
       });
@@ -166,6 +172,12 @@ export default function MatchChat() {
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopied(true);
+      
+      // Track share click
+      if (params?.matchId) {
+        analytics.chat.share(params.matchId);
+      }
+      
       toast({
         title: "Link copied!",
         description: "Share this match chat with anyone",
@@ -184,6 +196,13 @@ export default function MatchChat() {
     setGuestUsername(username);
     localStorage.setItem("guestUsername", username);
     setShowGuestModal(false);
+    
+    // Track guest username set and chat join
+    analytics.user.guestUsername();
+    if (params?.matchId) {
+      analytics.chat.join(params.matchId, true);
+    }
+    
     toast({
       title: "Welcome!",
       description: `Chatting as ${username}`,
