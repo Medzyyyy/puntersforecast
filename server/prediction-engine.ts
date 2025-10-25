@@ -56,6 +56,173 @@ interface PredictionResult {
   leagueInjuries?: InjuryReport[];
 }
 
+function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean): string {
+  return `
+=================================================================
+🎯 THE MACHINE'S ANALYTICS-FIRST PREDICTION (PRIMARY DIRECTIVE):
+=================================================================
+The Machine uses INDEPENDENT multi-factor statistical analysis to make predictions.
+Betting odds are NOT a decision factor - they're reference data for VALUE detection.
+
+PREDICTION METHODOLOGY - Analytics weights (100% total):
+• 35% Team Performance Stats (offensive/defensive efficiency, pace, shooting)
+• 25% Injury Impact (roster health, key player availability)  
+• 20% Head-to-Head History (recent matchup results, trends)
+• 10% Rest Advantage (fatigue, days between games)
+• 10% Home Court Advantage (venue factors, travel)
+• 0% Betting Odds (reference only - NOT a prediction factor)
+
+⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
+
+INDEPENDENT WIN PROBABILITIES (analytics-calculated):
+- ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
+- ${awayTeam.name}: ${analyticsResult.awayWinProbability}%
+
+CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
+
+KEY ANALYTICAL FACTORS (what drove this pick):
+${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
+
+TEAM ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
+
+ADVANCED ANALYTICS - ${homeTeam.name}:
+Four Factors (Dean Oliver's Framework):
+  • eFG%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct.toFixed(1)}% (league avg ~52%)
+  • TOV%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct.toFixed(1)}% (lower is better, avg ~14%)
+  • ORB%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.orbPct.toFixed(1)}% (league avg ~23%)
+  • FTr: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.ftr.toFixed(1)} (free throw rate, avg ~20)
+Shot Quality Zones:
+  • Rim Attempt Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.rimAttRate.toFixed(1)}% (modern offense >35%)
+  • Corner-3 Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.corner3AttRate.toFixed(1)}% (elite >12%)
+  • Above-Break-3 Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.aboveBreak3AttRate.toFixed(1)}%
+  • Mid-Range Rate: ${((analyticsResult.homeAnalytics.advanced?.shotZones?.shortMidAttRate || 0) + (analyticsResult.homeAnalytics.advanced?.shotZones?.longMidAttRate || 0)).toFixed(1)}% (modern offense <20%)
+  • Expected eFG%: ${analyticsResult.homeAnalytics.advanced?.shotZones?.expectedEfg.toFixed(1)}%
+  • Shot Quality Index: ${analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
+
+${awayTeam.name} (AWAY):
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+
+ADVANCED ANALYTICS - ${awayTeam.name}:
+Four Factors (Dean Oliver's Framework):
+  • eFG%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct.toFixed(1)}% (league avg ~52%)
+  • TOV%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct.toFixed(1)}% (lower is better, avg ~14%)
+  • ORB%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.orbPct.toFixed(1)}% (league avg ~23%)
+  • FTr: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.ftr.toFixed(1)} (free throw rate, avg ~20)
+Shot Quality Zones:
+  • Rim Attempt Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.rimAttRate.toFixed(1)}% (modern offense >35%)
+  • Corner-3 Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.corner3AttRate.toFixed(1)}% (elite >12%)
+  • Above-Break-3 Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.aboveBreak3AttRate.toFixed(1)}%
+  • Mid-Range Rate: ${((analyticsResult.awayAnalytics.advanced?.shotZones?.shortMidAttRate || 0) + (analyticsResult.awayAnalytics.advanced?.shotZones?.longMidAttRate || 0)).toFixed(1)}% (modern offense <20%)
+  • Expected eFG%: ${analyticsResult.awayAnalytics.advanced?.shotZones?.expectedEfg.toFixed(1)}%
+  • Shot Quality Index: ${analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
+
+MATCHUP ANALYSIS:
+  • eFG% Differential: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0)).toFixed(1)}% eFG advantage
+  • Turnover Battle: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct || 0) < (analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct || 0) ? homeTeam.name : awayTeam.name} protects ball better (lower TOV%)
+  • Shot Quality Edge: ${(analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex || 0) > (analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex || 0) ? homeTeam.name : awayTeam.name} has superior shot selection
+
+${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 VALUE OPPORTUNITY ALERT! 🎯
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The Machine's analytics DISAGREE with the betting market!
+
+${analyticsResult.marketComparison.reason}
+
+This is a VALUE opportunity where analytics identify an edge the market missed.
+Your analysis should HIGHLIGHT why analytics see value that Vegas doesn't.
+This disagreement INCREASES confidence - explain the analytical edge clearly.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
+⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+The analytics decision above is FINAL. This is what you're predicting.
+The analytics engine ran FIRST and calculated this pick independently.
+Your job: EXPLAIN the analytical reasoning behind this pick.
+DO NOT second-guess or override the analytics recommendation.
+${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
+=================================================================
+`;
+}
+
+function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean): string {
+  return `
+=================================================================
+⚽ THE MACHINE'S ANALYTICS-FIRST PREDICTION (PRIMARY DIRECTIVE):
+=================================================================
+The Machine uses INDEPENDENT multi-factor statistical analysis to make predictions.
+Betting odds are NOT a decision factor - they're reference data for VALUE detection.
+
+PREDICTION METHODOLOGY - Analytics weights (100% total):
+• 35% Team Performance Stats (goals scored/conceded, possession, shots on target)
+• 25% Injury Impact (squad depth, key player availability)  
+• 20% Head-to-Head History (recent matchup results, trends)
+• 10% Rest Advantage (fixture congestion, days between matches)
+• 10% Home Ground Advantage (home form, travel factors)
+• 0% Betting Odds (reference only - NOT a prediction factor)
+
+⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
+
+INDEPENDENT WIN PROBABILITIES (analytics-calculated):
+- ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
+- ${awayTeam.name}: ${analyticsResult.awayWinProbability}%
+- Draw: ${analyticsResult.drawProbability}%
+
+CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
+
+KEY ANALYTICAL FACTORS (what drove this pick):
+${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
+
+TEAM ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (attacking threat)
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (defensive solidity)
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy squad)
+- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
+
+${awayTeam.name} (AWAY):
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (attacking threat)
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (defensive solidity)
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy squad)
+
+FOOTBALL-SPECIFIC ANALYSIS:
+  • Attacking Efficiency: Compare goals scored per match, shots on target, conversion rates
+  • Defensive Stability: Compare clean sheets, goals conceded, defensive organization
+  • Form Momentum: Recent results trend (wins, draws, losses in last 5-10 matches)
+  • Squad Depth: Impact of injuries on starting XI and tactical flexibility
+  • Home Form vs Away Form: How teams perform at home vs on the road
+
+${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚽ VALUE OPPORTUNITY ALERT! ⚽
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The Machine's analytics DISAGREE with the betting market!
+
+${analyticsResult.marketComparison.reason}
+
+This is a VALUE opportunity where analytics identify an edge the market missed.
+Your analysis should HIGHLIGHT why analytics see value that bookmakers don't.
+This disagreement INCREASES confidence - explain the analytical edge clearly.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
+⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+The analytics decision above is FINAL. This is what you're predicting.
+The analytics engine ran FIRST and calculated this pick independently.
+Your job: EXPLAIN the analytical reasoning behind this pick using FOOTBALL terminology.
+DO NOT second-guess or override the analytics recommendation.
+DO NOT use basketball terms (eFG%, turnovers, free throws, etc.).
+USE football-specific language: possession, shots on target, clean sheets, set pieces, etc.
+${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
+=================================================================
+`;
+}
+
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
   const { match, homeTeam, awayTeam } = context;
 
@@ -158,9 +325,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
   // Must have: BOTH teams' stats to prevent hallucination and biased analytics
   // Odds are optional (0% weight in analytics) but shown for transparency when available
-  const hasOdds = oddsData && oddsData.bookmakers.length > 0;
-  const hasHomeStats = homeTeamInfo && homeForm.length > 0;
-  const hasAwayStats = awayTeamInfo && awayForm.length > 0;
+  const hasOdds = !!(oddsData && oddsData.bookmakers.length > 0);
+  const hasHomeStats = !!(homeTeamInfo && homeForm.length > 0);
+  const hasAwayStats = !!(awayTeamInfo && awayForm.length > 0);
   const hasBothTeamStats = hasHomeStats && hasAwayStats;
   
   if (!hasBothTeamStats) {
@@ -321,98 +488,10 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
 =================================================================
 `;
 
-  const analyticsGuidance = `
-=================================================================
-🎯 THE MACHINE'S ANALYTICS-FIRST PREDICTION (PRIMARY DIRECTIVE):
-=================================================================
-The Machine uses INDEPENDENT multi-factor statistical analysis to make predictions.
-Betting odds are NOT a decision factor - they're reference data for VALUE detection.
-
-PREDICTION METHODOLOGY - Analytics weights (100% total):
-• 35% Team Performance Stats (offensive/defensive efficiency, pace, shooting)
-• 25% Injury Impact (roster health, key player availability)  
-• 20% Head-to-Head History (recent matchup results, trends)
-• 10% Rest Advantage (fatigue, days between games)
-• 10% Home Court Advantage (venue factors, travel)
-• 0% Betting Odds (reference only - NOT a prediction factor)
-
-⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
-
-INDEPENDENT WIN PROBABILITIES (analytics-calculated):
-- ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
-- ${awayTeam.name}: ${analyticsResult.awayWinProbability}%${match.league === 'EPL' ? `\n- Draw: ${analyticsResult.drawProbability}%` : ''}
-
-CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
-
-KEY ANALYTICAL FACTORS (what drove this pick):
-${analyticsResult.keyFactors.map(f => `✓ ${f}`).join('\n')}
-
-TEAM ANALYTICS BREAKDOWN:
-${homeTeam.name} (HOME):
-- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100
-- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100
-- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
-- Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
-- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
-
-ADVANCED ANALYTICS - ${homeTeam.name}:
-Four Factors (Dean Oliver's Framework):
-  • eFG%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct.toFixed(1)}% (league avg ~52%)
-  • TOV%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct.toFixed(1)}% (lower is better, avg ~14%)
-  • ORB%: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.orbPct.toFixed(1)}% (league avg ~23%)
-  • FTr: ${analyticsResult.homeAnalytics.advanced?.fourFactors?.ftr.toFixed(1)} (free throw rate, avg ~20)
-Shot Quality Zones:
-  • Rim Attempt Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.rimAttRate.toFixed(1)}% (modern offense >35%)
-  • Corner-3 Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.corner3AttRate.toFixed(1)}% (elite >12%)
-  • Above-Break-3 Rate: ${analyticsResult.homeAnalytics.advanced?.shotZones?.aboveBreak3AttRate.toFixed(1)}%
-  • Mid-Range Rate: ${((analyticsResult.homeAnalytics.advanced?.shotZones?.shortMidAttRate || 0) + (analyticsResult.homeAnalytics.advanced?.shotZones?.longMidAttRate || 0)).toFixed(1)}% (modern offense <20%)
-  • Expected eFG%: ${analyticsResult.homeAnalytics.advanced?.shotZones?.expectedEfg.toFixed(1)}%
-  • Shot Quality Index: ${analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
-
-${awayTeam.name} (AWAY):
-- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100
-- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100
-- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
-- Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
-
-ADVANCED ANALYTICS - ${awayTeam.name}:
-Four Factors (Dean Oliver's Framework):
-  • eFG%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct.toFixed(1)}% (league avg ~52%)
-  • TOV%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct.toFixed(1)}% (lower is better, avg ~14%)
-  • ORB%: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.orbPct.toFixed(1)}% (league avg ~23%)
-  • FTr: ${analyticsResult.awayAnalytics.advanced?.fourFactors?.ftr.toFixed(1)} (free throw rate, avg ~20)
-Shot Quality Zones:
-  • Rim Attempt Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.rimAttRate.toFixed(1)}% (modern offense >35%)
-  • Corner-3 Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.corner3AttRate.toFixed(1)}% (elite >12%)
-  • Above-Break-3 Rate: ${analyticsResult.awayAnalytics.advanced?.shotZones?.aboveBreak3AttRate.toFixed(1)}%
-  • Mid-Range Rate: ${((analyticsResult.awayAnalytics.advanced?.shotZones?.shortMidAttRate || 0) + (analyticsResult.awayAnalytics.advanced?.shotZones?.longMidAttRate || 0)).toFixed(1)}% (modern offense <20%)
-  • Expected eFG%: ${analyticsResult.awayAnalytics.advanced?.shotZones?.expectedEfg.toFixed(1)}%
-  • Shot Quality Index: ${analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
-
-MATCHUP ANALYSIS:
-  • eFG% Differential: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0)).toFixed(1)}% eFG advantage
-  • Turnover Battle: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct || 0) < (analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct || 0) ? homeTeam.name : awayTeam.name} protects ball better (lower TOV%)
-  • Shot Quality Edge: ${(analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex || 0) > (analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex || 0) ? homeTeam.name : awayTeam.name} has superior shot selection
-
-${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🎯 VALUE OPPORTUNITY ALERT! 🎯
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-The Machine's analytics DISAGREE with the betting market!
-
-${analyticsResult.marketComparison.reason}
-
-This is a VALUE opportunity where analytics identify an edge the market missed.
-Your analysis should HIGHLIGHT why analytics see value that Vegas doesn't.
-This disagreement INCREASES confidence - explain the analytical edge clearly.
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
-⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
-The analytics decision above is FINAL. This is what you're predicting.
-The analytics engine ran FIRST and calculated this pick independently.
-Your job: EXPLAIN the analytical reasoning behind this pick.
-DO NOT second-guess or override the analytics recommendation.
-${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
-=================================================================
-`;
+  // Build sport-specific analytics guidance
+  const analyticsGuidance = match.league === 'NBA' 
+    ? buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds)
+    : buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds);
 
   const oddsContextEducation = hasOdds ? `
 
