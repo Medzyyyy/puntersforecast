@@ -87,29 +87,23 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Gold Matches:</span> Each day, The Machine selects one "Gold Match" - correctly predicting it earns bonus stars
+                    <span className="font-bold text-foreground">Earn Stars:</span> Agree or Disagree with The Machine's predictions. Correct picks earn stars
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">2.</span>
                   <div>
-                    <span className="font-bold text-foreground">Earn Stars:</span> Agree or Disagree with The Machine's predictions. Correct picks earn stars
+                    <span className="font-bold text-foreground">Build Streaks:</span> Consecutive correct predictions multiply your star earnings
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">3.</span>
                   <div>
-                    <span className="font-bold text-foreground">Build Streaks:</span> Consecutive correct predictions multiply your star earnings
-                  </div>
-                </div>
-                <div className="flex gap-3">
-                  <span className="text-yellow-500 font-bold shrink-0">4.</span>
-                  <div>
                     <span className="font-bold text-foreground">Rank Up:</span> Progress through ranks: Rookie → Scout → Analyst → Strategist → Expert → Oracle
                   </div>
                 </div>
                 <div className="flex gap-3">
-                  <span className="text-yellow-500 font-bold shrink-0">5.</span>
+                  <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
                     <span className="font-bold text-foreground">Winner:</span> Player with the most total stars by Nov 2nd wins $50 USD via PayPal
                   </div>
