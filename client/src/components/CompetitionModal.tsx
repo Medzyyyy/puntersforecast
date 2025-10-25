@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Trophy, X, Star, TrendingUp, Calendar, DollarSign } from "lucide-react";
+import { Trophy, Star, TrendingUp, Calendar, DollarSign } from "lucide-react";
 
 const STORAGE_KEY = "competition-modal-seen";
 
@@ -37,20 +37,10 @@ export default function CompetitionModal() {
           data-testid="modal-competition"
         >
           <DialogHeader>
-            <div className="flex items-center justify-between">
-              <DialogTitle className="flex items-center gap-3 text-2xl font-mono">
-                <Trophy className="w-8 h-8 text-yellow-500" />
-                <span className="text-yellow-500">$50 USD COMPETITION</span>
-              </DialogTitle>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleClose}
-                data-testid="button-close-modal"
-              >
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
+            <DialogTitle className="flex items-center gap-3 text-2xl font-mono">
+              <Trophy className="w-8 h-8 text-yellow-500" />
+              <span className="text-yellow-500">$50 USD COMPETITION</span>
+            </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-6 font-mono text-sm">
