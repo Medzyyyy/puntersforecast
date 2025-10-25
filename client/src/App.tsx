@@ -8,6 +8,7 @@ import { Header } from "@/components/Header";
 import { NavigationMenu } from "@/components/NavigationMenu";
 import { CookieBanner } from "@/components/CookieBanner";
 import { LoginModal } from "@/components/LoginModal";
+import CompetitionModal from "@/components/CompetitionModal";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthModalProvider } from "@/contexts/AuthModalContext";
 import { useState, useEffect } from "react";
@@ -88,6 +89,7 @@ function Router() {
       
       <CookieBanner />
       <LoginModal />
+      <CompetitionModal />
     </div>
   );
 }
