@@ -101,6 +101,18 @@ export default function DMThread() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [thread]);
 
+  useEffect(() => {
+    if (threadId && user) {
+      apiRequest("POST", `/api/dm-threads/${threadId}/mark-viewed`, {})
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["/api/messages/unread-count"] });
+        })
+        .catch((error) => {
+          console.error("Error marking thread as viewed:", error);
+        });
+    }
+  }, [threadId, user]);
+
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (messageText.trim() && !sendMessageMutation.isPending) {

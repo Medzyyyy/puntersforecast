@@ -36,6 +36,14 @@ export function Header({ onMenuClick }: HeaderProps) {
     refetchInterval: 30000,
   });
 
+  const { data: unreadMessages } = useQuery<{ count: number }>({
+    queryKey: ["/api/messages/unread-count"],
+    enabled: isAuthenticated,
+    refetchInterval: 30000,
+  });
+
+  const hasUnreadMessages = unreadMessages && unreadMessages.count > 0;
+
   const logoutMutation = useMutation({
     mutationFn: async () => {
       return await apiRequest("POST", "/api/auth/logout", {});
@@ -139,8 +147,11 @@ export function Header({ onMenuClick }: HeaderProps) {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/messages" data-testid="link-messages">
-                      Messages
+                    <Link href="/messages" data-testid="link-messages" className="flex items-center justify-between">
+                      <span>Messages</span>
+                      {hasUnreadMessages && (
+                        <span className="inline-block w-2 h-2 bg-destructive rounded-full" data-testid="indicator-unread-messages"></span>
+                      )}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>

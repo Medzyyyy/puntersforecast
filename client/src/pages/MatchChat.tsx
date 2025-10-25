@@ -227,15 +227,15 @@ export default function MatchChat() {
 
   return (
     <div className="container mx-auto py-4 px-4 max-w-6xl h-[calc(100vh-4rem)] flex flex-col gap-4">
-      <Card className="flex-[3] flex flex-col overflow-hidden">
-        <CardHeader className="py-3">
+      <Card className="flex-[3] flex flex-col overflow-hidden min-h-0">
+        <CardHeader className="py-3 shrink-0">
           <CardTitle className="text-lg font-mono">
             {match && match.status === "LIVE" 
               ? `${match.awayTeamAbbr} ${match.scoreAway || 0} - ${match.scoreHome || 0} ${match.homeTeamAbbr}`
               : "Live Play-by-Play"}
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex-1 overflow-y-auto p-3 space-y-2">
+        <CardContent className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
           {!playByPlayEvents || playByPlayEvents.length === 0 ? (
             <div className="text-sm text-muted-foreground font-mono">
               No updates yet. Play-by-play will appear here when the match starts.
@@ -299,8 +299,8 @@ export default function MatchChat() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="flex-1 flex flex-col p-0">
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <CardContent className="flex-1 flex flex-col p-0 min-h-0">
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
             {userMessages.length === 0 ? (
               <div className="text-sm text-muted-foreground font-mono p-2">
                 No messages yet. Be the first to share your thoughts!

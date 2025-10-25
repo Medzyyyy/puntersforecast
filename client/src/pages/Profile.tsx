@@ -336,7 +336,7 @@ export default function Profile() {
               <h3 className="font-mono font-bold mb-3">
                 Recent Picks
               </h3>
-              <div className="space-y-2">
+              <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
                 {data.recentPicks.length === 0 ? (
                   <div className="text-sm text-muted-foreground">
                     No picks yet

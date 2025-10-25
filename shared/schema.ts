@@ -410,6 +410,7 @@ export type InsertThread = typeof threads.$inferInsert;
 export const threadParticipants = pgTable("thread_participants", {
   threadId: varchar("thread_id").notNull().references(() => threads.id),
   userId: varchar("user_id").notNull().references(() => users.id),
+  lastViewedAt: timestamp("last_viewed_at"),
 }, (table) => ({
   pk: primaryKey({ columns: [table.threadId, table.userId] }),
 }));

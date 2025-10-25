@@ -701,6 +701,7 @@ export class DatabaseStorage implements IStorage {
       .select({
         threadId: threadParticipants.threadId,
         thread: threads,
+        lastViewedAt: threadParticipants.lastViewedAt,
       })
       .from(threadParticipants)
       .innerJoin(threads, eq(threadParticipants.threadId, threads.id))
@@ -710,7 +711,7 @@ export class DatabaseStorage implements IStorage {
       ));
     
     const threadsWithParticipants = await Promise.all(
-      userThreads.map(async ({ threadId, thread }) => {
+      userThreads.map(async ({ threadId, thread, lastViewedAt }) => {
         const participants = await db
           .select({
             userId: users.id,
@@ -733,6 +734,7 @@ export class DatabaseStorage implements IStorage {
           ...thread,
           participants,
           lastMessage: lastMessage[0] || null,
+          lastViewedAt,
         };
       })
     );
@@ -755,6 +757,18 @@ export class DatabaseStorage implements IStorage {
       .from(threadParticipants)
       .innerJoin(users, eq(threadParticipants.userId, users.id))
       .where(eq(threadParticipants.threadId, threadId));
+  }
+
+  async markThreadAsViewed(threadId: string, userId: string): Promise<void> {
+    await db
+      .update(threadParticipants)
+      .set({ lastViewedAt: new Date() })
+      .where(
+        and(
+          eq(threadParticipants.threadId, threadId),
+          eq(threadParticipants.userId, userId)
+        )
+      );
   }
 
   async createPlayByPlayEvent(event: InsertPlayByPlayEvent): Promise<PlayByPlayEvent> {

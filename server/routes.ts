@@ -1374,6 +1374,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/messages/unread-count', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const dmThreads = await storage.getUserDMThreads(userId);
+      // Check if any thread has unread messages (lastMessage is newer than lastViewedAt)
+      const hasUnread = dmThreads.some(thread => {
+        if (!thread.lastMessage) return false;
+        if (!thread.lastViewedAt) return true; // Never viewed = unread
+        return new Date(thread.lastMessage.createdAt) > new Date(thread.lastViewedAt);
+      });
+      res.json({ count: hasUnread ? 1 : 0 });
+    } catch (error) {
+      console.error("Error checking unread messages:", error);
+      res.status(500).json({ message: "Failed to check unread messages" });
+    }
+  });
+
   app.get('/api/dm-threads', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -1419,6 +1440,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating DM thread:", error);
       res.status(500).json({ message: "Failed to create DM thread" });
+    }
+  });
+
+  app.post('/api/dm-threads/:threadId/mark-viewed', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { threadId } = req.params;
+
+      await storage.markThreadAsViewed(threadId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error marking thread as viewed:", error);
+      res.status(500).json({ message: "Failed to mark thread as viewed" });
     }
   });
 
