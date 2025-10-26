@@ -165,7 +165,7 @@ export default function MachineFeed() {
                     )}
 
                     <div className="mb-2">
-                      <span className="font-bold">Confidence: </span>
+                      <span className="font-bold">Win %: </span>
                       {item.prediction.confidencePct}%
                     </div>
 
