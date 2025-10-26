@@ -120,7 +120,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
                   <MessageSquare className="h-4 w-4 shrink-0" />
                   <div className="flex flex-col items-start gap-1 flex-1 min-w-0">
                     <div className="font-mono font-semibold text-sm truncate w-full">
-                      {chat.homeTeam} vs {chat.awayTeam}
+                      {chat.awayTeam} @ {chat.homeTeam}
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
                       <span>{format(new Date(chat.startTime), "MMM d, h:mm a")}</span>

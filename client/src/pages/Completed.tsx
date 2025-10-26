@@ -94,7 +94,7 @@ export default function Completed() {
                 </div>
 
                 <div className="font-mono font-semibold text-lg">
-                  {match.homeTeam} {match.scoreHome} - {match.scoreAway} {match.awayTeam}
+                  {match.awayTeam} {match.scoreAway} - {match.scoreHome} {match.homeTeam}
                 </div>
 
                 {match.clock && (

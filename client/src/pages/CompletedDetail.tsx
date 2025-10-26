@@ -118,8 +118,8 @@ export default function CompletedDetail() {
           </div>
 
           <CardTitle className="text-2xl font-mono">
-            {match.officialResult}: {match.homeTeam} {match.scoreHome} – {match.scoreAway}{" "}
-            {match.awayTeam}
+            {match.officialResult}: {match.awayTeam} {match.scoreAway} – {match.scoreHome}{" "}
+            {match.homeTeam}
           </CardTitle>
 
           <div className="text-sm text-muted-foreground">

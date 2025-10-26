@@ -195,7 +195,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               {countdown}
             </div>
             <CardTitle className="text-2xl font-mono" data-testid="text-match-title">
-              {data.match.homeTeam} @ {data.match.awayTeam}
+              {data.match.awayTeam} @ {data.match.homeTeam}
             </CardTitle>
           </div>
           <div className="flex gap-2">
@@ -226,7 +226,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               <SheetContent side="right" className="w-full sm:max-w-md p-0">
                 <ChatDrawer
                   matchId={data.match.id}
-                  matchTitle={`${data.match.homeTeam} @ ${data.match.awayTeam}`}
+                  matchTitle={`${data.match.awayTeam} @ ${data.match.homeTeam}`}
                   status={data.match.status}
                   userHasPicked={hasPicked}
                 />
