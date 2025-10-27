@@ -820,18 +820,128 @@ export class DatabaseStorage implements IStorage {
     return result[0]?.count || 0;
   }
 
-  // Get current calendar week boundaries (Monday-Sunday)
+  // Helper to get UTC timestamp for midnight ET on a specific date (handles DST automatically)
+  private getETMidnightUTC(year: number, month: number, day: number): Date {
+    // Start with a UTC date at noon on the target day (safe middle point that won't cross day boundaries)
+    const seedDate = new Date(Date.UTC(year, month, day, 12, 0, 0, 0));
+    
+    let offsetHours = null;
+    
+    // Try method 1: shortOffset format (e.g., "GMT-5")
+    try {
+      const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        timeZoneName: 'shortOffset'
+      });
+      
+      const parts = formatter.formatToParts(seedDate);
+      const offsetPart = parts.find(p => p.type === 'timeZoneName');
+      
+      if (offsetPart) {
+        // Normalize Unicode minus to ASCII hyphen
+        const normalized = offsetPart.value.replace(/−/g, '-').replace(/\u2212/g, '-');
+        
+        // Match formats like: GMT-5, GMT-4, GMT+5:30, GMT-5:30
+        const offsetMatch = normalized.match(/GMT([+-])(\d+)(?::(\d+))?/);
+        if (offsetMatch) {
+          const sign = offsetMatch[1] === '+' ? 1 : -1;
+          const hours = parseInt(offsetMatch[2]);
+          const minutes = offsetMatch[3] ? parseInt(offsetMatch[3]) : 0;
+          offsetHours = sign * (hours + minutes / 60);
+        }
+      }
+    } catch (e) {
+      // shortOffset not supported, fall through to next method
+    }
+    
+    // Method 2: Try short name format (e.g., "EDT", "EST")
+    if (offsetHours === null) {
+      try {
+        const formatter = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/New_York',
+          timeZoneName: 'short'
+        });
+        
+        const parts = formatter.formatToParts(seedDate);
+        const offsetPart = parts.find(p => p.type === 'timeZoneName');
+        
+        if (offsetPart) {
+          const tzName = offsetPart.value;
+          // Map known ET timezone abbreviations
+          if (tzName === 'EDT') {
+            offsetHours = -4; // Eastern Daylight Time
+          } else if (tzName === 'EST') {
+            offsetHours = -5; // Eastern Standard Time
+          }
+        }
+      } catch (e) {
+        // short name not available either
+      }
+    }
+    
+    // Method 3: Fallback - calculate offset by comparing UTC and ET representations
+    if (offsetHours === null) {
+      console.warn('[TIMEZONE] Could not determine ET offset via Intl, calculating manually');
+      
+      const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        hour12: false,
+        hour: '2-digit'
+      });
+      
+      const etHour = parseInt(formatter.format(seedDate));
+      const utcHour = 12; // We used noon UTC as seed
+      
+      // Calculate offset: if UTC noon shows as 07:00 ET, offset is -5
+      offsetHours = etHour - utcHour;
+    }
+    
+    // Calculate midnight ET in UTC
+    // If offset is -5 (EST), midnight ET = 05:00 UTC
+    // If offset is -4 (EDT), midnight ET = 04:00 UTC
+    const utcHour = -offsetHours;
+    return new Date(Date.UTC(year, month, day, utcHour, 0, 0, 0));
+  }
+
+  // Get current calendar week boundaries (Monday-Sunday) in ET timezone
   getCurrentWeekBoundaries(): { start: Date; end: Date } {
     const now = new Date();
-    const start = new Date(now);
-    const dayOfWeek = start.getUTCDay(); // 0 = Sunday, 1 = Monday, etc.
-    const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // If Sunday, go back 6 days to Monday
-    start.setUTCDate(start.getUTCDate() - daysToSubtract);
-    start.setUTCHours(0, 0, 0, 0);
     
-    const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + 6); // Sunday
-    end.setUTCHours(23, 59, 59, 999);
+    // Get date components in ET timezone
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short'
+    });
+    
+    const parts = formatter.formatToParts(now);
+    const year = parseInt(parts.find(p => p.type === 'year')!.value);
+    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+    const day = parseInt(parts.find(p => p.type === 'day')!.value);
+    const weekday = parts.find(p => p.type === 'weekday')!.value;
+    
+    // Map weekday to day offset (Mon=0, Sun=6)
+    const dayMap: { [key: string]: number } = { 'Mon': 0, 'Tue': 1, 'Wed': 2, 'Thu': 3, 'Fri': 4, 'Sat': 5, 'Sun': 6 };
+    const currentDayOffset = dayMap[weekday];
+    
+    // Calculate Monday (start of week) in ET
+    const mondayDate = new Date(year, month, day - currentDayOffset);
+    const start = this.getETMidnightUTC(
+      mondayDate.getFullYear(),
+      mondayDate.getMonth(),
+      mondayDate.getDate()
+    );
+    
+    // Calculate Sunday (end of week) - use Monday of next week minus 1ms
+    const nextMondayDate = new Date(year, month, day - currentDayOffset + 7);
+    const nextMonday = this.getETMidnightUTC(
+      nextMondayDate.getFullYear(),
+      nextMondayDate.getMonth(),
+      nextMondayDate.getDate()
+    );
+    const end = new Date(nextMonday.getTime() - 1);
     
     return { start, end };
   }
@@ -841,10 +951,23 @@ export class DatabaseStorage implements IStorage {
     let dateFilter: Date | undefined;
 
     if (period === "daily") {
-      dateFilter = new Date(now);
-      dateFilter.setHours(0, 0, 0, 0);
+      // Get today's date in ET timezone
+      const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      });
+      
+      const parts = formatter.formatToParts(now);
+      const year = parseInt(parts.find(p => p.type === 'year')!.value);
+      const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+      const day = parseInt(parts.find(p => p.type === 'day')!.value);
+      
+      // Create UTC date representing ET midnight (handles DST automatically)
+      dateFilter = this.getETMidnightUTC(year, month, day);
     } else if (period === "weekly") {
-      // Use calendar week (Monday-Sunday)
+      // Use calendar week (Monday-Sunday) in ET
       const { start } = this.getCurrentWeekBoundaries();
       dateFilter = start;
     }

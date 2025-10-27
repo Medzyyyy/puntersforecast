@@ -8,7 +8,7 @@ import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars } from "./rank-system";
 import { seedDatabase } from "./seed-data";
-import { initializeCronJobs, getMelbourneDateKey, dailyGoldSelection } from "./cron-jobs";
+import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
@@ -126,7 +126,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get today's date in Melbourne timezone for gold lottery
       const now = new Date();
-      const todayUTC = getMelbourneDateKey();
+      const todayUTC = getETDateKey();
       
       // Get all matches with predictions in the time window
       // ONLY show SCHEDULED matches (hide LIVE/FINAL to prevent cheating)
@@ -281,7 +281,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const userPick = await storage.getUserPickForMatch(userId, scheduledMatch.id);
       
-      const goldDate = getMelbourneDateKey();
+      const goldDate = getETDateKey();
       const dailyGold = await storage.getDailyGold(goldDate);
       const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === scheduledMatch.id;
 
@@ -478,7 +478,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const grading = await storage.getGradingByMatchId(match.id);
 
             const matchDate = new Date(match.startTime);
-            const goldDate = getMelbourneDateKey(matchDate);
+            const goldDate = getETDateKey(matchDate);
             const dailyGold = await storage.getDailyGold(goldDate);
 
             let isMachineCorrect: boolean | undefined;
@@ -537,7 +537,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const grading = await storage.getGradingByMatchId(match.id);
 
       const matchDate = new Date(match.startTime);
-      const goldDate = getMelbourneDateKey(matchDate);
+      const goldDate = getETDateKey(matchDate);
       const dailyGold = await storage.getDailyGold(goldDate);
       const isGold = userId && dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id;
 
@@ -1662,7 +1662,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const picks = await storage.getPicksByMatch(matchId);
       
       const matchDate = new Date(match.startTime);
-      const goldDate = getMelbourneDateKey(matchDate);
+      const goldDate = getETDateKey(matchDate);
       const dailyGold = await storage.getDailyGold(goldDate);
 
       for (const pick of picks) {
