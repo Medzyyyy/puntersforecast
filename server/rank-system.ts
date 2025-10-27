@@ -7,8 +7,8 @@ const RANK_THRESHOLDS = {
   Challenger: 15,
   Elite: 35,
   Master: 80,
-  Legend: 155,
-  Oracle: 305,
+  Legend: 150,
+  Oracle: 300,
   Sage: 500,
   Prophet: 1000,
 };
