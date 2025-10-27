@@ -1114,7 +1114,7 @@ export class DatabaseStorage implements IStorage {
           username: users.username,
           email: users.email,
           rank: users.rank,
-          followerCount: sql<number>`COUNT(*)`.as("followerCount"),
+          followers: sql<number>`COUNT(*)`.as("followers"),
         })
         .from(follows)
         .innerJoin(users, eq(follows.followeeId, users.id))
