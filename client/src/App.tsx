@@ -59,8 +59,8 @@ function Router() {
       <Header onMenuClick={() => setMenuOpen(true)} />
       
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-64 p-0">
-          <div className="py-6">
+        <SheetContent side="left" className="w-64 p-0 flex flex-col">
+          <div className="flex-1 overflow-y-auto py-6">
             <NavigationMenu onNavigate={() => setMenuOpen(false)} />
           </div>
         </SheetContent>
