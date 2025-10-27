@@ -1029,19 +1029,84 @@ export class DatabaseStorage implements IStorage {
         .limit(100);
       return result;
     } else if (board === "streak_kings") {
-      const result = await db
-        .select({
-          userId: users.id,
-          username: users.username,
-          email: users.email,
-          rank: users.rank,
-          currentStreak: users.currentStreak,
-          bestStreak: users.bestStreak,
-        })
-        .from(users)
-        .orderBy(desc(users.bestStreak))
-        .limit(100);
-      return result;
+      if (period === "all") {
+        const result = await db
+          .select({
+            userId: users.id,
+            username: users.username,
+            email: users.email,
+            rank: users.rank,
+            streak: users.bestStreak,
+          })
+          .from(users)
+          .orderBy(desc(users.bestStreak))
+          .limit(100);
+        return result;
+      } else {
+        // For daily/weekly, calculate best streak within the period
+        const allPicksInPeriod = await db
+          .select({
+            userId: picks.userId,
+            username: users.username,
+            email: users.email,
+            rank: users.rank,
+            pickId: picks.id,
+            pickCreatedAt: picks.createdAt,
+            pickChoice: picks.choice,
+            machinePick: predictions.machinePick,
+            isMachineCorrect: grading.isMachineCorrect,
+          })
+          .from(picks)
+          .innerJoin(users, eq(picks.userId, users.id))
+          .innerJoin(predictions, eq(picks.matchId, predictions.matchId))
+          .innerJoin(grading, eq(picks.matchId, grading.matchId))
+          .where(dateFilter ? gte(picks.createdAt, dateFilter) : undefined)
+          .orderBy(picks.userId, picks.createdAt);
+
+        // Calculate best streak per user
+        const userStreaks = new Map<string, { username: string; email: string; rank: string; bestStreak: number }>();
+        
+        for (const pick of allPicksInPeriod) {
+          const userAgreed = pick.pickChoice === "AGREE";
+          const machineWasCorrect = pick.isMachineCorrect;
+          const userCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
+          
+          if (!userStreaks.has(pick.userId)) {
+            userStreaks.set(pick.userId, {
+              username: pick.username || "Unknown",
+              email: pick.email || "",
+              rank: pick.rank || "Rookie",
+              bestStreak: 0,
+            });
+          }
+          
+          const userData = userStreaks.get(pick.userId)!;
+          
+          if (userCorrect) {
+            // Continue or start streak
+            const currentStreak = (userData as any).currentStreak || 0;
+            (userData as any).currentStreak = currentStreak + 1;
+            userData.bestStreak = Math.max(userData.bestStreak, (userData as any).currentStreak);
+          } else {
+            // Reset streak
+            (userData as any).currentStreak = 0;
+          }
+        }
+        
+        // Convert to array and sort by bestStreak
+        const result = Array.from(userStreaks.entries())
+          .map(([userId, data]) => ({
+            userId,
+            username: data.username,
+            email: data.email,
+            rank: data.rank,
+            streak: data.bestStreak,
+          }))
+          .sort((a, b) => b.streak - a.streak)
+          .slice(0, 100);
+        
+        return result;
+      }
     } else if (board === "most_followed") {
       const result = await db
         .select({
