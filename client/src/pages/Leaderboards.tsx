@@ -10,7 +10,7 @@ interface LeaderboardEntry {
   username: string;
   rank: string;
   stars?: number;
-  accuracy?: number;
+  correctDisagrees?: number;
   streak?: number;
   followers?: number;
   achievements: string[];
@@ -72,7 +72,7 @@ export default function Leaderboards() {
             <div className="col-span-3 flex items-center">Username</div>
             <div className="col-span-2 flex items-center">
               {board === "stars" && "Stars"}
-              {board === "ai_slayers" && "Acc"}
+              {board === "ai_slayers" && "Wins"}
               {board === "streak_kings" && "Streak"}
               {board === "most_followed" && "Flwrs"}
             </div>
@@ -100,7 +100,7 @@ export default function Leaderboards() {
                 <div className="col-span-3 font-semibold truncate">{entry.username}</div>
                 <div className="col-span-2">
                   {board === "stars" && `${entry.stars}★`}
-                  {board === "ai_slayers" && `${entry.accuracy}%`}
+                  {board === "ai_slayers" && entry.correctDisagrees}
                   {board === "streak_kings" && entry.streak}
                   {board === "most_followed" && entry.followers}
                 </div>
