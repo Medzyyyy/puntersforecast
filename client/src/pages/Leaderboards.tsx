@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { Link } from "wouter";
+import { ChevronDown, ChevronUp, Info, Trophy, Calendar } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface LeaderboardEntry {
   position: number;
@@ -19,6 +21,158 @@ interface LeaderboardEntry {
 type Period = "daily" | "weekly" | "all";
 type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
 
+const RANK_INFO = [
+  { rank: "Rookie", stars: 0, color: "text-rank-rookie" },
+  { rank: "Challenger", stars: 15, color: "text-rank-apprentice" },
+  { rank: "Elite", stars: 35, color: "text-rank-challenger" },
+  { rank: "Master", stars: 80, color: "text-rank-master" },
+  { rank: "Legend", stars: 150, color: "text-rank-slayer" },
+  { rank: "Oracle", stars: 300, color: "text-rank-oracle" },
+  { rank: "Sage", stars: 500, color: "text-rank-sage" },
+  { rank: "Prophet", stars: 1000, color: "text-rank-prophet" },
+];
+
+function CompetitionCountdown() {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const calculateTimeLeft = () => {
+      // Competition ends November 2nd, 2025 at 11:59 PM ET
+      const endDate = new Date('2025-11-02T23:59:59-05:00');
+      const now = new Date();
+      const diff = endDate.getTime() - now.getTime();
+
+      if (diff <= 0) {
+        return { days: 0, hours: 0, minutes: 0, seconds: 0 };
+      }
+
+      return {
+        days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+        hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
+        minutes: Math.floor((diff / (1000 * 60)) % 60),
+        seconds: Math.floor((diff / 1000) % 60),
+      };
+    };
+
+    setTimeLeft(calculateTimeLeft());
+
+    const timer = setInterval(() => {
+      setTimeLeft(calculateTimeLeft());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  if (!timeLeft) return null;
+
+  const isEnded = timeLeft.days === 0 && timeLeft.hours === 0 && timeLeft.minutes === 0 && timeLeft.seconds === 0;
+
+  return (
+    <div className="border border-yellow-500/20 bg-yellow-500/5 p-4 font-mono" data-testid="competition-banner">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <Trophy className="w-5 h-5 text-yellow-500" />
+          <div>
+            <div className="text-yellow-500 font-bold text-sm">$50 USD COMPETITION</div>
+            <div className="text-muted-foreground text-xs">Prize for #1 ranked player (PayPal)</div>
+          </div>
+        </div>
+        
+        {!isEnded ? (
+          <div className="flex items-center gap-3">
+            <Calendar className="w-4 h-4 text-yellow-500" />
+            <div className="flex items-center gap-2 text-sm">
+              <div className="flex flex-col items-center">
+                <span className="text-yellow-500 font-bold text-lg">{timeLeft.days}</span>
+                <span className="text-muted-foreground text-xs">DAYS</span>
+              </div>
+              <span className="text-yellow-500">:</span>
+              <div className="flex flex-col items-center">
+                <span className="text-yellow-500 font-bold text-lg">{String(timeLeft.hours).padStart(2, '0')}</span>
+                <span className="text-muted-foreground text-xs">HRS</span>
+              </div>
+              <span className="text-yellow-500">:</span>
+              <div className="flex flex-col items-center">
+                <span className="text-yellow-500 font-bold text-lg">{String(timeLeft.minutes).padStart(2, '0')}</span>
+                <span className="text-muted-foreground text-xs">MIN</span>
+              </div>
+              <span className="text-yellow-500">:</span>
+              <div className="flex flex-col items-center">
+                <span className="text-yellow-500 font-bold text-lg">{String(timeLeft.seconds).padStart(2, '0')}</span>
+                <span className="text-muted-foreground text-xs">SEC</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="text-yellow-500 font-bold">COMPETITION ENDED</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RankProgressionInfo() {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  return (
+    <div className="border border-border/50" data-testid="rank-info">
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full flex items-center justify-between p-4 hover-elevate active-elevate-2 font-mono text-sm"
+        data-testid="button-toggle-rank-info"
+      >
+        <div className="flex items-center gap-2">
+          <Info className="w-4 h-4 text-muted-foreground" />
+          <span className="text-muted-foreground">Rank Progression System</span>
+        </div>
+        {isExpanded ? (
+          <ChevronUp className="w-4 h-4 text-muted-foreground" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+        )}
+      </button>
+      
+      {isExpanded && (
+        <div className="border-t border-border/50 p-4">
+          <div className="space-y-3 font-mono text-sm">
+            {RANK_INFO.map((rank, index) => (
+              <div
+                key={rank.rank}
+                className={cn(
+                  "flex items-center justify-between py-2 px-3 border border-border/30 bg-card/30",
+                  index === RANK_INFO.length - 1 && "border-yellow-500/20 bg-yellow-500/5"
+                )}
+                data-testid={`rank-info-${rank.rank.toLowerCase()}`}
+              >
+                <span className={cn("font-bold", rank.color)}>{rank.rank.toUpperCase()}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">{rank.stars}★</span>
+                  {index < RANK_INFO.length - 1 && (
+                    <span className="text-muted-foreground text-xs">
+                      ({RANK_INFO[index + 1].stars - rank.stars} to next)
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          
+          <div className="mt-4 pt-4 border-t border-border/30 text-xs text-muted-foreground space-y-1">
+            <p>• Correct pick: +1★ (Gold picks: +5★)</p>
+            <p>• Streak bonus: +1★ every 3 wins (Gold: +2★)</p>
+            <p>• Wrong pick: -1★ (Elite rank and above)</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Leaderboards() {
   const [period, setPeriod] = useState<Period>("all");
   const [board, setBoard] = useState<Board>("stars");
@@ -34,6 +188,10 @@ export default function Leaderboards() {
       </h1>
 
       <div className="space-y-6">
+        <CompetitionCountdown />
+        
+        <RankProgressionInfo />
+
         <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
           <TabsList className="grid w-full max-w-md grid-cols-3">
             <TabsTrigger value="daily" data-testid="tab-daily">

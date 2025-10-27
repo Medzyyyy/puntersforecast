@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type Rank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" | "ADMIN";
+type Rank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" | "Sage" | "Prophet" | "ADMIN";
 
 interface RankTagProps {
   rank?: Rank | string;
@@ -14,6 +14,8 @@ const rankColors: Record<Rank, string> = {
   Master: "text-rank-master",
   Legend: "text-rank-slayer",
   Oracle: "text-rank-oracle",
+  Sage: "text-rank-sage",
+  Prophet: "text-rank-prophet",
   ADMIN: "text-rank-admin",
 };
 
@@ -24,6 +26,8 @@ const rankStyles: Record<Rank, string> = {
   Master: "font-[500] [font-variant:small-caps]",
   Legend: "tracking-[1px]",
   Oracle: "",
+  Sage: "tracking-[0.5px] font-[500]",
+  Prophet: "tracking-[1.5px] font-bold",
   ADMIN: "underline decoration-[#FF69B4]",
 };
 
@@ -34,6 +38,8 @@ const rankAbbreviations: Record<Rank, string> = {
   Master: "MTR",
   Legend: "LGD",
   Oracle: "ORC",
+  Sage: "SGE",
+  Prophet: "PRO",
   ADMIN: "ADM",
 };
 

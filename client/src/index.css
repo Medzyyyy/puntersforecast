@@ -87,6 +87,8 @@
   --rank-master: 140 95% 40%;
   --rank-slayer: 350 95% 45%;
   --rank-oracle: 43 74% 40%;
+  --rank-sage: 270 85% 45%;
+  --rank-prophet: 50 95% 50%;
   --rank-admin: 0 0% 10%;
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
@@ -207,6 +209,8 @@
   --rank-master: 140 95% 60%;
   --rank-slayer: 350 95% 65%;
   --rank-oracle: 43 74% 55%;
+  --rank-sage: 270 85% 70%;
+  --rank-prophet: 50 95% 65%;
   --rank-admin: 0 0% 100%;
 
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);

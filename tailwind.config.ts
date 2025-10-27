@@ -88,6 +88,8 @@ export default {
           master: "hsl(var(--rank-master) / <alpha-value>)",
           slayer: "hsl(var(--rank-slayer) / <alpha-value>)",
           oracle: "hsl(var(--rank-oracle) / <alpha-value>)",
+          sage: "hsl(var(--rank-sage) / <alpha-value>)",
+          prophet: "hsl(var(--rank-prophet) / <alpha-value>)",
           admin: "hsl(var(--rank-admin) / <alpha-value>)",
         },
       },
