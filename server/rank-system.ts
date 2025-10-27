@@ -9,6 +9,8 @@ const RANK_THRESHOLDS = {
   Master: 80,
   Legend: 155,
   Oracle: 305,
+  Sage: 500,
+  Prophet: 1000,
 };
 
 function normalizeRank(rank: string): string {
@@ -128,6 +130,8 @@ export async function updateUserStars(
 }
 
 function calculateRank(stars: number): string {
+  if (stars >= RANK_THRESHOLDS.Prophet) return "Prophet";
+  if (stars >= RANK_THRESHOLDS.Sage) return "Sage";
   if (stars >= RANK_THRESHOLDS.Oracle) return "Oracle";
   if (stars >= RANK_THRESHOLDS.Legend) return "Legend";
   if (stars >= RANK_THRESHOLDS.Master) return "Master";
