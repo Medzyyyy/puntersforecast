@@ -14,6 +14,8 @@ const RANK_THRESHOLDS = {
 };
 
 function normalizeRank(rank: string): string {
+  // Only apply legacy mapping for uppercase rank names (old system)
+  // Current system uses properly cased rank names
   const legacyMap: Record<string, string> = {
     ROOKIE: "Rookie",
     APPRENTICE: "Challenger",
@@ -22,6 +24,13 @@ function normalizeRank(rank: string): string {
     SLAYER: "Legend",
     ORACLE: "Oracle",
   };
+  
+  // If rank is already properly cased (current system), return as-is
+  if (rank && rank[0] === rank[0].toUpperCase() && rank.slice(1) === rank.slice(1).toLowerCase()) {
+    return rank;
+  }
+  
+  // Otherwise apply legacy mapping
   return legacyMap[rank] || rank;
 }
 
