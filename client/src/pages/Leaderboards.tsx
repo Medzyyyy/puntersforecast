@@ -17,7 +17,7 @@ interface LeaderboardEntry {
 }
 
 type Period = "daily" | "weekly" | "all";
-type Board = "stars" | "slayers" | "streaks" | "followed";
+type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
 
 export default function Leaderboards() {
   const [period, setPeriod] = useState<Period>("all");
@@ -53,13 +53,13 @@ export default function Leaderboards() {
             <TabsTrigger value="stars" data-testid="tab-stars" className="text-[11px]">
               Stars
             </TabsTrigger>
-            <TabsTrigger value="slayers" data-testid="tab-slayers" className="text-[11px]">
+            <TabsTrigger value="ai_slayers" data-testid="tab-slayers" className="text-[11px]">
               AI Slayers
             </TabsTrigger>
-            <TabsTrigger value="streaks" data-testid="tab-streaks" className="text-[11px]">
+            <TabsTrigger value="streak_kings" data-testid="tab-streaks" className="text-[11px]">
               Streak Kings
             </TabsTrigger>
-            <TabsTrigger value="followed" data-testid="tab-followed" className="text-[11px]">
+            <TabsTrigger value="most_followed" data-testid="tab-followed" className="text-[11px]">
               Most Followed
             </TabsTrigger>
           </TabsList>
@@ -72,9 +72,9 @@ export default function Leaderboards() {
             <div className="col-span-3 flex items-center">Username</div>
             <div className="col-span-2 flex items-center">
               {board === "stars" && "Stars"}
-              {board === "slayers" && "Acc"}
-              {board === "streaks" && "Streak"}
-              {board === "followed" && "Flwrs"}
+              {board === "ai_slayers" && "Acc"}
+              {board === "streak_kings" && "Streak"}
+              {board === "most_followed" && "Flwrs"}
             </div>
             <div className="col-span-4 flex items-center">Achievements</div>
           </div>
@@ -100,9 +100,9 @@ export default function Leaderboards() {
                 <div className="col-span-3 font-semibold truncate">{entry.username}</div>
                 <div className="col-span-2">
                   {board === "stars" && `${entry.stars}★`}
-                  {board === "slayers" && `${entry.accuracy}%`}
-                  {board === "streaks" && entry.streak}
-                  {board === "followed" && entry.followers}
+                  {board === "ai_slayers" && `${entry.accuracy}%`}
+                  {board === "streak_kings" && entry.streak}
+                  {board === "most_followed" && entry.followers}
                 </div>
                 <div className="col-span-4 text-muted-foreground truncate">
                   {entry.achievements.slice(0, 2).join(" ")}
