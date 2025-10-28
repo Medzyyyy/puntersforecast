@@ -1887,6 +1887,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Backfill team memories from completed games this season
+  app.post('/api/admin/backfill-memories', async (req: any, res) => {
+    try {
+      const { league, limitPerTeam } = req.body;
+      
+      if (!league || (league !== 'NBA' && league !== 'EPL')) {
+        return res.status(400).json({ message: "Invalid league. Must be 'NBA' or 'EPL'" });
+      }
+      
+      const limit = limitPerTeam || 5;
+      
+      console.log(`[ADMIN] Starting memory backfill for ${league} (${limit} games per team)`);
+      
+      const { backfillTeamMemories } = await import('./services/memory-backfill');
+      
+      // Run backfill asynchronously
+      backfillTeamMemories(league, limit)
+        .then(count => {
+          console.log(`[ADMIN] Memory backfill complete: ${count} total memories created`);
+        })
+        .catch(err => {
+          console.error(`[ADMIN] Error in memory backfill:`, err);
+        });
+      
+      res.json({ 
+        success: true, 
+        message: `Memory backfill started for ${league}. Check logs for progress.`,
+        league,
+        limitPerTeam: limit
+      });
+    } catch (error: any) {
+      console.error("[ADMIN] Error triggering memory backfill:", error);
+      res.status(500).json({ message: "Failed to trigger memory backfill", error: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });

@@ -324,6 +324,9 @@ export const teamPerformanceMemory = pgTable("team_performance_memory", {
   // Recency and relevance
   lastSeenAt: timestamp("last_seen_at").notNull(), // When this pattern was last observed
   createdAt: timestamp("created_at").defaultNow(),
+  
+  // Backfill tracking
+  isBackfilled: boolean("is_backfilled").notNull().default(false), // True if memory was backfilled from historical data, false if from post-game analysis
 }, (table) => [
   index("idx_memory_team").on(table.teamId),
   index("idx_memory_league").on(table.league),

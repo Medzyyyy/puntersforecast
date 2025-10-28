@@ -367,6 +367,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     homeESPNInfo: espnHomeTeamInfo,
     awayESPNInfo: espnAwayTeamInfo,
     oddsData,
+    homeTeamMemories,
+    awayTeamMemories,
   });
 
   console.log(`[ANALYTICS] Independent prediction: ${analyticsResult.recommendation} (${Math.max(analyticsResult.homeWinProbability, analyticsResult.awayWinProbability, analyticsResult.drawProbability).toFixed(1)}% confidence)`);

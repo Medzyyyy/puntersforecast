@@ -225,11 +225,13 @@ function calculateRecentForm(recentResults: any[], teamName: string): number {
 
 /**
  * Calculate injury impact (100 = healthy, 0 = devastated)
+ * Team memories can mitigate injury impact if team has proven resilience
  */
 function calculateInjuryImpact(
   injuries: InjuryReport[],
   teamName: string,
-  roster: string
+  roster: string,
+  teamMemories: any[] = []
 ): number {
   if (!injuries || injuries.length === 0) return 100;
 
@@ -254,7 +256,25 @@ function calculateInjuryImpact(
     }
   }
 
-  return Math.max(0, impact);
+  // TEAM MEMORY RESILIENCE CHECK: If team has recent offensive strength memories,
+  // they've proven they can perform well despite roster challenges
+  if (teamMemories && teamMemories.length > 0) {
+    const offensiveStrengths = teamMemories.filter(
+      (m: any) => m.memoryType === 'strength' && 
+                  (m.category === 'offense' || m.category === 'tactical')
+    );
+    
+    // Each recent offensive strength memory reduces injury impact by 10%
+    // (e.g., if calculated impact is 70, with 2 strength memories it becomes 77)
+    const resilienceBonus = Math.min(20, offensiveStrengths.length * 5);
+    
+    if (resilienceBonus > 0) {
+      impact += resilienceBonus;
+      console.log(`[ANALYTICS] Team memory resilience: ${teamName} +${resilienceBonus}% injury mitigation from ${offensiveStrengths.length} offensive strengths`);
+    }
+  }
+
+  return Math.min(100, Math.max(0, impact));
 }
 
 /**
@@ -441,6 +461,8 @@ export async function calculateWinProbability(params: {
   homeESPNInfo: ESPNTeamInfo | null;
   awayESPNInfo: ESPNTeamInfo | null;
   oddsData: any;
+  homeTeamMemories: any[];
+  awayTeamMemories: any[];
 }): Promise<AnalyticsResult> {
   const {
     match,
@@ -457,6 +479,8 @@ export async function calculateWinProbability(params: {
     homeESPNInfo,
     awayESPNInfo,
     oddsData,
+    homeTeamMemories,
+    awayTeamMemories,
   } = params;
 
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
@@ -483,7 +507,7 @@ export async function calculateWinProbability(params: {
     offensiveRating: homeOffRating,
     defensiveRating: homeDefRating,
     recentFormScore: calculateRecentForm(homeRecentResults, homeTeam.name),
-    injuryImpact: calculateInjuryImpact(injuries, homeTeam.name, homeRoster),
+    injuryImpact: calculateInjuryImpact(injuries, homeTeam.name, homeRoster, homeTeamMemories),
     homeAdvantage: weights.home, // Learned weight for home advantage
     restAdvantage: homeRestAdv, // -10 to +10 based on rest differential
     h2hRecord: 0, // Will be calculated
@@ -525,7 +549,7 @@ export async function calculateWinProbability(params: {
     offensiveRating: awayOffRating,
     defensiveRating: awayDefRating,
     recentFormScore: calculateRecentForm(awayRecentResults, awayTeam.name),
-    injuryImpact: calculateInjuryImpact(injuries, awayTeam.name, awayRoster),
+    injuryImpact: calculateInjuryImpact(injuries, awayTeam.name, awayRoster, awayTeamMemories),
     homeAdvantage: 0,
     restAdvantage: -homeRestAdv, // Opposite of home team's advantage
     h2hRecord: 0,
