@@ -84,42 +84,47 @@ export async function hourlyPredictionGeneration() {
     await syncNBAMatches([yesterdayStr, todayStr, tomorrowStr]);
     await syncEPLMatches([yesterdayStr, todayStr, tomorrowStr]);
 
-    // Find ALL scheduled games that haven't started yet (not just 12-hour window)
-    // This ensures we retry previously skipped matches when data becomes available
+    // Find scheduled games within 16-hour prediction window
+    // Predictions are only generated 16 hours before game time for fresher analysis
     const currentTime = now.getTime();
+    const PREDICTION_WINDOW_HOURS = 16;
+    const predictionWindowMs = PREDICTION_WINDOW_HOURS * 60 * 60 * 1000;
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
       (match) => {
         if (match.status !== "SCHEDULED") return false;
         const matchTime = new Date(match.startTime).getTime();
-        // Only predict matches that haven't started yet
-        return matchTime >= currentTime;
+        const timeUntilMatch = matchTime - currentTime;
+        
+        // Only predict matches that:
+        // 1. Haven't started yet (matchTime >= currentTime)
+        // 2. Are within the 16-hour prediction window
+        return matchTime >= currentTime && timeUntilMatch <= predictionWindowMs;
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches without predictions`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within ${PREDICTION_WINDOW_HOURS}h prediction window`);
 
     const matchIdsNeedingPredictions = [];
-    const matchIdsBeingRetried = [];
     
     for (const match of matchesNeedingPredictions) {
       const existingPrediction = await storage.getPredictionByMatchId(match.id);
       if (!existingPrediction) {
-        const timeUntilMatch = new Date(match.startTime).getTime() - currentTime;
-        const hoursUntilMatch = Math.floor(timeUntilMatch / (1000 * 60 * 60));
-        
-        // Track if this is a retry (match is more than 12 hours away, previously skipped)
-        if (hoursUntilMatch > 12) {
-          matchIdsBeingRetried.push(match.id);
-        }
-        
         matchIdsNeedingPredictions.push(match.id);
       }
     }
     
-    if (matchIdsBeingRetried.length > 0) {
-      console.log(`[CRON] 🔄 Retrying ${matchIdsBeingRetried.length} previously skipped matches (data may now be available)`);
+    // Log matches outside window (for visibility)
+    const allScheduled = scheduledMatches.filter(m => m.status === "SCHEDULED");
+    const outsideWindow = allScheduled.filter(match => {
+      const matchTime = new Date(match.startTime).getTime();
+      const timeUntilMatch = matchTime - currentTime;
+      return matchTime >= currentTime && timeUntilMatch > predictionWindowMs;
+    });
+    
+    if (outsideWindow.length > 0) {
+      console.log(`[CRON] ⏳ ${outsideWindow.length} matches beyond ${PREDICTION_WINDOW_HOURS}h window (predictions will generate closer to game time)`);
     }
 
     if (matchIdsNeedingPredictions.length > 0) {
