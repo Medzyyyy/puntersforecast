@@ -242,7 +242,18 @@ export default function Leaderboards() {
           )}
 
           {!isLoading && (!entries || entries.length === 0) && (
-            <div className="p-8 text-center text-muted-foreground">No data available</div>
+            <div className="p-8 text-center space-y-2">
+              <p className="text-muted-foreground font-mono">
+                {period === "daily" && "No games graded today yet"}
+                {period === "weekly" && "No games graded this week yet"}
+                {period === "all" && "No data available"}
+              </p>
+              {period !== "all" && (
+                <p className="text-muted-foreground text-sm">
+                  Check back after games finish to see the rankings!
+                </p>
+              )}
+            </div>
           )}
 
           {entries?.map((entry) => (

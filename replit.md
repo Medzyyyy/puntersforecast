@@ -1,6 +1,9 @@
 ## Overview
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform where an AI system ("The Machine") provides daily NBA and EPL match predictions. Users can interact with predictions, earn stars for correct picks, build streaks, and progress through a rank-based system. The platform features real-time match chat, achievements, and leaderboards, all within a retro monochrome aesthetic. Its core purpose is to engage users through gamified sports predictions and social interaction. The AI system uses an analytics-driven prediction engine that independently calculates win probability using multi-factor analysis (team stats, injury impact, head-to-head history, rest advantage, home advantage) and uses odds as a reference, not a decision-maker.
 
+## Recent Changes (October 28, 2025)
+**Leaderboard UX Improvements:** Fixed confusing empty state messaging on daily/weekly leaderboards. Now shows context-aware messages ("No games graded today yet" / "No games graded this week yet") instead of generic "No data available" when no points have been awarded in the selected time period.
+
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 
