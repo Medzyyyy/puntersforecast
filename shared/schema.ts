@@ -302,8 +302,40 @@ export const analyticsLearnings = pgTable("analytics_learnings", {
   index("idx_learnings_factor").on(table.factorType),
 ]);
 
+// Team performance memory - stores team-specific insights from match analysis
+export const teamPerformanceMemory = pgTable("team_performance_memory", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  matchId: varchar("match_id").notNull().references(() => matches.id), // Source match for this memory
+  league: varchar("league").notNull(), // NBA or EPL
+  
+  // Memory classification
+  memoryType: varchar("memory_type").notNull(), // "strength" or "weakness"
+  category: varchar("category").notNull(), // "offense", "defense", "injuries", "rest", "situational", "tactical"
+  
+  // Memory content
+  insight: text("insight").notNull(), // Specific actionable insight (e.g., "Struggles against zone defense")
+  context: text("context").notNull(), // Match context that revealed this pattern
+  
+  // Validation tracking
+  timesValidated: integer("times_validated").notNull().default(0), // How many times this pattern proved true
+  timesInvalidated: integer("times_invalidated").notNull().default(0), // How many times pattern failed
+  
+  // Recency and relevance
+  lastSeenAt: timestamp("last_seen_at").notNull(), // When this pattern was last observed
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_memory_team").on(table.teamId),
+  index("idx_memory_league").on(table.league),
+  index("idx_memory_category").on(table.category),
+  index("idx_memory_last_seen").on(table.lastSeenAt),
+]);
+
 export type AnalyticsLearning = typeof analyticsLearnings.$inferSelect;
 export type InsertAnalyticsLearning = typeof analyticsLearnings.$inferInsert;
+
+export type TeamPerformanceMemory = typeof teamPerformanceMemory.$inferSelect;
+export type InsertTeamPerformanceMemory = typeof teamPerformanceMemory.$inferInsert;
 
 // Points ledger table
 export const pointsLedger = pgTable("points_ledger", {

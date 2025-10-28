@@ -6,6 +6,7 @@ import {
   picks,
   grading,
   analyticsLearnings,
+  teamPerformanceMemory,
   pointsLedger,
   achievements,
   userAchievements,
@@ -34,6 +35,8 @@ import {
   type InsertGrading,
   type AnalyticsLearning,
   type InsertAnalyticsLearning,
+  type TeamPerformanceMemory,
+  type InsertTeamPerformanceMemory,
   type PointsLedger,
   type InsertPointsLedger,
   type Achievement,
@@ -110,6 +113,9 @@ export interface IStorage {
   
   createAnalyticsLearning(learning: InsertAnalyticsLearning): Promise<AnalyticsLearning>;
   getRelevantLearnings(homeTeamId: string, awayTeamId: string, league: string): Promise<AnalyticsLearning[]>;
+  
+  createTeamPerformanceMemory(memory: InsertTeamPerformanceMemory): Promise<TeamPerformanceMemory>;
+  getTeamMemories(teamId: string, limit?: number): Promise<TeamPerformanceMemory[]>;
   
   createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger>;
   getUserPointsHistory(userId: string): Promise<PointsLedger[]>;
@@ -466,6 +472,27 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(analyticsLearnings.confidence), desc(analyticsLearnings.createdAt));
     
     return learnings;
+  }
+
+  async createTeamPerformanceMemory(memoryData: InsertTeamPerformanceMemory): Promise<TeamPerformanceMemory> {
+    const [newMemory] = await db.insert(teamPerformanceMemory).values(memoryData).returning();
+    return newMemory;
+  }
+
+  async getTeamMemories(teamId: string, limit: number = 20): Promise<TeamPerformanceMemory[]> {
+    // Get the most recent and relevant memories for a team
+    // Weight recent memories higher, and prefer validated patterns
+    const memories = await db
+      .select()
+      .from(teamPerformanceMemory)
+      .where(eq(teamPerformanceMemory.teamId, teamId))
+      .orderBy(
+        desc(teamPerformanceMemory.lastSeenAt),
+        desc(sql`${teamPerformanceMemory.timesValidated} - ${teamPerformanceMemory.timesInvalidated}`)
+      )
+      .limit(limit);
+    
+    return memories;
   }
 
   async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {
