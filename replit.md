@@ -2,6 +2,10 @@
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform where an AI system ("The Machine") provides daily NBA and EPL match predictions. Users can interact with predictions, earn stars for correct picks, build streaks, and progress through a rank-based system. The platform features real-time match chat, achievements, and leaderboards, all within a retro monochrome aesthetic. Its core purpose is to engage users through gamified sports predictions and social interaction. The AI system uses an analytics-driven prediction engine that independently calculates win probability using multi-factor analysis (team stats, injury impact, head-to-head history, rest advantage, home advantage) and uses odds as a reference, not a decision-maker.
 
 ## Recent Changes (October 28, 2025)
+**BallDontLie GOAT Tier Integration Complete:** Upgraded to BallDontLie GOAT tier premium API ($89.99/month all-access) as primary source for NBA injuries, team stats, and recent game results. Full analytics integration: `getNBARecentMatches` converts BallDontLie game objects to analytics format (homeScore, awayScore, teams, dateEvent) enabling accurate offensive/defensive ratings and Team Memory Resilience calculations. ESPN Free API serves as fallback for injuries. Removed SportsDB dependency for cleaner, more reliable data pipeline with premium real-time updates.
+
+**EPL Form Calculator:** Created `getEPLRecentMatches` service to calculate EPL recent form from database matches, eliminating SportsDB dependency. Both NBA and EPL now feed proper match objects to analytics for accurate offensive/defensive/form calculations.
+
 **Leaderboard UX Improvements:** Fixed confusing empty state messaging on daily/weekly leaderboards. Now shows context-aware messages ("No games graded today yet" / "No games graded this week yet") instead of generic "No data available" when no points have been awarded in the selected time period.
 
 ## User Preferences
@@ -35,10 +39,9 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 ### External Data Providers
 *   **ESPN Hidden API:** Provides real-time NBA/EPL live scores, schedules, match data, play-by-play events, news headlines, team standings/records, and game summaries.
-*   **API-Sports Basketball & Football:** Fetches current NBA and EPL team rosters and provides EPL play-by-play events (goals, cards, substitutions).
+*   **BallDontLie GOAT Tier API:** Premium tier providing NBA injuries (primary source), team statistics, historical game data, and recent results. Comprehensive 1946-present coverage with real-time updates.
+*   **API-Sports Basketball & Football:** Fetches current NBA and EPL team rosters and provides EPL play-by-play events (goals, cards, substitutions). Also provides EPL injury data.
 *   **Groq LLM API:** Powers automated prediction generation and AI post-mortem analysis using Llama-3.3-70B-Versatile.
 *   **Odds API:** Provides betting odds and line movement analysis.
-*   **SportsDB API:** Supplies team statistics and historical data.
-*   **BallsDontLie API:** Fetches NBA team form and recent results.
 *   **Brave Search API:** Used for web search and news aggregation with freshness filters.
-*   **ESPN Injury API:** Provides real-time NBA injury reports with player names, status, descriptions, and update dates.
+*   **ESPN Injury API:** Provides NBA injury data as fallback when BallDontLie returns no injuries.

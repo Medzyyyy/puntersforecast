@@ -44,6 +44,14 @@ interface AnalyticsResult {
 }
 
 /**
+ * Helper to extract team name from teamInfo (handles both BallDontLie and ESPN formats)
+ */
+function getTeamName(teamInfo: any): string {
+  // BallDontLie uses 'teamName', ESPN might use 'name'
+  return teamInfo?.teamName || teamInfo?.name || '';
+}
+
+/**
  * Calculate offensive rating based on available data
  * Uses ESPN team info stats when available, falls back to recent results
  */
@@ -51,7 +59,8 @@ function calculateOffensiveRating(
   teamInfo: any,
   recentResults: any[],
   league: string,
-  espnTeamInfo: ESPNTeamInfo | null
+  espnTeamInfo: ESPNTeamInfo | null,
+  canonicalTeamName: string
 ): number {
   let rating = 50; // baseline
   
@@ -98,7 +107,8 @@ function calculateOffensiveRating(
       const homeScore = parseInt(game.homeScore || "0");
       const awayScore = parseInt(game.awayScore || "0");
       
-      const isHome = game.homeTeam?.includes(teamInfo?.name?.substring(0, 8));
+      // Use canonical team name for reliable home/away detection
+      const isHome = game.homeTeam?.includes(canonicalTeamName?.substring(0, 8));
       const goalsScored = isHome ? homeScore : awayScore;
       
       return sum + goalsScored;
@@ -126,7 +136,8 @@ function calculateDefensiveRating(
   teamInfo: any,
   recentResults: any[],
   league: string,
-  espnTeamInfo: ESPNTeamInfo | null
+  espnTeamInfo: ESPNTeamInfo | null,
+  canonicalTeamName: string
 ): number {
   let rating = 50; // baseline
 
@@ -173,7 +184,8 @@ function calculateDefensiveRating(
       const homeScore = parseInt(game.homeScore || "0");
       const awayScore = parseInt(game.awayScore || "0");
       
-      const isHome = game.homeTeam?.includes(teamInfo?.name?.substring(0, 8));
+      // Use canonical team name for reliable home/away detection
+      const isHome = game.homeTeam?.includes(canonicalTeamName?.substring(0, 8));
       const goalsConceded = isHome ? awayScore : homeScore;
       
       return sum + goalsConceded;
@@ -497,10 +509,10 @@ export async function calculateWinProbability(params: {
   const homeRestAdv = calculateRestAdvantage(homeRecentResults, awayRecentResults, match.startTime);
   
   // Generate advanced metrics summary based on available data (use ESPN team stats when available)
-  const homeOffRating = calculateOffensiveRating(homeTeamInfo, homeRecentResults, match.league, homeESPNInfo);
-  const homeDefRating = calculateDefensiveRating(homeTeamInfo, homeRecentResults, match.league, homeESPNInfo);
-  const awayOffRating = calculateOffensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo);
-  const awayDefRating = calculateDefensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo);
+  const homeOffRating = calculateOffensiveRating(homeTeamInfo, homeRecentResults, match.league, homeESPNInfo, homeTeam.name);
+  const homeDefRating = calculateDefensiveRating(homeTeamInfo, homeRecentResults, match.league, homeESPNInfo, homeTeam.name);
+  const awayOffRating = calculateOffensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo, awayTeam.name);
+  const awayDefRating = calculateDefensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo, awayTeam.name);
   
   const homeAnalytics: TeamAnalytics = {
     teamName: homeTeam.name,
