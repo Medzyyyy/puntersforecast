@@ -582,76 +582,51 @@ TASK: Generate a prediction with the following structure:
    - Use 65-80% for fairly confident picks (clear analytical advantage, multiple strong factors aligned)
    - Use 80-85% for very strong picks (overwhelming analytical consensus, all major factors decisive)
    - NOTE: If analytics disagree with market (VALUE), this typically INCREASES confidence by 5-10%
-3. FULL ANALYSIS: Write a CONDENSED 2-3 paragraph analysis explaining your prediction
-   
-   CRITICAL - Your analysis MUST:
-   - Be SHORT and PUNCHY (100-120 words total - NOT 300+ words)
-   - Use **bold text** to emphasize critical points (analytics factors, key injuries, main advantage)
-   - Lead with the ANALYTICS DECISION in ONE strong opening sentence
-   - ${hasOdds ? 'Reference betting odds as supporting context, but analytics drive the pick' : 'Focus purely on analytics factors'}
-   - Consolidate all information - don't repeat yourself
-   
-   SPECIFIC DETAILS REQUIRED (woven naturally into prose):
-   
-   ✓ ANALYTICS DECISION: Lead with your pick based on the analytics recommendation above
-      Example: "**The Machine's analytics favor Oklahoma City (65% win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**"
-      NOT: Leading with odds, market favorite, or generic statements
-   
-   ✓ ${hasOdds ? 'BETTING ODDS REFERENCE (MANDATORY WHEN AVAILABLE): State the actual odds to show market context' : 'DATA-DRIVEN ANALYSIS: Focus on team stats, injuries, and form'}
-      ${hasOdds ? 'REQUIRED FORMAT: "The betting market has [Team] as [odds] favorites/underdogs." Then note agreement/disagreement.\n      Agreement Example: "The betting market has Thunder as -285 favorites. The Machine\'s analytics agree with this market assessment."\n      Disagreement Example: "🎯 VALUE ALERT: The betting market has Houston as +230 underdogs, but The Machine\'s analytics favor them based on superior efficiency ratings - a clear value opportunity."' : 'Example: "Team statistics and injury reports drive this conclusion."'}
-      ${hasOdds ? 'IMPORTANT: Users pay for odds data - always mention the actual numbers (moneyline, spread if available)' : ''}
-   
-   ✓ INJURY DETAILS: Consolidate ALL injuries in one concise section with player names and status
-      Example: "**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford."
-      NOT: Separate paragraphs for each team's injuries
-   
-   ✓ TEAM FORM & ADVANTAGE: Combine form, standings, and home advantage into one focused statement
-      Example: "**Oklahoma City's 4-2 record and 1st place Northwest Division standing—combined with home-court advantage—creates a decisive edge over the injury-riddled Rockets.**"
-      NOT: Multiple paragraphs repeating the same points
-   
-   ✓ FINAL SYNTHESIS: ONE sentence conclusion emphasizing analytics factors
-      Example: "**The analytics strongly favor the Thunder based on superior defensive metrics, home advantage, and Houston's devastating injury situation.**"
+3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
-   ANTI-HALLUCINATION RULES (MANDATORY):
-   - Check the DATA AVAILABILITY SUMMARY above - ONLY use data marked AVAILABLE
-   - If data is NOT AVAILABLE, explicitly state it: "While betting odds are unavailable for this matchup..."
-   - NEVER EVER fabricate: specific odds numbers (+150, -120), exact player stats (25.3 PPG), injury details, win/loss records (3-2 last 5), specific percentages
-   - If you don't have real data, use general analysis: "based on historical performance" NOT "won 7 of last 10"
-   - It is BETTER to say "data unavailable" than to make up plausible-sounding fake numbers
+   📊 Key Metrics
+   - [First most important stat with context, e.g., "Warriors Home ORtg: 118.4 (Top 6)"]
+   - [Second key metric, e.g., "Grizzlies Missing PPG: −48.3"]
+   - [Third metric, e.g., "Opponent 3PT% Allowed: 31.9% (GSW Top 5)"]
+   - [Optional 4th-5th metrics if highly relevant]
+
+   🩼 Injuries
+   ${match.league === 'NBA' ? '[Team]: [Player 1], [Player 2], [Player 3] (Out/Questionable)' : '[Team]: [Player 1], [Player 2] (Out/Questionable)'}
+   [Only list teams WITH injuries - omit teams with no injuries]
+
+   💡 Analysis:
+   [2-3 punchy sentences explaining why your pick wins. Focus on the decisive factor.]
+   Projected Score: [Winner] [Score] – [Loser] [Score]
+
+   CRITICAL RULES:
+   - Key Metrics: 3-5 bullet points with REAL numbers from analytics (ORtg, DRtg, injury impact, home advantage, form scores)
+   - Metrics must include context in parentheses: "(Top 5)", "(League worst)", "(−12.5 PPG)", "(92/100 health)"
+   - Injuries: List ONLY injured players with status. If no injuries, omit this section entirely
+   - Analysis: PUNCHY 2-3 sentences max. No fluff. Lead with the decisive factor
+   - Projected Score: Use analytics to estimate final score
    
-   CONDENSED Structure (100-120 words):
-   - Paragraph 1: Lead with ANALYTICS DECISION + win probability in ONE bold sentence
-   - Paragraph 2: ${hasOdds ? 'State ACTUAL BETTING ODDS with specific numbers (e.g., "-150 favorites", "+230 underdogs") and note if analytics agree/disagree' : 'Consolidate injuries for both teams'}
-   - Paragraph 3: ${hasOdds ? 'Consolidate ALL injuries for both teams in ONE section' : 'Combine form, standings, advantage into ONE statement'}
-   - Paragraph 4: Combine form, standings, ${hasOdds ? 'and advantage' : 'home advantage'} into ONE focused statement
-   - Paragraph 5 (optional): ONE sentence final synthesis emphasizing analytics
-   - Remove ALL repetitive language - every sentence must add new information
-   - Write in confident, analytical tone with bold emphasis on key points
-   ${hasOdds ? '- CRITICAL: Users pay for odds data - you MUST mention the actual moneyline values' : ''}
+   ANTI-HALLUCINATION RULES (MANDATORY):
+   - Use ONLY metrics from the ANALYTICS BREAKDOWN above (ORtg, DRtg, Injury Impact scores, Home Advantage points)
+   - NEVER fabricate: specific odds numbers, exact player stats, injury details not provided, records
+   - If data is NOT AVAILABLE, use general phrasing: "Superior defensive metrics" NOT "DRTG 108.5"
+   - BETTER to be general than to make up plausible-sounding fake numbers
 
 4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
 
-EXAMPLE of required ANALYTICS-FIRST format (100-120 words):
+EXAMPLE of required format:
 
-${hasOdds ? 
-`WHEN ANALYTICS AGREE WITH MARKET:
-"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).** The betting market has Oklahoma City as -285 favorites, aligning with The Machine's assessment.
+📊 Key Metrics
+- Warriors Home ORtg: 118.4 (Top 6)
+- Grizzlies Missing PPG: −48.3
+- Opponent 3PT% Allowed: 31.9% (GSW Top 5)
+- Home Advantage: +10 points
 
-**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford.
+🩼 Injuries
+Grizzlies: Vince Williams Jr., Ty Jerome, Scotty Pippen Jr., Brandon Clarke, Zach Edey (Out)
 
-**Oklahoma City's strong defensive metrics, home-court advantage, and Houston's devastating injury situation create a decisive analytical edge.**"
-
-WHEN ANALYTICS DISAGREE WITH MARKET (VALUE OPPORTUNITY):
-"**The Machine's analytics favor New Orleans (62% calculated win probability) based on superior offensive efficiency (78/100 vs 65/100), minimal injury impact (95/100 vs 52/100), and strong recent form (4-1 vs 1-4).** 🎯 VALUE ALERT: The betting market has San Antonio as -150 favorites, but analytics identify clear value in the Pelicans.
-
-**Key injuries favor New Orleans:** Spurs miss Victor Wembanyama (knee) and Keldon Johnson (ankle), while the Pelicans are near-fully healthy with only minor absences.
-
-**The analytics strongly favor New Orleans based on superior offensive metrics, roster health, and San Antonio's depleted lineup - creating significant value against the betting market.**"` :
-`"**The Machine's analytics favor Oklahoma City (65% calculated win probability) based on superior defensive ratings (72/100 vs 58/100), home advantage (+10 points), and Houston's injury-depleted roster (45/100 injury impact).**
-
-**Key injuries significantly impact both sides:** Thunder miss Isaiah Joe (knee) and Jalen Williams (wrist), while Houston's depleted roster lacks Fred VanVleet, Dorian Finney-Smith, Jae'Sean Tate, and Isaiah Crawford.
-
-**Oklahoma City's strong defensive metrics, home-court advantage, and Houston's devastating injury situation create a decisive analytical edge.**"`}
+💡 Analysis:
+Memphis' lineup is gutted beyond recovery. Golden State's ball movement punishes short rotations. The Warriors' defensive discipline against undermanned opponents creates a decisive edge.
+Projected Score: Warriors 118 – Grizzlies 102
 
 Respond in this exact JSON format:
 {
