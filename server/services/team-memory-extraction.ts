@@ -89,11 +89,19 @@ export async function extractTeamMemoriesFromAnalysis(
     
     if (!team || !content) continue;
     
-    // Determine if this is about the winner (strengths) or loser (weaknesses)
-    const isWinner = (actualWinner === "HOME" && team.id === homeTeam.id) ||
-                     (actualWinner === "AWAY" && team.id === awayTeam.id);
+    // For draws, determine memory type from context (not from winner/loser)
+    // For decisive outcomes, winner shows strengths, loser shows weaknesses
+    const isDraw = actualWinner === "DRAW";
     
-    const memoryType: "strength" | "weakness" = isWinner ? "strength" : "weakness";
+    let defaultMemoryType: "strength" | "weakness";
+    if (isDraw) {
+      // In draws, we need to infer from the sentence content
+      defaultMemoryType = "strength"; // Will be overridden per sentence
+    } else {
+      const isWinner = (actualWinner === "HOME" && team.id === homeTeam.id) ||
+                       (actualWinner === "AWAY" && team.id === awayTeam.id);
+      defaultMemoryType = isWinner ? "strength" : "weakness";
+    }
     
     // Extract individual insights from the content
     const sentences = content.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 20);
@@ -101,11 +109,21 @@ export async function extractTeamMemoriesFromAnalysis(
     for (const sentence of sentences) {
       const lowerSentence = sentence.toLowerCase();
       
-      // Skip if sentence doesn't contain relevant keywords
+      // Check if sentence contains strength or weakness keywords
       const hasStrengthKeyword = STRENGTH_KEYWORDS.some(k => lowerSentence.includes(k));
       const hasWeaknessKeyword = WEAKNESS_KEYWORDS.some(k => lowerSentence.includes(k));
       
       if (!hasStrengthKeyword && !hasWeaknessKeyword) continue;
+      
+      // For draws, infer memory type from sentence content
+      // For decisive outcomes, use default (winner=strength, loser=weakness)
+      let sentenceMemoryType: "strength" | "weakness";
+      if (isDraw) {
+        // In draws, strength keywords → strength, weakness keywords → weakness
+        sentenceMemoryType = hasStrengthKeyword ? "strength" : "weakness";
+      } else {
+        sentenceMemoryType = defaultMemoryType;
+      }
       
       // Determine category
       let category: ExtractedTeamMemory['category'] = 'tactical'; // default
@@ -125,7 +143,7 @@ export async function extractTeamMemoriesFromAnalysis(
       // Create the memory
       memories.push({
         teamId: team.id,
-        memoryType,
+        memoryType: sentenceMemoryType,
         category,
         insight: sentence.substring(0, 300), // Limit length
         context: `From match vs ${team.id === homeTeam.id ? awayTeam.name : homeTeam.name} on ${match.startTime.toISOString().split('T')[0]}`,

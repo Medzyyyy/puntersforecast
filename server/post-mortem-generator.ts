@@ -55,15 +55,14 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
     ? `\n\nINJURY CONTEXT:\n${formatInjuriesForAI(injuryData)}`
     : '';
 
-  // Determine which team won and which team lost
-  const winningTeamName = actualWinnerName;
-  const losingTeamName = actualWinner === "HOME" ? awayTeamName : actualWinner === "AWAY" ? homeTeamName : null;
-
+  // Determine analysis structure based on result
+  const isDraw = actualWinner === "DRAW";
+  
   const prompt = `You are "The Machine" analyzing a completed match to extract team-specific performance insights for future predictions.
 
 MATCH RESULT:
 - ${matchResult}
-- Winner: ${actualWinnerName}
+- ${isDraw ? 'Result: DRAW' : `Winner: ${actualWinnerName}`}
 - Machine Prediction: ${predictedWinner} ${wasMachineCorrect ? '(CORRECT)' : '(INCORRECT)'}
 - Confidence: ${prediction.confidencePct}%
 
@@ -75,37 +74,55 @@ CRITICAL TASK: Create TWO separate analyses to build team-specific memories for 
 📊 DUAL-TEAM ANALYSIS FRAMEWORK
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-**Analysis 1: ${winningTeamName} - Why They Won (Strengths Demonstrated)**
-Analyze what ${winningTeamName} did RIGHT that led to victory:
+${isDraw ? `
+**Analysis 1: ${homeTeamName} - Performance Evaluation (Strengths & Weaknesses)**
+Analyze what ${homeTeamName} did well AND what they struggled with:
+- Offensive patterns: What worked, what didn't
+- Defensive performance: Strengths and vulnerabilities shown
+- Tactical execution: Good decisions and mistakes
+- Key player performances (positive and negative)
+- Situational patterns revealed in this draw
+
+**Analysis 2: ${awayTeamName} - Performance Evaluation (Strengths & Weaknesses)**
+Analyze what ${awayTeamName} did well AND what they struggled with:
+- Offensive patterns: What worked, what didn't
+- Defensive performance: Strengths and vulnerabilities shown
+- Tactical execution: Good decisions and mistakes
+- Key player performances (positive and negative)
+- Situational patterns revealed in this draw
+` : `
+**Analysis 1: ${actualWinnerName} - Why They Won (Strengths Demonstrated)**
+Analyze what ${actualWinnerName} did RIGHT that led to victory:
 - Offensive strengths they exhibited (shooting, ball movement, pace control)
 - Defensive patterns that worked (perimeter defense, rim protection, transition D)
 - Tactical advantages they exploited
 - Key player performances that made the difference
 - Situational strengths (e.g., "Strong in close games", "Dominates tired opponents")
 
-**Analysis 2: ${losingTeamName || 'Draw Analysis'} - Why They ${losingTeamName ? 'Lost' : 'Drew'} (Weaknesses Exposed)**
-Analyze what ${losingTeamName || 'both teams'} did WRONG or struggled with:
+**Analysis 2: ${actualWinner === "HOME" ? awayTeamName : homeTeamName} - Why They Lost (Weaknesses Exposed)**
+Analyze what ${actualWinner === "HOME" ? awayTeamName : homeTeamName} did WRONG or struggled with:
 - Offensive weaknesses exposed (poor shooting zones, turnovers, stagnant offense)
 - Defensive vulnerabilities (allowing high eFG%, poor rebounding, transition defense gaps)
 - Tactical mistakes or matchup problems
 - Impact of missing players or fatigue
 - Situational weaknesses (e.g., "Struggles against zone defense", "Poor on back-to-backs")
+`}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📝 REQUIRED OUTPUT FORMAT (180-220 words total)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-**${winningTeamName} Performance Analysis:**
+**${isDraw ? `${homeTeamName}` : actualWinnerName} Performance Analysis:**
 
-[2-3 paragraphs analyzing what they did well. Include specific stats, player names, tactical decisions. Focus on actionable patterns for future predictions. Be specific about offensive/defensive strengths demonstrated.]
+[2-3 paragraphs analyzing their performance. Include specific stats, player names, tactical decisions. Focus on actionable patterns for future predictions. ${isDraw ? 'Cover both strengths shown and weaknesses exposed.' : 'Be specific about strengths demonstrated and what led to victory.'}]
 
-**${losingTeamName || 'Match'} Performance Analysis:**
+**${isDraw ? `${awayTeamName}` : (actualWinner === "HOME" ? awayTeamName : homeTeamName)} Performance Analysis:**
 
-[2-3 paragraphs analyzing what went wrong${losingTeamName ? ' for them' : ''}. Include specific stats, tactical errors, vulnerabilities exposed. Focus on actionable weaknesses for future predictions. Be specific about what didn't work.]
+[2-3 paragraphs analyzing their performance. Include specific stats, tactical decisions, vulnerabilities. Focus on actionable patterns for future predictions. ${isDraw ? 'Cover both strengths shown and weaknesses exposed.' : 'Be specific about weaknesses exposed and what led to the loss.'}]
 
 **Key Takeaways for Future Predictions:**
-- ${winningTeamName}: [One sentence strength to remember]
-- ${losingTeamName || 'Teams'}: [One sentence weakness to remember]
+- ${isDraw ? homeTeamName : actualWinnerName}: [One sentence ${isDraw ? 'insight' : 'strength'} to remember]
+- ${isDraw ? awayTeamName : (actualWinner === "HOME" ? awayTeamName : homeTeamName)}: [One sentence ${isDraw ? 'insight' : 'weakness'} to remember]
 
 CRITICAL REQUIREMENTS:
 ✓ Write in first person as "The Machine"
