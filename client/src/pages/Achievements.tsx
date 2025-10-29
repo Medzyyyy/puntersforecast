@@ -34,6 +34,11 @@ export default function Achievements() {
     return acc;
   }, {} as Record<string, Achievement[]>);
 
+  // Define tier order: easiest to hardest
+  const tierOrder = ["BRONZE", "SILVER", "GOLD", "PLATINUM", "SPECIAL"];
+  
+  const sortedTiers = tierOrder.filter(tier => groupedByTier?.[tier]?.length);
+
   return (
     <div className="container mx-auto py-8 px-4">
       <h1 className="text-3xl font-mono font-bold mb-6" data-testid="text-page-title">
@@ -49,12 +54,11 @@ export default function Achievements() {
       )}
 
       <div className="space-y-8">
-        {groupedByTier &&
-          Object.entries(groupedByTier).map(([tier, achs]) => (
+        {sortedTiers.map((tier) => (
             <div key={tier}>
               <h2 className="text-xl font-mono font-bold mb-4">{tier}</h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {achs.map((ach) => (
+                {groupedByTier![tier].map((ach) => (
                   <Card
                     key={ach.id}
                     className={!ach.unlocked ? "opacity-60" : ""}
