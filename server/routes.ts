@@ -6,7 +6,7 @@ import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
 import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
-import { updateUserStars } from "./rank-system";
+import { updateUserStars, checkAllAchievements } from "./rank-system";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
@@ -1676,6 +1676,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           homeTeam: homeTeam?.name || "",
           awayTeam: awayTeam?.name || "",
         });
+        
+        // Check all achievements after updating user stars
+        await checkAllAchievements(pick.userId);
       }
 
       await notifyMatchEnded(matchId);
@@ -1694,6 +1697,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error seeding database:", error);
       res.status(500).json({ message: "Failed to seed database" });
+    }
+  });
+
+  app.post('/api/admin/backfill-achievements', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      
+      // Admin authorization check
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      if (userId !== adminUserId) {
+        return res.status(403).json({ 
+          message: "Forbidden: Admin access required" 
+        });
+      }
+      
+      console.log('[ADMIN] Starting achievement backfill for all users...');
+      
+      // Get all users directly from database
+      const { db } = await import("./db");
+      const { users } = await import("@shared/schema");
+      const allUsers = await db.select().from(users);
+      
+      let processedCount = 0;
+      let errorCount = 0;
+
+      for (const user of allUsers) {
+        try {
+          await checkAllAchievements(user.id);
+          processedCount++;
+          console.log(`[ADMIN] Processed achievements for user ${user.id} (${processedCount}/${allUsers.length})`);
+        } catch (error) {
+          errorCount++;
+          console.error(`[ADMIN] Error processing achievements for user ${user.id}:`, error);
+        }
+      }
+
+      console.log(`[ADMIN] Achievement backfill complete. Processed: ${processedCount}, Errors: ${errorCount}`);
+      res.json({ 
+        success: true, 
+        totalUsers: allUsers.length,
+        processed: processedCount,
+        errors: errorCount
+      });
+    } catch (error) {
+      console.error("Error backfilling achievements:", error);
+      res.status(500).json({ message: "Failed to backfill achievements" });
     }
   });
 

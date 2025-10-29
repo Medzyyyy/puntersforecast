@@ -243,9 +243,9 @@ export async function seedDatabase() {
     
     // Bronze tier - Star milestones
     {
-      id: "stars_50",
-      title: "[STARS50]",
-      description: "Earn 50 stars",
+      id: "stars_100",
+      title: "[STARS100]",
+      description: "Earn 100 stars",
       tier: "BRONZE",
       type: "ONESHOT",
       isSecret: false,
@@ -253,9 +253,9 @@ export async function seedDatabase() {
     
     // Silver tier - Star milestones
     {
-      id: "stars_100",
-      title: "[STARS100]",
-      description: "Earn 100 stars",
+      id: "stars_250",
+      title: "[STARS250]",
+      description: "Earn 250 stars",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -301,9 +301,9 @@ export async function seedDatabase() {
     
     // Bronze tier - Pick milestones
     {
-      id: "picks_10",
-      title: "[PICKS10]",
-      description: "Make 10 predictions",
+      id: "picks_50",
+      title: "[PICKS50]",
+      description: "Make 50 predictions",
       tier: "BRONZE",
       type: "ONESHOT",
       isSecret: false,
@@ -311,9 +311,9 @@ export async function seedDatabase() {
     
     // Silver tier - Pick milestones
     {
-      id: "picks_50",
-      title: "[PICKS50]",
-      description: "Make 50 predictions",
+      id: "picks_250",
+      title: "[PICKS250]",
+      description: "Make 250 predictions",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -321,9 +321,9 @@ export async function seedDatabase() {
     
     // Gold tier - Pick milestones
     {
-      id: "picks_100",
-      title: "[PICKS100]",
-      description: "Make 100 predictions",
+      id: "picks_500",
+      title: "[PICKS500]",
+      description: "Make 500 predictions",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -331,9 +331,9 @@ export async function seedDatabase() {
     
     // Silver tier - AI Legend achievements
     {
-      id: "slayer_5",
-      title: "[LEGEND5]",
-      description: "Beat The Machine 5 times",
+      id: "slayer_25",
+      title: "[LEGEND25]",
+      description: "Beat The Machine 25 times",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -341,17 +341,17 @@ export async function seedDatabase() {
     
     // Gold tier - AI Legend achievements
     {
-      id: "slayer_10",
-      title: "[LEGEND10]",
-      description: "Beat The Machine 10 times",
+      id: "slayer_50",
+      title: "[LEGEND50]",
+      description: "Beat The Machine 50 times",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
     },
     {
-      id: "slayer_25",
-      title: "[LEGEND25]",
-      description: "Beat The Machine 25 times",
+      id: "slayer_125",
+      title: "[LEGEND125]",
+      description: "Beat The Machine 125 times",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -359,9 +359,9 @@ export async function seedDatabase() {
     
     // Bronze tier - Social achievements
     {
-      id: "social_5",
-      title: "[SOCIAL5]",
-      description: "Get 5 followers",
+      id: "social_25",
+      title: "[SOCIAL25]",
+      description: "Get 25 followers",
       tier: "BRONZE",
       type: "ONESHOT",
       isSecret: false,
@@ -369,9 +369,9 @@ export async function seedDatabase() {
     
     // Silver tier - Social achievements
     {
-      id: "social_10",
-      title: "[SOCIAL10]",
-      description: "Get 10 followers",
+      id: "social_50",
+      title: "[SOCIAL50]",
+      description: "Get 50 followers",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -379,9 +379,9 @@ export async function seedDatabase() {
     
     // Gold tier - Social achievements
     {
-      id: "social_25",
-      title: "[SOCIAL25]",
-      description: "Get 25 followers",
+      id: "social_125",
+      title: "[SOCIAL125]",
+      description: "Get 125 followers",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -400,16 +400,16 @@ export async function seedDatabase() {
     // Gold tier - Additional milestones
     {
       id: "stars_1000",
-      title: "[STARS1K]",
+      title: "[STARS1000]",
       description: "Earn 1000 stars",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
     },
     {
-      id: "picks_250",
-      title: "[PICKS250]",
-      description: "Make 250 predictions",
+      id: "picks_1250",
+      title: "[PICKS1250]",
+      description: "Make 1250 predictions",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -535,9 +535,9 @@ export async function seedAchievements() {
     
     // Bronze tier - Star milestones
     {
-      id: "stars_50",
-      title: "[STARS50]",
-      description: "Earn 50 stars",
+      id: "stars_100",
+      title: "[STARS100]",
+      description: "Earn 100 stars",
       tier: "BRONZE",
       type: "ONESHOT",
       isSecret: false,
@@ -545,9 +545,9 @@ export async function seedAchievements() {
     
     // Silver tier - Star milestones
     {
-      id: "stars_100",
-      title: "[STARS100]",
-      description: "Earn 100 stars",
+      id: "stars_250",
+      title: "[STARS250]",
+      description: "Earn 250 stars",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -593,9 +593,9 @@ export async function seedAchievements() {
     
     // Bronze tier - Pick milestones
     {
-      id: "picks_10",
-      title: "[PICKS10]",
-      description: "Make 10 predictions",
+      id: "picks_50",
+      title: "[PICKS50]",
+      description: "Make 50 predictions",
       tier: "BRONZE",
       type: "ONESHOT",
       isSecret: false,
@@ -603,9 +603,9 @@ export async function seedAchievements() {
     
     // Silver tier - Pick milestones
     {
-      id: "picks_50",
-      title: "[PICKS50]",
-      description: "Make 50 predictions",
+      id: "picks_250",
+      title: "[PICKS250]",
+      description: "Make 250 predictions",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -613,9 +613,9 @@ export async function seedAchievements() {
     
     // Gold tier - Pick milestones
     {
-      id: "picks_100",
-      title: "[PICKS100]",
-      description: "Make 100 predictions",
+      id: "picks_500",
+      title: "[PICKS500]",
+      description: "Make 500 predictions",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -623,9 +623,9 @@ export async function seedAchievements() {
     
     // Silver tier - AI Legend achievements
     {
-      id: "slayer_5",
-      title: "[LEGEND5]",
-      description: "Beat The Machine 5 times",
+      id: "slayer_25",
+      title: "[LEGEND25]",
+      description: "Beat The Machine 25 times",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -633,17 +633,17 @@ export async function seedAchievements() {
     
     // Gold tier - AI Legend achievements
     {
-      id: "slayer_10",
-      title: "[LEGEND10]",
-      description: "Beat The Machine 10 times",
+      id: "slayer_50",
+      title: "[LEGEND50]",
+      description: "Beat The Machine 50 times",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
     },
     {
-      id: "slayer_25",
-      title: "[LEGEND25]",
-      description: "Beat The Machine 25 times",
+      id: "slayer_125",
+      title: "[LEGEND125]",
+      description: "Beat The Machine 125 times",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -651,9 +651,9 @@ export async function seedAchievements() {
     
     // Bronze tier - Social achievements
     {
-      id: "social_5",
-      title: "[SOCIAL5]",
-      description: "Get 5 followers",
+      id: "social_25",
+      title: "[SOCIAL25]",
+      description: "Get 25 followers",
       tier: "BRONZE",
       type: "ONESHOT",
       isSecret: false,
@@ -661,9 +661,9 @@ export async function seedAchievements() {
     
     // Silver tier - Social achievements
     {
-      id: "social_10",
-      title: "[SOCIAL10]",
-      description: "Get 10 followers",
+      id: "social_50",
+      title: "[SOCIAL50]",
+      description: "Get 50 followers",
       tier: "SILVER",
       type: "ONESHOT",
       isSecret: false,
@@ -671,9 +671,9 @@ export async function seedAchievements() {
     
     // Gold tier - Social achievements
     {
-      id: "social_25",
-      title: "[SOCIAL25]",
-      description: "Get 25 followers",
+      id: "social_125",
+      title: "[SOCIAL125]",
+      description: "Get 125 followers",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
@@ -692,16 +692,16 @@ export async function seedAchievements() {
     // Gold tier - Additional milestones
     {
       id: "stars_1000",
-      title: "[STARS1K]",
+      title: "[STARS1000]",
       description: "Earn 1000 stars",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
     },
     {
-      id: "picks_250",
-      title: "[PICKS250]",
-      description: "Make 250 predictions",
+      id: "picks_1250",
+      title: "[PICKS1250]",
+      description: "Make 1250 predictions",
       tier: "GOLD",
       type: "ONESHOT",
       isSecret: false,
