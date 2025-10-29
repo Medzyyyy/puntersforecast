@@ -3,11 +3,13 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Clock } from "lucide-react";
+import { useNextHourCountdown } from "@/hooks/useNextHourCountdown";
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
+  const countdown = useNextHourCountdown();
 
   const { data: prediction, isLoading, error } = useQuery<any>({
     queryKey: ["/api/predictions/random", refreshKey],
@@ -38,8 +40,29 @@ export default function Home() {
 
   if (!prediction) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-muted-foreground font-mono">No predictions available</div>
+      <div className="flex flex-col h-[calc(100vh-4rem)]">
+        <div className="sticky top-0 z-50 bg-background border-b border-border">
+          <div className="container mx-auto px-4 py-6 text-center">
+            <h1 className="text-4xl font-mono font-bold" data-testid="text-page-title">
+              THE MACHINE
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex-1 flex items-center justify-center">
+          <div className="max-w-md text-center space-y-6 px-4">
+            <div className="text-2xl font-mono font-bold" data-testid="text-no-predictions-title">
+              No predictions available yet
+            </div>
+            <div className="text-muted-foreground font-mono space-y-2" data-testid="text-no-predictions-message">
+              <p>The Machine generates new predictions every hour.</p>
+              <div className="flex items-center justify-center gap-2 text-lg mt-4">
+                <Clock className="h-5 w-5" />
+                <span data-testid="text-countdown">Next predictions in: {countdown}</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
