@@ -183,17 +183,8 @@ export async function seedDatabase() {
     finalizedAt: new Date(),
   });
 
-  const goldDate = new Date();
-  goldDate.setHours(0, 0, 0, 0);
-
-  try {
-    await storage.createDailyGold({
-      goldDate,
-      matchId: createdMatch1.id,
-      status: "PENDING",
-    });
-  } catch (e) {
-  }
+  // Note: Daily gold would be created by the gold selection system
+  // Not seeded in development as it requires an actual winner
 
   const achievementsData: InsertAchievement[] = [
     // Bronze tier - Starter achievements
@@ -443,7 +434,7 @@ export async function seedDatabase() {
     },
     {
       id: "founder_member",
-      title: "[FOUNDERMEMBER]",
+      title: "[FOUNDING MEMBER]",
       description: "Joined in the first year",
       tier: "BRONZE",
       type: "ONESHOT",
@@ -735,7 +726,7 @@ export async function seedAchievements() {
     },
     {
       id: "founder_member",
-      title: "[FOUNDERMEMBER]",
+      title: "[FOUNDING MEMBER]",
       description: "Joined in the first year",
       tier: "BRONZE",
       type: "ONESHOT",
