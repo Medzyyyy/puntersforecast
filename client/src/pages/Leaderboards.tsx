@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { Link } from "wouter";
-import { ChevronDown, ChevronUp, Info, Trophy, Calendar } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
 
 interface LeaderboardEntry {
   position: number;
@@ -116,6 +117,30 @@ function CompetitionCountdown() {
   );
 }
 
+function WeeklyCountdown() {
+  const countdown = useWeeklyCountdown();
+
+  if (!countdown) return null;
+
+  return (
+    <div className="border border-primary/20 bg-primary/5 p-4 font-mono" data-testid="weekly-countdown">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <Clock className="w-5 h-5 text-primary" />
+          <div>
+            <div className="text-primary font-bold text-sm">WEEKLY COMPETITION</div>
+            <div className="text-muted-foreground text-xs">Week ends in:</div>
+          </div>
+        </div>
+        
+        <div className="text-primary font-bold text-lg">
+          {countdown}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RankProgressionInfo() {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -205,6 +230,8 @@ export default function Leaderboards() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
+
+        {period === "weekly" && <WeeklyCountdown />}
 
         <Tabs value={board} onValueChange={(v) => setBoard(v as Board)}>
           <TabsList className="grid w-full max-w-4xl grid-cols-4 gap-2">
