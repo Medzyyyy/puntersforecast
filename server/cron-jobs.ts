@@ -349,6 +349,46 @@ async function matchChatCleanup() {
   }
 }
 
+async function captureWeeklyWinner() {
+  try {
+    console.log("[CRON] Capturing weekly winner...");
+    
+    const { start, end } = storage.getCurrentWeekBoundaries();
+    
+    // Check if we already have a winner for this week
+    const existingWinner = await storage.getWeeklyWinnerByWeek(end);
+    if (existingWinner) {
+      console.log("[CRON] Weekly winner already captured for this week");
+      return;
+    }
+    
+    // Get weekly leaderboard (top player by stars)
+    const leaderboard = await storage.getLeaderboard("weekly", "stars");
+    
+    if (!leaderboard || leaderboard.length === 0) {
+      console.log("[CRON] No players on weekly leaderboard - skipping winner capture");
+      return;
+    }
+    
+    const winner = leaderboard[0];
+    
+    // Store the winner permanently
+    await storage.createWeeklyWinner({
+      weekStartDate: start,
+      weekEndDate: end,
+      userId: winner.userId,
+      username: winner.username,
+      stars: winner.totalStars || 0,
+      rank: winner.rank,
+      prizeAmount: null, // Prize amount can be set manually later
+    });
+    
+    console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.totalStars} stars`);
+  } catch (error) {
+    console.error("[CRON] Error capturing weekly winner:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -391,6 +431,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Match chat cleanup every 15 minutes (1h after game ends)");
+
+  cron.schedule("59 23 * * 0", captureWeeklyWinner, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Weekly winner capture every Sunday at 11:59 PM ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

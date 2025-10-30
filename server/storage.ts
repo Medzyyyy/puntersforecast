@@ -11,6 +11,7 @@ import {
   achievements,
   userAchievements,
   dailyGold,
+  weeklyWinners,
   userSeenPredictions,
   communityCounter,
   machineStats,
@@ -45,6 +46,8 @@ import {
   type InsertUserAchievement,
   type DailyGold,
   type InsertDailyGold,
+  type WeeklyWinner,
+  type InsertWeeklyWinner,
   type CommunityCounter,
   type InsertCommunityCounter,
   type MachineStats,
@@ -124,6 +127,10 @@ export interface IStorage {
   createAchievement(achievement: InsertAchievement): Promise<Achievement>;
   getUserAchievements(userId: string): Promise<UserAchievement[]>;
   createUserAchievement(userAchievement: InsertUserAchievement): Promise<UserAchievement>;
+  
+  createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner>;
+  getAllWeeklyWinners(): Promise<WeeklyWinner[]>;
+  getWeeklyWinnerByWeek(weekEndDate: Date): Promise<WeeklyWinner | undefined>;
   
   createFollow(follow: InsertFollow): Promise<Follow>;
   deleteFollow(followerId: string, followeeId: string): Promise<void>;
@@ -530,6 +537,29 @@ export class DatabaseStorage implements IStorage {
       .values(userAchievement)
       .returning();
     return newUserAchievement;
+  }
+
+  async createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner> {
+    const [newWinner] = await db
+      .insert(weeklyWinners)
+      .values(winner)
+      .returning();
+    return newWinner;
+  }
+
+  async getAllWeeklyWinners(): Promise<WeeklyWinner[]> {
+    return await db
+      .select()
+      .from(weeklyWinners)
+      .orderBy(desc(weeklyWinners.weekEndDate));
+  }
+
+  async getWeeklyWinnerByWeek(weekEndDate: Date): Promise<WeeklyWinner | undefined> {
+    const [winner] = await db
+      .select()
+      .from(weeklyWinners)
+      .where(eq(weeklyWinners.weekEndDate, weekEndDate));
+    return winner;
   }
 
   async createFollow(follow: InsertFollow): Promise<Follow> {

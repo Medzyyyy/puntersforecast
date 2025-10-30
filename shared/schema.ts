@@ -393,6 +393,24 @@ export const dailyGold = pgTable("daily_gold", {
 export type DailyGold = typeof dailyGold.$inferSelect;
 export type InsertDailyGold = typeof dailyGold.$inferInsert;
 
+// Weekly winners table (permanent record of weekly competition winners)
+export const weeklyWinners = pgTable("weekly_winners", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  weekStartDate: timestamp("week_start_date").notNull(),
+  weekEndDate: timestamp("week_end_date").notNull(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  username: varchar("username").notNull(),
+  stars: integer("stars").notNull(),
+  rank: varchar("rank").notNull(),
+  prizeAmount: real("prize_amount"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("weekly_winners_week_idx").on(table.weekEndDate),
+]);
+
+export type WeeklyWinner = typeof weeklyWinners.$inferSelect;
+export type InsertWeeklyWinner = typeof weeklyWinners.$inferInsert;
+
 // User seen predictions table (for prediction rotation)
 export const userSeenPredictions = pgTable("user_seen_predictions", {
   userId: varchar("user_id").notNull().references(() => users.id),
