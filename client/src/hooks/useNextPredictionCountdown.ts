@@ -16,28 +16,56 @@ interface Match {
 export function useNextPredictionCountdown() {
   const [timeRemaining, setTimeRemaining] = useState<string>('');
 
-  // Fetch the next scheduled match
-  const { data: nextMatch } = useQuery<Match | null>({
-    queryKey: ['/api/matches/next-scheduled'],
+  // Fetch all upcoming scheduled matches to find the next one with predictions not yet available
+  const { data: allMatches } = useQuery<Match[]>({
+    queryKey: ['/api/matches?status=SCHEDULED'],
     refetchInterval: 60000, // Refetch every minute
   });
 
   useEffect(() => {
-    if (!nextMatch?.startTime) {
+    if (!allMatches || allMatches.length === 0) {
       setTimeRemaining('--:--');
       return;
     }
 
     const updateCountdown = () => {
-      const matchStartTime = new Date(nextMatch.startTime);
-      const predictionAvailableTime = new Date(matchStartTime.getTime() - (12 * 60 * 60 * 1000)); // 12 hours before
       const now = new Date();
       
+      // Find the next match where predictions aren't available yet (more than 12 hours away)
+      // Sort by start time
+      const sortedMatches = [...allMatches].sort(
+        (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+      );
+      
+      // Find the first match where the prediction window hasn't opened yet
+      let targetMatch = sortedMatches.find(match => {
+        const matchStartTime = new Date(match.startTime);
+        const predictionAvailableTime = new Date(matchStartTime.getTime() - (12 * 60 * 60 * 1000));
+        return predictionAvailableTime.getTime() > now.getTime();
+      });
+      
+      // If no match found (all prediction windows are open), show the next scheduled match
+      if (!targetMatch && sortedMatches.length > 0) {
+        targetMatch = sortedMatches[0];
+      }
+      
+      if (!targetMatch) {
+        setTimeRemaining('--:--');
+        return;
+      }
+      
+      const matchStartTime = new Date(targetMatch.startTime);
+      const predictionAvailableTime = new Date(matchStartTime.getTime() - (12 * 60 * 60 * 1000));
       const diff = predictionAvailableTime.getTime() - now.getTime();
       
-      // If prediction is already available or past
+      // If prediction window has passed, check if match has started
       if (diff <= 0) {
-        setTimeRemaining('Soon');
+        // Check if match has started
+        if (now.getTime() < matchStartTime.getTime()) {
+          setTimeRemaining('Soon'); // Predictions should be available
+        } else {
+          setTimeRemaining('--:--'); // Match has started
+        }
         return;
       }
       
@@ -61,7 +89,7 @@ export function useNextPredictionCountdown() {
     const interval = setInterval(updateCountdown, 1000);
 
     return () => clearInterval(interval);
-  }, [nextMatch]);
+  }, [allMatches]);
 
   return timeRemaining;
 }
