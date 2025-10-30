@@ -1234,7 +1234,7 @@ export class DatabaseStorage implements IStorage {
     return { totalPicks, correctPicks, winRate };
   }
 
-  async getUserRecentPicks(userId: string, limit: number = 10): Promise<any[]> {
+  async getUserRecentPicks(userId: string, limit: number = 10, viewerId?: string): Promise<any[]> {
     const recentPicks = await db
       .select({
         pickId: picks.id,
@@ -1255,6 +1255,16 @@ export class DatabaseStorage implements IStorage {
       .where(eq(picks.userId, userId))
       .orderBy(desc(picks.createdAt))
       .limit(limit);
+
+    // If there's a viewer, get their picks to check what they can see
+    let viewerPicksByMatch: Map<string, boolean> = new Map();
+    if (viewerId && viewerId !== userId) {
+      const viewerPicks = await db
+        .select({ matchId: picks.matchId })
+        .from(picks)
+        .where(eq(picks.userId, viewerId));
+      viewerPicks.forEach(p => viewerPicksByMatch.set(p.matchId, true));
+    }
 
     const picksWithTeams = await Promise.all(
       recentPicks.map(async (pick) => {
@@ -1281,6 +1291,21 @@ export class DatabaseStorage implements IStorage {
         };
       })
     );
+
+    // Filter picks based on visibility rules
+    if (viewerId && viewerId !== userId) {
+      return picksWithTeams.filter(pick => {
+        // Show picks for completed/live matches
+        if (pick.matchStatus === 'LIVE' || pick.matchStatus === 'FINAL') {
+          return true;
+        }
+        // For scheduled matches, only show if viewer has also picked
+        if (pick.matchStatus === 'SCHEDULED') {
+          return viewerPicksByMatch.has(pick.matchId);
+        }
+        return true;
+      });
+    }
 
     return picksWithTeams;
   }

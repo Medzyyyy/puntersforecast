@@ -884,7 +884,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const stats = await storage.getUserStats(userId);
       
       // Only show recent picks to authenticated users
-      const recentPicks = currentUserId ? await storage.getUserRecentPicks(userId, 10) : [];
+      // Pass currentUserId as viewerId to filter picks based on what viewer can see
+      const recentPicks = currentUserId ? await storage.getUserRecentPicks(userId, 10, currentUserId) : [];
 
       const isMutualFollow = currentUserId && currentUserId !== userId 
         ? await storage.isFollowing(userId, currentUserId) 
