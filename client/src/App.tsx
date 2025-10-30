@@ -20,6 +20,7 @@ import Signup from "@/pages/Signup";
 import ForgotPassword from "@/pages/ForgotPassword";
 import ResetPassword from "@/pages/ResetPassword";
 import Leaderboards from "@/pages/Leaderboards";
+import VictoryLog from "@/pages/VictoryLog";
 import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
 import Profile from "@/pages/Profile";
@@ -73,6 +74,7 @@ function Router() {
           <Route path="/forgot-password" component={ForgotPassword} />
           <Route path="/reset-password/:token" component={ResetPassword} />
           <Route path="/leaderboards" component={Leaderboards} />
+          <Route path="/victory-log" component={VictoryLog} />
           <Route path="/completed" component={Completed} />
           <Route path="/completed/:id" component={CompletedDetail} />
           <Route path="/profile/:id" component={Profile} />
