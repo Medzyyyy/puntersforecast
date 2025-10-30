@@ -68,7 +68,7 @@ import {
   type InsertPasswordResetToken,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -90,6 +90,7 @@ export interface IStorage {
   updateMatch(id: string, data: Partial<Match>): Promise<Match | undefined>;
   getMatches(filters?: any): Promise<Match[]>;
   getMatchesByTeams(homeTeamId: string, awayTeamId: string, sport: string, league: string): Promise<Match[]>;
+  getNextScheduledMatch(): Promise<Match | undefined>;
   
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
   getPredictionByMatchId(matchId: string): Promise<Prediction | undefined>;
@@ -317,6 +318,21 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(desc(matches.startTime));
+  }
+
+  async getNextScheduledMatch(): Promise<Match | undefined> {
+    const now = new Date();
+    const [match] = await db.select()
+      .from(matches)
+      .where(
+        and(
+          eq(matches.status, 'SCHEDULED'),
+          sql`${matches.startTime} > ${now}`
+        )
+      )
+      .orderBy(asc(matches.startTime))
+      .limit(1);
+    return match;
   }
 
   async createPrediction(prediction: InsertPrediction): Promise<Prediction> {

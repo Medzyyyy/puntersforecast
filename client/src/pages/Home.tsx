@@ -4,12 +4,12 @@ import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Clock } from "lucide-react";
-import { useNextHourCountdown } from "@/hooks/useNextHourCountdown";
+import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
-  const countdown = useNextHourCountdown();
+  const countdown = useNextPredictionCountdown();
 
   const { data: prediction, isLoading, error } = useQuery<any>({
     queryKey: ["/api/predictions/random", refreshKey],
@@ -55,10 +55,10 @@ export default function Home() {
               No predictions available yet
             </div>
             <div className="text-muted-foreground font-mono space-y-2" data-testid="text-no-predictions-message">
-              <p>The Machine generates new predictions every hour.</p>
+              <p>Predictions are available 12 hours before each match starts.</p>
               <div className="flex items-center justify-center gap-2 text-lg mt-4">
                 <Clock className="h-5 w-5" />
-                <span data-testid="text-countdown">Next predictions in: {countdown}</span>
+                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
               </div>
             </div>
           </div>
@@ -85,10 +85,10 @@ export default function Home() {
               That's all for today!
             </div>
             <div className="text-muted-foreground font-mono space-y-2" data-testid="text-end-of-day-message">
-              <p>Check back tomorrow for more predictions.</p>
+              <p>Predictions are available 12 hours before each match.</p>
               <div className="flex items-center justify-center gap-2 text-lg mt-4">
                 <Clock className="h-5 w-5" />
-                <span data-testid="text-countdown">Next predictions in: {countdown}</span>
+                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
               </div>
             </div>
           </div>

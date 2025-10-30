@@ -1315,6 +1315,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/matches/next-scheduled', async (req, res) => {
+    try {
+      const match = await storage.getNextScheduledMatch();
+      if (!match) {
+        return res.json(null);
+      }
+      res.json(match);
+    } catch (error) {
+      console.error("Error fetching next scheduled match:", error);
+      res.status(500).json({ message: "Failed to fetch next scheduled match" });
+    }
+  });
+
   app.get('/api/matches/:matchId', async (req, res) => {
     // Disable HTTP caching for live match data
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
