@@ -237,7 +237,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         {data.isGold && (
           <Badge className="w-fit bg-yellow-600 dark:bg-yellow-500 text-black font-mono" data-testid="badge-gold">
-            [ GOLD ] 5 stars!
+            [ GOLD ] 3 stars!
           </Badge>
         )}
       </CardHeader>

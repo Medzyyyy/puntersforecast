@@ -58,8 +58,8 @@ export async function updateUserStars(
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     
-    // Gold picks give 5 stars, regular picks give 1 star
-    starsDelta = isGold ? 5 : 1;
+    // Gold picks give 3 stars, regular picks give 1 star
+    starsDelta = isGold ? 3 : 1;
 
     if (newStreak % 3 === 0) {
       // Streak bonus: +1 for regular picks, +2 for gold picks

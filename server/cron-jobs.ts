@@ -171,7 +171,7 @@ export async function dailyGoldSelection() {
     };
 
     await storage.createDailyGold(goldData);
-    console.log(`[CRON] 🎯 User ${winner.id} won today's gold lottery! (5 stars available on first prediction)`);
+    console.log(`[CRON] 🎯 User ${winner.id} won today's gold lottery! (3 stars available on first prediction)`);
   } catch (error) {
     console.error("[CRON] Error in daily gold lottery:", error);
   }
