@@ -1315,6 +1315,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all matches (with optional status filter)
+  app.get('/api/matches', async (req, res) => {
+    try {
+      const { status } = req.query;
+      const allMatches = await storage.getMatches();
+      
+      // Filter by status if provided
+      const matches = status 
+        ? allMatches.filter(m => m.status === status)
+        : allMatches;
+      
+      res.json(matches);
+    } catch (error) {
+      console.error("Error fetching matches:", error);
+      res.status(500).json({ message: "Failed to fetch matches" });
+    }
+  });
+
   app.get('/api/matches/next-scheduled', async (req, res) => {
     try {
       const match = await storage.getNextScheduledMatch();
