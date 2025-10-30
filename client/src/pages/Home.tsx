@@ -80,12 +80,16 @@ export default function Home() {
         </div>
 
         <div className="flex-1 flex items-center justify-center">
-          <div className="max-w-md text-center space-y-4 px-4">
+          <div className="max-w-md text-center space-y-6 px-4">
             <div className="text-2xl font-mono font-bold" data-testid="text-end-of-day-title">
               That's all for today!
             </div>
-            <div className="text-muted-foreground font-mono" data-testid="text-end-of-day-message">
-              Check back tomorrow for more predictions.
+            <div className="text-muted-foreground font-mono space-y-2" data-testid="text-end-of-day-message">
+              <p>Check back tomorrow for more predictions.</p>
+              <div className="flex items-center justify-center gap-2 text-lg mt-4">
+                <Clock className="h-5 w-5" />
+                <span data-testid="text-countdown">Next predictions in: {countdown}</span>
+              </div>
             </div>
           </div>
         </div>
