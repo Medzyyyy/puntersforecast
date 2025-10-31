@@ -567,7 +567,7 @@ export class DatabaseStorage implements IStorage {
     return await db
       .select()
       .from(weeklyWinners)
-      .orderBy(desc(weeklyWinners.weekEndDate));
+      .orderBy(asc(weeklyWinners.weekEndDate));
   }
 
   async getWeeklyWinnerByWeek(weekEndDate: Date): Promise<WeeklyWinner | undefined> {
