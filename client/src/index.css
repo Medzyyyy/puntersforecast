@@ -238,20 +238,19 @@
   }
 
   html {
-    overflow-x: hidden;
     width: 100%;
   }
 
   body {
     @apply font-sans antialiased bg-background text-foreground;
-    overflow-x: hidden;
     width: 100%;
     position: relative;
+    overflow-x: clip;
   }
 
   #root {
-    overflow-x: hidden;
     width: 100%;
+    min-height: 100vh;
   }
 
   img, video, iframe {
