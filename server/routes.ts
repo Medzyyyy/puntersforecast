@@ -13,6 +13,7 @@ import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./no
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema } from "@shared/schema";
 import { isProfaneUsername } from "./profanity-filter";
+import emojiRegexLib from "emoji-regex";
 
 let wss: WebSocketServer;
 
@@ -40,6 +41,12 @@ function broadcastUserCount(matchId: string) {
       }
     });
   }
+}
+
+// Helper to check if text contains emojis
+function containsEmoji(text: string): boolean {
+  const emojiRegex = emojiRegexLib();
+  return emojiRegex.test(text);
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -1247,6 +1254,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         if (trimmedUsername.length > 20) {
           return res.status(400).json({ message: "Username must be less than 20 characters" });
+        }
+        
+        // Check for emojis
+        if (containsEmoji(trimmedUsername)) {
+          return res.status(400).json({ message: "Username cannot contain emojis" });
         }
         
         if (!/^[a-zA-Z0-9_-]+$/.test(trimmedUsername)) {

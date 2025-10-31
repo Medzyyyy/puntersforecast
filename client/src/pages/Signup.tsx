@@ -17,12 +17,20 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import emojiRegexLib from "emoji-regex";
+
+function containsEmoji(text: string): boolean {
+  const emojiRegex = emojiRegexLib();
+  return emojiRegex.test(text);
+}
 
 const signupSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
   email: z.string().email("Invalid email address"),
-  username: z.string().optional(),
+  username: z.string().optional().refine((val) => !val || !containsEmoji(val), {
+    message: "Username cannot contain emojis",
+  }),
   password: z.string().min(8, "Password must be at least 8 characters"),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {

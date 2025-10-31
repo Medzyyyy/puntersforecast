@@ -6,8 +6,15 @@ import { generateUniqueUsername } from "./username-generator";
 import { sendPasswordResetEmail } from "./email-service";
 import { isProfaneUsername } from "./profanity-filter";
 import { z } from "zod";
+import emojiRegexLib from "emoji-regex";
 
 const router = Router();
+
+function containsEmoji(text: string): boolean {
+  const emojiRegex = emojiRegexLib();
+  return emojiRegex.test(text);
+}
+
 
 const signupSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -48,6 +55,11 @@ router.post("/signup", async (req, res) => {
     // If username provided, check if it's available
     if (validated.username && validated.username.trim()) {
       const trimmedUsername = validated.username.trim();
+      
+      // Check for emojis
+      if (containsEmoji(trimmedUsername)) {
+        return res.status(400).json({ message: "Username cannot contain emojis" });
+      }
       
       // Check for profanity
       if (isProfaneUsername(trimmedUsername)) {
