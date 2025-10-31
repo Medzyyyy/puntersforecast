@@ -13,6 +13,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { GuestUsernameModal } from "@/components/GuestUsernameModal";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { analytics } from "@/lib/analytics";
+import { TrophyBadge } from "@/components/TrophyBadge";
 
 interface ChatMessage {
   id: string;
@@ -21,6 +22,7 @@ interface ChatMessage {
   userId?: string;
   username?: string;
   rank?: string;
+  weeklyWinCount?: number;
   isGuest?: boolean;
   guestUsername?: string;
   createdAt: string;
@@ -318,7 +320,13 @@ export default function MatchChat() {
                     </>
                   ) : (
                     <>
-                      [{msg.rank}] {msg.username}: {msg.text}
+                      [{msg.rank}] {msg.username}
+                      {msg.weeklyWinCount !== undefined && msg.weeklyWinCount > 0 && (
+                        <span className="ml-1">
+                          <TrophyBadge count={msg.weeklyWinCount} />
+                        </span>
+                      )}
+                      : {msg.text}
                     </>
                   )}
                 </div>

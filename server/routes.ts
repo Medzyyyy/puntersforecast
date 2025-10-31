@@ -1159,6 +1159,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const messages = await storage.getThreadMessages(match.roomThreadId);
 
+      // Gather unique user IDs and fetch weekly win counts in bulk
+      const uniqueUserIds = [...new Set(messages.map(msg => msg.userId).filter((id): id is string => !!id))];
+      const weeklyWinCountsMap: Record<string, number> = {};
+      await Promise.all(
+        uniqueUserIds.map(async (userId) => {
+          const count = await storage.getUserWeeklyWinCount(userId);
+          weeklyWinCountsMap[userId] = count;
+        })
+      );
+
       const messagesWithUsers = await Promise.all(
         messages.map(async (msg) => {
           if (msg.kind === "SYSTEM") {
@@ -1171,6 +1181,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           const user = msg.userId ? await storage.getUser(msg.userId) : null;
+          const weeklyWinCount = msg.userId ? (weeklyWinCountsMap[msg.userId] || 0) : 0;
           const legacyMap: Record<string, string> = {
             ROOKIE: "Rookie", APPRENTICE: "Challenger", CHALLENGER: "Elite",
             MASTER: "Master", SLAYER: "Legend", ORACLE: "Oracle",
@@ -1182,6 +1193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             userId: msg.userId,
             username: user?.username || user?.email || "Unknown",
             rank: normalizedRank,
+            weeklyWinCount,
             kind: msg.kind,
             text: msg.text,
             isGuest: msg.isGuest || false,
