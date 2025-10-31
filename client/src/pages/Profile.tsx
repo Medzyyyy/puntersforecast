@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RankTag } from "@/components/RankTag";
+import { TrophyBadge } from "@/components/TrophyBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -27,6 +28,7 @@ interface ProfileData {
     stars: number;
     currentStreak: number;
     bestStreak: number;
+    weeklyWinCount: number;
   };
   stats: {
     totalPicks: number;
@@ -164,8 +166,9 @@ export default function Profile() {
             <div className="space-y-2">
               <div className="flex items-center gap-3">
                 <RankTag rank={data.user.rank as any} />
-                <CardTitle className="text-2xl font-mono" data-testid="text-username">
+                <CardTitle className="text-2xl font-mono flex items-center gap-2" data-testid="text-username">
                   {data.user.username}
+                  <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
               </div>
             </div>

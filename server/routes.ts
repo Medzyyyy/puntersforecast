@@ -893,6 +893,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const followers = await storage.getFollowers(userId);
       const following = await storage.getFollowing(userId);
+      const weeklyWinCount = await storage.getUserWeeklyWinCount(userId);
 
       res.json({
         user: {
@@ -902,6 +903,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           stars: user.stars,
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
+          weeklyWinCount,
         },
         stats,
         achievements: achievementDetails.filter(a => a !== null),

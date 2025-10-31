@@ -132,6 +132,7 @@ export interface IStorage {
   createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner>;
   getAllWeeklyWinners(): Promise<WeeklyWinner[]>;
   getWeeklyWinnerByWeek(weekEndDate: Date): Promise<WeeklyWinner | undefined>;
+  getUserWeeklyWinCount(userId: string): Promise<number>;
   
   createFollow(follow: InsertFollow): Promise<Follow>;
   deleteFollow(followerId: string, followeeId: string): Promise<void>;
@@ -576,6 +577,14 @@ export class DatabaseStorage implements IStorage {
       .from(weeklyWinners)
       .where(eq(weeklyWinners.weekEndDate, weekEndDate));
     return winner;
+  }
+
+  async getUserWeeklyWinCount(userId: string): Promise<number> {
+    const wins = await db
+      .select()
+      .from(weeklyWinners)
+      .where(eq(weeklyWinners.userId, userId));
+    return wins.length;
   }
 
   async createFollow(follow: InsertFollow): Promise<Follow> {
