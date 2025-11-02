@@ -628,9 +628,9 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     const homeTeam = await storage.getTeam(match.homeTeamId);
     const awayTeam = await storage.getTeam(match.awayTeamId);
 
-    // Generate post-mortem if Machine was wrong
+    // Generate post-mortem for ALL matches (correct AND incorrect) to learn from both successes and failures
     let postMortemAnalysis: string | undefined;
-    if (!isMachineCorrect && homeTeam && awayTeam) {
+    if (homeTeam && awayTeam) {
       try {
         const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
         postMortemAnalysis = await generatePostMortemAnalysis({
@@ -639,6 +639,7 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           homeTeam,
           awayTeam,
           actualWinner: officialResult,
+          isMachineCorrect, // Pass this to customize analysis type
         });
       } catch (error) {
         console.error("[AUTO-GRADE] Failed to generate post-mortem:", error);

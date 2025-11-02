@@ -120,6 +120,7 @@ export interface IStorage {
   
   createTeamPerformanceMemory(memory: InsertTeamPerformanceMemory): Promise<TeamPerformanceMemory>;
   getTeamMemories(teamId: string, limit?: number): Promise<TeamPerformanceMemory[]>;
+  incrementMemoryValidation(memoryId: string, isValidated: boolean): Promise<void>;
   
   createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger>;
   getUserPointsHistory(userId: string): Promise<PointsLedger[]>;
@@ -517,6 +518,27 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
     
     return memories;
+  }
+
+  async incrementMemoryValidation(memoryId: string, isValidated: boolean): Promise<void> {
+    // Increment timesValidated if pattern proved correct, timesInvalidated if pattern proved wrong
+    if (isValidated) {
+      await db
+        .update(teamPerformanceMemory)
+        .set({
+          timesValidated: sql`${teamPerformanceMemory.timesValidated} + 1`,
+          lastSeenAt: new Date(),
+        })
+        .where(eq(teamPerformanceMemory.id, memoryId));
+    } else {
+      await db
+        .update(teamPerformanceMemory)
+        .set({
+          timesInvalidated: sql`${teamPerformanceMemory.timesInvalidated} + 1`,
+          lastSeenAt: new Date(),
+        })
+        .where(eq(teamPerformanceMemory.id, memoryId));
+    }
   }
 
   async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {

@@ -6,6 +6,8 @@ export interface ExtractedTeamMemory {
   category: "offense" | "defense" | "injuries" | "rest" | "situational" | "tactical";
   insight: string;
   context: string;
+  shouldValidateExisting?: boolean; // True when prediction was correct and this validates an existing pattern
+  existingMemoryId?: string; // ID of existing memory to validate
 }
 
 /**
@@ -61,18 +63,29 @@ const WEAKNESS_KEYWORDS = [
 
 /**
  * Extract team-specific memories from dual-team analysis
+ * When predictions are correct, validates existing patterns
+ * When predictions are wrong, creates new learning memories
  */
 export async function extractTeamMemoriesFromAnalysis(
   analysisText: string,
   match: Match,
   homeTeam: Team,
   awayTeam: Team,
-  actualWinner: "HOME" | "AWAY" | "DRAW"
+  actualWinner: "HOME" | "AWAY" | "DRAW",
+  isMachineCorrect: boolean = false,
+  existingMemories: Array<{id: string, teamId: string, category: string, insight: string, memoryType: string}> = []
 ): Promise<ExtractedTeamMemory[]> {
   const memories: ExtractedTeamMemory[] = [];
   
   // Split analysis into sections for each team
-  const sections = analysisText.split(/\*\*([^*]+) Performance Analysis:\*\*/);
+  // Handle multiple heading formats:
+  // Old: "**TeamName Performance Analysis:**"
+  // New: "**TeamName Analysis - Validated Factors:**"
+  //      "**TeamName Analysis - Missed/Underestimated Factors:**"
+  //      "**TeamName Analysis - Overestimated Factors:**"
+  // Captures team name (everything before " Analysis" or " Performance Analysis")
+  // Supports ASCII hyphen (-), en dash (–), and em dash (—)
+  const sections = analysisText.split(/\*\*(.+?)(?:\s+Performance)?\s+Analysis(?:\s+[-–—]\s+[^:]+)?:\*\*/);
   
   // Process each section
   for (let i = 1; i < sections.length; i += 2) {
@@ -141,16 +154,80 @@ export async function extractTeamMemoriesFromAnalysis(
       if (maxMatches === 0) continue;
       
       // Create the memory
-      memories.push({
+      const newMemory: ExtractedTeamMemory = {
         teamId: team.id,
         memoryType: sentenceMemoryType,
         category,
         insight: sentence.substring(0, 300), // Limit length
         context: `From match vs ${team.id === homeTeam.id ? awayTeam.name : homeTeam.name} on ${match.startTime.toISOString().split('T')[0]}`,
-      });
+      };
+      
+      // If prediction was CORRECT, check if this validates an existing memory pattern
+      if (isMachineCorrect && existingMemories.length > 0) {
+        const matchingMemory = findSimilarMemory(newMemory, existingMemories);
+        if (matchingMemory) {
+          // Mark this as validating an existing pattern instead of creating new
+          newMemory.shouldValidateExisting = true;
+          newMemory.existingMemoryId = matchingMemory.id;
+          console.log(`[MEMORY VALIDATION] Found similar existing memory: ${matchingMemory.insight.substring(0, 50)}...`);
+        }
+      }
+      
+      memories.push(newMemory);
     }
   }
   
   // Limit to top 6 most relevant memories per team
   return memories.slice(0, 12);
+}
+
+/**
+ * Find a similar existing memory based on category and semantic similarity
+ */
+function findSimilarMemory(
+  newMemory: ExtractedTeamMemory,
+  existingMemories: Array<{id: string, teamId: string, category: string, insight: string, memoryType: string}>
+): {id: string, teamId: string, category: string, insight: string, memoryType: string} | null {
+  // Filter to same team, same category, same memory type
+  const candidates = existingMemories.filter(
+    m => m.teamId === newMemory.teamId 
+      && m.category === newMemory.category
+      && m.memoryType === newMemory.memoryType
+  );
+  
+  if (candidates.length === 0) return null;
+  
+  // Check for keyword overlap (simple semantic similarity)
+  const newInsightLower = newMemory.insight.toLowerCase();
+  const newKeywords = extractKeywords(newInsightLower);
+  
+  let bestMatch: typeof candidates[0] | null = null;
+  let highestSimilarity = 0;
+  
+  for (const candidate of candidates) {
+    const candidateKeywords = extractKeywords(candidate.insight.toLowerCase());
+    const commonKeywords = newKeywords.filter(k => candidateKeywords.includes(k));
+    const similarity = commonKeywords.length / Math.max(newKeywords.length, candidateKeywords.length);
+    
+    // Require at least 30% keyword overlap to consider it a match
+    if (similarity > highestSimilarity && similarity >= 0.3) {
+      highestSimilarity = similarity;
+      bestMatch = candidate;
+    }
+  }
+  
+  return bestMatch;
+}
+
+/**
+ * Extract meaningful keywords from insight text
+ */
+function extractKeywords(text: string): string[] {
+  // Common stop words to ignore
+  const stopWords = ['the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'as', 'is', 'was', 'are', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could', 'should'];
+  
+  return text
+    .split(/\s+/)
+    .filter(word => word.length > 3 && !stopWords.includes(word))
+    .slice(0, 10); // Top 10 keywords
 }
