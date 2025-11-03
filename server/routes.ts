@@ -1166,8 +1166,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           memoryType: teamPerformanceMemory.memoryType,
           timesValidated: teamPerformanceMemory.timesValidated,
         })
-        .from(teamPerformanceMemory)
-        .where(sql`${teamPerformanceMemory.timesValidated} >= 1`);
+        .from(teamPerformanceMemory);
       
       // Aggregate by team
       const teamAggregates: Record<string, { 
