@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
+import { db } from "./db";
 import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars, checkAllAchievements } from "./rank-system";
@@ -11,7 +12,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks } from "@shared/schema";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 
@@ -1052,6 +1053,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching machine stats:", error);
       res.status(500).json({ message: "Failed to fetch machine stats" });
+    }
+  });
+
+  app.get('/api/analytics', async (_req, res) => {
+    try {
+      // Machine performance stats
+      const machineStats = await storage.getMachineStats();
+      const allGraded = await storage.getAllGradedMatches();
+      
+      const totalPredictions = await db.select().from(predictions);
+      
+      const nbaGraded = allGraded.filter((m: any) => m.league === 'NBA');
+      const eplGraded = allGraded.filter((m: any) => m.league === 'EPL');
+      
+      const nbaCorrect = nbaGraded.filter((m: any) => m.isMachineCorrect).length;
+      const eplCorrect = eplGraded.filter((m: any) => m.isMachineCorrect).length;
+      
+      // User engagement metrics
+      const allUsers = await db.select().from(users);
+      const totalUsers = allUsers.length;
+      const activeUsers = allUsers.filter((u: any) => (u.stars || 0) > 0).length;
+      
+      const allPicks = await db.select().from(picks);
+      const totalPicks = allPicks.length;
+      const correctPicks = allPicks.filter((p: any) => p.isCorrect).length;
+      
+      // Competition stats
+      const weeklyWinnersData = await storage.getAllWeeklyWinners();
+      const { start: currentWeekStart } = storage.getCurrentWeekBoundaries();
+      const weeklyLeaderboard = await storage.getLeaderboard("weekly", "stars");
+      const currentLeader = weeklyLeaderboard[0] || null;
+      
+      // Calculate total prizes awarded
+      const totalPrizesAwarded = weeklyWinnersData.reduce((sum, w) => sum + (w.prizeAmount || 0), 0);
+      
+      res.json({
+        machine: {
+          overallWinRate: machineStats.totalGraded > 0 ? (machineStats.totalCorrect / machineStats.totalGraded * 100).toFixed(1) : '0.0',
+          currentStreak: machineStats.currentStreak,
+          bestStreak: machineStats.bestStreak,
+          totalPredictions: totalPredictions.length,
+          totalGraded: allGraded.length,
+          totalCorrect: machineStats.totalCorrect,
+          nbaStats: {
+            total: nbaGraded.length,
+            correct: nbaCorrect,
+            winRate: nbaGraded.length > 0 ? (nbaCorrect / nbaGraded.length * 100).toFixed(1) : '0.0',
+          },
+          eplStats: {
+            total: eplGraded.length,
+            correct: eplCorrect,
+            winRate: eplGraded.length > 0 ? (eplCorrect / eplGraded.length * 100).toFixed(1) : '0.0',
+          },
+        },
+        users: {
+          total: totalUsers,
+          active: activeUsers,
+          totalPicks,
+          correctPicks,
+          userAccuracy: totalPicks > 0 ? (correctPicks / totalPicks * 100).toFixed(1) : '0.0',
+        },
+        competition: {
+          currentWeekLeader: currentLeader ? {
+            username: currentLeader.username,
+            stars: currentLeader.stars || 0,
+            rank: currentLeader.rank,
+          } : null,
+          weekStartDate: currentWeekStart.toISOString(),
+          totalWeeks: weeklyWinnersData.length,
+          totalPrizesAwarded,
+          winners: weeklyWinnersData.map(w => ({
+            week: w.weekEndDate,
+            username: w.username,
+            stars: w.stars,
+            prizeAmount: w.prizeAmount || 0,
+          })),
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching analytics:", error);
+      res.status(500).json({ message: "Failed to fetch analytics" });
     }
   });
 
