@@ -12,8 +12,8 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory } from "@shared/schema";
+import { eq, sql } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 
@@ -1059,86 +1059,195 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/analytics', async (_req, res) => {
     try {
-      // Machine performance stats
       const machineStats = await storage.getMachineStats();
       
-      // Get all graded matches with league info
-      const allGraded = await db
+      // Get all graded matches with full details for betting calculations
+      const allGradedWithDetails = await db
         .select({
+          matchId: matches.id,
           league: matches.league,
+          startTime: matches.startTime,
           isMachineCorrect: grading.isMachineCorrect,
+          machinePick: predictions.machinePick,
+          confidencePct: predictions.confidencePct,
         })
         .from(grading)
-        .innerJoin(matches, eq(grading.matchId, matches.id));
+        .innerJoin(matches, eq(grading.matchId, matches.id))
+        .innerJoin(predictions, eq(predictions.matchId, matches.id));
       
-      const totalPredictions = await db.select().from(predictions);
+      // BETTING PROFITABILITY CALCULATIONS (Standard -110 odds)
+      const totalBets = allGradedWithDetails.length;
+      const wins = allGradedWithDetails.filter(m => m.isMachineCorrect).length;
+      const losses = totalBets - wins;
       
-      const nbaGraded = allGraded.filter(m => m.league === 'NBA');
-      const eplGraded = allGraded.filter(m => m.league === 'EPL');
+      // Standard betting: Risk $110 to win $100
+      const unitsWon = wins * 1.0;
+      const unitsLost = losses * 1.1;
+      const netUnits = unitsWon - unitsLost;
+      const roi = totalBets > 0 ? ((netUnits / totalBets) * 100).toFixed(1) : '0.0';
       
-      const nbaCorrect = nbaGraded.filter(m => m.isMachineCorrect).length;
-      const eplCorrect = eplGraded.filter(m => m.isMachineCorrect).length;
+      // Bankroll simulation (starting with 100 units)
+      const startingBankroll = 100;
+      const finalBankroll = startingBankroll + netUnits;
       
-      // User engagement metrics
-      const allUsers = await db.select().from(users);
-      const totalUsers = allUsers.length;
-      const activeUsers = allUsers.filter((u: any) => (u.stars || 0) > 0).length;
+      // High-confidence picks (70%+)
+      const highConfidencePicks = allGradedWithDetails.filter(m => m.confidencePct >= 70);
+      const highConfWins = highConfidencePicks.filter(m => m.isMachineCorrect).length;
+      const highConfROI = highConfidencePicks.length > 0 
+        ? (((highConfWins * 1.0 - (highConfidencePicks.length - highConfWins) * 1.1) / highConfidencePicks.length) * 100).toFixed(1)
+        : '0.0';
       
-      const allPicks = await db.select().from(picks);
-      const totalPicks = allPicks.length;
-      const correctPicks = allPicks.filter((p: any) => p.isCorrect).length;
+      // League-specific performance
+      const leagueStats = ['NBA', 'EPL'].map(league => {
+        const leaguePicks = allGradedWithDetails.filter(m => m.league === league);
+        const leagueWins = leaguePicks.filter(m => m.isMachineCorrect).length;
+        const leagueUnits = leagueWins * 1.0 - (leaguePicks.length - leagueWins) * 1.1;
+        
+        return {
+          league,
+          total: leaguePicks.length,
+          wins: leagueWins,
+          losses: leaguePicks.length - leagueWins,
+          winRate: leaguePicks.length > 0 ? ((leagueWins / leaguePicks.length) * 100).toFixed(1) : '0.0',
+          units: leagueUnits.toFixed(2),
+          roi: leaguePicks.length > 0 ? ((leagueUnits / leaguePicks.length) * 100).toFixed(1) : '0.0',
+        };
+      });
       
-      // Competition stats
-      const weeklyWinnersData = await storage.getAllWeeklyWinners();
-      const { start: currentWeekStart } = storage.getCurrentWeekBoundaries();
-      const weeklyLeaderboard = await storage.getLeaderboard("weekly", "stars");
-      const currentLeader = weeklyLeaderboard[0] || null;
+      // Monthly performance breakdown
+      const monthlyBreakdown: Record<string, { wins: number; total: number; units: number }> = {};
+      allGradedWithDetails.forEach(match => {
+        const monthKey = match.startTime.toISOString().substring(0, 7); // YYYY-MM
+        if (!monthlyBreakdown[monthKey]) {
+          monthlyBreakdown[monthKey] = { wins: 0, total: 0, units: 0 };
+        }
+        monthlyBreakdown[monthKey].total++;
+        if (match.isMachineCorrect) {
+          monthlyBreakdown[monthKey].wins++;
+          monthlyBreakdown[monthKey].units += 1.0;
+        } else {
+          monthlyBreakdown[monthKey].units -= 1.1;
+        }
+      });
       
-      // Calculate total prizes awarded
-      const totalPrizesAwarded = weeklyWinnersData.reduce((sum, w) => sum + (w.prizeAmount || 0), 0);
+      const monthlyData = Object.entries(monthlyBreakdown)
+        .map(([month, data]) => ({
+          month,
+          wins: data.wins,
+          total: data.total,
+          winRate: ((data.wins / data.total) * 100).toFixed(1),
+          units: data.units.toFixed(2),
+          roi: ((data.units / data.total) * 100).toFixed(1),
+        }))
+        .sort((a, b) => b.month.localeCompare(a.month));
+      
+      // Day of week analysis
+      const dayOfWeekStats: Record<string, { wins: number; total: number }> = {};
+      allGradedWithDetails.forEach(match => {
+        const day = match.startTime.toLocaleDateString('en-US', { weekday: 'long' });
+        if (!dayOfWeekStats[day]) {
+          dayOfWeekStats[day] = { wins: 0, total: 0 };
+        }
+        dayOfWeekStats[day].total++;
+        if (match.isMachineCorrect) dayOfWeekStats[day].wins++;
+      });
+      
+      const dayOfWeekData = Object.entries(dayOfWeekStats).map(([day, data]) => ({
+        day,
+        winRate: ((data.wins / data.total) * 100).toFixed(1),
+        record: `${data.wins}-${data.total - data.wins}`,
+      }));
+      
+      // TEAM MEMORY INSIGHTS (Top validated patterns)
+      const topMemories = await db
+        .select({
+          id: teamPerformanceMemory.id,
+          teamId: teamPerformanceMemory.teamId,
+          league: teamPerformanceMemory.league,
+          memoryType: teamPerformanceMemory.memoryType,
+          category: teamPerformanceMemory.category,
+          insight: teamPerformanceMemory.insight,
+          context: teamPerformanceMemory.context,
+          timesValidated: teamPerformanceMemory.timesValidated,
+          timesInvalidated: teamPerformanceMemory.timesInvalidated,
+          lastSeenAt: teamPerformanceMemory.lastSeenAt,
+        })
+        .from(teamPerformanceMemory)
+        .where(sql`${teamPerformanceMemory.timesValidated} >= 3`)
+        .orderBy(sql`${teamPerformanceMemory.timesValidated} DESC`)
+        .limit(20);
+      
+      // Get team names for memories
+      const memoriesWithTeams = await Promise.all(
+        topMemories.map(async (memory) => {
+          const team = await storage.getTeam(memory.teamId);
+          const reliability = memory.timesValidated + memory.timesInvalidated > 0
+            ? ((memory.timesValidated / (memory.timesValidated + memory.timesInvalidated)) * 100).toFixed(0)
+            : '0';
+          
+          return {
+            ...memory,
+            teamName: team?.name || 'Unknown',
+            reliability: `${reliability}%`,
+            validations: memory.timesValidated,
+          };
+        })
+      );
+      
+      // BETTING EDGES - Best/Worst scenarios
+      const bestDay = dayOfWeekData.length > 0 
+        ? dayOfWeekData.reduce((best, curr) => parseFloat(curr.winRate) > parseFloat(best.winRate) ? curr : best)
+        : null;
+      const worstDay = dayOfWeekData.length > 0
+        ? dayOfWeekData.reduce((worst, curr) => parseFloat(curr.winRate) < parseFloat(worst.winRate) ? curr : worst)
+        : null;
+      
+      const bestLeague = leagueStats.reduce((best, curr) => parseFloat(curr.winRate) > parseFloat(best.winRate) ? curr : best);
+      const worstLeague = leagueStats.reduce((worst, curr) => parseFloat(curr.winRate) < parseFloat(worst.winRate) ? curr : worst);
+      
+      // Recent picks (last 10)
+      const recentPicks = allGradedWithDetails
+        .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
+        .slice(0, 10)
+        .map(pick => ({
+          matchId: pick.matchId,
+          league: pick.league,
+          date: pick.startTime.toISOString().split('T')[0],
+          confidence: pick.confidencePct,
+          result: pick.isMachineCorrect ? 'W' : 'L',
+          units: pick.isMachineCorrect ? '+1.00' : '-1.10',
+        }));
       
       res.json({
-        machine: {
-          overallWinRate: machineStats.totalGraded > 0 ? (machineStats.totalCorrect / machineStats.totalGraded * 100).toFixed(1) : '0.0',
+        profitability: {
+          totalBets,
+          wins,
+          losses,
+          winRate: totalBets > 0 ? ((wins / totalBets) * 100).toFixed(1) : '0.0',
+          netUnits: netUnits.toFixed(2),
+          roi,
+          startingBankroll,
+          currentBankroll: finalBankroll.toFixed(2),
+          highConfidence: {
+            total: highConfidencePicks.length,
+            wins: highConfWins,
+            winRate: highConfidencePicks.length > 0 ? ((highConfWins / highConfidencePicks.length) * 100).toFixed(1) : '0.0',
+            roi: highConfROI,
+          },
+        },
+        leaguePerformance: leagueStats,
+        monthlyPerformance: monthlyData,
+        teamMemories: memoriesWithTeams,
+        bettingEdges: {
           currentStreak: machineStats.currentStreak,
           bestStreak: machineStats.bestStreak,
-          totalPredictions: totalPredictions.length,
-          totalGraded: allGraded.length,
-          totalCorrect: machineStats.totalCorrect,
-          nbaStats: {
-            total: nbaGraded.length,
-            correct: nbaCorrect,
-            winRate: nbaGraded.length > 0 ? (nbaCorrect / nbaGraded.length * 100).toFixed(1) : '0.0',
-          },
-          eplStats: {
-            total: eplGraded.length,
-            correct: eplCorrect,
-            winRate: eplGraded.length > 0 ? (eplCorrect / eplGraded.length * 100).toFixed(1) : '0.0',
-          },
+          bestDay: bestDay ? `${bestDay.day} (${bestDay.winRate}%)` : 'N/A',
+          worstDay: worstDay ? `${worstDay.day} (${worstDay.winRate}%)` : 'N/A',
+          bestLeague: `${bestLeague.league} (${bestLeague.winRate}%)`,
+          worstLeague: `${worstLeague.league} (${worstLeague.winRate}%)`,
+          dayOfWeekData,
         },
-        users: {
-          total: totalUsers,
-          active: activeUsers,
-          totalPicks,
-          correctPicks,
-          userAccuracy: totalPicks > 0 ? (correctPicks / totalPicks * 100).toFixed(1) : '0.0',
-        },
-        competition: {
-          currentWeekLeader: currentLeader ? {
-            username: currentLeader.username,
-            stars: currentLeader.stars || 0,
-            rank: currentLeader.rank,
-          } : null,
-          weekStartDate: currentWeekStart.toISOString(),
-          totalWeeks: weeklyWinnersData.length,
-          totalPrizesAwarded,
-          winners: weeklyWinnersData.map(w => ({
-            week: w.weekEndDate,
-            username: w.username,
-            stars: w.stars,
-            prizeAmount: w.prizeAmount || 0,
-          })),
-        },
+        recentPicks,
       });
     } catch (error) {
       console.error("Error fetching analytics:", error);

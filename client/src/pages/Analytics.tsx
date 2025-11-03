@@ -1,62 +1,91 @@
 import { useQuery } from "@tanstack/react-query";
-import { TrendingUp, Users, Trophy, Target, BarChart3 } from "lucide-react";
+import { DollarSign, TrendingUp, Target, Brain, Calendar, Clock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { format } from "date-fns";
+import { useState } from "react";
 
 interface AnalyticsData {
-  machine: {
-    overallWinRate: string;
+  profitability: {
+    totalBets: number;
+    wins: number;
+    losses: number;
+    winRate: string;
+    netUnits: string;
+    roi: string;
+    startingBankroll: number;
+    currentBankroll: string;
+    highConfidence: {
+      total: number;
+      wins: number;
+      winRate: string;
+      roi: string;
+    };
+  };
+  leaguePerformance: Array<{
+    league: string;
+    total: number;
+    wins: number;
+    losses: number;
+    winRate: string;
+    units: string;
+    roi: string;
+  }>;
+  monthlyPerformance: Array<{
+    month: string;
+    wins: number;
+    total: number;
+    winRate: string;
+    units: string;
+    roi: string;
+  }>;
+  teamMemories: Array<{
+    id: string;
+    teamName: string;
+    league: string;
+    memoryType: string;
+    category: string;
+    insight: string;
+    context: string;
+    reliability: string;
+    validations: number;
+    lastSeenAt: Date;
+  }>;
+  bettingEdges: {
     currentStreak: number;
     bestStreak: number;
-    totalPredictions: number;
-    totalGraded: number;
-    totalCorrect: number;
-    nbaStats: {
-      total: number;
-      correct: number;
+    bestDay: string;
+    worstDay: string;
+    bestLeague: string;
+    worstLeague: string;
+    dayOfWeekData: Array<{
+      day: string;
       winRate: string;
-    };
-    eplStats: {
-      total: number;
-      correct: number;
-      winRate: string;
-    };
-  };
-  users: {
-    total: number;
-    active: number;
-    totalPicks: number;
-    correctPicks: number;
-    userAccuracy: string;
-  };
-  competition: {
-    currentWeekLeader: {
-      username: string;
-      stars: number;
-      rank: string;
-    } | null;
-    weekStartDate: string;
-    totalWeeks: number;
-    totalPrizesAwarded: number;
-    winners: Array<{
-      week: string;
-      username: string;
-      stars: number;
-      prizeAmount: number;
+      record: string;
     }>;
   };
+  recentPicks: Array<{
+    matchId: string;
+    league: string;
+    date: string;
+    confidence: number;
+    result: string;
+    units: string;
+  }>;
 }
 
 export default function Analytics() {
+  const [selectedLeague, setSelectedLeague] = useState<string>("ALL");
+  
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics'],
   });
 
   if (isLoading) {
     return (
-      <div className="container mx-auto py-8 px-4 max-w-6xl">
-        <div className="p-8 text-center text-muted-foreground" data-testid="text-loading">
-          Loading analytics...
+      <div className="min-h-screen bg-background p-6">
+        <div className="max-w-7xl mx-auto">
+          <div className="p-8 text-center font-mono text-muted-foreground" data-testid="text-loading">
+            LOADING ANALYTICS...
+          </div>
         </div>
       </div>
     );
@@ -64,244 +93,411 @@ export default function Analytics() {
 
   if (!analytics) {
     return (
-      <div className="container mx-auto py-8 px-4 max-w-6xl">
-        <div className="p-8 text-center text-muted-foreground">
-          Failed to load analytics
+      <div className="min-h-screen bg-background p-6">
+        <div className="max-w-7xl mx-auto">
+          <div className="p-8 text-center font-mono text-muted-foreground">
+            FAILED TO LOAD ANALYTICS
+          </div>
         </div>
       </div>
     );
   }
 
+  const filteredLeagues = selectedLeague === "ALL" 
+    ? analytics.leaguePerformance 
+    : analytics.leaguePerformance.filter(l => l.league === selectedLeague);
+
   return (
-    <div className="container mx-auto py-8 px-4 max-w-6xl">
-      <div className="mb-6">
-        <h1 className="text-3xl font-mono font-bold mb-2 flex items-center gap-3" data-testid="text-page-title">
-          <BarChart3 className="w-8 h-8" />
-          Platform Analytics
-        </h1>
-        <p className="text-muted-foreground font-mono text-sm">
-          Internal metrics and performance data
-        </p>
-      </div>
-
-      <div className="space-y-6">
-        {/* Machine Performance */}
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <Target className="w-5 h-5 text-primary" />
-            <h2 className="text-xl font-mono font-bold">Machine Performance</h2>
+    <div className="min-h-screen bg-background p-4 sm:p-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="border-2 border-foreground rounded-none p-6 bg-background">
+          <div className="flex items-center gap-4 mb-2">
+            <Target className="w-8 h-8" />
+            <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
+              BETTING ANALYTICS
+            </h1>
           </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <Card data-testid="card-machine-winrate">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Overall Win Rate</CardTitle>
+          <p className="font-mono text-sm text-muted-foreground ml-12">
+            The Machine's Performance • Units Calculated at -110 Standard Odds
+          </p>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* SECTION 1: PROFITABILITY CENTER */}
+        <div>
+          <div className="flex items-center gap-3 mb-4">
+            <DollarSign className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">PROFITABILITY CENTER</h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="border-2 border-foreground rounded-none" data-testid="card-roi">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">ROI</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.machine.overallWinRate}%</div>
+                <div className={`text-4xl font-mono font-bold ${parseFloat(analytics.profitability.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                  {parseFloat(analytics.profitability.roi) >= 0 ? '+' : ''}{analytics.profitability.roi}%
+                </div>
                 <div className="text-xs text-muted-foreground font-mono mt-1">
-                  {analytics.machine.totalCorrect}/{analytics.machine.totalGraded} graded
+                  Return on Investment
                 </div>
               </CardContent>
             </Card>
 
-            <Card data-testid="card-machine-streak">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Current Streak</CardTitle>
+            <Card className="border-2 border-foreground rounded-none" data-testid="card-net-units">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">NET UNITS</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.machine.currentStreak}</div>
+                <div className={`text-4xl font-mono font-bold ${parseFloat(analytics.profitability.netUnits) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                  {parseFloat(analytics.profitability.netUnits) >= 0 ? '+' : ''}{analytics.profitability.netUnits}
+                </div>
                 <div className="text-xs text-muted-foreground font-mono mt-1">
-                  Best: {analytics.machine.bestStreak}
+                  {analytics.profitability.wins}-{analytics.profitability.losses} ({analytics.profitability.winRate}%)
                 </div>
               </CardContent>
             </Card>
 
-            <Card data-testid="card-machine-total">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Total Predictions</CardTitle>
+            <Card className="border-2 border-foreground rounded-none" data-testid="card-bankroll">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">BANKROLL SIM</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.machine.totalPredictions}</div>
+                <div className="text-4xl font-mono font-bold">
+                  {analytics.profitability.currentBankroll}U
+                </div>
                 <div className="text-xs text-muted-foreground font-mono mt-1">
-                  {analytics.machine.totalGraded} graded
+                  Started: {analytics.profitability.startingBankroll}U
                 </div>
               </CardContent>
             </Card>
+
+            <Card className="border-2 border-foreground rounded-none" data-testid="card-high-confidence">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">HIGH CONF (70%+)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-4xl font-mono font-bold text-yellow-500">
+                  {analytics.profitability.highConfidence.roi}%
+                </div>
+                <div className="text-xs text-muted-foreground font-mono mt-1">
+                  {analytics.profitability.highConfidence.wins}-{analytics.profitability.highConfidence.total - analytics.profitability.highConfidence.wins} ({analytics.profitability.highConfidence.winRate}%)
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* SECTION 2: LEAGUE PERFORMANCE */}
+        <div>
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <TrendingUp className="w-6 h-6" />
+              <h2 className="text-2xl font-mono font-bold">LEAGUE PERFORMANCE</h2>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setSelectedLeague("ALL")}
+                className={`px-4 py-2 font-mono text-sm border-2 rounded-none hover-elevate active-elevate-2 ${selectedLeague === "ALL" ? 'bg-foreground text-background border-foreground' : 'bg-background text-foreground border-foreground'}`}
+                data-testid="button-filter-all"
+              >
+                ALL
+              </button>
+              {analytics.leaguePerformance.map(league => (
+                <button
+                  key={league.league}
+                  onClick={() => setSelectedLeague(league.league)}
+                  className={`px-4 py-2 font-mono text-sm border-2 rounded-none hover-elevate active-elevate-2 ${selectedLeague === league.league ? 'bg-foreground text-background border-foreground' : 'bg-background text-foreground border-foreground'}`}
+                  data-testid={`button-filter-${league.league.toLowerCase()}`}
+                >
+                  {league.league}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm font-mono">NBA Performance</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 font-mono text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Win Rate:</span>
-                  <span className="font-bold">{analytics.machine.nbaStats.winRate}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Correct:</span>
-                  <span>{analytics.machine.nbaStats.correct}/{analytics.machine.nbaStats.total}</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm font-mono">EPL Performance</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 font-mono text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Win Rate:</span>
-                  <span className="font-bold">{analytics.machine.eplStats.winRate}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Correct:</span>
-                  <span>{analytics.machine.eplStats.correct}/{analytics.machine.eplStats.total}</span>
-                </div>
-              </CardContent>
-            </Card>
+            {filteredLeagues.map(league => (
+              <Card key={league.league} className="border-2 border-foreground rounded-none">
+                <CardHeader>
+                  <CardTitle className="text-xl font-mono font-bold">{league.league}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 font-mono text-sm">
+                  <div className="flex justify-between border-b border-border pb-2">
+                    <span className="text-muted-foreground">Record:</span>
+                    <span className="font-bold">{league.wins}-{league.losses} ({league.winRate}%)</span>
+                  </div>
+                  <div className="flex justify-between border-b border-border pb-2">
+                    <span className="text-muted-foreground">Units:</span>
+                    <span className={`font-bold ${parseFloat(league.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      {parseFloat(league.units) >= 0 ? '+' : ''}{league.units}U
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">ROI:</span>
+                    <span className={`font-bold ${parseFloat(league.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      {parseFloat(league.roi) >= 0 ? '+' : ''}{league.roi}%
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </div>
 
-        {/* User Engagement */}
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-5 h-5 text-primary" />
-            <h2 className="text-xl font-mono font-bold">User Engagement</h2>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card data-testid="card-total-users">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Total Users</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.users.total}</div>
-                <div className="text-xs text-muted-foreground font-mono mt-1">
-                  {analytics.users.active} active
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card data-testid="card-total-picks">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Total Picks</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.users.totalPicks.toLocaleString()}</div>
-                <div className="text-xs text-muted-foreground font-mono mt-1">
-                  {analytics.users.correctPicks.toLocaleString()} correct
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card data-testid="card-user-accuracy">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">User Accuracy</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.users.userAccuracy}%</div>
-                <div className="text-xs text-muted-foreground font-mono mt-1">
-                  avg across all users
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
         </div>
 
-        {/* Competition Stats */}
+        {/* SECTION 3: TEAM MEMORY INSIGHTS */}
         <div>
-          <div className="flex items-center gap-2 mb-4">
-            <Trophy className="w-5 h-5 text-yellow-500" />
-            <h2 className="text-xl font-mono font-bold">Competition Stats</h2>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Current Leader</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {analytics.competition.currentWeekLeader ? (
-                  <>
-                    <div className="text-2xl font-mono font-bold truncate">
-                      {analytics.competition.currentWeekLeader.username}
-                    </div>
-                    <div className="text-xs text-muted-foreground font-mono mt-1">
-                      {analytics.competition.currentWeekLeader.stars} stars • {analytics.competition.currentWeekLeader.rank}
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-muted-foreground font-mono">No leader yet</div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Total Weeks</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold">{analytics.competition.totalWeeks}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">Prizes Awarded</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold text-green-500">
-                  ${analytics.competition.totalPrizesAwarded.toFixed(2)}
-                </div>
-              </CardContent>
-            </Card>
+          <div className="flex items-center gap-3 mb-4">
+            <Brain className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">TEAM MEMORY INSIGHTS</h2>
           </div>
 
-          {/* Winners Table */}
-          <Card>
+          <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
-              <CardTitle className="text-sm font-mono">Weekly Winners History</CardTitle>
+              <CardTitle className="text-sm font-mono">
+                Top {analytics.teamMemories.length} Validated Patterns (3+ Validations)
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="border border-border">
-                <div className="overflow-x-auto">
-                  <table className="w-full font-mono text-sm">
-                    <thead>
-                      <tr className="border-b border-border bg-card">
-                        <th className="p-3 text-left font-bold">Week Ending</th>
-                        <th className="p-3 text-left font-bold">Winner</th>
-                        <th className="p-3 text-right font-bold">Stars</th>
-                        <th className="p-3 text-right font-bold">Prize</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {analytics.competition.winners.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="p-6 text-center text-muted-foreground">
-                            No winners yet
-                          </td>
-                        </tr>
-                      ) : (
-                        analytics.competition.winners.map((winner, idx) => (
-                          <tr key={idx} className="border-b border-border last:border-b-0 hover-elevate">
-                            <td className="p-3">{format(new Date(winner.week), 'MMM d, yyyy')}</td>
-                            <td className="p-3 font-bold">{winner.username}</td>
-                            <td className="p-3 text-right text-yellow-500">{winner.stars}★</td>
-                            <td className="p-3 text-right text-green-500 font-bold">
-                              ${winner.prizeAmount.toFixed(2)}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+              {analytics.teamMemories.length === 0 ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  No validated team patterns yet
                 </div>
+              ) : (
+                <div className="border-2 border-foreground rounded-none">
+                  <div className="overflow-x-auto">
+                    <table className="w-full font-mono text-xs">
+                      <thead>
+                        <tr className="border-b-2 border-foreground bg-muted/50">
+                          <th className="p-3 text-left font-bold">TEAM</th>
+                          <th className="p-3 text-left font-bold">LEAGUE</th>
+                          <th className="p-3 text-left font-bold">TYPE</th>
+                          <th className="p-3 text-left font-bold">CATEGORY</th>
+                          <th className="p-3 text-left font-bold">INSIGHT</th>
+                          <th className="p-3 text-center font-bold">RELIABILITY</th>
+                          <th className="p-3 text-center font-bold">VALIDATIONS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analytics.teamMemories.map((memory) => (
+                          <tr key={memory.id} className="border-b border-border last:border-b-0 hover-elevate">
+                            <td className="p-3 font-bold">{memory.teamName}</td>
+                            <td className="p-3">{memory.league}</td>
+                            <td className="p-3">
+                              <span className={memory.memoryType === 'strength' ? 'text-green-500' : 'text-red-500'}>
+                                {memory.memoryType.toUpperCase()}
+                              </span>
+                            </td>
+                            <td className="p-3 text-muted-foreground">{memory.category}</td>
+                            <td className="p-3 max-w-md truncate">{memory.insight}</td>
+                            <td className="p-3 text-center font-bold text-yellow-500">{memory.reliability}</td>
+                            <td className="p-3 text-center">{memory.validations}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* SECTION 4: BETTING EDGES */}
+        <div>
+          <div className="flex items-center gap-3 mb-4">
+            <Target className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">BETTING EDGES</h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+            <Card className="border-2 border-foreground rounded-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">CURRENT STREAK</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-4xl font-mono font-bold">
+                  {analytics.bettingEdges.currentStreak}
+                </div>
+                <div className="text-xs text-muted-foreground font-mono mt-1">
+                  Best: {analytics.bettingEdges.bestStreak}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2 border-foreground rounded-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">BEST DAY</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-lg font-mono font-bold text-green-500">
+                  {analytics.bettingEdges.bestDay}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2 border-foreground rounded-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">WORST DAY</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-lg font-mono font-bold text-red-500">
+                  {analytics.bettingEdges.worstDay}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2 border-foreground rounded-none">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-xs font-mono text-muted-foreground">BEST LEAGUE</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-lg font-mono font-bold text-green-500">
+                  {analytics.bettingEdges.bestLeague}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="border-2 border-foreground rounded-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-mono">Day of Week Analysis</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 font-mono text-sm">
+                {analytics.bettingEdges.dayOfWeekData.map((day) => (
+                  <div key={day.day} className="border-2 border-foreground rounded-none p-3 text-center">
+                    <div className="font-bold mb-1">{day.day.substring(0, 3).toUpperCase()}</div>
+                    <div className="text-2xl font-bold mb-1">{day.winRate}%</div>
+                    <div className="text-xs text-muted-foreground">{day.record}</div>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* SECTION 5: TRACK RECORD */}
+        <div>
+          <div className="flex items-center gap-3 mb-4">
+            <Calendar className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">TRACK RECORD</h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Monthly Performance */}
+            <Card className="border-2 border-foreground rounded-none">
+              <CardHeader>
+                <CardTitle className="text-sm font-mono">Monthly Breakdown</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="border-2 border-foreground rounded-none">
+                  <div className="overflow-x-auto">
+                    <table className="w-full font-mono text-xs">
+                      <thead>
+                        <tr className="border-b-2 border-foreground bg-muted/50">
+                          <th className="p-2 text-left font-bold">MONTH</th>
+                          <th className="p-2 text-center font-bold">RECORD</th>
+                          <th className="p-2 text-center font-bold">WIN%</th>
+                          <th className="p-2 text-right font-bold">UNITS</th>
+                          <th className="p-2 text-right font-bold">ROI</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analytics.monthlyPerformance.slice(0, 6).map((month) => (
+                          <tr key={month.month} className="border-b border-border last:border-b-0">
+                            <td className="p-2">{month.month}</td>
+                            <td className="p-2 text-center">{month.wins}-{month.total - month.wins}</td>
+                            <td className="p-2 text-center">{month.winRate}%</td>
+                            <td className={`p-2 text-right font-bold ${parseFloat(month.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                              {parseFloat(month.units) >= 0 ? '+' : ''}{month.units}
+                            </td>
+                            <td className={`p-2 text-right font-bold ${parseFloat(month.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                              {parseFloat(month.roi) >= 0 ? '+' : ''}{month.roi}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Recent Picks */}
+            <Card className="border-2 border-foreground rounded-none">
+              <CardHeader>
+                <CardTitle className="text-sm font-mono">Last 10 Picks</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="border-2 border-foreground rounded-none">
+                  <div className="overflow-x-auto">
+                    <table className="w-full font-mono text-xs">
+                      <thead>
+                        <tr className="border-b-2 border-foreground bg-muted/50">
+                          <th className="p-2 text-left font-bold">DATE</th>
+                          <th className="p-2 text-center font-bold">LEAGUE</th>
+                          <th className="p-2 text-center font-bold">CONF%</th>
+                          <th className="p-2 text-center font-bold">RESULT</th>
+                          <th className="p-2 text-right font-bold">UNITS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analytics.recentPicks.map((pick, idx) => (
+                          <tr key={idx} className="border-b border-border last:border-b-0">
+                            <td className="p-2">{pick.date}</td>
+                            <td className="p-2 text-center">{pick.league}</td>
+                            <td className="p-2 text-center">{pick.confidence}%</td>
+                            <td className="p-2 text-center">
+                              <span className={pick.result === 'W' ? 'text-green-500 font-bold' : 'text-red-500 font-bold'}>
+                                {pick.result}
+                              </span>
+                            </td>
+                            <td className={`p-2 text-right font-bold ${pick.units.startsWith('+') ? 'text-green-500' : 'text-red-500'}`}>
+                              {pick.units}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="border-2 border-foreground rounded-none p-4 bg-muted/30 font-mono text-xs text-muted-foreground text-center">
+          All units calculated at standard -110 American odds (Risk $110 to win $100)
+          <br />
+          High Confidence = Predictions with 70%+ confidence rating
         </div>
       </div>
     </div>
