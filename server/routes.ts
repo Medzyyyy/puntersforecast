@@ -1283,6 +1283,147 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Batch validate all team memories against historical graded matches (ADMIN ONLY - maintenance operation)
+  app.post('/api/analytics/batch-validate', isAuthenticated, async (req: any, res) => {
+    try {
+      // Admin authorization check
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      
+      if (userId !== adminUserId) {
+        console.log(`[BATCH VALIDATE] Unauthorized access attempt by user: ${userId}`);
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      console.log('[BATCH VALIDATE] Starting batch validation of team memories...');
+      console.log('[BATCH VALIDATE] Request received from admin user:', userId);
+      
+      // Get all team memories
+      const allMemories = await db.select().from(teamPerformanceMemory);
+      console.log(`[BATCH VALIDATE] Found ${allMemories.length} total memories`);
+      
+      // Get all graded matches with details
+      const gradedMatches = await db
+        .select({
+          matchId: matches.id,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          isMachineCorrect: grading.isMachineCorrect,
+          machinePick: predictions.machinePick,
+        })
+        .from(grading)
+        .innerJoin(matches, eq(grading.matchId, matches.id))
+        .innerJoin(predictions, eq(predictions.matchId, matches.id));
+      
+      console.log(`[BATCH VALIDATE] Found ${gradedMatches.length} graded matches`);
+      
+      let validatedCount = 0;
+      let skippedCount = 0;
+      
+      // Collect all updates to batch them
+      const updates: Array<{ id: number; validated: number; invalidated: number }> = [];
+      
+      // Validate each memory against relevant matches
+      for (const memory of allMemories) {
+        // Find matches involving this team
+        const relevantMatches = gradedMatches.filter(m => 
+          m.homeTeamId === memory.teamId || m.awayTeamId === memory.teamId
+        );
+        
+        if (relevantMatches.length === 0) {
+          skippedCount++;
+          continue;
+        }
+        
+        let memoryValidations = 0;
+        let memoryInvalidations = 0;
+        
+        for (const match of relevantMatches) {
+          // Skip matches where Machine didn't pick home or away (e.g., draws, null picks)
+          if (match.machinePick !== 'home' && match.machinePick !== 'away') {
+            continue; // Don't count these as validations or invalidations
+          }
+          
+          const teamIsHome = match.homeTeamId === memory.teamId;
+          const machinePickedThisTeam = (teamIsHome && match.machinePick === 'home') || 
+                                         (!teamIsHome && match.machinePick === 'away');
+          
+          // Validation logic:
+          // - Strength + Machine picked team + Machine correct = VALIDATE
+          // - Weakness + Machine picked against team + Machine correct = VALIDATE
+          // - Otherwise = INVALIDATE
+          if (memory.memoryType === 'strength') {
+            if (machinePickedThisTeam && match.isMachineCorrect) {
+              memoryValidations++;
+            } else if (!machinePickedThisTeam && !match.isMachineCorrect) {
+              memoryValidations++; // Strength helped even when Machine picked against
+            } else {
+              memoryInvalidations++;
+            }
+          } else { // weakness
+            if (!machinePickedThisTeam && match.isMachineCorrect) {
+              memoryValidations++; // Weakness was correctly identified
+            } else if (machinePickedThisTeam && !match.isMachineCorrect) {
+              memoryValidations++; // Machine wrongly trusted despite weakness
+            } else {
+              memoryInvalidations++;
+            }
+          }
+        }
+        
+        // Collect update for batch processing
+        if (memoryValidations > 0 || memoryInvalidations > 0) {
+          updates.push({
+            id: memory.id,
+            validated: memoryValidations,
+            invalidated: memoryInvalidations,
+          });
+          validatedCount++;
+        }
+      }
+      
+      // Batch update all memories using optimized SQL with CASE statements for better performance
+      console.log(`[BATCH VALIDATE] Applying ${updates.length} updates with bulk SQL...`);
+      
+      if (updates.length > 0) {
+        // Build CASE statements for bulk update
+        const validatedCases = updates.map(u => 
+          `WHEN id = ${u.id} THEN times_validated + ${u.validated}`
+        ).join(' ');
+        const invalidatedCases = updates.map(u => 
+          `WHEN id = ${u.id} THEN times_invalidated + ${u.invalidated}`
+        ).join(' ');
+        const ids = updates.map(u => u.id).join(',');
+        
+        // Execute single UPDATE with CASE statements for all rows
+        await db.execute(sql.raw(`
+          UPDATE team_performance_memory
+          SET 
+            times_validated = CASE ${validatedCases} ELSE times_validated END,
+            times_invalidated = CASE ${invalidatedCases} ELSE times_invalidated END
+          WHERE id IN (${ids})
+        `));
+      }
+      
+      console.log(`[BATCH VALIDATE] Complete! Validated: ${validatedCount}, Skipped: ${skippedCount}`);
+      
+      res.json({
+        success: true,
+        memoriesProcessed: allMemories.length,
+        memoriesValidated: validatedCount,
+        memoriesSkipped: skippedCount,
+        matchesAnalyzed: gradedMatches.length,
+      });
+    } catch (error) {
+      console.error('[BATCH VALIDATE] Error:', error);
+      console.error('[BATCH VALIDATE] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
+      res.status(500).json({ 
+        message: "Batch validation failed",
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   app.get('/api/achievements', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
