@@ -271,48 +271,72 @@ export default function Analytics() {
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
               <CardTitle className="text-sm font-mono">
-                Top {analytics.teamMemories.length} Validated Patterns (1+ Validations)
+                Validated Team Patterns - Betting Intelligence
               </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
+                Machine-learned patterns validated through actual game results. Use these to identify betting edges when teams face similar situations.
+              </p>
             </CardHeader>
             <CardContent>
               {analytics.teamMemories.length === 0 ? (
                 <div className="text-center p-8 text-muted-foreground font-mono">
-                  No validated team patterns yet
+                  No validated patterns yet - AI is still learning from game results
                 </div>
               ) : (
-                <div className="border-2 border-foreground rounded-none">
-                  <div className="overflow-x-auto">
-                    <table className="w-full font-mono text-xs">
-                      <thead>
-                        <tr className="border-b-2 border-foreground bg-muted/50">
-                          <th className="p-3 text-left font-bold">TEAM</th>
-                          <th className="p-3 text-left font-bold">LEAGUE</th>
-                          <th className="p-3 text-left font-bold">TYPE</th>
-                          <th className="p-3 text-left font-bold">CATEGORY</th>
-                          <th className="p-3 text-left font-bold">INSIGHT</th>
-                          <th className="p-3 text-center font-bold">RELIABILITY</th>
-                          <th className="p-3 text-center font-bold">VALIDATIONS</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {analytics.teamMemories.map((memory) => (
-                          <tr key={memory.id} className="border-b border-border last:border-b-0 hover-elevate">
-                            <td className="p-3 font-bold">{memory.teamName}</td>
-                            <td className="p-3">{memory.league}</td>
-                            <td className="p-3">
-                              <span className={memory.memoryType === 'strength' ? 'text-green-500' : 'text-red-500'}>
-                                {memory.memoryType.toUpperCase()}
-                              </span>
-                            </td>
-                            <td className="p-3 text-muted-foreground">{memory.category}</td>
-                            <td className="p-3 max-w-md truncate">{memory.insight}</td>
-                            <td className="p-3 text-center font-bold text-yellow-500">{memory.reliability}</td>
-                            <td className="p-3 text-center">{memory.validations}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                <div className="space-y-3">
+                  {analytics.teamMemories.slice(0, 10).map((memory) => (
+                    <div 
+                      key={memory.id} 
+                      className="border-2 border-foreground rounded-none p-4 hover-elevate"
+                    >
+                      <div className="flex items-start justify-between gap-4 mb-2">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <span className="font-bold text-base">{memory.teamName}</span>
+                            <span className="text-xs bg-muted px-2 py-1 rounded-none border border-border">
+                              {memory.league}
+                            </span>
+                            <span className={`text-xs px-2 py-1 rounded-none border-2 font-bold ${
+                              memory.memoryType === 'strength' 
+                                ? 'border-green-500 text-green-500' 
+                                : 'border-red-500 text-red-500'
+                            }`}>
+                              {memory.memoryType === 'strength' ? '↑ EDGE' : '↓ FADE'}
+                            </span>
+                            <span className="text-xs text-muted-foreground uppercase">
+                              {memory.category}
+                            </span>
+                          </div>
+                          <div className="text-sm leading-relaxed">
+                            {memory.insight.length > 150 
+                              ? memory.insight.substring(0, 150).trim() + '...'
+                              : memory.insight
+                            }
+                          </div>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <div className="text-2xl font-bold text-yellow-500">
+                            {memory.reliability}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            Validated {memory.validations}x
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-2 pt-2 border-t border-border">
+                        💡 {memory.memoryType === 'strength' 
+                          ? 'Look to back this team when this pattern appears in upcoming matches'
+                          : 'Consider fading this team or betting their opponent when this weakness is exploitable'
+                        }
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {analytics.teamMemories.length > 10 && (
+                    <div className="text-center text-xs text-muted-foreground font-mono pt-2">
+                      Showing top 10 of {analytics.teamMemories.length} validated patterns
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
