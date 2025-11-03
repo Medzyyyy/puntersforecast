@@ -271,7 +271,7 @@ export default function Analytics() {
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
               <CardTitle className="text-sm font-mono">
-                Top {analytics.teamMemories.length} Validated Patterns (3+ Validations)
+                Top {analytics.teamMemories.length} Validated Patterns (1+ Validations)
               </CardTitle>
             </CardHeader>
             <CardContent>

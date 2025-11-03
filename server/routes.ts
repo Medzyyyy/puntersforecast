@@ -1173,7 +1173,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           lastSeenAt: teamPerformanceMemory.lastSeenAt,
         })
         .from(teamPerformanceMemory)
-        .where(sql`${teamPerformanceMemory.timesValidated} >= 3`)
+        .where(sql`${teamPerformanceMemory.timesValidated} >= 1`)
         .orderBy(sql`${teamPerformanceMemory.timesValidated} DESC`)
         .limit(20);
       
