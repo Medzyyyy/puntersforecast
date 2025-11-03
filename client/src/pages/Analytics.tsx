@@ -37,17 +37,15 @@ interface AnalyticsData {
     units: string;
     roi: string;
   }>;
-  teamMemories: Array<{
-    id: string;
+  teamRankings: Array<{
     teamName: string;
     league: string;
-    memoryType: string;
-    category: string;
-    insight: string;
-    context: string;
-    reliability: string;
-    validations: number;
-    lastSeenAt: Date;
+    strengths: number;
+    weaknesses: number;
+    netStrength: number;
+    edgeScore: number;
+    totalValidations: number;
+    signal: string;
   }>;
   bettingEdges: {
     currentStreak: number;
@@ -261,86 +259,87 @@ export default function Analytics() {
           ═══════════════════════════════════════════════════════════════════════
         </div>
 
-        {/* SECTION 3: TEAM MEMORY INSIGHTS */}
+        {/* SECTION 3: TEAM POWER RANKINGS */}
         <div>
           <div className="flex items-center gap-3 mb-4">
             <Brain className="w-6 h-6" />
-            <h2 className="text-2xl font-mono font-bold">TEAM MEMORY INSIGHTS</h2>
+            <h2 className="text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
           </div>
 
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
               <CardTitle className="text-sm font-mono">
-                Validated Team Patterns - Betting Intelligence
+                Teams Ranked by Validated Strengths vs Weaknesses
               </CardTitle>
               <p className="text-xs text-muted-foreground font-mono mt-2">
-                Machine-learned patterns validated through actual game results. Use these to identify betting edges when teams face similar situations.
+                Teams at the top have more validated strengths (BACK). Teams at the bottom have more validated weaknesses (FADE).
               </p>
             </CardHeader>
             <CardContent>
-              {analytics.teamMemories.length === 0 ? (
+              {analytics.teamRankings.length === 0 ? (
                 <div className="text-center p-8 text-muted-foreground font-mono">
-                  No validated patterns yet - AI is still learning from game results
+                  No team rankings yet - AI is building memory database
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {analytics.teamMemories.slice(0, 10).map((memory) => (
-                    <div 
-                      key={memory.id} 
-                      className="border-2 border-foreground rounded-none p-4 hover-elevate"
-                    >
-                      <div className="flex items-start justify-between gap-4 mb-2">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
-                            <span className="font-bold text-base">{memory.teamName}</span>
-                            <span className="text-xs bg-muted px-2 py-1 rounded-none border border-border">
-                              {memory.league}
-                            </span>
-                            <span className={`text-xs px-2 py-1 rounded-none border-2 font-bold ${
-                              memory.memoryType === 'strength' 
-                                ? 'border-green-500 text-green-500' 
-                                : 'border-red-500 text-red-500'
+                <div className="border-2 border-foreground rounded-none">
+                  <div className="overflow-x-auto">
+                    <table className="w-full font-mono text-sm">
+                      <thead>
+                        <tr className="border-b-2 border-foreground bg-muted/50">
+                          <th className="p-3 text-left font-bold">RANK</th>
+                          <th className="p-3 text-left font-bold">TEAM</th>
+                          <th className="p-3 text-center font-bold">LEAGUE</th>
+                          <th className="p-3 text-center font-bold">STRENGTHS</th>
+                          <th className="p-3 text-center font-bold">WEAKNESSES</th>
+                          <th className="p-3 text-center font-bold">NET</th>
+                          <th className="p-3 text-center font-bold">EDGE%</th>
+                          <th className="p-3 text-center font-bold">SIGNAL</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analytics.teamRankings.map((team, index) => (
+                          <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
+                            <td className="p-3 text-muted-foreground">#{index + 1}</td>
+                            <td className="p-3 font-bold">{team.teamName}</td>
+                            <td className="p-3 text-center">{team.league}</td>
+                            <td className="p-3 text-center text-green-500 font-bold">{team.strengths}</td>
+                            <td className="p-3 text-center text-red-500 font-bold">{team.weaknesses}</td>
+                            <td className={`p-3 text-center font-bold ${
+                              team.netStrength > 0 ? 'text-green-500' : team.netStrength < 0 ? 'text-red-500' : 'text-muted-foreground'
                             }`}>
-                              {memory.memoryType === 'strength' ? '↑ EDGE' : '↓ FADE'}
-                            </span>
-                            <span className="text-xs text-muted-foreground uppercase">
-                              {memory.category}
-                            </span>
-                          </div>
-                          <div className="text-sm leading-relaxed">
-                            {memory.insight.length > 150 
-                              ? memory.insight.substring(0, 150).trim() + '...'
-                              : memory.insight
-                            }
-                          </div>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <div className="text-2xl font-bold text-yellow-500">
-                            {memory.reliability}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            Validated {memory.validations}x
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-xs text-muted-foreground font-mono mt-2 pt-2 border-t border-border">
-                        💡 {memory.memoryType === 'strength' 
-                          ? 'Look to back this team when this pattern appears in upcoming matches'
-                          : 'Consider fading this team or betting their opponent when this weakness is exploitable'
-                        }
-                      </div>
-                    </div>
-                  ))}
-                  
-                  {analytics.teamMemories.length > 10 && (
-                    <div className="text-center text-xs text-muted-foreground font-mono pt-2">
-                      Showing top 10 of {analytics.teamMemories.length} validated patterns
-                    </div>
-                  )}
+                              {team.netStrength > 0 ? '+' : ''}{team.netStrength}
+                            </td>
+                            <td className="p-3 text-center text-yellow-500 font-bold">{team.edgeScore}%</td>
+                            <td className="p-3 text-center">
+                              <span className={`px-3 py-1 rounded-none border-2 font-bold text-xs ${
+                                team.signal === 'BACK' 
+                                  ? 'border-green-500 text-green-500 bg-green-500/10' 
+                                  : team.signal === 'FADE'
+                                  ? 'border-red-500 text-red-500 bg-red-500/10'
+                                  : 'border-muted text-muted-foreground'
+                              }`}>
+                                {team.signal}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </CardContent>
           </Card>
+          
+          <div className="border-2 border-foreground rounded-none p-4 bg-muted/20 mt-4">
+            <div className="font-mono text-xs space-y-2">
+              <div className="font-bold mb-2">HOW TO USE:</div>
+              <div><span className="text-green-500 font-bold">BACK</span> = More validated strengths than weaknesses. Look to bet ON these teams.</div>
+              <div><span className="text-red-500 font-bold">FADE</span> = More validated weaknesses than strengths. Look to bet AGAINST these teams.</div>
+              <div><span className="text-yellow-500 font-bold">EDGE%</span> = Percentage of validations that are strengths. Higher = more reliable edge.</div>
+              <div><span className="font-bold">NET</span> = Strengths minus weaknesses. Higher number = stronger team based on validated patterns.</div>
+            </div>
+          </div>
         </div>
 
         {/* ASCII Divider */}

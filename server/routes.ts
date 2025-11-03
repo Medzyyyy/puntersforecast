@@ -1158,41 +1158,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
         record: `${data.wins}-${data.total - data.wins}`,
       }));
       
-      // TEAM MEMORY INSIGHTS (Top validated patterns)
-      const topMemories = await db
+      // TEAM POWER RANKINGS - Aggregate memories by team
+      const allMemories = await db
         .select({
-          id: teamPerformanceMemory.id,
           teamId: teamPerformanceMemory.teamId,
           league: teamPerformanceMemory.league,
           memoryType: teamPerformanceMemory.memoryType,
-          category: teamPerformanceMemory.category,
-          insight: teamPerformanceMemory.insight,
-          context: teamPerformanceMemory.context,
           timesValidated: teamPerformanceMemory.timesValidated,
-          timesInvalidated: teamPerformanceMemory.timesInvalidated,
-          lastSeenAt: teamPerformanceMemory.lastSeenAt,
         })
         .from(teamPerformanceMemory)
-        .where(sql`${teamPerformanceMemory.timesValidated} >= 1`)
-        .orderBy(sql`${teamPerformanceMemory.timesValidated} DESC`)
-        .limit(20);
+        .where(sql`${teamPerformanceMemory.timesValidated} >= 1`);
       
-      // Get team names for memories
-      const memoriesWithTeams = await Promise.all(
-        topMemories.map(async (memory) => {
-          const team = await storage.getTeam(memory.teamId);
-          const reliability = memory.timesValidated + memory.timesInvalidated > 0
-            ? ((memory.timesValidated / (memory.timesValidated + memory.timesInvalidated)) * 100).toFixed(0)
-            : '0';
+      // Aggregate by team
+      const teamAggregates: Record<string, { 
+        teamId: string; 
+        league: string; 
+        strengths: number; 
+        weaknesses: number;
+        totalValidations: number;
+      }> = {};
+      
+      allMemories.forEach(memory => {
+        if (!teamAggregates[memory.teamId]) {
+          teamAggregates[memory.teamId] = {
+            teamId: memory.teamId,
+            league: memory.league,
+            strengths: 0,
+            weaknesses: 0,
+            totalValidations: 0,
+          };
+        }
+        
+        teamAggregates[memory.teamId].totalValidations += memory.timesValidated;
+        
+        if (memory.memoryType === 'strength') {
+          teamAggregates[memory.teamId].strengths += memory.timesValidated;
+        } else {
+          teamAggregates[memory.teamId].weaknesses += memory.timesValidated;
+        }
+      });
+      
+      // Convert to ranked list with team names
+      const teamRankings = await Promise.all(
+        Object.values(teamAggregates).map(async (agg) => {
+          const team = await storage.getTeam(agg.teamId);
+          const netStrength = agg.strengths - agg.weaknesses;
+          const edgeScore = agg.totalValidations > 0 
+            ? ((agg.strengths / agg.totalValidations) * 100).toFixed(0)
+            : '50';
           
           return {
-            ...memory,
             teamName: team?.name || 'Unknown',
-            reliability: `${reliability}%`,
-            validations: memory.timesValidated,
+            league: agg.league,
+            strengths: agg.strengths,
+            weaknesses: agg.weaknesses,
+            netStrength,
+            edgeScore: parseInt(edgeScore),
+            totalValidations: agg.totalValidations,
+            signal: netStrength > 0 ? 'BACK' : netStrength < 0 ? 'FADE' : 'NEUTRAL',
           };
         })
       );
+      
+      // Sort by net strength (highest to lowest)
+      teamRankings.sort((a, b) => b.netStrength - a.netStrength);
       
       // BETTING EDGES - Best/Worst scenarios
       const bestDay = dayOfWeekData.length > 0 
@@ -1237,7 +1266,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
         leaguePerformance: leagueStats,
         monthlyPerformance: monthlyData,
-        teamMemories: memoriesWithTeams,
+        teamRankings,
         bettingEdges: {
           currentStreak: machineStats.currentStreak,
           bestStreak: machineStats.bestStreak,
