@@ -378,12 +378,12 @@ async function captureWeeklyWinner() {
       weekEndDate: end,
       userId: winner.userId,
       username: winner.username,
-      stars: winner.totalStars || 0,
+      stars: winner.stars || 0,
       rank: winner.rank,
-      prizeAmount: null, // Prize amount can be set manually later
+      prizeAmount: 100,
     });
     
-    console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.totalStars} stars`);
+    console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.stars} stars`);
   } catch (error) {
     console.error("[CRON] Error capturing weekly winner:", error);
   }

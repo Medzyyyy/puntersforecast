@@ -49,7 +49,7 @@ function WeeklyCompetition() {
         <div className="flex items-center gap-3">
           <Trophy className="w-5 h-5 text-yellow-500" />
           <div className="text-left">
-            <div className="text-yellow-500 font-bold text-sm">$50 USD WEEKLY COMPETITION</div>
+            <div className="text-yellow-500 font-bold text-sm">$100 USD WEEKLY COMPETITION</div>
             <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
           </div>
         </div>
@@ -76,7 +76,7 @@ function WeeklyCompetition() {
             <div className="pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">PRIZE</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-yellow-500 font-bold">$50 USD</span> paid via PayPal</p>
+                <p>• <span className="text-yellow-500 font-bold">$100 USD</span> paid via PayPal</p>
                 <p>• Winner announced in Victory Log</p>
                 <p>• Prize paid within 48 hours of week end</p>
               </div>
