@@ -12,7 +12,8 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading } from "@shared/schema";
+import { eq } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 
@@ -1060,15 +1061,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       // Machine performance stats
       const machineStats = await storage.getMachineStats();
-      const allGraded = await storage.getAllGradedMatches();
+      
+      // Get all graded matches with league info
+      const allGraded = await db
+        .select({
+          league: matches.league,
+          isMachineCorrect: grading.isMachineCorrect,
+        })
+        .from(grading)
+        .innerJoin(matches, eq(grading.matchId, matches.id));
       
       const totalPredictions = await db.select().from(predictions);
       
-      const nbaGraded = allGraded.filter((m: any) => m.league === 'NBA');
-      const eplGraded = allGraded.filter((m: any) => m.league === 'EPL');
+      const nbaGraded = allGraded.filter(m => m.league === 'NBA');
+      const eplGraded = allGraded.filter(m => m.league === 'EPL');
       
-      const nbaCorrect = nbaGraded.filter((m: any) => m.isMachineCorrect).length;
-      const eplCorrect = eplGraded.filter((m: any) => m.isMachineCorrect).length;
+      const nbaCorrect = nbaGraded.filter(m => m.isMachineCorrect).length;
+      const eplCorrect = eplGraded.filter(m => m.isMachineCorrect).length;
       
       // User engagement metrics
       const allUsers = await db.select().from(users);
