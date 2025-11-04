@@ -66,6 +66,18 @@ import {
   type InsertNotification,
   type PasswordResetToken,
   type InsertPasswordResetToken,
+  valueBets,
+  type ValueBet,
+  type InsertValueBet,
+  parlays,
+  type Parlay,
+  type InsertParlay,
+  parlayLegs,
+  type ParlayLeg,
+  type InsertParlayLeg,
+  bankrollHistory,
+  type BankrollHistory,
+  type InsertBankrollHistory,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt } from "drizzle-orm";
@@ -175,6 +187,25 @@ export interface IStorage {
   deleteUserPasswordResetTokens(userId: string): Promise<void>;
   
   deleteMockPredictionsAndMatches(): Promise<{ predictionsDeleted: number; matchesDeleted: number; }>;
+  
+  // Betting Lab
+  createValueBet(valueBet: InsertValueBet): Promise<string>;
+  getValueBetsByMatchId(matchId: string): Promise<ValueBet[]>;
+  getAllValueBets(): Promise<ValueBet[]>;
+  updateValueBet(id: string, data: Partial<ValueBet>): Promise<ValueBet | undefined>;
+  
+  createParlay(parlay: InsertParlay): Promise<string>;
+  getAllParlays(): Promise<Parlay[]>;
+  updateParlay(id: string, data: Partial<Parlay>): Promise<Parlay | undefined>;
+  
+  createParlayLeg(parlayLeg: InsertParlayLeg): Promise<void>;
+  getParlayLegs(parlayId: string): Promise<ParlayLeg[]>;
+  updateParlayLeg(id: string, data: Partial<ParlayLeg>): Promise<void>;
+  
+  createBankrollHistory(entry: InsertBankrollHistory): Promise<void>;
+  getBankrollHistory(limit?: number): Promise<BankrollHistory[]>;
+  getCurrentBankroll(): Promise<number>;
+  getTeamById(teamId: string): Promise<Team | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1449,6 +1480,110 @@ export class DatabaseStorage implements IStorage {
     }
 
     return { predictionsDeleted, matchesDeleted };
+  }
+
+  // Betting Lab methods
+  async createValueBet(valueBet: InsertValueBet): Promise<string> {
+    const [result] = await db
+      .insert(valueBets)
+      .values(valueBet)
+      .returning({ id: valueBets.id });
+    return result.id;
+  }
+
+  async getValueBetsByMatchId(matchId: string): Promise<ValueBet[]> {
+    return await db
+      .select()
+      .from(valueBets)
+      .where(eq(valueBets.matchId, matchId));
+  }
+
+  async getAllValueBets(): Promise<ValueBet[]> {
+    return await db
+      .select()
+      .from(valueBets)
+      .orderBy(desc(valueBets.createdAt));
+  }
+
+  async updateValueBet(id: string, data: Partial<ValueBet>): Promise<ValueBet | undefined> {
+    const [updated] = await db
+      .update(valueBets)
+      .set(data)
+      .where(eq(valueBets.id, id))
+      .returning();
+    return updated;
+  }
+
+  async createParlay(parlay: InsertParlay): Promise<string> {
+    const [result] = await db
+      .insert(parlays)
+      .values(parlay)
+      .returning({ id: parlays.id });
+    return result.id;
+  }
+
+  async getAllParlays(): Promise<Parlay[]> {
+    return await db
+      .select()
+      .from(parlays)
+      .orderBy(desc(parlays.createdAt));
+  }
+
+  async updateParlay(id: string, data: Partial<Parlay>): Promise<Parlay | undefined> {
+    const [updated] = await db
+      .update(parlays)
+      .set(data)
+      .where(eq(parlays.id, id))
+      .returning();
+    return updated;
+  }
+
+  async createParlayLeg(parlayLeg: InsertParlayLeg): Promise<void> {
+    await db.insert(parlayLegs).values(parlayLeg);
+  }
+
+  async getParlayLegs(parlayId: string): Promise<ParlayLeg[]> {
+    return await db
+      .select()
+      .from(parlayLegs)
+      .where(eq(parlayLegs.parlayId, parlayId));
+  }
+
+  async updateParlayLeg(id: string, data: Partial<ParlayLeg>): Promise<void> {
+    await db
+      .update(parlayLegs)
+      .set(data)
+      .where(eq(parlayLegs.id, id));
+  }
+
+  async createBankrollHistory(entry: InsertBankrollHistory): Promise<void> {
+    await db.insert(bankrollHistory).values(entry);
+  }
+
+  async getBankrollHistory(limit?: number): Promise<BankrollHistory[]> {
+    const query = db
+      .select()
+      .from(bankrollHistory)
+      .orderBy(desc(bankrollHistory.createdAt));
+    
+    if (limit) {
+      return await query.limit(limit);
+    }
+    return await query;
+  }
+
+  async getCurrentBankroll(): Promise<number> {
+    const [latest] = await db
+      .select()
+      .from(bankrollHistory)
+      .orderBy(desc(bankrollHistory.createdAt))
+      .limit(1);
+    
+    return latest?.balance || 10000; // Default to $100.00 in cents
+  }
+
+  async getTeamById(teamId: string): Promise<Team | undefined> {
+    return await this.getTeam(teamId);
   }
 }
 

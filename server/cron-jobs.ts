@@ -389,6 +389,17 @@ async function captureWeeklyWinner() {
   }
 }
 
+async function runBettingLabAnalysis() {
+  console.log("[CRON] Running betting lab analysis");
+  
+  try {
+    const { analyzeValueBets } = await import('./services/betting-lab');
+    await analyzeValueBets();
+  } catch (error) {
+    console.error("[CRON] Error in betting lab analysis:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -436,6 +447,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Weekly winner capture every Sunday at 11:59 PM ET");
+
+  cron.schedule("30 10 * * *", runBettingLabAnalysis, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Betting lab analysis daily at 10:30 AM ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }
