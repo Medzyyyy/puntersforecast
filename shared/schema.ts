@@ -577,6 +577,73 @@ export const predictionsRelations = relations(predictions, ({ one }) => ({
   }),
 }));
 
+// Value Bets - High-confidence, high-payout single bets
+export const valueBets = pgTable("value_bets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  league: varchar("league").notNull(), // NBA, EPL, etc.
+  betType: varchar("bet_type").notNull(), // 'moneyline', 'spread', 'total'
+  selection: varchar("selection").notNull(), // e.g., 'home', 'away', 'over', 'under', 'home -4.5'
+  odds: integer("odds").notNull(), // American odds (e.g., +150, -110)
+  line: real("line"), // For spreads and totals (e.g., -4.5, 225.5)
+  confidence: real("confidence").notNull(), // Machine confidence percentage (70-100)
+  stake: integer("stake").notNull().default(500), // $5.00 in cents
+  outcome: varchar("outcome"), // 'won', 'lost', 'push', null = pending
+  payout: integer("payout"), // Winnings in cents (negative for losses)
+  createdAt: timestamp("created_at").defaultNow(),
+  gradedAt: timestamp("graded_at"),
+});
+
+export type ValueBet = typeof valueBets.$inferSelect;
+export type InsertValueBet = typeof valueBets.$inferInsert;
+
+// Parlays - Multi-leg combination bets
+export const parlays = pgTable("parlays", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name").notNull(), // e.g., '3-Leg NBA Parlay'
+  legsCount: integer("legs_count").notNull(), // 2-5
+  totalOdds: integer("total_odds").notNull(), // Combined American odds
+  stake: integer("stake").notNull().default(500), // $5.00 in cents
+  outcome: varchar("outcome"), // 'won', 'lost', null = pending
+  payout: integer("payout"), // Winnings in cents (negative for losses)
+  createdAt: timestamp("created_at").defaultNow(),
+  gradedAt: timestamp("graded_at"),
+});
+
+export type Parlay = typeof parlays.$inferSelect;
+export type InsertParlay = typeof parlays.$inferInsert;
+
+// Parlay Legs - Individual picks within a parlay
+export const parlayLegs = pgTable("parlay_legs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  parlayId: varchar("parlay_id").notNull().references(() => parlays.id),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  league: varchar("league").notNull(),
+  betType: varchar("bet_type").notNull(), // 'moneyline', 'spread', 'total'
+  selection: varchar("selection").notNull(),
+  odds: integer("odds").notNull(),
+  line: real("line"),
+  confidence: real("confidence").notNull(),
+  outcome: varchar("outcome"), // 'won', 'lost', 'push', null = pending
+});
+
+export type ParlayLeg = typeof parlayLegs.$inferSelect;
+export type InsertParlayLeg = typeof parlayLegs.$inferInsert;
+
+// Bankroll History - Track bankroll changes over time
+export const bankrollHistory = pgTable("bankroll_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  balance: integer("balance").notNull(), // Balance in cents (starts at 10000 = $100)
+  change: integer("change").notNull(), // Change from previous balance (can be negative)
+  betType: varchar("bet_type").notNull(), // 'value_bet' or 'parlay'
+  betId: varchar("bet_id").notNull(), // ID of the value bet or parlay
+  description: varchar("description").notNull(), // e.g., 'Lakers ML +150 (Won)', 'Parlay Lost'
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type BankrollHistory = typeof bankrollHistory.$inferSelect;
+export type InsertBankrollHistory = typeof bankrollHistory.$inferInsert;
+
 export const picksRelations = relations(picks, ({ one }) => ({
   match: one(matches, {
     fields: [picks.matchId],

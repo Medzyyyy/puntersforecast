@@ -17,9 +17,27 @@ export interface OddsData {
       outcomes: Array<{
         name: string;
         price: number;
+        point?: number; // For spreads and totals
       }>;
     }>;
   }>;
+}
+
+// Structured odds for all three bet types
+export interface AllMarketsOdds {
+  moneyline?: {
+    home: number;
+    away: number;
+    draw?: number; // For soccer
+  };
+  spread?: {
+    home: { line: number; odds: number };
+    away: { line: number; odds: number };
+  };
+  total?: {
+    over: { line: number; odds: number };
+    under: { line: number; odds: number };
+  };
 }
 
 export interface HistoricalOdds {
@@ -37,7 +55,8 @@ export async function getOddsForMatch(sport: 'basketball_nba' | 'soccer_epl', ho
   }
 
   try {
-    const url = `${BASE_URL}/sports/${sport}/odds?apiKey=${ODDS_API_KEY}&regions=us&markets=h2h&oddsFormat=american`;
+    // Fetch all three markets: moneyline (h2h), spreads, and totals
+    const url = `${BASE_URL}/sports/${sport}/odds?apiKey=${ODDS_API_KEY}&regions=us&markets=h2h,spreads,totals&oddsFormat=american`;
     const response = await fetch(url);
     
     if (!response.ok) {
@@ -57,6 +76,60 @@ export async function getOddsForMatch(sport: 'basketball_nba' | 'soccer_epl', ho
     console.error('[ODDS-API] Fetch error:', error);
     return null;
   }
+}
+
+// Extract structured odds from all three markets
+export function extractAllMarkets(oddsData: OddsData | null): AllMarketsOdds | null {
+  if (!oddsData || !oddsData.bookmakers || oddsData.bookmakers.length === 0) {
+    return null;
+  }
+
+  const bookmaker = oddsData.bookmakers[0]; // Use first available bookmaker
+  const result: AllMarketsOdds = {};
+
+  // Extract moneyline (h2h)
+  const h2hMarket = bookmaker.markets.find(m => m.key === 'h2h');
+  if (h2hMarket) {
+    const homeOutcome = h2hMarket.outcomes.find(o => o.name === oddsData.home_team);
+    const awayOutcome = h2hMarket.outcomes.find(o => o.name === oddsData.away_team);
+    const drawOutcome = h2hMarket.outcomes.find(o => o.name === 'Draw');
+    
+    result.moneyline = {
+      home: homeOutcome?.price || 0,
+      away: awayOutcome?.price || 0,
+      ...(drawOutcome && { draw: drawOutcome.price })
+    };
+  }
+
+  // Extract spreads
+  const spreadsMarket = bookmaker.markets.find(m => m.key === 'spreads');
+  if (spreadsMarket && spreadsMarket.outcomes.length >= 2) {
+    const homeOutcome = spreadsMarket.outcomes.find(o => o.name === oddsData.home_team);
+    const awayOutcome = spreadsMarket.outcomes.find(o => o.name === oddsData.away_team);
+    
+    if (homeOutcome && awayOutcome && homeOutcome.point !== undefined && awayOutcome.point !== undefined) {
+      result.spread = {
+        home: { line: homeOutcome.point, odds: homeOutcome.price },
+        away: { line: awayOutcome.point, odds: awayOutcome.price }
+      };
+    }
+  }
+
+  // Extract totals (over/under)
+  const totalsMarket = bookmaker.markets.find(m => m.key === 'totals');
+  if (totalsMarket && totalsMarket.outcomes.length >= 2) {
+    const overOutcome = totalsMarket.outcomes.find(o => o.name === 'Over');
+    const underOutcome = totalsMarket.outcomes.find(o => o.name === 'Under');
+    
+    if (overOutcome && underOutcome && overOutcome.point !== undefined) {
+      result.total = {
+        over: { line: overOutcome.point, odds: overOutcome.price },
+        under: { line: underOutcome.point, odds: underOutcome.price }
+      };
+    }
+  }
+
+  return result;
 }
 
 export async function getHistoricalOdds(sport: 'basketball_nba' | 'soccer_epl', homeTeam: string, awayTeam: string): Promise<HistoricalOdds[]> {
