@@ -80,8 +80,13 @@ export function RankTag({ rank, className, showAbbreviation }: RankTagProps) {
       data-testid={`rank-tag-${normalizedRank.toLowerCase()}`}
     >
       {showAbbreviation ? (
-        <>[{abbreviation}]</>
+        // Leaderboard: abbreviation on mobile, full name on desktop
+        <>
+          <span className="hidden md:inline">{normalizedRank}</span>
+          <span className="md:hidden">[{abbreviation}]</span>
+        </>
       ) : (
+        // Profile/Victory Log: always show full name on all screen sizes
         <>{normalizedRank}</>
       )}
     </span>
