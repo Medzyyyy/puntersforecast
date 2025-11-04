@@ -26,6 +26,9 @@ interface BettingLabData {
     league: string;
     betType: string;
     selection: string;
+    matchup: string;
+    homeTeam: string;
+    awayTeam: string;
     odds: number;
     line?: number;
     confidence: number;
@@ -102,23 +105,23 @@ export default function BettingLab() {
     : bettingLab.valueBets.filter(b => b.league === selectedLeague);
 
   return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div className="border-2 border-foreground p-6 rounded-none bg-background">
-          <h1 className="text-3xl font-mono font-bold mb-2" data-testid="text-title">
+    <div className="min-h-screen bg-background p-3 sm:p-6">
+      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+        <div className="border-2 border-foreground p-4 sm:p-6 rounded-none bg-background">
+          <h1 className="text-xl sm:text-3xl font-mono font-bold mb-2" data-testid="text-title">
             ══════ BETTING LAB ══════
           </h1>
-          <p className="text-sm font-mono text-muted-foreground">
+          <p className="text-xs sm:text-sm font-mono text-muted-foreground">
             EXPERIMENTAL BETTING SIMULATION • $5 FLAT BETS • 70%+ CONFIDENCE THRESHOLD
           </p>
         </div>
 
         {/* League Filter */}
         {bettingLab.leagues.length > 1 && (
-          <div className="flex gap-2 font-mono">
+          <div className="flex flex-wrap gap-2 font-mono">
             <button
               onClick={() => setSelectedLeague("ALL")}
-              className={`px-4 py-2 border-2 border-foreground rounded-none hover-elevate active-elevate-2 ${
+              className={`px-3 sm:px-4 py-2 border-2 border-foreground rounded-none hover-elevate active-elevate-2 text-xs sm:text-sm ${
                 selectedLeague === "ALL" ? "bg-foreground text-background" : "bg-background"
               }`}
               data-testid="button-filter-all"
@@ -129,7 +132,7 @@ export default function BettingLab() {
               <button
                 key={league}
                 onClick={() => setSelectedLeague(league)}
-                className={`px-4 py-2 border-2 border-foreground rounded-none hover-elevate active-elevate-2 ${
+                className={`px-3 sm:px-4 py-2 border-2 border-foreground rounded-none hover-elevate active-elevate-2 text-xs sm:text-sm ${
                   selectedLeague === league ? "bg-foreground text-background" : "bg-background"
                 }`}
                 data-testid={`button-filter-${league.toLowerCase()}`}
@@ -235,24 +238,23 @@ export default function BettingLab() {
         {/* Value Bets Table */}
         <Card className="rounded-none border-2 border-foreground" data-testid="card-value-bets">
           <CardHeader>
-            <CardTitle className="font-mono font-bold">═══ VALUE BETS ═══</CardTitle>
+            <CardTitle className="font-mono font-bold text-sm sm:text-base">═══ VALUE BETS ═══</CardTitle>
           </CardHeader>
           <CardContent>
             {filteredValueBets.length === 0 ? (
-              <div className="p-8 text-center font-mono text-muted-foreground">
+              <div className="p-8 text-center font-mono text-muted-foreground text-xs sm:text-sm">
                 NO VALUE BETS FOUND
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full font-mono text-sm">
+              <div className="overflow-x-auto -mx-4 sm:mx-0">
+                <table className="w-full font-mono text-xs sm:text-sm min-w-[800px]">
                   <thead>
                     <tr className="border-b-2 border-foreground">
-                      <th className="text-left p-2">LEAGUE</th>
-                      <th className="text-left p-2">BET TYPE</th>
-                      <th className="text-left p-2">SELECTION</th>
-                      <th className="text-right p-2">ODDS</th>
-                      <th className="text-right p-2">CONFIDENCE</th>
-                      <th className="text-right p-2">STAKE</th>
+                      <th className="text-left p-2">MATCHUP</th>
+                      <th className="text-left p-2 hidden sm:table-cell">LEAGUE</th>
+                      <th className="text-left p-2">PICK</th>
+                      <th className="text-right p-2 hidden sm:table-cell">ODDS</th>
+                      <th className="text-right p-2 hidden md:table-cell">CONF</th>
                       <th className="text-center p-2">RESULT</th>
                       <th className="text-right p-2">PAYOUT</th>
                     </tr>
@@ -260,12 +262,17 @@ export default function BettingLab() {
                   <tbody>
                     {filteredValueBets.map(bet => (
                       <tr key={bet.id} className="border-b border-foreground/30" data-testid={`row-value-bet-${bet.id}`}>
-                        <td className="p-2">{bet.league}</td>
-                        <td className="p-2 uppercase">{bet.betType}</td>
-                        <td className="p-2">{bet.selection}</td>
-                        <td className="text-right p-2">{bet.odds > 0 ? `+${bet.odds}` : bet.odds}</td>
-                        <td className="text-right p-2">{bet.confidence}%</td>
-                        <td className="text-right p-2">${bet.stake}</td>
+                        <td className="p-2">
+                          <div className="font-bold">{bet.matchup}</div>
+                          <div className="text-muted-foreground text-xs sm:hidden">{bet.league}</div>
+                        </td>
+                        <td className="p-2 hidden sm:table-cell">{bet.league}</td>
+                        <td className="p-2">
+                          <div className="font-bold">{bet.selection}</div>
+                          <div className="text-muted-foreground text-xs uppercase">{bet.betType}</div>
+                        </td>
+                        <td className="text-right p-2 hidden sm:table-cell">{bet.odds > 0 ? `+${bet.odds}` : bet.odds}</td>
+                        <td className="text-right p-2 hidden md:table-cell">{bet.confidence}%</td>
                         <td className="text-center p-2">
                           {bet.outcome === 'won' && <span className="text-green-500 font-bold">W</span>}
                           {bet.outcome === 'lost' && <span className="text-red-500 font-bold">L</span>}
@@ -291,22 +298,21 @@ export default function BettingLab() {
         {/* Parlays Table */}
         <Card className="rounded-none border-2 border-foreground" data-testid="card-parlays">
           <CardHeader>
-            <CardTitle className="font-mono font-bold">═══ PARLAYS ═══</CardTitle>
+            <CardTitle className="font-mono font-bold text-sm sm:text-base">═══ PARLAYS ═══</CardTitle>
           </CardHeader>
           <CardContent>
             {bettingLab.parlays.length === 0 ? (
-              <div className="p-8 text-center font-mono text-muted-foreground">
+              <div className="p-8 text-center font-mono text-muted-foreground text-xs sm:text-sm">
                 NO PARLAYS FOUND
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full font-mono text-sm">
+              <div className="overflow-x-auto -mx-4 sm:mx-0">
+                <table className="w-full font-mono text-xs sm:text-sm min-w-[600px]">
                   <thead>
                     <tr className="border-b-2 border-foreground">
                       <th className="text-left p-2">NAME</th>
                       <th className="text-center p-2">LEGS</th>
-                      <th className="text-right p-2">ODDS</th>
-                      <th className="text-right p-2">STAKE</th>
+                      <th className="text-right p-2 hidden sm:table-cell">ODDS</th>
                       <th className="text-center p-2">RESULT</th>
                       <th className="text-right p-2">PAYOUT</th>
                     </tr>
@@ -314,10 +320,9 @@ export default function BettingLab() {
                   <tbody>
                     {bettingLab.parlays.map(parlay => (
                       <tr key={parlay.id} className="border-b border-foreground/30" data-testid={`row-parlay-${parlay.id}`}>
-                        <td className="p-2">{parlay.name}</td>
+                        <td className="p-2 font-bold">{parlay.name}</td>
                         <td className="text-center p-2">{parlay.legsCount}</td>
-                        <td className="text-right p-2">{parlay.totalOdds > 0 ? `+${parlay.totalOdds}` : parlay.totalOdds}</td>
-                        <td className="text-right p-2">${parlay.stake}</td>
+                        <td className="text-right p-2 hidden sm:table-cell">{parlay.totalOdds > 0 ? `+${parlay.totalOdds}` : parlay.totalOdds}</td>
                         <td className="text-center p-2">
                           {parlay.outcome === 'won' && <span className="text-green-500 font-bold">W</span>}
                           {parlay.outcome === 'lost' && <span className="text-red-500 font-bold">L</span>}

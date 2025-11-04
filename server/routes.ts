@@ -1357,6 +1357,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         .slice(0, 20);
 
+      // Enrich value bets with team matchup information
+      const enrichedValueBets = await Promise.all(
+        valueBets.map(async (b) => {
+          try {
+            const match = await storage.getMatch(b.matchId);
+            if (match) {
+              const homeTeam = await storage.getTeam(match.homeTeamId);
+              const awayTeam = await storage.getTeam(match.awayTeamId);
+              return {
+                ...b,
+                homeTeam: homeTeam?.name || 'Unknown',
+                awayTeam: awayTeam?.name || 'Unknown',
+                matchup: `${homeTeam?.name || 'Unknown'} vs ${awayTeam?.name || 'Unknown'}`,
+              };
+            }
+            return {
+              ...b,
+              homeTeam: 'Unknown',
+              awayTeam: 'Unknown',
+              matchup: 'Unknown Matchup',
+            };
+          } catch {
+            return {
+              ...b,
+              homeTeam: 'Unknown',
+              awayTeam: 'Unknown',
+              matchup: 'Unknown Matchup',
+            };
+          }
+        })
+      );
+
       res.json({
         bankroll: {
           starting: 10000,
@@ -1374,12 +1406,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalStaked: (totalStaked / 100).toFixed(2),
           totalProfit: (totalProfit / 100).toFixed(2),
         },
-        valueBets: gradedValueBets.map(b => ({
+        valueBets: enrichedValueBets.map(b => ({
           id: b.id,
           matchId: b.matchId,
           league: b.league,
           betType: b.betType,
           selection: b.selection,
+          matchup: b.matchup,
+          homeTeam: b.homeTeam,
+          awayTeam: b.awayTeam,
           odds: b.odds,
           line: b.line,
           confidence: b.confidence,
