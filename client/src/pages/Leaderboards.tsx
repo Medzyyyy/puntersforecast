@@ -245,7 +245,7 @@ export default function Leaderboards() {
               >
                 <div className="col-span-1">{entry.position}</div>
                 <div className="col-span-2">
-                  <RankTag rank={entry.rank as any} />
+                  <RankTag rank={entry.rank as any} showAbbreviation={true} />
                 </div>
                 <div className="col-span-3 font-semibold truncate">{entry.username}</div>
                 <div className="col-span-2">

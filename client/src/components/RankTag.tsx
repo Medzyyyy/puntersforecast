@@ -5,6 +5,7 @@ type Rank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" |
 interface RankTagProps {
   rank?: Rank | string;
   className?: string;
+  showAbbreviation?: boolean; // Force abbreviation display (for leaderboards)
 }
 
 const rankColors: Record<Rank, string> = {
@@ -64,7 +65,7 @@ function normalizeRank(rank: string): Rank {
   return (legacyMap[rank.toUpperCase()] || rank) as Rank;
 }
 
-export function RankTag({ rank, className }: RankTagProps) {
+export function RankTag({ rank, className, showAbbreviation }: RankTagProps) {
   const normalizedRank = normalizeRank(rank || "Rookie");
   const abbreviation = rankAbbreviations[normalizedRank] || "RKE";
   
@@ -78,8 +79,11 @@ export function RankTag({ rank, className }: RankTagProps) {
       )}
       data-testid={`rank-tag-${normalizedRank.toLowerCase()}`}
     >
-      <span className="hidden md:inline">{normalizedRank}</span>
-      <span className="md:hidden">[{abbreviation}]</span>
+      {showAbbreviation ? (
+        <>[{abbreviation}]</>
+      ) : (
+        <>{normalizedRank}</>
+      )}
     </span>
   );
 }
