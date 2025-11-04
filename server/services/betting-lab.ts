@@ -242,33 +242,45 @@ async function buildParlays(picks: Array<{
 }>) {
   console.log(`[BETTING-LAB] Building parlays from ${picks.length} high-confidence picks...`);
 
-  // Sort by confidence (highest first)
-  const sortedPicks = [...picks].sort((a, b) => b.confidence - a.confidence);
+  // Group picks by league (parlays should only include same-league games)
+  const picksByLeague = picks.reduce((acc, pick) => {
+    if (!acc[pick.league]) {
+      acc[pick.league] = [];
+    }
+    acc[pick.league].push(pick);
+    return acc;
+  }, {} as Record<string, typeof picks>);
 
   let parlaysCreated = 0;
 
-  // Create 2-leg parlay (if we have at least 2 picks)
-  if (sortedPicks.length >= 2) {
-    await createParlay(sortedPicks.slice(0, 2), '2-Leg Parlay');
-    parlaysCreated++;
-  }
+  // Build parlays for each league
+  for (const [league, leaguePicks] of Object.entries(picksByLeague)) {
+    // Sort by confidence (highest first)
+    const sortedPicks = [...leaguePicks].sort((a, b) => b.confidence - a.confidence);
 
-  // Create 3-leg parlay (if we have at least 3 picks)
-  if (sortedPicks.length >= 3) {
-    await createParlay(sortedPicks.slice(0, 3), '3-Leg Parlay');
-    parlaysCreated++;
-  }
+    // Create 2-leg parlay (if we have at least 2 picks)
+    if (sortedPicks.length >= 2) {
+      await createParlay(sortedPicks.slice(0, 2), `2-Leg ${league} Parlay`, league);
+      parlaysCreated++;
+    }
 
-  // Create 4-leg parlay (if we have at least 4 picks)
-  if (sortedPicks.length >= 4) {
-    await createParlay(sortedPicks.slice(0, 4), '4-Leg Parlay');
-    parlaysCreated++;
-  }
+    // Create 3-leg parlay (if we have at least 3 picks)
+    if (sortedPicks.length >= 3) {
+      await createParlay(sortedPicks.slice(0, 3), `3-Leg ${league} Parlay`, league);
+      parlaysCreated++;
+    }
 
-  // Create 5-leg parlay (if we have at least 5 picks)
-  if (sortedPicks.length >= 5) {
-    await createParlay(sortedPicks.slice(0, 5), '5-Leg Parlay');
-    parlaysCreated++;
+    // Create 4-leg parlay (if we have at least 4 picks)
+    if (sortedPicks.length >= 4) {
+      await createParlay(sortedPicks.slice(0, 4), `4-Leg ${league} Parlay`, league);
+      parlaysCreated++;
+    }
+
+    // Create 5-leg parlay (if we have at least 5 picks)
+    if (sortedPicks.length >= 5) {
+      await createParlay(sortedPicks.slice(0, 5), `5-Leg ${league} Parlay`, league);
+      parlaysCreated++;
+    }
   }
 
   console.log(`[BETTING-LAB] Created ${parlaysCreated} parlays`);
@@ -284,13 +296,15 @@ async function createParlay(
     confidence: number;
     league: string;
   }>,
-  name: string
+  name: string,
+  league: string
 ) {
   const oddsArray = legs.map(leg => leg.odds);
   const totalOdds = calculateParlayOdds(oddsArray);
 
   const parlay: InsertParlay = {
     name,
+    league,
     legsCount: legs.length,
     totalOdds,
     stake: 500, // $5.00

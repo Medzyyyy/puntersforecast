@@ -601,6 +601,7 @@ export type InsertValueBet = typeof valueBets.$inferInsert;
 export const parlays = pgTable("parlays", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name").notNull(), // e.g., '3-Leg NBA Parlay'
+  league: varchar("league").notNull(), // NBA, EPL, etc. (all legs must be same league)
   legsCount: integer("legs_count").notNull(), // 2-5
   totalOdds: integer("total_odds").notNull(), // Combined American odds
   stake: integer("stake").notNull().default(500), // $5.00 in cents

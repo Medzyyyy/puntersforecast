@@ -1283,6 +1283,144 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Betting Lab analytics endpoint
+  app.get('/api/betting-lab', async (_req, res) => {
+    try {
+      const valueBets = await storage.getAllValueBets();
+      const parlays = await storage.getAllParlays();
+      const bankrollHistory = await storage.getBankrollHistory();
+      const currentBankroll = await storage.getCurrentBankroll();
+
+      // Calculate overall stats
+      const gradedValueBets = valueBets.filter(b => b.outcome);
+      const gradedParlays = parlays.filter(p => p.outcome);
+      
+      const totalBets = gradedValueBets.length + gradedParlays.length;
+      const totalStaked = gradedValueBets.reduce((sum, b) => sum + b.stake, 0) + gradedParlays.reduce((sum, p) => sum + p.stake, 0);
+      const wins = gradedValueBets.filter(b => b.outcome === 'won').length + gradedParlays.filter(p => p.outcome === 'won').length;
+      const losses = gradedValueBets.filter(b => b.outcome === 'lost').length + gradedParlays.filter(p => p.outcome === 'lost').length;
+      const pushes = gradedValueBets.filter(b => b.outcome === 'push').length + gradedParlays.filter(p => p.outcome === 'push').length;
+      
+      const totalProfit = gradedValueBets.reduce((sum, b) => sum + (b.payout || 0), 0) + gradedParlays.reduce((sum, p) => sum + (p.payout || 0), 0);
+      const winRate = totalBets > 0 ? ((wins / totalBets) * 100).toFixed(1) : '0.0';
+
+      // Peak bankroll
+      const peakBankroll = bankrollHistory.reduce((max, h) => Math.max(max, h.balance), 10000);
+
+      // Bet type analysis
+      const betTypeStats = ['moneyline', 'spread', 'total'].map(betType => {
+        const bets = gradedValueBets.filter(b => b.betType === betType);
+        const typeWins = bets.filter(b => b.outcome === 'won').length;
+        const typeProfit = bets.reduce((sum, b) => sum + (b.payout || 0), 0);
+        
+        return {
+          betType,
+          total: bets.length,
+          wins: typeWins,
+          losses: bets.filter(b => b.outcome === 'lost').length,
+          winRate: bets.length > 0 ? ((typeWins / bets.length) * 100).toFixed(1) : '0.0',
+          profit: (typeProfit / 100).toFixed(2),
+        };
+      });
+
+      // League breakdown
+      const leagues = [...new Set([...valueBets.map(b => b.league), ...parlays.map(p => p.league)])];
+
+      // Recent bets (last 20)
+      const allBets = [
+        ...valueBets.map(b => ({
+          id: b.id,
+          type: 'value_bet' as const,
+          betType: b.betType,
+          selection: b.selection,
+          odds: b.odds,
+          stake: b.stake,
+          outcome: b.outcome,
+          payout: b.payout,
+          confidence: b.confidence,
+          league: b.league,
+          createdAt: b.createdAt,
+          gradedAt: b.gradedAt,
+        })),
+        ...parlays.map(p => ({
+          id: p.id,
+          type: 'parlay' as const,
+          name: p.name,
+          legsCount: p.legsCount,
+          odds: p.totalOdds,
+          stake: p.stake,
+          outcome: p.outcome,
+          payout: p.payout,
+          createdAt: p.createdAt,
+          gradedAt: p.gradedAt,
+        }))
+      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 20);
+
+      res.json({
+        bankroll: {
+          starting: 10000,
+          current: currentBankroll,
+          peak: peakBankroll,
+          netProfit: (currentBankroll - 10000),
+          netProfitDollars: ((currentBankroll - 10000) / 100).toFixed(2),
+        },
+        stats: {
+          totalBets,
+          wins,
+          losses,
+          pushes,
+          winRate,
+          totalStaked: (totalStaked / 100).toFixed(2),
+          totalProfit: (totalProfit / 100).toFixed(2),
+        },
+        valueBets: gradedValueBets.map(b => ({
+          id: b.id,
+          matchId: b.matchId,
+          league: b.league,
+          betType: b.betType,
+          selection: b.selection,
+          odds: b.odds,
+          line: b.line,
+          confidence: b.confidence,
+          stake: (b.stake / 100).toFixed(2),
+          outcome: b.outcome,
+          payout: ((b.payout || 0) / 100).toFixed(2),
+          createdAt: b.createdAt,
+          gradedAt: b.gradedAt,
+        })),
+        parlays: gradedParlays.map(p => ({
+          id: p.id,
+          name: p.name,
+          legsCount: p.legsCount,
+          totalOdds: p.totalOdds,
+          stake: (p.stake / 100).toFixed(2),
+          outcome: p.outcome,
+          payout: ((p.payout || 0) / 100).toFixed(2),
+          createdAt: p.createdAt,
+          gradedAt: p.gradedAt,
+        })),
+        betTypeAnalysis: betTypeStats,
+        leagues,
+        recentBets: allBets.map(b => ({
+          ...b,
+          stake: (b.stake / 100).toFixed(2),
+          payout: ((b.payout || 0) / 100).toFixed(2),
+        })),
+        bankrollHistory: bankrollHistory.slice(-50).map(h => ({
+          balance: (h.balance / 100).toFixed(2),
+          change: (h.change / 100).toFixed(2),
+          betType: h.betType,
+          description: h.description,
+          createdAt: h.createdAt,
+        })),
+      });
+    } catch (error) {
+      console.error("Error fetching betting lab data:", error);
+      res.status(500).json({ message: "Failed to fetch betting lab data" });
+    }
+  });
+
   // Batch validate all team memories against historical graded matches (ADMIN ONLY - maintenance operation)
   app.post('/api/analytics/batch-validate', isAuthenticated, async (req: any, res) => {
     try {
