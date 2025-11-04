@@ -48,7 +48,7 @@ export default function CompetitionModal() {
             <div className="p-4 border border-yellow-500/20 bg-yellow-500/5">
               <div className="flex items-center gap-2 mb-2">
                 <Calendar className="w-4 h-4 text-yellow-500" />
-                <span className="text-yellow-500 font-bold">DEADLINE: NOVEMBER 2ND, 2025</span>
+                <span className="text-yellow-500 font-bold">FREQUENCY: WEEKLY</span>
               </div>
               <div className="flex items-center gap-2">
                 <DollarSign className="w-4 h-4 text-yellow-500" />
@@ -63,7 +63,7 @@ export default function CompetitionModal() {
                 HOW TO WIN
               </h3>
               <p className="text-muted-foreground mb-4">
-                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> by November 2nd to claim the $100 USD prize.
+                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to claim the $100 USD prize.
               </p>
             </div>
 
@@ -95,7 +95,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
-                    <span className="font-bold text-foreground">Winner:</span> Player with the most total stars by Nov 2nd wins $100 USD via PayPal
+                    <span className="font-bold text-foreground">Winner:</span> Player with the most total stars each week wins $100 USD via PayPal
                   </div>
                 </div>
               </div>
