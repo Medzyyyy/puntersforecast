@@ -1631,20 +1631,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Batch validate all team memories against historical graded matches (ADMIN ONLY - maintenance operation)
-  app.post('/api/analytics/batch-validate', isAuthenticated, async (req: any, res) => {
+  // Batch validate all team memories against historical graded matches (publicly accessible)
+  app.post('/api/analytics/batch-validate', async (req: any, res) => {
     try {
-      // Admin authorization check
-      const userId = req.user?.claims?.sub || req.session?.userId;
-      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
-      
-      if (userId !== adminUserId) {
-        console.log(`[BATCH VALIDATE] Unauthorized access attempt by user: ${userId}`);
-        return res.status(403).json({ message: "Admin access required" });
-      }
-      
       console.log('[BATCH VALIDATE] Starting batch validation of team memories...');
-      console.log('[BATCH VALIDATE] Request received from admin user:', userId);
       
       // Get all team memories
       const allMemories = await db.select().from(teamPerformanceMemory);
