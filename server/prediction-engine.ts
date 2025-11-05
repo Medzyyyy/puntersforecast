@@ -204,7 +204,22 @@ async function getTeamRankings(league: string): Promise<TeamRanking[]> {
   }
 }
 
-function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean): string {
+function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+  const rankingsSection = (homeRanking || awayRanking) ? `
+
+📊 TEAM POWER RANKINGS (Memory-Validated Performance):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeRanking ? `${homeTeam.name}: Rank #${homeRanking.rank} | Net Strength: ${homeRanking.netStrength > 0 ? '+' : ''}${homeRanking.netStrength} | Edge: ${homeRanking.edgeScore}% | Signal: ${homeRanking.signal} (${homeRanking.totalValidations} validations)` : `${homeTeam.name}: Not yet ranked (insufficient validation data)`}
+${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${awayRanking.netStrength > 0 ? '+' : ''}${awayRanking.netStrength} | Edge: ${awayRanking.edgeScore}% | Signal: ${awayRanking.signal} (${awayRanking.totalValidations} validations)` : `${awayTeam.name}: Not yet ranked (insufficient validation data)`}
+
+📖 RANKINGS EXPLANATION:
+- Net Strength: Weighted validation score (positive = validated strengths > weaknesses)
+- Edge Score: % of validated memories that were strengths (>50% = more reliable strengths)
+- Signal: BACK (bet on them), FADE (bet against them), or NEUTRAL
+- These rankings reflect PROVEN patterns validated against actual game results
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : '';
+
   return `
 =================================================================
 🎯 THE MACHINE'S ANALYTICS-FIRST PREDICTION (PRIMARY DIRECTIVE):
@@ -219,7 +234,7 @@ PREDICTION METHODOLOGY - Analytics weights (100% total):
 • 10% Rest Advantage (fatigue, days between games)
 • 10% Home Court Advantage (venue factors, travel)
 • 0% Betting Odds (reference only - NOT a prediction factor)
-
+${rankingsSection}
 ⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
 
 INDEPENDENT WIN PROBABILITIES (analytics-calculated):
@@ -299,7 +314,22 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
-function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean): string {
+function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+  const rankingsSection = (homeRanking || awayRanking) ? `
+
+📊 TEAM POWER RANKINGS (Memory-Validated Performance):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeRanking ? `${homeTeam.name}: Rank #${homeRanking.rank} | Net Strength: ${homeRanking.netStrength > 0 ? '+' : ''}${homeRanking.netStrength} | Edge: ${homeRanking.edgeScore}% | Signal: ${homeRanking.signal} (${homeRanking.totalValidations} validations)` : `${homeTeam.name}: Not yet ranked (insufficient validation data)`}
+${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${awayRanking.netStrength > 0 ? '+' : ''}${awayRanking.netStrength} | Edge: ${awayRanking.edgeScore}% | Signal: ${awayRanking.signal} (${awayRanking.totalValidations} validations)` : `${awayTeam.name}: Not yet ranked (insufficient validation data)`}
+
+📖 RANKINGS EXPLANATION:
+- Net Strength: Weighted validation score (positive = validated strengths > weaknesses)
+- Edge Score: % of validated memories that were strengths (>50% = more reliable strengths)
+- Signal: BACK (bet on them), FADE (bet against them), or NEUTRAL
+- These rankings reflect PROVEN patterns validated against actual game results
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : '';
+
   return `
 =================================================================
 ⚽ THE MACHINE'S ANALYTICS-FIRST PREDICTION (PRIMARY DIRECTIVE):
@@ -314,7 +344,7 @@ PREDICTION METHODOLOGY - Analytics weights (100% total):
 • 10% Rest Advantage (fixture congestion, days between matches)
 • 10% Home Ground Advantage (home form, travel factors)
 • 0% Betting Odds (reference only - NOT a prediction factor)
-
+${rankingsSection}
 ⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
 
 INDEPENDENT WIN PROBABILITIES (analytics-calculated):
@@ -568,6 +598,15 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[ANALYTICS] ⚠️ DISAGREEMENT WITH MARKET: ${analyticsResult.marketComparison.reason}`);
   }
 
+  // TEAM POWER RANKINGS - Fetch validated team rankings from analytics
+  const teamRankings = await getTeamRankings(match.league);
+  const homeRanking = teamRankings.find(r => r.teamName === homeTeam.name);
+  const awayRanking = teamRankings.find(r => r.teamName === awayTeam.name);
+  
+  if (homeRanking || awayRanking) {
+    console.log(`[PREDICTION ENGINE] 📊 Team rankings: ${homeTeam.name} ${homeRanking ? `#${homeRanking.rank} (${homeRanking.signal})` : 'unranked'} vs ${awayTeam.name} ${awayRanking ? `#${awayRanking.rank} (${awayRanking.signal})` : 'unranked'}`);
+  }
+
   const oddsInfo = hasOdds
     ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
         .filter(m => m.key === 'h2h')
@@ -691,8 +730,8 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
 
   // Build sport-specific analytics guidance
   const analyticsGuidance = match.league === 'NBA' 
-    ? buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds)
-    : buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds);
+    ? buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking)
+    : buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
 
   const oddsContextEducation = hasOdds ? `
 
