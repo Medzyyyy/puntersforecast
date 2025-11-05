@@ -48,6 +48,8 @@ interface AnalyticsData {
     netStrength: number;
     edgeScore: number;
     totalValidations: number;
+    confidence: string;
+    sampleSize: number;
     signal: string;
   }>;
   bettingEdges: {
@@ -314,10 +316,10 @@ export default function Analytics() {
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
               <CardTitle className="text-sm font-mono">
-                Teams Ranked by Validated Strengths vs Weaknesses
+                Teams Ranked by Weighted Strength Scores
               </CardTitle>
               <p className="text-xs text-muted-foreground font-mono mt-2">
-                Teams at the top have more validated strengths (BACK). Teams at the bottom have more validated weaknesses (FADE).
+                Rankings use recency weighting, opponent strength, and confidence scoring. Stars (⭐) indicate sample size & reliability.
               </p>
             </CardHeader>
             <CardContent>
@@ -334,9 +336,9 @@ export default function Analytics() {
                           <th className="p-3 text-left font-bold">RANK</th>
                           <th className="p-3 text-left font-bold">TEAM</th>
                           <th className="p-3 text-center font-bold">LEAGUE</th>
-                          <th className="p-3 text-center font-bold">STRENGTHS</th>
-                          <th className="p-3 text-center font-bold">WEAKNESSES</th>
                           <th className="p-3 text-center font-bold">NET</th>
+                          <th className="p-3 text-center font-bold">CONF%</th>
+                          <th className="p-3 text-center font-bold">TESTS</th>
                           <th className="p-3 text-center font-bold">EDGE%</th>
                           <th className="p-3 text-center font-bold">SIGNAL</th>
                         </tr>
@@ -347,19 +349,19 @@ export default function Analytics() {
                             <td className="p-3 text-muted-foreground">#{index + 1}</td>
                             <td className="p-3 font-bold">{team.teamName}</td>
                             <td className="p-3 text-center">{team.league}</td>
-                            <td className="p-3 text-center text-green-500 font-bold">{team.strengths}</td>
-                            <td className="p-3 text-center text-red-500 font-bold">{team.weaknesses}</td>
                             <td className={`p-3 text-center font-bold ${
                               team.netStrength > 0 ? 'text-green-500' : team.netStrength < 0 ? 'text-red-500' : 'text-muted-foreground'
                             }`}>
-                              {team.netStrength > 0 ? '+' : ''}{team.netStrength}
+                              {team.netStrength > 0 ? '+' : ''}{team.netStrength.toFixed(1)}
                             </td>
+                            <td className="p-3 text-center font-bold text-blue-500">{team.confidence}%</td>
+                            <td className="p-3 text-center text-muted-foreground">{team.sampleSize}</td>
                             <td className="p-3 text-center text-yellow-500 font-bold">{team.edgeScore}%</td>
                             <td className="p-3 text-center">
                               <span className={`px-3 py-1 rounded-none border-2 font-bold text-xs ${
-                                team.signal === 'BACK' 
+                                team.signal.includes('BACK') 
                                   ? 'border-green-500 text-green-500 bg-green-500/10' 
-                                  : team.signal === 'FADE'
+                                  : team.signal.includes('FADE')
                                   ? 'border-red-500 text-red-500 bg-red-500/10'
                                   : 'border-muted text-muted-foreground'
                               }`}>

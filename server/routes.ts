@@ -1399,7 +1399,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       // League breakdown
-      const leagues = [...new Set([...valueBets.map(b => b.league), ...parlays.map(p => p.league)])];
+      const leagues = Array.from(new Set([...valueBets.map(b => b.league), ...parlays.map(p => p.league)]));
 
       // Recent bets (last 20)
       const allBets = [
@@ -1429,8 +1429,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           createdAt: p.createdAt,
           gradedAt: p.gradedAt,
         }))
-      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 20);
+      ].sort((a, b) => {
+        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return dateB - dateA;
+      }).slice(0, 20);
 
       // Enrich value bets with team matchup information
       const enrichedValueBets = await Promise.all(
@@ -1636,12 +1639,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (updates.length > 0) {
         // Build CASE statements for bulk update
         const validatedCases = updates.map(u => 
-          `WHEN id = ${u.id} THEN times_validated + ${u.validated}`
+          `WHEN id = '${u.id}' THEN times_validated + ${u.validated}`
         ).join(' ');
         const invalidatedCases = updates.map(u => 
-          `WHEN id = ${u.id} THEN times_invalidated + ${u.invalidated}`
+          `WHEN id = '${u.id}' THEN times_invalidated + ${u.invalidated}`
         ).join(' ');
-        const ids = updates.map(u => u.id).join(',');
+        const ids = updates.map(u => `'${u.id}'`).join(',');
         
         // Execute single UPDATE with CASE statements for all rows
         await db.execute(sql.raw(`
@@ -1784,7 +1787,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const messages = await storage.getThreadMessages(match.roomThreadId);
 
       // Gather unique user IDs and fetch weekly win counts in bulk
-      const uniqueUserIds = [...new Set(messages.map(msg => msg.userId).filter((id): id is string => !!id))];
+      const uniqueUserIds = Array.from(new Set(messages.map(msg => msg.userId).filter((id): id is string => !!id)));
       const weeklyWinCountsMap: Record<string, number> = {};
       await Promise.all(
         uniqueUserIds.map(async (userId) => {
@@ -2322,7 +2325,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const awayTeam = await storage.getTeam(match.awayTeamId);
 
       let postMortemAnalysis: string | undefined;
-      if (!isMachineCorrect && homeTeam && awayTeam) {
+      if (homeTeam && awayTeam) {
         try {
           const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
           postMortemAnalysis = await generatePostMortemAnalysis({
@@ -2331,10 +2334,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             homeTeam,
             awayTeam,
             actualWinner: officialResult as "HOME" | "AWAY" | "DRAW",
+            isMachineCorrect,
           });
         } catch (error) {
           console.error("[POST-MORTEM] Failed to generate analysis:", error);
-          postMortemAnalysis = "The Machine's analysis system encountered an error while processing this result. The prediction was incorrect, but a detailed post-mortem could not be generated at this time.";
+          postMortemAnalysis = `The Machine's analysis system encountered an error while processing this ${isMachineCorrect ? 'correct' : 'incorrect'} prediction. A detailed analysis could not be generated at this time.`;
         }
       }
 
