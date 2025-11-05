@@ -1158,23 +1158,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
         record: `${data.wins}-${data.total - data.wins}`,
       }));
       
-      // TEAM POWER RANKINGS - Aggregate memories by team
+      // Helper function: Calculate recency decay weight
+      const calculateRecencyWeight = (lastValidatedAt: Date | null): number => {
+        if (!lastValidatedAt) return 0.4; // Never validated = low weight
+        const daysSinceValidation = (Date.now() - new Date(lastValidatedAt).getTime()) / (1000 * 60 * 60 * 24);
+        
+        if (daysSinceValidation <= 7) return 1.0;   // Last week = full weight
+        if (daysSinceValidation <= 30) return 0.85; // Last month = high weight
+        if (daysSinceValidation <= 60) return 0.6;  // Last 2 months = medium weight
+        return 0.3; // Older = low weight (stale patterns)
+      };
+
+      // Helper function: Calculate opponent strength multiplier
+      const calculateOpponentMultiplier = (avgOpponentStrength: number): number => {
+        // avgOpponentStrength is 0-1 scale (0 = weakest, 1 = strongest)
+        // Validations against strong teams worth more
+        if (avgOpponentStrength >= 0.75) return 2.0;   // Top 25% teams = 2x weight
+        if (avgOpponentStrength >= 0.5) return 1.5;    // Mid-tier teams = 1.5x weight
+        if (avgOpponentStrength >= 0.25) return 1.0;   // Lower mid-tier = 1x weight
+        return 0.5; // Bottom teams = 0.5x weight
+      };
+
+      // Helper function: Calculate sample size confidence multiplier
+      const calculateSampleSizeMultiplier = (totalTests: number): number => {
+        if (totalTests >= 15) return 1.2;  // High confidence (15+ tests) = bonus
+        if (totalTests >= 10) return 1.0;  // Good confidence
+        if (totalTests >= 5) return 0.8;   // Acceptable confidence
+        return 0.5; // Low confidence (<5 tests) = penalty
+      };
+
+      // TEAM POWER RANKINGS - Aggregate memories by team with weighted scoring
       const allMemories = await db
         .select({
           teamId: teamPerformanceMemory.teamId,
           league: teamPerformanceMemory.league,
           memoryType: teamPerformanceMemory.memoryType,
           timesValidated: teamPerformanceMemory.timesValidated,
+          timesInvalidated: teamPerformanceMemory.timesInvalidated,
+          confidenceScore: teamPerformanceMemory.confidenceScore,
+          avgOpponentStrength: teamPerformanceMemory.avgOpponentStrength,
+          lastValidatedAt: teamPerformanceMemory.lastValidatedAt,
         })
         .from(teamPerformanceMemory);
       
-      // Aggregate by team
+      // Aggregate by team using weighted scoring
       const teamAggregates: Record<string, { 
         teamId: string; 
         league: string; 
-        strengths: number; 
-        weaknesses: number;
+        weightedStrengths: number; 
+        weightedWeaknesses: number;
+        rawStrengths: number;
+        rawWeaknesses: number;
         totalValidations: number;
+        avgConfidence: number;
+        avgSampleSize: number;
       }> = {};
       
       allMemories.forEach(memory => {
@@ -1182,18 +1219,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
           teamAggregates[memory.teamId] = {
             teamId: memory.teamId,
             league: memory.league,
-            strengths: 0,
-            weaknesses: 0,
+            weightedStrengths: 0,
+            weightedWeaknesses: 0,
+            rawStrengths: 0,
+            rawWeaknesses: 0,
             totalValidations: 0,
+            avgConfidence: 0,
+            avgSampleSize: 0,
           };
         }
         
+        const totalTests = memory.timesValidated + memory.timesInvalidated;
+        const recencyWeight = calculateRecencyWeight(memory.lastValidatedAt);
+        const opponentWeight = calculateOpponentMultiplier(memory.avgOpponentStrength);
+        const sampleSizeWeight = calculateSampleSizeMultiplier(totalTests);
+        const confidenceWeight = memory.confidenceScore || 0.5;
+        
+        // Final weighted score = validations * all multipliers
+        const weightedScore = memory.timesValidated * recencyWeight * opponentWeight * sampleSizeWeight * confidenceWeight;
+        
         teamAggregates[memory.teamId].totalValidations += memory.timesValidated;
+        teamAggregates[memory.teamId].avgConfidence += memory.confidenceScore || 0;
+        teamAggregates[memory.teamId].avgSampleSize += totalTests;
         
         if (memory.memoryType === 'strength') {
-          teamAggregates[memory.teamId].strengths += memory.timesValidated;
+          teamAggregates[memory.teamId].weightedStrengths += weightedScore;
+          teamAggregates[memory.teamId].rawStrengths += memory.timesValidated;
         } else {
-          teamAggregates[memory.teamId].weaknesses += memory.timesValidated;
+          teamAggregates[memory.teamId].weightedWeaknesses += weightedScore;
+          teamAggregates[memory.teamId].rawWeaknesses += memory.timesValidated;
         }
       });
       
@@ -1201,25 +1255,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamRankings = await Promise.all(
         Object.values(teamAggregates).map(async (agg) => {
           const team = await storage.getTeam(agg.teamId);
-          const netStrength = agg.strengths - agg.weaknesses;
+          const memoryCount = allMemories.filter(m => m.teamId === agg.teamId).length;
+          const avgConfidence = memoryCount > 0 ? (agg.avgConfidence / memoryCount) * 100 : 50;
+          const avgSampleSize = memoryCount > 0 ? Math.round(agg.avgSampleSize / memoryCount) : 0;
+          
+          const weightedNetStrength = agg.weightedStrengths - agg.weightedWeaknesses;
           const edgeScore = agg.totalValidations > 0 
-            ? ((agg.strengths / agg.totalValidations) * 100).toFixed(0)
+            ? ((agg.rawStrengths / agg.totalValidations) * 100).toFixed(0)
             : '50';
+          
+          // Determine signal with confidence level
+          let signal = 'NEUTRAL';
+          let confidenceStars = '';
+          if (weightedNetStrength > 0) {
+            signal = 'BACK';
+            if (avgSampleSize >= 15 && avgConfidence >= 70) confidenceStars = ' ⭐⭐⭐';
+            else if (avgSampleSize >= 10 && avgConfidence >= 60) confidenceStars = ' ⭐⭐';
+            else if (avgSampleSize >= 5) confidenceStars = ' ⭐';
+          } else if (weightedNetStrength < 0) {
+            signal = 'FADE';
+            if (avgSampleSize >= 15 && avgConfidence >= 70) confidenceStars = ' ⭐⭐⭐';
+            else if (avgSampleSize >= 10 && avgConfidence >= 60) confidenceStars = ' ⭐⭐';
+            else if (avgSampleSize >= 5) confidenceStars = ' ⭐';
+          }
           
           return {
             teamName: team?.name || 'Unknown',
             league: agg.league,
-            strengths: agg.strengths,
-            weaknesses: agg.weaknesses,
-            netStrength,
+            strengths: agg.rawStrengths,
+            weaknesses: agg.rawWeaknesses,
+            netStrength: weightedNetStrength,
             edgeScore: parseInt(edgeScore),
             totalValidations: agg.totalValidations,
-            signal: netStrength > 0 ? 'BACK' : netStrength < 0 ? 'FADE' : 'NEUTRAL',
+            confidence: avgConfidence.toFixed(0),
+            sampleSize: avgSampleSize,
+            signal: `${signal}${confidenceStars}`,
           };
         })
       );
       
-      // Sort by net strength (highest to lowest)
+      // Sort by weighted net strength (highest to lowest)
       teamRankings.sort((a, b) => b.netStrength - a.netStrength);
       
       // BETTING EDGES - Best/Worst scenarios
