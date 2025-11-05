@@ -292,7 +292,7 @@ export default function TeamDetail() {
                       <th className="p-3 text-left font-bold">DATE</th>
                       <th className="p-3 text-left font-bold">MATCHUP</th>
                       <th className="p-3 text-center font-bold">SCORE</th>
-                      <th className="p-3 text-center font-bold">MACHINE</th>
+                      <th className="p-3 text-center font-bold">MACHINE PICK</th>
                       <th className="p-3 text-center font-bold">RESULT</th>
                     </tr>
                   </thead>
@@ -304,29 +304,38 @@ export default function TeamDetail() {
                         </td>
                       </tr>
                     ) : (
-                      recentMatches.map((match, idx) => (
-                        <tr key={match.matchId} className="border-b border-border last:border-b-0 hover-elevate">
-                          <td className="p-3 text-muted-foreground">{match.date}</td>
-                          <td className="p-3">
-                            {match.wasHome ? (
-                              <span><strong>{team.name}</strong> vs {match.opponent}</span>
-                            ) : (
-                              <span>{match.opponent} @ <strong>{team.name}</strong></span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center font-bold">{match.score}</td>
-                          <td className="p-3 text-center text-xs">{match.machinePick}</td>
-                          <td className="p-3 text-center">
-                            <span className={`px-3 py-1 rounded-none border-2 font-bold text-xs ${
-                              match.machineResult === 'CORRECT'
-                                ? 'border-green-500 text-green-500 bg-green-500/10'
-                                : 'border-red-500 text-red-500 bg-red-500/10'
-                            }`}>
-                              {match.machineResult}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
+                      recentMatches.map((match, idx) => {
+                        let predictedTeam = 'N/A';
+                        if (match.machinePick === 'home') {
+                          predictedTeam = match.wasHome ? team.name : match.opponent;
+                        } else if (match.machinePick === 'away') {
+                          predictedTeam = match.wasHome ? match.opponent : team.name;
+                        }
+                        
+                        return (
+                          <tr key={match.matchId} className="border-b border-border last:border-b-0 hover-elevate">
+                            <td className="p-3 text-muted-foreground">{match.date}</td>
+                            <td className="p-3">
+                              {match.wasHome ? (
+                                <span><strong>{team.name}</strong> vs {match.opponent}</span>
+                              ) : (
+                                <span>{match.opponent} @ <strong>{team.name}</strong></span>
+                              )}
+                            </td>
+                            <td className="p-3 text-center font-bold">{match.score}</td>
+                            <td className="p-3 text-center text-xs">{predictedTeam}</td>
+                            <td className="p-3 text-center">
+                              <span className={`px-3 py-1 rounded-none border-2 font-bold text-xs ${
+                                match.machineResult === 'CORRECT'
+                                  ? 'border-green-500 text-green-500 bg-green-500/10'
+                                  : 'border-red-500 text-red-500 bg-red-500/10'
+                              }`}>
+                                {match.machineResult}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
