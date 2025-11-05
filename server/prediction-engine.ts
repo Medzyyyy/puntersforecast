@@ -30,6 +30,7 @@ import {
 import { calculateWinProbability } from "./analytics-engine";
 import { db } from "./db";
 import { teamPerformanceMemory } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -97,8 +98,8 @@ async function getTeamRankings(league: string): Promise<TeamRanking[]> {
       return 0.5;
     };
 
-    // Fetch all team memories for this league
-    const allMemories = await db
+    // Fetch all team memories for this league (optimized with WHERE clause)
+    const leagueMemories = await db
       .select({
         teamId: teamPerformanceMemory.teamId,
         league: teamPerformanceMemory.league,
@@ -109,9 +110,8 @@ async function getTeamRankings(league: string): Promise<TeamRanking[]> {
         avgOpponentStrength: teamPerformanceMemory.avgOpponentStrength,
         lastValidatedAt: teamPerformanceMemory.lastValidatedAt,
       })
-      .from(teamPerformanceMemory);
-
-    const leagueMemories = allMemories.filter(m => m.league === league);
+      .from(teamPerformanceMemory)
+      .where(eq(teamPerformanceMemory.league, league));
     
     // Aggregate by team using weighted scoring
     const teamAggregates: Record<string, { 
