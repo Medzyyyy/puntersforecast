@@ -43,8 +43,6 @@ interface AnalyticsData {
   teamRankings: Array<{
     teamName: string;
     league: string;
-    strengths: number;
-    weaknesses: number;
     netStrength: number;
     edgeScore: number;
     totalValidations: number;
@@ -457,7 +455,7 @@ export default function Analytics() {
                         <div className="text-xs text-muted-foreground mt-2">EDGE SCORE</div>
                         <div className="text-xl text-yellow-500 font-bold">{teamAData.edgeScore}%</div>
                         <div className="text-xs mt-2">
-                          <span className="text-green-500">{teamAData.strengths} STR</span> / <span className="text-red-500">{teamAData.weaknesses} WEAK</span>
+                          <span className="text-blue-500">{teamAData.confidence} CONF</span> / <span className="text-muted-foreground">{teamAData.sampleSize} TESTS</span>
                         </div>
                       </div>
                       
@@ -470,7 +468,7 @@ export default function Analytics() {
                         <div className="text-xs text-muted-foreground mt-2">EDGE SCORE</div>
                         <div className="text-xl text-yellow-500 font-bold">{teamBData.edgeScore}%</div>
                         <div className="text-xs mt-2">
-                          <span className="text-green-500">{teamBData.strengths} STR</span> / <span className="text-red-500">{teamBData.weaknesses} WEAK</span>
+                          <span className="text-blue-500">{teamBData.confidence} CONF</span> / <span className="text-muted-foreground">{teamBData.sampleSize} TESTS</span>
                         </div>
                       </div>
                     </div>
