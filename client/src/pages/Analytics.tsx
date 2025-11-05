@@ -90,9 +90,9 @@ export default function Analytics() {
         <div className="border-2 border-foreground rounded-none p-6 bg-background">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-4">
-              <Target className="w-8 h-8" />
+              <Brain className="w-8 h-8" />
               <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
-                BETTING ANALYTICS
+                ANALYTICS DASHBOARD
               </h1>
             </div>
             <Button
