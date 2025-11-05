@@ -1,11 +1,8 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { DollarSign, TrendingUp, Target, Brain, Calendar, Clock, RefreshCw } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { DollarSign, TrendingUp, Target, Brain, Calendar, Clock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Link } from "wouter";
-import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
 
 interface AnalyticsData {
   profitability: {
@@ -78,36 +75,9 @@ export default function Analytics() {
   const [selectedLeague, setSelectedLeague] = useState<string>("ALL");
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
-  const { toast } = useToast();
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics'],
-  });
-
-  const batchValidateMutation = useMutation({
-    mutationFn: async () => {
-      console.log('[Analytics] Starting batch validation...');
-      const response = await apiRequest('POST', '/api/analytics/batch-validate');
-      const result = await response.json();
-      console.log('[Analytics] Batch validation result:', result);
-      return result;
-    },
-    onSuccess: (data: any) => {
-      console.log('[Analytics] Batch validation succeeded:', data);
-      toast({
-        title: "Batch Validation Complete",
-        description: `Validated ${data.memoriesValidated} memories across ${data.matchesAnalyzed} matches`,
-      });
-      queryClient.invalidateQueries({ queryKey: ['/api/analytics'] });
-    },
-    onError: (error: any) => {
-      console.error('[Analytics] Batch validation failed:', error);
-      toast({
-        title: "Validation Failed",
-        description: error?.message || "Failed to run batch validation",
-        variant: "destructive",
-      });
-    },
   });
 
   if (isLoading) {
@@ -143,24 +113,11 @@ export default function Analytics() {
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
         <div className="border-2 border-foreground rounded-none p-6 bg-background">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-4">
-              <Target className="w-8 h-8" />
-              <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
-                BETTING ANALYTICS
-              </h1>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => batchValidateMutation.mutate()}
-              disabled={batchValidateMutation.isPending}
-              data-testid="button-batch-validate"
-              className="font-mono"
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
-              {batchValidateMutation.isPending ? 'VALIDATING...' : 'VALIDATE MEMORIES'}
-            </Button>
+          <div className="flex items-center gap-4 mb-2">
+            <Target className="w-8 h-8" />
+            <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
+              BETTING ANALYTICS
+            </h1>
           </div>
           <p className="font-mono text-sm text-muted-foreground ml-12">
             The Machine's Performance • Units Calculated at -110 Standard Odds
