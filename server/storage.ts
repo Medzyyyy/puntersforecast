@@ -135,7 +135,12 @@ export interface IStorage {
   
   createTeamPerformanceMemory(memory: InsertTeamPerformanceMemory): Promise<TeamPerformanceMemory>;
   getTeamMemories(teamId: string, limit?: number): Promise<TeamPerformanceMemory[]>;
+  getTeamMemoriesByName(teamName: string): Promise<TeamPerformanceMemory[]>;
+  getMemoryValidationEvents(memoryId: string): Promise<MemoryValidationEvent[]>;
+  getTeamValidationEvents(teamName: string): Promise<MemoryValidationEvent[]>;
+  getTeamGradedMatches(teamName: string, limit?: number): Promise<any[]>;
   incrementMemoryValidation(memoryId: string, isValidated: boolean): Promise<void>;
+  incrementMemoryValidationWithContext(memoryId: string, matchId: string, isValidated: boolean, opponentTeamId: string, opponentStrengthScore: number, wasHome: boolean): Promise<void>;
   
   createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger>;
   getUserPointsHistory(userId: string): Promise<PointsLedger[]>;
@@ -661,6 +666,89 @@ export class DatabaseStorage implements IStorage {
         })
         .where(eq(teamPerformanceMemory.id, memoryId));
     }
+  }
+
+  async getTeamMemoriesByName(teamName: string): Promise<TeamPerformanceMemory[]> {
+    const team = await this.getTeamByName(teamName);
+    if (!team) return [];
+    
+    const memories = await db
+      .select()
+      .from(teamPerformanceMemory)
+      .where(eq(teamPerformanceMemory.teamId, team.id))
+      .orderBy(
+        desc(sql`${teamPerformanceMemory.timesValidated} - ${teamPerformanceMemory.timesInvalidated}`),
+        desc(teamPerformanceMemory.confidenceScore),
+        desc(teamPerformanceMemory.lastSeenAt)
+      );
+    
+    return memories;
+  }
+
+  async getMemoryValidationEvents(memoryId: string): Promise<MemoryValidationEvent[]> {
+    const events = await db
+      .select()
+      .from(memoryValidationEvents)
+      .where(eq(memoryValidationEvents.memoryId, memoryId))
+      .orderBy(desc(memoryValidationEvents.validatedAt));
+    
+    return events;
+  }
+
+  async getTeamValidationEvents(teamName: string): Promise<MemoryValidationEvent[]> {
+    const team = await this.getTeamByName(teamName);
+    if (!team) return [];
+    
+    const memories = await db
+      .select()
+      .from(teamPerformanceMemory)
+      .where(eq(teamPerformanceMemory.teamId, team.id));
+    
+    if (memories.length === 0) return [];
+    
+    const memoryIds = memories.map(m => m.id);
+    const events = await db
+      .select()
+      .from(memoryValidationEvents)
+      .where(inArray(memoryValidationEvents.memoryId, memoryIds))
+      .orderBy(desc(memoryValidationEvents.validatedAt));
+    
+    return events;
+  }
+
+  async getTeamGradedMatches(teamName: string, limit: number = 20): Promise<any[]> {
+    const team = await this.getTeamByName(teamName);
+    if (!team) return [];
+    
+    const gradedMatchRecords = await db
+      .select()
+      .from(matches)
+      .innerJoin(grading, eq(matches.id, grading.matchId))
+      .where(
+        or(
+          eq(matches.homeTeamId, team.id),
+          eq(matches.awayTeamId, team.id)
+        )
+      )
+      .orderBy(desc(matches.startTime))
+      .limit(limit);
+    
+    const results = [];
+    for (const record of gradedMatchRecords) {
+      const homeTeam = await this.getTeam(record.matches.homeTeamId);
+      const awayTeam = await this.getTeam(record.matches.awayTeamId);
+      const prediction = await this.getPredictionByMatchId(record.matches.id);
+      
+      results.push({
+        match: record.matches,
+        grading: record.grading,
+        prediction,
+        homeTeam: homeTeam?.name || 'Unknown',
+        awayTeam: awayTeam?.name || 'Unknown',
+      });
+    }
+    
+    return results;
   }
 
   async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {

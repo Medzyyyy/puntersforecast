@@ -3,6 +3,7 @@ import { DollarSign, TrendingUp, Target, Brain, Calendar, Clock, RefreshCw } fro
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
+import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -345,7 +346,15 @@ export default function Analytics() {
                         {analytics.teamRankings.map((team, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
                             <td className="p-3 text-muted-foreground">#{index + 1}</td>
-                            <td className="p-3 font-bold">{team.teamName}</td>
+                            <td className="p-3 font-bold">
+                              <Link 
+                                href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(team.teamName)}`}
+                                className="hover:text-primary transition-colors"
+                                data-testid={`link-team-${team.teamName}`}
+                              >
+                                {team.teamName}
+                              </Link>
+                            </td>
                             <td className="p-3 text-center">{team.league}</td>
                             <td className={`p-3 text-center font-bold ${
                               team.netStrength > 0 ? 'text-green-500' : team.netStrength < 0 ? 'text-red-500' : 'text-muted-foreground'

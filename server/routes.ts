@@ -1358,6 +1358,103 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Team-specific analytics endpoint
+  app.get('/api/analytics/team/:teamName', async (req, res) => {
+    try {
+      const teamName = decodeURIComponent(req.params.teamName);
+      
+      // Get team info
+      const team = await storage.getTeamByName(teamName);
+      if (!team) {
+        return res.status(404).json({ message: 'Team not found' });
+      }
+      
+      // Get all team memories with validation stats
+      const memories = await storage.getTeamMemoriesByName(teamName);
+      
+      // Get validation events for the team
+      const validationEvents = await storage.getTeamValidationEvents(teamName);
+      
+      // Get recent graded matches
+      const recentMatches = await storage.getTeamGradedMatches(teamName, 10);
+      
+      // Calculate weighted score breakdown
+      const totalValidations = memories.reduce((sum, m) => sum + m.timesValidated, 0);
+      const totalInvalidations = memories.reduce((sum, m) => sum + m.timesInvalidated, 0);
+      const rawNetStrength = totalValidations - totalInvalidations;
+      
+      // Calculate weighted NET score with recency decay
+      const now = new Date();
+      const validationWeights = validationEvents
+        .filter(event => event.validatedAt !== null)
+        .map(event => {
+          const daysSinceValidation = (now.getTime() - event.validatedAt!.getTime()) / (1000 * 60 * 60 * 24);
+          const recencyWeight = Math.exp(-daysSinceValidation / 30); // Exponential decay
+          const opponentMultiplier = event.opponentStrengthScore 
+            ? 0.5 + (event.opponentStrengthScore * 1.5) // 0.5x to 2.0x
+            : 1.0;
+          const weight = recencyWeight * opponentMultiplier * (event.wasValidated ? 1 : -1);
+          
+          return {
+            matchId: event.matchId,
+            date: event.validatedAt!,
+            wasValidated: event.wasValidated,
+            recencyWeight: recencyWeight.toFixed(3),
+            opponentMultiplier: opponentMultiplier.toFixed(2),
+            finalWeight: weight.toFixed(3),
+          };
+        });
+      
+      const weightedNetStrength = validationWeights.reduce((sum, w) => sum + parseFloat(w.finalWeight), 0);
+      
+      // Calculate average confidence and sample size
+      const avgConfidence = memories.length > 0
+        ? memories.reduce((sum, m) => sum + (m.confidenceScore || 0), 0) / memories.length
+        : 0;
+      
+      const totalSampleSize = memories.reduce((sum, m) => sum + m.timesValidated + m.timesInvalidated, 0);
+      
+      res.json({
+        team: {
+          id: team.id,
+          name: team.name,
+          league: team.league,
+        },
+        scoringBreakdown: {
+          rawNetStrength,
+          weightedNetStrength: weightedNetStrength.toFixed(1),
+          avgConfidence: (avgConfidence * 100).toFixed(0),
+          totalSampleSize,
+          validationCount: validationEvents.length,
+        },
+        memories: memories.map(m => ({
+          id: m.id,
+          type: m.memoryType,
+          insight: m.insight,
+          timesValidated: m.timesValidated,
+          timesInvalidated: m.timesInvalidated,
+          confidenceScore: ((m.confidenceScore || 0) * 100).toFixed(0),
+          avgOpponentStrength: m.avgOpponentStrength?.toFixed(2) || 'N/A',
+          lastValidatedAt: m.lastValidatedAt?.toISOString() || null,
+          lastSeenAt: m.lastSeenAt.toISOString(),
+        })),
+        validationHistory: validationWeights.slice(0, 50), // Last 50 validations
+        recentMatches: recentMatches.map(m => ({
+          matchId: m.match.id,
+          date: m.match.startTime.toISOString().split('T')[0],
+          opponent: m.match.homeTeamId === team.id ? m.awayTeam : m.homeTeam,
+          wasHome: m.match.homeTeamId === team.id,
+          score: `${m.match.scoreHome}-${m.match.scoreAway}`,
+          machineResult: m.grading.isMachineCorrect ? 'CORRECT' : 'WRONG',
+          machinePick: m.prediction?.machinePick || 'N/A',
+        })),
+      });
+    } catch (error) {
+      console.error("Error fetching team analytics:", error);
+      res.status(500).json({ message: "Failed to fetch team analytics" });
+    }
+  });
+
   // Betting Lab analytics endpoint
   app.get('/api/betting-lab', async (_req, res) => {
     try {
