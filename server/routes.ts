@@ -1568,14 +1568,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         let memoryInvalidations = 0;
         
         for (const match of relevantMatches) {
+          // Convert machinePick to lowercase for case-insensitive comparison
+          const pickLower = match.machinePick?.toLowerCase();
+          
           // Skip matches where Machine didn't pick home or away (e.g., draws, null picks)
-          if (match.machinePick !== 'home' && match.machinePick !== 'away') {
+          if (pickLower !== 'home' && pickLower !== 'away') {
             continue; // Don't count these as validations or invalidations
           }
           
           const teamIsHome = match.homeTeamId === memory.teamId;
-          const machinePickedThisTeam = (teamIsHome && match.machinePick === 'home') || 
-                                         (!teamIsHome && match.machinePick === 'away');
+          const machinePickedThisTeam = (teamIsHome && pickLower === 'home') || 
+                                         (!teamIsHome && pickLower === 'away');
           
           // Validation logic:
           // - Strength + Machine picked team + Machine correct = VALIDATE
