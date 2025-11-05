@@ -28,6 +28,8 @@ import {
   type ESPNGameSummary
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
+import { db } from "./db";
+import { teamPerformanceMemory } from "@shared/schema";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -56,6 +58,150 @@ interface PredictionResult {
     capturedAt: string;
   }>;
   leagueInjuries?: InjuryReport[];
+}
+
+interface TeamRanking {
+  teamName: string;
+  rank: number;
+  netStrength: number;
+  edgeScore: number;
+  signal: string;
+  totalValidations: number;
+  sampleSize: number;
+}
+
+async function getTeamRankings(league: string): Promise<TeamRanking[]> {
+  try {
+    // Helper function: Calculate recency decay weight
+    const calculateRecencyWeight = (lastValidatedAt: Date | null): number => {
+      if (!lastValidatedAt) return 0.4;
+      const daysSinceValidation = (Date.now() - new Date(lastValidatedAt).getTime()) / (1000 * 60 * 60 * 24);
+      
+      if (daysSinceValidation <= 7) return 1.0;
+      if (daysSinceValidation <= 30) return 0.85;
+      if (daysSinceValidation <= 60) return 0.6;
+      return 0.3;
+    };
+
+    const calculateOpponentMultiplier = (avgOpponentStrength: number): number => {
+      if (avgOpponentStrength >= 0.75) return 2.0;
+      if (avgOpponentStrength >= 0.5) return 1.5;
+      if (avgOpponentStrength >= 0.25) return 1.0;
+      return 0.5;
+    };
+
+    const calculateSampleSizeMultiplier = (totalTests: number): number => {
+      if (totalTests >= 15) return 1.2;
+      if (totalTests >= 10) return 1.0;
+      if (totalTests >= 5) return 0.8;
+      return 0.5;
+    };
+
+    // Fetch all team memories for this league
+    const allMemories = await db
+      .select({
+        teamId: teamPerformanceMemory.teamId,
+        league: teamPerformanceMemory.league,
+        memoryType: teamPerformanceMemory.memoryType,
+        timesValidated: teamPerformanceMemory.timesValidated,
+        timesInvalidated: teamPerformanceMemory.timesInvalidated,
+        confidenceScore: teamPerformanceMemory.confidenceScore,
+        avgOpponentStrength: teamPerformanceMemory.avgOpponentStrength,
+        lastValidatedAt: teamPerformanceMemory.lastValidatedAt,
+      })
+      .from(teamPerformanceMemory);
+
+    const leagueMemories = allMemories.filter(m => m.league === league);
+    
+    // Aggregate by team using weighted scoring
+    const teamAggregates: Record<string, { 
+      teamId: string;
+      weightedStrengths: number;
+      weightedWeaknesses: number;
+      rawStrengths: number;
+      rawWeaknesses: number;
+      totalValidations: number;
+      avgConfidence: number;
+      avgSampleSize: number;
+    }> = {};
+    
+    leagueMemories.forEach(memory => {
+      if (!teamAggregates[memory.teamId]) {
+        teamAggregates[memory.teamId] = {
+          teamId: memory.teamId,
+          weightedStrengths: 0,
+          weightedWeaknesses: 0,
+          rawStrengths: 0,
+          rawWeaknesses: 0,
+          totalValidations: 0,
+          avgConfidence: 0,
+          avgSampleSize: 0,
+        };
+      }
+      
+      const totalTests = memory.timesValidated + memory.timesInvalidated;
+      const recencyWeight = calculateRecencyWeight(memory.lastValidatedAt);
+      const opponentWeight = calculateOpponentMultiplier(memory.avgOpponentStrength);
+      const sampleSizeWeight = calculateSampleSizeMultiplier(totalTests);
+      const confidenceWeight = memory.confidenceScore || 0.5;
+      
+      const weightedScore = memory.timesValidated * recencyWeight * opponentWeight * sampleSizeWeight * confidenceWeight;
+      
+      teamAggregates[memory.teamId].totalValidations += memory.timesValidated;
+      teamAggregates[memory.teamId].avgConfidence += memory.confidenceScore || 0;
+      teamAggregates[memory.teamId].avgSampleSize += totalTests;
+      
+      if (memory.memoryType === 'strength') {
+        teamAggregates[memory.teamId].weightedStrengths += weightedScore;
+        teamAggregates[memory.teamId].rawStrengths += memory.timesValidated;
+      } else {
+        teamAggregates[memory.teamId].weightedWeaknesses += weightedScore;
+        teamAggregates[memory.teamId].rawWeaknesses += memory.timesValidated;
+      }
+    });
+    
+    // Convert to ranked list with team names
+    const teamRankings = await Promise.all(
+      Object.values(teamAggregates).map(async (agg) => {
+        const team = await storage.getTeam(agg.teamId);
+        const memoryCount = leagueMemories.filter(m => m.teamId === agg.teamId).length;
+        const avgConfidence = memoryCount > 0 ? (agg.avgConfidence / memoryCount) * 100 : 50;
+        const avgSampleSize = memoryCount > 0 ? Math.round(agg.avgSampleSize / memoryCount) : 0;
+        
+        const weightedNetStrength = agg.weightedStrengths - agg.weightedWeaknesses;
+        const edgeScore = agg.totalValidations > 0 
+          ? Math.round((agg.rawStrengths / agg.totalValidations) * 100)
+          : 50;
+        
+        let signal = 'NEUTRAL';
+        if (weightedNetStrength > 0) signal = 'BACK';
+        else if (weightedNetStrength < 0) signal = 'FADE';
+        
+        return {
+          teamName: team?.name || 'Unknown',
+          rank: 0,
+          netStrength: Math.round(weightedNetStrength * 10) / 10,
+          edgeScore,
+          signal,
+          totalValidations: agg.totalValidations,
+          sampleSize: avgSampleSize,
+        };
+      })
+    );
+    
+    // Sort by weighted net strength and assign ranks
+    const sortedRankings = teamRankings
+      .sort((a, b) => b.netStrength - a.netStrength)
+      .map((team, index) => ({
+        ...team,
+        rank: index + 1,
+      }));
+    
+    return sortedRankings;
+  } catch (error) {
+    console.error('[PREDICTION ENGINE] Error fetching team rankings:', error);
+    return [];
+  }
 }
 
 function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean): string {
