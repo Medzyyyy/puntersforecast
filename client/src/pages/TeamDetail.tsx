@@ -306,9 +306,10 @@ export default function TeamDetail() {
                     ) : (
                       recentMatches.map((match, idx) => {
                         let predictedTeam = 'N/A';
-                        if (match.machinePick === 'home') {
+                        const pickLower = match.machinePick?.toLowerCase();
+                        if (pickLower === 'home') {
                           predictedTeam = match.wasHome ? team.name : match.opponent;
-                        } else if (match.machinePick === 'away') {
+                        } else if (pickLower === 'away') {
                           predictedTeam = match.wasHome ? match.opponent : team.name;
                         }
                         
