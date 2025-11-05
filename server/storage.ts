@@ -7,6 +7,7 @@ import {
   grading,
   analyticsLearnings,
   teamPerformanceMemory,
+  memoryValidationEvents,
   pointsLedger,
   achievements,
   userAchievements,
@@ -38,6 +39,8 @@ import {
   type InsertAnalyticsLearning,
   type TeamPerformanceMemory,
   type InsertTeamPerformanceMemory,
+  type MemoryValidationEvent,
+  type InsertMemoryValidationEvent,
   type PointsLedger,
   type InsertPointsLedger,
   type Achievement,
@@ -552,12 +555,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async incrementMemoryValidation(memoryId: string, isValidated: boolean): Promise<void> {
-    // Increment timesValidated if pattern proved correct, timesInvalidated if pattern proved wrong
+    // Legacy method - kept for backward compatibility
+    // Use incrementMemoryValidationWithContext for enhanced tracking
+    const memory = await db
+      .select()
+      .from(teamPerformanceMemory)
+      .where(eq(teamPerformanceMemory.id, memoryId))
+      .limit(1);
+    
+    if (memory.length === 0) return;
+    
+    const currentMemory = memory[0];
+    const totalTests = currentMemory.timesValidated + currentMemory.timesInvalidated + 1;
+    const newValidated = isValidated ? currentMemory.timesValidated + 1 : currentMemory.timesValidated;
+    const confidenceScore = newValidated / totalTests;
+    
     if (isValidated) {
       await db
         .update(teamPerformanceMemory)
         .set({
           timesValidated: sql`${teamPerformanceMemory.timesValidated} + 1`,
+          confidenceScore: confidenceScore,
+          lastValidatedAt: new Date(),
           lastSeenAt: new Date(),
         })
         .where(eq(teamPerformanceMemory.id, memoryId));
@@ -566,6 +585,78 @@ export class DatabaseStorage implements IStorage {
         .update(teamPerformanceMemory)
         .set({
           timesInvalidated: sql`${teamPerformanceMemory.timesInvalidated} + 1`,
+          confidenceScore: confidenceScore,
+          lastValidatedAt: new Date(),
+          lastSeenAt: new Date(),
+        })
+        .where(eq(teamPerformanceMemory.id, memoryId));
+    }
+  }
+
+  async incrementMemoryValidationWithContext(
+    memoryId: string,
+    matchId: string,
+    isValidated: boolean,
+    opponentTeamId: string,
+    opponentStrengthScore: number,
+    wasHome: boolean
+  ): Promise<void> {
+    // Enhanced validation tracking with full context
+    const memory = await db
+      .select()
+      .from(teamPerformanceMemory)
+      .where(eq(teamPerformanceMemory.id, memoryId))
+      .limit(1);
+    
+    if (memory.length === 0) return;
+    
+    const currentMemory = memory[0];
+    
+    // Calculate new confidence score
+    const totalTests = currentMemory.timesValidated + currentMemory.timesInvalidated + 1;
+    const newValidated = isValidated ? currentMemory.timesValidated + 1 : currentMemory.timesValidated;
+    const confidenceScore = newValidated / totalTests;
+    
+    // Get all previous validation events to recalculate average opponent strength
+    const previousValidations = await db
+      .select()
+      .from(memoryValidationEvents)
+      .where(eq(memoryValidationEvents.memoryId, memoryId));
+    
+    const totalStrength = previousValidations.reduce((sum, v) => sum + (v.opponentStrengthScore || 0.5), 0) + opponentStrengthScore;
+    const avgOpponentStrength = totalStrength / (previousValidations.length + 1);
+    
+    // Log the validation event
+    await db.insert(memoryValidationEvents).values({
+      memoryId,
+      matchId,
+      wasValidated: isValidated,
+      opponentTeamId,
+      opponentStrengthScore,
+      wasHome,
+      confidenceAtTime: currentMemory.confidenceScore,
+    });
+    
+    // Update the memory with new stats
+    if (isValidated) {
+      await db
+        .update(teamPerformanceMemory)
+        .set({
+          timesValidated: sql`${teamPerformanceMemory.timesValidated} + 1`,
+          confidenceScore,
+          avgOpponentStrength,
+          lastValidatedAt: new Date(),
+          lastSeenAt: new Date(),
+        })
+        .where(eq(teamPerformanceMemory.id, memoryId));
+    } else {
+      await db
+        .update(teamPerformanceMemory)
+        .set({
+          timesInvalidated: sql`${teamPerformanceMemory.timesInvalidated} + 1`,
+          confidenceScore,
+          avgOpponentStrength,
+          lastValidatedAt: new Date(),
           lastSeenAt: new Date(),
         })
         .where(eq(teamPerformanceMemory.id, memoryId));

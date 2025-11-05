@@ -321,6 +321,11 @@ export const teamPerformanceMemory = pgTable("team_performance_memory", {
   timesValidated: integer("times_validated").notNull().default(0), // How many times this pattern proved true
   timesInvalidated: integer("times_invalidated").notNull().default(0), // How many times pattern failed
   
+  // Enhanced tracking (added for sophisticated power rankings)
+  confidenceScore: real("confidence_score").notNull().default(0.0), // Calculated: timesValidated / (timesValidated + timesInvalidated)
+  avgOpponentStrength: real("avg_opponent_strength").notNull().default(0.5), // Average ranking of opponents this was validated against (0-1 scale)
+  lastValidatedAt: timestamp("last_validated_at"), // When this memory was last tested (null if never validated)
+  
   // Recency and relevance
   lastSeenAt: timestamp("last_seen_at").notNull(), // When this pattern was last observed
   createdAt: timestamp("created_at").defaultNow(),
@@ -332,6 +337,7 @@ export const teamPerformanceMemory = pgTable("team_performance_memory", {
   index("idx_memory_league").on(table.league),
   index("idx_memory_category").on(table.category),
   index("idx_memory_last_seen").on(table.lastSeenAt),
+  index("idx_memory_confidence").on(table.confidenceScore),
 ]);
 
 export type AnalyticsLearning = typeof analyticsLearnings.$inferSelect;
@@ -339,6 +345,34 @@ export type InsertAnalyticsLearning = typeof analyticsLearnings.$inferInsert;
 
 export type TeamPerformanceMemory = typeof teamPerformanceMemory.$inferSelect;
 export type InsertTeamPerformanceMemory = typeof teamPerformanceMemory.$inferInsert;
+
+// Memory validation events - tracks each time a memory is tested with full context
+export const memoryValidationEvents = pgTable("memory_validation_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  memoryId: varchar("memory_id").notNull().references(() => teamPerformanceMemory.id),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  
+  // Validation result
+  wasValidated: boolean("was_validated").notNull(), // true = pattern proved correct, false = pattern failed
+  
+  // Context tracking for weighted scoring
+  opponentTeamId: varchar("opponent_team_id").notNull().references(() => teams.id),
+  opponentRanking: integer("opponent_ranking"), // 1-30 (NBA) or 1-20 (EPL) - opponent's position in power rankings at time of validation
+  opponentStrengthScore: real("opponent_strength_score"), // 0.0-1.0 normalized strength score
+  
+  // Match context
+  wasHome: boolean("was_home").notNull(), // Was the team playing at home?
+  confidenceAtTime: real("confidence_at_time"), // Memory's confidence score at time of validation
+  
+  validatedAt: timestamp("validated_at").defaultNow(),
+}, (table) => [
+  index("idx_validation_memory").on(table.memoryId),
+  index("idx_validation_match").on(table.matchId),
+  index("idx_validation_date").on(table.validatedAt),
+]);
+
+export type MemoryValidationEvent = typeof memoryValidationEvents.$inferSelect;
+export type InsertMemoryValidationEvent = typeof memoryValidationEvents.$inferInsert;
 
 // Points ledger table
 export const pointsLedger = pgTable("points_ledger", {
