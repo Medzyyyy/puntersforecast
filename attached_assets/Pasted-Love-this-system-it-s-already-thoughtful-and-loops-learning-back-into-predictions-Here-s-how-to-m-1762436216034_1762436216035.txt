@@ -1,0 +1,139 @@
+Love this system — it’s already thoughtful and loops learning back into predictions. Here’s how to make it sharper, stabler, and more “ML-ish” without losing your current vibe. I grouped upgrades by layer and kept each item concrete so you can ship.
+
+# 1) Data & Features (quality in ⇒ quality out)
+
+* **Opponent-adjusted team ratings:** Add a simple SRS/Elo baseline so raw box-score stats are opponent-neutral.
+
+  * Daily Elo per team (K=18–22 in NBA; +5 bonus for playoffs), home-court as a learned parameter (see §3).
+  * Store `elo_pre`, `elo_post`, `elo_home_adv` in Postgres and use `elo_pre` as a feature.
+* **Non-linear rest curve:** Replace linear rest with a curve (e.g., −6 at B2B, −2 at 1 day, 0 at 2–3, +2 at 4, plateau after 5).
+* **Injury impact v2:** Map players to **estimated on/off value** (use minutes × BPM proxy if you don’t have RAPM). Aggregate OUT/DTD values; for “Questionable”, simulate (see §5).
+* **Context flags:** Add booleans: altitude (DEN/UTA), travel distance/time zones, early tipoff, playoff/seed pressure, tanking risk.
+* **Base rates:** Add league-wide mean/home-court mean for calibration targets.
+
+# 2) Memory System (precision + retrieval)
+
+* **Canonicalization & dedupe:** Before saving a memory, embed `(team, insight)` with MiniLM; merge if cosine ≥ 0.88. Keep `memory_id` stable; bump counters instead of adding near-duplicates.
+* **Recency decay on write:** Apply decay continuously (e.g., `score *= exp(-days/21)`) so old patterns naturally fade even without re-validation.
+* **Reliability score:** `reliability = (timesValidated + α) / (timesValidated + timesInvalidated + α + β)` (Bayesian smoothing). Use this as a multiplier when turning memories into weights.
+* **Conflict resolution:** If two memories fight (e.g., “zone D strong” vs “struggles vs zone”), down-weight both unless one’s reliability advantage > 0.2.
+* **RAG retrieval:** At prediction time, fetch top-k memories by `(reliability * recency * opponent_relevance)` where opponent_relevance uses embeddings between opponent profile and memory text.
+
+# 3) Learn the weights (stop hand-tuning)
+
+Keep your factors, but **estimate their weights from outcomes** with a light model that can update daily.
+
+* **Hierarchical logistic regression** (fast, reliable):
+
+  * Target: home win (1/0). Features: offense/defense ratings, recent form, injury impact, rest, **learned home-court**, H2H (small), Elo diff, memory signals (see below).
+  * Random effects: per-team intercepts (`u_team`), per-season intercept.
+  * Output: calibrated win probability and **per-factor coefficients** (these become your “weights”).
+* **Online update:** Each day, refit with warm start (or run a few SGD epochs). Persist coefficients & variance.
+* **Team-specific tilts:** Add interactions like `injury_impact × team_id` via learned embeddings or cluster teams into archetypes (Deep roster / Star-dependent / Pace-volatile) and learn 3–5 archetype multipliers.
+
+**Turning Memories → Features**
+
+* For each team, aggregate top 3 “strength” and “weakness” memories relevant to the opponent; compute:
+
+  * `mem_strength = Σ reliability * recency * category_weight`
+  * `mem_weakness = Σ …`
+  * Use `(mem_strength - mem_weakness)` as a feature (and per-category variants, e.g., perimeter/offensive-rebound).
+* Cap by sample size to avoid small-n spikes.
+
+# 4) Calibration & Evaluation (trust the %)
+
+* **Proper scores:** Track **Log Loss** and **Brier Score** daily & rolling 30d.
+* **Calibration:** After the classifier, run **isotonic regression** (or Platt) per season. Refit weekly.
+* **Reliability diagram:** Auto-render 10 bins (“we said 70–80% ⇒ actually X%”). If off by >5pp, flag and retrain.
+* **Ablations:** Nightly jobs run with/without memories, without injuries, etc. If a feature hurts log loss ≥ 0.01 for 7 days, revert.
+
+# 5) Uncertainty & Simulation (confidence that means something)
+
+* **Monte Carlo for lineup uncertainty:** For each game, run 500 sims:
+
+  * Sample “Questionable” as IN with prior p (e.g., 0.35 default; learn per player over time).
+  * Sample performance noise (Gaussian on ratings; σ from historical residuals).
+  * Compute distribution of win prob; report **mean ± SD** and **upset chance**.
+* **Kelly-readiness:** Expose **edge = p_model − p_market** and Kelly fraction (for informational UX; not betting advice).
+
+# 6) Replace H2H and Home with learned parameters
+
+* **H2H minimal:** Keep as weak prior (e.g., ≤ ±2 points) or remove; it often leaks coach/roster confounders.
+* **Home court as learned bias:** One global + optional team adjustments learned by the model (some teams overperform at home).
+
+# 7) Rank system v2 (power that travels back into predictions)
+
+* Move from “memory sum” to **blended rating**:
+
+  * `Power = 0.5*Elo + 0.3*OffDefComposite + 0.2*MemSignal`
+  * Normalize to league mean 0, SD 10. Use `PowerDiff` as a top-3 feature.
+* Keep your dashboard, but show **confidence bands** from §5.
+
+# 8) Drift & Guardrails (keep it healthy)
+
+* **Data validation:** Assert non-null critical fields; z-score filters on impossible stats; freshness checks on injury feeds.
+* **Concept drift detector:** If 7-day log loss > 30-day by 10%+, raise an alert and increase learning rate or revert to prior coefficients.
+* **Outlier handling:** Winsorize extreme features at 1st/99th percentile.
+
+# 9) Ops: jobs, tables, and quick SQL
+
+**Tables (additions)**
+
+* `team_elo_daily(team_id, date, elo_pre, elo_post, home_adv_est)`
+* `model_coeffs(model_name, season, updated_at, coef jsonb, calibration jsonb)`
+* `memory_vectors(memory_id, embedding vector)` (for dedupe/RAG)
+* `feature_audit(game_id, features jsonb, prob, prob_calibrated, version)`
+
+**Useful SQL**
+
+* Recency-decayed memory rollup for a team/opponent-profile:
+
+```sql
+SELECT
+  SUM( reliability * EXP(-GREATEST(0, EXTRACT(EPOCH FROM (now() - last_validated_at))/86400)/21.0)
+      * CASE category
+          WHEN 'perimeter' THEN 1.1
+          WHEN 'rebounding' THEN 1.0
+          ELSE 0.9
+        END
+  ) AS mem_strength_signal
+FROM team_memories
+WHERE team_id = $1 AND type='strength';
+```
+
+# 10) Minimal code changes you can ship this week
+
+* **Add Elo baseline** (single file, nightly cron).
+* **Swap linear rest → piecewise function.**
+* **Bayesian reliability for memories** (two columns + one function).
+* **Isotonic calibration** on top of your current probability.
+* **500-sim Monte Carlo** with doubtful injuries as Bernoulli draws.
+* **Feature logging** (`feature_audit`) so you can diff a bad day.
+
+# 11) Medium upgrades (1–2 sprints)
+
+* Replace manual weights with **online logistic regression** (SGD) + isotonic.
+* Embed memories; dedupe & RAG fetch at prediction time.
+* Learn **team home-court** and **archetype multipliers**.
+* Add drift monitor and ablations.
+
+# 12) North-star (when you’re ready)
+
+* **Hierarchical Bayesian model** (per-team random effects, partial pooling).
+* **Player-level on/off** inferred from game logs (quick ridge regression).
+* **Meta-ensemble:** blend (Elo-based logistic, gradient boosted trees, your current engine) via stacking; keep your NL post-mortem for narratives.
+
+---
+
+## What improves right away
+
+* Better **calibration** and **uncertainty** = trustable %.
+* Less overfit to noisy H2H/context = more portable edges.
+* Memories become **quantifiable signals** rather than just prose.
+* Automated **guardrails** catch regressions before users do.
+
+If you want, I can sketch:
+
+* a TS function for the **rest curve & Monte Carlo**,
+* a **schema migration** for memory reliability & embeddings, and
+* a tiny **SGD logistic** with nightly warm-start.

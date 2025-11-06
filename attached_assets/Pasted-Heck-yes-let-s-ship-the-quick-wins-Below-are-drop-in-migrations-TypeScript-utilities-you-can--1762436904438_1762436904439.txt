@@ -1,0 +1,357 @@
+Heck yes—let’s ship the quick wins. Below are **drop-in migrations + TypeScript utilities** you can paste into your repo today. They implement:
+
+1. **Bayesian reliability** for memories
+2. **Non-linear rest curve**
+3. **Isotonic calibration** (+ daily Brier logging)
+
+---
+
+# 1) Bayesian Reliability (memories)
+
+### SQL: migration (Postgres)
+
+```sql
+-- 001_memories_reliability.sql
+ALTER TABLE team_memories
+  ADD COLUMN IF NOT EXISTS times_validated INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS times_invalidated INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS reliability DOUBLE PRECISION GENERATED ALWAYS AS
+    (
+      (times_validated + 2.0) / (times_validated + times_invalidated + 4.0)
+    ) STORED;
+
+-- optional: materialized view for faster reads with recency decay
+CREATE MATERIALIZED VIEW IF NOT EXISTS team_memory_signals AS
+SELECT
+  team_id,
+  category,
+  type, -- 'strength'|'weakness'
+  SUM(
+    reliability
+    * EXP(-GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(last_validated_at, NOW()))) / 86400.0) / 21.0)
+  ) AS signal
+FROM team_memories
+GROUP BY team_id, category, type;
+
+CREATE INDEX IF NOT EXISTS idx_tms_team ON team_memory_signals(team_id);
+
+-- refresh helper for your nightly job
+CREATE OR REPLACE FUNCTION refresh_team_memory_signals() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  REFRESH MATERIALIZED VIEW CONCURRENTLY team_memory_signals;
+END$$;
+```
+
+### TypeScript: helper to apply memory signals
+
+```ts
+// services/memory/memorySignals.ts
+import { Pool } from "pg";
+const pool = new Pool();
+
+export type MemorySignals = {
+  memStrength: number;
+  memWeakness: number;
+  byCategory: Record<string, { strength: number; weakness: number }>;
+};
+
+export async function fetchMemorySignals(teamId: number): Promise<MemorySignals> {
+  const { rows } = await pool.query(
+    `SELECT category, type, signal
+     FROM team_memory_signals
+     WHERE team_id = $1`, [teamId]
+  );
+
+  const byCategory: Record<string, { strength: number; weakness: number }> = {};
+  let memStrength = 0, memWeakness = 0;
+
+  for (const r of rows) {
+    const cat = r.category ?? "uncategorized";
+    if (!byCategory[cat]) byCategory[cat] = { strength: 0, weakness: 0 };
+    if (r.type === "strength") { byCategory[cat].strength += r.signal; memStrength += r.signal; }
+    else { byCategory[cat].weakness += r.signal; memWeakness += r.signal; }
+  }
+
+  return { memStrength, memWeakness, byCategory };
+}
+```
+
+Use `(memStrength - memWeakness)` (and category variants) as features.
+
+---
+
+# 2) Non-Linear Rest Curve
+
+### TypeScript: rest advantage function
+
+```ts
+// services/features/restAdvantage.ts
+/**
+ * Returns rest advantage in "points" (−6 .. +2) for the HOME team.
+ * You can add/subtract for away by passing their days separately.
+ */
+export function restPoints(daysSinceHome: number, daysSinceAway: number): number {
+  const rp = (d: number): number => {
+    if (d <= 0) return -6;      // B2B (0 days)
+    if (d === 1) return -2;     // 1 day rest
+    if (d === 2 || d === 3) return 0; // optimal window
+    if (d === 4 || d === 5) return 2; // slightly fresh
+    return 0;                   // 6+ days → rust/neutral
+  };
+  return rp(daysSinceHome) - rp(daysSinceAway);
+}
+```
+
+Use it where you currently do the linear rest delta. Keep the same scale as your other point-like features.
+
+---
+
+# 3) Isotonic Calibration (+ storage & usage)
+
+This gives you **trustworthy probabilities**: “our 70% bucket wins ~70%”.
+
+### SQL: calibration tables
+
+```sql
+-- 002_calibration.sql
+CREATE TABLE IF NOT EXISTS model_predictions_raw (
+  id BIGSERIAL PRIMARY KEY,
+  game_id TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  season TEXT NOT NULL,
+  p_raw DOUBLE PRECISION NOT NULL,
+  y_actual BOOLEAN NOT NULL,     -- home win = true (or however you define)
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Stepwise isotonic mapping points for a season+model
+CREATE TABLE IF NOT EXISTS calibration_isotonic (
+  id BIGSERIAL PRIMARY KEY,
+  model_version TEXT NOT NULL,
+  season TEXT NOT NULL,
+  -- breakpoints define a monotone step function: p_in <= x_i maps to p_out_i
+  p_in DOUBLE PRECISION NOT NULL,
+  p_out DOUBLE PRECISION NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_calib_mv_season ON calibration_isotonic(model_version, season, p_in);
+
+-- metrics (Brier/LogLoss) logged daily
+CREATE TABLE IF NOT EXISTS model_metrics_daily (
+  id BIGSERIAL PRIMARY KEY,
+  model_version TEXT NOT NULL,
+  season TEXT NOT NULL,
+  metric_date DATE NOT NULL,
+  brier DOUBLE PRECISION NOT NULL,
+  logloss DOUBLE PRECISION NOT NULL,
+  n INT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (model_version, season, metric_date)
+);
+```
+
+### TypeScript: isotonic trainer (PAV algorithm)
+
+```ts
+// services/calibration/isotonic.ts
+type Pair = { x: number; y: number; w: number };
+
+export function trainIsotonicPAV(p: number[], y: number[], w?: number[]) {
+  // p: raw probs, y: outcomes (0/1), w: optional weights
+  const n = p.length;
+  const data: Pair[] = [];
+  for (let i = 0; i < n; i++) data.push({ x: p[i], y: y[i], w: w?.[i] ?? 1 });
+
+  // sort by x
+  data.sort((a, b) => a.x - b.x);
+
+  // pool adjacent violators
+  let blocks: { sumW: number; sumY: number; minX: number; maxX: number }[] = [];
+  for (const d of data) {
+    blocks.push({ sumW: d.w, sumY: d.y * d.w, minX: d.x, maxX: d.x });
+    while (
+      blocks.length >= 2 &&
+      blocks[blocks.length - 2].sumY / blocks[blocks.length - 2].sumW >
+        blocks[blocks.length - 1].sumY / blocks[blocks.length - 1].sumW
+    ) {
+      // merge last two blocks
+      const b = blocks.pop()!;
+      const a = blocks.pop()!;
+      blocks.push({
+        sumW: a.sumW + b.sumW,
+        sumY: a.sumY + b.sumY,
+        minX: a.minX,
+        maxX: b.maxX
+      });
+    }
+  }
+
+  // produce stepwise mapping (breakpoints)
+  const mapping = blocks.map(b => ({
+    x: b.maxX,                          // right edge of block
+    y: b.sumY / Math.max(1e-9, b.sumW)  // calibrated value for this block
+  }));
+
+  return {
+    mapping,
+    apply: (pIn: number) => {
+      // find first breakpoint >= pIn
+      for (const m of mapping) if (pIn <= m.x) return clamp01(m.y);
+      return clamp01(mapping[mapping.length - 1].y);
+    }
+  };
+}
+
+function clamp01(v: number) { return Math.max(0, Math.min(1, v)); }
+```
+
+### TypeScript: train & persist nightly
+
+```ts
+// jobs/trainCalibration.ts
+import { Pool } from "pg";
+import { trainIsotonicPAV } from "../services/calibration/isotonic";
+const pool = new Pool();
+
+export async function trainAndSaveIsotonic(modelVersion: string, season: string) {
+  const { rows } = await pool.query(
+    `SELECT p_raw, y_actual::int AS y
+     FROM model_predictions_raw
+     WHERE model_version=$1 AND season=$2`,
+    [modelVersion, season]
+  );
+  if (rows.length < 200) return; // need enough data
+
+  const p = rows.map(r => Number(r.p_raw));
+  const y = rows.map(r => Number(r.y));
+  const iso = trainIsotonicPAV(p, y);
+
+  await pool.query(`DELETE FROM calibration_isotonic WHERE model_version=$1 AND season=$2`, [modelVersion, season]);
+  const values = iso.mapping.map(m => `(${pool.escapeLiteral(modelVersion)}, ${pool.escapeLiteral(season)}, ${m.x}, ${m.y})`);
+  // bulk insert
+  const text = `
+    INSERT INTO calibration_isotonic(model_version, season, p_in, p_out)
+    VALUES ${iso.mapping.map(() => "($1,$2,$3,$4)").join(",")}
+  `;
+  const params: any[] = [];
+  iso.mapping.forEach(m => params.push(modelVersion, season, m.x, m.y));
+  await pool.query(text, params);
+}
+```
+
+### TypeScript: apply at prediction time
+
+```ts
+// services/calibration/apply.ts
+import { Pool } from "pg";
+const pool = new Pool();
+
+let cache: Record<string, { x: number; y: number }[]> = {};
+
+export async function calibratedProb(modelVersion: string, season: string, pRaw: number): Promise<number> {
+  const key = `${modelVersion}:${season}`;
+  if (!cache[key]) {
+    const { rows } = await pool.query(
+      `SELECT p_in AS x, p_out AS y
+       FROM calibration_isotonic
+       WHERE model_version=$1 AND season=$2
+       ORDER BY p_in ASC`,
+      [modelVersion, season]
+    );
+    cache[key] = rows.map(r => ({ x: Number(r.x), y: Number(r.y) }));
+  }
+  const mapping = cache[key];
+  if (!mapping?.length) return pRaw; // fallback
+  for (const m of mapping) if (pRaw <= m.x) return clamp01(m.y);
+  return clamp01(mapping[mapping.length - 1].y);
+}
+function clamp01(v: number) { return Math.max(0, Math.min(1, v)); }
+```
+
+### TypeScript: logging raw preds + daily metrics
+
+```ts
+// services/metrics/metrics.ts
+import { Pool } from "pg";
+const pool = new Pool();
+
+export async function logRawPred(gameId: string, modelVersion: string, season: string, pRaw: number, yActual: boolean) {
+  await pool.query(
+    `INSERT INTO model_predictions_raw(game_id, model_version, season, p_raw, y_actual)
+     VALUES ($1,$2,$3,$4,$5)`,
+    [gameId, modelVersion, season, pRaw, yActual]
+  );
+}
+
+export async function computeDailyMetrics(modelVersion: string, season: string, dateISO: string) {
+  const { rows } = await pool.query(
+    `SELECT p_raw, y_actual::int AS y
+     FROM model_predictions_raw
+     WHERE model_version=$1 AND season=$2 AND DATE(created_at)=$3`,
+    [modelVersion, season, dateISO]
+  );
+  if (!rows.length) return;
+
+  let brier = 0, logloss = 0;
+  for (const r of rows) {
+    const p = Math.min(1 - 1e-12, Math.max(1e-12, Number(r.p_raw)));
+    const y = Number(r.y);
+    brier += (p - y) * (p - y);
+    logloss += -(y * Math.log(p) + (1 - y) * Math.log(1 - p));
+  }
+  brier /= rows.length;
+  logloss /= rows.length;
+
+  await pool.query(
+    `INSERT INTO model_metrics_daily(model_version, season, metric_date, brier, logloss, n)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (model_version, season, metric_date)
+     DO UPDATE SET brier=EXCLUDED.brier, logloss=EXCLUDED.logloss, n=EXCLUDED.n`,
+    [modelVersion, season, dateISO, brier, logloss, rows.length]
+  );
+}
+```
+
+Call `logRawPred` whenever you produce a pre-calibration probability and know the final outcome later.
+Run `computeDailyMetrics` nightly, then `trainAndSaveIsotonic` to refresh the mapping.
+
+---
+
+## How to wire this into your pipeline
+
+1. **After grading a game:**
+
+* Increment `times_validated` or `times_invalidated` for affected memories.
+* Insert one row into `model_predictions_raw` with the raw (pre-calibration) `p_raw` and `y_actual`.
+* Nightly cron: `SELECT refresh_team_memory_signals();`, `computeDailyMetrics(...)`, `trainAndSaveIsotonic(...)`.
+
+2. **Before showing a prediction:**
+
+* Compute features as usual.
+* Use `restPoints(homeDays, awayDays)` for rest instead of your linear rule.
+* Produce raw win prob `p_raw`.
+* Call `calibratedProb(modelVersion, season, p_raw)` → display this calibrated value to users (and for leaderboards).
+
+3. **Analytics dashboard:**
+
+* Add a small **Calibration card** showing last 30-day Brier & LogLoss.
+* Optional: 10-bin reliability plot (you already have the data from `model_predictions_raw`).
+
+---
+
+## Sanity checks (copy/paste)
+
+* With no calibration data yet (cold start), function falls back to `p_raw`.
+* Bayesian reliability is **automatic** via generated column; no code changes to compute it.
+* Rest curve keeps your same scale (−6..+2 points), so downstream weighting won’t explode.
+
+---
+
+If you want, next I can add:
+
+* a tiny **feature_audit** table + middleware to snapshot features per game,
+* a **one-file online logistic regression (SGD)** to start learning weights nightly, and
+* a **unit-test bundle** (Jest) for isotonic PAV & rest curve.
+
+Which one do you want me to drop in next?
