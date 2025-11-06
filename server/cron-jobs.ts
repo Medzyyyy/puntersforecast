@@ -437,6 +437,114 @@ async function runMLMetricsAndCalibration() {
   }
 }
 
+async function runDailyEloUpdate() {
+  console.log("[CRON] Running daily Elo rating updates");
+  
+  try {
+    const { 
+      getCurrentElo, 
+      updateEloRatings, 
+      saveEloSnapshot,
+      getSeasonFromDate,
+      formatDate
+    } = await import("./services/ml/elo-engine");
+    
+    // Get all completed matches from the previous day
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = formatDate(yesterday);
+    
+    const allMatches = await storage.getMatches();
+    const completedMatches = allMatches.filter(match => {
+      const matchDateStr = formatDate(new Date(match.startTime));
+      return matchDateStr === yesterdayStr && match.status === "FINAL";
+    });
+    
+    console.log(`[CRON] Found ${completedMatches.length} completed matches from ${yesterdayStr}`);
+    
+    // Group matches by team to process in order and track games played
+    const teamGamesCount: Record<string, number> = {};
+    
+    for (const match of completedMatches) {
+      try {
+        // Get current Elo ratings for both teams
+        const homeElo = await getCurrentElo(match.homeTeamId, yesterdayStr);
+        const awayElo = await getCurrentElo(match.awayTeamId, yesterdayStr);
+        
+        console.log(`[CRON] Processing match: ${match.homeTeamId} (${homeElo}) vs ${match.awayTeamId} (${awayElo})`);
+        
+        // Determine winner
+        const isDraw = match.scoreHome === match.scoreAway;
+        const homeWon = match.scoreHome! > match.scoreAway!;
+        
+        // Update Elo ratings
+        // Pass winner first, loser second, and indicate if winner was home team
+        let newHomeElo: number, newAwayElo: number;
+        
+        if (isDraw) {
+          [newHomeElo, newAwayElo] = updateEloRatings(
+            homeElo,
+            awayElo,
+            true, // Home team position
+            match.league,
+            true // Is draw
+          );
+        } else if (homeWon) {
+          [newHomeElo, newAwayElo] = updateEloRatings(
+            homeElo, // Winner Elo
+            awayElo, // Loser Elo
+            true, // Winner is home team
+            match.league,
+            false // Not a draw
+          );
+        } else {
+          // Away won
+          [newAwayElo, newHomeElo] = updateEloRatings(
+            awayElo, // Winner Elo
+            homeElo, // Loser Elo
+            false, // Winner is NOT home team (away team)
+            match.league,
+            false // Not a draw
+          );
+        }
+        
+        // Track games played
+        teamGamesCount[match.homeTeamId] = (teamGamesCount[match.homeTeamId] || 0) + 1;
+        teamGamesCount[match.awayTeamId] = (teamGamesCount[match.awayTeamId] || 0) + 1;
+        
+        const season = getSeasonFromDate(new Date(match.startTime));
+        
+        // Save snapshots for both teams (always save updated ratings)
+        await saveEloSnapshot(
+          match.homeTeamId,
+          yesterdayStr,
+          season,
+          homeElo, // Pre-game Elo
+          newHomeElo, // Post-game Elo (always updated)
+          teamGamesCount[match.homeTeamId]
+        );
+        
+        await saveEloSnapshot(
+          match.awayTeamId,
+          yesterdayStr,
+          season,
+          awayElo, // Pre-game Elo
+          newAwayElo, // Post-game Elo (always updated)
+          teamGamesCount[match.awayTeamId]
+        );
+        
+        console.log(`[CRON] ✅ Updated Elo: ${match.homeTeamId} ${homeElo}→${newHomeElo}, ${match.awayTeamId} ${awayElo}→${newAwayElo}`);
+      } catch (error) {
+        console.error(`[CRON] Error updating Elo for match ${match.id}:`, error);
+      }
+    }
+    
+    console.log("[CRON] ✅ Daily Elo updates completed");
+  } catch (error) {
+    console.error("[CRON] Error in Elo update job:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -494,6 +602,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: ML metrics and calibration daily at 3:00 AM UTC");
+
+  cron.schedule("0 4 * * *", runDailyEloUpdate, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Elo rating updates daily at 4:00 AM UTC");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

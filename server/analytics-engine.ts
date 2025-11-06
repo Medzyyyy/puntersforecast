@@ -8,6 +8,7 @@ import type { LineupImpact } from "./services/lineup-impact-engine";
 import type { RestAnalysis } from "./services/rest-pace-calculator";
 import { calculateRestAdvantage as calculateRestAdvantageML } from "./services/ml/rest-curve";
 import { calculateBayesianReliability, calculateMemorySignal } from "./services/ml/bayesian-reliability";
+import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-engine";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -25,6 +26,7 @@ interface TeamAnalytics {
   homeAdvantage: number; // 0-15 (bonus for home team)
   restAdvantage: number; // -10 to +10 (based on days rest difference)
   h2hRecord: number; // -20 to +20 (historical head-to-head advantage)
+  eloRating?: number; // Elo rating (Phase 2)
   advanced?: AdvancedMetrics; // Advanced analytics from enhanced system
 }
 
@@ -368,6 +370,7 @@ async function applyLearnedAdjustments(params: {
   league: string;
 }): Promise<{
   weights: {
+    elo: number;
     teamStats: number;
     injuries: number;
     h2h: number;
@@ -378,13 +381,16 @@ async function applyLearnedAdjustments(params: {
 }> {
   const { homeTeam, awayTeam, league } = params;
   
-  // Base weights
+  // Base weights (Phase 2: Elo-enhanced)
+  // Elo is the strongest predictor, so it gets 40% weight
+  // Remaining weights rebalanced: TeamStats 25%, Injuries 20%, H2H 5%, Rest 5%, Home 5%
   const baseWeights = {
-    teamStats: 0.35,  // 35%
-    injuries: 0.25,   // 25%
-    h2h: 20,          // 20 points max
-    rest: 10,         // 10 points max
-    home: 10,         // 10 points max
+    elo: 0.40,        // 40% - Elo-based win probability (strongest predictor)
+    teamStats: 0.25,  // 25% - Team stats and form (reduced from 35%)
+    injuries: 0.20,   // 20% - Injury impact (reduced from 25%)
+    h2h: 5,           // 5 points max (reduced from 20)
+    rest: 5,          // 5 points max (reduced from 10)
+    home: 5,          // 5 points max (reduced from 10)
   };
   
   const appliedLearnings: string[] = [];
@@ -438,6 +444,10 @@ async function applyLearnedAdjustments(params: {
         case "home":
           adjustedWeights.home += cappedAdjustment * 10; // Scale to points
           appliedLearnings.push(`Home ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}%`);
+          break;
+        case "elo":
+          adjustedWeights.elo += cappedAdjustment;
+          appliedLearnings.push(`Elo ${cappedAdjustment > 0 ? '+' : ''}${(cappedAdjustment * 100).toFixed(1)}%`);
           break;
       }
     }
@@ -500,6 +510,13 @@ export async function calculateWinProbability(params: {
     league: match.league,
   });
 
+  // Get Elo ratings for both teams (Phase 2)
+  const matchDateStr = formatDate(new Date(match.startTime));
+  const homeElo = await getCurrentElo(homeTeam.id, matchDateStr);
+  const awayElo = await getCurrentElo(awayTeam.id, matchDateStr);
+  
+  console.log(`[ANALYTICS] Elo ratings - ${homeTeam.name}: ${homeElo}, ${awayTeam.name}: ${awayElo}`);
+
   // Calculate individual team analytics
   // Calculate rest advantage from recent game data (using match start time as reference)
   const homeRestAdv = calculateRestAdvantage(homeRecentResults, awayRecentResults, match.startTime);
@@ -519,6 +536,7 @@ export async function calculateWinProbability(params: {
     homeAdvantage: weights.home, // Learned weight for home advantage
     restAdvantage: homeRestAdv, // -10 to +10 based on rest differential
     h2hRecord: 0, // Will be calculated
+    eloRating: homeElo, // Elo rating (Phase 2)
     advanced: {
       fourFactors: {
         possessions: 100,
@@ -561,6 +579,7 @@ export async function calculateWinProbability(params: {
     homeAdvantage: 0,
     restAdvantage: -homeRestAdv, // Opposite of home team's advantage
     h2hRecord: 0,
+    eloRating: awayElo, // Elo rating (Phase 2)
     advanced: {
       fourFactors: {
         possessions: 100,
@@ -605,8 +624,12 @@ export async function calculateWinProbability(params: {
 
   // Calculate win probability using differential scoring (home minus away)
   // This ensures away teams can win when they're significantly better
-  // Weights: 35% team stats, 25% injuries, 20% H2H, 10% rest, 10% home
+  // Phase 2 Weights: 40% Elo, 25% team stats, 20% injuries, 5% H2H, 5% rest, 5% home
   // Adjusted by historical learnings (±5-10% per factor)
+  
+  // Calculate Elo-based win probability differential (normalized to -50 to +50)
+  const eloProbability = getEloProbability(homeElo, awayElo) * 100; // Convert to percentage
+  const eloDiff = (eloProbability - 50) * weights.elo * 2; // Scale: 50% baseline, weight applies to deviation
   
   const homeTeamStatsComponent = (homeAnalytics.offensiveRating + homeAnalytics.defensiveRating) / 2;
   const awayTeamStatsComponent = (awayAnalytics.offensiveRating + awayAnalytics.defensiveRating) / 2;
@@ -617,14 +640,14 @@ export async function calculateWinProbability(params: {
   const h2hDiff = homeAnalytics.h2hRecord - awayAnalytics.h2hRecord; // Already scaled
   const restDiff = homeAnalytics.restAdvantage - awayAnalytics.restAdvantage; // Already scaled
   
-  // Home advantage: bounded contextual score (0-4 points for home team)
+  // Home advantage: bounded contextual score (0-2 points for home team, reduced from 4 due to Elo)
   // This gives home teams a modest edge without guaranteeing wins
-  const homeAdvantageDiff = Math.min(4, weights.home * 0.4);
+  const homeAdvantageDiff = Math.min(2, weights.home * 0.4);
   
   // Net rating differential (sum of all weighted factors)
-  const netDifferential = teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff;
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff;
   
-  console.log(`[ANALYTICS] Differentials - TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);
