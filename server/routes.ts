@@ -12,7 +12,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -1658,6 +1658,175 @@ export async function registerRoutes(app: Express): Promise<Server> {
         message: "Batch validation failed",
         error: error instanceof Error ? error.message : 'Unknown error'
       });
+    }
+  });
+
+  // ML Metrics Trends - Get Brier Score and Log Loss over time (Phase 4)
+  app.get('/api/ml/metrics-trends', async (req, res) => {
+    try {
+      const { days } = req.query;
+      const dayLimit = days ? parseInt(days as string) : 30;
+      
+      // Fetch daily metrics
+      const metricsData = await db
+        .select()
+        .from(modelMetricsDaily)
+        .orderBy(sql`${modelMetricsDaily.metricDate} DESC`)
+        .limit(dayLimit);
+      
+      // Reverse to show oldest to newest for charts
+      const sortedMetrics = metricsData.reverse();
+      
+      res.json({
+        metrics: sortedMetrics.map(m => ({
+          date: m.metricDate,
+          season: m.season,
+          brierScore: m.brier,
+          logLoss: m.logloss,
+          sampleSize: m.n,
+        })),
+      });
+    } catch (error) {
+      console.error("Error fetching ML metrics trends:", error);
+      res.status(500).json({ message: "Failed to fetch metrics trends" });
+    }
+  });
+
+  // Calibration Data - Get data for calibration curve (Phase 4)
+  app.get('/api/ml/calibration-curve', async (req, res) => {
+    try {
+      const { season } = req.query;
+      
+      // Get calibration isotonic mappings (multiple rows with pIn/pOut pairs)
+      const calibrationData = season
+        ? await db
+            .select()
+            .from(calibrationIsotonic)
+            .where(eq(calibrationIsotonic.season, season as string))
+            .orderBy(calibrationIsotonic.pIn)
+        : await db
+            .select()
+            .from(calibrationIsotonic)
+            .orderBy(calibrationIsotonic.pIn);
+      
+      if (calibrationData.length === 0) {
+        return res.json({
+          hasData: false,
+          message: "No calibration data available yet",
+        });
+      }
+      
+      res.json({
+        hasData: true,
+        season: calibrationData[0].season,
+        mappings: calibrationData.map(row => ({
+          predicted: row.pIn,
+          calibrated: row.pOut,
+        })),
+        createdAt: calibrationData[0].createdAt,
+      });
+    } catch (error) {
+      console.error("Error fetching calibration curve data:", error);
+      res.status(500).json({ message: "Failed to fetch calibration data" });
+    }
+  });
+
+  // Weight Evolution - Get how learned weights change over time (Phase 4)
+  app.get('/api/ml/weight-evolution', async (req, res) => {
+    try {
+      // Get all model coefficients ordered by season
+      const weightsData = await db
+        .select()
+        .from(modelCoeffs)
+        .orderBy(modelCoeffs.updatedAt);
+      
+      res.json({
+        evolution: weightsData.map(w => {
+          const coef = w.coef as any;
+          // Extract normalized weights from coefficients object
+          const normalizedWeights = coef.normalizedWeights || coef;
+          
+          return {
+            season: w.season,
+            weights: normalizedWeights,
+            sampleSize: w.trainedOn,
+            updatedAt: w.updatedAt,
+          };
+        }),
+      });
+    } catch (error) {
+      console.error("Error fetching weight evolution:", error);
+      res.status(500).json({ message: "Failed to fetch weight evolution" });
+    }
+  });
+
+  // Elo Trends - Get Elo rating trends for top teams (Phase 4)
+  app.get('/api/ml/elo-trends', async (req, res) => {
+    try {
+      const { league, days, teamIds } = req.query;
+      const dayLimit = days ? parseInt(days as string) : 30;
+      
+      // Calculate date range
+      const endDate = new Date();
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - dayLimit);
+      
+      const startDateStr = startDate.toISOString().split('T')[0];
+      const endDateStr = endDate.toISOString().split('T')[0];
+      
+      // Build query
+      const eloData = await db
+        .select({
+          teamId: teamEloDaily.teamId,
+          teamName: teams.name,
+          league: teams.league,
+          date: teamEloDaily.date,
+          eloPost: teamEloDaily.eloPost,
+        })
+        .from(teamEloDaily)
+        .innerJoin(teams, eq(teamEloDaily.teamId, teams.id))
+        .where(sql`${teamEloDaily.date} >= ${startDateStr} AND ${teamEloDaily.date} <= ${endDateStr}`)
+        .orderBy(teamEloDaily.date);
+      
+      // Filter by league if specified
+      let filteredData = eloData;
+      if (league) {
+        filteredData = eloData.filter(e => e.league === league);
+      }
+      
+      // Filter by team IDs if specified
+      if (teamIds) {
+        const teamIdArray = (teamIds as string).split(',');
+        filteredData = filteredData.filter(e => teamIdArray.includes(e.teamId));
+      }
+      
+      // Group by team
+      const teamMap = new Map<string, any[]>();
+      filteredData.forEach(row => {
+        if (!teamMap.has(row.teamId)) {
+          teamMap.set(row.teamId, []);
+        }
+        teamMap.get(row.teamId)!.push({
+          date: row.date,
+          rating: row.eloPost,
+        });
+      });
+      
+      // Convert to array format
+      const trends = Array.from(teamMap.entries()).map(([teamId, data]) => {
+        const firstEntry = filteredData.find(e => e.teamId === teamId);
+        return {
+          teamId,
+          teamName: firstEntry?.teamName,
+          league: firstEntry?.league,
+          data: data.sort((a, b) => a.date.localeCompare(b.date)),
+        };
+      });
+      
+      res.json({ trends });
+    } catch (error) {
+      console.error("Error fetching Elo trends:", error);
+      res.status(500).json({ message: "Failed to fetch Elo trends" });
     }
   });
 
