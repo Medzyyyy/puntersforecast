@@ -655,6 +655,31 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       finalizedAt: new Date(),
     });
 
+    // Log prediction outcome for ML metrics tracking
+    try {
+      const { logRawPrediction } = await import("./services/ml/metrics");
+      // Use raw confidence (pre-calibration) for ML training, fall back to calibrated if unavailable
+      const rawConfidencePct = prediction.rawConfidencePct ?? prediction.confidencePct;
+      const pRaw = rawConfidencePct / 100.0; // Convert percentage to probability
+      const yActual = officialResult === "HOME"; // true if home won, false otherwise
+      
+      // Extract season from match date (e.g., "2024-25")
+      const matchDate = new Date(match.startTime);
+      const year = matchDate.getFullYear();
+      const month = matchDate.getMonth() + 1; // 0-indexed
+      const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
+      
+      await logRawPrediction(
+        matchId,
+        prediction.modelVersion,
+        season,
+        pRaw,
+        yActual
+      );
+    } catch (error) {
+      console.error("[AUTO-GRADE] Failed to log ML metrics:", error);
+    }
+
     // Update machine stats (streak tracking)
     const machineStats = await storage.getMachineStats();
     if (isMachineCorrect) {

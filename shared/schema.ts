@@ -241,7 +241,8 @@ export const predictions = pgTable("predictions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   matchId: varchar("match_id").notNull().unique().references(() => matches.id),
   machinePick: varchar("machine_pick").notNull(),
-  confidencePct: integer("confidence_pct").notNull(),
+  confidencePct: integer("confidence_pct").notNull(), // Calibrated confidence shown to users
+  rawConfidencePct: integer("raw_confidence_pct"), // Pre-calibration confidence for ML training
   analysisAt: timestamp("analysis_at").notNull(),
   modelVersion: varchar("model_version").notNull(),
   rationaleBullets: jsonb("rationale_bullets").notNull(),
@@ -325,6 +326,11 @@ export const teamPerformanceMemory = pgTable("team_performance_memory", {
   confidenceScore: real("confidence_score").notNull().default(0.0), // Calculated: timesValidated / (timesValidated + timesInvalidated)
   avgOpponentStrength: real("avg_opponent_strength").notNull().default(0.5), // Average ranking of opponents this was validated against (0-1 scale)
   lastValidatedAt: timestamp("last_validated_at"), // When this memory was last tested (null if never validated)
+  
+  // ML Phase 1: Bayesian reliability tracking
+  bayesianReliability: real("bayesian_reliability").notNull().default(0.5), // Bayesian smoothed reliability: (validated + α) / (validated + invalidated + α + β)
+  reliabilityAlpha: real("reliability_alpha").notNull().default(2.0), // Prior validated count (α)
+  reliabilityBeta: real("reliability_beta").notNull().default(2.0), // Prior invalidated count (β)
   
   // Recency and relevance
   lastSeenAt: timestamp("last_seen_at").notNull(), // When this pattern was last observed
@@ -733,3 +739,109 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
     references: [users.id],
   }),
 }));
+
+// ML System Tables
+
+// Model predictions raw - stores pre-calibration probabilities for training
+export const modelPredictionsRaw = pgTable("model_predictions_raw", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  modelVersion: varchar("model_version").notNull(),
+  season: varchar("season").notNull(), // e.g., "2024-25"
+  pRaw: real("p_raw").notNull(), // Pre-calibration home win probability (0-1)
+  yActual: boolean("y_actual").notNull(), // Actual outcome: true = home won, false = away won
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_predictions_raw_model_season").on(table.modelVersion, table.season),
+  index("idx_predictions_raw_created").on(table.createdAt),
+]);
+
+export type ModelPredictionRaw = typeof modelPredictionsRaw.$inferSelect;
+export type InsertModelPredictionRaw = typeof modelPredictionsRaw.$inferInsert;
+
+// Calibration isotonic - stores isotonic regression mapping for calibration
+export const calibrationIsotonic = pgTable("calibration_isotonic", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  modelVersion: varchar("model_version").notNull(),
+  season: varchar("season").notNull(),
+  pIn: real("p_in").notNull(), // Input probability breakpoint
+  pOut: real("p_out").notNull(), // Calibrated output probability
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_calib_model_season_pin").on(table.modelVersion, table.season, table.pIn),
+]);
+
+export type CalibrationIsotonic = typeof calibrationIsotonic.$inferSelect;
+export type InsertCalibrationIsotonic = typeof calibrationIsotonic.$inferInsert;
+
+// Model metrics daily - stores daily performance metrics
+export const modelMetricsDaily = pgTable("model_metrics_daily", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  modelVersion: varchar("model_version").notNull(),
+  season: varchar("season").notNull(),
+  metricDate: varchar("metric_date").notNull(), // YYYY-MM-DD
+  brier: real("brier").notNull(), // Brier score (lower = better, 0-1)
+  logloss: real("logloss").notNull(), // Log loss (lower = better)
+  n: integer("n").notNull(), // Number of predictions
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  unique("unique_model_season_date").on(table.modelVersion, table.season, table.metricDate),
+  index("idx_metrics_model_season").on(table.modelVersion, table.season),
+]);
+
+export type ModelMetricsDaily = typeof modelMetricsDaily.$inferSelect;
+export type InsertModelMetricsDaily = typeof modelMetricsDaily.$inferInsert;
+
+// Team Elo daily - stores Elo ratings over time (Phase 2)
+export const teamEloDaily = pgTable("team_elo_daily", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  date: varchar("date").notNull(), // YYYY-MM-DD
+  season: varchar("season").notNull(), // e.g., "2024-25"
+  eloPre: real("elo_pre").notNull(), // Elo before games on this date
+  eloPost: real("elo_post").notNull(), // Elo after games on this date
+  homeAdvEst: real("home_adv_est").notNull().default(0), // Estimated home court advantage
+  gamesPlayed: integer("games_played").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  unique("unique_team_date").on(table.teamId, table.date),
+  index("idx_elo_team_season").on(table.teamId, table.season),
+  index("idx_elo_date").on(table.date),
+]);
+
+export type TeamEloDaily = typeof teamEloDaily.$inferSelect;
+export type InsertTeamEloDaily = typeof teamEloDaily.$inferInsert;
+
+// Feature audit - snapshots all features used for each prediction (Phase 3)
+export const featureAudit = pgTable("feature_audit", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  modelVersion: varchar("model_version").notNull(),
+  features: jsonb("features").notNull(), // All features used for prediction
+  probRaw: real("prob_raw").notNull(), // Raw probability before calibration
+  probCalibrated: real("prob_calibrated").notNull(), // Calibrated probability shown to users
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_feature_audit_match").on(table.matchId),
+  index("idx_feature_audit_model").on(table.modelVersion),
+]);
+
+export type FeatureAudit = typeof featureAudit.$inferSelect;
+export type InsertFeatureAudit = typeof featureAudit.$inferInsert;
+
+// Model coefficients - stores learned weights from logistic regression (Phase 3)
+export const modelCoeffs = pgTable("model_coeffs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  modelVersion: varchar("model_version").notNull(),
+  season: varchar("season").notNull(),
+  coef: jsonb("coef").notNull(), // Learned feature coefficients
+  calibration: jsonb("calibration"), // Optional calibration metadata
+  trainedOn: integer("trained_on").notNull(), // Number of samples used for training
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  unique("unique_model_coeff_season").on(table.modelVersion, table.season),
+  index("idx_coeffs_model").on(table.modelVersion),
+]);
+
+export type ModelCoeffs = typeof modelCoeffs.$inferSelect;
+export type InsertModelCoeffs = typeof modelCoeffs.$inferInsert;

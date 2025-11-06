@@ -1550,7 +1550,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let skippedCount = 0;
       
       // Collect all updates to batch them
-      const updates: Array<{ id: number; validated: number; invalidated: number }> = [];
+      const updates: Array<{ id: string; validated: number; invalidated: number }> = [];
       
       // Validate each memory against relevant matches
       for (const memory of allMemories) {
@@ -1618,23 +1618,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[BATCH VALIDATE] Applying ${updates.length} updates with bulk SQL...`);
       
       if (updates.length > 0) {
-        // Build CASE statements for bulk update
-        const validatedCases = updates.map(u => 
-          `WHEN id = '${u.id}' THEN times_validated + ${u.validated}`
-        ).join(' ');
-        const invalidatedCases = updates.map(u => 
-          `WHEN id = '${u.id}' THEN times_invalidated + ${u.invalidated}`
-        ).join(' ');
-        const ids = updates.map(u => `'${u.id}'`).join(',');
+        // Import Bayesian reliability calculator
+        const { calculateBayesianReliability } = await import('./services/ml/bayesian-reliability');
         
-        // Execute single UPDATE with CASE statements for all rows
-        await db.execute(sql.raw(`
-          UPDATE team_performance_memory
-          SET 
-            times_validated = CASE ${validatedCases} ELSE times_validated END,
-            times_invalidated = CASE ${invalidatedCases} ELSE times_invalidated END
-          WHERE id IN (${ids})
-        `));
+        // Update each memory individually to calculate and store Bayesian reliability
+        for (const update of updates) {
+          const memory = allMemories.find(m => m.id === update.id);
+          if (!memory) continue;
+          
+          const newValidated = memory.timesValidated + update.validated;
+          const newInvalidated = memory.timesInvalidated + update.invalidated;
+          const bayesianReliability = calculateBayesianReliability(newValidated, newInvalidated);
+          
+          await db
+            .update(teamPerformanceMemory)
+            .set({
+              timesValidated: newValidated,
+              timesInvalidated: newInvalidated,
+              bayesianReliability,
+              lastValidatedAt: new Date(),
+            })
+            .where(eq(teamPerformanceMemory.id, update.id));
+        }
       }
       
       console.log(`[BATCH VALIDATE] Complete! Validated: ${validatedCount}, Skipped: ${skippedCount}`);
@@ -2329,6 +2334,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
         postMortemAnalysis,
         finalizedAt: new Date(),
       });
+
+      // Log prediction outcome for ML metrics tracking
+      try {
+        const { logRawPrediction } = await import("./services/ml/metrics");
+        // Use raw confidence (pre-calibration) for ML training, fall back to calibrated if unavailable
+        const rawConfidencePct = prediction.rawConfidencePct ?? prediction.confidencePct;
+        const pRaw = rawConfidencePct / 100.0; // Convert percentage to probability
+        const yActual = officialResult === "HOME"; // true if home won, false otherwise
+        
+        // Extract season from match date (e.g., "2024-25")
+        const matchDate = new Date(match.startTime);
+        const year = matchDate.getFullYear();
+        const month = matchDate.getMonth() + 1; // 0-indexed
+        const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
+        
+        await logRawPrediction(
+          matchId,
+          prediction.modelVersion,
+          season,
+          pRaw,
+          yActual
+        );
+      } catch (error) {
+        console.error("[MANUAL GRADE] Failed to log ML metrics:", error);
+      }
 
       const picks = await storage.getPicksByMatch(matchId);
       

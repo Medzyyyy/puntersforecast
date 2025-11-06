@@ -6,6 +6,8 @@ import type { FourFactors } from "./services/four-factors-calculator";
 import type { ShotZoneAnalytics } from "./services/shot-zone-analyzer";
 import type { LineupImpact } from "./services/lineup-impact-engine";
 import type { RestAnalysis } from "./services/rest-pace-calculator";
+import { calculateRestAdvantage as calculateRestAdvantageML } from "./services/ml/rest-curve";
+import { calculateBayesianReliability, calculateMemorySignal } from "./services/ml/bayesian-reliability";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -320,9 +322,9 @@ function calculateH2HAdvantage(
 }
 
 /**
- * Calculate rest advantage based on recent game schedule
- * Returns -10 to +10 (positive favors home team)
- * Uses match start time as reference point, not current time
+ * Calculate rest advantage based on recent game schedule using non-linear rest curve
+ * Uses ML-enhanced algorithm that accounts for B2B fatigue and rust factors
+ * Returns advantage in points for the HOME team
  */
 function calculateRestAdvantage(
   homeRecentResults: any[],
@@ -351,15 +353,9 @@ function calculateRestAdvantage(
     (matchTime - new Date(awayMostRecent.dateEvent).getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  // Calculate rest differential (positive = home team has more rest)
-  const restDifferential = homeDaysSinceGame - awayDaysSinceGame;
-
-  // Scale to -10 to +10 range for ALL leagues (no exceptions)
-  // If home team has 3+ more days rest = +10 advantage
-  // If away team has 3+ more days rest = -10 disadvantage
-  const scaledAdvantage = Math.max(-10, Math.min(10, restDifferential * 3));
-
-  return scaledAdvantage;
+  // Use ML non-linear rest curve (replaces old linear calculation)
+  // Returns: B2B=-6, 1day=-2, 2-3days=0, 4-5days=+2, 6+days=0
+  return calculateRestAdvantageML(homeDaysSinceGame, awayDaysSinceGame);
 }
 
 /**

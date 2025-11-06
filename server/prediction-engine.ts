@@ -31,6 +31,7 @@ import { calculateWinProbability } from "./analytics-engine";
 import { db } from "./db";
 import { teamPerformanceMemory } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -49,7 +50,8 @@ interface PredictionContext {
 
 interface PredictionResult {
   machinePick: "HOME" | "AWAY" | "DRAW";
-  confidencePct: number;
+  confidencePct: number; // Calibrated confidence shown to users
+  rawConfidencePct: number; // Raw pre-calibration confidence for ML training
   rationaleBullets: string[];
   fullAnalysis: string;
   sources: Array<{
@@ -143,12 +145,18 @@ async function getTeamRankings(league: string): Promise<TeamRanking[]> {
       const recencyWeight = calculateRecencyWeight(memory.lastValidatedAt);
       const opponentWeight = calculateOpponentMultiplier(memory.avgOpponentStrength);
       const sampleSizeWeight = calculateSampleSizeMultiplier(totalTests);
-      const confidenceWeight = memory.confidenceScore || 0.5;
       
-      const weightedScore = memory.timesValidated * recencyWeight * opponentWeight * sampleSizeWeight * confidenceWeight;
+      // Use Bayesian reliability instead of raw confidence score
+      // This prevents small-sample overfitting by adding a prior (α=2, β=2)
+      const bayesianReliability = calculateBayesianReliability(
+        memory.timesValidated,
+        memory.timesInvalidated
+      );
+      
+      const weightedScore = memory.timesValidated * recencyWeight * opponentWeight * sampleSizeWeight * bayesianReliability;
       
       teamAggregates[memory.teamId].totalValidations += memory.timesValidated;
-      teamAggregates[memory.teamId].avgConfidence += memory.confidenceScore || 0;
+      teamAggregates[memory.teamId].avgConfidence += bayesianReliability;
       teamAggregates[memory.teamId].avgSampleSize += totalTests;
       
       if (memory.memoryType === 'strength') {
@@ -1070,9 +1078,30 @@ Respond in this exact JSON format:
     // making predictions by contextualizing which players affect each matchup.
     const criticalInjuries = getCriticalInjuries(injuryData);
 
+    // Apply isotonic calibration to raw confidence (Phase 1 ML enhancement)
+    const rawConfidencePct = Math.min(Math.max(parsed.confidence || 65, 55), 85);
+    let calibratedConfidencePct = rawConfidencePct; // Default to raw if calibration unavailable
+    
+    try {
+      const { applyCalibratedProb } = await import('./services/ml/calibration');
+      const matchDate = new Date(match.startTime);
+      const year = matchDate.getFullYear();
+      const month = matchDate.getMonth() + 1;
+      const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
+      
+      const pRaw = rawConfidencePct / 100.0;
+      const pCalibrated = await applyCalibratedProb("v2.0", season, pRaw);
+      calibratedConfidencePct = Math.round(pCalibrated * 100);
+      
+      console.log(`[PREDICTION ENGINE] 📊 Calibration applied: raw=${rawConfidencePct}% → calibrated=${calibratedConfidencePct}%`);
+    } catch (error) {
+      console.error("[PREDICTION ENGINE] Failed to apply calibration, using raw confidence:", error);
+    }
+
     return {
       machinePick: parsed.pick === "HOME" ? "HOME" : "AWAY",
-      confidencePct: Math.min(Math.max(parsed.confidence || 65, 55), 85),
+      confidencePct: calibratedConfidencePct, // Calibrated confidence shown to users
+      rawConfidencePct, // Raw confidence preserved for ML training
       rationaleBullets: parsed.rationale.slice(0, 4),
       fullAnalysis: parsed.fullAnalysis || "Analysis unavailable.",
       sources,
@@ -1112,8 +1141,9 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     matchId: match.id,
     machinePick: result.machinePick,
     confidencePct: result.confidencePct,
+    rawConfidencePct: result.rawConfidencePct, // Store raw confidence for ML training
     analysisAt: new Date(),
-    modelVersion: "v2.0-groq-llama3.3",
+    modelVersion: "v2.0", // Align with ML metrics system
     rationaleBullets: result.rationaleBullets,
     fullAnalysis: result.fullAnalysis,
     sources: result.sources,

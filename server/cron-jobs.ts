@@ -7,6 +7,8 @@ import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
+import { computeDailyMetrics } from "./services/ml/metrics";
+import { trainAndSaveIsotonic } from "./services/ml/calibration";
 
 // Helper function to get today's date in ET timezone for gold lottery
 // Returns a normalized UTC date key based on ET's calendar date
@@ -400,6 +402,41 @@ async function runBettingLabAnalysis() {
   }
 }
 
+async function runMLMetricsAndCalibration() {
+  console.log("[CRON] Running ML metrics computation and calibration training");
+  
+  try {
+    // Compute daily metrics for yesterday (when all games should be graded)
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const dateISO = yesterday.toISOString().split('T')[0]; // YYYY-MM-DD
+    
+    // Extract season from date
+    const year = yesterday.getFullYear();
+    const month = yesterday.getMonth() + 1;
+    const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
+    
+    const modelVersion = "v2.0"; // Current model version
+    
+    // Compute and store daily metrics (Brier Score, Log Loss)
+    await computeDailyMetrics(modelVersion, season, dateISO);
+    
+    // Train isotonic calibration if we have enough samples (200+)
+    // This only trains if sufficient data exists
+    const trained = await trainAndSaveIsotonic(modelVersion, season, 200);
+    
+    if (trained) {
+      console.log(`[CRON] Successfully trained calibration model for ${season}`);
+    } else {
+      console.log(`[CRON] Insufficient data for calibration training (need 200+ samples)`);
+    }
+    
+    console.log(`[CRON] ML metrics and calibration complete for ${dateISO}`);
+  } catch (error) {
+    console.error("[CRON] Error in ML metrics computation:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -452,6 +489,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Betting lab analysis daily at 10:30 AM ET");
+
+  cron.schedule("0 3 * * *", runMLMetricsAndCalibration, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: ML metrics and calibration daily at 3:00 AM UTC");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }
