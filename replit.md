@@ -40,13 +40,45 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 - Storage of calibration mappings for next day's predictions
 - Scheduled in `server/cron-jobs.ts`
 
-**Data Flow:** AI generates raw confidence → Isotonic calibration applied → Users see calibrated probability → Match graded → Raw probability logged → Daily cron computes metrics and trains calibration → Improved predictions next cycle.
+**ML Enhancements (Phase 2 - COMPLETED):** Elo Rating System integration for superior team strength modeling:
+
+**(1) Elo Calculation Engine** - Standard Elo formula with sport-specific K-factors and home advantage modeling:
+- K-factors: NBA=32 (higher volatility), EPL=20 (more stable)
+- Home advantage: +100 Elo points for home team in expected score calculation
+- Season carryover: 75% of previous season's final rating + 25% regression to league mean (1500)
+- Implemented in `server/services/ml/elo-engine.ts`
+
+**(2) Daily Elo Updates** - Automated cron job (4:00 AM UTC) processes completed matches:
+- Updates Elo ratings for both teams based on actual outcomes
+- Handles wins, losses, and draws correctly
+- Persists daily snapshots with pre-game and post-game ratings
+- Critical bug fixes ensure ratings update properly for all outcomes
+- Scheduled in `server/cron-jobs.ts`
+
+**(3) Analytics Integration** - Elo is now the primary prediction factor with rebalanced weights:
+- **Elo: 40%** (strongest predictor, captures team strength and momentum)
+- Team Stats: 25% (offensive/defensive ratings)
+- Injuries: 20% (roster impact with memory validation)
+- H2H: 5% (minimized in favor of Elo)
+- Rest: 5% (non-linear curve)
+- Home: 5% (reduced due to Elo's home advantage modeling)
+- Elo ratings fetched from historical snapshots for accurate time-based lookups
+- Integrated in `server/analytics-engine.ts`
+
+**(4) Historical Tracking** - Complete Elo history via `team_elo_daily` table:
+- Stores daily snapshots with pre/post-game ratings
+- Season-aware tracking with proper initialization
+- Date-constrained queries for accurate historical analysis
+- Enables future Elo-based analytics dashboards
+
+**Data Flow:** AI generates raw confidence → Isotonic calibration applied → Users see calibrated probability → Match graded → Raw probability logged → Daily cron computes metrics and trains calibration → Elo ratings updated → Improved predictions next cycle.
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions (with separate raw and calibrated confidence fields), user picks, grading, gamification elements, chat, follows, notifications, and ML system tables:
 - `model_predictions_raw`: Raw prediction logging for calibration training
 - `calibration_isotonic`: Isotonic calibration mappings (PAV algorithm output)
 - `model_metrics_daily`: Daily Brier Score and Log Loss tracking
 - `team_performance_memory`: Extended with Bayesian reliability fields (bayesianReliability, reliabilityAlpha, reliabilityBeta)
-- `team_elo_daily`, `feature_audit`, `model_coeffs`: Reserved for future ML phases
+- `team_elo_daily`: Daily Elo rating snapshots with pre/post-game ratings (Phase 2)
+- `feature_audit`, `model_coeffs`: Reserved for future ML phases
 Drizzle Kit manages migrations via `npm run db:push`.
 
 ### Feature Specifications
