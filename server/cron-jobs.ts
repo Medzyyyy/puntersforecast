@@ -9,6 +9,7 @@ import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
 import { trainAndSaveIsotonic } from "./services/ml/calibration";
+import { trainAllModels } from "./services/ml/trainer";
 
 // Helper function to get today's date in ET timezone for gold lottery
 // Returns a normalized UTC date key based on ET's calendar date
@@ -437,6 +438,18 @@ async function runMLMetricsAndCalibration() {
   }
 }
 
+async function runModelTraining() {
+  console.log("[CRON] ═══════════════════════════════════════════════");
+  console.log("[CRON] Running daily model weight training");
+  console.log("[CRON] ═══════════════════════════════════════════════");
+  
+  try {
+    await trainAllModels();
+  } catch (error) {
+    console.error("[CRON] Error in model training:", error);
+  }
+}
+
 async function runDailyEloUpdate() {
   console.log("[CRON] Running daily Elo rating updates");
   
@@ -607,6 +620,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Elo rating updates daily at 4:00 AM UTC");
+
+  cron.schedule("0 5 * * *", runModelTraining, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Model weight training daily at 5:00 AM UTC");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

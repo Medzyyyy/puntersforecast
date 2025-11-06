@@ -8,6 +8,7 @@ import type { LineupImpact } from "./services/lineup-impact-engine";
 import type { RestAnalysis } from "./services/rest-pace-calculator";
 import { calculateRestAdvantage as calculateRestAdvantageML } from "./services/ml/rest-curve";
 import { calculateBayesianReliability, calculateMemorySignal } from "./services/ml/bayesian-reliability";
+import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
 import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-engine";
 
 interface AdvancedMetrics {
@@ -17,7 +18,7 @@ interface AdvancedMetrics {
   restAnalysis?: RestAnalysis;
 }
 
-interface TeamAnalytics {
+export interface TeamAnalytics {
   teamName: string;
   offensiveRating: number; // 0-100
   defensiveRating: number; // 0-100
@@ -368,6 +369,7 @@ async function applyLearnedAdjustments(params: {
   homeTeam: Team;
   awayTeam: Team;
   league: string;
+  matchDate: Date;
 }): Promise<{
   weights: {
     elo: number;
@@ -379,18 +381,22 @@ async function applyLearnedAdjustments(params: {
   };
   appliedLearnings: string[];
 }> {
-  const { homeTeam, awayTeam, league } = params;
+  const { homeTeam, awayTeam, league, matchDate } = params;
   
-  // Base weights (Phase 2: Elo-enhanced)
-  // Elo is the strongest predictor, so it gets 40% weight
-  // Remaining weights rebalanced: TeamStats 25%, Injuries 20%, H2H 5%, Rest 5%, Home 5%
+  // Fetch learned weights for current season (Phase 3: Logistic Regression)
+  // Falls back to Phase 2 defaults if insufficient training data
+  const season = getSeasonFromDate(matchDate);
+  const learnedWeights = await getActiveWeights(season);
+  
+  // Base weights (learned or default)
+  // Note: h2h, rest, home remain as point values (not percentages) for compatibility
   const baseWeights = {
-    elo: 0.40,        // 40% - Elo-based win probability (strongest predictor)
-    teamStats: 0.25,  // 25% - Team stats and form (reduced from 35%)
-    injuries: 0.20,   // 20% - Injury impact (reduced from 25%)
-    h2h: 5,           // 5 points max (reduced from 20)
-    rest: 5,          // 5 points max (reduced from 10)
-    home: 5,          // 5 points max (reduced from 10)
+    elo: learnedWeights.elo || 0.40,
+    teamStats: learnedWeights.teamStats || 0.25,
+    injuries: learnedWeights.injuries || 0.20,
+    h2h: 5,           // 5 points max (point-based factors not modified by learned weights)
+    rest: 5,          // 5 points max
+    home: 5,          // 5 points max
   };
   
   const appliedLearnings: string[] = [];
@@ -508,6 +514,7 @@ export async function calculateWinProbability(params: {
     homeTeam,
     awayTeam,
     league: match.league,
+    matchDate: match.startTime,
   });
 
   // Get Elo ratings for both teams (Phase 2)
