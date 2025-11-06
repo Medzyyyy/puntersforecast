@@ -12,8 +12,42 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 ### Technical Implementations
 **Frontend:** React 18, TypeScript, Vite, Wouter for routing, TanStack Query for server state management, WebSockets for real-time updates, and Tailwind CSS for styling.
 **Backend:** Node.js, Express.js, and TypeScript. Drizzle ORM for type-safe PostgreSQL interactions. Authentication via Replit Auth (OIDC) and Passport.js with session storage. A RESTful API and WebSocket server.
-**AI System:** Utilizes Groq AI (Llama-3.3-70B-Versatile) for automated prediction generation and detailed analysis. It employs sport-specific prompts and an analytics engine that calculates win probability based on multi-factor weights. A Team-Specific Learning System generates post-mortem analyses, storing insights as team-specific memories which influence analytics and prediction confidence through a Team Memory Resilience system. A Memory Backfill Service allows retroactively seeding historical team memories. The system includes a sophisticated weighted team power ranking algorithm that prioritizes recent performance, opponent quality, and pattern reliability. **Analytics-Enhanced Predictions:** Team power rankings from the analytics dashboard are now integrated directly into AI prediction prompts, providing the Machine with memory-validated team performance data (rank, net strength, edge score, and signal) to improve prediction quality and confidence. **ML Enhancements (Phase 1):** The system now includes advanced machine learning improvements: (1) **Non-linear Rest Curve** - Replaces linear rest calculation with a smart curve that accounts for back-to-back fatigue (B2B=-6), optimal recovery (2-3 days=0), and rust factors (6+ days=0). (2) **Bayesian Reliability Scoring** - Uses Bayesian smoothing (α=2, β=2 prior) for team memory validation to prevent small-sample overfitting. (3) **Isotonic Calibration** - Implements Pool Adjacent Violators (PAV) algorithm to ensure predicted probabilities are well-calibrated (e.g., 70% predictions should actually win ~70% of the time). (4) **Performance Metrics Tracking** - Logs Brier Score and Log Loss daily for continuous model evaluation and improvement. All ML metrics are computed daily at 3:00 AM UTC via automated cron job.
-**Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, grading, gamification elements, chat, follows, notifications, and ML system tables (modelPredictionsRaw, calibrationIsotonic, modelMetricsDaily, teamEloDaily, featureAudit, modelCoeffs). Drizzle Kit manages migrations.
+**AI System:** Utilizes Groq AI (Llama-3.3-70B-Versatile) for automated prediction generation and detailed analysis. It employs sport-specific prompts and an analytics engine that calculates win probability based on multi-factor weights. A Team-Specific Learning System generates post-mortem analyses, storing insights as team-specific memories which influence analytics and prediction confidence through a Team Memory Resilience system. A Memory Backfill Service allows retroactively seeding historical team memories. The system includes a sophisticated weighted team power ranking algorithm that prioritizes recent performance, opponent quality, and pattern reliability. **Analytics-Enhanced Predictions:** Team power rankings from the analytics dashboard are now integrated directly into AI prediction prompts, providing the Machine with memory-validated team performance data (rank, net strength, edge score, and signal) to improve prediction quality and confidence.
+
+**ML Enhancements (Phase 1 - COMPLETED):** The system now includes production-ready machine learning improvements:
+
+**(1) Non-linear Rest Curve** - Replaces linear rest calculation with a physiologically-grounded curve: back-to-back games incur -6 penalty (fatigue), optimal recovery at 2-3 days (0 adjustment), and rust factor for 6+ days off (diminishing returns). Implemented in `server/services/ml/rest-curve.ts` and integrated into analytics engine.
+
+**(2) Bayesian Reliability Scoring** - Team memory validation uses Bayesian smoothing (α=2, β=2 prior) to prevent small-sample overfitting. Calculates reliability as `(validated + α) / (validated + invalidated + α + β)`, providing conservative reliability estimates for memories with limited validation history. Persisted in `team_performance_memory` table and integrated into memory validation workflows.
+
+**(3) Isotonic Calibration** - Implements Pool Adjacent Violators (PAV) algorithm to ensure predicted probabilities are well-calibrated (e.g., 70% predictions should win ~70% of the time). The system:
+- Stores both raw (pre-calibration) and calibrated probabilities separately
+- Raw probabilities used for ML training, calibrated shown to users
+- Trains isotonic calibration daily when 200+ samples available
+- Applies calibration mapping during prediction generation
+- Implemented in `server/services/ml/calibration.ts`
+
+**(4) Performance Metrics Tracking** - Comprehensive metrics system logs Brier Score and Log Loss daily for continuous model evaluation:
+- Predictions logged to `model_predictions_raw` table with raw probabilities
+- Daily aggregation computes season and overall performance metrics
+- Metrics stored in `model_metrics_daily` table
+- All predictions use unified model version "v2.0" for consistent tracking
+- Implemented in `server/services/ml/metrics.ts`
+
+**(5) Automated ML Pipeline** - Daily cron job (3:00 AM UTC) orchestrates:
+- Computation of daily metrics (Brier Score, Log Loss)
+- Training of isotonic calibration (when sufficient samples exist)
+- Storage of calibration mappings for next day's predictions
+- Scheduled in `server/cron-jobs.ts`
+
+**Data Flow:** AI generates raw confidence → Isotonic calibration applied → Users see calibrated probability → Match graded → Raw probability logged → Daily cron computes metrics and trains calibration → Improved predictions next cycle.
+**Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions (with separate raw and calibrated confidence fields), user picks, grading, gamification elements, chat, follows, notifications, and ML system tables:
+- `model_predictions_raw`: Raw prediction logging for calibration training
+- `calibration_isotonic`: Isotonic calibration mappings (PAV algorithm output)
+- `model_metrics_daily`: Daily Brier Score and Log Loss tracking
+- `team_performance_memory`: Extended with Bayesian reliability fields (bayesianReliability, reliabilityAlpha, reliabilityBeta)
+- `team_elo_daily`, `feature_audit`, `model_coeffs`: Reserved for future ML phases
+Drizzle Kit manages migrations via `npm run db:push`.
 
 ### Feature Specifications
 *   **Gamification:** Users earn stars for correct picks, build streaks, and advance through a rank-based system (Rookie → Prophet). Includes achievements and leaderboards.
