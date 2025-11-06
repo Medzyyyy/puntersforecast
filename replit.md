@@ -31,7 +31,7 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and notification triggers.
 *   **Betting Lab (Experimental):** A simulation system for tracking hypothetical betting performance, including auto-placement of flat bets on high-confidence predictions, parlay building, auto-grading, and a dashboard for bankroll, profit, and win rates.
 *   **GDPR Compliance:** Includes Privacy Policy, Terms of Service, cookie banner, and options for data export and account deletion.
-*   **ML Monitoring Dashboard (Backend):** APIs to track model performance trends (Brier Score, Log Loss), visualize calibration curves, observe weight evolution, and monitor Elo rating trends over time.
+*   **ML Monitoring Dashboard (Full Stack):** Complete implementation with backend APIs and frontend visualizations on Analytics page. Backend provides endpoints for metrics trends (Brier Score, Log Loss), calibration curves (isotonic regression), weight evolution (learned factors over time), and Elo rating trends (top teams). Frontend features 5 interactive tabs with Recharts visualizations: METRICS (line chart), CALIBRATION (scatter plot with diagonal reference), WEIGHTS (multi-line evolution), ELO (time-series for top 5 teams), and UNCERTAINTY (Monte Carlo bootstrap confidence intervals with visual bars). Mobile-responsive with touch-friendly navigation, terminal aesthetic (monospace fonts, zero border radius), and graceful fallbacks for insufficient data.
 
 ### External Dependencies
 
