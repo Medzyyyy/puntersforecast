@@ -236,11 +236,12 @@ The Machine uses INDEPENDENT multi-factor statistical analysis to make predictio
 Betting odds are NOT a decision factor - they're reference data for VALUE detection.
 
 PREDICTION METHODOLOGY - Analytics weights (100% total):
-• 35% Team Performance Stats (offensive/defensive efficiency, pace, shooting)
-• 25% Injury Impact (roster health, key player availability)  
-• 20% Head-to-Head History (recent matchup results, trends)
-• 10% Rest Advantage (fatigue, days between games)
-• 10% Home Court Advantage (venue factors, travel)
+• 40% Elo Rating System (team strength, momentum, historical performance)
+• 25% Team Performance Stats (offensive/defensive efficiency, pace, shooting)
+• 20% Injury Impact (roster health, key player availability)  
+• 5% Head-to-Head History (recent matchup results, trends)
+• 5% Rest Advantage (fatigue, days between games)
+• 5% Home Court Advantage (venue factors, travel)
 • 0% Betting Odds (reference only - NOT a prediction factor)
 ${rankingsSection}
 ⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
@@ -256,6 +257,7 @@ ${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
 
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
+- Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
 - Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100
 - Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100
 - Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
@@ -277,6 +279,7 @@ Shot Quality Zones:
   • Shot Quality Index: ${analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
 
 ${awayTeam.name} (AWAY):
+- Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
 - Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100
 - Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100
 - Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
@@ -297,6 +300,7 @@ Shot Quality Zones:
   • Shot Quality Index: ${analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex.toFixed(1)}/100
 
 MATCHUP ANALYSIS:
+  • Elo Differential: ${(analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)).toFixed(0)} Elo advantage (${Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)) > 100 ? 'SIGNIFICANT' : Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)) > 50 ? 'MODERATE' : 'SLIGHT'})
   • eFG% Differential: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0) - (analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0)).toFixed(1)}% eFG advantage
   • Turnover Battle: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct || 0) < (analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct || 0) ? homeTeam.name : awayTeam.name} protects ball better (lower TOV%)
   • Shot Quality Edge: ${(analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex || 0) > (analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex || 0) ? homeTeam.name : awayTeam.name} has superior shot selection
@@ -346,11 +350,12 @@ The Machine uses INDEPENDENT multi-factor statistical analysis to make predictio
 Betting odds are NOT a decision factor - they're reference data for VALUE detection.
 
 PREDICTION METHODOLOGY - Analytics weights (100% total):
-• 35% Team Performance Stats (goals scored/conceded, possession, shots on target)
-• 25% Injury Impact (squad depth, key player availability)  
-• 20% Head-to-Head History (recent matchup results, trends)
-• 10% Rest Advantage (fixture congestion, days between matches)
-• 10% Home Ground Advantage (home form, travel factors)
+• 40% Elo Rating System (team strength, momentum, historical performance)
+• 25% Team Performance Stats (goals scored/conceded, possession, shots on target)
+• 20% Injury Impact (squad depth, key player availability)  
+• 5% Head-to-Head History (recent matchup results, trends)
+• 5% Rest Advantage (fixture congestion, days between matches)
+• 5% Home Ground Advantage (home form, travel factors)
 • 0% Betting Odds (reference only - NOT a prediction factor)
 ${rankingsSection}
 ⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
@@ -367,6 +372,7 @@ ${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
 
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
+- Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
 - Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (attacking threat)
 - Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (defensive solidity)
 - Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
@@ -374,12 +380,14 @@ ${homeTeam.name} (HOME):
 - Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
 
 ${awayTeam.name} (AWAY):
+- Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
 - Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (attacking threat)
 - Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (defensive solidity)
 - Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy squad)
 
 FOOTBALL-SPECIFIC ANALYSIS:
+  • Elo Differential: ${(analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)).toFixed(0)} Elo advantage (${Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)) > 100 ? 'SIGNIFICANT' : Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)) > 50 ? 'MODERATE' : 'SLIGHT'})
   • Attacking Efficiency: Compare goals scored per match, shots on target, conversion rates
   • Defensive Stability: Compare clean sheets, goals conceded, defensive organization
   • Form Momentum: Recent results trend (wins, draws, losses in last 5-10 matches)
