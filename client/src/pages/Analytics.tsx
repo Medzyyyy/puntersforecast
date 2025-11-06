@@ -1,11 +1,27 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Brain, Calendar, RefreshCw } from "lucide-react";
+import { Brain, Calendar, RefreshCw, TrendingUp, Target, Gauge } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState } from "react";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { 
+  LineChart, 
+  Line, 
+  BarChart,
+  Bar,
+  ScatterChart,
+  Scatter,
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  Legend, 
+  ResponsiveContainer,
+  ReferenceLine
+} from 'recharts';
 
 interface AnalyticsData {
   teamRankings: Array<{
@@ -26,6 +42,51 @@ interface AnalyticsData {
     units: string;
     roi: string;
   }>;
+}
+
+interface MetricsTrend {
+  date: string;
+  season: string;
+  brierScore: number;
+  logLoss: number;
+  sampleSize: number;
+}
+
+interface CalibrationPoint {
+  pIn: number;
+  pOut: number;
+}
+
+interface WeightEvolution {
+  season: string;
+  league: string;
+  elo: number;
+  teamStats: number;
+  injuries: number;
+  h2h: number;
+  rest: number;
+  home: number;
+  sampleSize: number;
+}
+
+interface EloDataPoint {
+  date: string;
+  eloRating: number;
+  teamName: string;
+}
+
+interface UncertaintyData {
+  hasData: boolean;
+  message?: string;
+  season?: string;
+  meanPrediction?: number;
+  confidenceInterval?: {
+    lower: number;
+    upper: number;
+  };
+  volatility?: number;
+  riskScore?: number;
+  category?: string;
 }
 
 export default function Analytics() {
@@ -373,6 +434,14 @@ export default function Analytics() {
           </Card>
         </div>
 
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* ML MONITORING DASHBOARD */}
+        <MLMonitoringDashboard />
+
         {/* Footer */}
         <div className="border-2 border-foreground rounded-none p-4 bg-muted/30 font-mono text-xs text-muted-foreground text-center">
           All units calculated at standard -110 American odds (Risk $110 to win $100)
@@ -380,6 +449,449 @@ export default function Analytics() {
           High Confidence = Predictions with 70%+ confidence rating
         </div>
       </div>
+    </div>
+  );
+}
+
+function MLMonitoringDashboard() {
+  const { data: metricsTrends } = useQuery<MetricsTrend[]>({
+    queryKey: ['/api/ml/metrics-trends'],
+  });
+
+  const { data: calibrationCurve } = useQuery<CalibrationPoint[]>({
+    queryKey: ['/api/ml/calibration-curve'],
+  });
+
+  const { data: weightEvolution } = useQuery<WeightEvolution[]>({
+    queryKey: ['/api/ml/weight-evolution'],
+  });
+
+  const { data: eloTrends } = useQuery<Record<string, EloDataPoint[]>>({
+    queryKey: ['/api/ml/elo-trends'],
+  });
+
+  const { data: uncertainty } = useQuery<UncertaintyData>({
+    queryKey: ['/api/ml/uncertainty', '2024-25'],
+  });
+
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-4">
+        <TrendingUp className="w-6 h-6" />
+        <h2 className="text-2xl font-mono font-bold">ML PERFORMANCE MONITORING</h2>
+      </div>
+
+      <Tabs defaultValue="metrics" className="w-full">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 gap-2 bg-transparent h-auto p-0 mb-4">
+          <TabsTrigger 
+            value="metrics" 
+            className="border-2 border-foreground rounded-none data-[state=active]:bg-foreground data-[state=active]:text-background font-mono text-xs sm:text-sm"
+            data-testid="tab-metrics"
+          >
+            METRICS
+          </TabsTrigger>
+          <TabsTrigger 
+            value="calibration"
+            className="border-2 border-foreground rounded-none data-[state=active]:bg-foreground data-[state=active]:text-background font-mono text-xs sm:text-sm"
+            data-testid="tab-calibration"
+          >
+            CALIBRATION
+          </TabsTrigger>
+          <TabsTrigger 
+            value="weights"
+            className="border-2 border-foreground rounded-none data-[state=active]:bg-foreground data-[state=active]:text-background font-mono text-xs sm:text-sm"
+            data-testid="tab-weights"
+          >
+            WEIGHTS
+          </TabsTrigger>
+          <TabsTrigger 
+            value="elo"
+            className="border-2 border-foreground rounded-none data-[state=active]:bg-foreground data-[state=active]:text-background font-mono text-xs sm:text-sm"
+            data-testid="tab-elo"
+          >
+            ELO
+          </TabsTrigger>
+          <TabsTrigger 
+            value="uncertainty"
+            className="border-2 border-foreground rounded-none data-[state=active]:bg-foreground data-[state=active]:text-background font-mono text-xs sm:text-sm"
+            data-testid="tab-uncertainty"
+          >
+            UNCERTAINTY
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Metrics Trends Tab */}
+        <TabsContent value="metrics">
+          <Card className="border-2 border-foreground rounded-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-mono flex items-center gap-2">
+                <Target className="w-4 h-4" />
+                MODEL PERFORMANCE METRICS
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
+                Brier Score and Log Loss track prediction accuracy over time. Lower is better.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {!metricsTrends || metricsTrends.length === 0 ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  Insufficient data for metrics visualization
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={400}>
+                  <LineChart data={metricsTrends}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.1} />
+                    <XAxis 
+                      dataKey="date" 
+                      tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                      stroke="currentColor"
+                    />
+                    <YAxis 
+                      tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                      stroke="currentColor"
+                      domain={[0, 0.5]}
+                    />
+                    <Tooltip 
+                      contentStyle={{ 
+                        backgroundColor: 'hsl(var(--background))',
+                        border: '2px solid hsl(var(--foreground))',
+                        borderRadius: 0,
+                        fontFamily: 'monospace',
+                        fontSize: 12
+                      }}
+                    />
+                    <Legend 
+                      wrapperStyle={{ fontFamily: 'monospace', fontSize: 12 }}
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="brierScore" 
+                      stroke="hsl(var(--chart-1))" 
+                      strokeWidth={2}
+                      name="Brier Score"
+                      dot={{ r: 3 }}
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="logLoss" 
+                      stroke="hsl(var(--chart-2))" 
+                      strokeWidth={2}
+                      name="Log Loss"
+                      dot={{ r: 3 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Calibration Curve Tab */}
+        <TabsContent value="calibration">
+          <Card className="border-2 border-foreground rounded-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-mono flex items-center gap-2">
+                <Target className="w-4 h-4" />
+                CALIBRATION CURVE
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
+                Shows how well predicted probabilities match actual outcomes. Perfect calibration = diagonal line.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {!calibrationCurve || calibrationCurve.length === 0 ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  Insufficient data for calibration visualization
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={400}>
+                  <ScatterChart>
+                    <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.1} />
+                    <XAxis 
+                      type="number"
+                      dataKey="pIn"
+                      domain={[0, 1]}
+                      tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                      stroke="currentColor"
+                      label={{ value: 'Predicted Probability', position: 'insideBottom', offset: -5, style: { fontFamily: 'monospace', fontSize: 11 } }}
+                    />
+                    <YAxis 
+                      type="number"
+                      dataKey="pOut"
+                      domain={[0, 1]}
+                      tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                      stroke="currentColor"
+                      label={{ value: 'Actual Win Rate', angle: -90, position: 'insideLeft', style: { fontFamily: 'monospace', fontSize: 11 } }}
+                    />
+                    <Tooltip 
+                      contentStyle={{ 
+                        backgroundColor: 'hsl(var(--background))',
+                        border: '2px solid hsl(var(--foreground))',
+                        borderRadius: 0,
+                        fontFamily: 'monospace',
+                        fontSize: 12
+                      }}
+                      formatter={(value: number) => `${(value * 100).toFixed(1)}%`}
+                    />
+                    <ReferenceLine 
+                      stroke="hsl(var(--muted-foreground))" 
+                      strokeDasharray="5 5"
+                      segment={[{ x: 0, y: 0 }, { x: 1, y: 1 }]}
+                    />
+                    <Scatter 
+                      data={calibrationCurve} 
+                      fill="hsl(var(--chart-1))"
+                      name="Calibration"
+                    />
+                  </ScatterChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Weight Evolution Tab */}
+        <TabsContent value="weights">
+          <Card className="border-2 border-foreground rounded-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-mono flex items-center gap-2">
+                <Gauge className="w-4 h-4" />
+                LEARNED WEIGHTS EVOLUTION
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
+                How the model learns which factors matter most over time
+              </p>
+            </CardHeader>
+            <CardContent>
+              {!weightEvolution || weightEvolution.length === 0 ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  Insufficient data for weight evolution
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={400}>
+                  <LineChart data={weightEvolution}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.1} />
+                    <XAxis 
+                      dataKey="season"
+                      tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                      stroke="currentColor"
+                    />
+                    <YAxis 
+                      tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                      stroke="currentColor"
+                      domain={[0, 1]}
+                      tickFormatter={(value) => `${(value * 100).toFixed(0)}%`}
+                    />
+                    <Tooltip 
+                      contentStyle={{ 
+                        backgroundColor: 'hsl(var(--background))',
+                        border: '2px solid hsl(var(--foreground))',
+                        borderRadius: 0,
+                        fontFamily: 'monospace',
+                        fontSize: 12
+                      }}
+                      formatter={(value: number) => `${(value * 100).toFixed(1)}%`}
+                    />
+                    <Legend 
+                      wrapperStyle={{ fontFamily: 'monospace', fontSize: 10 }}
+                    />
+                    <Line type="monotone" dataKey="elo" stroke="hsl(var(--chart-1))" strokeWidth={2} name="Elo" />
+                    <Line type="monotone" dataKey="teamStats" stroke="hsl(var(--chart-2))" strokeWidth={2} name="Stats" />
+                    <Line type="monotone" dataKey="injuries" stroke="hsl(var(--chart-3))" strokeWidth={2} name="Injuries" />
+                    <Line type="monotone" dataKey="h2h" stroke="hsl(var(--chart-4))" strokeWidth={2} name="H2H" />
+                    <Line type="monotone" dataKey="rest" stroke="hsl(var(--chart-5))" strokeWidth={2} name="Rest" />
+                    <Line type="monotone" dataKey="home" stroke="hsl(170 60% 50%)" strokeWidth={2} name="Home" />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Elo Trends Tab */}
+        <TabsContent value="elo">
+          <Card className="border-2 border-foreground rounded-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-mono flex items-center gap-2">
+                <TrendingUp className="w-4 h-4" />
+                ELO RATING TRENDS
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
+                Track how team strength evolves throughout the season (Top 5 teams)
+              </p>
+            </CardHeader>
+            <CardContent>
+              {!eloTrends || Object.keys(eloTrends).length === 0 ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  Insufficient data for Elo visualization
+                </div>
+              ) : (() => {
+                // Transform data: merge all team series into unified dataset
+                const teamNames = Object.keys(eloTrends).slice(0, 5);
+                const dateMap = new Map<string, Record<string, number>>();
+                
+                // Collect all unique dates and team ratings
+                teamNames.forEach(teamName => {
+                  eloTrends[teamName].forEach((point: EloDataPoint) => {
+                    if (!dateMap.has(point.date)) {
+                      dateMap.set(point.date, { date: point.date } as any);
+                    }
+                    dateMap.get(point.date)![teamName] = point.eloRating;
+                  });
+                });
+                
+                // Convert to array and sort by date
+                const mergedData = Array.from(dateMap.values()).sort((a, b) => 
+                  new Date(a.date).getTime() - new Date(b.date).getTime()
+                );
+                
+                return (
+                  <ResponsiveContainer width="100%" height={400}>
+                    <LineChart data={mergedData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.1} />
+                      <XAxis 
+                        dataKey="date"
+                        tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                        stroke="currentColor"
+                      />
+                      <YAxis 
+                        tick={{ fontSize: 10, fontFamily: 'monospace' }}
+                        stroke="currentColor"
+                        domain={[1200, 1800]}
+                      />
+                      <Tooltip 
+                        contentStyle={{ 
+                          backgroundColor: 'hsl(var(--background))',
+                          border: '2px solid hsl(var(--foreground))',
+                          borderRadius: 0,
+                          fontFamily: 'monospace',
+                          fontSize: 12
+                        }}
+                      />
+                      <Legend 
+                        wrapperStyle={{ fontFamily: 'monospace', fontSize: 10 }}
+                      />
+                      {teamNames.map((teamName, idx) => (
+                        <Line 
+                          key={teamName}
+                          type="monotone" 
+                          dataKey={teamName}
+                          stroke={`hsl(var(--chart-${(idx % 5) + 1}))`}
+                          strokeWidth={2}
+                          name={teamName}
+                          dot={false}
+                          connectNulls
+                        />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                );
+              })()}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Uncertainty Tab */}
+        <TabsContent value="uncertainty">
+          <Card className="border-2 border-foreground rounded-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-mono flex items-center gap-2">
+                <Brain className="w-4 h-4" />
+                MONTE CARLO UNCERTAINTY
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
+                Bootstrap-based confidence intervals for prediction reliability (2024-25 season)
+              </p>
+            </CardHeader>
+            <CardContent>
+              {!uncertainty || !uncertainty.hasData ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  {uncertainty?.message || "Insufficient data for uncertainty quantification"}
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {/* Summary Stats */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="border-2 border-foreground rounded-none p-4 text-center">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">MEAN ACCURACY</div>
+                      <div className="text-3xl font-mono font-bold">
+                        {((uncertainty.meanPrediction ?? 0) * 100).toFixed(1)}%
+                      </div>
+                    </div>
+                    <div className="border-2 border-foreground rounded-none p-4 text-center">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">95% CONFIDENCE</div>
+                      <div className="text-xl font-mono font-bold">
+                        {((uncertainty.confidenceInterval?.lower ?? 0) * 100).toFixed(1)}% - {((uncertainty.confidenceInterval?.upper ?? 0) * 100).toFixed(1)}%
+                      </div>
+                    </div>
+                    <div className="border-2 border-foreground rounded-none p-4 text-center">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">RISK SCORE</div>
+                      <div className={`text-3xl font-mono font-bold ${
+                        (uncertainty.riskScore ?? 0) < 40 ? 'text-green-500' : 
+                        (uncertainty.riskScore ?? 0) < 60 ? 'text-yellow-500' : 
+                        'text-red-500'
+                      }`}>
+                        {uncertainty.riskScore ?? 0}/100
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        {uncertainty.category ?? 'Unknown'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Uncertainty Visualization */}
+                  <div className="border-2 border-foreground rounded-none p-6">
+                    <div className="relative h-24 bg-muted/30">
+                      <div className="absolute top-0 left-0 right-0 bottom-0 flex items-center px-4">
+                        {/* Confidence Interval Bar */}
+                        <div 
+                          className="absolute h-8 bg-blue-500/30 border-2 border-blue-500"
+                          style={{
+                            left: `${(uncertainty.confidenceInterval?.lower ?? 0) * 100}%`,
+                            right: `${(1 - (uncertainty.confidenceInterval?.upper ?? 1)) * 100}%`
+                          }}
+                        />
+                        {/* Mean Point */}
+                        <div 
+                          className="absolute w-1 h-12 bg-green-500"
+                          style={{
+                            left: `${(uncertainty.meanPrediction ?? 0) * 100}%`
+                          }}
+                        />
+                        {/* Labels */}
+                        <div className="absolute -bottom-8 left-0 text-xs font-mono">0%</div>
+                        <div className="absolute -bottom-8 right-0 text-xs font-mono">100%</div>
+                        <div 
+                          className="absolute -top-6 text-xs font-mono font-bold text-green-500"
+                          style={{
+                            left: `${(uncertainty.meanPrediction ?? 0) * 100}%`,
+                            transform: 'translateX(-50%)'
+                          }}
+                        >
+                          {((uncertainty.meanPrediction ?? 0) * 100).toFixed(1)}%
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-center mt-12 text-xs font-mono text-muted-foreground">
+                      Blue bar = 95% confidence interval • Green line = mean prediction
+                    </div>
+                  </div>
+
+                  <div className="border-2 border-foreground rounded-none p-4 bg-muted/10">
+                    <div className="text-xs font-mono">
+                      <span className="font-bold">INTERPRETATION:</span> Based on 1000 bootstrap simulations,
+                      the model's true accuracy for the 2024-25 season is estimated to be between{' '}
+                      <span className="font-bold text-blue-500">{((uncertainty.confidenceInterval?.lower ?? 0) * 100).toFixed(1)}%</span> and{' '}
+                      <span className="font-bold text-blue-500">{((uncertainty.confidenceInterval?.upper ?? 0) * 100).toFixed(1)}%</span>{' '}
+                      with 95% confidence. Volatility: {((uncertainty.volatility ?? 0) * 100).toFixed(2)}%
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
