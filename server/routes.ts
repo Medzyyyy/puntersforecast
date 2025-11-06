@@ -1830,6 +1830,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Monte Carlo Uncertainty - Get overall model uncertainty (Phase 5)
+  app.get('/api/ml/uncertainty/:season', async (req, res) => {
+    try {
+      const { season } = req.params;
+      const { estimateUncertainty, getUncertaintyCategory } = await import('./services/ml/monte-carlo');
+      
+      const modelVersion = "v2.0";
+      const uncertainty = await estimateUncertainty(modelVersion, season);
+      
+      if (!uncertainty) {
+        return res.json({
+          hasData: false,
+          message: "Insufficient historical data for uncertainty estimation",
+        });
+      }
+      
+      res.json({
+        hasData: true,
+        season,
+        ...uncertainty,
+        category: getUncertaintyCategory(uncertainty.riskScore),
+      });
+    } catch (error) {
+      console.error("Error fetching uncertainty estimate:", error);
+      res.status(500).json({ message: "Failed to fetch uncertainty estimate" });
+    }
+  });
+
   app.get('/api/achievements', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
