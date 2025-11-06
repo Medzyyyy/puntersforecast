@@ -71,14 +71,61 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 - Date-constrained queries for accurate historical analysis
 - Enables future Elo-based analytics dashboards
 
-**Data Flow:** AI generates raw confidence → Isotonic calibration applied → Users see calibrated probability → Match graded → Raw probability logged → Daily cron computes metrics and trains calibration → Elo ratings updated → Improved predictions next cycle.
+**ML Enhancements (Phase 3 - COMPLETED):** Logistic Regression for Auto-Learning Optimal Weights:
+
+**(1) Feature Extraction** - Differential feature vectors for binary classification:
+- Extracts home-away differences: Elo diff, stats diff, injury diff, H2H diff, rest diff, home advantage
+- Normalized vectors (e.g., 100 Elo points = 1.0) for stable gradient descent
+- Metadata tracking (league, team IDs, season) for analysis
+- Implemented in `server/services/ml/feature-extraction.ts`
+
+**(2) Logistic Regression Trainer** - Binary classification with gradient descent:
+- Sigmoid activation: P(home win) = 1 / (1 + exp(-z))
+- Full-batch gradient descent with learning rate decay (0.1 → 0.001)
+- L2 regularization (λ=0.01) prevents overfitting
+- Early stopping on convergence (threshold=1e-6)
+- Converts coefficients to normalized weights (sum to 1.0)
+- Implemented in `server/services/ml/logistic-regression.ts`
+
+**(3) Weight Manager** - Season-aware weight storage and retrieval:
+- Stores learned weights in `model_coeffs` table with season scoping
+- Automatic fallback to default weights if <100 samples available
+- Weight smoothing: 70% learned + 30% default to prevent overfitting
+- Season calculation from match dates (Oct-Jun cycle)
+- Implemented in `server/services/ml/weight-manager.ts`
+
+**(4) Model Trainer** - Automated training pipeline:
+- Orchestrates: fetch matches → extract features → train model → save weights
+- Separate models per league (NBA vs EPL have different dynamics)
+- Minimum 100 completed matches required for statistical validity
+- Reconstructs analytics from historical matches for feature consistency
+- Dataset balance tracking (home wins vs away wins)
+- Implemented in `server/services/ml/trainer.ts`
+
+**(5) Analytics Integration** - Learned weights as prediction foundation:
+- Fetches season-specific learned weights for each prediction
+- Uses learned weights as base, then applies historical learning adjustments (±10%)
+- Seamless fallback to Phase 2 defaults if learned weights unavailable
+- Maintains compatibility with point-based factors (H2H, rest, home)
+- Updated in `server/analytics-engine.ts`
+
+**(6) Daily Automation** - Automated cron job (5:00 AM UTC) trains models:
+- Runs after Elo updates (4:00 AM UTC) to use latest ratings
+- Trains separate models for NBA and EPL
+- Stores learned weights with sample count metadata
+- Scheduled in `server/cron-jobs.ts`
+
+**Current Weights:** Default Phase 2 weights (Elo 40%, teamStats 25%, injuries 20%, h2h 5%, rest 5%, home 5%) will be automatically replaced by learned weights once 100+ graded matches are available per league.
+
+**Data Flow:** AI generates raw confidence → Isotonic calibration applied → Users see calibrated probability → Match graded → Raw probability logged → Daily cron computes metrics and trains calibration → Elo ratings updated → Model weights retrained → Improved predictions next cycle.
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions (with separate raw and calibrated confidence fields), user picks, grading, gamification elements, chat, follows, notifications, and ML system tables:
 - `model_predictions_raw`: Raw prediction logging for calibration training
 - `calibration_isotonic`: Isotonic calibration mappings (PAV algorithm output)
 - `model_metrics_daily`: Daily Brier Score and Log Loss tracking
 - `team_performance_memory`: Extended with Bayesian reliability fields (bayesianReliability, reliabilityAlpha, reliabilityBeta)
 - `team_elo_daily`: Daily Elo rating snapshots with pre/post-game ratings (Phase 2)
-- `feature_audit`, `model_coeffs`: Reserved for future ML phases
+- `model_coeffs`: Learned weight coefficients from logistic regression (Phase 3)
+- `feature_audit`: Reserved for future ML phases
 Drizzle Kit manages migrations via `npm run db:push`.
 
 ### Feature Specifications
