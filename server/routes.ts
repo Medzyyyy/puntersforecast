@@ -2720,6 +2720,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[ELO-RECALC] Processing ${dates.length} days of matches`);
       
       let matchesProcessed = 0;
+      let debugCount = 0;
       
       // Process matches day by day
       for (const dateKey of dates) {
@@ -2761,13 +2762,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const winnerElo = homeWon ? homeElo : awayElo;
             const loserElo = homeWon ? awayElo : homeElo;
             
-            [newHomeElo, newAwayElo] = updateEloRatings(
+            const [newWinnerElo, newLoserElo] = updateEloRatings(
               winnerElo,
               loserElo,
               homeWon,
               match.league,
               false
             );
+            
+            // Assign back to home/away based on who won
+            newHomeElo = homeWon ? newWinnerElo : newLoserElo;
+            newAwayElo = homeWon ? newLoserElo : newWinnerElo;
+          }
+          
+          // Debug first few OKC matches
+          const homeTeam = allTeams.find(t => t.id === match.homeTeamId);
+          const awayTeam = allTeams.find(t => t.id === match.awayTeamId);
+          if (debugCount < 5 && (homeTeam?.name === 'Oklahoma City Thunder' || awayTeam?.name === 'Oklahoma City Thunder')) {
+            console.log(`[ELO-DEBUG] Match: ${homeTeam?.name} (${homeElo.toFixed(1)}) vs ${awayTeam?.name} (${awayElo.toFixed(1)})`);
+            console.log(`[ELO-DEBUG] Result: ${match.officialResult}, New Elos: ${homeTeam?.name}=${newHomeElo.toFixed(1)}, ${awayTeam?.name}=${newAwayElo.toFixed(1)}`);
+            debugCount++;
           }
           
           // Update Elo map
@@ -2790,7 +2804,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         const season = getSeasonFromDate(new Date(dateKey));
         
-        for (const teamId of teamsPlayedToday) {
+        for (const teamId of Array.from(teamsPlayedToday)) {
           const eloPre = dayPreElo.get(teamId) || 1500;
           const eloPost = teamEloMap.get(teamId) || 1500;
           const gamesPlayed = teamGamesPlayed.get(teamId) || 0;
