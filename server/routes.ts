@@ -2665,6 +2665,173 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Recalculate Elo ratings from season start
+  app.post('/api/admin/recalculate-elo', async (req, res) => {
+    try {
+      console.log('[ELO-RECALC] Starting Elo recalculation from season start...');
+      
+      const { updateEloRatings, saveEloSnapshot, formatDate, getSeasonFromDate } = await import('./services/ml/elo-engine');
+      
+      // Get all teams
+      const allTeams = await db.select().from(teams);
+      console.log(`[ELO-RECALC] Found ${allTeams.length} teams`);
+      
+      // Get all FINAL matches in chronological order
+      const finalMatches = await db
+        .select()
+        .from(matches)
+        .where(eq(matches.status, 'FINAL'))
+        .orderBy(matches.startTime);
+      
+      console.log(`[ELO-RECALC] Found ${finalMatches.length} FINAL matches to process`);
+      
+      if (finalMatches.length === 0) {
+        return res.json({
+          success: true,
+          message: 'No matches to process',
+          teamsProcessed: 0,
+          matchesProcessed: 0,
+        });
+      }
+      
+      // Initialize all teams at 1500 Elo
+      const teamEloMap = new Map<string, number>();
+      const teamGamesPlayed = new Map<string, number>();
+      
+      allTeams.forEach(team => {
+        teamEloMap.set(team.id, 1500);
+        teamGamesPlayed.set(team.id, 0);
+      });
+      
+      console.log('[ELO-RECALC] All teams initialized at 1500 Elo');
+      
+      // Group matches by date for daily snapshots
+      const matchesByDate = new Map<string, typeof finalMatches>();
+      
+      finalMatches.forEach(match => {
+        const dateKey = formatDate(new Date(match.startTime));
+        if (!matchesByDate.has(dateKey)) {
+          matchesByDate.set(dateKey, []);
+        }
+        matchesByDate.get(dateKey)!.push(match);
+      });
+      
+      const dates = Array.from(matchesByDate.keys()).sort();
+      console.log(`[ELO-RECALC] Processing ${dates.length} days of matches`);
+      
+      let matchesProcessed = 0;
+      
+      // Process matches day by day
+      for (const dateKey of dates) {
+        const dayMatches = matchesByDate.get(dateKey)!;
+        
+        // Store pre-game Elo ratings for this day
+        const dayPreElo = new Map<string, number>();
+        teamEloMap.forEach((elo, teamId) => {
+          dayPreElo.set(teamId, elo);
+        });
+        
+        // Process all matches on this day
+        for (const match of dayMatches) {
+          if (!match.officialResult) {
+            console.log(`[ELO-RECALC] Skipping match ${match.id} - no official result`);
+            continue;
+          }
+          
+          const homeElo = teamEloMap.get(match.homeTeamId) || 1500;
+          const awayElo = teamEloMap.get(match.awayTeamId) || 1500;
+          
+          // Determine winner/loser and whether it's a draw
+          const isDraw = match.officialResult === 'DRAW';
+          let newHomeElo: number;
+          let newAwayElo: number;
+          
+          if (isDraw) {
+            // For draws, use the updateEloRatings with isDraw=true
+            // The function expects winner/loser format, but for draws it doesn't matter
+            [newHomeElo, newAwayElo] = updateEloRatings(
+              homeElo,
+              awayElo,
+              true, // isWinnerHome (doesn't matter for draws)
+              match.league,
+              true // isDraw
+            );
+          } else {
+            const homeWon = match.officialResult === 'HOME';
+            const winnerElo = homeWon ? homeElo : awayElo;
+            const loserElo = homeWon ? awayElo : homeElo;
+            
+            [newHomeElo, newAwayElo] = updateEloRatings(
+              winnerElo,
+              loserElo,
+              homeWon,
+              match.league,
+              false
+            );
+          }
+          
+          // Update Elo map
+          teamEloMap.set(match.homeTeamId, newHomeElo);
+          teamEloMap.set(match.awayTeamId, newAwayElo);
+          
+          // Update games played
+          teamGamesPlayed.set(match.homeTeamId, (teamGamesPlayed.get(match.homeTeamId) || 0) + 1);
+          teamGamesPlayed.set(match.awayTeamId, (teamGamesPlayed.get(match.awayTeamId) || 0) + 1);
+          
+          matchesProcessed++;
+        }
+        
+        // Save daily snapshots for all teams that played on this day
+        const teamsPlayedToday = new Set<string>();
+        dayMatches.forEach(match => {
+          teamsPlayedToday.add(match.homeTeamId);
+          teamsPlayedToday.add(match.awayTeamId);
+        });
+        
+        const season = getSeasonFromDate(new Date(dateKey));
+        
+        for (const teamId of teamsPlayedToday) {
+          const eloPre = dayPreElo.get(teamId) || 1500;
+          const eloPost = teamEloMap.get(teamId) || 1500;
+          const gamesPlayed = teamGamesPlayed.get(teamId) || 0;
+          
+          await saveEloSnapshot(teamId, dateKey, season, eloPre, eloPost, gamesPlayed);
+        }
+        
+        console.log(`[ELO-RECALC] Processed ${dateKey}: ${dayMatches.length} matches`);
+      }
+      
+      console.log(`[ELO-RECALC] Recalculation complete!`);
+      console.log(`[ELO-RECALC] Processed ${matchesProcessed} matches`);
+      console.log(`[ELO-RECALC] Updated Elo for ${allTeams.length} teams`);
+      
+      // Log top 5 teams by Elo
+      const sortedTeams = Array.from(teamEloMap.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5);
+      
+      console.log('[ELO-RECALC] Top 5 teams by Elo:');
+      for (const [teamId, elo] of sortedTeams) {
+        const team = allTeams.find(t => t.id === teamId);
+        console.log(`  ${team?.name}: ${elo.toFixed(1)}`);
+      }
+      
+      res.json({
+        success: true,
+        message: 'Elo ratings recalculated successfully',
+        teamsProcessed: allTeams.length,
+        matchesProcessed,
+        daysProcessed: dates.length,
+      });
+    } catch (error: any) {
+      console.error('[ELO-RECALC] Error recalculating Elo:', error);
+      res.status(500).json({ 
+        message: 'Failed to recalculate Elo ratings',
+        error: error.message
+      });
+    }
+  });
+
   app.post('/api/admin/backfill-achievements', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
