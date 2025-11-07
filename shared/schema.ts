@@ -236,6 +236,67 @@ export const playerImpact = pgTable("player_impact", {
 export type PlayerImpact = typeof playerImpact.$inferSelect;
 export type InsertPlayerImpact = typeof playerImpact.$inferInsert;
 
+// Player Game Statistics - Boxscore data for completed games
+export const playerGameStats = pgTable("player_game_stats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  playerName: varchar("player_name").notNull(),
+  playerApiId: varchar("player_api_id"), // External API ID
+  
+  // Universal stats (both NBA and EPL)
+  minutes: varchar("minutes"), // Playing time (e.g., "32:15" or "90")
+  
+  // NBA-specific stats
+  points: integer("points"),
+  rebounds: integer("rebounds"),
+  assists: integer("assists"),
+  steals: integer("steals"),
+  blocks: integer("blocks"),
+  turnovers: integer("turnovers"),
+  fouls: integer("fouls"),
+  fieldGoalsMade: integer("field_goals_made"),
+  fieldGoalsAttempted: integer("field_goals_attempted"),
+  threePointersMade: integer("three_pointers_made"),
+  threePointersAttempted: integer("three_pointers_attempted"),
+  freeThrowsMade: integer("free_throws_made"),
+  freeThrowsAttempted: integer("free_throws_attempted"),
+  plusMinus: integer("plus_minus"),
+  
+  // EPL/Soccer-specific stats
+  goals: integer("goals"),
+  shots: integer("shots"),
+  shotsOnTarget: integer("shots_on_target"),
+  passes: integer("passes"),
+  passesCompleted: integer("passes_completed"),
+  tackles: integer("tackles"),
+  interceptions: integer("interceptions"),
+  foulsCommitted: integer("fouls_committed"),
+  foulsSuffered: integer("fouls_suffered"),
+  yellowCards: integer("yellow_cards"),
+  redCards: integer("red_cards"),
+  saves: integer("saves"), // For goalkeepers
+  
+  // Metadata
+  isStarter: boolean("is_starter").notNull().default(false),
+  position: varchar("position"), // Position played
+  
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_player_game_stats_match").on(table.matchId),
+  index("idx_player_game_stats_team").on(table.teamId),
+  index("idx_player_game_stats_player").on(table.playerName),
+]);
+
+export type PlayerGameStats = typeof playerGameStats.$inferSelect;
+export type InsertPlayerGameStats = typeof playerGameStats.$inferInsert;
+
+export const insertPlayerGameStatsSchema = createInsertSchema(playerGameStats).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertPlayerGameStatsType = z.infer<typeof insertPlayerGameStatsSchema>;
+
 // Predictions table
 export const predictions = pgTable("predictions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
