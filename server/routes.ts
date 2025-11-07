@@ -3149,6 +3149,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Backfill player stats for completed NBA games (Phase 4 ML Enhancement)
+  app.post('/api/admin/backfill-player-stats', isAuthenticated, async (req: any, res) => {
+    try {
+      // Admin authorization check
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      if (userId !== adminUserId) {
+        return res.status(403).json({
+          success: false,
+          message: "Unauthorized: Admin access required"
+        });
+      }
+      
+      const { limit, dryRun } = req.body;
+      
+      const maxLimit = limit || 50;
+      const isDryRun = dryRun === true;
+      
+      console.log(`[ADMIN] Starting player stats backfill (limit: ${maxLimit}, dryRun: ${isDryRun})`);
+      
+      const { backfillPlayerStats } = await import('./services/player-stats-backfill');
+      
+      // Run backfill asynchronously
+      backfillPlayerStats(maxLimit, isDryRun)
+        .then(result => {
+          console.log(`[ADMIN] Player stats backfill complete:`, result);
+        })
+        .catch(err => {
+          console.error(`[ADMIN] Error in player stats backfill:`, err);
+        });
+      
+      res.json({ 
+        success: true, 
+        message: `Player stats backfill started. Processing up to ${maxLimit} matches. Check logs for progress.`,
+        limit: maxLimit,
+        dryRun: isDryRun
+      });
+    } catch (error: any) {
+      console.error("[ADMIN] Error triggering player stats backfill:", error);
+      res.status(500).json({ message: "Failed to trigger player stats backfill", error: error.message });
+    }
+  });
+
+  // Get player stats backfill progress
+  app.get('/api/admin/player-stats-progress', isAuthenticated, async (req: any, res) => {
+    try {
+      // Admin authorization check
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      if (userId !== adminUserId) {
+        return res.status(403).json({
+          success: false,
+          message: "Unauthorized: Admin access required"
+        });
+      }
+      
+      const { getBackfillProgress } = await import('./services/player-stats-backfill');
+      const progress = await getBackfillProgress();
+      
+      res.json(progress);
+    } catch (error: any) {
+      console.error("[ADMIN] Error getting backfill progress:", error);
+      res.status(500).json({ message: "Failed to get backfill progress", error: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
