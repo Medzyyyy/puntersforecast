@@ -38,7 +38,8 @@ export async function updateUserStars(
   userId: string,
   isCorrect: boolean,
   isGold: boolean,
-  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string }
+  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
+  pickChoice?: "AGREE" | "DISAGREE"
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -58,8 +59,16 @@ export async function updateUserStars(
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     
-    // Gold picks give 3 stars, regular picks give 1 star
-    starsDelta = isGold ? 3 : 1;
+    // Gold picks give 3 stars
+    // DISAGREE picks give 2 stars
+    // Regular AGREE picks give 1 star
+    if (isGold) {
+      starsDelta = 3;
+    } else if (pickChoice === "DISAGREE") {
+      starsDelta = 2;
+    } else {
+      starsDelta = 1;
+    }
 
     if (newStreak % 3 === 0) {
       // Streak bonus: +1 for regular picks, +2 for gold picks

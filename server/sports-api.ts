@@ -762,11 +762,17 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       }
 
       const isGoldWinner = dailyGold?.winnerId === pick.userId && dailyGold?.claimedMatchId === matchId;
+      
+      // Pass pick choice for star calculation (DISAGREE picks worth 2 stars)
+      const pickChoice = (pick.choice === "AGREE" || pick.choice === "DISAGREE") 
+        ? pick.choice 
+        : undefined;
+      
       await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {
         matchId,
         homeTeam: homeTeam?.name || "",
         awayTeam: awayTeam?.name || "",
-      });
+      }, pickChoice);
     }
 
     // Send notifications

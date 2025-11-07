@@ -2677,11 +2677,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
           (pick.choice === "DISAGREE" && !isMachineCorrect);
 
         const isGoldWinner = dailyGold?.winnerId === pick.userId && dailyGold?.claimedMatchId === matchId;
+        
+        // Pass pick choice for star calculation (DISAGREE picks worth 2 stars)
+        const pickChoice = (pick.choice === "AGREE" || pick.choice === "DISAGREE") 
+          ? pick.choice as "AGREE" | "DISAGREE"
+          : undefined;
+        
         await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {
           matchId,
           homeTeam: homeTeam?.name || "",
           awayTeam: awayTeam?.name || "",
-        });
+        }, pickChoice);
         
         // Check all achievements after updating user stars
         await checkAllAchievements(pick.userId);
