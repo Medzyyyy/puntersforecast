@@ -2723,15 +2723,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const { updateEloRatings, saveEloSnapshot, formatDate, getSeasonFromDate } = await import('./services/ml/elo-engine');
       
+      // Season start date: October 10, 2025
+      const seasonStartDate = new Date('2025-10-10T00:00:00Z');
+      console.log(`[ELO-RECALC] Season start date: ${seasonStartDate.toISOString()}`);
+      
       // Get all teams
       const allTeams = await db.select().from(teams);
       console.log(`[ELO-RECALC] Found ${allTeams.length} teams`);
       
-      // Get all FINAL matches in chronological order
+      // Get all FINAL matches from season start in chronological order
       const finalMatches = await db
         .select()
         .from(matches)
-        .where(eq(matches.status, 'FINAL'))
+        .where(and(
+          eq(matches.status, 'FINAL'),
+          sql`${matches.startTime} >= ${seasonStartDate.toISOString()}`
+        ))
         .orderBy(matches.startTime);
       
       console.log(`[ELO-RECALC] Found ${finalMatches.length} FINAL matches to process`);
