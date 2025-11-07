@@ -2272,6 +2272,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/matches/:matchId/player-stats', async (req, res) => {
+    try {
+      const { matchId } = req.params;
+      const match = await storage.getMatch(matchId);
+      
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      // Only return stats for completed matches
+      if (match.status !== 'completed') {
+        return res.json({ playerStats: [] });
+      }
+
+      const playerStats = await storage.getPlayerGameStatsByMatch(matchId);
+      
+      // Separate stats by team
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      
+      const homePlayerStats = playerStats.filter(s => s.teamId === match.homeTeamId);
+      const awayPlayerStats = playerStats.filter(s => s.teamId === match.awayTeamId);
+
+      res.json({
+        match: {
+          id: match.id,
+          homeTeamName: homeTeam?.name || '',
+          awayTeamName: awayTeam?.name || '',
+          sport: match.sport,
+          league: match.league,
+        },
+        homePlayerStats,
+        awayPlayerStats,
+      });
+    } catch (error) {
+      console.error("Error fetching player stats:", error);
+      res.status(500).json({ message: "Failed to fetch player stats" });
+    }
+  });
+
   app.patch('/api/notifications/:id/read', isAuthenticated, async (req: any, res) => {
     try {
       const { id } = req.params;
