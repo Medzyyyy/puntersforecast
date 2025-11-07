@@ -13,7 +13,7 @@ import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-job
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams } from "@shared/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, desc, and, inArray, lte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 
@@ -1138,16 +1138,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
           league: teams.league,
         })
         .from(teams)
-        .where(sql`${teams.league} IN ('NBA', 'EPL')`);
+        .where(inArray(teams.league, ['NBA', 'EPL']));
       
       const teamRankings = await Promise.all(
         allTeamsWithElo.map(async (team) => {
           // Get latest Elo rating
           const latestElo = await db
-            .select()
+            .select({
+              eloPost: teamEloDaily.eloPost,
+              date: teamEloDaily.date,
+            })
             .from(teamEloDaily)
             .where(eq(teamEloDaily.teamId, team.teamId))
-            .orderBy(sql`${teamEloDaily.date} DESC`)
+            .orderBy(desc(teamEloDaily.date))
             .limit(1);
           
           const currentElo = latestElo.length > 0 ? latestElo[0].eloPost : 1500;
@@ -1158,12 +1161,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const sevenDaysAgoStr = sevenDaysAgo.toISOString().substring(0, 10);
           
           const oldElo = await db
-            .select()
+            .select({
+              eloPost: teamEloDaily.eloPost,
+              date: teamEloDaily.date,
+            })
             .from(teamEloDaily)
             .where(
-              sql`${teamEloDaily.teamId} = ${team.teamId} AND ${teamEloDaily.date} <= ${sevenDaysAgoStr}`
+              and(
+                eq(teamEloDaily.teamId, team.teamId),
+                lte(teamEloDaily.date, sevenDaysAgoStr)
+              )
             )
-            .orderBy(sql`${teamEloDaily.date} DESC`)
+            .orderBy(desc(teamEloDaily.date))
             .limit(1);
           
           const eloChange = oldElo.length > 0 ? Math.round(currentElo - oldElo[0].eloPost) : 0;
