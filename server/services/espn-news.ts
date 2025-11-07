@@ -47,10 +47,37 @@ interface ESPNGameSummary {
       team: {
         displayName: string;
         abbreviation: string;
+        id: string;
       };
       statistics: Array<{
         name: string;
         displayValue: string;
+      }>;
+    }>;
+    players?: Array<{
+      team: {
+        id: string;
+        displayName: string;
+        abbreviation: string;
+      };
+      statistics: Array<{
+        name: string;
+        keys: string[];
+        text: string;
+        labels: string[];
+        descriptions: string[];
+        athletes: Array<{
+          athlete: {
+            id: string;
+            displayName: string;
+            shortName: string;
+            position?: {
+              abbreviation: string;
+            };
+          };
+          starter: boolean;
+          stats: string[]; // Array of stat values matching keys
+        }>;
       }>;
     }>;
   };
@@ -210,5 +237,92 @@ export const fetchEPLGameSummary = memoizee(fetchEPLGameSummaryUncached, {
   maxAge: 60 * 60 * 1000,
   promise: true,
 });
+
+/**
+ * Parse player statistics from ESPN boxscore data
+ * @param boxscoreData - ESPN boxscore data from game summary
+ * @param matchId - Internal match ID for reference
+ * @param teamMappings - Map of ESPN team ID to internal team ID
+ * @returns Array of player statistics ready for database insertion
+ */
+export function parseESPNPlayerStats(
+  boxscoreData: ESPNGameSummary['boxscore'],
+  matchId: string,
+  teamMappings: Map<string, string> // ESPN team ID -> internal team ID
+) {
+  if (!boxscoreData?.players || !boxscoreData.players.length) {
+    return [];
+  }
+
+  const playerStats: any[] = [];
+
+  for (const teamData of boxscoreData.players) {
+    const espnTeamId = teamData.team.id;
+    const internalTeamId = teamMappings.get(espnTeamId);
+
+    if (!internalTeamId) {
+      console.warn(`[ESPN-PLAYER-STATS] Team ID mapping not found for ESPN team ${espnTeamId}`);
+      continue;
+    }
+
+    // ESPN provides different stat categories (usually just one category with all stats)
+    for (const statCategory of teamData.statistics) {
+      const keys = statCategory.keys; // e.g., ['MIN', 'FG', '3PT', 'FT', 'OREB', 'DREB', 'REB', 'AST', 'STL', 'BLK', 'TO', 'PF', 'PTS']
+
+      for (const athleteData of statCategory.athletes) {
+        const stats = athleteData.stats; // Array of values matching keys
+        const statMap = new Map<string, string>();
+
+        // Create a map of stat keys to values
+        keys.forEach((key, index) => {
+          statMap.set(key, stats[index] || '0');
+        });
+
+        // Helper to parse stat value (handles "X-Y" format)
+        const parseStat = (key: string, index: number = 0): number => {
+          const value = statMap.get(key) || '0';
+          if (value.includes('-')) {
+            const parts = value.split('-');
+            return parseInt(parts[index] || '0', 10) || 0;
+          }
+          return parseInt(value, 10) || 0;
+        };
+
+        // Parse NBA stats
+        const playerStat = {
+          matchId,
+          teamId: internalTeamId,
+          playerName: athleteData.athlete.displayName,
+          playerApiId: athleteData.athlete.id,
+          isStarter: athleteData.starter,
+          position: athleteData.athlete.position?.abbreviation || null,
+          
+          // Universal
+          minutes: statMap.get('MIN') || '0',
+          
+          // NBA stats
+          points: parseStat('PTS'),
+          rebounds: parseStat('REB'),
+          assists: parseStat('AST'),
+          steals: parseStat('STL'),
+          blocks: parseStat('BLK'),
+          turnovers: parseStat('TO'),
+          fouls: parseStat('PF'),
+          fieldGoalsMade: parseStat('FG', 0), // "X-Y" format
+          fieldGoalsAttempted: parseStat('FG', 1),
+          threePointersMade: parseStat('3PT', 0),
+          threePointersAttempted: parseStat('3PT', 1),
+          freeThrowsMade: parseStat('FT', 0),
+          freeThrowsAttempted: parseStat('FT', 1),
+          plusMinus: parseStat('+/-'),
+        };
+
+        playerStats.push(playerStat);
+      }
+    }
+  }
+
+  return playerStats;
+}
 
 export type { ESPNArticle, ESPNTeamInfo, ESPNGameSummary };

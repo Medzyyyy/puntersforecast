@@ -81,6 +81,9 @@ import {
   bankrollHistory,
   type BankrollHistory,
   type InsertBankrollHistory,
+  playerGameStats,
+  type PlayerGameStats,
+  type InsertPlayerGameStats,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt } from "drizzle-orm";
@@ -214,6 +217,11 @@ export interface IStorage {
   getBankrollHistory(limit?: number): Promise<BankrollHistory[]>;
   getCurrentBankroll(): Promise<number>;
   getTeamById(teamId: string): Promise<Team | undefined>;
+  
+  // Player Game Stats
+  savePlayerGameStats(stats: any[]): Promise<void>;
+  getPlayerGameStatsByMatch(matchId: string): Promise<any[]>;
+  deletePlayerGameStats(matchId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1763,6 +1771,29 @@ export class DatabaseStorage implements IStorage {
 
   async getTeamById(teamId: string): Promise<Team | undefined> {
     return await this.getTeam(teamId);
+  }
+
+  async savePlayerGameStats(stats: any[]): Promise<void> {
+    if (stats.length === 0) return;
+    
+    await db.insert(playerGameStats).values(stats);
+  }
+
+  async getPlayerGameStatsByMatch(matchId: string): Promise<any[]> {
+    return await db
+      .select()
+      .from(playerGameStats)
+      .where(eq(playerGameStats.matchId, matchId))
+      .orderBy(
+        desc(playerGameStats.isStarter), // Starters first
+        desc(playerGameStats.points) // Then by points scored
+      );
+  }
+
+  async deletePlayerGameStats(matchId: string): Promise<void> {
+    await db
+      .delete(playerGameStats)
+      .where(eq(playerGameStats.matchId, matchId));
   }
 }
 
