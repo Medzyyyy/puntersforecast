@@ -2709,16 +2709,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Recalculate Elo ratings from season start
   app.post('/api/admin/recalculate-elo', isAuthenticated, async (req: any, res) => {
     try {
-      // Admin authorization check
-      const userId = req.user?.claims?.sub || req.session?.userId;
-      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
-      if (userId !== adminUserId) {
-        return res.status(403).json({
-          success: false,
-          message: "Unauthorized: Admin access required"
-        });
-      }
-      
       console.log('[ELO-RECALC] Starting Elo recalculation from season start...');
       
       const { updateEloRatings, saveEloSnapshot, formatDate, getSeasonFromDate } = await import('./services/ml/elo-engine');
