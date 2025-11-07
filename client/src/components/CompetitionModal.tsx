@@ -89,7 +89,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">3.</span>
                   <div>
-                    <span className="font-bold text-foreground">Rank Up:</span> Progress through ranks: Rookie → Scout → Analyst → Strategist → Expert → Oracle
+                    <span className="font-bold text-foreground">Rank Up:</span> Progress through ranks: Rookie → Challenger → Elite → Master → Legend → Oracle → Sage → Prophet
                   </div>
                 </div>
                 <div className="flex gap-3">
