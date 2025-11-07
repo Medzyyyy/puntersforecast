@@ -17,7 +17,7 @@
  */
 
 import type { PredictionFeatures } from "./feature-extraction";
-import { featuresToVector, FEATURE_NAMES } from "./feature-extraction";
+import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES } from "./feature-extraction";
 
 export interface TrainingExample {
   features: PredictionFeatures;
@@ -131,6 +131,7 @@ export function trainLogisticRegression(
     lambda?: number;      // L2 regularization strength
     maxIterations?: number;
     convergenceThreshold?: number;
+    useEnhancedFeatures?: boolean; // Use player-stats-based features
   } = {}
 ): { weights: ModelWeights; metrics: TrainingMetrics } {
   const {
@@ -138,17 +139,22 @@ export function trainLogisticRegression(
     lambda = 0.01,
     maxIterations = 1000,
     convergenceThreshold = 1e-6,
+    useEnhancedFeatures = false,
   } = options;
   
-  console.log(`[LR TRAINER] Training on ${examples.length} samples`);
+  // Choose feature names based on model type
+  const featureNames = useEnhancedFeatures ? ENHANCED_FEATURE_NAMES : FEATURE_NAMES;
+  
+  console.log(`[LR TRAINER] Training ${useEnhancedFeatures ? 'ENHANCED' : 'CORE'} model on ${examples.length} samples`);
+  console.log(`[LR TRAINER] Features: ${featureNames.length} (${featureNames.join(', ')})`);
   console.log(`[LR TRAINER] Hyperparameters: lr=${learningRate}, lambda=${lambda}, maxIter=${maxIterations}`);
   
   // Convert examples to feature matrix X and target vector y
-  const X = examples.map(ex => featuresToVector(ex.features));
+  const X = examples.map(ex => featuresToVector(ex.features, useEnhancedFeatures));
   const y = examples.map(ex => ex.outcome);
   
-  // Initialize weights (small random values)
-  let weights = new Array(FEATURE_NAMES.length + 1).fill(0).map(() => (Math.random() - 0.5) * 0.01);
+  // Initialize weights (small random values) - size depends on number of features
+  let weights = new Array(featureNames.length + 1).fill(0).map(() => (Math.random() - 0.5) * 0.01);
   
   let prevLoss = Infinity;
   let iteration = 0;
@@ -193,10 +199,10 @@ export function trainLogisticRegression(
   console.log(`[LR TRAINER] Training accuracy: ${(trainingAccuracy * 100).toFixed(1)}%`);
   console.log(`[LR TRAINER] Learned weights:`, weights);
   
-  // Package weights into model format
+  // Package weights into model format using appropriate feature names
   const modelWeights: ModelWeights = {
     intercept: weights[0],
-    coefficients: FEATURE_NAMES.reduce((acc, name, i) => {
+    coefficients: featureNames.reduce((acc, name, i) => {
       acc[name] = weights[i + 1];
       return acc;
     }, {} as Record<string, number>),
@@ -211,6 +217,35 @@ export function trainLogisticRegression(
       trainingAccuracy,
     },
   };
+}
+
+/**
+ * Make prediction using learned model weights
+ * 
+ * @param features - Prediction features
+ * @param modelWeights - Trained model weights
+ * @param useEnhancedFeatures - Whether to use enhanced features
+ * @returns Probability of home win (0 to 1)
+ */
+export function predictWithModel(
+  features: PredictionFeatures,
+  modelWeights: ModelWeights,
+  useEnhancedFeatures: boolean = false
+): number {
+  // Convert features to vector
+  const featureVector = featuresToVector(features, useEnhancedFeatures);
+  
+  // Choose appropriate feature names
+  const featureNames = useEnhancedFeatures ? ENHANCED_FEATURE_NAMES : FEATURE_NAMES;
+  
+  // Build weight array [intercept, w1, w2, ..., wn]
+  const weights = [
+    modelWeights.intercept,
+    ...featureNames.map(name => modelWeights.coefficients[name] || 0),
+  ];
+  
+  // Make prediction using sigmoid
+  return predict(featureVector, weights);
 }
 
 /**
