@@ -1174,15 +1174,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
               matchId: matches.id,
               homeTeamId: matches.homeTeamId,
               awayTeamId: matches.awayTeamId,
-              homeScore: matches.homeScore,
-              awayScore: matches.awayScore,
+              homeScore: matches.homeTeamScore,
+              awayScore: matches.awayTeamScore,
             })
             .from(matches)
             .where(
               sql`(${matches.homeTeamId} = ${team.teamId} OR ${matches.awayTeamId} = ${team.teamId}) 
                   AND ${matches.status} = 'final' 
-                  AND ${matches.homeScore} IS NOT NULL 
-                  AND ${matches.awayScore} IS NOT NULL`
+                  AND ${matches.homeTeamScore} IS NOT NULL 
+                  AND ${matches.awayTeamScore} IS NOT NULL`
             );
           
           let wins = 0;
