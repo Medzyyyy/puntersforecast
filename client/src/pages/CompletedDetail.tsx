@@ -7,6 +7,14 @@ import { Link } from "wouter";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import { FormattedAnalysis } from "@/lib/formatAnalysis";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface CompletedDetailData {
   match: {
@@ -45,13 +53,125 @@ interface CompletedDetailData {
   isGold: boolean;
 }
 
+interface PlayerStat {
+  playerName: string;
+  position: string | null;
+  isStarter: boolean;
+  minutes: string;
+  points: number;
+  rebounds: number;
+  assists: number;
+  steals: number;
+  blocks: number;
+  turnovers: number;
+  fouls: number;
+  fieldGoalsMade: number;
+  fieldGoalsAttempted: number;
+  threePointersMade: number;
+  threePointersAttempted: number;
+  freeThrowsMade: number;
+  freeThrowsAttempted: number;
+  plusMinus: number;
+}
+
+interface PlayerStatsData {
+  match: {
+    id: string;
+    homeTeamName: string;
+    awayTeamName: string;
+    sport: string;
+    league: string;
+  };
+  homePlayerStats: PlayerStat[];
+  awayPlayerStats: PlayerStat[];
+}
+
+function BoxScore({ teamName, playerStats }: { teamName: string; playerStats: PlayerStat[] }) {
+  if (!playerStats || playerStats.length === 0) {
+    return null;
+  }
+
+  const calculateFGPct = (made: number, attempted: number) => {
+    if (attempted === 0) return '0.0';
+    return ((made / attempted) * 100).toFixed(1);
+  };
+
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-mono font-bold" data-testid={`text-team-${teamName}`}>
+        {teamName}
+      </h3>
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow className="border-border">
+              <TableHead className="font-mono text-xs">PLAYER</TableHead>
+              <TableHead className="font-mono text-xs text-center">MIN</TableHead>
+              <TableHead className="font-mono text-xs text-center">PTS</TableHead>
+              <TableHead className="font-mono text-xs text-center">REB</TableHead>
+              <TableHead className="font-mono text-xs text-center">AST</TableHead>
+              <TableHead className="font-mono text-xs text-center">FG</TableHead>
+              <TableHead className="font-mono text-xs text-center">3PT</TableHead>
+              <TableHead className="font-mono text-xs text-center">FT</TableHead>
+              <TableHead className="font-mono text-xs text-center">+/-</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {playerStats.map((player, idx) => (
+              <TableRow key={idx} className="border-border" data-testid={`row-player-${idx}`}>
+                <TableCell className="font-mono text-xs">
+                  <div className="flex items-center gap-2">
+                    {player.position && (
+                      <span className="text-muted-foreground">{player.position}</span>
+                    )}
+                    <span className={player.isStarter ? 'font-semibold' : ''}>
+                      {player.playerName}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className="font-mono text-xs text-center">{player.minutes}</TableCell>
+                <TableCell className="font-mono text-xs text-center font-semibold">
+                  {player.points}
+                </TableCell>
+                <TableCell className="font-mono text-xs text-center">{player.rebounds}</TableCell>
+                <TableCell className="font-mono text-xs text-center">{player.assists}</TableCell>
+                <TableCell className="font-mono text-xs text-center text-muted-foreground">
+                  {player.fieldGoalsMade}-{player.fieldGoalsAttempted}
+                  <span className="ml-1">
+                    ({calculateFGPct(player.fieldGoalsMade, player.fieldGoalsAttempted)}%)
+                  </span>
+                </TableCell>
+                <TableCell className="font-mono text-xs text-center text-muted-foreground">
+                  {player.threePointersMade}-{player.threePointersAttempted}
+                </TableCell>
+                <TableCell className="font-mono text-xs text-center text-muted-foreground">
+                  {player.freeThrowsMade}-{player.freeThrowsAttempted}
+                </TableCell>
+                <TableCell className="font-mono text-xs text-center">
+                  {player.plusMinus > 0 ? '+' : ''}{player.plusMinus}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 export default function CompletedDetail() {
   const [, params] = useRoute("/completed/:id");
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
     enabled: !!params?.id,
+  });
+
+  const { data: playerStatsData, isLoading: isLoadingStats } = useQuery<PlayerStatsData>({
+    queryKey: ["/api/matches", params?.id, "player-stats"],
+    enabled: !!params?.id && data?.match?.sport?.toLowerCase() === 'basketball',
   });
 
   if (isLoading) {
@@ -234,6 +354,48 @@ export default function CompletedDetail() {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {match.sport?.toLowerCase() === 'basketball' && playerStatsData && (playerStatsData.homePlayerStats.length > 0 || playerStatsData.awayPlayerStats.length > 0) && (
+            <div className="border-t border-border pt-6">
+              <button
+                onClick={() => setStatsOpen(!statsOpen)}
+                className="flex items-center gap-2 text-sm font-mono mb-4 hover:text-foreground transition-colors"
+                data-testid="button-toggle-stats"
+              >
+                Player Statistics
+                {statsOpen ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
+              </button>
+
+              {statsOpen && (
+                <div className="space-y-6" data-testid="section-player-stats">
+                  {isLoadingStats ? (
+                    <div className="text-sm font-mono text-muted-foreground">
+                      Loading player statistics...
+                    </div>
+                  ) : (
+                    <>
+                      {playerStatsData.awayPlayerStats.length > 0 && (
+                        <BoxScore 
+                          teamName={playerStatsData.match.awayTeamName} 
+                          playerStats={playerStatsData.awayPlayerStats} 
+                        />
+                      )}
+                      {playerStatsData.homePlayerStats.length > 0 && (
+                        <BoxScore 
+                          teamName={playerStatsData.match.homeTeamName} 
+                          playerStats={playerStatsData.homePlayerStats} 
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

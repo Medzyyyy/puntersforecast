@@ -655,6 +655,40 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       finalizedAt: new Date(),
     });
 
+    // Fetch and save player statistics for NBA games
+    if (match.sport.toLowerCase() === 'basketball' && match.league === 'NBA' && match.externalId) {
+      try {
+        const { fetchNBAGameSummary, parseESPNPlayerStats } = await import("./services/espn-news");
+        
+        console.log(`[AUTO-GRADE] Fetching player stats for NBA game ${match.externalId}`);
+        const gameSummary = await fetchNBAGameSummary(match.externalId);
+        
+        if (gameSummary?.boxscore) {
+          // Create mapping of ESPN team IDs to internal team IDs
+          const teamMappings = new Map<string, string>();
+          
+          // Map home and away teams using ESPN team IDs
+          if (homeTeam?.espnTeamId) {
+            teamMappings.set(homeTeam.espnTeamId, match.homeTeamId);
+          }
+          if (awayTeam?.espnTeamId) {
+            teamMappings.set(awayTeam.espnTeamId, match.awayTeamId);
+          }
+          
+          const playerStats = parseESPNPlayerStats(gameSummary.boxscore, matchId, teamMappings);
+          
+          if (playerStats.length > 0) {
+            await storage.savePlayerGameStats(playerStats);
+            console.log(`[AUTO-GRADE] Saved ${playerStats.length} player stats for match ${matchId}`);
+          } else {
+            console.log(`[AUTO-GRADE] No player stats found for match ${matchId}`);
+          }
+        }
+      } catch (error) {
+        console.error(`[AUTO-GRADE] Failed to fetch/save player stats for match ${matchId}:`, error);
+      }
+    }
+
     // Log prediction outcome for ML metrics tracking
     try {
       const { logRawPrediction } = await import("./services/ml/metrics");
