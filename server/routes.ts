@@ -1142,7 +1142,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get all graded matches for W-L records
       const allGradedMatches = await db.query.matches.findMany({
-        where: (matches, { eq }) => eq(matches.status, 'final'),
+        where: (matches, { eq }) => eq(matches.status, 'FINAL'),
         columns: {
           id: true,
           homeTeamId: true,

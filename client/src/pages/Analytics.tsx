@@ -111,6 +111,7 @@ interface UncertaintyData {
 export default function Analytics() {
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
+  const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL'>('ALL');
   const { toast } = useToast();
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
@@ -262,12 +263,47 @@ export default function Analytics() {
 
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
-              <CardTitle className="text-sm font-mono">
-                Teams Ranked by Elo Power Rating
-              </CardTitle>
-              <p className="text-xs text-muted-foreground font-mono mt-2">
-                Dynamic rating system adjusting with every game. CHG shows 7-day movement.
-              </p>
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <CardTitle className="text-sm font-mono">
+                    Teams Ranked by Elo Power Rating
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground font-mono mt-2">
+                    Dynamic rating system adjusting with every game. CHG shows 7-day movement.
+                  </p>
+                </div>
+                
+                {/* Sport Filter */}
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant={sportFilter === 'ALL' ? 'default' : 'outline'}
+                    onClick={() => setSportFilter('ALL')}
+                    className="font-mono"
+                    data-testid="button-filter-all"
+                  >
+                    ALL
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={sportFilter === 'NBA' ? 'default' : 'outline'}
+                    onClick={() => setSportFilter('NBA')}
+                    className="font-mono"
+                    data-testid="button-filter-nba"
+                  >
+                    NBA
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={sportFilter === 'EPL' ? 'default' : 'outline'}
+                    onClick={() => setSportFilter('EPL')}
+                    className="font-mono"
+                    data-testid="button-filter-epl"
+                  >
+                    EPL
+                  </Button>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
               {analytics.teamRankings.length === 0 ? (
@@ -288,7 +324,9 @@ export default function Analytics() {
                         </tr>
                       </thead>
                       <tbody>
-                        {analytics.teamRankings.map((team, index) => (
+                        {analytics.teamRankings
+                          .filter(team => sportFilter === 'ALL' || team.league === sportFilter)
+                          .map((team, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
                             <td className="p-3 text-muted-foreground">{index + 1}</td>
                             <td className="p-3 font-bold">
