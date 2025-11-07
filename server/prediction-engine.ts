@@ -614,6 +614,27 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[ANALYTICS] ⚠️ DISAGREEMENT WITH MARKET: ${analyticsResult.marketComparison.reason}`);
   }
 
+  // FEATURE EXTRACTION - Extract enhanced features for ML training
+  let extractedFeatures = null;
+  try {
+    const { extractEnhancedFeatures } = await import('./services/ml/feature-extraction');
+    extractedFeatures = await extractEnhancedFeatures(
+      analyticsResult.homeAnalytics,
+      analyticsResult.awayAnalytics,
+      match.league,
+      homeTeam.id,
+      awayTeam.id
+    );
+    
+    if (extractedFeatures.hasPlayerStats) {
+      console.log(`[PREDICTION ENGINE] ✓ Enhanced features extracted with player stats`);
+    } else {
+      console.log(`[PREDICTION ENGINE] ℹ️ Core features extracted (player stats unavailable)`);
+    }
+  } catch (error) {
+    console.error('[PREDICTION ENGINE] Error extracting features:', error);
+  }
+
   // TEAM POWER RANKINGS - Fetch validated team rankings from analytics
   const teamRankings = await getTeamRankings(match.league);
   const homeRanking = teamRankings.find(r => r.teamName === homeTeam.name);
@@ -1104,6 +1125,22 @@ Respond in this exact JSON format:
       console.log(`[PREDICTION ENGINE] 📊 Calibration applied: raw=${rawConfidencePct}% → calibrated=${calibratedConfidencePct}%`);
     } catch (error) {
       console.error("[PREDICTION ENGINE] Failed to apply calibration, using raw confidence:", error);
+    }
+
+    // Store extracted features for ML training (Phase 4)
+    if (extractedFeatures) {
+      try {
+        await storage.createFeatureAudit({
+          matchId: match.id,
+          modelVersion: "v2.0",
+          features: extractedFeatures,
+          probRaw: rawConfidencePct / 100.0,
+          probCalibrated: calibratedConfidencePct / 100.0,
+        });
+        console.log(`[PREDICTION ENGINE] ✓ Feature audit stored for match ${match.id}`);
+      } catch (error) {
+        console.error('[PREDICTION ENGINE] Error storing feature audit:', error);
+      }
     }
 
     return {

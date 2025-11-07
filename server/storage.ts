@@ -222,6 +222,10 @@ export interface IStorage {
   savePlayerGameStats(stats: any[]): Promise<void>;
   getPlayerGameStatsByMatch(matchId: string): Promise<any[]>;
   deletePlayerGameStats(matchId: string): Promise<void>;
+  
+  // Feature Audit (ML)
+  createFeatureAudit(audit: { matchId: string; modelVersion: string; features: any; probRaw: number; probCalibrated: number; }): Promise<void>;
+  getFeatureAuditByMatchId(matchId: string): Promise<any | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1794,6 +1798,31 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(playerGameStats)
       .where(eq(playerGameStats.matchId, matchId));
+  }
+  
+  // Feature Audit (ML)
+  async createFeatureAudit(audit: { matchId: string; modelVersion: string; features: any; probRaw: number; probCalibrated: number; }): Promise<void> {
+    const { featureAudit } = await import("@shared/schema");
+    
+    await db.insert(featureAudit).values({
+      matchId: audit.matchId,
+      modelVersion: audit.modelVersion,
+      features: audit.features,
+      probRaw: audit.probRaw,
+      probCalibrated: audit.probCalibrated,
+    });
+  }
+  
+  async getFeatureAuditByMatchId(matchId: string): Promise<any | undefined> {
+    const { featureAudit } = await import("@shared/schema");
+    
+    const [result] = await db
+      .select()
+      .from(featureAudit)
+      .where(eq(featureAudit.matchId, matchId))
+      .limit(1);
+    
+    return result;
   }
 }
 

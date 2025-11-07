@@ -16,7 +16,7 @@
 import { db } from "../../db";
 import { matches, predictions } from "@shared/schema";
 import { eq, and, isNotNull, inArray } from "drizzle-orm";
-import { extractFeatures } from "./feature-extraction";
+import { extractEnhancedFeatures } from "./feature-extraction";
 import { trainLogisticRegression, type TrainingExample } from "./logistic-regression";
 import { saveLearnedWeights, getSeasonFromDate, smoothWeights } from "./weight-manager";
 import { calculateWinProbability } from "../../analytics-engine";
@@ -57,8 +57,8 @@ async function reconstructFeatures(match: any): Promise<TrainingExample | null> 
       return null; // Skip draws
     }
     
-    // Extract features
-    const features = extractFeatures(
+    // Extract enhanced features (includes player stats if available)
+    const features = await extractEnhancedFeatures(
       analyticsResult.homeAnalytics,
       analyticsResult.awayAnalytics,
       match.league,
@@ -138,13 +138,23 @@ export async function trainModelForSeason(league: string, season: string): Promi
     const awayWins = trainingExamples.filter(ex => ex.outcome === 0).length;
     console.log(`[TRAINER] Dataset balance: ${homeWins} home wins, ${awayWins} away wins`);
     
-    // Train logistic regression model
-    console.log(`[TRAINER] Training logistic regression model...`);
+    // Check if player stats are available in the dataset
+    const hasPlayerStats = trainingExamples.some(ex => ex.features.hasPlayerStats === true);
+    const playerStatsCount = trainingExamples.filter(ex => ex.features.hasPlayerStats === true).length;
+    const playerStatsPct = (playerStatsCount / trainingExamples.length) * 100;
+    
+    if (hasPlayerStats) {
+      console.log(`[TRAINER] 📊 Player stats available: ${playerStatsCount}/${trainingExamples.length} examples (${playerStatsPct.toFixed(1)}%)`);
+    }
+    
+    // Train logistic regression model (use enhanced features if available)
+    console.log(`[TRAINER] Training ${hasPlayerStats ? 'ENHANCED' : 'CORE'} logistic regression model...`);
     const { weights, metrics } = trainLogisticRegression(trainingExamples, {
       learningRate: 0.1,
       lambda: 0.01,      // L2 regularization
       maxIterations: 1000,
       convergenceThreshold: 1e-6,
+      useEnhancedFeatures: hasPlayerStats && playerStatsPct >= 20, // Use enhanced features if at least 20% have player stats
     });
     
     // Apply smoothing to prevent overfitting
