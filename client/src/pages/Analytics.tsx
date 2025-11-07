@@ -140,6 +140,28 @@ export default function Analytics() {
     },
   });
 
+  const recalculateEloMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/admin/recalculate-elo');
+      const result = await response.json();
+      return result;
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Elo Recalculation Complete",
+        description: `Recalculated ${data.matchesProcessed} matches across ${data.daysProcessed} days for ${data.teamsProcessed} teams`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/analytics'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Elo Recalculation Failed",
+        description: error?.message || "Failed to recalculate Elo ratings",
+        variant: "destructive",
+      });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background p-6">
@@ -176,17 +198,30 @@ export default function Analytics() {
                 ANALYTICS DASHBOARD
               </h1>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => batchValidateMutation.mutate()}
-              disabled={batchValidateMutation.isPending}
-              data-testid="button-batch-validate"
-              className="font-mono"
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
-              {batchValidateMutation.isPending ? 'VALIDATING...' : 'VALIDATE MEMORIES'}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => batchValidateMutation.mutate()}
+                disabled={batchValidateMutation.isPending}
+                data-testid="button-batch-validate"
+                className="font-mono"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
+                {batchValidateMutation.isPending ? 'VALIDATING...' : 'VALIDATE MEMORIES'}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => recalculateEloMutation.mutate()}
+                disabled={recalculateEloMutation.isPending}
+                data-testid="button-recalculate-elo"
+                className="font-mono"
+              >
+                <Gauge className={`w-4 h-4 mr-2 ${recalculateEloMutation.isPending ? 'animate-spin' : ''}`} />
+                {recalculateEloMutation.isPending ? 'RECALCULATING...' : 'VALIDATE ELO'}
+              </Button>
+            </div>
           </div>
           <p className="font-mono text-sm text-muted-foreground ml-12">
             The Machine's Performance • Units Calculated at -110 Standard Odds
