@@ -288,7 +288,7 @@ export function parseESPNPlayerStats(
           return parseInt(value, 10) || 0;
         };
 
-        // Parse NBA stats
+        // Parse NBA stats (using actual ESPN key names)
         const playerStat = {
           matchId,
           teamId: internalTeamId,
@@ -298,23 +298,23 @@ export function parseESPNPlayerStats(
           position: athleteData.athlete.position?.abbreviation || null,
           
           // Universal
-          minutes: statMap.get('MIN') || '0',
+          minutes: statMap.get('minutes') || '0',
           
           // NBA stats
-          points: parseStat('PTS'),
-          rebounds: parseStat('REB'),
-          assists: parseStat('AST'),
-          steals: parseStat('STL'),
-          blocks: parseStat('BLK'),
-          turnovers: parseStat('TO'),
-          fouls: parseStat('PF'),
-          fieldGoalsMade: parseStat('FG', 0), // "X-Y" format
-          fieldGoalsAttempted: parseStat('FG', 1),
-          threePointersMade: parseStat('3PT', 0),
-          threePointersAttempted: parseStat('3PT', 1),
-          freeThrowsMade: parseStat('FT', 0),
-          freeThrowsAttempted: parseStat('FT', 1),
-          plusMinus: parseStat('+/-'),
+          points: parseStat('points'),
+          rebounds: parseStat('rebounds'),
+          assists: parseStat('assists'),
+          steals: parseStat('steals'),
+          blocks: parseStat('blocks'),
+          turnovers: parseStat('turnovers'),
+          fouls: parseStat('personalFouls'),
+          fieldGoalsMade: parseStat('fieldGoalsMade-fieldGoalsAttempted', 0), // "X-Y" format
+          fieldGoalsAttempted: parseStat('fieldGoalsMade-fieldGoalsAttempted', 1),
+          threePointersMade: parseStat('threePointFieldGoalsMade-threePointFieldGoalsAttempted', 0),
+          threePointersAttempted: parseStat('threePointFieldGoalsMade-threePointFieldGoalsAttempted', 1),
+          freeThrowsMade: parseStat('freeThrowsMade-freeThrowsAttempted', 0),
+          freeThrowsAttempted: parseStat('freeThrowsMade-freeThrowsAttempted', 1),
+          plusMinus: parseStat('plusMinus'),
         };
 
         playerStats.push(playerStat);
