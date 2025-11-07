@@ -4,6 +4,20 @@ import { ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
+interface TeamEloData {
+  hasData: boolean;
+  message?: string;
+  teamId?: string;
+  teamName?: string;
+  league?: string;
+  currentElo?: number;
+  rank?: number;
+  totalTeams?: number;
+  eloChange7d?: number;
+  trend?: 'rising' | 'falling' | 'stable';
+  lastUpdated?: string;
+}
+
 interface TeamDetailData {
   team: {
     id: string;
@@ -56,6 +70,11 @@ export default function TeamDetail() {
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
     queryKey: ['/api/analytics/team', teamName],
+    enabled: !!teamName,
+  });
+
+  const { data: eloData } = useQuery<TeamEloData>({
+    queryKey: ['/api/analytics/team', teamName, 'elo'],
     enabled: !!teamName,
   });
 
@@ -122,60 +141,67 @@ export default function TeamDetail() {
           ═══════════════════════════════════════════════════════════════════════
         </div>
 
-        {/* Scoring Breakdown */}
+        {/* Elo Power Rating */}
         <div>
           <div className="flex items-center gap-3 mb-4">
             <Target className="w-6 h-6" />
-            <h2 className="text-2xl font-mono font-bold">WEIGHTED SCORING BREAKDOWN</h2>
+            <h2 className="text-2xl font-mono font-bold">ELO POWER RATING</h2>
           </div>
 
           <Card className="border-2 border-foreground rounded-none">
-            <CardContent className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="text-center p-4 border-2 border-foreground rounded-none">
-                  <div className="text-xs text-muted-foreground font-mono mb-1">RAW NET</div>
-                  <div className={`text-3xl font-mono font-bold ${
-                    scoringBreakdown.rawNetStrength > 0 ? 'text-green-500' : 
-                    scoringBreakdown.rawNetStrength < 0 ? 'text-red-500' : 'text-muted-foreground'
-                  }`} data-testid="text-raw-net">
-                    {scoringBreakdown.rawNetStrength > 0 ? '+' : ''}{scoringBreakdown.rawNetStrength}
-                  </div>
-                  <div className="text-xs text-muted-foreground font-mono mt-1">
-                    Simple Count
-                  </div>
+            <CardContent className="p-4 sm:p-6">
+              {!eloData?.hasData ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  {eloData?.message || "Loading Elo data..."}
                 </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+                    <div className="text-center p-4 border-2 border-foreground rounded-none">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">CURRENT ELO</div>
+                      <div className="text-3xl sm:text-4xl font-mono font-bold text-primary" data-testid="text-current-elo">
+                        {eloData.currentElo}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        Power Rating
+                      </div>
+                    </div>
 
-                <div className="text-center p-4 border-2 border-foreground rounded-none bg-accent/10">
-                  <div className="text-xs text-muted-foreground font-mono mb-1">WEIGHTED NET</div>
-                  <div className={`text-3xl font-mono font-bold ${
-                    parseFloat(scoringBreakdown.weightedNetStrength) > 0 ? 'text-green-500' : 
-                    parseFloat(scoringBreakdown.weightedNetStrength) < 0 ? 'text-red-500' : 'text-muted-foreground'
-                  }`} data-testid="text-weighted-net">
-                    {parseFloat(scoringBreakdown.weightedNetStrength) > 0 ? '+' : ''}{scoringBreakdown.weightedNetStrength}
-                  </div>
-                  <div className="text-xs text-muted-foreground font-mono mt-1">
-                    Recency Adjusted
-                  </div>
-                </div>
+                    <div className="text-center p-4 border-2 border-foreground rounded-none bg-accent/10">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">LEAGUE RANK</div>
+                      <div className="text-3xl sm:text-4xl font-mono font-bold text-blue-500" data-testid="text-league-rank">
+                        #{eloData.rank}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        of {eloData.totalTeams} Teams
+                      </div>
+                    </div>
 
-                <div className="text-center p-4 border-2 border-foreground rounded-none">
-                  <div className="text-xs text-muted-foreground font-mono mb-1">CONFIDENCE</div>
-                  <div className="text-3xl font-mono font-bold text-blue-500" data-testid="text-confidence">
-                    {scoringBreakdown.avgConfidence}%
+                    <div className="text-center p-4 border-2 border-foreground rounded-none">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">7-DAY CHANGE</div>
+                      <div className={`text-3xl sm:text-4xl font-mono font-bold flex items-center justify-center gap-2 ${
+                        eloData.eloChange7d && eloData.eloChange7d > 0 ? 'text-green-500' : 
+                        eloData.eloChange7d && eloData.eloChange7d < 0 ? 'text-red-500' : 'text-muted-foreground'
+                      }`} data-testid="text-elo-change">
+                        {eloData.trend === 'rising' && <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8" />}
+                        {eloData.trend === 'falling' && <TrendingDown className="w-6 h-6 sm:w-8 sm:h-8" />}
+                        {eloData.eloChange7d && eloData.eloChange7d > 0 ? '+' : ''}{eloData.eloChange7d || 0}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        {eloData.trend === 'rising' ? 'Rising' : eloData.trend === 'falling' ? 'Falling' : 'Stable'}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-muted-foreground font-mono mt-1">
-                    {scoringBreakdown.totalSampleSize} Tests
-                  </div>
-                </div>
-              </div>
 
-              <div className="mt-6 p-4 bg-muted/20 border-2 border-muted rounded-none">
-                <p className="text-xs font-mono text-muted-foreground leading-relaxed">
-                  <strong>How Weighted Scoring Works:</strong> The system applies exponential recency decay (e^(-days/30)), 
-                  opponent strength multipliers (0.5x to 2.0x based on ranking), and sample size adjustments. 
-                  Recent validations against strong opponents count significantly more than older patterns against weak teams.
-                </p>
-              </div>
+                  <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-muted/20 border-2 border-muted rounded-none">
+                    <p className="text-xs font-mono text-muted-foreground leading-relaxed">
+                      <strong>How Elo Ratings Work:</strong> Elo is a dynamic rating system that adjusts based on match outcomes. 
+                      Teams gain points for wins and lose points for losses, with adjustments weighted by opponent strength. 
+                      Higher ratings indicate stronger teams. Average rating is 1500 for most leagues.
+                    </p>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -189,10 +215,10 @@ export default function TeamDetail() {
         <div>
           <div className="flex items-center gap-3 mb-4">
             <Activity className="w-6 h-6" />
-            <h2 className="text-2xl font-mono font-bold">VALIDATED PATTERNS</h2>
+            <h2 className="text-xl sm:text-2xl font-mono font-bold">VALIDATED PATTERNS</h2>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             {/* Strengths */}
             <Card className="border-2 border-green-500 rounded-none">
               <CardHeader>
@@ -280,13 +306,13 @@ export default function TeamDetail() {
         <div>
           <div className="flex items-center gap-3 mb-4">
             <Calendar className="w-6 h-6" />
-            <h2 className="text-2xl font-mono font-bold">RECENT GRADED MATCHES</h2>
+            <h2 className="text-xl sm:text-2xl font-mono font-bold">RECENT GRADED MATCHES</h2>
           </div>
 
-          <Card className="border-2 border-foreground rounded-none">
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full font-mono text-sm">
+          <Card className="border-2 border-foreground rounded-none w-full">
+            <CardContent className="p-0 overflow-hidden">
+              <div className="overflow-x-auto -webkit-overflow-scrolling-touch w-full">
+                <table className="w-full font-mono text-xs sm:text-sm min-w-[640px]">
                   <thead>
                     <tr className="border-b-2 border-foreground bg-muted/50">
                       <th className="p-3 text-left font-bold">DATE</th>

@@ -1830,6 +1830,102 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Team Elo Data - Get individual team Elo rating, rank, and trend
+  app.get('/api/analytics/team/:teamName/elo', async (req, res) => {
+    try {
+      const { teamName } = req.params;
+      
+      // Find the team
+      const team = await db
+        .select()
+        .from(teams)
+        .where(eq(teams.name, teamName))
+        .limit(1);
+      
+      if (team.length === 0) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      const teamData = team[0];
+      
+      // Get the most recent Elo rating for this team
+      const latestElo = await db
+        .select()
+        .from(teamEloDaily)
+        .where(eq(teamEloDaily.teamId, teamData.id))
+        .orderBy(sql`${teamEloDaily.date} DESC`)
+        .limit(1);
+      
+      if (latestElo.length === 0) {
+        return res.json({
+          hasData: false,
+          message: "No Elo data available for this team yet",
+        });
+      }
+      
+      const currentElo = latestElo[0];
+      
+      // Get all latest Elo ratings for the same league to calculate rank
+      const allTeamsLatestElo = await db
+        .select({
+          teamId: teamEloDaily.teamId,
+          teamName: teams.name,
+          eloRating: teamEloDaily.eloPost,
+          date: teamEloDaily.date,
+        })
+        .from(teamEloDaily)
+        .innerJoin(teams, eq(teamEloDaily.teamId, teams.id))
+        .where(
+          sql`${teams.league} = ${teamData.league} AND ${teamEloDaily.date} = (
+            SELECT MAX(date) FROM team_elo_daily WHERE team_id = ${teamEloDaily.teamId}
+          )`
+        )
+        .orderBy(sql`${teamEloDaily.eloPost} DESC`);
+      
+      // Find rank
+      const rank = allTeamsLatestElo.findIndex(t => t.teamId === teamData.id) + 1;
+      
+      // Get Elo from 7 days ago for trend calculation
+      const sevenDaysAgo = new Date(currentElo.date);
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const sevenDaysAgoStr = sevenDaysAgo.toISOString().split('T')[0];
+      
+      const weekAgoElo = await db
+        .select()
+        .from(teamEloDaily)
+        .where(
+          sql`${teamEloDaily.teamId} = ${teamData.id} AND ${teamEloDaily.date} <= ${sevenDaysAgoStr}`
+        )
+        .orderBy(sql`${teamEloDaily.date} DESC`)
+        .limit(1);
+      
+      const eloChange = weekAgoElo.length > 0 
+        ? currentElo.eloPost - weekAgoElo[0].eloPost 
+        : 0;
+      
+      // Determine trend
+      let trend = 'stable';
+      if (eloChange > 5) trend = 'rising';
+      else if (eloChange < -5) trend = 'falling';
+      
+      res.json({
+        hasData: true,
+        teamId: teamData.id,
+        teamName: teamData.name,
+        league: teamData.league,
+        currentElo: Math.round(currentElo.eloPost),
+        rank,
+        totalTeams: allTeamsLatestElo.length,
+        eloChange7d: Math.round(eloChange),
+        trend,
+        lastUpdated: currentElo.date,
+      });
+    } catch (error) {
+      console.error("Error fetching team Elo data:", error);
+      res.status(500).json({ message: "Failed to fetch team Elo data" });
+    }
+  });
+
   // Monte Carlo Uncertainty - Get overall model uncertainty (Phase 5)
   app.get('/api/ml/uncertainty/:season', async (req, res) => {
     try {
