@@ -2281,8 +2281,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Match not found" });
       }
 
-      // Only return stats for completed matches
-      if (match.status !== 'completed') {
+      // Only return stats for completed matches (ESPN uses "FINAL", we use "completed" after grading)
+      const validStatuses = ['completed', 'FINAL'];
+      if (!validStatuses.includes(match.status)) {
         return res.json({ playerStats: [] });
       }
 
