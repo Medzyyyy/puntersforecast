@@ -1129,119 +1129,105 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return 0.5; // Low confidence (<5 tests) = penalty
       };
 
-      // TEAM POWER RANKINGS - Aggregate memories by team with weighted scoring
-      const allMemories = await db
+      // TEAM POWER RANKINGS - ELO-BASED SYSTEM
+      // Get all teams with their latest Elo ratings
+      const allTeamsWithElo = await db
         .select({
-          teamId: teamPerformanceMemory.teamId,
-          league: teamPerformanceMemory.league,
-          memoryType: teamPerformanceMemory.memoryType,
-          timesValidated: teamPerformanceMemory.timesValidated,
-          timesInvalidated: teamPerformanceMemory.timesInvalidated,
-          confidenceScore: teamPerformanceMemory.confidenceScore,
-          avgOpponentStrength: teamPerformanceMemory.avgOpponentStrength,
-          lastValidatedAt: teamPerformanceMemory.lastValidatedAt,
+          teamId: teams.id,
+          teamName: teams.name,
+          league: teams.league,
         })
-        .from(teamPerformanceMemory);
+        .from(teams)
+        .where(sql`${teams.league} IN ('NBA', 'EPL')`);
       
-      // Aggregate by team using weighted scoring
-      const teamAggregates: Record<string, { 
-        teamId: string; 
-        league: string; 
-        weightedStrengths: number; 
-        weightedWeaknesses: number;
-        rawStrengths: number;
-        rawWeaknesses: number;
-        totalValidations: number;
-        avgConfidence: number;
-        avgSampleSize: number;
-      }> = {};
-      
-      allMemories.forEach(memory => {
-        if (!teamAggregates[memory.teamId]) {
-          teamAggregates[memory.teamId] = {
-            teamId: memory.teamId,
-            league: memory.league,
-            weightedStrengths: 0,
-            weightedWeaknesses: 0,
-            rawStrengths: 0,
-            rawWeaknesses: 0,
-            totalValidations: 0,
-            avgConfidence: 0,
-            avgSampleSize: 0,
-          };
-        }
-        
-        const totalTests = memory.timesValidated + memory.timesInvalidated;
-        const recencyWeight = calculateRecencyWeight(memory.lastValidatedAt);
-        const opponentWeight = calculateOpponentMultiplier(memory.avgOpponentStrength);
-        const sampleSizeWeight = calculateSampleSizeMultiplier(totalTests);
-        const confidenceWeight = memory.confidenceScore || 0.5;
-        
-        // Final weighted score = validations * all multipliers
-        const weightedScore = memory.timesValidated * recencyWeight * opponentWeight * sampleSizeWeight * confidenceWeight;
-        
-        teamAggregates[memory.teamId].totalValidations += memory.timesValidated;
-        teamAggregates[memory.teamId].avgConfidence += memory.confidenceScore || 0;
-        teamAggregates[memory.teamId].avgSampleSize += totalTests;
-        
-        if (memory.memoryType === 'strength') {
-          teamAggregates[memory.teamId].weightedStrengths += weightedScore;
-          teamAggregates[memory.teamId].rawStrengths += memory.timesValidated;
-        } else {
-          teamAggregates[memory.teamId].weightedWeaknesses += weightedScore;
-          teamAggregates[memory.teamId].rawWeaknesses += memory.timesValidated;
-        }
-      });
-      
-      // Convert to ranked list with team names
       const teamRankings = await Promise.all(
-        Object.values(teamAggregates).map(async (agg) => {
-          const team = await storage.getTeam(agg.teamId);
-          const memoryCount = allMemories.filter(m => m.teamId === agg.teamId).length;
-          const avgConfidence = memoryCount > 0 ? (agg.avgConfidence / memoryCount) * 100 : 50;
-          const avgSampleSize = memoryCount > 0 ? Math.round(agg.avgSampleSize / memoryCount) : 0;
+        allTeamsWithElo.map(async (team) => {
+          // Get latest Elo rating
+          const latestElo = await db
+            .select()
+            .from(teamEloDaily)
+            .where(eq(teamEloDaily.teamId, team.teamId))
+            .orderBy(sql`${teamEloDaily.date} DESC`)
+            .limit(1);
           
-          const weightedNetStrength = agg.weightedStrengths - agg.weightedWeaknesses;
-          const edgeScore = agg.totalValidations > 0 
-            ? ((agg.rawStrengths / agg.totalValidations) * 100).toFixed(0)
-            : '50';
+          const currentElo = latestElo.length > 0 ? latestElo[0].eloPost : 1500;
           
-          // Determine signal with confidence level
-          let signal = 'NEUTRAL';
-          let confidenceStars = '';
-          if (weightedNetStrength > 0) {
-            signal = 'BACK';
-            if (avgSampleSize >= 15 && avgConfidence >= 70) confidenceStars = ' ⭐⭐⭐';
-            else if (avgSampleSize >= 10 && avgConfidence >= 60) confidenceStars = ' ⭐⭐';
-            else if (avgSampleSize >= 5) confidenceStars = ' ⭐';
-          } else if (weightedNetStrength < 0) {
-            signal = 'FADE';
-            if (avgSampleSize >= 15 && avgConfidence >= 70) confidenceStars = ' ⭐⭐⭐';
-            else if (avgSampleSize >= 10 && avgConfidence >= 60) confidenceStars = ' ⭐⭐';
-            else if (avgSampleSize >= 5) confidenceStars = ' ⭐';
-          }
+          // Get Elo from 7 days ago for change calculation
+          const sevenDaysAgo = new Date();
+          sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+          const sevenDaysAgoStr = sevenDaysAgo.toISOString().substring(0, 10);
+          
+          const oldElo = await db
+            .select()
+            .from(teamEloDaily)
+            .where(
+              sql`${teamEloDaily.teamId} = ${team.teamId} AND ${teamEloDaily.date} <= ${sevenDaysAgoStr}`
+            )
+            .orderBy(sql`${teamEloDaily.date} DESC`)
+            .limit(1);
+          
+          const eloChange = oldElo.length > 0 ? Math.round(currentElo - oldElo[0].eloPost) : 0;
+          
+          // Get team record (W-L) from graded matches this season
+          const teamMatches = await db
+            .select({
+              matchId: matches.id,
+              homeTeamId: matches.homeTeamId,
+              awayTeamId: matches.awayTeamId,
+              homeScore: matches.homeScore,
+              awayScore: matches.awayScore,
+            })
+            .from(matches)
+            .where(
+              sql`(${matches.homeTeamId} = ${team.teamId} OR ${matches.awayTeamId} = ${team.teamId}) 
+                  AND ${matches.status} = 'final' 
+                  AND ${matches.homeScore} IS NOT NULL 
+                  AND ${matches.awayScore} IS NOT NULL`
+            );
+          
+          let wins = 0;
+          let losses = 0;
+          teamMatches.forEach(match => {
+            const isHome = match.homeTeamId === team.teamId;
+            const won = isHome 
+              ? match.homeScore! > match.awayScore!
+              : match.awayScore! > match.homeScore!;
+            
+            if (won) wins++;
+            else losses++;
+          });
           
           return {
-            teamName: team?.name || 'Unknown',
-            league: agg.league,
-            strengths: agg.rawStrengths,
-            weaknesses: agg.rawWeaknesses,
-            netStrength: weightedNetStrength,
-            edgeScore: parseInt(edgeScore),
-            totalValidations: agg.totalValidations,
-            confidence: avgConfidence.toFixed(0),
-            sampleSize: avgSampleSize,
-            signal: `${signal}${confidenceStars}`,
+            teamName: team.teamName,
+            league: team.league,
+            eloRating: Math.round(currentElo),
+            eloChange: eloChange,
+            wins: wins,
+            losses: losses,
+            record: `${wins}-${losses}`,
           };
         })
       );
       
-      // Sort by weighted net strength (highest to lowest)
-      teamRankings.sort((a, b) => b.netStrength - a.netStrength);
+      // Sort by Elo rating (highest to lowest)
+      teamRankings.sort((a, b) => b.eloRating - a.eloRating);
+      
+      // Identify biggest movers (top riser and biggest faller)
+      const biggestMoverUp = teamRankings.reduce((max, team) => 
+        team.eloChange > max.eloChange ? team : max
+      , teamRankings[0]);
+      
+      const biggestMoverDown = teamRankings.reduce((min, team) => 
+        team.eloChange < min.eloChange ? team : min
+      , teamRankings[0]);
       
       res.json({
         teamRankings,
         dailyPerformance: dailyData,
+        biggestMovers: {
+          up: biggestMoverUp,
+          down: biggestMoverDown,
+        },
       });
     } catch (error) {
       console.error("Error fetching analytics:", error);
