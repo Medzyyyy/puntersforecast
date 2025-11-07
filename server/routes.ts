@@ -1129,94 +1129,70 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return 0.5; // Low confidence (<5 tests) = penalty
       };
 
-      // TEAM POWER RANKINGS - ELO-BASED SYSTEM
-      // Get all teams with their latest Elo ratings
-      const allTeamsWithElo = await db
-        .select({
-          teamId: teams.id,
-          teamName: teams.name,
-          league: teams.league,
-        })
-        .from(teams)
-        .where(inArray(teams.league, ['NBA', 'EPL']));
+      // TEAM POWER RANKINGS - ELO-BASED SYSTEM (SIMPLIFIED)
+      // Get all teams
+      const allTeams = await db.query.teams.findMany({
+        where: (teams, { inArray }) => inArray(teams.league, ['NBA', 'EPL']),
+      });
       
-      const teamRankings = await Promise.all(
-        allTeamsWithElo.map(async (team) => {
-          // Get latest Elo rating
-          const latestElo = await db
-            .select({
-              eloPost: teamEloDaily.eloPost,
-              date: teamEloDaily.date,
-            })
-            .from(teamEloDaily)
-            .where(eq(teamEloDaily.teamId, team.teamId))
-            .orderBy(desc(teamEloDaily.date))
-            .limit(1);
-          
-          const currentElo = latestElo.length > 0 ? latestElo[0].eloPost : 1500;
-          
-          // Get Elo from 7 days ago for change calculation
-          const sevenDaysAgo = new Date();
-          sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-          const sevenDaysAgoStr = sevenDaysAgo.toISOString().substring(0, 10);
-          
-          const oldElo = await db
-            .select({
-              eloPost: teamEloDaily.eloPost,
-              date: teamEloDaily.date,
-            })
-            .from(teamEloDaily)
-            .where(
-              and(
-                eq(teamEloDaily.teamId, team.teamId),
-                lte(teamEloDaily.date, sevenDaysAgoStr)
-              )
-            )
-            .orderBy(desc(teamEloDaily.date))
-            .limit(1);
-          
-          const eloChange = oldElo.length > 0 ? Math.round(currentElo - oldElo[0].eloPost) : 0;
-          
-          // Get team record (W-L) from graded matches this season
-          const teamMatches = await db
-            .select({
-              matchId: matches.id,
-              homeTeamId: matches.homeTeamId,
-              awayTeamId: matches.awayTeamId,
-              homeScore: matches.homeTeamScore,
-              awayScore: matches.awayTeamScore,
-            })
-            .from(matches)
-            .where(
-              sql`(${matches.homeTeamId} = ${team.teamId} OR ${matches.awayTeamId} = ${team.teamId}) 
-                  AND ${matches.status} = 'final' 
-                  AND ${matches.homeTeamScore} IS NOT NULL 
-                  AND ${matches.awayTeamScore} IS NOT NULL`
-            );
-          
-          let wins = 0;
-          let losses = 0;
-          teamMatches.forEach(match => {
-            const isHome = match.homeTeamId === team.teamId;
+      // Get all Elo ratings for all teams (latest)
+      const allEloRatings = await db.query.teamEloDaily.findMany({
+        orderBy: (teamEloDaily, { desc }) => [desc(teamEloDaily.date)],
+      });
+      
+      // Get all graded matches for W-L records
+      const allGradedMatches = await db.query.matches.findMany({
+        where: (matches, { eq }) => eq(matches.status, 'final'),
+        columns: {
+          id: true,
+          homeTeamId: true,
+          awayTeamId: true,
+          scoreHome: true,
+          scoreAway: true,
+        },
+      });
+      
+      // Build team rankings
+      const teamRankings = allTeams.map((team) => {
+        // Get latest Elo for this team
+        const teamElos = allEloRatings.filter(e => e.teamId === team.id);
+        const latestElo = teamElos.length > 0 ? teamElos[0] : null;
+        const currentElo = latestElo ? latestElo.eloPost : 1500;
+        
+        // Get Elo from 7 days ago
+        const sevenDaysAgo = new Date();
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+        const sevenDaysAgoStr = sevenDaysAgo.toISOString().substring(0, 10);
+        
+        const oldElos = teamElos.filter(e => e.date <= sevenDaysAgoStr);
+        const oldElo = oldElos.length > 0 ? oldElos[0] : null;
+        const eloChange = oldElo ? Math.round(currentElo - oldElo.eloPost) : 0;
+        
+        // Calculate W-L record
+        let wins = 0;
+        let losses = 0;
+        allGradedMatches
+          .filter(match => match.homeTeamId === team.id || match.awayTeamId === team.id)
+          .forEach(match => {
+            const isHome = match.homeTeamId === team.id;
             const won = isHome 
-              ? match.homeScore! > match.awayScore!
-              : match.awayScore! > match.homeScore!;
+              ? match.scoreHome > match.scoreAway
+              : match.scoreAway > match.scoreHome;
             
             if (won) wins++;
             else losses++;
           });
-          
-          return {
-            teamName: team.teamName,
-            league: team.league,
-            eloRating: Math.round(currentElo),
-            eloChange: eloChange,
-            wins: wins,
-            losses: losses,
-            record: `${wins}-${losses}`,
-          };
-        })
-      );
+        
+        return {
+          teamName: team.name,
+          league: team.league,
+          eloRating: Math.round(currentElo),
+          eloChange: eloChange,
+          wins: wins,
+          losses: losses,
+          record: `${wins}-${losses}`,
+        };
+      });
       
       // Sort by Elo rating (highest to lowest)
       teamRankings.sort((a, b) => b.eloRating - a.eloRating);

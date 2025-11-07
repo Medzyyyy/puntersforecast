@@ -218,7 +218,7 @@ export default function Analytics() {
                 </div>
                 <div className="mt-2">
                   <Link 
-                    href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(analytics.biggestMovers.up.teamName)}`}
+                    href={`/analytics/team/${encodeURIComponent(analytics.biggestMovers.up.teamName)}`}
                     className="text-xl font-mono font-bold hover:text-green-400 transition-colors"
                     data-testid="link-biggest-mover-up"
                   >
@@ -246,7 +246,7 @@ export default function Analytics() {
                 </div>
                 <div className="mt-2">
                   <Link 
-                    href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(analytics.biggestMovers.down.teamName)}`}
+                    href={`/analytics/team/${encodeURIComponent(analytics.biggestMovers.down.teamName)}`}
                     className="text-xl font-mono font-bold hover:text-red-400 transition-colors"
                     data-testid="link-biggest-mover-down"
                   >
@@ -293,7 +293,7 @@ export default function Analytics() {
                             <td className="p-3 text-muted-foreground">{index + 1}</td>
                             <td className="p-3 font-bold">
                               <Link 
-                                href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(team.teamName)}`}
+                                href={`/analytics/team/${encodeURIComponent(team.teamName)}`}
                                 className="hover:text-primary transition-colors"
                                 data-testid={`link-team-${team.teamName}`}
                               >

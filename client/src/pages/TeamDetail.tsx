@@ -62,10 +62,10 @@ interface TeamDetailData {
 }
 
 export default function TeamDetail() {
-  // Parse teamName from pathname manually since we're using hidden page pattern
+  // Parse teamName from pathname
   const [location] = useLocation();
   const teamName = decodeURIComponent(
-    location.split('/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/')[1] || ''
+    location.split('/analytics/team/')[1] || ''
   );
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
@@ -112,7 +112,7 @@ export default function TeamDetail() {
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
-          <Link href="/analytics-9k7m4x2p8q6n3j5r1v0c8z">
+          <Link href="/analytics">
             <Button variant="ghost" className="font-mono" data-testid="button-back">
               <ArrowLeft className="w-4 h-4 mr-2" />
               BACK TO ANALYTICS

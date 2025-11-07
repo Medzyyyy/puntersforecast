@@ -53,20 +53,10 @@ function Router() {
   
   // Hidden pages - no header, no navigation
   const isHiddenFeed = location === "/m7k9p2x8q4n6w3j5";
-  const isAnalytics = location === "/analytics-9k7m4x2p8q6n3j5r1v0c8z";
-  const isTeamDetail = location.startsWith("/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/");
   const isBettingLab = location === "/betting-lab-9k7m4x2p8q6n3j5r1v0c8z";
 
   if (isHiddenFeed) {
     return <MachineFeed />;
-  }
-
-  if (isTeamDetail) {
-    return <TeamDetail />;
-  }
-
-  if (isAnalytics) {
-    return <Analytics />;
   }
 
   if (isBettingLab) {
@@ -103,6 +93,8 @@ function Router() {
           <Route path="/match-chat/:matchId" component={MatchChat} />
           <Route path="/privacy" component={Privacy} />
           <Route path="/terms" component={Terms} />
+          <Route path="/analytics" component={Analytics} />
+          <Route path="/analytics/team/:teamId" component={TeamDetail} />
           <Route component={NotFound} />
         </Switch>
       </main>
