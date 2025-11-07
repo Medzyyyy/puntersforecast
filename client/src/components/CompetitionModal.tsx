@@ -77,7 +77,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Earn Stars:</span> Agree or Disagree with The Machine's predictions. Correct picks earn stars
+                    <span className="font-bold text-foreground">Earn Stars:</span> Agree (+1★) or Disagree (+2★) with The Machine's predictions. Gold picks earn +3★
                   </div>
                 </div>
                 <div className="flex gap-3">
