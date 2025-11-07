@@ -906,3 +906,54 @@ export const modelCoeffs = pgTable("model_coeffs", {
 
 export type ModelCoeffs = typeof modelCoeffs.$inferSelect;
 export type InsertModelCoeffs = typeof modelCoeffs.$inferInsert;
+
+// Team performance metrics - aggregated from player stats for enhanced predictions
+export const teamPerformanceMetrics = pgTable("team_performance_metrics", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  season: varchar("season").notNull(),
+  gameWindow: integer("game_window").notNull(), // 5, 10, or 15 games
+  gamesAnalyzed: integer("games_analyzed").notNull(),
+  
+  // Offensive metrics
+  offensiveRating: real("offensive_rating").notNull(),
+  trueShootingPct: real("true_shooting_pct").notNull(),
+  effectiveFieldGoalPct: real("effective_field_goal_pct").notNull(),
+  
+  // Defensive metrics
+  defensiveRating: real("defensive_rating").notNull(),
+  
+  // Rebounding
+  offensiveReboundPct: real("offensive_rebound_pct").notNull(),
+  defensiveReboundPct: real("defensive_rebound_pct").notNull(),
+  totalReboundPct: real("total_rebound_pct").notNull(),
+  
+  // Ball security
+  turnoverRate: real("turnover_rate").notNull(),
+  assistToTurnoverRatio: real("assist_to_turnover_ratio").notNull(),
+  
+  // Depth metrics
+  benchPointsPct: real("bench_points_pct").notNull(),
+  benchMinutesPct: real("bench_minutes_pct").notNull(),
+  depthScore: real("depth_score").notNull(),
+  
+  // Pace
+  pace: real("pace").notNull(),
+  
+  // Recent form
+  recentFormScore: real("recent_form_score").notNull(),
+  
+  // Metadata
+  calculatedAt: timestamp("calculated_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_team_metrics_team_window").on(table.teamId, table.gameWindow),
+  index("idx_team_metrics_season").on(table.season),
+  unique("unique_team_window_season").on(table.teamId, table.gameWindow, table.season),
+]);
+
+export type TeamPerformanceMetrics = typeof teamPerformanceMetrics.$inferSelect;
+export type InsertTeamPerformanceMetrics = typeof teamPerformanceMetrics.$inferInsert;
+
+export const insertTeamPerformanceMetricsSchema = createInsertSchema(teamPerformanceMetrics);
+export const selectTeamPerformanceMetricsSchema = createSelectSchema(teamPerformanceMetrics);
