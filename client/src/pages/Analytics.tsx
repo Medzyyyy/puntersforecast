@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Brain, Calendar, RefreshCw, TrendingUp, Target, Gauge } from "lucide-react";
+import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,12 +27,11 @@ interface AnalyticsData {
   teamRankings: Array<{
     teamName: string;
     league: string;
-    netStrength: number;
-    edgeScore: number;
-    totalValidations: number;
-    confidence: string;
-    sampleSize: number;
-    signal: string;
+    eloRating: number;
+    eloChange: number;
+    wins: number;
+    losses: number;
+    record: string;
   }>;
   dailyPerformance: Array<{
     date: string;
@@ -42,6 +41,26 @@ interface AnalyticsData {
     units: string;
     roi: string;
   }>;
+  biggestMovers?: {
+    up: {
+      teamName: string;
+      league: string;
+      eloRating: number;
+      eloChange: number;
+      wins: number;
+      losses: number;
+      record: string;
+    };
+    down: {
+      teamName: string;
+      league: string;
+      eloRating: number;
+      eloChange: number;
+      wins: number;
+      losses: number;
+      record: string;
+    };
+  };
 }
 
 interface MetricsTrend {
@@ -180,19 +199,80 @@ export default function Analytics() {
             <h2 className="text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
           </div>
 
+          {/* BIGGEST MOVERS BANNER */}
+          {analytics.biggestMovers && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              {/* Biggest Riser */}
+              <div className="border-2 border-green-500 bg-green-500/10 rounded-none p-4" data-testid="card-biggest-mover-up">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="w-6 h-6 text-green-500" />
+                    <div className="text-xs font-mono text-green-500 font-bold">BIGGEST RISER</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="w-5 h-5 text-green-500" />
+                    <span className="text-2xl font-mono font-bold text-green-500" data-testid="text-biggest-mover-up-change">
+                      +{analytics.biggestMovers.up.eloChange}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2">
+                  <Link 
+                    href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(analytics.biggestMovers.up.teamName)}`}
+                    className="text-xl font-mono font-bold hover:text-green-400 transition-colors"
+                    data-testid="link-biggest-mover-up"
+                  >
+                    {analytics.biggestMovers.up.teamName}
+                  </Link>
+                  <div className="text-sm font-mono text-muted-foreground mt-1">
+                    {analytics.biggestMovers.up.league}
+                  </div>
+                </div>
+              </div>
+
+              {/* Biggest Faller */}
+              <div className="border-2 border-red-500 bg-red-500/10 rounded-none p-4" data-testid="card-biggest-mover-down">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <TrendingDown className="w-6 h-6 text-red-500" />
+                    <div className="text-xs font-mono text-red-500 font-bold">BIGGEST FALLER</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <TrendingDown className="w-5 h-5 text-red-500" />
+                    <span className="text-2xl font-mono font-bold text-red-500" data-testid="text-biggest-mover-down-change">
+                      {analytics.biggestMovers.down.eloChange}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2">
+                  <Link 
+                    href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(analytics.biggestMovers.down.teamName)}`}
+                    className="text-xl font-mono font-bold hover:text-red-400 transition-colors"
+                    data-testid="link-biggest-mover-down"
+                  >
+                    {analytics.biggestMovers.down.teamName}
+                  </Link>
+                  <div className="text-sm font-mono text-muted-foreground mt-1">
+                    {analytics.biggestMovers.down.league}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
               <CardTitle className="text-sm font-mono">
-                Teams Ranked by Weighted Strength Scores
+                Teams Ranked by Elo Power Rating
               </CardTitle>
               <p className="text-xs text-muted-foreground font-mono mt-2">
-                Rankings use recency weighting, opponent strength, and confidence scoring. Stars (⭐) indicate sample size & reliability.
+                Dynamic rating system adjusting with every game. CHG shows 7-day movement.
               </p>
             </CardHeader>
             <CardContent>
               {analytics.teamRankings.length === 0 ? (
                 <div className="text-center p-8 text-muted-foreground font-mono">
-                  No team rankings yet - AI is building memory database
+                  No team rankings yet - Elo ratings being calculated
                 </div>
               ) : (
                 <div className="border-2 border-foreground rounded-none max-h-[600px] overflow-y-auto">
@@ -200,20 +280,17 @@ export default function Analytics() {
                     <table className="w-full font-mono text-sm">
                       <thead>
                         <tr className="border-b-2 border-foreground bg-muted/50">
-                          <th className="p-3 text-left font-bold">RANK</th>
+                          <th className="p-3 text-left font-bold">RK</th>
                           <th className="p-3 text-left font-bold">TEAM</th>
-                          <th className="p-3 text-center font-bold">LEAGUE</th>
-                          <th className="p-3 text-center font-bold">NET</th>
-                          <th className="p-3 text-center font-bold">CONF%</th>
-                          <th className="p-3 text-center font-bold">TESTS</th>
-                          <th className="p-3 text-center font-bold">EDGE%</th>
-                          <th className="p-3 text-center font-bold">SIGNAL</th>
+                          <th className="p-3 text-center font-bold">CHG</th>
+                          <th className="p-3 text-center font-bold">RCRD</th>
+                          <th className="p-3 text-center font-bold">ELO</th>
                         </tr>
                       </thead>
                       <tbody>
                         {analytics.teamRankings.map((team, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
-                            <td className="p-3 text-muted-foreground">#{index + 1}</td>
+                            <td className="p-3 text-muted-foreground">{index + 1}</td>
                             <td className="p-3 font-bold">
                               <Link 
                                 href={`/analytics-9k7m4x2p8q6n3j5r1v0c8z/team/${encodeURIComponent(team.teamName)}`}
@@ -222,27 +299,34 @@ export default function Analytics() {
                               >
                                 {team.teamName}
                               </Link>
+                              <div className="text-xs text-muted-foreground mt-0.5">{team.league}</div>
                             </td>
-                            <td className="p-3 text-center">{team.league}</td>
-                            <td className={`p-3 text-center font-bold ${
-                              team.netStrength > 0 ? 'text-green-500' : team.netStrength < 0 ? 'text-red-500' : 'text-muted-foreground'
-                            }`}>
-                              {team.netStrength > 0 ? '+' : ''}{team.netStrength.toFixed(1)}
-                            </td>
-                            <td className="p-3 text-center font-bold text-blue-500">{team.confidence}%</td>
-                            <td className="p-3 text-center text-muted-foreground">{team.sampleSize}</td>
-                            <td className="p-3 text-center text-yellow-500 font-bold">{team.edgeScore}%</td>
                             <td className="p-3 text-center">
-                              <span className={`px-3 py-1 rounded-none border-2 font-bold text-xs ${
-                                team.signal.includes('BACK') 
-                                  ? 'border-green-500 text-green-500 bg-green-500/10' 
-                                  : team.signal.includes('FADE')
-                                  ? 'border-red-500 text-red-500 bg-red-500/10'
-                                  : 'border-muted text-muted-foreground'
+                              <div className={`flex items-center justify-center gap-1 font-bold ${
+                                team.eloChange > 5 ? 'text-green-500' : 
+                                team.eloChange < -5 ? 'text-red-500' : 
+                                'text-muted-foreground'
                               }`}>
-                                {team.signal}
-                              </span>
+                                {team.eloChange > 5 ? (
+                                  <>
+                                    <TrendingUp className="w-4 h-4" />
+                                    <span>+{team.eloChange}</span>
+                                  </>
+                                ) : team.eloChange < -5 ? (
+                                  <>
+                                    <TrendingDown className="w-4 h-4" />
+                                    <span>{team.eloChange}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Minus className="w-4 h-4" />
+                                    <span>--</span>
+                                  </>
+                                )}
+                              </div>
                             </td>
+                            <td className="p-3 text-center font-mono">{team.record}</td>
+                            <td className="p-3 text-center font-bold text-blue-500">{team.eloRating}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -304,48 +388,60 @@ export default function Analytics() {
                 
                 if (!teamAData || !teamBData) return null;
                 
-                const winner = teamAData.netStrength > teamBData.netStrength ? teamA : 
-                               teamBData.netStrength > teamAData.netStrength ? teamB : 
+                const winner = teamAData.eloRating > teamBData.eloRating ? teamA : 
+                               teamBData.eloRating > teamAData.eloRating ? teamB : 
                                'TIE';
-                const edgeDiff = Math.abs(teamAData.edgeScore - teamBData.edgeScore);
+                const eloDiff = Math.abs(teamAData.eloRating - teamBData.eloRating);
                 
                 return (
                   <div className="border-2 border-foreground rounded-none p-4 bg-muted/10">
                     <div className="text-center mb-4">
-                      <div className="text-xs text-muted-foreground font-mono mb-1">BETTING EDGE</div>
+                      <div className="text-xs text-muted-foreground font-mono mb-1">POWER ADVANTAGE</div>
                       <div className={`text-3xl font-mono font-bold ${
                         winner === teamA ? 'text-green-500' : 
                         winner === teamB ? 'text-green-500' : 
                         'text-yellow-500'
                       }`}>
-                        {winner === 'TIE' ? 'NO CLEAR EDGE' : `BACK ${winner}`}
+                        {winner === 'TIE' ? 'EVENLY MATCHED' : `FAVOR ${winner}`}
                       </div>
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4 font-mono text-sm">
                       <div className="text-center p-3 border-2 border-foreground rounded-none">
                         <div className="font-bold mb-2">{teamA}</div>
-                        <div className="text-xs text-muted-foreground mb-1">NET STRENGTH</div>
-                        <div className={`text-2xl font-bold ${teamAData.netStrength > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                          {teamAData.netStrength > 0 ? '+' : ''}{teamAData.netStrength}
+                        <div className="text-xs text-muted-foreground mb-1">ELO RATING</div>
+                        <div className="text-2xl font-bold text-blue-500">
+                          {teamAData.eloRating}
                         </div>
-                        <div className="text-xs text-muted-foreground mt-2">EDGE SCORE</div>
-                        <div className="text-xl text-yellow-500 font-bold">{teamAData.edgeScore}%</div>
+                        <div className="text-xs text-muted-foreground mt-2">RECORD</div>
+                        <div className="text-xl font-bold">{teamAData.record}</div>
                         <div className="text-xs mt-2">
-                          <span className="text-blue-500">{teamAData.confidence} CONF</span> / <span className="text-muted-foreground">{teamAData.sampleSize} TESTS</span>
+                          <span className={`font-bold ${
+                            teamAData.eloChange > 0 ? 'text-green-500' : 
+                            teamAData.eloChange < 0 ? 'text-red-500' : 
+                            'text-muted-foreground'
+                          }`}>
+                            {teamAData.eloChange > 0 ? '+' : ''}{teamAData.eloChange} (7D)
+                          </span>
                         </div>
                       </div>
                       
                       <div className="text-center p-3 border-2 border-foreground rounded-none">
                         <div className="font-bold mb-2">{teamB}</div>
-                        <div className="text-xs text-muted-foreground mb-1">NET STRENGTH</div>
-                        <div className={`text-2xl font-bold ${teamBData.netStrength > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                          {teamBData.netStrength > 0 ? '+' : ''}{teamBData.netStrength}
+                        <div className="text-xs text-muted-foreground mb-1">ELO RATING</div>
+                        <div className="text-2xl font-bold text-blue-500">
+                          {teamBData.eloRating}
                         </div>
-                        <div className="text-xs text-muted-foreground mt-2">EDGE SCORE</div>
-                        <div className="text-xl text-yellow-500 font-bold">{teamBData.edgeScore}%</div>
+                        <div className="text-xs text-muted-foreground mt-2">RECORD</div>
+                        <div className="text-xl font-bold">{teamBData.record}</div>
                         <div className="text-xs mt-2">
-                          <span className="text-blue-500">{teamBData.confidence} CONF</span> / <span className="text-muted-foreground">{teamBData.sampleSize} TESTS</span>
+                          <span className={`font-bold ${
+                            teamBData.eloChange > 0 ? 'text-green-500' : 
+                            teamBData.eloChange < 0 ? 'text-red-500' : 
+                            'text-muted-foreground'
+                          }`}>
+                            {teamBData.eloChange > 0 ? '+' : ''}{teamBData.eloChange} (7D)
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -353,12 +449,11 @@ export default function Analytics() {
                     <div className="text-center mt-4 p-3 border-t-2 border-foreground">
                       <div className="text-xs font-mono">
                         {winner === 'TIE' ? (
-                          <span className="text-muted-foreground">Both teams have similar validated patterns. No statistical edge.</span>
+                          <span className="text-muted-foreground">Both teams have identical Elo ratings. No statistical edge.</span>
                         ) : (
                           <span>
                             <span className="font-bold text-green-500">{winner}</span> has a{' '}
-                            <span className="font-bold text-yellow-500">{edgeDiff}%</span> higher edge score{' '}
-                            with <span className="font-bold">{Math.abs(teamAData.netStrength - teamBData.netStrength)}</span> more net validations
+                            <span className="font-bold text-blue-500">{eloDiff}</span> point Elo advantage
                           </span>
                         )}
                       </div>
