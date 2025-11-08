@@ -1500,11 +1500,18 @@ export class DatabaseStorage implements IStorage {
         matchStartTime: matches.startTime,
         machinePick: predictions.machinePick,
         isMachineCorrect: grading.isMachineCorrect,
+        starsDelta: pointsLedger.delta,
+        goldMatchId: dailyGold.claimedMatchId,
       })
       .from(picks)
       .innerJoin(matches, eq(picks.matchId, matches.id))
       .leftJoin(predictions, eq(picks.matchId, predictions.matchId))
       .leftJoin(grading, eq(picks.matchId, grading.matchId))
+      .leftJoin(pointsLedger, and(
+        eq(pointsLedger.userId, userId),
+        eq(pointsLedger.matchId, matches.id)
+      ))
+      .leftJoin(dailyGold, eq(dailyGold.claimedMatchId, matches.id))
       .where(eq(picks.userId, userId))
       .orderBy(desc(picks.createdAt))
       .limit(limit);
@@ -1531,6 +1538,8 @@ export class DatabaseStorage implements IStorage {
           wasCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
         }
 
+        const isGold = pick.goldMatchId === pick.matchId;
+
         return {
           id: pick.pickId,
           choice: pick.pickChoice,
@@ -1541,6 +1550,8 @@ export class DatabaseStorage implements IStorage {
           machinePick: pick.machinePick,
           wasCorrect,
           createdAt: pick.pickCreatedAt,
+          starsDelta: pick.starsDelta ?? null,
+          isGold,
         };
       })
     );

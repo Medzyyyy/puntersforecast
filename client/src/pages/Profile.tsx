@@ -48,6 +48,8 @@ interface ProfileData {
     choice: string;
     machinePick?: string;
     wasCorrect?: boolean | null;
+    starsDelta?: number | null;
+    isGold?: boolean;
   }>;
   isFollowing?: boolean;
   canMessage?: boolean;
@@ -361,15 +363,33 @@ export default function Profile() {
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-muted-foreground">{pick.choice}</span>
+                        {pick.isGold ? (
+                          <Badge className="bg-yellow-600 dark:bg-yellow-500 text-black font-mono text-xs" data-testid={`badge-gold-${i}`}>
+                            [ GOLD ]
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">{pick.choice}</span>
+                        )}
                         {pick.wasCorrect !== null && pick.wasCorrect !== undefined ? (
-                          <span
-                            className={
-                              pick.wasCorrect ? "text-green-500" : "text-destructive"
-                            }
-                          >
-                            {pick.wasCorrect ? "✓" : "✗"}
-                          </span>
+                          <>
+                            <span
+                              className={
+                                pick.wasCorrect ? "text-green-500" : "text-destructive"
+                              }
+                            >
+                              {pick.wasCorrect ? "✓" : "✗"}
+                            </span>
+                            {pick.starsDelta !== null && pick.starsDelta !== undefined && (
+                              <span
+                                className={`font-mono font-bold ${
+                                  pick.starsDelta > 0 ? "text-green-500" : pick.starsDelta < 0 ? "text-destructive" : "text-muted-foreground"
+                                }`}
+                                data-testid={`stars-delta-${i}`}
+                              >
+                                {pick.starsDelta > 0 ? "+" : ""}{pick.starsDelta}★
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <Badge variant="secondary" className="text-xs font-mono">
                             PENDING
