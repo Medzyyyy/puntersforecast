@@ -27,6 +27,13 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 #### Feature Specifications
 *   **Gamification:** Star-earning for correct picks, streak building, rank-based progression (Rookie → Prophet), achievements, and leaderboards.
+    *   **Star Reward System:**
+        *   AGREE picks (matching The Machine): +1★ base reward
+        *   DISAGREE picks (going against The Machine): +2★ base reward  
+        *   GOLD picks (daily featured match): +3★ base reward
+        *   Streak Bonus: Every 6 consecutive correct picks earns +1★ bonus (or +2★ for gold picks)
+        *   Losing Protection: Rookie and Challenger ranks don't lose stars on wrong picks
+        *   Losing Streak Cap: Elite+ ranks can only lose a maximum of 5 stars total during a losing streak (consecutive wrong picks), then further wrong picks don't deduct additional stars until a win resets the streak
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation for scheduled matches.
 *   **Social Interaction:** Real-time public match chat (with shareable links and guest participation), direct messaging, and a notification system.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and notification triggers.

@@ -40,6 +40,7 @@ export const users = pgTable("users", {
   stars: integer("stars").notNull().default(0),
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
+  losingStreak: integer("losing_streak").notNull().default(0),
   emailVerified: boolean("email_verified").notNull().default(false),
   country: varchar("country"),
   emailNotifications: boolean("email_notifications").notNull().default(true),

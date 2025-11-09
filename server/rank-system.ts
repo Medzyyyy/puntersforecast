@@ -55,9 +55,11 @@ export async function updateUserStars(
   let starsDelta = 0;
   let streakBonus = 0;
   let newStreak = user.currentStreak;
+  let newLosingStreak = user.losingStreak || 0;
 
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
+    newLosingStreak = 0; // Reset losing streak on win
     
     // Gold picks give 3 stars
     // DISAGREE picks give 2 stars
@@ -70,17 +72,61 @@ export async function updateUserStars(
       starsDelta = 1;
     }
 
-    if (newStreak % 3 === 0) {
+    if (newStreak % 6 === 0) {
       // Streak bonus: +1 for regular picks, +2 for gold picks
       streakBonus = isGold ? 2 : 1;
       starsDelta += streakBonus;
     }
   } else {
-    newStreak = 0;
+    newStreak = 0; // Reset winning streak on loss
+    newLosingStreak = (user.losingStreak || 0) + 1;
+    
     const normalizedRank = normalizeRank(user.rank);
     const canLoseStars = !["Rookie", "Challenger"].includes(normalizedRank);
+    
     if (canLoseStars) {
-      starsDelta = -1;
+      // Calculate total stars lost during current losing streak  
+      // Important: losing streak has already been incremented (newLosingStreak)
+      // but ledger doesn't have current loss entry yet
+      
+      if (newLosingStreak > 1) {
+        // Not first loss - check how much has been lost so far
+        const { db } = await import("./db");
+        const { pointsLedger } = await import("@shared/schema");
+        const { eq, desc, and } = await import("drizzle-orm");
+        
+        // Query recent ledger entries, filtering for only LOSS-related entries
+        // This prevents achievement/bonus entries from interfering with cap calculation
+        const recentLedger = await db.select()
+          .from(pointsLedger)
+          .where(
+            and(
+              eq(pointsLedger.userId, userId),
+              eq(pointsLedger.reason, "LOSS")
+            )
+          )
+          .orderBy(desc(pointsLedger.createdAt))
+          .limit(newLosingStreak - 1);
+        
+        // Sum all losses from previous entries in this streak
+        let totalLostInStreak = 0;
+        for (const entry of recentLedger) {
+          // Sum absolute value of all loss deltas (including zero-delta capped losses)
+          totalLostInStreak += Math.abs(entry.delta);
+        }
+        
+        // Cap total loss during losing streak at 5 stars
+        const remainingLossAllowed = Math.max(0, 5 - totalLostInStreak);
+        
+        if (remainingLossAllowed > 0) {
+          starsDelta = -Math.min(1, remainingLossAllowed);
+        } else {
+          starsDelta = 0; // Already lost 5 stars in this losing streak
+        }
+      } else {
+        // First loss in this streak, allow -1
+        starsDelta = -1;
+      }
     }
   }
 
@@ -92,6 +138,7 @@ export async function updateUserStars(
     stars: newStars,
     currentStreak: newStreak,
     bestStreak: newBestStreak,
+    losingStreak: newLosingStreak,
     rank: newRank,
   });
 
