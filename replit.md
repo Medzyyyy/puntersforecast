@@ -53,10 +53,11 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **WebSocket Protocol:** Bidirectional messaging between client and server.
 
 #### External Data Providers
-*   **ESPN Hidden API:** Real-time NBA/EPL live scores, schedules, match data, and team standings.
+*   **ESPN Hidden API:** Real-time NBA/EPL live scores, schedules, match data, team standings, team rosters, and EPL play-by-play events. No API key required.
 *   **BallDontLie GOAT Tier API:** NBA injuries, team statistics, and historical game data.
-*   **API-Sports Basketball & Football:** Current NBA and EPL team rosters, EPL play-by-play events, and EPL injury data.
 *   **Groq LLM API:** Automated prediction generation and AI post-mortem analysis (Llama-3.3-70B-Versatile).
 *   **Odds API:** Betting odds and line movement analysis.
 *   **Brave Search API:** Web search and news aggregation.
 *   **ESPN Injury API:** Fallback for NBA injury data.
+
+**Note:** API-Sports Basketball & Football services were replaced with ESPN Hidden API on 2025-11-09 due to API key expiration. ESPN provides equivalent roster and play-by-play data without requiring authentication.
