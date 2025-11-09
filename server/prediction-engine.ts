@@ -14,8 +14,8 @@ import {
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
 import { getNBAInjuries as getBallDontLieInjuries } from "./services/balldontlie-api";
-import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/api-sports-basketball";
-import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/api-sports-football";
+import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";
+import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { 
   fetchNBANews, 
   fetchEPLNews, 
@@ -464,8 +464,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.league === 'NBA' ? getBallDontLieTeamInfo(awayTeam.name, 'NBA') : Promise.resolve(null),
     searchMatchNews(homeTeam.name, awayTeam.name, sportName),
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
-    match.league === 'NBA' ? getTeamTopPlayersBasketball(homeTeam.name, "12", 5) : getTeamTopPlayersFootball(homeTeam.name, "39", 5),
-    match.league === 'NBA' ? getTeamTopPlayersBasketball(awayTeam.name, "12", 5) : getTeamTopPlayersFootball(awayTeam.name, "39", 5),
+    match.league === 'NBA' ? getTeamTopPlayersBasketball(homeTeam.name, 5) : getTeamTopPlayersFootball(homeTeam.name, 5),
+    match.league === 'NBA' ? getTeamTopPlayersBasketball(awayTeam.name, 5) : getTeamTopPlayersFootball(awayTeam.name, 5),
     searchTeamForm(homeTeam.name, sportName),
     searchTeamForm(awayTeam.name, sportName),
     isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName) : Promise.resolve([]),

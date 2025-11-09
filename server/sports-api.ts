@@ -235,16 +235,9 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
         ? "LIVE"
         : "SCHEDULED";
 
-      // Try to find API-Sports fixture ID for EPL matches (for play-by-play events)
+      // ESPN game ID is already in event.id (no need for separate API-Sports lookup)
+      // The externalId will be used for play-by-play events via ESPN
       let apiSportsFixtureId: string | undefined = undefined;
-      try {
-        const { findFixtureId } = await import('./services/api-sports-football');
-        const matchDate = new Date(event.date);
-        const dateStr = matchDate.toISOString().split('T')[0]; // YYYY-MM-DD
-        apiSportsFixtureId = await findFixtureId(dateStr, homeCompetitor.team.displayName, awayCompetitor.team.displayName) || undefined;
-      } catch (error) {
-        console.warn(`[SYNC] Could not fetch API-Sports fixture ID for ${homeCompetitor.team.abbreviation} vs ${awayCompetitor.team.abbreviation}:`, error);
-      }
 
       const matchData: InsertMatch = {
         externalId: event.id,
@@ -502,57 +495,58 @@ export async function fetchNBAPlayByPlay(eventId: string): Promise<any[]> {
 
 export async function fetchEPLPlayByPlay(matchId: string): Promise<any[]> {
   try {
-    // Get match from database to retrieve API-Sports fixture ID
+    // Get match from database to retrieve ESPN game ID
     const match = await storage.getMatch(matchId);
     
     if (!match) {
-      console.warn(`[API-SPORTS] Match ${matchId} not found`);
+      console.warn(`[ESPN-EPL] Match ${matchId} not found`);
       return [];
     }
 
-    if (!match.apiSportsFixtureId) {
-      console.warn(`[API-SPORTS] No API-Sports fixture ID for match ${matchId}`);
+    if (!match.externalId) {
+      console.warn(`[ESPN-EPL] No ESPN external ID for match ${matchId}`);
       return [];
     }
 
-    // Fetch events from API-Sports Football
-    const { getFixtureEvents } = await import('./services/api-sports-football');
-    const apiEvents = await getFixtureEvents(match.apiSportsFixtureId);
+    // Fetch events from ESPN EPL service
+    const { getMatchEvents } = await import('./services/espn-epl');
+    const espnEvents = await getMatchEvents(match.externalId);
     
-    if (!apiEvents || apiEvents.length === 0) {
-      console.log(`[API-SPORTS] No events found for fixture ${match.apiSportsFixtureId}`);
+    if (!espnEvents || espnEvents.length === 0) {
+      console.log(`[ESPN-EPL] No events found for game ${match.externalId}`);
       return [];
     }
 
-    // Transform API-Sports events to our format
+    // Transform ESPN events to our format
     const events: any[] = [];
     
-    for (const event of apiEvents) {
+    for (const event of espnEvents) {
       const eventTime = new Date();
       let eventType = "PLAY";
       
-      // Map API-Sports event types
-      if (event.type === "Goal") {
+      // Map ESPN event types
+      const typeText = event.type?.toLowerCase() || "";
+      if (typeText.includes("goal")) {
         eventType = "GOAL";
-      } else if (event.type === "Card") {
+      } else if (typeText.includes("card") || typeText.includes("yellow") || typeText.includes("red")) {
         eventType = "CARD";
-      } else if (event.type === "subst") {
+      } else if (typeText.includes("substitution") || typeText.includes("subst")) {
         eventType = "SUBSTITUTION";
       } else {
         continue; // Skip other event types
       }
 
-      // Build description
-      let description = event.detail;
+      // Build description from ESPN data
+      let description = event.detail || event.comments || "";
       if (event.player?.name) {
-        description = `${event.player.name} - ${event.detail}`;
+        description = `${event.player.name} - ${description}`;
       }
       if (event.assist?.name && eventType === "GOAL") {
         description += ` (Assist: ${event.assist.name})`;
       }
 
       events.push({
-        espnId: `apisports-${match.apiSportsFixtureId}-${event.time.elapsed}-${event.type}-${event.player.id}`,
+        espnId: `espn-${match.externalId}-${event.time.elapsed}-${event.type}-${event.player.id}`,
         eventType,
         description,
         period: event.time.elapsed > 45 ? 2 : 1,
