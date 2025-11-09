@@ -83,7 +83,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">2.</span>
                   <div>
-                    <span className="font-bold text-foreground">Build Streaks:</span> Consecutive correct predictions multiply your star earnings
+                    <span className="font-bold text-foreground">Build Streaks:</span> Earn +1★ bonus every 6 consecutive wins (+2★ for gold picks)
                   </div>
                 </div>
                 <div className="flex gap-3">

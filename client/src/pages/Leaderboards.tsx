@@ -86,8 +86,9 @@ function WeeklyCompetition() {
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-                <p>• Streak bonus: +1★ every 3 wins (Gold: +2★)</p>
+                <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
                 <p>• Wrong pick: -1★ (Elite rank+)</p>
+                <p>• Losing streak cap: Max -5★ (Elite rank+)</p>
               </div>
             </div>
           </div>
@@ -145,8 +146,9 @@ function RankProgressionInfo() {
           
           <div className="mt-4 pt-4 border-t border-border/30 text-xs text-muted-foreground space-y-1">
             <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-            <p>• Streak bonus: +1★ every 3 wins (Gold: +2★)</p>
+            <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
             <p>• Wrong pick: -1★ (Elite rank and above)</p>
+            <p>• Losing streak cap: Max -5★ (Elite rank and above)</p>
           </div>
         </div>
       )}
