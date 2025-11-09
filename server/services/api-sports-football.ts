@@ -1,3 +1,10 @@
+/**
+ * DEPRECATED: This file is no longer used.
+ * We now use ESPN Hidden API for EPL rosters, play-by-play, and data.
+ * See server/services/espn-epl.ts for the replacement.
+ * This file is kept for reference only.
+ */
+
 import memoizee from "memoizee";
 
 const API_KEY = process.env.API_SPORTS_BASKETBALL_KEY; // Same key works for football

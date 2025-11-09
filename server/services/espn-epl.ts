@@ -91,9 +91,21 @@ async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | nul
   }
 
   const team = data.team;
-  const athletesData = team.athletes || [];
+  
+  // ESPN returns athletes grouped in team.athletes.items (array of group objects)
+  // Each group has items array with actual athlete data
+  // For soccer, there are multiple role groups (e.g., Goalkeeper, Defender, Midfielder, Forward)
+  let allAthletes: any[] = [];
+  
+  if (team.athletes?.items && Array.isArray(team.athletes.items)) {
+    // Flatten all groups into a single array
+    allAthletes = team.athletes.items.flatMap((group: any) => group.items || []);
+  } else if (Array.isArray(team.athletes)) {
+    // Fallback for older/different API response format
+    allAthletes = team.athletes;
+  }
 
-  const players: PlayerInfo[] = athletesData.slice(0, 25).map((athlete: any) => ({
+  const players: PlayerInfo[] = allAthletes.slice(0, 25).map((athlete: any) => ({
     playerId: athlete.id?.toString() || "",
     playerName: athlete.displayName || athlete.fullName || "Unknown",
     position: athlete.position?.abbreviation || athlete.position?.displayName || "N/A",
