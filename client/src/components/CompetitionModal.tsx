@@ -39,7 +39,7 @@ export default function CompetitionModal() {
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex items-center gap-3 text-2xl font-mono">
               <Trophy className="w-8 h-8 text-yellow-500" />
-              <span className="text-yellow-500">$100 USD COMPETITION</span>
+              <span className="text-yellow-500">$50 USD COMPETITION</span>
             </DialogTitle>
           </DialogHeader>
 
@@ -63,7 +63,7 @@ export default function CompetitionModal() {
                 HOW TO WIN
               </h3>
               <p className="text-muted-foreground mb-4">
-                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to claim the $100 USD prize.
+                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to claim the $50 USD prize.
               </p>
             </div>
 
@@ -95,7 +95,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
-                    <span className="font-bold text-foreground">Winner:</span> Player with the most total stars each week wins $100 USD via PayPal
+                    <span className="font-bold text-foreground">Winner:</span> Player with the most total stars each week wins $50 USD via PayPal
                   </div>
                 </div>
               </div>
