@@ -4,6 +4,39 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 ### User Preferences
 Preferred communication style: Simple, everyday language.
 
+### Premium Tier System
+
+**Implementation Status:** In Progress (Backend Complete, Frontend Pending)
+
+**Premium Features** ("Pro Punter" - $9.99/mo):
+- Daily Streak Protection - Shield one pick/day from breaking streaks
+- Prediction Changes - Modify one pick/day before match starts
+- Blue Verified Badge - Visual status on leaderboards and chat
+- Early Access to AI Analysis - Full pre-match breakdown (free users see post-match only)
+- Live Consensus Meter - Real-time AGREE/DISAGREE percentages
+- Top Punter Tracker - See top 10 leaderboard users' picks
+- Full Analytics Dashboard - ML metrics, power rankings, Elo trends
+- Weekly Username Changes - Rebrand between competitions
+
+**Admin Capabilities:**
+- Admins automatically receive all premium features
+- Can grant premium with expiration date or lifetime access
+- User management (ban/unban, delete accounts for GDPR)
+- System statistics dashboard
+
+**Database Schema:**
+- `isAdmin` - Boolean flag for admin privileges
+- `subscriptionStatus` - "free", "active", "cancelled", "past_due"
+- `subscriptionTier` - null, "pro", "premium"
+- `subscriptionExpiresAt` - Date or null for lifetime
+- `isBanned`, `bannedReason`, `bannedAt` - Moderation fields
+
+**Backend Implementation:**
+- Premium utility functions in `server/utils/premium.ts`
+- Middleware protection in `server/middleware/premium.ts`
+- Admin API routes in `server/admin-routes.ts`
+- Storage methods for user management in `server/storage.ts`
+
 ### System Architecture
 
 #### UI/UX Decisions
