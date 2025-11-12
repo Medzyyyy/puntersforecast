@@ -10,7 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "wouter";
-import { ExternalLink, Download, Trash2 } from "lucide-react";
+import { ExternalLink, Download, Trash2, Crown, Calendar, CreditCard } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,12 +31,14 @@ type UserWithPreferences = User & {
 export default function Settings() {
   const { theme, setTheme } = useTheme();
   const { toast } = useToast();
+  const { isPremium } = useAuth();
   const darkMode = theme === "dark";
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
 
   const { data: userData } = useQuery<UserWithPreferences>({
     queryKey: ['/api/auth/user'],
@@ -141,6 +144,38 @@ export default function Settings() {
     },
   });
 
+  const { data: subscriptionData } = useQuery<{
+    hasSubscription: boolean;
+    status: string;
+    currentPeriodEnd?: number;
+    cancelAtPeriodEnd?: boolean;
+  }>({
+    queryKey: ['/api/subscription/status'],
+    enabled: isPremium,
+  });
+
+  const cancelSubscriptionMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', '/api/subscription/cancel');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/subscription/status'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      toast({
+        title: "Subscription Cancelled",
+        description: "Your subscription will remain active until the end of the current billing period.",
+      });
+      setShowCancelDialog(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to cancel subscription. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handlePasswordChange = () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
       toast({
@@ -203,6 +238,82 @@ export default function Settings() {
                 data-testid="switch-dark-mode"
               />
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Subscription Management */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Crown className="w-5 h-5 text-yellow-500" />
+              <CardTitle className="font-mono">Pro Punter Subscription</CardTitle>
+            </div>
+            <CardDescription>Manage your premium subscription</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {isPremium && subscriptionData ? (
+              <>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between p-3 border-2 border-foreground rounded-none bg-background">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <CreditCard className="w-4 h-4" />
+                        <span className="font-mono text-sm font-bold">Status</span>
+                      </div>
+                      <div className="font-mono text-sm text-muted-foreground capitalize">
+                        {subscriptionData.cancelAtPeriodEnd ? 'Cancels at period end' : subscriptionData.status}
+                      </div>
+                    </div>
+                    {subscriptionData.currentPeriodEnd && (
+                      <div className="text-right">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-4 h-4" />
+                          <span className="font-mono text-sm font-bold">
+                            {subscriptionData.cancelAtPeriodEnd ? 'Active Until' : 'Next Billing'}
+                          </span>
+                        </div>
+                        <div className="font-mono text-sm text-muted-foreground">
+                          {new Date(subscriptionData.currentPeriodEnd * 1000).toLocaleDateString()}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {!subscriptionData.cancelAtPeriodEnd && (
+                    <Button
+                      variant="outline"
+                      className="w-full font-mono hover-elevate active-elevate-2"
+                      onClick={() => setShowCancelDialog(true)}
+                      data-testid="button-cancel-subscription"
+                    >
+                      Cancel Subscription
+                    </Button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div className="p-4 border-2 border-yellow-500/30 rounded-none bg-yellow-500/5">
+                  <div className="font-mono text-sm text-muted-foreground mb-3">
+                    Unlock premium features with Pro Punter:
+                  </div>
+                  <ul className="space-y-1 font-mono text-xs text-muted-foreground mb-4">
+                    <li>✓ Full Analytics Dashboard</li>
+                    <li>✓ Early AI Analysis Access</li>
+                    <li>✓ Daily Streak Protection</li>
+                    <li>✓ Prediction Changes</li>
+                    <li>✓ Blue Verified Badge</li>
+                  </ul>
+                  <Button
+                    className="w-full font-mono hover-elevate active-elevate-2"
+                    onClick={() => window.location.href = '/subscribe'}
+                    data-testid="button-subscribe"
+                  >
+                    Upgrade to Pro - $9.99/mo
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -470,6 +581,30 @@ export default function Settings() {
               data-testid="button-confirm-delete"
             >
               Delete Permanently
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-mono">Cancel Subscription</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to cancel your Pro Punter subscription? You'll continue to have access to premium features until the end of your current billing period.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="font-mono" data-testid="button-cancel-cancel-subscription">
+              Keep Subscription
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => cancelSubscriptionMutation.mutate()}
+              className="font-mono"
+              data-testid="button-confirm-cancel-subscription"
+              disabled={cancelSubscriptionMutation.isPending}
+            >
+              {cancelSubscriptionMutation.isPending ? "Cancelling..." : "Cancel Subscription"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

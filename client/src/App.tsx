@@ -36,6 +36,7 @@ import Analytics from "@/pages/Analytics";
 import BettingLab from "@/pages/BettingLab";
 import TeamDetail from "@/pages/TeamDetail";
 import Admin from "@/pages/Admin";
+import Subscribe from "@/pages/Subscribe";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -97,6 +98,7 @@ function Router() {
           <Route path="/analytics" component={Analytics} />
           <Route path="/analytics/team/:teamId" component={TeamDetail} />
           <Route path="/admin" component={Admin} />
+          <Route path="/subscribe" component={Subscribe} />
           <Route component={NotFound} />
         </Switch>
       </main>

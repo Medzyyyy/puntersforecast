@@ -225,7 +225,7 @@ export default function Analytics() {
                   <Button
                     className="w-full font-mono hover-elevate active-elevate-2"
                     data-testid="button-upgrade-premium"
-                    onClick={() => window.location.href = "/pricing"}
+                    onClick={() => window.location.href = "/subscribe"}
                   >
                     Upgrade to Pro - $9.99/mo
                   </Button>

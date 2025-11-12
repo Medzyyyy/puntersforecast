@@ -354,7 +354,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 size="sm"
                 className="font-mono hover-elevate active-elevate-2"
                 data-testid="button-upgrade-analysis"
-                onClick={() => window.location.href = "/pricing"}
+                onClick={() => window.location.href = "/subscribe"}
               >
                 Upgrade to Pro - $9.99/mo
               </Button>
