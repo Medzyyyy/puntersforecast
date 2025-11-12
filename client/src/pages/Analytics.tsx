@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus } from "lucide-react";
+import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { 
   LineChart, 
   Line, 
@@ -113,6 +114,7 @@ export default function Analytics() {
   const [teamB, setTeamB] = useState<string>("");
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL'>('ALL');
   const { toast } = useToast();
+  const { isPremium, isAuthenticated } = useAuth();
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics'],
@@ -188,7 +190,61 @@ export default function Analytics() {
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-6 relative">
+        {/* Premium Paywall Overlay */}
+        {!isPremium && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-background/80">
+            <Card className="max-w-md mx-4">
+              <CardHeader>
+                <div className="flex items-center justify-center mb-4">
+                  <Lock className="w-12 h-12 text-yellow-500" />
+                </div>
+                <CardTitle className="text-center font-mono text-xl">
+                  ANALYTICS DASHBOARD LOCKED
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="font-mono text-sm text-muted-foreground text-center">
+                  Unlock full access to The Machine's analytics, power rankings, ML metrics, and performance insights with Pro Punter.
+                </div>
+                
+                <div className="border-2 border-yellow-500/30 rounded-none p-4 bg-yellow-500/5">
+                  <div className="font-mono text-xs text-yellow-500 font-bold mb-2">PRO PUNTER FEATURES:</div>
+                  <ul className="space-y-1 font-mono text-xs text-muted-foreground">
+                    <li>✓ Full Analytics Dashboard</li>
+                    <li>✓ Early AI Analysis Access</li>
+                    <li>✓ Daily Streak Protection</li>
+                    <li>✓ Prediction Changes (1/day)</li>
+                    <li>✓ Live Consensus Meter</li>
+                    <li>✓ Top Punter Tracker</li>
+                    <li>✓ Blue Verified Badge</li>
+                  </ul>
+                </div>
+                
+                <div className="flex flex-col gap-2">
+                  <Button
+                    className="w-full font-mono hover-elevate active-elevate-2"
+                    data-testid="button-upgrade-premium"
+                    onClick={() => window.location.href = "/pricing"}
+                  >
+                    Upgrade to Pro - $9.99/mo
+                  </Button>
+                  {!isAuthenticated && (
+                    <Button
+                      variant="outline"
+                      className="w-full font-mono hover-elevate active-elevate-2"
+                      data-testid="button-login-premium"
+                      onClick={() => window.location.href = "/api/login"}
+                    >
+                      Sign In
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+        
         {/* Header */}
         <div className="border-2 border-foreground rounded-none p-6 bg-background">
           <div className="flex items-center justify-between mb-2">
