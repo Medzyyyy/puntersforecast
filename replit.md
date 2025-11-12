@@ -6,36 +6,51 @@ Preferred communication style: Simple, everyday language.
 
 ### Premium Tier System
 
-**Implementation Status:** In Progress (Backend Complete, Frontend Pending)
+**Implementation Status:** ✅ Complete (Full Stack Implementation)
 
 **Premium Features** ("Pro Punter" - $9.99/mo):
+- ✅ Early Access to AI Analysis - Full pre-match breakdown (free users see locked content with upgrade prompt)
+- ✅ Full Analytics Dashboard - ML metrics, power rankings, Elo trends (free users see paywall overlay)
+- Blue Verified Badge - Visual status on leaderboards and chat
 - Daily Streak Protection - Shield one pick/day from breaking streaks
 - Prediction Changes - Modify one pick/day before match starts
-- Blue Verified Badge - Visual status on leaderboards and chat
-- Early Access to AI Analysis - Full pre-match breakdown (free users see post-match only)
 - Live Consensus Meter - Real-time AGREE/DISAGREE percentages
 - Top Punter Tracker - See top 10 leaderboard users' picks
-- Full Analytics Dashboard - ML metrics, power rankings, Elo trends
 - Weekly Username Changes - Rebrand between competitions
 
 **Admin Capabilities:**
-- Admins automatically receive all premium features
-- Can grant premium with expiration date or lifetime access
-- User management (ban/unban, delete accounts for GDPR)
-- System statistics dashboard
+- ✅ Admins automatically receive all premium features
+- ✅ Can grant premium with expiration date or lifetime access via Admin Dashboard
+- ✅ User management (ban/unban, delete accounts for GDPR) through Admin UI
+- ✅ System statistics dashboard showing total users, premium users, banned users, and predictions
 
 **Database Schema:**
 - `isAdmin` - Boolean flag for admin privileges
 - `subscriptionStatus` - "free", "active", "cancelled", "past_due"
-- `subscriptionTier` - null, "pro", "premium"
-- `subscriptionExpiresAt` - Date or null for lifetime
+- `subscriptionTier` - null, "pro", "premium" (any tier with active status is premium)
+- `subscriptionExpiresAt` - Date or null for lifetime access
 - `isBanned`, `bannedReason`, `bannedAt` - Moderation fields
 
 **Backend Implementation:**
-- Premium utility functions in `server/utils/premium.ts`
-- Middleware protection in `server/middleware/premium.ts`
-- Admin API routes in `server/admin-routes.ts`
+- Premium utility functions in `server/utils/premium.ts` - `isPremiumUser()` checks admin status OR active subscription with valid expiration
+- Middleware protection in `server/middleware/premium.ts` - `requirePremium()` and `requireAdmin()` guards
+- RESTful Admin API routes in `server/admin-routes.ts`:
+  - GET `/api/admin/users` - List users with pagination and search
+  - POST `/api/admin/users/:id/grant-premium` - Grant premium access with expiration
+  - POST `/api/admin/users/:id/revoke-premium` - Remove premium access
+  - POST `/api/admin/users/:id/ban` - Ban user with reason
+  - POST `/api/admin/users/:id/unban` - Lift user ban
+  - DELETE `/api/admin/users/:id` - Delete user account (GDPR)
+  - GET `/api/admin/stats` - System statistics
 - Storage methods for user management in `server/storage.ts`
+- Premium gating on prediction endpoints - `/api/predictions/random/:index` and `/api/predictions/spotlight` return `isPremium` flag and conditionally include `fullAnalysis`
+
+**Frontend Implementation:**
+- `useAuth` hook provides `isPremium` computed property matching backend logic
+- PredictionCard component shows locked AI analysis for free users before match starts, with upgrade CTA button
+- Analytics page (`/analytics`) displays full paywall overlay for non-premium users with feature list and upgrade button
+- Admin Dashboard (`/admin`) with user list, search, grant/revoke premium, ban/unban, and delete functionality
+- Access control: Admin page shows "ACCESS DENIED" for non-admin users
 
 ### System Architecture
 
