@@ -678,6 +678,9 @@ export default function Analytics() {
 }
 
 function MLMonitoringDashboard() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  
   const { data: metricsTrends } = useQuery<MetricsTrend[]>({
     queryKey: ['/api/ml/metrics-trends'],
   });
@@ -698,11 +701,52 @@ function MLMonitoringDashboard() {
     queryKey: ['/api/ml/uncertainty', '2024-25'],
   });
 
+  const validateMLMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/admin/validate-ml');
+      const result = await response.json();
+      return result;
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "ML Validation Complete",
+        description: `Computed ${data.metricsComputed} metrics across ${data.modelVersions?.length || 0} model version(s) and ${data.seasons?.length || 0} season(s). Trained ${data.calibrationsTrained} calibration model(s).`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/ml/metrics-trends'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/ml/calibration-curve'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/ml/weight-evolution'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/ml/elo-trends'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/ml/uncertainty'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Validation Failed",
+        description: error?.message || "Failed to validate ML metrics",
+        variant: "destructive",
+      });
+    },
+  });
+
   return (
     <div>
-      <div className="flex items-center gap-3 mb-4">
-        <TrendingUp className="w-6 h-6" />
-        <h2 className="text-2xl font-mono font-bold">ML PERFORMANCE MONITORING</h2>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3">
+          <TrendingUp className="w-6 h-6" />
+          <h2 className="text-2xl font-mono font-bold">ML PERFORMANCE MONITORING</h2>
+        </div>
+        {user?.isAdmin && (
+          <Button
+            onClick={() => validateMLMutation.mutate()}
+            disabled={validateMLMutation.isPending}
+            size="sm"
+            variant="outline"
+            className="font-mono"
+            data-testid="button-validate-ml"
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${validateMLMutation.isPending ? 'animate-spin' : ''}`} />
+            {validateMLMutation.isPending ? 'VALIDATING...' : 'VALIDATE ML'}
+          </Button>
+        )}
       </div>
 
       <Tabs defaultValue="metrics" className="w-full">

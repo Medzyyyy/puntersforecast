@@ -205,4 +205,60 @@ export function registerAdminRoutes(app: Express) {
       res.status(500).json({ error: "Failed to fetch stats" });
     }
   });
+
+  /**
+   * POST /api/admin/validate-ml - Manually trigger ML metrics calculation
+   */
+  app.post("/api/admin/validate-ml", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { computeDailyMetrics } = await import("./services/ml/metrics");
+      const { trainAndSaveIsotonic } = await import("./services/ml/calibration");
+      const { db } = await import("./db");
+      const { modelPredictionsRaw } = await import("@shared/schema");
+      const { sql } = await import("drizzle-orm");
+      
+      // Get unique (modelVersion, season, date) combinations from model_predictions_raw
+      const combinations = await db
+        .selectDistinct({
+          modelVersion: modelPredictionsRaw.modelVersion,
+          season: modelPredictionsRaw.season,
+          date: sql<string>`DATE(${modelPredictionsRaw.createdAt})`,
+        })
+        .from(modelPredictionsRaw);
+      
+      let metricsComputed = 0;
+      const versionsProcessed = new Set<string>();
+      const seasonsProcessed = new Set<string>();
+      
+      // Compute metrics for each unique combination
+      for (const combo of combinations) {
+        await computeDailyMetrics(combo.modelVersion, combo.season, combo.date);
+        metricsComputed++;
+        versionsProcessed.add(combo.modelVersion);
+        seasonsProcessed.add(combo.season);
+      }
+      
+      // Train calibration for each season with enough samples
+      let calibrationsTrained = 0;
+      for (const season of Array.from(seasonsProcessed)) {
+        for (const version of Array.from(versionsProcessed)) {
+          const trained = await trainAndSaveIsotonic(version, season, 200);
+          if (trained) calibrationsTrained++;
+        }
+      }
+      
+      res.json({
+        success: true,
+        metricsComputed,
+        combinationsProcessed: combinations.length,
+        modelVersions: Array.from(versionsProcessed),
+        seasons: Array.from(seasonsProcessed),
+        calibrationsTrained,
+        message: `ML validation complete. Computed ${metricsComputed} metrics across ${versionsProcessed.size} model version(s) and ${seasonsProcessed.size} season(s).`,
+      });
+    } catch (error) {
+      console.error("Error validating ML:", error);
+      res.status(500).json({ error: "Failed to validate ML metrics" });
+    }
+  });
 }

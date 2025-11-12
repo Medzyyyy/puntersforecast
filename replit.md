@@ -23,6 +23,7 @@ Preferred communication style: Simple, everyday language.
 - ✅ Can grant premium with expiration date or lifetime access via Admin Dashboard
 - ✅ User management (ban/unban, delete accounts for GDPR) through Admin UI
 - ✅ System statistics dashboard showing total users, premium users, banned users, and predictions
+- ✅ ML validation button on Analytics page - manually triggers metrics calculation for all historical predictions across all model versions and seasons
 
 **Database Schema:**
 - `isAdmin` - Boolean flag for admin privileges
