@@ -241,6 +241,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Check if user is premium (for analysis access)
+      const user = userId ? await storage.getUser(userId) : null;
+      const { isPremiumUser } = await import("./utils/premium");
+      const hasAnalysisAccess = isPremiumUser(user);
+      
+      // Match has started - show analysis to everyone
+      const matchStarted = new Date(randomMatch.startTime).getTime() < currentTime;
+      const showFullAnalysis = matchStarted || hasAnalysisAccess;
+      
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
         match: {
@@ -256,10 +265,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
+          fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
         communityStats: null, // Always null on public endpoint
+        isPremium: hasAnalysisAccess,
       });
     } catch (error) {
       console.error("Error fetching random prediction:", error);
@@ -313,6 +324,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Check if user is premium (for analysis access)
+      const user = await storage.getUser(userId);
+      const { isPremiumUser } = await import("./utils/premium");
+      const hasAnalysisAccess = isPremiumUser(user);
+      
+      // Match has started - show analysis to everyone
+      const now = Date.now();
+      const matchStarted = new Date(scheduledMatch.startTime).getTime() < now;
+      const showFullAnalysis = matchStarted || hasAnalysisAccess;
+      
       res.json({
         match: {
           id: scheduledMatch.id,
@@ -327,10 +348,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
+          fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
         communityStats,
+        isPremium: hasAnalysisAccess,
       });
     } catch (error) {
       console.error("Error fetching spotlight:", error);
