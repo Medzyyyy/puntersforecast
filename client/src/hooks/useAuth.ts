@@ -5,8 +5,9 @@ function isPremiumUser(user: User | undefined | null): boolean {
   if (!user) return false;
   if (user.isAdmin) return true;
   
-  if (user.subscriptionTier === "pro" && user.subscriptionStatus === "active") {
-    if (!user.subscriptionExpiresAt) return true;
+  // Match backend logic: any tier with active status is premium
+  if (user.subscriptionStatus === "active" && user.subscriptionTier) {
+    if (!user.subscriptionExpiresAt) return true; // Lifetime subscription
     const expiresAt = new Date(user.subscriptionExpiresAt);
     return expiresAt > new Date();
   }
