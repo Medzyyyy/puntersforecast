@@ -16,6 +16,7 @@ import { insertPickSchema, insertMessageSchema, predictions, users, picks, match
 import { eq, sql, desc, and, inArray, lte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
+import { registerAdminRoutes } from "./admin-routes";
 
 let wss: WebSocketServer;
 
@@ -80,6 +81,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Mount custom auth routes
   app.use('/api/auth', customAuthRouter);
+  
+  // Mount admin routes
+  registerAdminRoutes(app);
 
   // Database initialization endpoint - visit this once after deployment to set up production database
   app.get('/api/admin/init-database', async (req, res) => {

@@ -226,6 +226,16 @@ export interface IStorage {
   // Feature Audit (ML)
   createFeatureAudit(audit: { matchId: string; modelVersion: string; features: any; probRaw: number; probCalibrated: number; }): Promise<void>;
   getFeatureAuditByMatchId(matchId: string): Promise<any | undefined>;
+  
+  // Admin operations
+  getAllUsers(params: { search?: string; limit: number; offset: number }): Promise<User[]>;
+  getUserCount(search?: string): Promise<number>;
+  getUserPickStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; byLeague?: any }>;
+  updateUserSubscription(userId: string, data: { subscriptionStatus: string; subscriptionTier: string | null; subscriptionExpiresAt: Date | null }): Promise<void>;
+  banUser(userId: string, reason: string): Promise<void>;
+  unbanUser(userId: string): Promise<void>;
+  deleteUser(userId: string): Promise<void>;
+  getAdminStats(): Promise<{ totalUsers: number; activeSubscriptions: number; bannedUsers: number; picksToday: number; picksTotalGraded: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1834,6 +1844,186 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     
     return result;
+  }
+  
+  // Admin operations
+  async getAllUsers(params: { search?: string; limit: number; offset: number }): Promise<User[]> {
+    const { search, limit, offset } = params;
+    
+    let query = db.select().from(users);
+    
+    if (search && search.trim()) {
+      const searchPattern = `%${search.trim()}%`;
+      query = query.where(
+        or(
+          ilike(users.username, searchPattern),
+          ilike(users.email, searchPattern)
+        )
+      ) as any;
+    }
+    
+    return await query
+      .orderBy(desc(users.createdAt))
+      .limit(limit)
+      .offset(offset);
+  }
+  
+  async getUserCount(search?: string): Promise<number> {
+    let query = db.select({ count: sql<number>`COUNT(*)` }).from(users);
+    
+    if (search && search.trim()) {
+      const searchPattern = `%${search.trim()}%`;
+      query = query.where(
+        or(
+          ilike(users.username, searchPattern),
+          ilike(users.email, searchPattern)
+        )
+      ) as any;
+    }
+    
+    const [result] = await query;
+    return result?.count || 0;
+  }
+  
+  async getUserPickStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; byLeague?: any }> {
+    return await this.getUserStats(userId);
+  }
+  
+  async updateUserSubscription(
+    userId: string, 
+    data: { subscriptionStatus: string; subscriptionTier: string | null; subscriptionExpiresAt: Date | null }
+  ): Promise<void> {
+    await db
+      .update(users)
+      .set({
+        subscriptionStatus: data.subscriptionStatus,
+        subscriptionTier: data.subscriptionTier,
+        subscriptionExpiresAt: data.subscriptionExpiresAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId));
+  }
+  
+  async banUser(userId: string, reason: string): Promise<void> {
+    await db
+      .update(users)
+      .set({
+        isBanned: true,
+        bannedReason: reason,
+        bannedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId));
+  }
+  
+  async unbanUser(userId: string): Promise<void> {
+    await db
+      .update(users)
+      .set({
+        isBanned: false,
+        bannedReason: null,
+        bannedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId));
+  }
+  
+  async deleteUser(userId: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      // Delete notifications
+      await tx.delete(notifications).where(eq(notifications.userId, userId));
+      
+      // Delete follows (both as follower and followee)
+      await tx.delete(follows).where(eq(follows.followerId, userId));
+      await tx.delete(follows).where(eq(follows.followeeId, userId));
+      
+      // Delete user achievements
+      await tx.delete(userAchievements).where(eq(userAchievements.userId, userId));
+      
+      // Delete points ledger
+      await tx.delete(pointsLedger).where(eq(pointsLedger.userId, userId));
+      
+      // Delete picks
+      await tx.delete(picks).where(eq(picks.userId, userId));
+      
+      // Delete seen predictions
+      await tx.delete(userSeenPredictions).where(eq(userSeenPredictions.userId, userId));
+      
+      // Delete messages
+      await tx.delete(messages).where(eq(messages.userId, userId));
+      
+      // Delete thread participants
+      await tx.delete(threadParticipants).where(eq(threadParticipants.userId, userId));
+      
+      // Delete password reset tokens
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+      
+      // Delete betting lab data (if these tables have userId columns)
+      // Note: These tables might not have direct user references, skip if they don't exist
+      
+      // Finally, delete the user
+      await tx.delete(users).where(eq(users.id, userId));
+    });
+  }
+  
+  async getAdminStats(): Promise<{ 
+    totalUsers: number; 
+    activeSubscriptions: number; 
+    bannedUsers: number; 
+    picksToday: number; 
+    picksTotalGraded: number;
+  }> {
+    // Total users
+    const [totalUsersResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(users);
+    const totalUsers = totalUsersResult?.count || 0;
+    
+    // Active subscriptions (not expired and status is active)
+    const now = new Date();
+    const [activeSubsResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(users)
+      .where(
+        and(
+          eq(users.subscriptionStatus, "active"),
+          or(
+            isNull(users.subscriptionExpiresAt),
+            gte(users.subscriptionExpiresAt, now)
+          )
+        )
+      );
+    const activeSubscriptions = activeSubsResult?.count || 0;
+    
+    // Banned users
+    const [bannedResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(users)
+      .where(eq(users.isBanned, true));
+    const bannedUsers = bannedResult?.count || 0;
+    
+    // Picks today (UTC normalized)
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+    const [picksTodayResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(picks)
+      .where(gte(picks.createdAt, todayStart));
+    const picksToday = picksTodayResult?.count || 0;
+    
+    // Total graded picks
+    const [gradedResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(grading);
+    const picksTotalGraded = gradedResult?.count || 0;
+    
+    return {
+      totalUsers,
+      activeSubscriptions,
+      bannedUsers,
+      picksToday,
+      picksTotalGraded,
+    };
   }
 }
 
