@@ -1,4 +1,5 @@
 import { User } from "@shared/schema";
+import type { Request, Response, NextFunction } from "express";
 
 /**
  * Check if a user has premium access
@@ -23,6 +24,36 @@ export function isPremiumUser(user: User | null | undefined): boolean {
   const expiresAt = new Date(user.subscriptionExpiresAt);
   
   return expiresAt > now;
+}
+
+/**
+ * Express middleware to require premium access
+ * Checks if the authenticated user has premium status
+ */
+export function requirePremium(storage: any) {
+  return async (req: any, res: Response, next: NextFunction) => {
+    const userId = req.session?.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+    
+    try {
+      const user = await storage.getUser(userId);
+      
+      if (!isPremiumUser(user)) {
+        return res.status(403).json({ 
+          message: "Premium subscription required",
+          upgradeUrl: "/subscribe"
+        });
+      }
+      
+      next();
+    } catch (error) {
+      console.error("Error checking premium status:", error);
+      return res.status(500).json({ message: "Failed to verify premium status" });
+    }
+  };
 }
 
 /**

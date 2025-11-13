@@ -18,7 +18,7 @@ import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
 import Stripe from "stripe";
-import { isPremiumUser } from "./utils/premium";
+import { isPremiumUser, requirePremium } from "./utils/premium";
 
 // Initialize Stripe (from javascript_stripe blueprint)
 if (!process.env.STRIPE_SECRET_KEY) {
@@ -1488,7 +1488,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/analytics', async (_req, res) => {
+  app.get('/api/analytics', requirePremium(storage), async (_req, res) => {
     try {
       // Get all graded matches with full details for analytics
       const allGradedWithDetails = await db
@@ -1652,7 +1652,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team-specific analytics endpoint
-  app.get('/api/analytics/team/:teamName', async (req, res) => {
+  app.get('/api/analytics/team/:teamName', requirePremium(storage), async (req, res) => {
     try {
       const teamName = decodeURIComponent(req.params.teamName);
       
@@ -1924,8 +1924,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Batch validate all team memories against historical graded matches (publicly accessible)
-  app.post('/api/analytics/batch-validate', async (req: any, res) => {
+  // Batch validate all team memories against historical graded matches (premium only)
+  app.post('/api/analytics/batch-validate', requirePremium(storage), async (req: any, res) => {
     try {
       console.log('[BATCH VALIDATE] Starting batch validation of team memories...');
       
@@ -2232,8 +2232,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Team Elo Data - Get individual team Elo rating, rank, and trend
-  app.get('/api/analytics/team/:teamName/elo', async (req, res) => {
+  // Team Elo Data - Get individual team Elo rating, rank, and trend (premium only)
+  app.get('/api/analytics/team/:teamName/elo', requirePremium(storage), async (req, res) => {
     try {
       const { teamName } = req.params;
       
