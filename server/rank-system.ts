@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notifyStarsEarned, notifyStarsLost } from "./notifications";
+import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notifyStarsEarned } from "./notifications";
 import type { User } from "@shared/schema";
 
 const RANK_THRESHOLDS = {
@@ -81,53 +81,8 @@ export async function updateUserStars(
     newStreak = 0; // Reset winning streak on loss
     newLosingStreak = (user.losingStreak || 0) + 1;
     
-    const normalizedRank = normalizeRank(user.rank);
-    const canLoseStars = !["Rookie", "Challenger"].includes(normalizedRank);
-    
-    if (canLoseStars) {
-      // Calculate total stars lost during current losing streak  
-      // Important: losing streak has already been incremented (newLosingStreak)
-      // but ledger doesn't have current loss entry yet
-      
-      if (newLosingStreak > 1) {
-        // Not first loss - check how much has been lost so far
-        const { db } = await import("./db");
-        const { pointsLedger } = await import("@shared/schema");
-        const { eq, desc, and } = await import("drizzle-orm");
-        
-        // Query recent ledger entries, filtering for only LOSS-related entries
-        // This prevents achievement/bonus entries from interfering with cap calculation
-        const recentLedger = await db.select()
-          .from(pointsLedger)
-          .where(
-            and(
-              eq(pointsLedger.userId, userId),
-              eq(pointsLedger.reason, "LOSS")
-            )
-          )
-          .orderBy(desc(pointsLedger.createdAt))
-          .limit(newLosingStreak - 1);
-        
-        // Sum all losses from previous entries in this streak
-        let totalLostInStreak = 0;
-        for (const entry of recentLedger) {
-          // Sum absolute value of all loss deltas (including zero-delta capped losses)
-          totalLostInStreak += Math.abs(entry.delta);
-        }
-        
-        // Cap total loss during losing streak at 5 stars
-        const remainingLossAllowed = Math.max(0, 5 - totalLostInStreak);
-        
-        if (remainingLossAllowed > 0) {
-          starsDelta = -Math.min(1, remainingLossAllowed);
-        } else {
-          starsDelta = 0; // Already lost 5 stars in this losing streak
-        }
-      } else {
-        // First loss in this streak, allow -1
-        starsDelta = -1;
-      }
-    }
+    // No star penalty for wrong predictions
+    starsDelta = 0;
   }
 
   const newStars = Math.max(0, user.stars + starsDelta);
@@ -154,9 +109,8 @@ export async function updateUserStars(
   if (matchDetails) {
     if (isCorrect && starsDelta > 0) {
       await notifyStarsEarned(userId, starsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
-    } else if (!isCorrect && starsDelta < 0) {
-      await notifyStarsLost(userId, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
     }
+    // No notification for star loss since users no longer lose stars for wrong predictions
   }
 
   if (newRank !== oldRank) {
