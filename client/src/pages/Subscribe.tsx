@@ -5,7 +5,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, Sparkles, TrendingUp, Shield, Zap, Users, Loader2 } from "lucide-react";
+import { Check, Sparkles, TrendingUp, Shield, Zap, Users, Loader2, Crown, BarChart3, Settings } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -114,16 +114,7 @@ export default function Subscribe() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  useEffect(() => {
-    // Redirect if already premium
-    if (isPremium) {
-      toast({
-        title: "Already Subscribed",
-        description: "You already have an active Pro Punter subscription!",
-      });
-      setLocation('/');
-    }
-  }, [isPremium]);
+  // No redirect needed - we'll show premium dashboard instead
 
   const handleSubscribeClick = async () => {
     // Check if user is logged in
@@ -194,6 +185,135 @@ export default function Subscribe() {
             </Link>
           </CardFooter>
         </Card>
+      </div>
+    );
+  }
+
+  // Premium Dashboard - show if user is already premium
+  if (isPremium) {
+    return (
+      <div className="min-h-screen bg-background p-4">
+        <div className="max-w-4xl mx-auto space-y-6">
+          {/* Header */}
+          <div className="text-center space-y-3 pt-6">
+            <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
+              <Crown className="w-7 h-7 text-yellow-500" />
+              PRO PUNTER DASHBOARD
+            </h1>
+            <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
+              You have full access to all premium features
+            </p>
+          </div>
+
+          {/* Status Card */}
+          <Card className="border-2 border-yellow-500 rounded-none">
+            <CardHeader>
+              <CardTitle className="font-mono text-lg flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-yellow-500" />
+                SUBSCRIPTION ACTIVE
+              </CardTitle>
+              <CardDescription className="font-mono">
+                Your Pro Punter subscription is currently active
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Check className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Early Access to AI Analysis</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      Pre-match insights from The Machine
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Check className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Full Analytics Dashboard</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      ML metrics, power rankings, Elo trends
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Blue Verified Badge</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      Pro status on leaderboards and chat
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Shield className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Daily Streak Protection</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      Shield one pick per day
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Zap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Prediction Changes</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      Modify picks before matches start
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Live Consensus Meter</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      Real-time community percentages
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+            <CardFooter className="flex flex-col gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
+                <Link href="/analytics" className="w-full">
+                  <Button className="w-full font-mono" data-testid="button-analytics-dashboard">
+                    <BarChart3 className="w-4 h-4 mr-2" />
+                    ANALYTICS DASHBOARD
+                  </Button>
+                </Link>
+                <Link href="/settings" className="w-full">
+                  <Button variant="outline" className="w-full font-mono" data-testid="button-manage-subscription">
+                    <Settings className="w-4 h-4 mr-2" />
+                    MANAGE SUBSCRIPTION
+                  </Button>
+                </Link>
+              </div>
+              <Link href="/" className="w-full">
+                <Button variant="ghost" className="font-mono w-full" data-testid="button-back-home">
+                  BACK TO HOME
+                </Button>
+              </Link>
+            </CardFooter>
+          </Card>
+        </div>
       </div>
     );
   }
