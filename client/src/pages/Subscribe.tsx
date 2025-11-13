@@ -383,7 +383,7 @@ export default function Subscribe() {
                 <div>
                   <p className="font-mono font-semibold">Streak Protection</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Shield one pick per day - keep climbing even with bad luck
+                    No star loss or streak break on wrong picks (1x daily)
                   </p>
                 </div>
               </div>

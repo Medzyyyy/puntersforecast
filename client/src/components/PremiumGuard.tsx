@@ -85,7 +85,7 @@ export function PremiumGuard({ children }: PremiumGuardProps) {
                   <div>
                     <div className="font-mono font-semibold">Streak Protection</div>
                     <div className="text-sm text-muted-foreground">
-                      Daily streak insurance to protect your progress
+                      No star loss or streak break on wrong picks (1x daily)
                     </div>
                   </div>
                 </div>

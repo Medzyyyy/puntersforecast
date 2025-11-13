@@ -459,7 +459,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                       Streak Protection ({powerUps.streakProtectionsAvailable}x left)
                     </div>
                     <div className="font-mono text-xs text-muted-foreground">
-                      Wrong pick won't break your streak
+                      No star loss or streak break (HIGH capped at +2★)
                     </div>
                   </div>
                 </label>

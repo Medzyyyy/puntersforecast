@@ -49,6 +49,11 @@ export async function updateUserStars(
     
     // Apply confidence multiplier
     starsDelta = multiplier.correct;
+    
+    // Streak Protection caps HIGH confidence win at +2★ (prevents abuse)
+    if (usedStreakProtection && confidenceLevel === "HIGH") {
+      starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
+    }
 
     // Streak bonus every 6 wins
     if (newStreak % 6 === 0) {
@@ -56,15 +61,15 @@ export async function updateUserStars(
       starsDelta += streakBonus;
     }
   } else {
-    // Wrong pick - apply penalty based on confidence level
-    starsDelta = multiplier.incorrect;
-    
-    // Streak Protection power-up prevents both win streak AND losing streak from advancing
-    if (!usedStreakProtection) {
+    // Wrong pick - Streak Protection prevents BOTH star loss AND streak breaks
+    if (usedStreakProtection) {
+      starsDelta = 0; // No star loss when protected
+      // Streaks stay unchanged (no reset)
+    } else {
+      starsDelta = multiplier.incorrect; // Apply penalty
       newStreak = 0; // Reset winning streak on loss
       newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
     }
-    // If Streak Protection was used, both streaks stay unchanged
   }
 
   // Update both earned stars and total stars
