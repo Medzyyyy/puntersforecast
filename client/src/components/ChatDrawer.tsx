@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RankTag } from "./RankTag";
+import { UsernameBadge } from "./UsernameBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -170,7 +171,9 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
               ) : (
                 <div>
                   <RankTag rank={msg.rank as any} className="mr-2" />
-                  <span className="font-semibold">{msg.username}:</span>{" "}
+                  <span className="font-semibold">
+                    <UsernameBadge username={msg.username || "Unknown"} isPremium={msg.isPremium || false} />:
+                  </span>{" "}
                   <span className="text-foreground">{msg.text}</span>
                 </div>
               )}
