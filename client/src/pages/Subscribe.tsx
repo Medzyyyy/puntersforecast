@@ -5,7 +5,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, Sparkles, TrendingUp, Shield, Zap, Users, Loader2, Crown, BarChart3, Settings } from "lucide-react";
+import { Check, Sparkles, TrendingUp, Shield, Zap, Users, Loader2, BarChart3, Settings, Trophy } from "lucide-react";
+import { PremiumBadge } from "@/components/PremiumBadge";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -197,7 +198,7 @@ export default function Subscribe() {
           {/* Header */}
           <div className="text-center space-y-3 pt-6">
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
-              <Crown className="w-7 h-7 text-yellow-500" />
+              <PremiumBadge size="lg" />
               PRO PUNTER DASHBOARD
             </h1>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Trophy, Calendar, Sparkles, Crown } from "lucide-react";
+import { Trophy, Calendar, Sparkles } from "lucide-react";
 import { RankTag } from "@/components/RankTag";
+import { PremiumBadge } from "@/components/PremiumBadge";
 import { format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -74,7 +75,7 @@ export default function VictoryLog() {
                     {currentChampion.username}
                   </span>
                   {currentChampion.isPremium && (
-                    <Crown className="w-5 h-5 text-blue-500" data-testid="icon-champion-premium" />
+                    <PremiumBadge size="md" dataTestId="icon-champion-premium" />
                   )}
                 </div>
                 <RankTag rank={currentChampion.rank} />
@@ -141,7 +142,7 @@ export default function VictoryLog() {
                             {winner.username}
                           </span>
                           {winner.isPremium && (
-                            <Crown className="w-4 h-4 text-blue-500" data-testid={`icon-premium-${index}`} />
+                            <PremiumBadge size="sm" dataTestId={`icon-premium-${index}`} />
                           )}
                         </div>
                         <div className="text-xs">•</div>

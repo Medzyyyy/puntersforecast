@@ -1,5 +1,5 @@
-import { Crown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PremiumBadge } from "./PremiumBadge";
 
 interface UsernameBadgeProps {
   username: string;
@@ -20,7 +20,7 @@ export function UsernameBadge({
     <span className={cn("inline-flex items-center gap-1", className)}>
       <span>{username}</span>
       {showBadge && isPremium && (
-        <Crown className={cn("h-4 w-4 text-yellow-500 inline-block", badgeClassName)} data-testid="icon-premium-badge" />
+        <PremiumBadge size="sm" className={badgeClassName} />
       )}
     </span>
   );

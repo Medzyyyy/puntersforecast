@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { Menu, Search, User, Bell, Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PremiumBadge } from "./PremiumBadge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -154,7 +155,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                     <span className="hidden sm:flex items-center gap-1">
                       <span>{user?.username || user?.email}</span>
                       {isPremium && (
-                        <Crown className="h-4 w-4 text-yellow-500" data-testid="icon-premium-badge" />
+                        <PremiumBadge size="sm" />
                       )}
                     </span>
                     <span>▼</span>

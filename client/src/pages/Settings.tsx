@@ -10,7 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "wouter";
-import { ExternalLink, Download, Trash2, Crown, Calendar, CreditCard } from "lucide-react";
+import { ExternalLink, Download, Trash2, Calendar, CreditCard } from "lucide-react";
+import { PremiumBadge } from "@/components/PremiumBadge";
 import { useAuth } from "@/hooks/useAuth";
 import {
   AlertDialog,
@@ -245,7 +246,7 @@ export default function Settings() {
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Crown className="w-5 h-5 text-yellow-500" />
+              <PremiumBadge size="md" />
               <CardTitle className="font-mono">Pro Punter Subscription</CardTitle>
             </div>
             <CardDescription>Manage your premium subscription</CardDescription>
