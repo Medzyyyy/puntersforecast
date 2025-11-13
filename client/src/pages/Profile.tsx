@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RankTag } from "@/components/RankTag";
 import { TrophyBadge } from "@/components/TrophyBadge";
+import { UsernameBadge } from "@/components/UsernameBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -30,6 +31,7 @@ interface ProfileData {
     currentStreak: number;
     bestStreak: number;
     weeklyWinCount: number;
+    isPremium?: boolean;
   };
   stats: {
     totalPicks: number;
@@ -170,7 +172,7 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <RankTag rank={data.user.rank as any} />
                 <CardTitle className="text-2xl font-mono flex items-center gap-2" data-testid="text-username">
-                  {data.user.username}
+                  <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
                   <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
               </div>
@@ -242,7 +244,9 @@ export default function Profile() {
                         <Link href={`/profile/${follower.id}`}>
                           <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`follower-${follower.id}`}>
                             <RankTag rank={follower.rank as any} />
-                            <span className="font-mono font-semibold">{follower.username}</span>
+                            <span className="font-mono font-semibold">
+                              <UsernameBadge username={follower.username} isPremium={follower.isPremium} />
+                            </span>
                           </button>
                         </Link>
                         {isOwnProfile && (
@@ -287,7 +291,9 @@ export default function Profile() {
                         <Link href={`/profile/${user.id}`}>
                           <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`following-${user.id}`}>
                             <RankTag rank={user.rank as any} />
-                            <span className="font-mono font-semibold">{user.username}</span>
+                            <span className="font-mono font-semibold">
+                              <UsernameBadge username={user.username} isPremium={user.isPremium} />
+                            </span>
                           </button>
                         </Link>
                         {isOwnProfile && (
