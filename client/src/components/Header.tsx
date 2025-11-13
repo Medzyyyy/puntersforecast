@@ -151,7 +151,12 @@ export function Header({ onMenuClick }: HeaderProps) {
                     data-testid="button-user-menu"
                   >
                     <User className="h-5 w-5" />
-                    <span className="hidden sm:inline">{user?.username || user?.email}</span>
+                    <span className="hidden sm:flex items-center gap-1">
+                      <span>{user?.username || user?.email}</span>
+                      {isPremium && (
+                        <Crown className="h-4 w-4 text-yellow-500" data-testid="icon-premium-badge" />
+                      )}
+                    </span>
                     <span>▼</span>
                   </Button>
                 </DropdownMenuTrigger>

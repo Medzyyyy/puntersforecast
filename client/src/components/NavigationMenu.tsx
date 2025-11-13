@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal } from "lucide-react";
+import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueries } from "@tanstack/react-query";
@@ -22,7 +22,7 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isPremium } = useAuth();
   const { showLoginModal } = useAuthModal();
   
   const { data: matchChats = [] } = useQuery<any[]>({
@@ -87,6 +87,23 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           </Link>
         );
       })}
+      
+      {isPremium && (
+        <Link href="/analytics">
+          <Button
+            variant="ghost"
+            className={cn(
+              "w-full justify-start gap-3 hover-elevate active-elevate-2",
+              location === "/analytics" && "bg-accent"
+            )}
+            onClick={onNavigate}
+            data-testid="link-analytics"
+          >
+            <BarChart3 className="h-5 w-5" />
+            <span>Analytics</span>
+          </Button>
+        </Link>
+      )}
       
       {isAuthenticated && <Separator className="my-2" />}
       
