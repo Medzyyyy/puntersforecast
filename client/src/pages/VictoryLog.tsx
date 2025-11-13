@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Trophy, Calendar, Sparkles } from "lucide-react";
+import { Trophy, Sparkles, Crown, ArrowRight } from "lucide-react";
 import { RankTag } from "@/components/RankTag";
 import { PremiumBadge } from "@/components/PremiumBadge";
 import { format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { useLocation } from "wouter";
 
 interface WeeklyWinner {
   id: string;
@@ -19,6 +21,7 @@ interface WeeklyWinner {
 }
 
 export default function VictoryLog() {
+  const [, setLocation] = useLocation();
   const { data: winners, isLoading } = useQuery<WeeklyWinner[]>({
     queryKey: ['/api/victory-log'],
   });
@@ -33,9 +36,37 @@ export default function VictoryLog() {
           Victory Log
         </h1>
         <p className="text-muted-foreground font-mono text-sm">
-          Weekly competition winners
+          Weekly competition winners ($20 prizes)
         </p>
       </div>
+
+      {/* Monthly Competition CTA */}
+      <Card className="mb-6 bg-gradient-to-br from-purple-500/10 to-purple-500/5 border-purple-500/30" data-testid="monthly-competition-cta">
+        <CardContent className="p-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Crown className="w-8 h-8 text-purple-500" />
+              <div>
+                <div className="font-mono font-bold text-lg mb-1">
+                  Monthly Competition
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  $50 prize for the month's top performer
+                </div>
+              </div>
+            </div>
+            <Button 
+              variant="outline" 
+              className="gap-2 font-mono"
+              onClick={() => setLocation("/monthly-competition")}
+              data-testid="button-view-monthly"
+            >
+              View
+              <ArrowRight className="w-4 h-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {isLoading && (
         <div className="p-8 text-center text-muted-foreground" data-testid="text-loading">
