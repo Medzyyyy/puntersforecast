@@ -14,9 +14,9 @@ import {
 export async function updateUserStars(
   userId: string,
   isCorrect: boolean,
-  isGold: boolean,
+  confidenceLevel: "LOW" | "MEDIUM" | "HIGH",
   matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
-  pickChoice?: "AGREE" | "DISAGREE"
+  usedStreakProtection: boolean = false
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -34,40 +34,50 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
+  // Confidence-based star rewards/penalties
+  const confidenceMultipliers = {
+    LOW: { correct: 1, incorrect: 0 },
+    MEDIUM: { correct: 2, incorrect: -1 },
+    HIGH: { correct: 3, incorrect: -2 },
+  };
+
+  const multiplier = confidenceMultipliers[confidenceLevel];
+
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     newLosingStreak = 0; // Reset losing streak on win
     
-    // Gold picks give 3 stars
-    // DISAGREE picks give 2 stars
-    // Regular AGREE picks give 1 star
-    if (isGold) {
-      starsDelta = 3;
-    } else if (pickChoice === "DISAGREE") {
-      starsDelta = 2;
-    } else {
-      starsDelta = 1;
-    }
+    // Apply confidence multiplier
+    starsDelta = multiplier.correct;
 
+    // Streak bonus every 6 wins
     if (newStreak % 6 === 0) {
-      // Streak bonus: +1 for regular picks, +2 for gold picks
-      streakBonus = isGold ? 2 : 1;
+      streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
       starsDelta += streakBonus;
     }
   } else {
-    newStreak = 0; // Reset winning streak on loss
-    newLosingStreak = (user.losingStreak || 0) + 1;
+    // Wrong pick - apply penalty based on confidence level
+    starsDelta = multiplier.incorrect;
     
-    // No star penalty for wrong predictions
-    starsDelta = 0;
+    // Streak Protection power-up prevents both win streak AND losing streak from advancing
+    if (!usedStreakProtection) {
+      newStreak = 0; // Reset winning streak on loss
+      newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
+    }
+    // If Streak Protection was used, both streaks stay unchanged
   }
 
-  const newStars = Math.max(0, user.stars + starsDelta);
-  const newRank = calculateRank(newStars);
+  // Update both earned stars and total stars
+  // CRITICAL: Don't recalculate from earned + purchased each time - that double-counts purchased stars!
+  // Instead, apply the delta to the existing total
+  const newEarnedStars = Math.max(0, (user.earnedStars || 0) + starsDelta);
+  const newTotalStars = Math.max(0, user.stars + starsDelta); // Apply delta to existing total
+  const newRank = calculateRank(newTotalStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
   const updatedUser = await storage.updateUser(userId, {
-    stars: newStars,
+    stars: newTotalStars,
+    earnedStars: newEarnedStars,
     currentStreak: newStreak,
     bestStreak: newBestStreak,
     losingStreak: newLosingStreak,
@@ -80,14 +90,16 @@ export async function updateUserStars(
     userId,
     matchId: matchDetails?.matchId || null,
     delta: starsDelta,
-    reason: isCorrect ? (isGold ? "GOLD_WIN" : "WIN") : "LOSS",
+    reason: isCorrect 
+      ? `WIN_${confidenceLevel}` 
+      : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
   });
 
   if (matchDetails) {
-    if (isCorrect && starsDelta > 0) {
+    if (starsDelta > 0) {
       await notifyStarsEarned(userId, starsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
     }
-    // No notification for star loss since users no longer lose stars for wrong predictions
+    // Star losses from MEDIUM/HIGH confidence are now possible
   }
 
   if (newRank !== oldRank) {

@@ -755,18 +755,15 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           (pick.choice === "DISAGREE" && !isMachineCorrect);
       }
 
-      const isGoldWinner = dailyGold?.winnerId === pick.userId && dailyGold?.claimedMatchId === matchId;
+      // Use confidence level from pick (defaults to LOW if not set)
+      const confidenceLevel = pick.confidenceLevel || "LOW";
+      const usedStreakProtection = pick.usedStreakProtection || false;
       
-      // Pass pick choice for star calculation (DISAGREE picks worth 2 stars)
-      const pickChoice = (pick.choice === "AGREE" || pick.choice === "DISAGREE") 
-        ? pick.choice 
-        : undefined;
-      
-      await updateUserStars(pick.userId, userWasCorrect, isGoldWinner, {
+      await updateUserStars(pick.userId, userWasCorrect, confidenceLevel, {
         matchId,
         homeTeam: homeTeam?.name || "",
         awayTeam: awayTeam?.name || "",
-      }, pickChoice);
+      }, usedStreakProtection);
     }
 
     // Send notifications
