@@ -205,7 +205,7 @@ function AnalyticsContent() {
             <div className="flex items-center gap-4">
               <Brain className="w-8 h-8" />
               <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
-                ANALYTICS DASHBOARD
+                WINNING EDGE ANALYTICS
               </h1>
             </div>
             <div className="flex items-center gap-2">
@@ -234,7 +234,7 @@ function AnalyticsContent() {
             </div>
           </div>
           <p className="font-mono text-sm text-muted-foreground ml-12">
-            The Machine's Performance • Units Calculated at -110 Standard Odds
+            Pro Punter Competitive Intelligence • Deep Analytics to Dominate the $50 Weekly Competition
           </p>
         </div>
 
