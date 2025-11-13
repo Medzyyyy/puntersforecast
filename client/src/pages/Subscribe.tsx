@@ -328,7 +328,7 @@ export default function Subscribe() {
           <div className="text-center space-y-3 pt-6">
             <div className="inline-block border-2 border-yellow-500 bg-yellow-500/10 px-4 py-2 mb-2">
               <p className="text-sm font-mono font-bold text-yellow-500 flex items-center gap-2 justify-center">
-                <Trophy className="w-4 h-4" /> $50 WEEKLY PRIZE COMPETITION
+                <Trophy className="w-4 h-4" /> $20 WEEKLY PRIZE COMPETITION
               </p>
             </div>
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
@@ -339,7 +339,7 @@ export default function Subscribe() {
               $9.99<span className="text-muted-foreground">/month</span>
             </p>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
-              Pro Punters dominate the $50 weekly competition with advanced analytics, AI insights, and competitive tools free users don't get
+              Pro Punters dominate the $20 weekly competition with advanced analytics, AI insights, and competitive tools free users don't get
             </p>
           </div>
 
@@ -348,7 +348,7 @@ export default function Subscribe() {
             <CardHeader>
               <CardTitle className="font-mono text-lg text-center">COMPETITIVE ADVANTAGES</CardTitle>
               <CardDescription className="font-mono text-center text-xs">
-                Tools to outperform free users and win the $50 weekly prize
+                Tools to outperform free users and win the $20 weekly prize
               </CardDescription>
             </CardHeader>
             <CardContent className="grid md:grid-cols-2 gap-4 p-4">
@@ -359,7 +359,7 @@ export default function Subscribe() {
                 <div>
                   <p className="font-mono font-semibold">Tournament Standings Dashboard</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Real-time rank, gap to #1, scenario builder - track your path to $50
+                    Real-time rank, gap to #1, scenario builder - track your path to $20
                   </p>
                 </div>
               </div>

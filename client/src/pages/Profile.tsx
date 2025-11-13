@@ -53,6 +53,9 @@ interface ProfileData {
     wasCorrect?: boolean | null;
     starsDelta?: number | null;
     isGold?: boolean;
+    confidenceLevel?: "LOW" | "MEDIUM" | "HIGH";
+    usedTripleThreat?: boolean;
+    usedStreakProtection?: boolean;
   }>;
   isFollowing?: boolean;
   canMessage?: boolean;
@@ -370,6 +373,21 @@ export default function Profile() {
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
+                        {pick.confidenceLevel === "HIGH" && (
+                          <Badge className="bg-destructive/20 text-destructive border-destructive font-mono text-xs" data-testid={`badge-confidence-${i}`}>
+                            [ HIGH ]
+                          </Badge>
+                        )}
+                        {pick.usedTripleThreat && (
+                          <Badge className="bg-purple-500/20 text-purple-400 border-purple-500 font-mono text-xs" data-testid={`badge-triple-threat-${i}`}>
+                            [ TRIPLE THREAT ]
+                          </Badge>
+                        )}
+                        {pick.usedStreakProtection && (
+                          <Badge className="bg-blue-500/20 text-blue-400 border-blue-500 font-mono text-xs" data-testid={`badge-streak-protection-${i}`}>
+                            [ PROTECTION ]
+                          </Badge>
+                        )}
                         {pick.isGold ? (
                           <Badge className="bg-yellow-600 dark:bg-yellow-500 text-black font-mono text-xs" data-testid={`badge-gold-${i}`}>
                             [ GOLD ]

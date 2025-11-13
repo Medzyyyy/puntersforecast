@@ -1549,6 +1549,7 @@ export class DatabaseStorage implements IStorage {
   async getLeaderboard(period: string, board: string): Promise<any[]> {
     const now = new Date();
     let dateFilter: Date | undefined;
+    let endDateFilter: Date | undefined;
 
     if (period === "daily") {
       // Get today's date in ET timezone
@@ -1570,6 +1571,11 @@ export class DatabaseStorage implements IStorage {
       // Use calendar week (Monday-Sunday) in ET
       const { start } = this.getCurrentWeekBoundaries();
       dateFilter = start;
+    } else if (period === "monthly") {
+      // Use calendar month (1st - last day) in ET
+      const { start, end } = this.getCurrentMonthBoundaries();
+      dateFilter = start;
+      endDateFilter = end;
     }
 
     if (board === "stars") {
@@ -1587,6 +1593,15 @@ export class DatabaseStorage implements IStorage {
           .limit(100);
         return result;
       } else {
+        // Build date filter conditions
+        const conditions = [];
+        if (dateFilter) {
+          conditions.push(gte(pointsLedger.createdAt, dateFilter));
+        }
+        if (endDateFilter) {
+          conditions.push(lte(pointsLedger.createdAt, endDateFilter));
+        }
+        
         const result = await db
           .select({
             userId: pointsLedger.userId,
@@ -1597,13 +1612,22 @@ export class DatabaseStorage implements IStorage {
           })
           .from(pointsLedger)
           .innerJoin(users, eq(pointsLedger.userId, users.id))
-          .where(dateFilter ? gte(pointsLedger.createdAt, dateFilter) : undefined)
+          .where(conditions.length > 0 ? and(...conditions) : undefined)
           .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
           .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
           .limit(100);
         return result;
       }
     } else if (board === "ai_slayers") {
+      // Build date filter conditions
+      const conditions = [];
+      if (dateFilter) {
+        conditions.push(gte(picks.createdAt, dateFilter));
+      }
+      if (endDateFilter) {
+        conditions.push(lte(picks.createdAt, endDateFilter));
+      }
+      
       let query = db
         .select({
           userId: picks.userId,
@@ -1618,8 +1642,8 @@ export class DatabaseStorage implements IStorage {
         .innerJoin(grading, eq(picks.matchId, grading.matchId))
         .$dynamic();
 
-      if (dateFilter) {
-        query = query.where(gte(picks.createdAt, dateFilter));
+      if (conditions.length > 0) {
+        query = query.where(and(...conditions));
       }
 
       const result = await query
@@ -1844,6 +1868,9 @@ export class DatabaseStorage implements IStorage {
         pickId: picks.id,
         pickChoice: picks.choice,
         pickCreatedAt: picks.createdAt,
+        confidenceLevel: picks.confidenceLevel,
+        usedTripleThreat: picks.usedTripleThreat,
+        usedStreakProtection: picks.usedStreakProtection,
         matchId: matches.id,
         homeTeamId: matches.homeTeamId,
         awayTeamId: matches.awayTeamId,
@@ -2368,12 +2395,45 @@ export class DatabaseStorage implements IStorage {
   }
   
   async getDailyChallenges(): Promise<DailyChallenge[]> {
-    const challenges = await db
+    const allChallenges = await db
       .select()
       .from(dailyChallenges)
       .where(eq(dailyChallenges.isActive, true))
       .orderBy(asc(dailyChallenges.sortOrder));
-    return challenges;
+    
+    // Deterministic rotation: select 4 challenges based on current ET date
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    
+    const now = new Date();
+    const parts = formatter.formatToParts(now);
+    const year = parseInt(parts.find(p => p.type === 'year')!.value);
+    const month = parseInt(parts.find(p => p.type === 'month')!.value);
+    const day = parseInt(parts.find(p => p.type === 'day')!.value);
+    
+    // Create a deterministic seed from the date
+    const seed = year * 10000 + month * 100 + day;
+    
+    // Seeded random number generator (simple LCG)
+    let random = seed;
+    const seededRandom = () => {
+      random = (random * 1103515245 + 12345) & 0x7fffffff;
+      return random / 0x7fffffff;
+    };
+    
+    // Fisher-Yates shuffle with seeded random
+    const shuffled = [...allChallenges];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(seededRandom() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    
+    // Return first 4 challenges (or all if less than 4)
+    return shuffled.slice(0, 4);
   }
   
   async getUserDailyChallengeProgress(userId: string, date: Date): Promise<UserDailyChallengeProgress[]> {

@@ -235,7 +235,7 @@ function AnalyticsContent() {
             </div>
           </div>
           <p className="font-mono text-xs sm:text-sm text-muted-foreground ml-7 sm:ml-9 lg:ml-12">
-            Pro Punter Competitive Intelligence • Deep Analytics to Dominate the $50 Weekly Competition
+            Pro Punter Competitive Intelligence • Deep Analytics to Dominate the $20 Weekly Competition
           </p>
         </div>
 
@@ -1154,7 +1154,7 @@ function TournamentStandings() {
       <div>
         <div className="flex items-center gap-3 mb-4">
           <Trophy className="w-6 h-6 text-yellow-500" />
-          <h2 className="text-2xl font-mono font-bold">$50 WEEKLY TOURNAMENT STANDINGS</h2>
+          <h2 className="text-2xl font-mono font-bold">$20 WEEKLY TOURNAMENT STANDINGS</h2>
         </div>
         <Card className="border-2 border-foreground">
           <CardContent className="p-8 text-center">
@@ -1169,7 +1169,7 @@ function TournamentStandings() {
     <div>
       <div className="flex items-center gap-3 mb-4">
         <Trophy className="w-6 h-6 text-yellow-500" />
-        <h2 className="text-2xl font-mono font-bold">$50 WEEKLY TOURNAMENT STANDINGS</h2>
+        <h2 className="text-2xl font-mono font-bold">$20 WEEKLY TOURNAMENT STANDINGS</h2>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
@@ -1218,7 +1218,7 @@ function TournamentStandings() {
         <CardHeader>
           <CardTitle className="text-sm font-mono flex items-center gap-2">
             <Medal className="w-4 h-4" />
-            TOP 5 CONTENDERS FOR $50 PRIZE
+            TOP 5 CONTENDERS FOR $20 PRIZE
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
+import { differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
 
 interface LeaderboardEntry {
   position: number;
@@ -23,7 +24,7 @@ interface LeaderboardEntry {
   isPremium: boolean;
 }
 
-type Period = "daily" | "weekly" | "all";
+type Period = "daily" | "weekly" | "monthly" | "all";
 type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
 
 const RANK_INFO = [
@@ -98,7 +99,7 @@ function WeeklyCompetition() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500" />
             <div className="text-left">
-              <div className="text-yellow-500 font-bold text-xs sm:text-sm">$50 USD WEEKLY COMPETITION</div>
+              <div className="text-yellow-500 font-bold text-xs sm:text-sm">$20 USD WEEKLY COMPETITION</div>
               <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
             </div>
           </div>
@@ -125,7 +126,7 @@ function WeeklyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">PRIZE</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-yellow-500 font-bold">$50 USD</span> paid via PayPal</p>
+                <p>• <span className="text-yellow-500 font-bold">$20 USD</span> paid via PayPal</p>
                 <p>• Winner announced in Victory Log</p>
                 <p>• Prize paid within 48 hours of week end</p>
               </div>
@@ -133,6 +134,146 @@ function WeeklyCompetition() {
             
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
+              <div className="space-y-1 text-muted-foreground">
+                <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
+                <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
+                <p>• Wrong pick: -1★ (Elite rank+)</p>
+                <p>• Losing streak cap: Max -5★ (Elite rank+)</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}
+
+function MonthlyCompetition() {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [timeLeft, setTimeLeft] = useState<string>("");
+  const { user } = useAuth();
+
+  const { data: myPosition } = useQuery<any>({
+    queryKey: ['/api/leaderboards/my-position?period=monthly&board=stars'],
+    enabled: !!user,
+  });
+
+  const { data: currentMonth } = useQuery<any>({
+    queryKey: ['/api/competitions/monthly/current'],
+  });
+
+  useEffect(() => {
+    if (!currentMonth) return;
+
+    const updateCountdown = () => {
+      const now = new Date();
+      const end = new Date(currentMonth.endDate);
+      
+      const days = differenceInDays(end, now);
+      const hours = differenceInHours(end, now) % 24;
+      const minutes = differenceInMinutes(end, now) % 60;
+
+      if (days <= 0 && hours <= 0 && minutes <= 0) {
+        setTimeLeft("Competition ending soon...");
+      } else if (days > 0) {
+        setTimeLeft(`${days}d ${hours}h remaining`);
+      } else {
+        setTimeLeft(`${hours}h ${minutes}m remaining`);
+      }
+    };
+
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 60000);
+    return () => clearInterval(interval);
+  }, [currentMonth]);
+
+  if (!timeLeft) return null;
+
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      {/* Your Position Card */}
+      {user && myPosition && (
+        <Card className="border-2 border-purple-500 bg-purple-500/10" data-testid="card-your-monthly-position">
+          <CardContent className="p-3 sm:p-4">
+            {myPosition.position ? (
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-mono text-purple-500 font-bold mb-1">YOUR POSITION</div>
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">#{myPosition.position}</div>
+                  {myPosition.gapToFirst > 0 && (
+                    <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-1">
+                      {myPosition.gapToFirst}★ behind #1
+                    </div>
+                  )}
+                  {myPosition.position === 1 && (
+                    <div className="text-xs sm:text-sm font-mono text-yellow-500 font-bold mt-1 flex items-center gap-1">
+                      <Trophy className="w-3 h-3 sm:w-4 sm:h-4" /> Leading the pack!
+                    </div>
+                  )}
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-mono text-muted-foreground mb-1">YOUR STARS</div>
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">{myPosition.stars}★</div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-2">
+                <div className="text-xs font-mono text-purple-500 font-bold mb-2">NOT RANKED YET</div>
+                <p className="text-xs sm:text-sm font-mono text-muted-foreground">
+                  Make your first prediction to join the monthly competition!
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Competition Info */}
+      <div className="border border-purple-500/20 bg-purple-500/5" data-testid="monthly-competition">
+        <button
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="w-full flex items-center justify-between p-3 sm:p-4 hover-elevate active-elevate-2 font-mono"
+          data-testid="button-toggle-monthly-competition"
+        >
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-purple-500" />
+            <div className="text-left">
+              <div className="text-purple-500 font-bold text-xs sm:text-sm">$50 USD MONTHLY COMPETITION</div>
+              <div className="text-muted-foreground text-xs">Month ends in: <span className="text-purple-500 font-bold">{timeLeft}</span></div>
+            </div>
+          </div>
+          {isExpanded ? (
+            <ChevronUp className="w-4 h-4 text-purple-500" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-purple-500" />
+          )}
+        </button>
+      
+      {isExpanded && (
+        <div className="border-t border-purple-500/20 p-3 sm:p-4">
+          <div className="space-y-3 sm:space-y-4 font-mono text-xs sm:text-sm">
+            <div>
+              <h3 className="text-purple-500 font-bold mb-2">HOW IT WORKS</h3>
+              <div className="space-y-1 text-muted-foreground">
+                <p>• Competition runs 1st-last day of month (Eastern Time)</p>
+                <p>• Player with most cumulative stars at month end wins</p>
+                <p>• Winner automatically captured every month on last day 11:59 PM ET</p>
+                <p>• New month starts immediately after</p>
+              </div>
+            </div>
+            
+            <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
+              <h3 className="text-purple-500 font-bold mb-2">PRIZE</h3>
+              <div className="space-y-1 text-muted-foreground">
+                <p>• <span className="text-purple-500 font-bold">$50 USD</span> paid via PayPal</p>
+                <p>• Winner announced in Victory Log</p>
+                <p>• Prize paid within 48 hours of month end</p>
+              </div>
+            </div>
+            
+            <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
+              <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
                 <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
@@ -221,17 +362,21 @@ export default function Leaderboards() {
       </h1>
 
       <div className="space-y-6">
-        <WeeklyCompetition />
+        {period === "weekly" && <WeeklyCompetition />}
+        {period === "monthly" && <MonthlyCompetition />}
         
         <RankProgressionInfo />
 
         <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
-          <TabsList className="grid w-full max-w-md grid-cols-3">
+          <TabsList className="grid w-full max-w-2xl grid-cols-4">
             <TabsTrigger value="daily" data-testid="tab-daily">
               Daily
             </TabsTrigger>
             <TabsTrigger value="weekly" data-testid="tab-weekly">
               Weekly
+            </TabsTrigger>
+            <TabsTrigger value="monthly" data-testid="tab-monthly">
+              Monthly
             </TabsTrigger>
             <TabsTrigger value="all" data-testid="tab-all">
               All-time

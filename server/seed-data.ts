@@ -882,6 +882,70 @@ export async function seedDailyChallenges() {
       sortOrder: 4,
       isActive: true,
     },
+    {
+      id: "high_roller",
+      title: "High Roller",
+      description: "Win 2+ HIGH confidence picks today",
+      bonusStars: 4,
+      sortOrder: 5,
+      isActive: true,
+    },
+    {
+      id: "risk_taker",
+      title: "Risk Taker",
+      description: "Make 3+ HIGH confidence picks and go 2/3+",
+      bonusStars: 3,
+      sortOrder: 6,
+      isActive: true,
+    },
+    {
+      id: "mixed_bag",
+      title: "Mixed Bag",
+      description: "Win picks at all 3 confidence levels (LOW, MED, HIGH)",
+      bonusStars: 3,
+      sortOrder: 7,
+      isActive: true,
+    },
+    {
+      id: "power_picker",
+      title: "Power Picker",
+      description: "Use Triple Threat and win",
+      bonusStars: 2,
+      sortOrder: 8,
+      isActive: true,
+    },
+    {
+      id: "safe_bet",
+      title: "Safe Bet",
+      description: "Win 3+ LOW confidence picks (perfect accuracy)",
+      bonusStars: 2,
+      sortOrder: 9,
+      isActive: true,
+    },
+    {
+      id: "underdog_hunter",
+      title: "Underdog Hunter",
+      description: "Pick 3+ underdogs (AI disagrees) and go 2/3+",
+      bonusStars: 3,
+      sortOrder: 10,
+      isActive: true,
+    },
+    {
+      id: "volume_shooter",
+      title: "Volume Shooter",
+      description: "Make 5+ picks today with 60%+ win rate",
+      bonusStars: 2,
+      sortOrder: 11,
+      isActive: true,
+    },
+    {
+      id: "early_bird",
+      title: "Early Bird",
+      description: "Make 3+ picks before noon ET and go 2/3+",
+      bonusStars: 2,
+      sortOrder: 12,
+      isActive: true,
+    },
   ];
 
   for (const challenge of challengesData) {
@@ -904,5 +968,5 @@ export async function seedDailyChallenges() {
     }
   }
 
-  console.log("[DAILY CHALLENGES] Seeded successfully!");
+  console.log("[DAILY CHALLENGES] Seeded 12 challenges successfully!");
 }
