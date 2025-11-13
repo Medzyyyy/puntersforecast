@@ -72,62 +72,74 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 ### Recent Changes
 
-#### Power-Ups Backend System (November 13, 2025)
+#### Complete Gamification System Implementation (November 13, 2025)
 
-**Implemented Complete Power-Ups Backend:**
-- Added power-up storage methods to `server/storage.ts`:
-  - `getUserPowerUps(userId, weekStart)` - Get user's current power-up inventory
-  - `initializeUserPowerUps(userId, weekStart)` - Create initial power-up records
-  - `getPowerUpActivations(userId, weekStart, weekEnd)` - Get activation history
-  - `activatePowerUp(activation)` - Record power-up activation on a pick
-  - `consumePowerUp(userId, powerUpType, weekStart)` - Decrement available count
-  - `resetWeeklyPowerUps(userId, weekStart)` - Reset weekly power-ups
-  - `resetMonthlyPowerUps(userId, monthStart)` - Reset monthly power-ups
-  - `getPowerUpActivation(pickId)` - Get activation for specific pick
+**Monthly Competition System - FULLY IMPLEMENTED:**
+- Backend:
+  - Storage methods: `getMonthlyLeaderboard()`, `captureMonthlyWinner()`, `getAllMonthlyWinners()`
+  - API endpoints: `GET /api/monthly-competition/leaderboard`, `GET /api/monthly-competition/winners`
+  - Cron job: Automated winner capture on last day of month at 11:59 PM ET
+  - Database: `monthlyWinners` table with proper Eastern timezone date bounds
+- Frontend:
+  - Dedicated `/monthly-competition` page with live countdown timer
+  - Current leaderboard display with top performers
+  - Historical winners section with prize amounts ($50)
+  - Mobile-responsive layout with proper test-id coverage
+- Prize Structure: $50 per month for highest cumulative stars
 
-- Added power-up API endpoints to `server/routes.ts` (premium-only):
-  - `GET /api/powerups/available` - Returns user's power-up inventory with counts
-  - `POST /api/powerups/activate` - Activates a power-up on a match (before pick)
-  - `GET /api/powerups/activations/week` - Returns activation history for current week
+**Daily Challenges System - FULLY IMPLEMENTED:**
+- Backend:
+  - Storage methods: `getCurrentDailyChallenges()`, `getUserChallengeProgress()`, `getChallengeHistory()`
+  - API endpoints: `GET /api/challenges/current`, `GET /api/challenges/history`
+  - Automatic challenge seeding on server startup
+  - Eastern timezone date handling for consistent daily resets
+- Frontend:
+  - Homepage widget (`DailyChallengesWidget`) showing current progress
+  - Dedicated `/challenges` page with 7-day history and detailed descriptions
+  - Visual progress indicators with completion badges
+  - Mobile-responsive layout
+- Challenges Available (All users, all days):
+  - Perfect Day (3 bonus stars): Go undefeated today
+  - Streak Keeper (2 bonus stars): Maintain any active streak today
+  - Contrarian King (3 bonus stars): Pick against >70% consensus and go 2/2+
+  - AI Whisperer (2 bonus stars): Match AI on all picks today and go 3/4+
 
-- Added automated reset cron jobs to `server/cron-jobs.ts`:
-  - Weekly reset (Sunday 11:59 PM ET): Resets Double Down, Safety Net, Oracle Mode
-  - Monthly reset (last day of month, 11:59 PM ET): Resets Perfect Week Insurance
+**Premium Power-Ups System - FULLY IMPLEMENTED:**
+- Backend:
+  - Storage methods: Full CRUD operations for power-ups and activations
+  - API endpoints: Premium-gated with proper authentication checks
+  - Automated reset cron jobs: Weekly (Sunday 11:59 PM ET), Monthly (last day 11:59 PM ET)
+  - Power-up limits enforced server-side via `POWER_UP_LIMITS` constants
+- Frontend:
+  - Activation UI in `PredictionCard` with collapsible power-up selector
+  - Oracle Mode confidence reveal (exact percentage displayed when activated)
+  - Visual indicators for active power-ups on pick buttons
+  - Loading states and premium user gating
+  - Proper state management (collapsible closes after pick submission)
+- Power-Ups:
+  - Double Down (2/week): Earn 2x stars if correct, lose 2x if wrong
+  - Safety Net (2/week): Protected pick - wrong = lose 0 stars
+  - Oracle Mode (1/week): See AI's exact confidence before picking
+  - Perfect Week Insurance (1/month): +5 bonus stars if going 20/20 or better
+- Integration Status:
+  - ✅ Activation flow (before pick submission)
+  - ⏳ Grading flow (to be integrated in `server/sports-api.ts` auto-grading)
+  - ⏳ Perfect Week Insurance processing (to be integrated in weekly cron)
 
-- Defined power-up limits in `server/storage.ts`:
-  ```typescript
-  POWER_UP_LIMITS = {
-    DOUBLE_DOWN: { weekly: 2, monthly: 0 },
-    SAFETY_NET: { weekly: 2, monthly: 0 },
-    ORACLE_MODE: { weekly: 1, monthly: 0 },
-    PERFECT_WEEK: { weekly: 0, monthly: 1 },
-  }
-  ```
+**Victory Log Enhancement - FULLY IMPLEMENTED:**
+- Added prominent Monthly Competition cross-promotion CTA
+- Purple gradient card with Crown icon linking to `/monthly-competition`
+- Clear separation of weekly ($20) vs monthly ($50) competitions
+- Uses valid HTML with Button onClick navigation (wouter's `setLocation`)
+- Maintains focus on weekly winners while promoting monthly competition
 
-**Integration Points for Future Implementation:**
+**Technical Notes:**
+- All systems use Eastern timezone consistently for date boundaries
+- Premium features properly gated with authentication checks
+- Loading states and error handling implemented throughout
+- Comprehensive test-id coverage for automated testing
+- Cron jobs coordinated to avoid conflicts (winner capture before power-up resets)
 
-1. **Pick Creation Flow** (`POST /api/picks`):
-   - Before user submits pick, check if Oracle Mode is activated for this match
-   - If activated, reveal AI's exact raw confidence percentage
-   - Link power-up activation record to created pick (update pickId)
-   - Consume the power-up after successful pick creation
-
-2. **Pick Grading Flow** (auto-grading in `server/sports-api.ts`):
-   - After calculating base star delta, check for power-up activation via `getPowerUpActivation(pickId)`
-   - Apply power-up effects:
-     - **Double Down**: Multiply star delta by 2 (both positive and negative)
-     - **Safety Net**: If pick is wrong, set star delta to 0 (protected)
-     - **Perfect Week Insurance**: Store for end-of-week processing
-   - Record modified star delta in points ledger with reason indicating power-up used
-
-3. **Weekly Completion Processing** (Sunday 11:59 PM ET cron):
-   - Before power-up reset, check all premium users with Perfect Week Insurance activated
-   - For users who went 20/20 or better this week, award +5 bonus stars
-   - Add points ledger entry with reason "Perfect Week Insurance bonus"
-
-**Database Schema:**
-- `userPowerUps`: Tracks weekly/monthly allocations per user
-  - Fields: userId, powerUpType, weekStartDate, usedCount, maxCount
-- `powerUpActivations`: Records each power-up usage
-  - Fields: id, userId, pickId, powerUpType, createdAt
-  - Unique constraint on pickId (one power-up per pick)
+**Integration Points Remaining:**
+1. Power-up effects in pick grading flow (`server/sports-api.ts`)
+2. Perfect Week Insurance bonus calculation in weekly cron job
