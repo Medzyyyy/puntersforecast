@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { Menu, Search, User, Bell } from "lucide-react";
+import { Menu, Search, User, Bell, Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,7 +24,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuClick }: HeaderProps) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, isPremium } = useAuth();
   const { showLoginModal } = useAuthModal();
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -80,12 +80,27 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Button>
           <Link href="/">
             <h1 className="text-xl font-mono font-bold tracking-tight" data-testid="text-logo">
-              PuntersForecast
+              <span className="md:hidden">PF</span>
+              <span className="hidden md:inline">PuntersForecast</span>
             </h1>
           </Link>
         </div>
 
         <div className="flex items-center gap-2">
+          {isAuthenticated && !isPremium && (
+            <Button
+              asChild
+              size="sm"
+              className="font-mono hover-elevate active-elevate-2 bg-yellow-500 text-black hover:bg-yellow-600"
+              data-testid="button-upgrade-header"
+            >
+              <Link href="/subscribe">
+                <Crown className="h-4 w-4 mr-1" />
+                <span className="hidden sm:inline">Upgrade</span>
+              </Link>
+            </Button>
+          )}
+          
           {isAuthenticated && (
             <>
               <Sheet open={searchOpen} onOpenChange={setSearchOpen}>

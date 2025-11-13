@@ -254,7 +254,7 @@ export default function Settings() {
             {isPremium && subscriptionData ? (
               <>
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between p-3 border-2 border-foreground rounded-none bg-background">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 border-2 border-foreground rounded-none bg-background">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <CreditCard className="w-4 h-4" />
@@ -265,7 +265,7 @@ export default function Settings() {
                       </div>
                     </div>
                     {subscriptionData.currentPeriodEnd && (
-                      <div className="text-right">
+                      <div className="sm:text-right">
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4" />
                           <span className="font-mono text-sm font-bold">
