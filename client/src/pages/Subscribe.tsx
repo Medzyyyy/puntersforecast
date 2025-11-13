@@ -198,7 +198,7 @@ export default function Subscribe() {
           {/* Header */}
           <div className="text-center space-y-3 pt-6">
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
-              <PremiumBadge size="lg" />
+              <PremiumBadge size="xl" />
               PRO PUNTER DASHBOARD
             </h1>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">

@@ -75,7 +75,7 @@ export default function VictoryLog() {
                     {currentChampion.username}
                   </span>
                   {currentChampion.isPremium && (
-                    <PremiumBadge size="md" dataTestId="icon-champion-premium" />
+                    <PremiumBadge size="xl" dataTestId="icon-champion-premium" />
                   )}
                 </div>
                 <RankTag rank={currentChampion.rank} />
@@ -142,7 +142,7 @@ export default function VictoryLog() {
                             {winner.username}
                           </span>
                           {winner.isPremium && (
-                            <PremiumBadge size="sm" dataTestId={`icon-premium-${index}`} />
+                            <PremiumBadge dataTestId={`icon-premium-${index}`} />
                           )}
                         </div>
                         <div className="text-xs">•</div>

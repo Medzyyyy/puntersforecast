@@ -17,10 +17,10 @@ export function UsernameBadge({
   showBadge = true
 }: UsernameBadgeProps) {
   return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
       <span>{username}</span>
       {showBadge && isPremium && (
-        <PremiumBadge size="sm" className={badgeClassName} />
+        <PremiumBadge className={badgeClassName} />
       )}
     </span>
   );

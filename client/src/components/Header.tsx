@@ -152,10 +152,10 @@ export function Header({ onMenuClick }: HeaderProps) {
                     data-testid="button-user-menu"
                   >
                     <User className="h-5 w-5" />
-                    <span className="hidden sm:flex items-center gap-1">
+                    <span className="hidden sm:flex items-center gap-1.5">
                       <span>{user?.username || user?.email}</span>
                       {isPremium && (
-                        <PremiumBadge size="sm" />
+                        <PremiumBadge />
                       )}
                     </span>
                     <span>▼</span>
