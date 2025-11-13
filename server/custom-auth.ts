@@ -203,6 +203,10 @@ router.get("/user", async (req, res) => {
       notifyAchievement: user.notifyAchievement,
       notifyMatchStart: user.notifyMatchStart,
       notifyFollowerPick: user.notifyFollowerPick,
+      subscriptionStatus: user.subscriptionStatus,
+      subscriptionTier: user.subscriptionTier,
+      subscriptionExpiresAt: user.subscriptionExpiresAt,
+      isAdmin: user.isAdmin,
     });
   } catch (error) {
     console.error("[AUTH] Get user error:", error);
