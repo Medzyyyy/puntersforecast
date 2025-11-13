@@ -1,0 +1,71 @@
+// Fixed POST /api/create-subscription endpoint
+// Replace lines ~153-199 in server/routes.ts
+
+app.post("/api/create-subscription", async (req, res) => {
+  try {
+    const { priceId, customerId } = req.body;
+
+    if (!priceId || !customerId) {
+      return res.status(400).json({ 
+        error: "Missing required fields: priceId and customerId" 
+      });
+    }
+
+    // Create subscription with proper configuration
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: priceId }],
+      payment_behavior: 'default_incomplete',
+      payment_settings: { 
+        save_default_payment_method: 'on_subscription' 
+      },
+      // Expand both possible sources of client secret
+      expand: ['latest_invoice.payment_intent', 'pending_setup_intent']
+    });
+
+    // Extract client secret from either payment intent or setup intent
+    let clientSecret: string | null = null;
+    let intentType: 'payment' | 'setup' = 'payment';
+
+    // Check for payment intent first (regular subscription with immediate payment)
+    if (subscription.latest_invoice && 
+        typeof subscription.latest_invoice !== 'string') {
+      const invoice = subscription.latest_invoice;
+      
+      if (invoice.payment_intent && 
+          typeof invoice.payment_intent !== 'string') {
+        clientSecret = invoice.payment_intent.client_secret;
+        intentType = 'payment';
+      }
+    }
+
+    // If no payment intent, check for setup intent (trial or $0 subscription)
+    if (!clientSecret && 
+        subscription.pending_setup_intent && 
+        typeof subscription.pending_setup_intent !== 'string') {
+      clientSecret = subscription.pending_setup_intent.client_secret;
+      intentType = 'setup';
+    }
+
+    if (!clientSecret) {
+      return res.status(500).json({ 
+        error: "Failed to retrieve client secret from subscription",
+        subscriptionId: subscription.id,
+        status: subscription.status
+      });
+    }
+
+    res.json({
+      subscriptionId: subscription.id,
+      clientSecret,
+      intentType,
+      status: subscription.status
+    });
+
+  } catch (error: any) {
+    console.error("Error creating subscription:", error);
+    res.status(500).json({ 
+      error: error.message || "Failed to create subscription" 
+    });
+  }
+});

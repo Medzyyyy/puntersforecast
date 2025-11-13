@@ -156,7 +156,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         payment_settings: {
           save_default_payment_method: 'on_subscription',
         },
-        expand: ['latest_invoice.payment_intent'],
+        // Expand BOTH payment intent and setup intent
+        expand: ['latest_invoice.payment_intent', 'pending_setup_intent'],
         metadata: {
           userId: user.id,
         },
@@ -188,25 +189,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update user with subscription ID
       await storage.updateStripeSubscriptionId(user.id, subscription.id);
 
+      // Extract client secret from either payment intent or setup intent
+      let clientSecret: string | null = null;
+      let intentType: 'payment' | 'setup' = 'payment';
+
+      // Check for payment intent first (regular subscription with immediate payment)
       const latestInvoice = subscription.latest_invoice as any;
-      let paymentIntent = latestInvoice?.payment_intent;
-      
-      console.log('[Stripe] Latest invoice:', latestInvoice);
-      console.log('[Stripe] Payment intent (before):', paymentIntent);
-      console.log('[Stripe] Payment intent type:', typeof paymentIntent);
-      
-      // If payment_intent is just an ID string, fetch the full object
-      if (typeof paymentIntent === 'string') {
-        paymentIntent = await stripe.paymentIntents.retrieve(paymentIntent);
-        console.log('[Stripe] Payment intent (after retrieve):', paymentIntent);
+      if (latestInvoice && typeof latestInvoice !== 'string') {
+        const paymentIntent = latestInvoice.payment_intent;
+        
+        if (paymentIntent && typeof paymentIntent !== 'string') {
+          clientSecret = paymentIntent.client_secret;
+          intentType = 'payment';
+        }
       }
-      
-      const clientSecret = paymentIntent?.client_secret || null;
-      console.log('[Stripe] Client secret:', clientSecret);
+
+      // If no payment intent, check for setup intent (trial or $0 subscription)
+      if (!clientSecret) {
+        const setupIntent = subscription.pending_setup_intent as any;
+        if (setupIntent && typeof setupIntent !== 'string') {
+          clientSecret = setupIntent.client_secret;
+          intentType = 'setup';
+        }
+      }
+
+      if (!clientSecret) {
+        console.error('[Stripe] No client secret found in subscription:', subscription);
+        return res.status(500).json({ 
+          error: "Failed to retrieve client secret from subscription",
+          subscriptionId: subscription.id,
+          status: subscription.status
+        });
+      }
 
       res.json({
         subscriptionId: subscription.id,
         clientSecret,
+        intentType,
         status: subscription.status,
       });
     } catch (error: any) {
