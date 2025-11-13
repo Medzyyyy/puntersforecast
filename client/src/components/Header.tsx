@@ -91,7 +91,7 @@ export function Header({ onMenuClick }: HeaderProps) {
             <Button
               asChild
               size="sm"
-              className="font-mono hover-elevate active-elevate-2 bg-yellow-500 text-black hover:bg-yellow-600"
+              className="font-mono hover-elevate active-elevate-2 bg-yellow-500 text-black border border-yellow-600"
               data-testid="button-upgrade-header"
             >
               <Link href="/subscribe">
