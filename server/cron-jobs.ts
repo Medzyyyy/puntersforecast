@@ -392,6 +392,86 @@ async function captureWeeklyWinner() {
   }
 }
 
+async function captureMonthlyWinner() {
+  try {
+    console.log("[CRON] Checking if this is the last day of the month...");
+    
+    const now = new Date();
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    
+    const parts = formatter.formatToParts(now);
+    const currentYear = parseInt(parts.find(p => p.type === 'year')!.value);
+    const currentMonth = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+    const currentDay = parseInt(parts.find(p => p.type === 'day')!.value);
+    
+    const lastDayOfMonth = new Date(Date.UTC(currentYear, currentMonth + 1, 0)).getUTCDate();
+    
+    if (currentDay !== lastDayOfMonth) {
+      console.log(`[CRON] Not the last day of month (${currentDay}/${lastDayOfMonth}), skipping monthly winner capture`);
+      return;
+    }
+    
+    console.log("[CRON] Last day of month confirmed, capturing monthly winner...");
+    
+    const { start, end } = storage.getCurrentMonthBoundaries();
+    
+    // Check if we already have a winner for this month
+    const existingWinner = await storage.getMonthlyWinnerByMonth(end);
+    if (existingWinner) {
+      console.log("[CRON] Monthly winner already captured for this month");
+      return;
+    }
+    
+    // Get monthly leaderboard by aggregating stars from pointsLedger
+    const { pointsLedger, users } = await import("@shared/schema");
+    const { sql, gte, lte, and, desc, eq } = await import("drizzle-orm");
+    
+    const leaderboard = await db
+      .select({
+        userId: pointsLedger.userId,
+        username: users.username,
+        rank: users.rank,
+        stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+      })
+      .from(pointsLedger)
+      .innerJoin(users, eq(pointsLedger.userId, users.id))
+      .where(and(gte(pointsLedger.createdAt, start), lte(pointsLedger.createdAt, end)))
+      .groupBy(pointsLedger.userId, users.username, users.rank)
+      .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
+      .limit(1);
+    
+    if (!leaderboard || leaderboard.length === 0) {
+      console.log("[CRON] No players on monthly leaderboard - skipping winner capture");
+      return;
+    }
+    
+    const winner = leaderboard[0];
+    const winnerUser = await storage.getUser(winner.userId);
+    const isPremium = winnerUser?.subscriptionStatus === 'active' && winnerUser?.subscriptionTier === 'pro_punter';
+    
+    // Store the winner permanently
+    await storage.createMonthlyWinner({
+      monthStartDate: start,
+      monthEndDate: end,
+      userId: winner.userId,
+      username: winner.username || "Unknown",
+      stars: winner.stars || 0,
+      rank: winner.rank,
+      prizeAmount: 50,
+      isPremium,
+    });
+    
+    console.log(`[CRON] Monthly winner captured: ${winner.username} with ${winner.stars} stars (Premium: ${isPremium})`);
+  } catch (error) {
+    console.error("[CRON] Error capturing monthly winner:", error);
+  }
+}
+
 async function runBettingLabAnalysis() {
   console.log("[CRON] Running betting lab analysis");
   
@@ -605,6 +685,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Weekly winner capture every Sunday at 11:59 PM ET");
+
+  cron.schedule("59 23 28-31 * *", captureMonthlyWinner, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Monthly winner capture on last day of month at 11:59 PM ET");
 
   cron.schedule("30 10 * * *", runBettingLabAnalysis, {
     timezone: "America/New_York",

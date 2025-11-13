@@ -2,7 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
-import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements } from "./seed-data";
+import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements, seedDailyChallenges } from "./seed-data";
 
 const app = express();
 app.use(express.json());
@@ -44,6 +44,13 @@ app.use((req, res, next) => {
     await seedAchievements();
   } catch (error) {
     console.error("[STARTUP] Error seeding achievements:", error);
+  }
+
+  // Auto-seed/update daily challenges
+  try {
+    await seedDailyChallenges();
+  } catch (error) {
+    console.error("[STARTUP] Error seeding daily challenges:", error);
   }
 
   // Award early adopter achievements retroactively

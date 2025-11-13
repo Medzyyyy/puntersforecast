@@ -967,3 +967,86 @@ export type InsertTeamPerformanceMetrics = typeof teamPerformanceMetrics.$inferI
 
 export const insertTeamPerformanceMetricsSchema = createInsertSchema(teamPerformanceMetrics);
 export const selectTeamPerformanceMetricsSchema = createSelectSchema(teamPerformanceMetrics);
+
+// Monthly winners table (permanent record of monthly competition winners)
+export const monthlyWinners = pgTable("monthly_winners", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  monthStartDate: timestamp("month_start_date").notNull(),
+  monthEndDate: timestamp("month_end_date").notNull(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  username: varchar("username").notNull(),
+  rank: varchar("rank").notNull(),
+  stars: integer("stars").notNull(),
+  prizeAmount: real("prize_amount"),
+  isPremium: boolean("is_premium").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type MonthlyWinner = typeof monthlyWinners.$inferSelect;
+export type InsertMonthlyWinner = typeof monthlyWinners.$inferInsert;
+
+// Daily challenges table (defines available challenges)
+export const dailyChallenges = pgTable("daily_challenges", {
+  id: varchar("id").primaryKey(),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  bonusStars: integer("bonus_stars").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+});
+
+export type DailyChallenge = typeof dailyChallenges.$inferSelect;
+export type InsertDailyChallenge = typeof dailyChallenges.$inferInsert;
+
+// User daily challenge progress (tracks completion per user per day)
+export const userDailyChallengeProgress = pgTable("user_daily_challenge_progress", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  challengeId: varchar("challenge_id").notNull().references(() => dailyChallenges.id),
+  challengeDate: timestamp("challenge_date").notNull(), // Date this challenge is for (ET midnight)
+  progress: integer("progress").notNull().default(0), // e.g., 2/3 correct picks
+  target: integer("target").notNull(), // e.g., 3 total picks needed
+  isCompleted: boolean("is_completed").notNull().default(false),
+  completedAt: timestamp("completed_at"),
+  bonusStarsAwarded: integer("bonus_stars_awarded").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_user_daily_challenge_date").on(table.userId, table.challengeDate),
+  unique("unique_user_challenge_date").on(table.userId, table.challengeId, table.challengeDate),
+]);
+
+export type UserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferSelect;
+export type InsertUserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferInsert;
+
+// User power-ups table (tracks power-up usage per week)
+export const userPowerUps = pgTable("user_power_ups", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  powerUpType: varchar("power_up_type").notNull(), // "DOUBLE_DOWN", "SAFETY_NET", "ORACLE_MODE", "PERFECT_WEEK"
+  weekStartDate: timestamp("week_start_date").notNull(),
+  usedCount: integer("used_count").notNull().default(0),
+  maxCount: integer("max_count").notNull(), // Weekly limit
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_user_powerups_week").on(table.userId, table.weekStartDate),
+  unique("unique_user_powerup_week").on(table.userId, table.powerUpType, table.weekStartDate),
+]);
+
+export type UserPowerUp = typeof userPowerUps.$inferSelect;
+export type InsertUserPowerUp = typeof userPowerUps.$inferInsert;
+
+// Power-up activations table (tracks which picks have power-ups applied)
+export const powerUpActivations = pgTable("power_up_activations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  pickId: varchar("pick_id").notNull().references(() => picks.id),
+  powerUpType: varchar("power_up_type").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  unique("unique_pick_powerup").on(table.pickId),
+]);
+
+export type PowerUpActivation = typeof powerUpActivations.$inferSelect;
+export type InsertPowerUpActivation = typeof powerUpActivations.$inferInsert;

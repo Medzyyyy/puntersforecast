@@ -28,17 +28,30 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and various ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification:** Star-earning for correct picks, streak building, rank-based progression, achievements, and leaderboards, with specific star reward rules and losing protection.
+*   **Gamification:** Star-earning for correct picks (no penalties for losses), streak building, rank-based progression, achievements, and leaderboards. Users only gain stars, never lose them.
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
+*   **Competitions:**
+    -   **Weekly Competition ($20 prize):** Highest stars in the current week (Sunday-Sunday, ET). Manual payout by admin. Winner captured automatically via cron job at 11:59 PM ET every Sunday.
+    -   **Monthly Competition ($50 prize):** Highest cumulative stars in the current month (1st-last day, ET). Manual payout by admin. Winner captured automatically via cron job at 11:59 PM ET on last day of each month.
+*   **Daily Challenges:** Four challenges available daily for all users (not tiered):
+    -   **Perfect Day** (3 bonus stars): Go undefeated today
+    -   **Streak Keeper** (2 bonus stars): Maintain any active streak today
+    -   **Contrarian King** (3 bonus stars): Pick against >70% consensus and go 2/2+
+    -   **AI Whisperer** (2 bonus stars): Match AI on all picks today and go 3/4+
+*   **Power-Ups (Premium Only):** Weekly-limited power-ups for strategic gameplay:
+    -   **Double Down** (2 per week): Earn 2x stars if correct, lose 2x if wrong
+    -   **Safety Net** (2 per week): Protected pick - wrong = lose 0 stars
+    -   **Oracle Mode** (1 per week): See AI's exact confidence before picking
+    -   **Perfect Week Insurance** (1 per month): +5 bonus stars if going 20/20 or better
 *   **Social Interaction:** Real-time public match chat, direct messaging, and a notification system.
-*   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and notification triggers.
+*   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, notification triggers, weekly/monthly winner capture, and daily challenge resets.
 *   **Betting Lab (Experimental):** A simulation system for tracking hypothetical betting performance.
 *   **GDPR Compliance:** Includes Privacy Policy, Terms of Service, cookie banner, data export, and account deletion.
 *   **ML Monitoring Dashboard:** Full-stack implementation with backend APIs and frontend visualizations for metrics trends, calibration curves, weight evolution, Elo rating trends, and uncertainty quantification.
 *   **Team Profile Pages:** Individual team analytics pages displaying Elo-based power ratings, team memory patterns, and recent graded match history.
 *   **CBS Sports-Inspired Power Rankings:** Featured on the Analytics page, displaying all NBA and EPL teams ranked by Elo rating with "Biggest Movers" highlights and filtering options.
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games, fetched from ESPN, displaying player stats (minutes, points, rebounds, assists, shooting stats, plus/minus).
-*   **Premium Tier System ("Pro Punter"):** $9.99/month subscription offering early access to AI analysis, full analytics dashboard, blue verified badge, daily streak protection, prediction changes, live consensus meter, top punter tracker, and weekly username changes. Includes admin capabilities for user and subscription management, and ML validation. Stripe is integrated for subscription processing with a two-step subscription flow: (1) Features landing page showcasing premium benefits, (2) Secure payment form after user opts in. Mobile-optimized with responsive header showing "PF" logo on small screens and prominent upgrade button for non-premium users.
+*   **Premium Tier System ("Pro Punter"):** $9.99/month subscription offering early access to AI analysis, full analytics dashboard, glossy blue verification badge, power-ups (Double Down, Safety Net, Oracle Mode), and weekly username changes. Includes admin capabilities for user and subscription management, and ML validation. Stripe is integrated for subscription processing with a two-step subscription flow: (1) Features landing page showcasing premium benefits, (2) Secure payment form after user opts in. Mobile-optimized with responsive header showing "PF" logo on small screens and prominent upgrade button for non-premium users.
 
 ### External Dependencies
 

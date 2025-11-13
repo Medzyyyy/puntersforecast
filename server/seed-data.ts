@@ -1,7 +1,7 @@
 import { storage } from "./storage";
 import { db } from "./db";
-import { achievements, users } from "@shared/schema";
-import type { InsertTeam, InsertMatch, InsertPrediction, InsertAchievement } from "@shared/schema";
+import { achievements, users, dailyChallenges } from "@shared/schema";
+import type { InsertTeam, InsertMatch, InsertPrediction, InsertAchievement, InsertDailyChallenge } from "@shared/schema";
 
 export async function seedDatabase() {
   console.log("Seeding database...");
@@ -846,4 +846,63 @@ export async function awardEarlyAdopterAchievements() {
   } catch (error) {
     console.error("[EARLY ADOPTER] Error awarding early adopter achievements:", error);
   }
+}
+
+export async function seedDailyChallenges() {
+  const challengesData: InsertDailyChallenge[] = [
+    {
+      id: "perfect_day",
+      title: "Perfect Day",
+      description: "Go undefeated today (3/3, 4/4, etc.)",
+      bonusStars: 3,
+      sortOrder: 1,
+      isActive: true,
+    },
+    {
+      id: "streak_keeper",
+      title: "Streak Keeper",
+      description: "Maintain any active streak today",
+      bonusStars: 2,
+      sortOrder: 2,
+      isActive: true,
+    },
+    {
+      id: "contrarian_king",
+      title: "Contrarian King",
+      description: "Pick against >70% consensus and go 2/2+",
+      bonusStars: 3,
+      sortOrder: 3,
+      isActive: true,
+    },
+    {
+      id: "ai_whisperer",
+      title: "AI Whisperer",
+      description: "Match AI on all picks today and go 3/4+",
+      bonusStars: 2,
+      sortOrder: 4,
+      isActive: true,
+    },
+  ];
+
+  for (const challenge of challengesData) {
+    try {
+      await db
+        .insert(dailyChallenges)
+        .values(challenge)
+        .onConflictDoUpdate({
+          target: dailyChallenges.id,
+          set: {
+            title: challenge.title,
+            description: challenge.description,
+            bonusStars: challenge.bonusStars,
+            sortOrder: challenge.sortOrder,
+            isActive: challenge.isActive,
+          },
+        });
+    } catch (e) {
+      console.error(`Error seeding daily challenge ${challenge.id}:`, e);
+    }
+  }
+
+  console.log("[DAILY CHALLENGES] Seeded successfully!");
 }

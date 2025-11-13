@@ -13,6 +13,7 @@ import {
   userAchievements,
   dailyGold,
   weeklyWinners,
+  monthlyWinners,
   userSeenPredictions,
   communityCounter,
   machineStats,
@@ -51,6 +52,8 @@ import {
   type InsertDailyGold,
   type WeeklyWinner,
   type InsertWeeklyWinner,
+  type MonthlyWinner,
+  type InsertMonthlyWinner,
   type CommunityCounter,
   type InsertCommunityCounter,
   type MachineStats,
@@ -84,9 +87,15 @@ import {
   playerGameStats,
   type PlayerGameStats,
   type InsertPlayerGameStats,
+  dailyChallenges,
+  type DailyChallenge,
+  type InsertDailyChallenge,
+  userDailyChallengeProgress,
+  type UserDailyChallengeProgress,
+  type InsertUserDailyChallengeProgress,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -157,6 +166,11 @@ export interface IStorage {
   getAllWeeklyWinners(): Promise<WeeklyWinner[]>;
   getWeeklyWinnerByWeek(weekEndDate: Date): Promise<WeeklyWinner | undefined>;
   getUserWeeklyWinCount(userId: string): Promise<number>;
+  
+  createMonthlyWinner(winner: InsertMonthlyWinner): Promise<MonthlyWinner>;
+  getAllMonthlyWinners(): Promise<MonthlyWinner[]>;
+  getMonthlyWinnerByMonth(monthEndDate: Date): Promise<MonthlyWinner | undefined>;
+  getCurrentMonthBoundaries(): { start: Date; end: Date };
   
   createFollow(follow: InsertFollow): Promise<Follow>;
   deleteFollow(followerId: string, followeeId: string): Promise<void>;
@@ -243,6 +257,12 @@ export interface IStorage {
   unbanUser(userId: string): Promise<void>;
   deleteUser(userId: string): Promise<void>;
   getAdminStats(): Promise<{ totalUsers: number; activeSubscriptions: number; bannedUsers: number; picksToday: number; picksTotalGraded: number }>;
+  
+  // Daily Challenges
+  getDailyChallenges(): Promise<DailyChallenge[]>;
+  getUserDailyChallengeProgress(userId: string, date: Date): Promise<UserDailyChallengeProgress[]>;
+  updateDailyChallengeProgress(userId: string, challengeId: string, progress: number, target: number, isCompleted: boolean): Promise<UserDailyChallengeProgress | undefined>;
+  initializeDailyChallengesForUser(userId: string, date: Date): Promise<void>;
   
   // Stripe operations
   updateStripeCustomerId(userId: string, stripeCustomerId: string | null): Promise<User | undefined>;
@@ -852,6 +872,50 @@ export class DatabaseStorage implements IStorage {
       .from(weeklyWinners)
       .where(eq(weeklyWinners.userId, userId));
     return wins.length;
+  }
+
+  async createMonthlyWinner(winner: InsertMonthlyWinner): Promise<MonthlyWinner> {
+    const [newWinner] = await db
+      .insert(monthlyWinners)
+      .values(winner)
+      .returning();
+    return newWinner;
+  }
+
+  async getAllMonthlyWinners(): Promise<MonthlyWinner[]> {
+    return await db
+      .select()
+      .from(monthlyWinners)
+      .orderBy(desc(monthlyWinners.monthEndDate));
+  }
+
+  async getMonthlyWinnerByMonth(monthEndDate: Date): Promise<MonthlyWinner | undefined> {
+    const [winner] = await db
+      .select()
+      .from(monthlyWinners)
+      .where(eq(monthlyWinners.monthEndDate, monthEndDate));
+    return winner;
+  }
+
+  getCurrentMonthBoundaries(): { start: Date; end: Date } {
+    const now = new Date();
+    
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    
+    const parts = formatter.formatToParts(now);
+    const currentYear = parseInt(parts.find(p => p.type === 'year')!.value);
+    const currentMonth = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+    
+    const startOfMonth = new Date(Date.UTC(currentYear, currentMonth, 1, 0, 0, 0, 0));
+    
+    const endOfMonth = new Date(Date.UTC(currentYear, currentMonth + 1, 0, 23, 59, 59, 999));
+    
+    return { start: startOfMonth, end: endOfMonth };
   }
 
   async createFollow(follow: InsertFollow): Promise<Follow> {
@@ -1491,20 +1555,10 @@ export class DatabaseStorage implements IStorage {
 
       // For stars board only (simplest implementation)
       if (board === "stars") {
-        // Determine which star column to use based on period
-        let starColumn: typeof users.stars | typeof users.weeklyStars | typeof users.dailyStars;
-        if (period === "weekly") {
-          starColumn = users.weeklyStars;
-        } else if (period === "daily") {
-          starColumn = users.dailyStars;
-        } else {
-          starColumn = users.stars;
-        }
-
-        // Get user's star count
-        const userStars = period === "weekly" ? (user.weeklyStars || 0) : 
-                          period === "daily" ? (user.dailyStars || 0) : 
-                          (user.stars || 0);
+        // For now, we only track cumulative stars, not weekly/daily splits
+        // All periods use the main stars column
+        const starColumn = users.stars;
+        const userStars = user.stars || 0;
 
         // Get top user's stars (even for zero-star users)
         const topUserResult = await db
@@ -2124,6 +2178,104 @@ export class DatabaseStorage implements IStorage {
       picksToday,
       picksTotalGraded,
     };
+  }
+  
+  async getDailyChallenges(): Promise<DailyChallenge[]> {
+    const challenges = await db
+      .select()
+      .from(dailyChallenges)
+      .where(eq(dailyChallenges.isActive, true))
+      .orderBy(asc(dailyChallenges.sortOrder));
+    return challenges;
+  }
+  
+  async getUserDailyChallengeProgress(userId: string, date: Date): Promise<UserDailyChallengeProgress[]> {
+    const progress = await db
+      .select()
+      .from(userDailyChallengeProgress)
+      .where(
+        and(
+          eq(userDailyChallengeProgress.userId, userId),
+          eq(userDailyChallengeProgress.challengeDate, date)
+        )
+      );
+    return progress;
+  }
+  
+  async updateDailyChallengeProgress(
+    userId: string,
+    challengeId: string,
+    progress: number,
+    target: number,
+    isCompleted: boolean
+  ): Promise<UserDailyChallengeProgress | undefined> {
+    const challengeDate = new Date();
+    challengeDate.setUTCHours(0, 0, 0, 0);
+    
+    const completedAt = isCompleted ? new Date() : null;
+    const challenge = await db.select().from(dailyChallenges).where(eq(dailyChallenges.id, challengeId)).limit(1);
+    const bonusStarsAwarded = isCompleted && challenge.length > 0 ? challenge[0].bonusStars : 0;
+    
+    const [updated] = await db
+      .insert(userDailyChallengeProgress)
+      .values({
+        userId,
+        challengeId,
+        challengeDate,
+        progress,
+        target,
+        isCompleted,
+        completedAt,
+        bonusStarsAwarded,
+      })
+      .onConflictDoUpdate({
+        target: [
+          userDailyChallengeProgress.userId,
+          userDailyChallengeProgress.challengeId,
+          userDailyChallengeProgress.challengeDate,
+        ],
+        set: {
+          progress,
+          target,
+          isCompleted,
+          completedAt,
+          bonusStarsAwarded,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    
+    return updated;
+  }
+  
+  async initializeDailyChallengesForUser(userId: string, date: Date): Promise<void> {
+    const challenges = await this.getDailyChallenges();
+    
+    for (const challenge of challenges) {
+      const [existing] = await db
+        .select()
+        .from(userDailyChallengeProgress)
+        .where(
+          and(
+            eq(userDailyChallengeProgress.userId, userId),
+            eq(userDailyChallengeProgress.challengeId, challenge.id),
+            eq(userDailyChallengeProgress.challengeDate, date)
+          )
+        )
+        .limit(1);
+      
+      if (!existing) {
+        await db.insert(userDailyChallengeProgress).values({
+          userId,
+          challengeId: challenge.id,
+          challengeDate: date,
+          progress: 0,
+          target: 1,
+          isCompleted: false,
+          bonusStarsAwarded: 0,
+        });
+      }
+    }
   }
   
   async updateStripeCustomerId(userId: string, stripeCustomerId: string | null): Promise<User | undefined> {

@@ -12,8 +12,8 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams } from "@shared/schema";
-import { eq, sql, desc, and, inArray, lte } from "drizzle-orm";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress } from "@shared/schema";
+import { eq, sql, desc, and, inArray, lte, gte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
@@ -1044,6 +1044,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Monthly competitions - Get current month's leaderboard
+  app.get('/api/competitions/monthly/current', async (req: any, res) => {
+    try {
+      const { start, end } = storage.getCurrentMonthBoundaries();
+      
+      const leaderboard = await db
+        .select({
+          userId: pointsLedger.userId,
+          username: users.username,
+          rank: users.rank,
+          stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+        })
+        .from(pointsLedger)
+        .innerJoin(users, eq(pointsLedger.userId, users.id))
+        .where(and(gte(pointsLedger.createdAt, start), lte(pointsLedger.createdAt, end)))
+        .groupBy(pointsLedger.userId, users.username, users.rank)
+        .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
+        .limit(100);
+
+      const leaderboardWithExtras = await Promise.all(
+        leaderboard.map(async (entry, index) => {
+          const user = await storage.getUser(entry.userId);
+          
+          return {
+            position: index + 1,
+            userId: entry.userId,
+            username: entry.username,
+            rank: entry.rank,
+            stars: entry.stars || 0,
+            isPremium: isPremiumUser(user),
+          };
+        })
+      );
+
+      const now = new Date();
+      const daysRemaining = Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+
+      res.json({
+        leaderboard: leaderboardWithExtras,
+        metadata: {
+          startDate: start.toISOString(),
+          endDate: end.toISOString(),
+          daysRemaining: Math.max(0, daysRemaining),
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching monthly leaderboard:", error);
+      res.status(500).json({ message: "Failed to fetch monthly leaderboard" });
+    }
+  });
+
+  // Monthly competitions - Get past monthly winners
+  app.get('/api/competitions/monthly/history', async (req: any, res) => {
+    try {
+      const winners = await storage.getAllMonthlyWinners();
+      
+      const winnersWithExtras = await Promise.all(
+        winners.map(async (winner) => {
+          const user = await storage.getUser(winner.userId);
+          
+          return {
+            ...winner,
+            isPremium: isPremiumUser(user),
+          };
+        })
+      );
+      
+      res.json(winnersWithExtras);
+    } catch (error) {
+      console.error("Error fetching monthly winners history:", error);
+      res.status(500).json({ message: "Failed to fetch monthly winners history" });
+    }
+  });
+
   // Public endpoint to fetch all weekly winners for Victory Log
   app.get('/api/victory-log', async (req: any, res) => {
     try {
@@ -1205,6 +1279,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error exporting weekly winners:", error);
       res.status(500).json({ message: "Failed to export weekly winners" });
+    }
+  });
+
+  // Daily Challenges endpoints
+  app.get('/api/challenges/daily', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Get current date in Eastern timezone
+      const { getETDateKey } = await import("./cron-jobs");
+      const today = getETDateKey();
+
+      // Get all active challenges
+      const challenges = await storage.getDailyChallenges();
+
+      // Get or create user's progress for today
+      let userProgress = await storage.getUserDailyChallengeProgress(userId, today);
+      
+      if (userProgress.length === 0) {
+        await storage.initializeDailyChallengesForUser(userId, today);
+        userProgress = await storage.getUserDailyChallengeProgress(userId, today);
+      }
+
+      // Combine challenges with progress
+      const challengesWithProgress = challenges.map(challenge => {
+        const progress = userProgress.find(p => p.challengeId === challenge.id);
+        return {
+          ...challenge,
+          progress: progress?.progress || 0,
+          target: progress?.target || 1,
+          isCompleted: progress?.isCompleted || false,
+          completedAt: progress?.completedAt,
+          bonusStarsAwarded: progress?.bonusStarsAwarded || 0,
+        };
+      });
+
+      res.json(challengesWithProgress);
+    } catch (error) {
+      console.error("Error fetching daily challenges:", error);
+      res.status(500).json({ message: "Failed to fetch daily challenges" });
+    }
+  });
+
+  app.get('/api/challenges/history', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Get current date in Eastern timezone
+      const { getETDateKey } = await import("./cron-jobs");
+      const today = getETDateKey();
+
+      // Calculate 7 days ago
+      const sevenDaysAgo = new Date(today);
+      sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7);
+
+      // Query completed challenges from past 7 days
+      const completedChallenges = await db
+        .select({
+          challengeId: userDailyChallengeProgress.challengeId,
+          challengeDate: userDailyChallengeProgress.challengeDate,
+          completedAt: userDailyChallengeProgress.completedAt,
+          bonusStarsAwarded: userDailyChallengeProgress.bonusStarsAwarded,
+          title: dailyChallenges.title,
+          description: dailyChallenges.description,
+        })
+        .from(userDailyChallengeProgress)
+        .innerJoin(
+          dailyChallenges,
+          eq(userDailyChallengeProgress.challengeId, dailyChallenges.id)
+        )
+        .where(
+          and(
+            eq(userDailyChallengeProgress.userId, userId),
+            eq(userDailyChallengeProgress.isCompleted, true),
+            gte(userDailyChallengeProgress.challengeDate, sevenDaysAgo),
+            lte(userDailyChallengeProgress.challengeDate, today)
+          )
+        )
+        .orderBy(desc(userDailyChallengeProgress.challengeDate));
+
+      res.json(completedChallenges);
+    } catch (error) {
+      console.error("Error fetching challenge history:", error);
+      res.status(500).json({ message: "Failed to fetch challenge history" });
     }
   });
 
