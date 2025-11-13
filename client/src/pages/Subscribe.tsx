@@ -120,6 +120,8 @@ export default function Subscribe() {
       const res = await apiRequest("POST", "/api/create-subscription");
       const data = await res.json();
       
+      console.log("[Subscribe] API Response:", data);
+      
       if (data.clientSecret) {
         setClientSecret(data.clientSecret);
         setShowPayment(true);
@@ -129,8 +131,17 @@ export default function Subscribe() {
           description: "Your subscription is already active!",
         });
         setLocation('/');
+      } else {
+        // Subscription created but no client secret - this shouldn't happen
+        console.error("[Subscribe] No clientSecret in response:", data);
+        toast({
+          title: "Setup Error",
+          description: `Subscription created but payment setup failed. Status: ${data.status || 'unknown'}`,
+          variant: "destructive",
+        });
       }
     } catch (error) {
+      console.error("[Subscribe] Error:", error);
       toast({
         title: "Error",
         description: "Failed to initialize subscription. Please try again.",
