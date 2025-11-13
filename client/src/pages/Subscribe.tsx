@@ -156,17 +156,17 @@ export default function Subscribe() {
   if (!showPayment) {
     return (
       <div className="min-h-screen bg-background p-4">
-        <div className="max-w-4xl mx-auto space-y-8">
+        <div className="max-w-4xl mx-auto space-y-6">
           {/* Header */}
-          <div className="text-center space-y-4 pt-8">
-            <h1 className="text-4xl md:text-5xl font-mono font-bold flex items-center justify-center gap-3">
-              <Sparkles className="w-10 h-10 md:w-12 md:h-12 text-yellow-500" />
+          <div className="text-center space-y-3 pt-6">
+            <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
+              <Sparkles className="w-7 h-7 text-yellow-500" />
               PRO PUNTER
             </h1>
-            <p className="text-2xl md:text-3xl font-mono font-bold">
+            <p className="text-xl font-mono font-bold">
               $9.99<span className="text-muted-foreground">/month</span>
             </p>
-            <p className="text-lg font-mono text-muted-foreground max-w-2xl mx-auto">
+            <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
               Unlock advanced analytics, AI insights, and exclusive features to dominate the leaderboard
             </p>
           </div>
@@ -174,9 +174,9 @@ export default function Subscribe() {
           {/* Features Grid */}
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
-              <CardTitle className="font-mono text-2xl text-center">PREMIUM FEATURES</CardTitle>
+              <CardTitle className="font-mono text-lg text-center">PREMIUM FEATURES</CardTitle>
             </CardHeader>
-            <CardContent className="grid md:grid-cols-2 gap-6 p-6">
+            <CardContent className="grid md:grid-cols-2 gap-4 p-4">
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
                   <Check className="w-4 h-4" />
@@ -249,21 +249,21 @@ export default function Subscribe() {
                 </div>
               </div>
             </CardContent>
-            <CardFooter className="flex flex-col gap-4 pt-6">
+            <CardFooter className="flex flex-col gap-3 pt-4">
               <Button
                 onClick={handleSubscribeClick}
                 disabled={isCreatingSubscription}
-                className="w-full font-mono text-lg h-12 bg-yellow-500 text-black border border-yellow-600"
+                className="w-full font-mono bg-yellow-500 text-black border border-yellow-600"
                 data-testid="button-proceed-to-payment"
               >
                 {isCreatingSubscription ? (
                   <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                     LOADING...
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-5 h-5 mr-2" />
+                    <Sparkles className="w-4 h-4 mr-2" />
                     SUBSCRIBE NOW - $9.99/MO
                   </>
                 )}
@@ -297,14 +297,14 @@ export default function Subscribe() {
 
   return (
     <div className="min-h-screen bg-background p-4">
-      <div className="max-w-2xl mx-auto space-y-6 pt-8">
+      <div className="max-w-2xl mx-auto space-y-6 pt-6">
         {/* Header */}
         <div className="text-center space-y-2">
-          <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
-            <Sparkles className="w-8 h-8 text-yellow-500" />
+          <h1 className="text-2xl font-mono font-bold flex items-center justify-center gap-2">
+            <Sparkles className="w-6 h-6 text-yellow-500" />
             COMPLETE YOUR SUBSCRIPTION
           </h1>
-          <p className="text-lg font-mono text-muted-foreground">
+          <p className="text-sm font-mono text-muted-foreground">
             $9.99/month - Cancel anytime
           </p>
         </div>
@@ -312,8 +312,8 @@ export default function Subscribe() {
         {/* Payment Card */}
         <Card className="border-2 border-foreground rounded-none">
           <CardHeader>
-            <CardTitle className="font-mono text-xl">PAYMENT DETAILS</CardTitle>
-            <CardDescription className="font-mono">
+            <CardTitle className="font-mono text-lg">PAYMENT DETAILS</CardTitle>
+            <CardDescription className="font-mono text-sm">
               Secure payment powered by Stripe
             </CardDescription>
           </CardHeader>
