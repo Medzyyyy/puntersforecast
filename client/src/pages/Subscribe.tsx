@@ -103,6 +103,17 @@ export default function Subscribe() {
   }, [isPremium]);
 
   const handleSubscribeClick = async () => {
+    // Check if user is logged in
+    if (!user) {
+      toast({
+        title: "Login Required",
+        description: "Please log in to subscribe to Pro Punter.",
+        variant: "destructive",
+      });
+      setLocation('/auth/login');
+      return;
+    }
+
     setIsCreatingSubscription(true);
     
     try {
