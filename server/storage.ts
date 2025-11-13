@@ -103,6 +103,21 @@ import {
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
 
+// Custom error classes for domain-specific failures
+export class PowerUpLimitExceededError extends Error {
+  constructor(powerUpType: string) {
+    super(`No ${powerUpType} available today`);
+    this.name = 'PowerUpLimitExceededError';
+  }
+}
+
+export class UserNotFoundError extends Error {
+  constructor() {
+    super("User not found");
+    this.name = 'UserNotFoundError';
+  }
+}
+
 export const POWER_UP_LIMITS = {
   DOUBLE_DOWN: { weekly: 2, monthly: 0, description: "2x stars if correct, lose 2x if wrong" },
   SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - wrong = lose 0 stars" },
@@ -142,6 +157,18 @@ export interface IStorage {
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
   getPicksByMatch(matchId: string): Promise<Pick[]>;
+  createPickWithTransaction(params: {
+    pick: InsertPick;
+    powerUpValidation: {
+      usedTripleThreat: boolean;
+      usedStreakProtection: boolean;
+      tripleThreatLimit: number;
+      streakProtectionLimit: number;
+      lastResetDate: Date | null;
+    };
+    choice: "AGREE" | "DISAGREE";
+    ledgerEntries: InsertPointsLedger[];
+  }): Promise<Pick>;
   
   getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined>;
   updateCommunityCounter(matchId: string, data: Partial<CommunityCounter>): Promise<CommunityCounter>;
@@ -502,6 +529,141 @@ export class DatabaseStorage implements IStorage {
   async createPick(pick: InsertPick): Promise<Pick> {
     const [newPick] = await db.insert(picks).values(pick).returning();
     return newPick;
+  }
+
+  async createPickWithTransaction(params: {
+    pick: InsertPick;
+    powerUpValidation: {
+      usedTripleThreat: boolean;
+      usedStreakProtection: boolean;
+      tripleThreatLimit: number;
+      streakProtectionLimit: number;
+      lastResetDate: Date | null;
+    };
+    choice: "AGREE" | "DISAGREE";
+    ledgerEntries: InsertPointsLedger[];
+  }): Promise<Pick> {
+    return await db.transaction(async (tx) => {
+      // 1. Lock user row and re-validate power-up availability inside transaction
+      const [userLocked] = await tx
+        .select()
+        .from(users)
+        .where(eq(users.id, params.pick.userId))
+        .for('update'); // Lock prevents concurrent picks from bypassing limits
+
+      if (!userLocked) {
+        throw new UserNotFoundError();
+      }
+
+      // Check if daily reset needed (inside transaction after lock)
+      const now = new Date();
+      const lastReset = userLocked.lastPowerUpReset ? new Date(userLocked.lastPowerUpReset) : null;
+      let needsReset = false;
+      
+      if (!lastReset) {
+        needsReset = true;
+      } else {
+        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
+        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
+        needsReset = etNowDay > etLastResetDay;
+      }
+
+      let currentTripleThreatsUsed = userLocked.tripleThreatsUsedToday || 0;
+      let currentStreakProtectionsUsed = userLocked.streakProtectionsUsedToday || 0;
+
+      if (needsReset) {
+        currentTripleThreatsUsed = 0;
+        currentStreakProtectionsUsed = 0;
+        await tx
+          .update(users)
+          .set({
+            tripleThreatsUsedToday: 0,
+            streakProtectionsUsedToday: 0,
+            lastPowerUpReset: now,
+          })
+          .where(eq(users.id, params.pick.userId));
+      }
+
+      // Validate power-up availability after lock (prevents exceeding limits)
+      if (params.powerUpValidation.usedTripleThreat) {
+        if (currentTripleThreatsUsed >= params.powerUpValidation.tripleThreatLimit) {
+          throw new PowerUpLimitExceededError("Triple Threats");
+        }
+      }
+      if (params.powerUpValidation.usedStreakProtection) {
+        if (currentStreakProtectionsUsed >= params.powerUpValidation.streakProtectionLimit) {
+          throw new PowerUpLimitExceededError("Streak Protections");
+        }
+      }
+
+      // 2. Create pick
+      const [newPick] = await tx.insert(picks).values(params.pick).returning();
+
+      // 3. Atomically increment power-up counters
+      const updates: any = {};
+      if (params.powerUpValidation.usedTripleThreat) {
+        updates.tripleThreatsUsedToday = sql`COALESCE(${users.tripleThreatsUsedToday}, 0) + 1`;
+      }
+      if (params.powerUpValidation.usedStreakProtection) {
+        updates.streakProtectionsUsedToday = sql`COALESCE(${users.streakProtectionsUsedToday}, 0) + 1`;
+      }
+      if (Object.keys(updates).length > 0) {
+        await tx
+          .update(users)
+          .set(updates)
+          .where(eq(users.id, params.pick.userId));
+      }
+
+      // 4. Upsert community counter (prevents race condition on initialization)
+      const agreeIncrement = params.choice === "AGREE" ? 1 : 0;
+      const disagreeIncrement = params.choice === "DISAGREE" ? 1 : 0;
+
+      const [existingCounter] = await tx
+        .select()
+        .from(communityCounter)
+        .where(eq(communityCounter.matchId, params.pick.matchId));
+
+      if (existingCounter) {
+        await tx
+          .update(communityCounter)
+          .set({
+            agreeCount: sql`${communityCounter.agreeCount} + ${agreeIncrement}`,
+            disagreeCount: sql`${communityCounter.disagreeCount} + ${disagreeIncrement}`,
+          })
+          .where(eq(communityCounter.matchId, params.pick.matchId));
+      } else {
+        // Insert new counter (race handled by unique constraint on matchId)
+        try {
+          await tx.insert(communityCounter).values({
+            matchId: params.pick.matchId,
+            agreeCount: params.choice === "AGREE" ? 1 : 0,
+            disagreeCount: params.choice === "DISAGREE" ? 1 : 0,
+          });
+        } catch (error: any) {
+          // If concurrent insert happened, update instead
+          if (error.code === '23505') { // Unique violation
+            await tx
+              .update(communityCounter)
+              .set({
+                agreeCount: sql`${communityCounter.agreeCount} + ${agreeIncrement}`,
+                disagreeCount: sql`${communityCounter.disagreeCount} + ${disagreeIncrement}`,
+              })
+              .where(eq(communityCounter.matchId, params.pick.matchId));
+          } else {
+            throw error;
+          }
+        }
+      }
+
+      // 5. Create power-up audit trail ledger entries
+      if (params.ledgerEntries.length > 0) {
+        await tx.insert(pointsLedger).values(params.ledgerEntries);
+      }
+
+      return newPick;
+    });
   }
 
   async getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined> {

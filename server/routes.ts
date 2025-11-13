@@ -1075,58 +1075,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Check premium status
+      // Check premium status (only pre-transaction check - limits enforced inside transaction)
       const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
 
-      // SECURITY: Validate Triple Threat availability
-      if (validated.usedTripleThreat) {
-        if (!isPremium) {
-          return res.status(400).json({ message: "Triple Threat is a premium feature" });
-        }
-        if (currentTripleThreatsUsed >= TRIPLE_THREAT_DAILY_LIMIT) {
-          return res.status(400).json({ message: "No Triple Threats available today" });
-        }
+      // SECURITY: Premium-only features (basic check before transaction)
+      if (validated.usedTripleThreat && !isPremium) {
+        return res.status(400).json({ message: "Triple Threat is a premium feature" });
+      }
+      if (validated.usedStreakProtection && !isPremium) {
+        return res.status(400).json({ message: "Streak Protection is a premium feature" });
       }
 
-      // SECURITY: Validate Streak Protection availability
-      if (validated.usedStreakProtection) {
-        if (!isPremium) {
-          return res.status(400).json({ message: "Streak Protection is a premium feature" });
-        }
-        if (currentStreakProtectionsUsed >= STREAK_PROTECTION_DAILY_LIMIT) {
-          return res.status(400).json({ message: "No Streak Protections available today" });
-        }
-      }
-
-      // Create pick
-      await storage.createPick({
-        matchId: validated.matchId,
-        userId,
-        choice: validated.choice,
-        confidenceLevel: validated.confidenceLevel,
-        usedTripleThreat: validated.usedTripleThreat,
-        usedStreakProtection: validated.usedStreakProtection,
-      });
-
-      // Decrement power-up counters
-      const counterUpdates: any = {};
+      // Prepare ledger entries for audit trail
+      const ledgerEntries = [];
       if (validated.usedTripleThreat) {
-        counterUpdates.tripleThreatsUsedToday = currentTripleThreatsUsed + 1;
+        ledgerEntries.push({
+          userId,
+          matchId: validated.matchId,
+          delta: 0,
+          reason: 'POWER_UP_TRIPLE_THREAT',
+        });
       }
       if (validated.usedStreakProtection) {
-        counterUpdates.streakProtectionsUsedToday = currentStreakProtectionsUsed + 1;
-      }
-      if (Object.keys(counterUpdates).length > 0) {
-        await storage.updateUser(userId, counterUpdates);
+        ledgerEntries.push({
+          userId,
+          matchId: validated.matchId,
+          delta: 0,
+          reason: 'POWER_UP_STREAK_PROTECTION',
+        });
       }
 
-      const counter = await storage.getCommunityCounter(validated.matchId);
-      const newAgree = validated.choice === "AGREE" ? (counter?.agreeCount || 0) + 1 : (counter?.agreeCount || 0);
-      const newDisagree = validated.choice === "DISAGREE" ? (counter?.disagreeCount || 0) + 1 : (counter?.disagreeCount || 0);
-
-      await storage.updateCommunityCounter(validated.matchId, {
-        agreeCount: newAgree,
-        disagreeCount: newDisagree,
+      // Execute all mutations atomically in a single transaction
+      // Transaction locks user row, validates limits, and atomically increments counters
+      await storage.createPickWithTransaction({
+        pick: {
+          matchId: validated.matchId,
+          userId,
+          choice: validated.choice,
+          confidenceLevel: validated.confidenceLevel,
+          usedTripleThreat: validated.usedTripleThreat,
+          usedStreakProtection: validated.usedStreakProtection,
+        },
+        powerUpValidation: {
+          usedTripleThreat: validated.usedTripleThreat,
+          usedStreakProtection: validated.usedStreakProtection,
+          tripleThreatLimit: TRIPLE_THREAT_DAILY_LIMIT,
+          streakProtectionLimit: STREAK_PROTECTION_DAILY_LIMIT,
+          lastResetDate: user.lastPowerUpReset,
+        },
+        choice: validated.choice as "AGREE" | "DISAGREE",
+        ledgerEntries,
       });
 
       // Generate username if needed (user already fetched above)
@@ -1166,6 +1164,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       console.error("Error creating pick:", error);
+      
+      // Handle typed domain errors with proper HTTP status codes
+      if (error instanceof storage.PowerUpLimitExceededError) {
+        return res.status(400).json({ message: error.message });
+      }
+      if (error instanceof storage.UserNotFoundError) {
+        return res.status(404).json({ message: error.message });
+      }
+      
+      // All other errors are server failures
       res.status(500).json({ message: "Failed to create pick" });
     }
   });
