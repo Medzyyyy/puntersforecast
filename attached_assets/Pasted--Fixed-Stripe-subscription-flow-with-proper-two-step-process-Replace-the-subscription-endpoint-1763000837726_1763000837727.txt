@@ -1,0 +1,192 @@
+// Fixed Stripe subscription flow with proper two-step process
+// Replace the subscription endpoints in server/routes.ts
+
+// STEP 1: Create SetupIntent to collect payment method
+app.post("/api/create-setup-intent", async (req, res) => {
+  try {
+    const { customerId, priceId } = req.body;
+
+    if (!customerId) {
+      return res.status(400).json({ 
+        error: "Missing required field: customerId" 
+      });
+    }
+
+    // Create a SetupIntent to collect payment information
+    const setupIntent = await stripe.setupIntents.create({
+      customer: customerId,
+      payment_method_types: ['card'],
+      metadata: { 
+        priceId: priceId || '',
+        userId: customerId
+      }
+    });
+
+    res.json({
+      clientSecret: setupIntent.client_secret,
+      setupIntentId: setupIntent.id
+    });
+
+  } catch (error: any) {
+    console.error("Error creating setup intent:", error);
+    res.status(500).json({ 
+      error: error.message || "Failed to create setup intent" 
+    });
+  }
+});
+
+// STEP 2: Create subscription after payment method is attached
+app.post("/api/create-subscription", async (req, res) => {
+  try {
+    const { priceId, customerId, paymentMethodId } = req.body;
+
+    if (!priceId || !customerId || !paymentMethodId) {
+      return res.status(400).json({ 
+        error: "Missing required fields: priceId, customerId, and paymentMethodId" 
+      });
+    }
+
+    // Attach the payment method to the customer (if not already attached)
+    try {
+      await stripe.paymentMethods.attach(paymentMethodId, {
+        customer: customerId,
+      });
+    } catch (attachError: any) {
+      // Payment method might already be attached, which is fine
+      if (!attachError.message.includes('already been attached')) {
+        throw attachError;
+      }
+    }
+
+    // Set as default payment method
+    await stripe.customers.update(customerId, {
+      invoice_settings: {
+        default_payment_method: paymentMethodId,
+      },
+    });
+
+    // Now create the subscription with the payment method attached
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: priceId }],
+      default_payment_method: paymentMethodId,
+      expand: ['latest_invoice.payment_intent']
+    });
+
+    res.json({
+      subscriptionId: subscription.id,
+      status: subscription.status,
+      clientSecret: null, // Already confirmed via SetupIntent
+      currentPeriodEnd: subscription.current_period_end
+    });
+
+  } catch (error: any) {
+    console.error("Error creating subscription:", error);
+    res.status(500).json({ 
+      error: error.message || "Failed to create subscription" 
+    });
+  }
+});
+
+// Alternative: Combined endpoint that handles payment confirmation
+app.post("/api/confirm-and-subscribe", async (req, res) => {
+  try {
+    const { priceId, customerId, setupIntentId } = req.body;
+
+    if (!priceId || !customerId || !setupIntentId) {
+      return res.status(400).json({ 
+        error: "Missing required fields: priceId, customerId, and setupIntentId" 
+      });
+    }
+
+    // Retrieve the SetupIntent to get the payment method
+    const setupIntent = await stripe.setupIntents.retrieve(setupIntentId);
+
+    if (setupIntent.status !== 'succeeded') {
+      return res.status(400).json({ 
+        error: "SetupIntent has not been confirmed yet",
+        status: setupIntent.status
+      });
+    }
+
+    const paymentMethodId = setupIntent.payment_method as string;
+
+    // Set as default payment method
+    await stripe.customers.update(customerId, {
+      invoice_settings: {
+        default_payment_method: paymentMethodId,
+      },
+    });
+
+    // Create the subscription
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: priceId }],
+      default_payment_method: paymentMethodId,
+      expand: ['latest_invoice.payment_intent']
+    });
+
+    res.json({
+      subscriptionId: subscription.id,
+      status: subscription.status,
+      currentPeriodEnd: subscription.current_period_end
+    });
+
+  } catch (error: any) {
+    console.error("Error creating subscription:", error);
+    res.status(500).json({ 
+      error: error.message || "Failed to create subscription" 
+    });
+  }
+});
+
+// Webhook handler for SetupIntent success (optional but recommended)
+app.post("/api/webhooks/stripe", async (req, res) => {
+  const sig = req.headers['stripe-signature'];
+  let event;
+
+  try {
+    event = stripe.webhooks.constructEvent(
+      req.body,
+      sig!,
+      process.env.STRIPE_WEBHOOK_SECRET!
+    );
+  } catch (err: any) {
+    console.error('Webhook signature verification failed:', err.message);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  // Handle the event
+  switch (event.type) {
+    case 'setup_intent.succeeded':
+      const setupIntent = event.data.object;
+      console.log('SetupIntent succeeded:', setupIntent.id);
+      // Optionally update your database here
+      break;
+    
+    case 'customer.subscription.created':
+      const subscription = event.data.object;
+      console.log('Subscription created:', subscription.id);
+      break;
+
+    case 'customer.subscription.updated':
+      const updatedSubscription = event.data.object;
+      console.log('Subscription updated:', updatedSubscription.id);
+      break;
+
+    case 'invoice.payment_succeeded':
+      const invoice = event.data.object;
+      console.log('Invoice payment succeeded:', invoice.id);
+      break;
+
+    case 'invoice.payment_failed':
+      const failedInvoice = event.data.object;
+      console.log('Invoice payment failed:', failedInvoice.id);
+      break;
+
+    default:
+      console.log(`Unhandled event type ${event.type}`);
+  }
+
+  res.json({ received: true });
+});

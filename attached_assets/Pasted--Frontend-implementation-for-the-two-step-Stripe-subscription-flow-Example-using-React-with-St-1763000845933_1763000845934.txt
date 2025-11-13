@@ -1,0 +1,152 @@
+// Frontend implementation for the two-step Stripe subscription flow
+// Example using React with Stripe Elements
+
+import { useState } from 'react';
+import { 
+  useStripe, 
+  useElements, 
+  PaymentElement 
+} from '@stripe/react-stripe-js';
+
+export function SubscriptionCheckout({ 
+  priceId, 
+  customerId 
+}: { 
+  priceId: string; 
+  customerId: string; 
+}) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+
+  // STEP 1: Initialize SetupIntent when component mounts
+  const initializePayment = async () => {
+    try {
+      const response = await fetch('/api/create-setup-intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customerId, priceId })
+      });
+
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error);
+      }
+
+      setClientSecret(data.clientSecret);
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  // STEP 2: Handle form submission
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!stripe || !elements) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // Confirm the SetupIntent with Stripe
+      const { error: confirmError, setupIntent } = await stripe.confirmSetup({
+        elements,
+        redirect: 'if_required',
+        confirmParams: {
+          return_url: `${window.location.origin}/subscription/success`,
+        }
+      });
+
+      if (confirmError) {
+        throw new Error(confirmError.message);
+      }
+
+      if (setupIntent?.status === 'succeeded') {
+        // STEP 3: Create subscription with confirmed payment method
+        const subscriptionResponse = await fetch('/api/confirm-and-subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            priceId,
+            customerId,
+            setupIntentId: setupIntent.id
+          })
+        });
+
+        const subscriptionData = await subscriptionResponse.json();
+
+        if (!subscriptionResponse.ok) {
+          throw new Error(subscriptionData.error);
+        }
+
+        // Success! Redirect or show success message
+        window.location.href = `/subscription/success?id=${subscriptionData.subscriptionId}`;
+      }
+
+    } catch (err: any) {
+      setError(err.message || 'Payment failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Initialize on mount
+  useState(() => {
+    initializePayment();
+  });
+
+  if (!clientSecret) {
+    return <div>Loading payment form...</div>;
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <PaymentElement />
+      
+      {error && (
+        <div style={{ color: 'red', marginTop: '1rem' }}>
+          {error}
+        </div>
+      )}
+
+      <button 
+        type="submit" 
+        disabled={!stripe || loading}
+        style={{ marginTop: '1rem' }}
+      >
+        {loading ? 'Processing...' : 'Subscribe'}
+      </button>
+    </form>
+  );
+}
+
+// Alternative: Simpler flow if you already have payment method
+export async function subscribeWithExistingPaymentMethod(
+  priceId: string,
+  customerId: string,
+  paymentMethodId: string
+) {
+  const response = await fetch('/api/create-subscription', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      priceId,
+      customerId,
+      paymentMethodId
+    })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error);
+  }
+
+  return data;
+}

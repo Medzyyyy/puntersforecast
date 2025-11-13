@@ -95,10 +95,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== STRIPE SUBSCRIPTION ROUTES (from javascript_stripe blueprint) =====
   
   /**
-   * POST /api/create-subscription
-   * Creates a new Stripe subscription for the authenticated user
+   * POST /api/create-setup-intent
+   * Creates a SetupIntent to collect payment method before subscription
    */
-  app.post("/api/create-subscription", isAuthenticated, async (req: any, res) => {
+  app.post("/api/create-setup-intent", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session?.userId;
       if (!userId) {
@@ -110,24 +110,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // If user already has a subscription, retrieve it
+      // If user already has an active subscription, return that status
       if (user.stripeSubscriptionId) {
-        const subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId, {
-          expand: ['latest_invoice.payment_intent'],
-        });
+        const subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
         
-        // If subscription is active, return existing client secret
         if (subscription.status === 'active' || subscription.status === 'trialing') {
-          const latestInvoice = subscription.latest_invoice as any;
-          const paymentIntent = latestInvoice?.payment_intent;
-          const clientSecret = typeof paymentIntent === 'string' 
-            ? null 
-            : (paymentIntent?.client_secret || null);
-          
           return res.json({
+            status: 'active',
             subscriptionId: subscription.id,
-            clientSecret,
-            status: subscription.status,
           });
         }
       }
@@ -148,27 +138,89 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateStripeCustomerId(user.id, customerId);
       }
 
-      // Create subscription for Pro Punter tier ($9.99/mo)
-      // Use STRIPE_PRICE_ID from env if available, otherwise create inline
-      const subscriptionData: any = {
+      // Create SetupIntent to collect payment method
+      const setupIntent = await stripe.setupIntents.create({
         customer: customerId,
-        // Use allow_incomplete to create payment intent immediately
-        payment_behavior: 'allow_incomplete',
-        payment_settings: {
-          save_default_payment_method: 'on_subscription',
-        },
-        // Expand to get payment intent details
-        expand: ['latest_invoice.payment_intent'],
+        payment_method_types: ['card'],
         metadata: {
           userId: user.id,
+          priceId: process.env.STRIPE_PRICE_ID || '',
         },
+      });
+
+      res.json({
+        clientSecret: setupIntent.client_secret,
+        setupIntentId: setupIntent.id,
+      });
+    } catch (error: any) {
+      console.error("Error creating setup intent:", error);
+      res.status(500).json({ 
+        error: "Failed to create setup intent",
+        message: error.message 
+      });
+    }
+  });
+
+  /**
+   * POST /api/confirm-and-subscribe
+   * Creates subscription after payment method has been confirmed via SetupIntent
+   */
+  app.post("/api/confirm-and-subscribe", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const { setupIntentId } = req.body;
+      if (!setupIntentId) {
+        return res.status(400).json({ error: "Missing setupIntentId" });
+      }
+
+      // Retrieve the SetupIntent to get the payment method
+      const setupIntent = await stripe.setupIntents.retrieve(setupIntentId);
+
+      if (setupIntent.status !== 'succeeded') {
+        return res.status(400).json({ 
+          error: "SetupIntent has not been confirmed yet",
+          status: setupIntent.status
+        });
+      }
+
+      const paymentMethodId = setupIntent.payment_method as string;
+      const customerId = user.stripeCustomerId!;
+
+      // Security check: Ensure SetupIntent belongs to this user's customer
+      if (setupIntent.customer !== customerId) {
+        return res.status(403).json({ 
+          error: "SetupIntent does not belong to this customer" 
+        });
+      }
+
+      // Set as default payment method
+      await stripe.customers.update(customerId, {
+        invoice_settings: {
+          default_payment_method: paymentMethodId,
+        },
+      });
+
+      // Create subscription with the confirmed payment method
+      const subscriptionData: any = {
+        customer: customerId,
+        default_payment_method: paymentMethodId,
+        expand: ['latest_invoice.payment_intent'],
       };
 
       if (process.env.STRIPE_PRICE_ID) {
         // Use pre-created Price ID from Stripe Dashboard
         subscriptionData.items = [{ price: process.env.STRIPE_PRICE_ID }];
       } else {
-        // Fallback: Create product and price inline (for testing only)
+        // Fallback: Create product and price inline (for testing/development only)
         // NOTE: In production, create a Price in Stripe Dashboard and set STRIPE_PRICE_ID
         subscriptionData.items = [{
           price_data: {
@@ -187,34 +239,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const subscription = await stripe.subscriptions.create(subscriptionData);
 
-      // Update user with subscription ID
+      // Update user with subscription ID and premium status
       await storage.updateStripeSubscriptionId(user.id, subscription.id);
-
-      // Extract client secret from payment intent
-      const latestInvoice = subscription.latest_invoice as any;
-      let clientSecret: string | null = null;
-
-      if (latestInvoice && typeof latestInvoice !== 'string') {
-        const paymentIntent = latestInvoice.payment_intent;
-        
-        if (paymentIntent && typeof paymentIntent !== 'string') {
-          clientSecret = paymentIntent.client_secret;
-        }
-      }
-
-      if (!clientSecret) {
-        console.error('[Stripe] No client secret found. Latest invoice:', latestInvoice);
-        return res.status(500).json({ 
-          error: "Failed to retrieve client secret from subscription",
-          subscriptionId: subscription.id,
-          status: subscription.status
-        });
+      
+      // Mark user as premium
+      if (subscription.status === 'active') {
+        await storage.updateUser(user.id, { isPremium: true });
       }
 
       res.json({
         subscriptionId: subscription.id,
-        clientSecret,
         status: subscription.status,
+        currentPeriodEnd: subscription.current_period_end,
       });
     } catch (error: any) {
       console.error("Error creating subscription:", error);

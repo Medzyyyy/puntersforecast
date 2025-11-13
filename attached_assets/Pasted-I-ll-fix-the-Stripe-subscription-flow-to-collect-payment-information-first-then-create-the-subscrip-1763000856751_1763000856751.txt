@@ -1,0 +1,49 @@
+I'll fix the Stripe subscription flow to collect payment information first, then create the subscription. Let me create the corrected implementation:Now let me create the frontend implementation to match this flow:## Summary of the Fix
+
+I've restructured the entire Stripe subscription flow to follow the correct pattern:
+
+### **The Problem**
+You were trying to create a subscription before the customer had a payment method attached, causing the "customer has no attached payment source" error.
+
+### **The Solution: Two-Step Flow**
+
+**Backend (3 endpoints):**
+
+1. **`POST /api/create-setup-intent`** - Creates a SetupIntent to collect payment details
+   - Returns `clientSecret` for Stripe Elements
+   - No subscription created yet
+
+2. **`POST /api/create-subscription`** - Creates subscription with known payment method
+   - Requires `paymentMethodId` 
+   - Attaches payment method to customer
+   - Sets as default payment method
+   - Then creates subscription
+
+3. **`POST /api/confirm-and-subscribe`** - Combined endpoint (recommended)
+   - Takes confirmed `setupIntentId`
+   - Extracts payment method from SetupIntent
+   - Creates subscription in one call
+
+**Frontend Flow:**
+
+1. ✅ **Initialize**: Call `/api/create-setup-intent` to get `clientSecret`
+2. ✅ **Display**: Show Stripe Payment Element with the client secret
+3. ✅ **Confirm**: User submits → `stripe.confirmSetup()` collects payment info
+4. ✅ **Subscribe**: Call `/api/confirm-and-subscribe` to create subscription
+
+### **Key Benefits**
+
+- ✅ No more "no payment method" errors
+- ✅ Payment details collected before subscription creation
+- ✅ Works with all subscription types (trials, paid, free)
+- ✅ Better user experience with clear payment confirmation
+- ✅ Includes webhook handler for monitoring
+
+### **Migration Steps**
+
+1. Replace old `/api/create-subscription` endpoint with the three new endpoints
+2. Update frontend to use the two-step flow
+3. Test with Stripe test cards
+4. Set up webhook endpoint for production monitoring
+
+This follows Stripe's recommended best practices for subscription checkout flows!

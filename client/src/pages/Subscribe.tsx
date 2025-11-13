@@ -15,7 +15,7 @@ if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {
 }
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
 
-const SubscribeForm = () => {
+const SubscribeForm = ({ setupIntentId }: { setupIntentId: string }) => {
   const stripe = useStripe();
   const elements = useElements();
   const { toast } = useToast();
@@ -31,30 +31,52 @@ const SubscribeForm = () => {
 
     setIsLoading(true);
 
-    const { error } = await stripe.confirmPayment({
-      elements,
-      confirmParams: {
-        return_url: `${window.location.origin}/subscribe/success`,
-      },
-    });
+    try {
+      // Step 1: Confirm the SetupIntent to collect payment method
+      const { error: confirmError, setupIntent } = await stripe.confirmSetup({
+        elements,
+        redirect: 'if_required',
+        confirmParams: {
+          return_url: `${window.location.origin}/subscribe/success`,
+        },
+      });
 
-    setIsLoading(false);
+      if (confirmError) {
+        throw new Error(confirmError.message);
+      }
 
-    if (error) {
+      if (setupIntent?.status === 'succeeded') {
+        // Step 2: Create subscription with confirmed payment method
+        const subscriptionRes = await apiRequest("POST", "/api/confirm-and-subscribe", {
+          setupIntentId: setupIntent.id,
+        });
+        
+        const subscriptionData = await subscriptionRes.json();
+        
+        if (!subscriptionRes.ok) {
+          throw new Error(subscriptionData.error || 'Failed to create subscription');
+        }
+
+        toast({
+          title: "Success!",
+          description: "Your Pro Punter subscription is now active!",
+        });
+
+        // Invalidate user data and subscription status to refresh premium state
+        queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/subscription/status'] });
+        
+        setLocation('/subscribe/success');
+      }
+    } catch (error: any) {
+      console.error("[Subscribe] Error:", error);
       toast({
         title: "Payment Failed",
-        description: error.message,
+        description: error.message || "Failed to complete subscription. Please try again.",
         variant: "destructive",
       });
-    } else {
-      toast({
-        title: "Payment Processing",
-        description: "You will be redirected to confirmation page...",
-      });
-      // On success, invalidate user data and subscription status to refresh premium state
-      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/subscription/status'] });
-      setLocation('/subscribe/success');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -86,6 +108,7 @@ const SubscribeForm = () => {
 export default function Subscribe() {
   const { user, isPremium } = useAuth();
   const [clientSecret, setClientSecret] = useState("");
+  const [setupIntentId, setSetupIntentId] = useState("");
   const [showPayment, setShowPayment] = useState(false);
   const [isCreatingSubscription, setIsCreatingSubscription] = useState(false);
   const [, setLocation] = useLocation();
@@ -117,13 +140,14 @@ export default function Subscribe() {
     setIsCreatingSubscription(true);
     
     try {
-      const res = await apiRequest("POST", "/api/create-subscription");
+      const res = await apiRequest("POST", "/api/create-setup-intent");
       const data = await res.json();
       
       console.log("[Subscribe] API Response:", data);
       
       if (data.clientSecret) {
         setClientSecret(data.clientSecret);
+        setSetupIntentId(data.setupIntentId);
         setShowPayment(true);
       } else if (data.status === 'active') {
         toast({
@@ -132,11 +156,11 @@ export default function Subscribe() {
         });
         setLocation('/');
       } else {
-        // Subscription created but no client secret - this shouldn't happen
-        console.error("[Subscribe] No clientSecret in response:", data);
+        // Unexpected response
+        console.error("[Subscribe] Unexpected response:", data);
         toast({
           title: "Setup Error",
-          description: `Subscription created but payment setup failed. Status: ${data.status || 'unknown'}`,
+          description: "Failed to initialize payment setup. Please try again.",
           variant: "destructive",
         });
       }
@@ -341,7 +365,7 @@ export default function Subscribe() {
           </CardHeader>
           <CardContent>
             <Elements stripe={stripePromise} options={{ clientSecret }}>
-              <SubscribeForm />
+              <SubscribeForm setupIntentId={setupIntentId} />
             </Elements>
           </CardContent>
           <CardFooter className="flex-col gap-2">
