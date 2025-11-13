@@ -100,10 +100,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   app.post("/api/create-subscription", isAuthenticated, async (req: any, res) => {
     try {
-      const user = req.user;
-      
-      if (!user) {
+      const userId = req.session?.userId;
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
       }
 
       // If user already has a subscription, retrieve it
@@ -208,10 +212,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   app.get("/api/subscription/status", isAuthenticated, async (req: any, res) => {
     try {
-      const user = req.user;
-      
-      if (!user) {
+      const userId = req.session?.userId;
+      if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
       }
 
       if (!user.stripeSubscriptionId) {
@@ -241,8 +249,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   app.post("/api/subscription/cancel", isAuthenticated, async (req: any, res) => {
     try {
-      const user = req.user;
-      
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
       if (!user || !user.stripeSubscriptionId) {
         return res.status(404).json({ error: "No active subscription found" });
       }
