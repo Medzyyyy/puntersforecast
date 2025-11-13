@@ -50,36 +50,36 @@ function WeeklyCompetition() {
   if (!countdown) return null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {/* Your Position Card */}
       {user && myPosition && (
         <Card className="border-2 border-blue-500 bg-blue-500/10" data-testid="card-your-weekly-position">
-          <CardContent className="p-4">
+          <CardContent className="p-3 sm:p-4">
             {myPosition.position ? (
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-xs font-mono text-blue-500 font-bold mb-1">YOUR POSITION</div>
-                  <div className="text-3xl font-mono font-bold">#{myPosition.position}</div>
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">#{myPosition.position}</div>
                   {myPosition.gapToFirst > 0 && (
-                    <div className="text-sm font-mono text-muted-foreground mt-1">
+                    <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-1">
                       {myPosition.gapToFirst}★ behind #1
                     </div>
                   )}
                   {myPosition.position === 1 && (
-                    <div className="text-sm font-mono text-yellow-500 font-bold mt-1 flex items-center gap-1">
-                      <Trophy className="w-4 h-4" /> Leading the pack!
+                    <div className="text-xs sm:text-sm font-mono text-yellow-500 font-bold mt-1 flex items-center gap-1">
+                      <Trophy className="w-3 h-3 sm:w-4 sm:h-4" /> Leading the pack!
                     </div>
                   )}
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono text-muted-foreground mb-1">YOUR STARS</div>
-                  <div className="text-3xl font-mono font-bold">{myPosition.stars}★</div>
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">{myPosition.stars}★</div>
                 </div>
               </div>
             ) : (
               <div className="text-center py-2">
                 <div className="text-xs font-mono text-blue-500 font-bold mb-2">NOT RANKED YET</div>
-                <p className="text-sm font-mono text-muted-foreground">
+                <p className="text-xs sm:text-sm font-mono text-muted-foreground">
                   Make your first prediction to join the weekly competition!
                 </p>
               </div>
@@ -92,13 +92,13 @@ function WeeklyCompetition() {
       <div className="border border-yellow-500/20 bg-yellow-500/5" data-testid="weekly-competition">
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className="w-full flex items-center justify-between p-4 hover-elevate active-elevate-2 font-mono"
+          className="w-full flex items-center justify-between p-3 sm:p-4 hover-elevate active-elevate-2 font-mono"
           data-testid="button-toggle-competition"
         >
-          <div className="flex items-center gap-3">
-            <Trophy className="w-5 h-5 text-yellow-500" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500" />
             <div className="text-left">
-              <div className="text-yellow-500 font-bold text-sm">$50 USD WEEKLY COMPETITION</div>
+              <div className="text-yellow-500 font-bold text-xs sm:text-sm">$50 USD WEEKLY COMPETITION</div>
               <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
             </div>
           </div>
@@ -110,8 +110,8 @@ function WeeklyCompetition() {
         </button>
       
       {isExpanded && (
-        <div className="border-t border-yellow-500/20 p-4">
-          <div className="space-y-4 font-mono text-sm">
+        <div className="border-t border-yellow-500/20 p-3 sm:p-4">
+          <div className="space-y-3 sm:space-y-4 font-mono text-xs sm:text-sm">
             <div>
               <h3 className="text-yellow-500 font-bold mb-2">HOW IT WORKS</h3>
               <div className="space-y-1 text-muted-foreground">
@@ -122,7 +122,7 @@ function WeeklyCompetition() {
               </div>
             </div>
             
-            <div className="pt-3 border-t border-yellow-500/20">
+            <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">PRIZE</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• <span className="text-yellow-500 font-bold">$50 USD</span> paid via PayPal</p>
@@ -131,7 +131,7 @@ function WeeklyCompetition() {
               </div>
             </div>
             
-            <div className="pt-3 border-t border-yellow-500/20">
+            <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>

@@ -198,18 +198,18 @@ function AnalyticsContent() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="min-h-screen bg-background p-2 sm:p-4 lg:p-6">
+      <div className="max-w-7xl mx-auto space-y-3 sm:space-y-4 lg:space-y-6">
         {/* Header */}
-        <div className="border-2 border-foreground rounded-none p-6 bg-background">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-4">
-              <Brain className="w-8 h-8" />
-              <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
+        <div className="border-2 border-foreground rounded-none p-3 sm:p-4 lg:p-6 bg-background">
+          <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+            <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
+              <Brain className="w-5 h-5 sm:w-6 sm:h-6 lg:w-8 lg:h-8" />
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-mono font-bold" data-testid="text-page-title">
                 WINNING EDGE ANALYTICS
               </h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -234,7 +234,7 @@ function AnalyticsContent() {
               </Button>
             </div>
           </div>
-          <p className="font-mono text-sm text-muted-foreground ml-12">
+          <p className="font-mono text-xs sm:text-sm text-muted-foreground ml-7 sm:ml-9 lg:ml-12">
             Pro Punter Competitive Intelligence • Deep Analytics to Dominate the $50 Weekly Competition
           </p>
         </div>
@@ -249,65 +249,65 @@ function AnalyticsContent() {
 
         {/* TEAM POWER RANKINGS */}
         <div>
-          <div className="flex items-center gap-3 mb-4">
-            <Brain className="w-6 h-6" />
-            <h2 className="text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
+          <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+            <Brain className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+            <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
           </div>
 
           {/* BIGGEST MOVERS BANNER */}
           {analytics.biggestMovers && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 lg:gap-4 mb-3 sm:mb-4">
               {/* Biggest Riser */}
-              <div className="border-2 border-green-500 bg-green-500/10 rounded-none p-4" data-testid="card-biggest-mover-up">
+              <div className="border-2 border-green-500 bg-green-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-up">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="w-6 h-6 text-green-500" />
+                  <div className="flex items-center gap-1 sm:gap-2">
+                    <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-green-500" />
                     <div className="text-xs font-mono text-green-500 font-bold">BIGGEST RISER</div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-green-500" />
-                    <span className="text-2xl font-mono font-bold text-green-500" data-testid="text-biggest-mover-up-change">
+                  <div className="flex items-center gap-1 sm:gap-2">
+                    <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-green-500" />
+                    <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-green-500" data-testid="text-biggest-mover-up-change">
                       +{analytics.biggestMovers.up.eloChange}
                     </span>
                   </div>
                 </div>
-                <div className="mt-2">
+                <div className="mt-1 sm:mt-2">
                   <Link 
                     href={`/analytics/team/${encodeURIComponent(analytics.biggestMovers.up.teamName)}`}
-                    className="text-xl font-mono font-bold hover:text-green-400 transition-colors"
+                    className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-green-400 transition-colors"
                     data-testid="link-biggest-mover-up"
                   >
                     {analytics.biggestMovers.up.teamName}
                   </Link>
-                  <div className="text-sm font-mono text-muted-foreground mt-1">
+                  <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
                     {analytics.biggestMovers.up.league}
                   </div>
                 </div>
               </div>
 
               {/* Biggest Faller */}
-              <div className="border-2 border-red-500 bg-red-500/10 rounded-none p-4" data-testid="card-biggest-mover-down">
+              <div className="border-2 border-red-500 bg-red-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-down">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <TrendingDown className="w-6 h-6 text-red-500" />
+                  <div className="flex items-center gap-1 sm:gap-2">
+                    <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
                     <div className="text-xs font-mono text-red-500 font-bold">BIGGEST FALLER</div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <TrendingDown className="w-5 h-5 text-red-500" />
-                    <span className="text-2xl font-mono font-bold text-red-500" data-testid="text-biggest-mover-down-change">
+                  <div className="flex items-center gap-1 sm:gap-2">
+                    <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-500" />
+                    <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-red-500" data-testid="text-biggest-mover-down-change">
                       {analytics.biggestMovers.down.eloChange}
                     </span>
                   </div>
                 </div>
-                <div className="mt-2">
+                <div className="mt-1 sm:mt-2">
                   <Link 
                     href={`/analytics/team/${encodeURIComponent(analytics.biggestMovers.down.teamName)}`}
-                    className="text-xl font-mono font-bold hover:text-red-400 transition-colors"
+                    className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-red-400 transition-colors"
                     data-testid="link-biggest-mover-down"
                   >
                     {analytics.biggestMovers.down.teamName}
                   </Link>
-                  <div className="text-sm font-mono text-muted-foreground mt-1">
+                  <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
                     {analytics.biggestMovers.down.league}
                   </div>
                 </div>
@@ -316,24 +316,24 @@ function AnalyticsContent() {
           )}
 
           <Card className="border-2 border-foreground rounded-none">
-            <CardHeader>
-              <div className="flex items-center justify-between flex-wrap gap-4">
+            <CardHeader className="p-3 sm:p-4 lg:p-6">
+              <div className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 lg:gap-4">
                 <div>
-                  <CardTitle className="text-sm font-mono">
+                  <CardTitle className="text-xs sm:text-sm font-mono">
                     Teams Ranked by Elo Power Rating
                   </CardTitle>
-                  <p className="text-xs text-muted-foreground font-mono mt-2">
+                  <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
                     Dynamic rating system adjusting with every game. CHG shows 7-day movement.
                   </p>
                 </div>
                 
                 {/* Sport Filter */}
-                <div className="flex gap-2">
+                <div className="flex gap-1 sm:gap-2">
                   <Button
                     size="sm"
                     variant={sportFilter === 'ALL' ? 'default' : 'outline'}
                     onClick={() => setSportFilter('ALL')}
-                    className="font-mono"
+                    className="font-mono text-xs"
                     data-testid="button-filter-all"
                   >
                     ALL
@@ -342,7 +342,7 @@ function AnalyticsContent() {
                     size="sm"
                     variant={sportFilter === 'NBA' ? 'default' : 'outline'}
                     onClick={() => setSportFilter('NBA')}
-                    className="font-mono"
+                    className="font-mono text-xs"
                     data-testid="button-filter-nba"
                   >
                     NBA
@@ -351,7 +351,7 @@ function AnalyticsContent() {
                     size="sm"
                     variant={sportFilter === 'EPL' ? 'default' : 'outline'}
                     onClick={() => setSportFilter('EPL')}
-                    className="font-mono"
+                    className="font-mono text-xs"
                     data-testid="button-filter-epl"
                   >
                     EPL
@@ -359,22 +359,22 @@ function AnalyticsContent() {
                 </div>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-2 sm:p-4 lg:p-6">
               {analytics.teamRankings.length === 0 ? (
-                <div className="text-center p-8 text-muted-foreground font-mono">
+                <div className="text-center p-4 sm:p-8 text-muted-foreground font-mono text-xs sm:text-sm">
                   No team rankings yet - Elo ratings being calculated
                 </div>
               ) : (
-                <div className="border-2 border-foreground rounded-none max-h-[600px] overflow-y-auto">
+                <div className="border-2 border-foreground rounded-none max-h-[400px] sm:max-h-[600px] overflow-y-auto">
                   <div className="overflow-x-auto">
-                    <table className="w-full font-mono text-sm">
+                    <table className="w-full font-mono text-xs sm:text-sm">
                       <thead>
                         <tr className="border-b-2 border-foreground bg-muted/50">
-                          <th className="p-3 text-left font-bold">RK</th>
-                          <th className="p-3 text-left font-bold">TEAM</th>
-                          <th className="p-3 text-center font-bold">CHG</th>
-                          <th className="p-3 text-center font-bold">RCRD</th>
-                          <th className="p-3 text-center font-bold">ELO</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-left font-bold text-xs">RK</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-left font-bold text-xs">TEAM</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">CHG</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs hidden sm:table-cell">RCRD</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">ELO</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -382,43 +382,43 @@ function AnalyticsContent() {
                           .filter(team => sportFilter === 'ALL' || team.league === sportFilter)
                           .map((team, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
-                            <td className="p-3 text-muted-foreground">{index + 1}</td>
-                            <td className="p-3 font-bold">
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-muted-foreground text-xs">{index + 1}</td>
+                            <td className="p-1.5 sm:p-2 lg:p-3 font-bold">
                               <Link 
                                 href={`/analytics/team/${encodeURIComponent(team.teamName)}`}
-                                className="hover:text-primary transition-colors"
+                                className="hover:text-primary transition-colors text-xs sm:text-sm"
                                 data-testid={`link-team-${team.teamName}`}
                               >
                                 {team.teamName}
                               </Link>
                               <div className="text-xs text-muted-foreground mt-0.5">{team.league}</div>
                             </td>
-                            <td className="p-3 text-center">
-                              <div className={`flex items-center justify-center gap-1 font-bold ${
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-center">
+                              <div className={`flex items-center justify-center gap-0.5 sm:gap-1 font-bold text-xs ${
                                 team.eloChange > 5 ? 'text-green-500' : 
                                 team.eloChange < -5 ? 'text-red-500' : 
                                 'text-muted-foreground'
                               }`}>
                                 {team.eloChange > 5 ? (
                                   <>
-                                    <TrendingUp className="w-4 h-4" />
-                                    <span>+{team.eloChange}</span>
+                                    <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4" />
+                                    <span className="text-xs">+{team.eloChange}</span>
                                   </>
                                 ) : team.eloChange < -5 ? (
                                   <>
-                                    <TrendingDown className="w-4 h-4" />
-                                    <span>{team.eloChange}</span>
+                                    <TrendingDown className="w-3 h-3 sm:w-4 sm:h-4" />
+                                    <span className="text-xs">{team.eloChange}</span>
                                   </>
                                 ) : (
                                   <>
-                                    <Minus className="w-4 h-4" />
-                                    <span>--</span>
+                                    <Minus className="w-3 h-3 sm:w-4 sm:h-4" />
+                                    <span className="text-xs">--</span>
                                   </>
                                 )}
                               </div>
                             </td>
-                            <td className="p-3 text-center font-mono">{team.record}</td>
-                            <td className="p-3 text-center font-bold text-blue-500">{team.eloRating}</td>
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-center font-mono text-xs hidden sm:table-cell">{team.record}</td>
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-blue-500 text-xs sm:text-sm">{team.eloRating}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -564,50 +564,50 @@ function AnalyticsContent() {
 
         {/* TRACK RECORD - DAILY PERFORMANCE */}
         <div>
-          <div className="flex items-center gap-3 mb-4">
-            <Calendar className="w-6 h-6" />
-            <h2 className="text-2xl font-mono font-bold">TRACK RECORD - DAILY PERFORMANCE</h2>
+          <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+            <Calendar className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+            <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TRACK RECORD</h2>
           </div>
 
           <Card className="border-2 border-foreground rounded-none">
-            <CardHeader>
-              <CardTitle className="text-sm font-mono">How The Machine Performs Each Day</CardTitle>
-              <p className="text-xs text-muted-foreground font-mono mt-2">
+            <CardHeader className="p-3 sm:p-4 lg:p-6">
+              <CardTitle className="text-xs sm:text-sm font-mono">How The Machine Performs Each Day</CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
                 Recent daily prediction performance showing win rate, units, and ROI per day
               </p>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-2 sm:p-4 lg:p-6">
               {analytics.dailyPerformance.length === 0 ? (
-                <div className="text-center p-8 text-muted-foreground font-mono">
+                <div className="text-center p-4 sm:p-8 text-muted-foreground font-mono text-xs sm:text-sm">
                   No daily performance data yet - waiting for graded matches
                 </div>
               ) : (
-                <div className="border-2 border-foreground rounded-none max-h-[600px] overflow-y-auto">
+                <div className="border-2 border-foreground rounded-none max-h-[400px] sm:max-h-[600px] overflow-y-auto">
                   <div className="overflow-x-auto">
                     <table className="w-full font-mono text-xs">
                       <thead>
                         <tr className="border-b-2 border-foreground bg-muted/50">
-                          <th className="p-3 text-left font-bold">DATE</th>
-                          <th className="p-3 text-center font-bold">RECORD</th>
-                          <th className="p-3 text-center font-bold">WIN%</th>
-                          <th className="p-3 text-right font-bold">UNITS</th>
-                          <th className="p-3 text-right font-bold">ROI</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-left font-bold text-xs">DATE</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">RCRD</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">WIN%</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell">UNITS</th>
+                          <th className="p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell">ROI</th>
                         </tr>
                       </thead>
                       <tbody>
                         {analytics.dailyPerformance.map((day, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate" data-testid={`row-daily-${day.date}`}>
-                            <td className="p-3">{day.date}</td>
-                            <td className="p-3 text-center font-bold">{day.wins}-{day.losses}</td>
-                            <td className="p-3 text-center">
-                              <span className={`font-bold ${parseFloat(day.winRate) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-xs">{day.date}</td>
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">{day.wins}-{day.losses}</td>
+                            <td className="p-1.5 sm:p-2 lg:p-3 text-center">
+                              <span className={`font-bold text-xs ${parseFloat(day.winRate) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
                                 {day.winRate}%
                               </span>
                             </td>
-                            <td className={`p-3 text-right font-bold ${parseFloat(day.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            <td className={`p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell ${parseFloat(day.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                               {parseFloat(day.units) >= 0 ? '+' : ''}{day.units}U
                             </td>
-                            <td className={`p-3 text-right font-bold ${parseFloat(day.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            <td className={`p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell ${parseFloat(day.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                               {parseFloat(day.roi) >= 0 ? '+' : ''}{day.roi}%
                             </td>
                           </tr>
