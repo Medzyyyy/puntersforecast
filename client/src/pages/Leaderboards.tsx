@@ -17,6 +17,7 @@ interface LeaderboardEntry {
   streak?: number;
   followers?: number;
   achievements: string[];
+  isPremium: boolean;
 }
 
 type Period = "daily" | "weekly" | "all";

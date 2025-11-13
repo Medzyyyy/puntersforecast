@@ -18,6 +18,7 @@ interface FollowerUser {
   username: string;
   rank: string;
   stars: number;
+  isPremium: boolean;
 }
 
 interface ProfileData {

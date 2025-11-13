@@ -14,6 +14,7 @@ interface Message {
   userId?: string;
   username?: string;
   rank?: string;
+  isPremium?: boolean;
   kind: string;
   text: string;
   createdAt: string;

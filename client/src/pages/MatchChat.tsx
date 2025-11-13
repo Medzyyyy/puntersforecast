@@ -23,6 +23,7 @@ interface ChatMessage {
   username?: string;
   rank?: string;
   weeklyWinCount?: number;
+  isPremium?: boolean;
   isGuest?: boolean;
   guestUsername?: string;
   createdAt: string;
