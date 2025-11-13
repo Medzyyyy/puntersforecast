@@ -93,9 +93,24 @@ import {
   userDailyChallengeProgress,
   type UserDailyChallengeProgress,
   type InsertUserDailyChallengeProgress,
+  userPowerUps,
+  type UserPowerUp,
+  type InsertUserPowerUp,
+  powerUpActivations,
+  type PowerUpActivation,
+  type InsertPowerUpActivation,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
+
+export const POWER_UP_LIMITS = {
+  DOUBLE_DOWN: { weekly: 2, monthly: 0, description: "2x stars if correct, lose 2x if wrong" },
+  SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - wrong = lose 0 stars" },
+  ORACLE_MODE: { weekly: 1, monthly: 0, description: "See AI exact confidence before picking" },
+  PERFECT_WEEK: { weekly: 0, monthly: 1, description: "+5 bonus stars if going 20/20 or better in a week" },
+} as const;
+
+export type PowerUpType = keyof typeof POWER_UP_LIMITS;
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -269,6 +284,16 @@ export interface IStorage {
   updateStripeSubscriptionId(userId: string, stripeSubscriptionId: string | null): Promise<User | undefined>;
   updateStripeInfo(userId: string, data: { stripeCustomerId: string | null; stripeSubscriptionId: string | null }): Promise<User | undefined>;
   getUserByStripeCustomerId(stripeCustomerId: string): Promise<User | undefined>;
+  
+  // Power-ups
+  getUserPowerUps(userId: string, weekStart: Date): Promise<{ [key: string]: { available: number; max: number } }>;
+  initializeUserPowerUps(userId: string, weekStart: Date): Promise<void>;
+  getPowerUpActivations(userId: string, weekStart: Date, weekEnd: Date): Promise<PowerUpActivation[]>;
+  activatePowerUp(activation: InsertPowerUpActivation): Promise<PowerUpActivation>;
+  consumePowerUp(userId: string, powerUpType: PowerUpType, weekStart: Date): Promise<void>;
+  resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void>;
+  resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void>;
+  getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2321,6 +2346,151 @@ export class DatabaseStorage implements IStorage {
       .from(users)
       .where(eq(users.stripeCustomerId, stripeCustomerId));
     return user;
+  }
+
+  async getUserPowerUps(userId: string, weekStart: Date): Promise<{ [key: string]: { available: number; max: number } }> {
+    const records = await db
+      .select()
+      .from(userPowerUps)
+      .where(
+        and(
+          eq(userPowerUps.userId, userId),
+          eq(userPowerUps.weekStartDate, weekStart)
+        )
+      );
+
+    const result: { [key: string]: { available: number; max: number } } = {};
+    
+    for (const record of records) {
+      result[record.powerUpType] = {
+        available: record.maxCount - record.usedCount,
+        max: record.maxCount,
+      };
+    }
+    
+    return result;
+  }
+
+  async initializeUserPowerUps(userId: string, weekStart: Date): Promise<void> {
+    const powerUpTypes = Object.keys(POWER_UP_LIMITS) as PowerUpType[];
+    
+    for (const powerUpType of powerUpTypes) {
+      const limits = POWER_UP_LIMITS[powerUpType];
+      const maxCount = limits.weekly;
+      
+      if (maxCount > 0) {
+        await db
+          .insert(userPowerUps)
+          .values({
+            userId,
+            powerUpType,
+            weekStartDate: weekStart,
+            usedCount: 0,
+            maxCount,
+          })
+          .onConflictDoNothing();
+      }
+    }
+  }
+
+  async getPowerUpActivations(userId: string, weekStart: Date, weekEnd: Date): Promise<PowerUpActivation[]> {
+    const activations = await db
+      .select()
+      .from(powerUpActivations)
+      .where(
+        and(
+          eq(powerUpActivations.userId, userId),
+          gte(powerUpActivations.createdAt, weekStart),
+          lte(powerUpActivations.createdAt, weekEnd)
+        )
+      )
+      .orderBy(desc(powerUpActivations.createdAt));
+
+    return activations;
+  }
+
+  async activatePowerUp(activation: InsertPowerUpActivation): Promise<PowerUpActivation> {
+    const [newActivation] = await db
+      .insert(powerUpActivations)
+      .values(activation)
+      .returning();
+    return newActivation;
+  }
+
+  async consumePowerUp(userId: string, powerUpType: PowerUpType, weekStart: Date): Promise<void> {
+    await db
+      .update(userPowerUps)
+      .set({
+        usedCount: sql`${userPowerUps.usedCount} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(userPowerUps.userId, userId),
+          eq(userPowerUps.powerUpType, powerUpType),
+          eq(userPowerUps.weekStartDate, weekStart)
+        )
+      );
+  }
+
+  async resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void> {
+    const weeklyPowerUps: PowerUpType[] = ['DOUBLE_DOWN', 'SAFETY_NET', 'ORACLE_MODE'];
+    
+    for (const powerUpType of weeklyPowerUps) {
+      const limits = POWER_UP_LIMITS[powerUpType];
+      
+      await db
+        .insert(userPowerUps)
+        .values({
+          userId,
+          powerUpType,
+          weekStartDate: weekStart,
+          usedCount: 0,
+          maxCount: limits.weekly,
+        })
+        .onConflictDoUpdate({
+          target: [userPowerUps.userId, userPowerUps.powerUpType, userPowerUps.weekStartDate],
+          set: {
+            usedCount: 0,
+            maxCount: limits.weekly,
+            updatedAt: new Date(),
+          },
+        });
+    }
+  }
+
+  async resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void> {
+    const monthlyPowerUps: PowerUpType[] = ['PERFECT_WEEK'];
+    
+    for (const powerUpType of monthlyPowerUps) {
+      const limits = POWER_UP_LIMITS[powerUpType];
+      
+      await db
+        .insert(userPowerUps)
+        .values({
+          userId,
+          powerUpType,
+          weekStartDate: monthStart,
+          usedCount: 0,
+          maxCount: limits.monthly,
+        })
+        .onConflictDoUpdate({
+          target: [userPowerUps.userId, userPowerUps.powerUpType, userPowerUps.weekStartDate],
+          set: {
+            usedCount: 0,
+            maxCount: limits.monthly,
+            updatedAt: new Date(),
+          },
+        });
+    }
+  }
+
+  async getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined> {
+    const [activation] = await db
+      .select()
+      .from(powerUpActivations)
+      .where(eq(powerUpActivations.pickId, pickId));
+    return activation;
   }
 }
 

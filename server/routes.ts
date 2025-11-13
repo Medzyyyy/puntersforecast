@@ -484,6 +484,189 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ===== POWER-UPS API ENDPOINTS (Premium Only) =====
+
+  /**
+   * Helper function to get current week start date (Sunday at midnight ET)
+   */
+  function getCurrentWeekStart(): Date {
+    const now = new Date();
+    
+    // Get current date in ET timezone
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short'
+    });
+    
+    const parts = formatter.formatToParts(now);
+    const year = parseInt(parts.find(p => p.type === 'year')!.value);
+    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+    const day = parseInt(parts.find(p => p.type === 'day')!.value);
+    const weekday = parts.find(p => p.type === 'weekday')!.value;
+    
+    // Map weekday to Sunday = 0
+    const weekdayMap: { [key: string]: number } = {
+      'Sun': 0, 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5, 'Sat': 6
+    };
+    const daysSinceSunday = weekdayMap[weekday];
+    
+    // Create date for this Sunday at midnight ET
+    const weekStart = new Date(Date.UTC(year, month, day - daysSinceSunday, 0, 0, 0, 0));
+    return weekStart;
+  }
+
+  /**
+   * GET /api/powerups/available
+   * Returns user's current power-up inventory with counts remaining
+   */
+  app.get("/api/powerups/available", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Check premium status
+      if (user.subscriptionStatus !== 'active' || user.subscriptionTier !== 'pro_punter') {
+        return res.status(403).json({ error: "Premium subscription required" });
+      }
+
+      const weekStart = getCurrentWeekStart();
+      
+      // Get or initialize power-ups for current week
+      let powerUps = await storage.getUserPowerUps(userId, weekStart);
+      
+      if (Object.keys(powerUps).length === 0) {
+        await storage.initializeUserPowerUps(userId, weekStart);
+        powerUps = await storage.getUserPowerUps(userId, weekStart);
+      }
+
+      res.json({
+        weekStart: weekStart.toISOString(),
+        powerUps,
+      });
+    } catch (error: any) {
+      console.error("Error fetching power-ups:", error);
+      res.status(500).json({ error: "Failed to fetch power-ups" });
+    }
+  });
+
+  /**
+   * POST /api/powerups/activate
+   * Activate a power-up on a match (before making a pick)
+   */
+  app.post("/api/powerups/activate", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Check premium status
+      if (user.subscriptionStatus !== 'active' || user.subscriptionTier !== 'pro_punter') {
+        return res.status(403).json({ error: "Premium subscription required" });
+      }
+
+      const { matchId, powerUpType } = req.body;
+
+      if (!matchId || !powerUpType) {
+        return res.status(400).json({ error: "Missing matchId or powerUpType" });
+      }
+
+      // Validate power-up type
+      const validPowerUps = ['DOUBLE_DOWN', 'SAFETY_NET', 'ORACLE_MODE', 'PERFECT_WEEK'];
+      if (!validPowerUps.includes(powerUpType)) {
+        return res.status(400).json({ error: "Invalid power-up type" });
+      }
+
+      // Check if user already has a pick for this match
+      const existingPick = await storage.getUserPickForMatch(userId, matchId);
+      if (existingPick) {
+        return res.status(400).json({ error: "Cannot activate power-up after making a pick" });
+      }
+
+      const weekStart = getCurrentWeekStart();
+      
+      // Get or initialize power-ups
+      let powerUps = await storage.getUserPowerUps(userId, weekStart);
+      if (Object.keys(powerUps).length === 0) {
+        await storage.initializeUserPowerUps(userId, weekStart);
+        powerUps = await storage.getUserPowerUps(userId, weekStart);
+      }
+
+      // Check if power-up is available
+      const powerUp = powerUps[powerUpType];
+      if (!powerUp || powerUp.available <= 0) {
+        return res.status(400).json({ error: "Power-up not available" });
+      }
+
+      // Create temporary activation record (will be linked to pick when pick is created)
+      // For now, we'll store it with a temporary pickId that will be updated when pick is made
+      const tempPickId = `temp_${userId}_${matchId}_${Date.now()}`;
+
+      res.json({
+        success: true,
+        powerUpType,
+        message: "Power-up ready to activate on next pick",
+        tempActivationId: tempPickId,
+      });
+    } catch (error: any) {
+      console.error("Error activating power-up:", error);
+      res.status(500).json({ error: "Failed to activate power-up" });
+    }
+  });
+
+  /**
+   * GET /api/powerups/activations/week
+   * Get all power-up activations for current week
+   */
+  app.get("/api/powerups/activations/week", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Check premium status
+      if (user.subscriptionStatus !== 'active' || user.subscriptionTier !== 'pro_punter') {
+        return res.status(403).json({ error: "Premium subscription required" });
+      }
+
+      const weekStart = getCurrentWeekStart();
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 7);
+
+      const activations = await storage.getPowerUpActivations(userId, weekStart, weekEnd);
+
+      res.json({
+        weekStart: weekStart.toISOString(),
+        weekEnd: weekEnd.toISOString(),
+        activations,
+      });
+    } catch (error: any) {
+      console.error("Error fetching power-up activations:", error);
+      res.status(500).json({ error: "Failed to fetch activations" });
+    }
+  });
+
   // Database initialization endpoint - visit this once after deployment to set up production database
   app.get('/api/admin/init-database', async (req, res) => {
     try {

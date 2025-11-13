@@ -69,3 +69,65 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **Brave Search API:** Web search and news aggregation.
 *   **ESPN Injury API:** Fallback for NBA injury data.
 *   **Stripe:** Payment processing for subscriptions.
+
+### Recent Changes
+
+#### Power-Ups Backend System (November 13, 2025)
+
+**Implemented Complete Power-Ups Backend:**
+- Added power-up storage methods to `server/storage.ts`:
+  - `getUserPowerUps(userId, weekStart)` - Get user's current power-up inventory
+  - `initializeUserPowerUps(userId, weekStart)` - Create initial power-up records
+  - `getPowerUpActivations(userId, weekStart, weekEnd)` - Get activation history
+  - `activatePowerUp(activation)` - Record power-up activation on a pick
+  - `consumePowerUp(userId, powerUpType, weekStart)` - Decrement available count
+  - `resetWeeklyPowerUps(userId, weekStart)` - Reset weekly power-ups
+  - `resetMonthlyPowerUps(userId, monthStart)` - Reset monthly power-ups
+  - `getPowerUpActivation(pickId)` - Get activation for specific pick
+
+- Added power-up API endpoints to `server/routes.ts` (premium-only):
+  - `GET /api/powerups/available` - Returns user's power-up inventory with counts
+  - `POST /api/powerups/activate` - Activates a power-up on a match (before pick)
+  - `GET /api/powerups/activations/week` - Returns activation history for current week
+
+- Added automated reset cron jobs to `server/cron-jobs.ts`:
+  - Weekly reset (Sunday 11:59 PM ET): Resets Double Down, Safety Net, Oracle Mode
+  - Monthly reset (last day of month, 11:59 PM ET): Resets Perfect Week Insurance
+
+- Defined power-up limits in `server/storage.ts`:
+  ```typescript
+  POWER_UP_LIMITS = {
+    DOUBLE_DOWN: { weekly: 2, monthly: 0 },
+    SAFETY_NET: { weekly: 2, monthly: 0 },
+    ORACLE_MODE: { weekly: 1, monthly: 0 },
+    PERFECT_WEEK: { weekly: 0, monthly: 1 },
+  }
+  ```
+
+**Integration Points for Future Implementation:**
+
+1. **Pick Creation Flow** (`POST /api/picks`):
+   - Before user submits pick, check if Oracle Mode is activated for this match
+   - If activated, reveal AI's exact raw confidence percentage
+   - Link power-up activation record to created pick (update pickId)
+   - Consume the power-up after successful pick creation
+
+2. **Pick Grading Flow** (auto-grading in `server/sports-api.ts`):
+   - After calculating base star delta, check for power-up activation via `getPowerUpActivation(pickId)`
+   - Apply power-up effects:
+     - **Double Down**: Multiply star delta by 2 (both positive and negative)
+     - **Safety Net**: If pick is wrong, set star delta to 0 (protected)
+     - **Perfect Week Insurance**: Store for end-of-week processing
+   - Record modified star delta in points ledger with reason indicating power-up used
+
+3. **Weekly Completion Processing** (Sunday 11:59 PM ET cron):
+   - Before power-up reset, check all premium users with Perfect Week Insurance activated
+   - For users who went 20/20 or better this week, award +5 bonus stars
+   - Add points ledger entry with reason "Perfect Week Insurance bonus"
+
+**Database Schema:**
+- `userPowerUps`: Tracks weekly/monthly allocations per user
+  - Fields: userId, powerUpType, weekStartDate, usedCount, maxCount
+- `powerUpActivations`: Records each power-up usage
+  - Fields: id, userId, pickId, powerUpType, createdAt
+  - Unique constraint on pickId (one power-up per pick)

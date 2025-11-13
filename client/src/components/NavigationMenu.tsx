@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3 } from "lucide-react";
+import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueries } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
   { href: "/leaderboards", label: "Leaderboards", icon: Trophy, testId: "link-leaderboards" },
   { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
+  { href: "/monthly-competition", label: "Monthly", icon: Calendar, testId: "link-monthly-competition" },
   { href: "/completed", label: "Completed", icon: CheckSquare, testId: "link-completed" },
   { href: "/achievements", label: "Achievements", icon: Award, testId: "link-achievements" },
 ];
