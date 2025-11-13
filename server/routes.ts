@@ -363,6 +363,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Handle the event
     try {
       switch (event.type) {
+        case 'setup_intent.succeeded': {
+          // SetupIntent succeeded - payment method has been collected
+          const setupIntent = event.data.object as Stripe.SetupIntent;
+          const customerId = setupIntent.customer as string;
+          const paymentMethodId = setupIntent.payment_method as string;
+          
+          const user = await storage.getUserByStripeCustomerId(customerId);
+          if (!user) {
+            console.error(`[Webhook] No user found for customer ${customerId}`);
+            break;
+          }
+
+          console.log(`[Webhook] SetupIntent succeeded for user ${user.id}, payment method: ${paymentMethodId}`);
+          break;
+        }
+
         case 'customer.subscription.created':
         case 'customer.subscription.updated': {
           const subscription = event.data.object as Stripe.Subscription;
