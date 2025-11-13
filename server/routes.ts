@@ -189,8 +189,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.updateStripeSubscriptionId(user.id, subscription.id);
 
       const latestInvoice = subscription.latest_invoice as any;
-      const paymentIntent = latestInvoice?.payment_intent;
-      const clientSecret = typeof paymentIntent === 'string' ? null : (paymentIntent?.client_secret || null);
+      let paymentIntent = latestInvoice?.payment_intent;
+      
+      // If payment_intent is just an ID string, fetch the full object
+      if (typeof paymentIntent === 'string') {
+        paymentIntent = await stripe.paymentIntents.retrieve(paymentIntent);
+      }
+      
+      const clientSecret = paymentIntent?.client_secret || null;
 
       res.json({
         subscriptionId: subscription.id,
