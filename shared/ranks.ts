@@ -136,6 +136,9 @@ export function calculateRank(stars: number): TieredRank {
   return "Rookie I";
 }
 
+// Alias for backwards compatibility
+export const getRankFromStars = calculateRank;
+
 // Get stars needed for next rank
 export function getStarsToNextRank(currentStars: number): { nextRank: string; starsNeeded: number } | null {
   const currentRank = calculateRank(currentStars);

@@ -72,7 +72,9 @@ export async function updateUserStars(
   // Instead, apply the delta to the existing total
   const newEarnedStars = Math.max(0, (user.earnedStars || 0) + starsDelta);
   const newTotalStars = Math.max(0, user.stars + starsDelta); // Apply delta to existing total
-  const newRank = calculateRank(newTotalStars);
+  
+  // RANK MUST BE CALCULATED FROM EARNED STARS ONLY (for competitive integrity)
+  const newRank = calculateRank(newEarnedStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
   const updatedUser = await storage.updateUser(userId, {

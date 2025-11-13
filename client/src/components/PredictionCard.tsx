@@ -188,13 +188,24 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      // Submit pick with confidence level and power-up flags
+      // Capture state snapshot at mutation start to prevent race conditions
+      const tripleThreatActive = useTripleThreat;
+      const streakProtectionActive = useStreakProtection;
+      let safeConfidence = confidenceLevel;
+      
+      // SECURITY: Clamp HIGH confidence to MEDIUM if Triple Threat is not active
+      // This prevents race condition where user unchecks Triple Threat and immediately submits
+      if (safeConfidence === 'HIGH' && !tripleThreatActive) {
+        safeConfidence = 'MEDIUM';
+      }
+      
+      // Submit pick with validated confidence level and power-up flags
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
-        confidenceLevel,
-        usedTripleThreat: useTripleThreat,
-        usedStreakProtection: useStreakProtection,
+        confidenceLevel: safeConfidence,
+        usedTripleThreat: tripleThreatActive,
+        usedStreakProtection: streakProtectionActive,
       });
       return await response.json();
     },
