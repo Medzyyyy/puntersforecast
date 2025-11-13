@@ -18,6 +18,7 @@ import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
 import Stripe from "stripe";
+import { isPremiumUser } from "./utils/premium";
 
 // Initialize Stripe (from javascript_stripe blueprint)
 if (!process.env.STRIPE_SECRET_KEY) {
@@ -239,18 +240,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const subscription = await stripe.subscriptions.create(subscriptionData);
 
-      // Update user with subscription ID and premium status
+      // Update user with subscription ID and status
       await storage.updateStripeSubscriptionId(user.id, subscription.id);
       
-      // Mark user as premium
+      // Update subscription status based on Stripe response
       if (subscription.status === 'active') {
-        await storage.updateUser(user.id, { isPremium: true });
+        await storage.updateUser(user.id, { 
+          subscriptionStatus: 'active',
+          subscriptionTier: 'pro_punter'
+        });
       }
 
       res.json({
         subscriptionId: subscription.id,
         status: subscription.status,
-        currentPeriodEnd: subscription.current_period_end,
+        currentPeriodEnd: (subscription as any).current_period_end,
       });
     } catch (error: any) {
       console.error("Error creating subscription:", error);
@@ -1337,6 +1341,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
           weeklyWinCount,
+          isPremium: isPremiumUser(user),
         },
         stats,
         achievements: achievementDetails.filter(a => a !== null),
