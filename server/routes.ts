@@ -1006,10 +1006,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Pick already made for this match" });
       }
 
+      // SECURITY: Validate HIGH confidence requires Triple Threat power-up
+      if (validated.confidenceLevel === 'HIGH' && !validated.usedTripleThreat) {
+        return res.status(400).json({ 
+          message: "HIGH confidence requires Triple Threat power-up" 
+        });
+      }
+
       await storage.createPick({
         matchId: validated.matchId,
         userId,
         choice: validated.choice,
+        confidenceLevel: validated.confidenceLevel,
+        usedTripleThreat: validated.usedTripleThreat,
+        usedStreakProtection: validated.usedStreakProtection,
       });
 
       const counter = await storage.getCommunityCounter(validated.matchId);

@@ -54,13 +54,11 @@ interface PredictionData {
 }
 
 interface PowerUpsAvailable {
-  doubleDownAvailable: number;
-  safetyNetAvailable: number;
-  oracleModeAvailable: number;
-  perfectWeekInsuranceAvailable: number;
+  tripleThreatsAvailable: number;
+  streakProtectionsAvailable: number;
 }
 
-type PowerUpType = 'DOUBLE_DOWN' | 'SAFETY_NET' | 'ORACLE_MODE' | null;
+type ConfidenceLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 
 function useCountdown(targetDate: string) {
   const [timeLeft, setTimeLeft] = useState("");
@@ -107,14 +105,26 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const { isPremium } = useAuth();
   const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [powerUpsOpen, setPowerUpsOpen] = useState(false);
-  const [selectedPowerUp, setSelectedPowerUp] = useState<PowerUpType>(null);
+  const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel>('LOW');
+  const [useTripleThreat, setUseTripleThreat] = useState(false);
+  const [useStreakProtection, setUseStreakProtection] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   // Track prediction view on mount
   useEffect(() => {
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
+
+  // Auto-downgrade confidence to LOW when Triple Threat is unchecked
+  useEffect(() => {
+    if (confidenceLevel === 'HIGH' && !useTripleThreat) {
+      setConfidenceLevel('LOW');
+      toast({
+        title: "Confidence Downgraded",
+        description: "HIGH confidence requires Triple Threat power-up",
+      });
+    }
+  }, [useTripleThreat, confidenceLevel, toast]);
 
   // Fetch power-ups only for premium users
   const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
@@ -127,15 +137,30 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       showLoginModal();
       return;
     }
+    
+    // Validate HIGH confidence requires Triple Threat
+    if (confidenceLevel === 'HIGH' && !useTripleThreat) {
+      toast({
+        title: "Triple Threat Required",
+        description: "Activate Triple Threat power-up to use HIGH confidence",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     pickMutation.mutate(choice);
   };
 
-  const handlePowerUpToggle = (powerUpType: PowerUpType) => {
-    if (selectedPowerUp === powerUpType) {
-      setSelectedPowerUp(null);
-    } else {
-      setSelectedPowerUp(powerUpType);
+  const handleConfidenceSelect = (level: ConfidenceLevel) => {
+    // If selecting HIGH without Triple Threat, show tooltip
+    if (level === 'HIGH' && !useTripleThreat && (!powerUps || powerUps.tripleThreatsAvailable === 0)) {
+      toast({
+        title: "Premium Feature",
+        description: "Triple Threat power-up required for HIGH confidence",
+      });
+      return;
     }
+    setConfidenceLevel(level);
   };
 
   const handleShareChat = async () => {
@@ -163,28 +188,13 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      // Step 1: Activate power-up if selected
-      if (selectedPowerUp) {
-        try {
-          const activationResponse = await apiRequest("POST", "/api/powerups/activate", {
-            matchId: data.match.id,
-            powerUpType: selectedPowerUp,
-          });
-          
-          if (!activationResponse.ok) {
-            const errorData = await activationResponse.json();
-            throw new Error(errorData.error || "Failed to activate power-up");
-          }
-        } catch (error) {
-          console.error("Power-up activation error:", error);
-          throw new Error(`Power-up activation failed: ${(error as Error).message}`);
-        }
-      }
-
-      // Step 2: Submit pick
+      // Submit pick with confidence level and power-up flags
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
+        confidenceLevel,
+        usedTripleThreat: useTripleThreat,
+        usedStreakProtection: useStreakProtection,
       });
       return await response.json();
     },
@@ -195,9 +205,10 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         (data.prediction.machinePick === "HOME" ? "away" : "home");
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
       
-      // Reset power-up selection and close collapsible
-      setSelectedPowerUp(null);
-      setPowerUpsOpen(false);
+      // Reset state
+      setConfidenceLevel('LOW');
+      setUseTripleThreat(false);
+      setUseStreakProtection(false);
       
       // Invalidate both endpoints and power-ups cache
       await Promise.all([
@@ -206,9 +217,15 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] }),
       ]);
       
+      const powerUpsUsed = [];
+      if (useTripleThreat) powerUpsUsed.push("Triple Threat");
+      if (useStreakProtection) powerUpsUsed.push("Streak Protection");
+      
       toast({
         title: "Pick recorded",
-        description: selectedPowerUp ? "Your prediction is locked with power-up activated!" : "Your prediction is locked.",
+        description: powerUpsUsed.length > 0 
+          ? `${confidenceLevel} confidence with ${powerUpsUsed.join(" + ")}!` 
+          : `${confidenceLevel} confidence locked.`,
       });
       
       // Load next prediction after cache is invalidated
@@ -334,173 +351,145 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
              "DRAW"}
           </div>
 
-          {/* Oracle Mode Reveal - Show exact raw confidence when Oracle Mode is active */}
-          {isPremium && powerUps && selectedPowerUp === 'ORACLE_MODE' && data.prediction.rawConfidencePct && (
-            <div className="mt-3 p-3 border border-blue-500/50 bg-blue-500/10" data-testid="oracle-confidence-reveal">
-              <div className="font-mono text-xs text-blue-500 font-bold mb-1">
-                👁️ ORACLE MODE ACTIVATED
-              </div>
-              <div className="font-mono text-lg font-bold text-blue-500">
-                Exact Confidence: {data.prediction.rawConfidencePct.toFixed(1)}%
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Power-Up Selection UI - Premium Only */}
-        {!hasPicked && isPremium && isPowerUpsLoading && (
-          <div className="py-3 text-center font-mono text-sm text-muted-foreground" data-testid="loading-powerups">
-            Loading power-ups...
+        {/* Consensus View - Premium Only (before picking) */}
+        {!hasPicked && isPremium && data.communityStats && data.communityStats.totalCount >= 25 && (
+          <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
+            <div className="font-mono text-xs text-muted-foreground mb-1">
+              CONSENSUS VIEW (PREMIUM)
+            </div>
+            <div className="font-mono text-sm">
+              Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})
+            </div>
           </div>
-        )}
-        {!hasPicked && isPremium && powerUps && (
-          <Collapsible open={powerUpsOpen} onOpenChange={setPowerUpsOpen}>
-            <CollapsibleTrigger asChild>
-              <Button
-                variant="ghost"
-                className="w-full font-mono text-sm hover-elevate active-elevate-2"
-                data-testid="button-toggle-powerups"
-              >
-                <div className="flex items-center justify-between w-full">
-                  <span>⚡ POWER-UPS</span>
-                  <ChevronDown className={`h-4 w-4 transition-transform ${powerUpsOpen ? 'rotate-180' : ''}`} />
-                </div>
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-2 pt-2">
-              {/* Double Down */}
-              {powerUps.doubleDownAvailable > 0 && (
-                <Button
-                  variant={selectedPowerUp === 'DOUBLE_DOWN' ? 'default' : 'outline'}
-                  className={`w-full font-mono text-sm justify-start gap-2 ${
-                    selectedPowerUp === 'DOUBLE_DOWN' 
-                      ? 'bg-yellow-600 dark:bg-yellow-500 text-black border-yellow-600 dark:border-yellow-500' 
-                      : ''
-                  }`}
-                  onClick={() => handlePowerUpToggle('DOUBLE_DOWN')}
-                  data-testid="button-powerup-double-down"
-                >
-                  <Zap className="h-4 w-4" />
-                  <div className="flex-1 text-left">
-                    <div>Double Down</div>
-                    <div className="text-xs opacity-70">2x stars (win or lose)</div>
-                  </div>
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {powerUps.doubleDownAvailable}x remaining
-                  </Badge>
-                </Button>
-              )}
-
-              {/* Safety Net */}
-              {powerUps.safetyNetAvailable > 0 && (
-                <Button
-                  variant={selectedPowerUp === 'SAFETY_NET' ? 'default' : 'outline'}
-                  className={`w-full font-mono text-sm justify-start gap-2 ${
-                    selectedPowerUp === 'SAFETY_NET' 
-                      ? 'bg-green-600 dark:bg-green-500 text-black border-green-600 dark:border-green-500' 
-                      : ''
-                  }`}
-                  onClick={() => handlePowerUpToggle('SAFETY_NET')}
-                  data-testid="button-powerup-safety-net"
-                >
-                  <Shield className="h-4 w-4" />
-                  <div className="flex-1 text-left">
-                    <div>Safety Net</div>
-                    <div className="text-xs opacity-70">Protected pick (0 stars on loss)</div>
-                  </div>
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {powerUps.safetyNetAvailable}x remaining
-                  </Badge>
-                </Button>
-              )}
-
-              {/* Oracle Mode */}
-              {powerUps.oracleModeAvailable > 0 && (
-                <Button
-                  variant={selectedPowerUp === 'ORACLE_MODE' ? 'default' : 'outline'}
-                  className={`w-full font-mono text-sm justify-start gap-2 ${
-                    selectedPowerUp === 'ORACLE_MODE' 
-                      ? 'bg-blue-600 dark:bg-blue-500 text-black border-blue-600 dark:border-blue-500' 
-                      : ''
-                  }`}
-                  onClick={() => handlePowerUpToggle('ORACLE_MODE')}
-                  data-testid="button-powerup-oracle-mode"
-                >
-                  <Eye className="h-4 w-4" />
-                  <div className="flex-1 text-left">
-                    <div>Oracle Mode</div>
-                    <div className="text-xs opacity-70">See exact AI confidence</div>
-                  </div>
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {powerUps.oracleModeAvailable}x remaining
-                  </Badge>
-                </Button>
-              )}
-
-              {powerUps.doubleDownAvailable === 0 && powerUps.safetyNetAvailable === 0 && powerUps.oracleModeAvailable === 0 && (
-                <div className="text-center py-2 font-mono text-xs text-muted-foreground" data-testid="text-no-powerups">
-                  No power-ups available this week
-                </div>
-              )}
-            </CollapsibleContent>
-          </Collapsible>
         )}
 
         {!hasPicked && (
-          <div className="space-y-3 pt-2">
-            {/* Active Power-Up Indicator */}
-            {selectedPowerUp && (
-              <div 
-                className={`p-3 border ${
-                  selectedPowerUp === 'DOUBLE_DOWN' 
-                    ? 'border-yellow-600/50 dark:border-yellow-500/50 bg-yellow-600/10 dark:bg-yellow-500/10' 
-                    : selectedPowerUp === 'SAFETY_NET'
-                    ? 'border-green-600/50 dark:border-green-500/50 bg-green-600/10 dark:bg-green-500/10'
-                    : 'border-blue-600/50 dark:border-blue-500/50 bg-blue-600/10 dark:bg-blue-500/10'
-                }`}
-                data-testid="active-powerup-indicator"
-              >
+          <div className="space-y-4 pt-2">
+            {/* Confidence Selector */}
+            <div className="space-y-2">
+              <div className="font-mono text-xs text-muted-foreground text-center">
+                SELECT CONFIDENCE LEVEL
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Button
+                  variant={confidenceLevel === 'LOW' ? 'default' : 'outline'}
+                  className="font-mono text-sm flex-col h-auto py-3"
+                  onClick={() => handleConfidenceSelect('LOW')}
+                  data-testid="button-confidence-low"
+                >
+                  <div className="font-bold">LOW</div>
+                  <div className="text-xs opacity-70">+1 / 0★</div>
+                </Button>
+                <Button
+                  variant={confidenceLevel === 'MEDIUM' ? 'default' : 'outline'}
+                  className="font-mono text-sm flex-col h-auto py-3"
+                  onClick={() => handleConfidenceSelect('MEDIUM')}
+                  data-testid="button-confidence-medium"
+                >
+                  <div className="font-bold">MEDIUM</div>
+                  <div className="text-xs opacity-70">+2 / -1★</div>
+                </Button>
+                <Button
+                  variant={confidenceLevel === 'HIGH' ? 'default' : 'outline'}
+                  className={`font-mono text-sm flex-col h-auto py-3 ${
+                    !useTripleThreat && 'opacity-50'
+                  }`}
+                  onClick={() => handleConfidenceSelect('HIGH')}
+                  disabled={!useTripleThreat}
+                  data-testid="button-confidence-high"
+                >
+                  <div className="font-bold">HIGH</div>
+                  <div className="text-xs opacity-70">+3 / -2★ 🔒</div>
+                </Button>
+              </div>
+            </div>
+
+            {/* Power-Ups - Premium Only */}
+            {isPremium && powerUps && (
+              <div className="space-y-2 p-3 border border-border" data-testid="powerups-section">
+                <div className="font-mono text-xs text-muted-foreground">
+                  ⚡ POWER-UPS (1X/DAY)
+                </div>
+                
+                {/* Triple Threat */}
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useTripleThreat}
+                    onChange={(e) => setUseTripleThreat(e.target.checked)}
+                    disabled={powerUps.tripleThreatsAvailable === 0}
+                    className="mt-1"
+                    data-testid="checkbox-triple-threat"
+                  />
+                  <div className="flex-1">
+                    <div className="font-mono text-sm">
+                      Triple Threat ({powerUps.tripleThreatsAvailable}x left)
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      Unlocks HIGH confidence betting
+                    </div>
+                  </div>
+                </label>
+
+                {/* Streak Protection */}
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useStreakProtection}
+                    onChange={(e) => setUseStreakProtection(e.target.checked)}
+                    disabled={powerUps.streakProtectionsAvailable === 0}
+                    className="mt-1"
+                    data-testid="checkbox-streak-protection"
+                  />
+                  <div className="flex-1">
+                    <div className="font-mono text-sm">
+                      Streak Protection ({powerUps.streakProtectionsAvailable}x left)
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      Wrong pick won't break your streak
+                    </div>
+                  </div>
+                </label>
+              </div>
+            )}
+
+            {/* Active Configuration Summary */}
+            {(useTripleThreat || useStreakProtection) && (
+              <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
                 <div className="font-mono text-xs font-bold text-center">
-                  {selectedPowerUp === 'DOUBLE_DOWN' && '⚡ DOUBLE DOWN ACTIVE - 2x stars (win or lose)'}
-                  {selectedPowerUp === 'SAFETY_NET' && '🛡️ SAFETY NET ACTIVE - Protected from loss'}
-                  {selectedPowerUp === 'ORACLE_MODE' && '👁️ ORACLE MODE ACTIVE - Exact confidence revealed'}
+                  {useTripleThreat && useStreakProtection && '⚡🛡️ TRIPLE THREAT + STREAK PROTECTION ACTIVE'}
+                  {useTripleThreat && !useStreakProtection && '⚡ TRIPLE THREAT ACTIVE - HIGH confidence unlocked'}
+                  {!useTripleThreat && useStreakProtection && '🛡️ STREAK PROTECTION ACTIVE - Streak protected'}
                 </div>
               </div>
             )}
 
+            {/* AGREE/DISAGREE Buttons with Confidence Display */}
             <div className="flex gap-3">
               <Button
-                className={`flex-1 font-mono text-base ${
-                  selectedPowerUp === 'DOUBLE_DOWN' 
-                    ? 'border-2 border-yellow-600 dark:border-yellow-500' 
-                    : selectedPowerUp === 'SAFETY_NET'
-                    ? 'border-2 border-green-600 dark:border-green-500'
-                    : selectedPowerUp === 'ORACLE_MODE'
-                    ? 'border-2 border-blue-600 dark:border-blue-500'
-                    : ''
-                }`}
+                className="flex-1 font-mono text-base h-auto py-3 flex-col"
                 onClick={() => handlePickAttempt("AGREE")}
                 disabled={pickMutation.isPending}
                 data-testid="button-agree"
               >
-                [ AGREE ]
+                <div>[ AGREE ]</div>
+                <div className="text-xs opacity-70">
+                  {confidenceLevel} {confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}
+                </div>
               </Button>
               <Button
                 variant="secondary"
-                className={`flex-1 font-mono text-base ${
-                  selectedPowerUp === 'DOUBLE_DOWN' 
-                    ? 'border-2 border-yellow-600 dark:border-yellow-500' 
-                    : selectedPowerUp === 'SAFETY_NET'
-                    ? 'border-2 border-green-600 dark:border-green-500'
-                    : selectedPowerUp === 'ORACLE_MODE'
-                    ? 'border-2 border-blue-600 dark:border-blue-500'
-                    : ''
-                }`}
+                className="flex-1 font-mono text-base h-auto py-3 flex-col"
                 onClick={() => handlePickAttempt("DISAGREE")}
                 disabled={pickMutation.isPending}
                 data-testid="button-disagree"
               >
-                [ DISAGREE ]
+                <div>[ DISAGREE ]</div>
+                <div className="text-xs opacity-70">
+                  {confidenceLevel} {confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}
+                </div>
               </Button>
             </div>
           </div>
