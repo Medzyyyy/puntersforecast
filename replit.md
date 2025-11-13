@@ -38,7 +38,7 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **Team Profile Pages:** Individual team analytics pages displaying Elo-based power ratings, team memory patterns, and recent graded match history.
 *   **CBS Sports-Inspired Power Rankings:** Featured on the Analytics page, displaying all NBA and EPL teams ranked by Elo rating with "Biggest Movers" highlights and filtering options.
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games, fetched from ESPN, displaying player stats (minutes, points, rebounds, assists, shooting stats, plus/minus).
-*   **Premium Tier System ("Pro Punter"):** Offers early access to AI analysis, a full analytics dashboard, blue verified badge, daily streak protection, prediction changes, live consensus meter, top punter tracker, and weekly username changes. Includes admin capabilities for user and subscription management, and ML validation. Stripe is integrated for subscription processing.
+*   **Premium Tier System ("Pro Punter"):** $9.99/month subscription offering early access to AI analysis, full analytics dashboard, blue verified badge, daily streak protection, prediction changes, live consensus meter, top punter tracker, and weekly username changes. Includes admin capabilities for user and subscription management, and ML validation. Stripe is integrated for subscription processing with a two-step subscription flow: (1) Features landing page showcasing premium benefits, (2) Secure payment form after user opts in. Mobile-optimized with responsive header showing "PF" logo on small screens and prominent upgrade button for non-premium users.
 
 ### External Dependencies
 
