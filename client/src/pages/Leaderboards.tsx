@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
+import { UsernameBadge } from "@/components/UsernameBadge";
 import { Link } from "wouter";
 import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -250,7 +251,9 @@ export default function Leaderboards() {
                 <div className="col-span-2">
                   <RankTag rank={entry.rank as any} showAbbreviation={true} />
                 </div>
-                <div className="col-span-3 font-semibold truncate">{entry.username}</div>
+                <div className="col-span-3 font-semibold truncate">
+                  <UsernameBadge username={entry.username} isPremium={entry.isPremium} />
+                </div>
                 <div className="col-span-2">
                   {board === "stars" && `${entry.stars}★`}
                   {board === "ai_slayers" && entry.correctDisagrees}
