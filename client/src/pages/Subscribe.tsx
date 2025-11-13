@@ -15,7 +15,7 @@ if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {
 }
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
 
-const SubscribeForm = ({ intentType }: { intentType: 'payment' | 'setup' }) => {
+const SubscribeForm = () => {
   const stripe = useStripe();
   const elements = useElements();
   const { toast } = useToast();
@@ -31,27 +31,19 @@ const SubscribeForm = ({ intentType }: { intentType: 'payment' | 'setup' }) => {
 
     setIsLoading(true);
 
-    // Use confirmPayment for payment intents, confirmSetup for setup intents
-    const result = intentType === 'setup'
-      ? await stripe.confirmSetup({
-          elements,
-          confirmParams: {
-            return_url: `${window.location.origin}/subscribe/success`,
-          },
-        })
-      : await stripe.confirmPayment({
-          elements,
-          confirmParams: {
-            return_url: `${window.location.origin}/subscribe/success`,
-          },
-        });
+    const { error } = await stripe.confirmPayment({
+      elements,
+      confirmParams: {
+        return_url: `${window.location.origin}/subscribe/success`,
+      },
+    });
 
     setIsLoading(false);
 
-    if (result.error) {
+    if (error) {
       toast({
         title: "Payment Failed",
-        description: result.error.message,
+        description: error.message,
         variant: "destructive",
       });
     } else {
@@ -94,7 +86,6 @@ const SubscribeForm = ({ intentType }: { intentType: 'payment' | 'setup' }) => {
 export default function Subscribe() {
   const { user, isPremium } = useAuth();
   const [clientSecret, setClientSecret] = useState("");
-  const [intentType, setIntentType] = useState<'payment' | 'setup'>('payment');
   const [showPayment, setShowPayment] = useState(false);
   const [isCreatingSubscription, setIsCreatingSubscription] = useState(false);
   const [, setLocation] = useLocation();
@@ -133,7 +124,6 @@ export default function Subscribe() {
       
       if (data.clientSecret) {
         setClientSecret(data.clientSecret);
-        setIntentType(data.intentType || 'payment');
         setShowPayment(true);
       } else if (data.status === 'active') {
         toast({
@@ -351,7 +341,7 @@ export default function Subscribe() {
           </CardHeader>
           <CardContent>
             <Elements stripe={stripePromise} options={{ clientSecret }}>
-              <SubscribeForm intentType={intentType} />
+              <SubscribeForm />
             </Elements>
           </CardContent>
           <CardFooter className="flex-col gap-2">

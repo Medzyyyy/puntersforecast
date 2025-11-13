@@ -152,12 +152,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Use STRIPE_PRICE_ID from env if available, otherwise create inline
       const subscriptionData: any = {
         customer: customerId,
-        payment_behavior: 'default_incomplete',
+        // Use allow_incomplete to create payment intent immediately
+        payment_behavior: 'allow_incomplete',
         payment_settings: {
           save_default_payment_method: 'on_subscription',
         },
-        // Expand BOTH payment intent and setup intent
-        expand: ['latest_invoice.payment_intent', 'pending_setup_intent'],
+        // Expand to get payment intent details
+        expand: ['latest_invoice.payment_intent'],
         metadata: {
           userId: user.id,
         },
@@ -189,32 +190,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update user with subscription ID
       await storage.updateStripeSubscriptionId(user.id, subscription.id);
 
-      // Extract client secret from either payment intent or setup intent
-      let clientSecret: string | null = null;
-      let intentType: 'payment' | 'setup' = 'payment';
-
-      // Check for payment intent first (regular subscription with immediate payment)
+      // Extract client secret from payment intent
       const latestInvoice = subscription.latest_invoice as any;
+      let clientSecret: string | null = null;
+
       if (latestInvoice && typeof latestInvoice !== 'string') {
         const paymentIntent = latestInvoice.payment_intent;
         
         if (paymentIntent && typeof paymentIntent !== 'string') {
           clientSecret = paymentIntent.client_secret;
-          intentType = 'payment';
-        }
-      }
-
-      // If no payment intent, check for setup intent (trial or $0 subscription)
-      if (!clientSecret) {
-        const setupIntent = subscription.pending_setup_intent as any;
-        if (setupIntent && typeof setupIntent !== 'string') {
-          clientSecret = setupIntent.client_secret;
-          intentType = 'setup';
         }
       }
 
       if (!clientSecret) {
-        console.error('[Stripe] No client secret found in subscription:', subscription);
+        console.error('[Stripe] No client secret found. Latest invoice:', latestInvoice);
         return res.status(500).json({ 
           error: "Failed to retrieve client secret from subscription",
           subscriptionId: subscription.id,
@@ -225,7 +214,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         subscriptionId: subscription.id,
         clientSecret,
-        intentType,
         status: subscription.status,
       });
     } catch (error: any) {
