@@ -111,11 +111,18 @@ interface UncertaintyData {
 }
 
 export default function Analytics() {
+  return (
+    <PremiumGuard>
+      <AnalyticsContent />
+    </PremiumGuard>
+  );
+}
+
+function AnalyticsContent() {
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL'>('ALL');
   const { toast } = useToast();
-  const { isPremium, isAuthenticated } = useAuth();
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics'],
@@ -190,10 +197,9 @@ export default function Analytics() {
   }
 
   return (
-    <PremiumGuard>
-      <div className="min-h-screen bg-background p-4 sm:p-6">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Header */}
+    <div className="min-h-screen bg-background p-4 sm:p-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
         <div className="border-2 border-foreground rounded-none p-6 bg-background">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-4">
@@ -620,9 +626,8 @@ export default function Analytics() {
           <br />
           High Confidence = Predictions with 70%+ confidence rating
         </div>
-        </div>
       </div>
-    </PremiumGuard>
+    </div>
   );
 }
 
