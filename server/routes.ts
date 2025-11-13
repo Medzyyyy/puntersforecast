@@ -1066,6 +1066,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/leaderboards/my-position', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const { period = "weekly", board = "stars" } = req.query;
+      
+      // Get user details first
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      // Use the dedicated storage method to get exact position
+      const positionData = await storage.getUserLeaderboardPosition(userId, period as string, board as string);
+      
+      // If storage method failed completely, return error
+      if (!positionData) {
+        return res.status(500).json({ message: "Failed to calculate position" });
+      }
+
+      res.json({
+        position: positionData.position,
+        userId: user.id,
+        username: user.username || user.email,
+        rank: user.rank,
+        stars: positionData.stars,
+        isPremium: isPremiumUser(user),
+        gapToFirst: positionData.gapToFirst,
+        topUserStars: positionData.topUserStars,
+        totalUsers: positionData.totalUsers,
+      });
+    } catch (error) {
+      console.error("Error fetching user leaderboard position:", error);
+      res.status(500).json({ message: "Failed to fetch position" });
+    }
+  });
+
   app.get('/api/leaderboards', async (req: any, res) => {
     try {
       const { period = "all", board = "stars" } = req.query;

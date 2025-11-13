@@ -326,8 +326,8 @@ export default function Subscribe() {
           {/* Header */}
           <div className="text-center space-y-3 pt-6">
             <div className="inline-block border-2 border-yellow-500 bg-yellow-500/10 px-4 py-2 mb-2">
-              <p className="text-sm font-mono font-bold text-yellow-500">
-                🏆 $50 WEEKLY PRIZE COMPETITION
+              <p className="text-sm font-mono font-bold text-yellow-500 flex items-center gap-2 justify-center">
+                <Trophy className="w-4 h-4" /> $50 WEEKLY PRIZE COMPETITION
               </p>
             </div>
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">

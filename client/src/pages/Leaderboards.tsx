@@ -4,9 +4,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { Link } from "wouter";
-import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
+import { useAuth } from "@/hooks/useAuth";
+import { Card, CardContent } from "@/components/ui/card";
 
 interface LeaderboardEntry {
   position: number;
@@ -38,29 +40,74 @@ const RANK_INFO = [
 function WeeklyCompetition() {
   const [isExpanded, setIsExpanded] = useState(false);
   const countdown = useWeeklyCountdown();
+  const { user } = useAuth();
+
+  const { data: myPosition } = useQuery<any>({
+    queryKey: ['/api/leaderboards/my-position?period=weekly&board=stars'],
+    enabled: !!user,
+  });
 
   if (!countdown) return null;
 
   return (
-    <div className="border border-yellow-500/20 bg-yellow-500/5" data-testid="weekly-competition">
-      <button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center justify-between p-4 hover-elevate active-elevate-2 font-mono"
-        data-testid="button-toggle-competition"
-      >
-        <div className="flex items-center gap-3">
-          <Trophy className="w-5 h-5 text-yellow-500" />
-          <div className="text-left">
-            <div className="text-yellow-500 font-bold text-sm">$50 USD WEEKLY COMPETITION</div>
-            <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
+    <div className="space-y-4">
+      {/* Your Position Card */}
+      {user && myPosition && (
+        <Card className="border-2 border-blue-500 bg-blue-500/10" data-testid="card-your-weekly-position">
+          <CardContent className="p-4">
+            {myPosition.position ? (
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-mono text-blue-500 font-bold mb-1">YOUR POSITION</div>
+                  <div className="text-3xl font-mono font-bold">#{myPosition.position}</div>
+                  {myPosition.gapToFirst > 0 && (
+                    <div className="text-sm font-mono text-muted-foreground mt-1">
+                      {myPosition.gapToFirst}★ behind #1
+                    </div>
+                  )}
+                  {myPosition.position === 1 && (
+                    <div className="text-sm font-mono text-yellow-500 font-bold mt-1 flex items-center gap-1">
+                      <Trophy className="w-4 h-4" /> Leading the pack!
+                    </div>
+                  )}
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-mono text-muted-foreground mb-1">YOUR STARS</div>
+                  <div className="text-3xl font-mono font-bold">{myPosition.stars}★</div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-2">
+                <div className="text-xs font-mono text-blue-500 font-bold mb-2">NOT RANKED YET</div>
+                <p className="text-sm font-mono text-muted-foreground">
+                  Make your first prediction to join the weekly competition!
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Competition Info */}
+      <div className="border border-yellow-500/20 bg-yellow-500/5" data-testid="weekly-competition">
+        <button
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="w-full flex items-center justify-between p-4 hover-elevate active-elevate-2 font-mono"
+          data-testid="button-toggle-competition"
+        >
+          <div className="flex items-center gap-3">
+            <Trophy className="w-5 h-5 text-yellow-500" />
+            <div className="text-left">
+              <div className="text-yellow-500 font-bold text-sm">$50 USD WEEKLY COMPETITION</div>
+              <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
+            </div>
           </div>
-        </div>
-        {isExpanded ? (
-          <ChevronUp className="w-4 h-4 text-yellow-500" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-yellow-500" />
-        )}
-      </button>
+          {isExpanded ? (
+            <ChevronUp className="w-4 h-4 text-yellow-500" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-yellow-500" />
+          )}
+        </button>
       
       {isExpanded && (
         <div className="border-t border-yellow-500/20 p-4">
@@ -96,6 +143,7 @@ function WeeklyCompetition() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -186,6 +186,13 @@ export interface IStorage {
   getUnreadNotificationCount(userId: string): Promise<number>;
   
   getLeaderboard(period: string, board: string): Promise<any[]>;
+  getUserLeaderboardPosition(userId: string, period: string, board: string): Promise<{
+    position: number | null;
+    stars: number;
+    gapToFirst: number;
+    topUserStars: number;
+    totalUsers: number;
+  } | null>;
   getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }>;
   getUserRecentPicks(userId: string, limit?: number): Promise<any[]>;
 
@@ -1467,6 +1474,93 @@ export class DatabaseStorage implements IStorage {
     }
 
     return [];
+  }
+
+  async getUserLeaderboardPosition(userId: string, period: string, board: string): Promise<{
+    position: number | null;
+    stars: number;
+    gapToFirst: number;
+    topUserStars: number;
+    totalUsers: number;
+  } | null> {
+    try {
+      const user = await this.getUser(userId);
+      if (!user) {
+        return null;
+      }
+
+      // For stars board only (simplest implementation)
+      if (board === "stars") {
+        // Determine which star column to use based on period
+        let starColumn: typeof users.stars | typeof users.weeklyStars | typeof users.dailyStars;
+        if (period === "weekly") {
+          starColumn = users.weeklyStars;
+        } else if (period === "daily") {
+          starColumn = users.dailyStars;
+        } else {
+          starColumn = users.stars;
+        }
+
+        // Get user's star count
+        const userStars = period === "weekly" ? (user.weeklyStars || 0) : 
+                          period === "daily" ? (user.dailyStars || 0) : 
+                          (user.stars || 0);
+
+        // Get top user's stars (even for zero-star users)
+        const topUserResult = await db
+          .select({ topStars: sql<number>`max(${starColumn})` })
+          .from(users);
+        
+        const topUserStars = topUserResult[0]?.topStars || 0;
+
+        // Count total users with stars > 0 for this period
+        const totalUsersResult = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(users)
+          .where(gt(starColumn, 0));
+        
+        const totalUsers = totalUsersResult[0]?.count || 0;
+
+        // If user has 0 stars, return null position but include context
+        if (userStars === 0) {
+          return {
+            position: null,
+            stars: 0,
+            gapToFirst: topUserStars,
+            topUserStars,
+            totalUsers,
+          };
+        }
+
+        // Count users with more stars than current user
+        const usersAhead = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(users)
+          .where(gt(starColumn, userStars));
+        
+        const position = (usersAhead[0]?.count || 0) + 1;
+
+        return {
+          position,
+          stars: userStars,
+          gapToFirst: topUserStars - userStars,
+          topUserStars,
+          totalUsers,
+        };
+      }
+
+      // For other boards, return a default response for now
+      return {
+        position: null,
+        stars: 0,
+        gapToFirst: 0,
+        topUserStars: 0,
+        totalUsers: 0,
+      };
+    } catch (error) {
+      console.error("Error getting user leaderboard position:", error);
+      return null;
+    }
   }
 
   async getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }> {
