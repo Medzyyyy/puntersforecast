@@ -4,6 +4,7 @@ import {
   index,
   jsonb,
   pgTable,
+  pgEnum,
   timestamp,
   varchar,
   boolean,
@@ -15,6 +16,9 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
+
+// Enums
+export const confidenceLevelEnum = pgEnum("confidence_level", ["LOW", "MEDIUM", "HIGH"]);
 
 // Session storage table (mandatory for Replit Auth)
 export const sessions = pgTable(
@@ -38,9 +42,14 @@ export const users = pgTable("users", {
   username: varchar("username").unique(),
   rank: varchar("rank").notNull().default("Rookie"),
   stars: integer("stars").notNull().default(0),
+  earnedStars: integer("earned_stars").notNull().default(0),
+  purchasedStars: integer("purchased_stars").notNull().default(0),
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
+  tripleThreatsUsedToday: integer("triple_threats_used_today").notNull().default(0),
+  streakProtectionsUsedToday: integer("streak_protections_used_today").notNull().default(0),
+  lastPowerUpReset: timestamp("last_power_up_reset").defaultNow(),
   emailVerified: boolean("email_verified").notNull().default(false),
   country: varchar("country"),
   emailNotifications: boolean("email_notifications").notNull().default(true),
@@ -333,6 +342,9 @@ export const picks = pgTable("picks", {
   matchId: varchar("match_id").notNull().references(() => matches.id),
   userId: varchar("user_id").notNull().references(() => users.id),
   choice: varchar("choice").notNull(),
+  confidenceLevel: confidenceLevelEnum("confidence_level").notNull().default("LOW"),
+  usedTripleThreat: boolean("used_triple_threat").notNull().default(false),
+  usedStreakProtection: boolean("used_streak_protection").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
