@@ -1062,6 +1062,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const leaderboardWithExtras = await Promise.all(
         leaderboard.map(async (entry, index) => {
           const userAchievements = await storage.getUserAchievements(entry.userId);
+          const user = await storage.getUser(entry.userId);
           
           const achievements = userAchievements
             .map(ua => {
@@ -1074,6 +1075,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ...entry,
             position: index + 1,
             achievements,
+            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1403,6 +1405,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: user.username || user.email || "Unknown",
             rank: normalizedRank,
             stars: user.stars || 0,
+            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1453,6 +1456,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: user.username || user.email || "Unknown",
             rank: normalizedRank,
             stars: user.stars || 0,
+            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -2493,6 +2497,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: user?.username || user?.email || "Unknown",
             rank: normalizedRank,
             weeklyWinCount,
+            isPremium: isPremiumUser(user),
             kind: msg.kind,
             text: msg.text,
             isGuest: msg.isGuest || false,
