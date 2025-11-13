@@ -846,6 +846,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prediction: {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
+          rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
@@ -929,6 +930,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prediction: {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
+          rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
