@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Trophy, Calendar, Sparkles } from "lucide-react";
+import { Trophy, Calendar, Sparkles, Crown } from "lucide-react";
 import { RankTag } from "@/components/RankTag";
 import { format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,7 @@ interface WeeklyWinner {
   rank: string;
   prizeAmount: number | null;
   createdAt: string;
+  isPremium?: boolean;
 }
 
 export default function VictoryLog() {
@@ -68,8 +69,13 @@ export default function VictoryLog() {
               <Trophy className="w-16 h-16 text-yellow-500 mx-auto" />
               
               <div>
-                <div className="text-2xl font-mono font-bold mb-2" data-testid="text-champion-username">
-                  {currentChampion.username}
+                <div className="flex items-center justify-center gap-2 mb-2">
+                  <span className="text-2xl font-mono font-bold" data-testid="text-champion-username">
+                    {currentChampion.username}
+                  </span>
+                  {currentChampion.isPremium && (
+                    <Crown className="w-5 h-5 text-blue-500" data-testid="icon-champion-premium" />
+                  )}
                 </div>
                 <RankTag rank={currentChampion.rank} />
               </div>
@@ -130,8 +136,13 @@ export default function VictoryLog() {
                     
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="font-mono font-bold" data-testid={`text-winner-username-${index}`}>
-                          {winner.username}
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold" data-testid={`text-winner-username-${index}`}>
+                            {winner.username}
+                          </span>
+                          {winner.isPremium && (
+                            <Crown className="w-4 h-4 text-blue-500" data-testid={`icon-premium-${index}`} />
+                          )}
                         </div>
                         <div className="text-xs">•</div>
                         <RankTag rank={winner.rank} />

@@ -325,32 +325,40 @@ export default function Subscribe() {
         <div className="max-w-4xl mx-auto space-y-6">
           {/* Header */}
           <div className="text-center space-y-3 pt-6">
+            <div className="inline-block border-2 border-yellow-500 bg-yellow-500/10 px-4 py-2 mb-2">
+              <p className="text-sm font-mono font-bold text-yellow-500">
+                🏆 $50 WEEKLY PRIZE COMPETITION
+              </p>
+            </div>
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
               <Sparkles className="w-7 h-7 text-yellow-500" />
-              PRO PUNTER
+              GET THE WINNING EDGE
             </h1>
             <p className="text-xl font-mono font-bold">
               $9.99<span className="text-muted-foreground">/month</span>
             </p>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
-              Unlock advanced analytics, AI insights, and exclusive features to dominate the leaderboard
+              Pro Punters dominate the $50 weekly competition with advanced analytics, AI insights, and competitive tools free users don't get
             </p>
           </div>
 
           {/* Features Grid */}
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
-              <CardTitle className="font-mono text-lg text-center">PREMIUM FEATURES</CardTitle>
+              <CardTitle className="font-mono text-lg text-center">COMPETITIVE ADVANTAGES</CardTitle>
+              <CardDescription className="font-mono text-center text-xs">
+                Tools to outperform free users and win the $50 weekly prize
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid md:grid-cols-2 gap-4 p-4">
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Check className="w-4 h-4" />
+                  <BarChart3 className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Early Access to AI Analysis</p>
+                  <p className="font-mono font-semibold">Tournament Standings Dashboard</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    View full pre-match breakdowns from The Machine before matches start
+                    Real-time rank, gap to #1, scenario builder - track your path to $50
                   </p>
                 </div>
               </div>
@@ -360,21 +368,9 @@ export default function Subscribe() {
                   <Check className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Full Analytics Dashboard</p>
+                  <p className="font-mono font-semibold">ML Analytics Intelligence</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Access ML metrics, power rankings, Elo trends, and advanced analytics
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="font-mono font-semibold">Blue Verified Badge</p>
-                  <p className="text-sm text-muted-foreground font-mono">
-                    Show your Pro status on leaderboards and in chat
+                    Power rankings, calibration curves, Elo trends - spot high-confidence picks
                   </p>
                 </div>
               </div>
@@ -384,9 +380,9 @@ export default function Subscribe() {
                   <Shield className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Daily Streak Protection</p>
+                  <p className="font-mono font-semibold">Streak Protection</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Shield one pick per day from breaking your streak
+                    Shield one pick per day - keep climbing even with bad luck
                   </p>
                 </div>
               </div>
@@ -396,9 +392,21 @@ export default function Subscribe() {
                   <Zap className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Prediction Changes</p>
+                  <p className="font-mono font-semibold">Change Predictions</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Modify one pick per day before the match starts
+                    Modify picks before kickoff - pivot when new intel surfaces
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Check className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-mono font-semibold">Early AI Analysis</p>
+                  <p className="text-sm text-muted-foreground font-mono">
+                    View full Machine breakdowns before matches start
                   </p>
                 </div>
               </div>
@@ -408,9 +416,9 @@ export default function Subscribe() {
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Live Consensus Meter</p>
+                  <p className="font-mono font-semibold">Consensus Meter</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    See real-time AGREE/DISAGREE percentages from the community
+                    See AGREE/DISAGREE percentages - fade or follow the crowd
                   </p>
                 </div>
               </div>

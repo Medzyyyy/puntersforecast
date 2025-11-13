@@ -1048,7 +1048,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/victory-log', async (req: any, res) => {
     try {
       const winners = await storage.getAllWeeklyWinners();
-      res.json(winners);
+      
+      const winnersWithPremium = await Promise.all(
+        winners.map(async (winner) => {
+          const user = await storage.getUser(winner.userId);
+          return {
+            ...winner,
+            isPremium: isPremiumUser(user),
+          };
+        })
+      );
+      
+      res.json(winnersWithPremium);
     } catch (error) {
       console.error("Error fetching weekly winners:", error);
       res.status(500).json({ message: "Failed to fetch weekly winners" });
