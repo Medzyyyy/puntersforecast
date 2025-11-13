@@ -1,38 +1,15 @@
 import { storage } from "./storage";
 import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notifyStarsEarned } from "./notifications";
 import type { User } from "@shared/schema";
-
-const RANK_THRESHOLDS = {
-  Rookie: 0,
-  Challenger: 15,
-  Elite: 35,
-  Master: 80,
-  Legend: 150,
-  Oracle: 300,
-  Sage: 500,
-  Prophet: 1000,
-};
-
-function normalizeRank(rank: string): string {
-  // Only apply legacy mapping for uppercase rank names (old system)
-  // Current system uses properly cased rank names
-  const legacyMap: Record<string, string> = {
-    ROOKIE: "Rookie",
-    APPRENTICE: "Challenger",
-    CHALLENGER: "Elite",
-    MASTER: "Master",
-    SLAYER: "Legend",
-    ORACLE: "Oracle",
-  };
-  
-  // If rank is already properly cased (current system), return as-is
-  if (rank && rank[0] === rank[0].toUpperCase() && rank.slice(1) === rank.slice(1).toLowerCase()) {
-    return rank;
-  }
-  
-  // Otherwise apply legacy mapping
-  return legacyMap[rank] || rank;
-}
+import {
+  RANK_THRESHOLDS,
+  normalizeRank,
+  calculateRank,
+  getBaseRank,
+  getRankTier,
+  getStarsToNextRank,
+  type TieredRank,
+} from "@shared/ranks";
 
 export async function updateUserStars(
   userId: string,
@@ -148,16 +125,8 @@ export async function updateUserStars(
   };
 }
 
-function calculateRank(stars: number): string {
-  if (stars >= RANK_THRESHOLDS.Prophet) return "Prophet";
-  if (stars >= RANK_THRESHOLDS.Sage) return "Sage";
-  if (stars >= RANK_THRESHOLDS.Oracle) return "Oracle";
-  if (stars >= RANK_THRESHOLDS.Legend) return "Legend";
-  if (stars >= RANK_THRESHOLDS.Master) return "Master";
-  if (stars >= RANK_THRESHOLDS.Elite) return "Elite";
-  if (stars >= RANK_THRESHOLDS.Challenger) return "Challenger";
-  return "Rookie";
-}
+// Re-export helpers from shared module for convenience
+export { getBaseRank, getRankTier, getStarsToNextRank } from "@shared/ranks";
 
 // Helper functions for achievement checking
 async function getUserStatsForAchievements(userId: string) {
@@ -282,8 +251,9 @@ export async function checkAllAchievements(userId: string) {
   if (stats.followerCount >= 50) await awardIfNeeded("social_50");
   if (stats.followerCount >= 125) await awardIfNeeded("social_125");
 
-  // Rank achievement
-  if (stats.rank === "Oracle" || stats.rank === "Sage" || stats.rank === "Prophet") {
+  // Rank achievement - check base rank (without tier)
+  const baseRank = getBaseRank(stats.rank);
+  if (baseRank === "Oracle" || baseRank === "Sage" || baseRank === "Prophet") {
     await awardIfNeeded("reach_oracle");
   }
 }
