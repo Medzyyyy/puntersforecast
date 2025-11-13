@@ -110,7 +110,11 @@ export default function MonthlyCompetition() {
 
                 <div className="mb-4 text-center">
                   <div className="text-sm font-mono text-muted-foreground mb-1">
-                    {format(new Date(currentMonth.startDate), 'MMMM d')} - {format(new Date(currentMonth.endDate), 'MMMM d, yyyy')}
+                    {currentMonth.startDate && currentMonth.endDate ? (
+                      <>{format(new Date(currentMonth.startDate), 'MMMM d')} - {format(new Date(currentMonth.endDate), 'MMMM d, yyyy')}</>
+                    ) : (
+                      'Current Month'
+                    )}
                   </div>
                   <div className="text-2xl font-mono font-bold text-purple-500">$50.00 Prize</div>
                 </div>
@@ -209,7 +213,7 @@ export default function MonthlyCompetition() {
                     
                     <div className="space-y-1">
                       <div className="text-sm font-mono font-bold">
-                        {format(new Date(latestWinner.monthStartDate), 'MMM yyyy')}
+                        {latestWinner.monthStartDate ? format(new Date(latestWinner.monthStartDate), 'MMM yyyy') : '-'}
                       </div>
                       <div className="text-xs text-muted-foreground">Month</div>
                     </div>
@@ -239,7 +243,7 @@ export default function MonthlyCompetition() {
                       >
                         <div className="flex items-center justify-between mb-2">
                           <div className="font-mono text-sm text-muted-foreground">
-                            {format(new Date(winner.monthStartDate), 'MMMM yyyy')}
+                            {winner.monthStartDate ? format(new Date(winner.monthStartDate), 'MMMM yyyy') : '-'}
                           </div>
                         </div>
                         
