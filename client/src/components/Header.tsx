@@ -100,6 +100,21 @@ export function Header({ onMenuClick }: HeaderProps) {
               </Link>
             </Button>
           )}
+
+          {isAuthenticated && isPremium && (
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="font-mono hover-elevate active-elevate-2"
+              data-testid="button-premium-dashboard"
+            >
+              <Link href="/analytics">
+                <span className="hidden sm:inline">Premium Dashboard</span>
+                <span className="sm:hidden">Dashboard</span>
+              </Link>
+            </Button>
+          )}
           
           {isAuthenticated && (
             <>
