@@ -197,8 +197,6 @@ function MonthlyCompetition() {
     return () => clearInterval(interval);
   }, [currentMonth]);
 
-  if (!timeLeft || timeLeft === "Loading...") return null;
-
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Your Position Card */}

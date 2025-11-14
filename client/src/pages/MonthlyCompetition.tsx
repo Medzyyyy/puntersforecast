@@ -42,14 +42,23 @@ export default function MonthlyCompetition() {
     queryKey: ['/api/competitions/monthly/current'],
   });
 
-  const [timeLeft, setTimeLeft] = useState<string>("");
+  const [timeLeft, setTimeLeft] = useState<string>("Loading...");
 
   useEffect(() => {
-    if (!currentMonth) return;
+    if (!currentMonth?.endDate) {
+      setTimeLeft("Loading...");
+      return;
+    }
 
     const updateCountdown = () => {
       const now = new Date();
       const end = new Date(currentMonth.endDate);
+      
+      // Validate dates
+      if (isNaN(end.getTime())) {
+        setTimeLeft("Invalid date");
+        return;
+      }
       
       const days = differenceInDays(end, now);
       const hours = differenceInHours(end, now) % 24;
