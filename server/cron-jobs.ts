@@ -739,19 +739,19 @@ async function processRankDecay() {
     // Rank decay rules:
     // - Inactivity threshold: 14 days
     // - Decay rate: 5 stars per 14 days of inactivity
-    // - Minimum floor: Challenger I (45 stars)
+    // - Minimum floor: Challenger I (cannot decay below this rank)
     const INACTIVITY_THRESHOLD_DAYS = 14;
     const DECAY_STARS_PER_PERIOD = 5;
     const DECAY_PERIOD_DAYS = 14;
-    const MINIMUM_STARS = 45; // Challenger I
+    const MINIMUM_RANK = "Challenger I";
     
-    // Get all users with stars >= 45 (at or above the floor)
+    // Get all users who are above Challenger I
     const allUsers = await db.select({
       id: users.id,
       stars: users.stars,
       rank: users.rank,
       lastActiveDate: users.lastActiveDate,
-    }).from(users).where(gte(users.stars, MINIMUM_STARS));
+    }).from(users);
     
     let decayedCount = 0;
     let totalStarsDecayed = 0;
@@ -765,6 +765,16 @@ async function processRankDecay() {
         continue;
       }
       
+      // Skip if at or below minimum rank floor
+      const { normalizeRank, getBaseRank } = await import("@shared/ranks");
+      const currentRank = normalizeRank(user.rank);
+      const baseRank = getBaseRank(currentRank);
+      
+      // Skip Rookie and Challenger ranks (floor is Challenger I)
+      if (baseRank === "Rookie" || currentRank === MINIMUM_RANK) {
+        continue;
+      }
+      
       // Calculate decay periods (every 14 days of inactivity = 5 stars lost)
       const decayPeriods = Math.floor(daysSinceActivity / DECAY_PERIOD_DAYS);
       const totalDecay = decayPeriods * DECAY_STARS_PER_PERIOD;
@@ -773,31 +783,40 @@ async function processRankDecay() {
         continue;
       }
       
-      // Apply decay but never go below the floor
-      const newStars = Math.max(MINIMUM_STARS, user.stars - totalDecay);
-      const actualDecay = user.stars - newStars;
-      
-      if (actualDecay > 0) {
-        try {
-          // Update stars and recalculate rank
-          const { calculateRank } = await import("@shared/ranks");
-          const newRank = calculateRank(newStars);
-          
+      try {
+        // Apply decay using applyStarDelta (handles demotions automatically)
+        const { applyStarDelta } = await import("@shared/ranks");
+        let rankResult = applyStarDelta(currentRank, user.stars, -totalDecay);
+        
+        // Clamp at Challenger I floor if demotion would go below it
+        const resultBaseRank = getBaseRank(rankResult.rank);
+        if (resultBaseRank === "Rookie") {
+          // Clamp at Challenger I with 0 stars (minimum floor)
+          rankResult = {
+            rank: MINIMUM_RANK,
+            stars: 0,
+            rankChanged: true,
+            direction: "demotion",
+          };
+        }
+        
+        // Only update if something changed
+        if (rankResult.stars !== user.stars || rankResult.rank !== currentRank) {
           await db.update(users)
             .set({
-              stars: newStars,
-              rank: newRank,
+              stars: rankResult.stars,
+              rank: rankResult.rank,
               updatedAt: now,
             })
             .where(eq(users.id, user.id));
           
           decayedCount++;
-          totalStarsDecayed += actualDecay;
+          totalStarsDecayed += totalDecay;
           
-          console.log(`[CRON] Decayed user ${user.id}: ${user.stars} → ${newStars} stars (${actualDecay} lost, ${daysSinceActivity} days inactive)`);
-        } catch (error) {
-          console.error(`[CRON] Error applying decay to user ${user.id}:`, error);
+          console.log(`[CRON] Decayed user ${user.id}: ${currentRank} (${user.stars}★) → ${rankResult.rank} (${rankResult.stars}★) [${totalDecay}★ decay applied, ${daysSinceActivity} days inactive]`);
         }
+      } catch (error) {
+        console.error(`[CRON] Error applying decay to user ${user.id}:`, error);
       }
     }
     
