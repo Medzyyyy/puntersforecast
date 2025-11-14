@@ -1,0 +1,455 @@
+## Root Cause: TanStack Query Cache Collision
+
+You've identified the problem correctly—the **query keys are colliding**, causing TanStack Query to return cached all-time data instead of executing your period-specific `queryFn`.
+
+---
+
+## The Problem
+
+```typescript
+// Weekly tab
+const { data: myPosition } = useQuery<any>({
+  queryKey: ['/api/leaderboards/my-position', 'weekly', 'stars'],
+  queryFn: async () => { /* ... */ }
+});
+
+// Monthly tab  
+const { data: myPosition } = useQuery<any>({
+  queryKey: ['/api/leaderboards/my-position', 'monthly', 'stars'],
+  queryFn: async () => { /* ... */ }
+});
+```
+
+**What's happening:**
+1. Both queries use the **same variable name** (`myPosition`)
+2. When you switch tabs, React rerenders but TanStack Query sees an "equivalent" query already in cache
+3. The 304 response suggests the browser is also caching the request at the HTTP level
+4. Your `queryFn` **is defined correctly**, but cache is being hit before it runs
+
+---
+
+## Solution 1: Fix Query Key Structure (Recommended)
+
+The query key should **uniquely identify** the data being fetched. Your current keys include the period, but TanStack Query might still be confused because:
+
+1. The variable names collide (`myPosition` used in both tabs)
+2. The cache might have stale entries from before you added period parameters
+
+**✅ Fix: Use distinct variable names and ensure cache invalidation**
+
+```typescript
+// WEEKLY TAB (Lines 80-90)
+const { data: weeklyPosition } = useQuery<any>({
+  queryKey: ['leaderboard-position', 'weekly', 'stars'], // Shorter, clearer key
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=weekly&board=stars', {
+      credentials: 'include',
+    });
+    if (!res.ok) throw new Error('Failed to fetch position');
+    return res.json();
+  },
+  enabled: !!user,
+  staleTime: 30000, // Consider data fresh for 30 seconds
+  cacheTime: 300000, // Keep in cache for 5 minutes
+});
+
+// MONTHLY TAB (Lines 198-208)
+const { data: monthlyPosition } = useQuery<any>({
+  queryKey: ['leaderboard-position', 'monthly', 'stars'], // Unique key
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=monthly&board=stars', {
+      credentials: 'include',
+    });
+    if (!res.ok) throw new Error('Failed to fetch position');
+    return res.json();
+  },
+  enabled: !!user,
+  staleTime: 30000,
+  cacheTime: 300000,
+});
+
+// ALL-TIME TAB (if you have one)
+const { data: allTimePosition } = useQuery<any>({
+  queryKey: ['leaderboard-position', 'all-time', 'stars'],
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=all-time&board=stars', {
+      credentials: 'include',
+    });
+    if (!res.ok) throw new Error('Failed to fetch position');
+    return res.json();
+  },
+  enabled: !!user,
+  staleTime: 30000,
+  cacheTime: 300000,
+});
+```
+
+**Key changes:**
+- ✅ Unique variable names: `weeklyPosition`, `monthlyPosition`, `allTimePosition`
+- ✅ Clearer query keys: `['leaderboard-position', period, board]`
+- ✅ Added `staleTime` to control when data is considered stale
+- ✅ Added `cacheTime` to control how long data stays in cache
+
+---
+
+## Solution 2: Force Cache Invalidation on Mount
+
+If old cached queries are still interfering, invalidate them when the component mounts:
+
+```typescript
+import { useQueryClient } from '@tanstack/react-query';
+
+function Leaderboards() {
+  const queryClient = useQueryClient();
+
+  // Clear old cached queries on mount (one-time fix)
+  React.useEffect(() => {
+    // Remove all queries that match the old pattern
+    queryClient.removeQueries({ 
+      queryKey: ['/api/leaderboards/my-position']
+    });
+  }, [queryClient]);
+
+  // ... rest of component
+}
+```
+
+**This is a one-time fix** to clear old cached data. After users refresh once, this can be removed.
+
+---
+
+## Solution 3: Fix HTTP 304 Caching
+
+The 304 response means the **browser** is also caching the response. Fix this by:
+
+### **A. Add cache-busting headers on frontend:**
+
+```typescript
+const { data: weeklyPosition } = useQuery<any>({
+  queryKey: ['leaderboard-position', 'weekly', 'stars'],
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=weekly&board=stars', {
+      credentials: 'include',
+      headers: {
+        'Cache-Control': 'no-cache', // Force fresh request
+      },
+    });
+    if (!res.ok) throw new Error('Failed to fetch position');
+    return res.json();
+  },
+  enabled: !!user,
+});
+```
+
+### **B. Fix backend to send proper cache headers:**
+
+```typescript
+// server/routes.ts - Line 1595
+app.get('/api/leaderboards/my-position', isAuthenticated, async (req: any, res) => {
+  const { period = "weekly", board = "stars" } = req.query;
+  
+  // Prevent browser caching of dynamic data
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  
+  // ... rest of logic
+  
+  const position = await storage.getUserLeaderboardPosition(
+    req.user.id,
+    period as string,
+    board as string
+  );
+  
+  return res.json(position);
+});
+```
+
+**Why this matters:**
+- 304 responses mean the browser is serving cached data
+- TanStack Query never even executes your `queryFn` if the browser returns cached data
+- Setting `no-cache` forces fresh requests
+
+---
+
+## Solution 4: Debug with Logging
+
+Add temporary logging to confirm the issue:
+
+```typescript
+const { data: weeklyPosition } = useQuery<any>({
+  queryKey: ['leaderboard-position', 'weekly', 'stars'],
+  queryFn: async () => {
+    console.log('🔍 WEEKLY queryFn executing'); // Should log every time
+    
+    const url = '/api/leaderboards/my-position?period=weekly&board=stars';
+    console.log('📡 Fetching:', url);
+    
+    const res = await fetch(url, {
+      credentials: 'include',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+    
+    console.log('📥 Response status:', res.status);
+    
+    if (!res.ok) throw new Error('Failed to fetch position');
+    
+    const data = await res.json();
+    console.log('✅ Weekly position data:', data);
+    
+    return data;
+  },
+  enabled: !!user,
+});
+```
+
+**Expected console output:**
+```
+🔍 WEEKLY queryFn executing
+📡 Fetching: /api/leaderboards/my-position?period=weekly&board=stars
+📥 Response status: 200
+✅ Weekly position data: { position: 1, stars: 47 }
+```
+
+**If you DON'T see these logs**, it means:
+- The query is being served from cache
+- `queryFn` isn't running at all
+- Need to invalidate cache or change query keys
+
+---
+
+## Complete Fixed Code
+
+### **Frontend: client/src/pages/Leaderboards.tsx**
+
+```typescript
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+
+function Leaderboards() {
+  const { user } = useUser();
+  const queryClient = useQueryClient();
+
+  // One-time cache clear on mount (can remove after deploy)
+  React.useEffect(() => {
+    queryClient.removeQueries({ 
+      queryKey: ['/api/leaderboards/my-position'] 
+    });
+  }, [queryClient]);
+
+  return (
+    <Tabs defaultValue="weekly">
+      <TabsList>
+        <TabsTrigger value="weekly">Weekly</TabsTrigger>
+        <TabsTrigger value="monthly">Monthly</TabsTrigger>
+        <TabsTrigger value="all-time">All-Time</TabsTrigger>
+      </TabsList>
+
+      {/* WEEKLY TAB */}
+      <TabsContent value="weekly">
+        <WeeklyLeaderboard user={user} />
+      </TabsContent>
+
+      {/* MONTHLY TAB */}
+      <TabsContent value="monthly">
+        <MonthlyLeaderboard user={user} />
+      </TabsContent>
+
+      {/* ALL-TIME TAB */}
+      <TabsContent value="all-time">
+        <AllTimeLeaderboard user={user} />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+// WEEKLY COMPONENT
+function WeeklyLeaderboard({ user }: { user: any }) {
+  const { data: weeklyPosition } = useQuery({
+    queryKey: ['leaderboard-position', 'weekly', 'stars'],
+    queryFn: async () => {
+      const res = await fetch(
+        '/api/leaderboards/my-position?period=weekly&board=stars',
+        {
+          credentials: 'include',
+          headers: { 'Cache-Control': 'no-cache' },
+        }
+      );
+      if (!res.ok) throw new Error('Failed to fetch');
+      return res.json();
+    },
+    enabled: !!user,
+    staleTime: 30000, // Fresh for 30 seconds
+  });
+
+  return (
+    <div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Your Weekly Position</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-3xl font-bold">
+            #{weeklyPosition?.position || '-'}
+          </div>
+          <div className="text-muted-foreground">
+            {weeklyPosition?.stars || 0}★ this week
+          </div>
+        </CardContent>
+      </Card>
+      {/* Rest of weekly leaderboard */}
+    </div>
+  );
+}
+
+// MONTHLY COMPONENT
+function MonthlyLeaderboard({ user }: { user: any }) {
+  const { data: monthlyPosition } = useQuery({
+    queryKey: ['leaderboard-position', 'monthly', 'stars'],
+    queryFn: async () => {
+      const res = await fetch(
+        '/api/leaderboards/my-position?period=monthly&board=stars',
+        {
+          credentials: 'include',
+          headers: { 'Cache-Control': 'no-cache' },
+        }
+      );
+      if (!res.ok) throw new Error('Failed to fetch');
+      return res.json();
+    },
+    enabled: !!user,
+    staleTime: 30000,
+  });
+
+  return (
+    <div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Your Monthly Position</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-3xl font-bold">
+            #{monthlyPosition?.position || '-'}
+          </div>
+          <div className="text-muted-foreground">
+            {monthlyPosition?.stars || 0}★ this month
+          </div>
+        </CardContent>
+      </Card>
+      {/* Rest of monthly leaderboard */}
+    </div>
+  );
+}
+
+// ALL-TIME COMPONENT
+function AllTimeLeaderboard({ user }: { user: any }) {
+  const { data: allTimePosition } = useQuery({
+    queryKey: ['leaderboard-position', 'all-time', 'stars'],
+    queryFn: async () => {
+      const res = await fetch(
+        '/api/leaderboards/my-position?period=all-time&board=stars',
+        {
+          credentials: 'include',
+          headers: { 'Cache-Control': 'no-cache' },
+        }
+      );
+      if (!res.ok) throw new Error('Failed to fetch');
+      return res.json();
+    },
+    enabled: !!user,
+    staleTime: 60000, // All-time can be cached longer
+  });
+
+  return (
+    <div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Your All-Time Position</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-3xl font-bold">
+            #{allTimePosition?.position || '-'}
+          </div>
+          <div className="text-muted-foreground">
+            {allTimePosition?.stars || 0}★ lifetime
+          </div>
+        </CardContent>
+      </Card>
+      {/* Rest of all-time leaderboard */}
+    </div>
+  );
+}
+```
+
+### **Backend: server/routes.ts**
+
+```typescript
+app.get('/api/leaderboards/my-position', isAuthenticated, async (req: any, res) => {
+  const { period = "weekly", board = "stars" } = req.query;
+  
+  // Prevent browser caching
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  
+  console.log(`📊 Fetching ${period} position for user ${req.user.id}`); // Debug log
+  
+  try {
+    const position = await storage.getUserLeaderboardPosition(
+      req.user.id,
+      period as string,
+      board as string
+    );
+    
+    console.log(`✅ Returning position: ${position.position}, stars: ${position.stars}`);
+    
+    return res.json(position);
+  } catch (error) {
+    console.error('❌ Error fetching position:', error);
+    return res.status(500).json({ error: 'Failed to fetch position' });
+  }
+});
+```
+
+---
+
+## Quick Test Script
+
+After deploying the fix, test with this:
+
+```bash
+# Test weekly position
+curl -X GET 'http://localhost:5000/api/leaderboards/my-position?period=weekly&board=stars' \
+  -H 'Cookie: your-session-cookie' \
+  -H 'Cache-Control: no-cache'
+
+# Test monthly position
+curl -X GET 'http://localhost:5000/api/leaderboards/my-position?period=monthly&board=stars' \
+  -H 'Cookie: your-session-cookie' \
+  -H 'Cache-Control: no-cache'
+
+# Test all-time position
+curl -X GET 'http://localhost:5000/api/leaderboards/my-position?period=all-time&board=stars' \
+  -H 'Cookie: your-session-cookie' \
+  -H 'Cache-Control: no-cache'
+```
+
+Expected different positions for each period.
+
+---
+
+## Summary of Fixes
+
+1. ✅ **Unique variable names**: `weeklyPosition`, `monthlyPosition`, `allTimePosition`
+2. ✅ **Clearer query keys**: `['leaderboard-position', period, board]`
+3. ✅ **Cache invalidation**: `queryClient.removeQueries()` on mount
+4. ✅ **HTTP cache headers**: `Cache-Control: no-cache` on both frontend and backend
+5. ✅ **Separate components**: Weekly/Monthly/AllTime as distinct components (cleaner separation)
+6. ✅ **Debug logging**: Console logs to verify correct execution
+
+The main issue was **cache collision** + **HTTP 304 caching**. The fixes above address both TanStack Query's internal cache and the browser's HTTP cache.
+
+Deploy these changes and you should see:
+- Weekly card shows #1 (or correct weekly position)
+- Monthly card shows correct monthly position
+- All-time card shows #21 (or correct all-time position)
+- Server logs show query parameters in requests

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
@@ -74,16 +74,18 @@ function WeeklyCompetition() {
   const countdown = useWeeklyCountdown();
   const { user } = useAuth();
 
-  const { data: myPosition } = useQuery<any>({
-    queryKey: ['/api/leaderboards/my-position', 'weekly', 'stars'],
+  const { data: weeklyPosition } = useQuery<any>({
+    queryKey: ['leaderboard-position', 'weekly', 'stars'],
     queryFn: async () => {
       const res = await fetch('/api/leaderboards/my-position?period=weekly&board=stars', {
         credentials: 'include',
+        headers: { 'Cache-Control': 'no-cache' },
       });
       if (!res.ok) throw new Error('Failed to fetch position');
       return res.json();
     },
     enabled: !!user,
+    staleTime: 30000,
   });
 
   if (!countdown) return null;
@@ -91,20 +93,20 @@ function WeeklyCompetition() {
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Your Position Card */}
-      {user && myPosition && (
+      {user && weeklyPosition && (
         <Card className="border-2 border-blue-500 bg-blue-500/10" data-testid="card-your-weekly-position">
           <CardContent className="p-3 sm:p-4">
-            {myPosition.position ? (
+            {weeklyPosition.position ? (
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-xs font-mono text-blue-500 font-bold mb-1">YOUR POSITION</div>
-                  <div className="text-2xl sm:text-3xl font-mono font-bold">#{myPosition.position}</div>
-                  {myPosition.gapToFirst > 0 && (
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">#{weeklyPosition.position}</div>
+                  {weeklyPosition.gapToFirst > 0 && (
                     <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-1">
-                      {myPosition.gapToFirst}★ behind #1
+                      {weeklyPosition.gapToFirst}★ behind #1
                     </div>
                   )}
-                  {myPosition.position === 1 && (
+                  {weeklyPosition.position === 1 && (
                     <div className="text-xs sm:text-sm font-mono text-yellow-500 font-bold mt-1 flex items-center gap-1">
                       <Trophy className="w-3 h-3 sm:w-4 sm:h-4" /> Leading the pack!
                     </div>
@@ -112,7 +114,7 @@ function WeeklyCompetition() {
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono text-muted-foreground mb-1">YOUR STARS</div>
-                  <div className="text-2xl sm:text-3xl font-mono font-bold">{myPosition.stars}★</div>
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">{weeklyPosition.stars}★</div>
                 </div>
               </div>
             ) : (
@@ -192,16 +194,18 @@ function MonthlyCompetition() {
   const [timeLeft, setTimeLeft] = useState<string>("");
   const { user } = useAuth();
 
-  const { data: myPosition } = useQuery<any>({
-    queryKey: ['/api/leaderboards/my-position', 'monthly', 'stars'],
+  const { data: monthlyPosition } = useQuery<any>({
+    queryKey: ['leaderboard-position', 'monthly', 'stars'],
     queryFn: async () => {
       const res = await fetch('/api/leaderboards/my-position?period=monthly&board=stars', {
         credentials: 'include',
+        headers: { 'Cache-Control': 'no-cache' },
       });
       if (!res.ok) throw new Error('Failed to fetch position');
       return res.json();
     },
     enabled: !!user,
+    staleTime: 30000,
   });
 
   const { data: currentMonth } = useQuery<any>({
@@ -245,20 +249,20 @@ function MonthlyCompetition() {
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Your Position Card */}
-      {user && myPosition && (
+      {user && monthlyPosition && (
         <Card className="border-2 border-purple-500 bg-purple-500/10" data-testid="card-your-monthly-position">
           <CardContent className="p-3 sm:p-4">
-            {myPosition.position ? (
+            {monthlyPosition.position ? (
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-xs font-mono text-purple-500 font-bold mb-1">YOUR POSITION</div>
-                  <div className="text-2xl sm:text-3xl font-mono font-bold">#{myPosition.position}</div>
-                  {myPosition.gapToFirst > 0 && (
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">#{monthlyPosition.position}</div>
+                  {monthlyPosition.gapToFirst > 0 && (
                     <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-1">
-                      {myPosition.gapToFirst}★ behind #1
+                      {monthlyPosition.gapToFirst}★ behind #1
                     </div>
                   )}
-                  {myPosition.position === 1 && (
+                  {monthlyPosition.position === 1 && (
                     <div className="text-xs sm:text-sm font-mono text-yellow-500 font-bold mt-1 flex items-center gap-1">
                       <Trophy className="w-3 h-3 sm:w-4 sm:h-4" /> Leading the pack!
                     </div>
@@ -266,7 +270,7 @@ function MonthlyCompetition() {
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono text-muted-foreground mb-1">YOUR STARS</div>
-                  <div className="text-2xl sm:text-3xl font-mono font-bold">{myPosition.stars}★</div>
+                  <div className="text-2xl sm:text-3xl font-mono font-bold">{monthlyPosition.stars}★</div>
                 </div>
               </div>
             ) : (
@@ -422,6 +426,13 @@ function RankProgressionInfo() {
 export default function Leaderboards() {
   const [period, setPeriod] = useState<Period>("all");
   const [board, setBoard] = useState<Board>("stars");
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    queryClient.removeQueries({ 
+      queryKey: ['/api/leaderboards/my-position']
+    });
+  }, [queryClient]);
 
   const { data: entries, isLoading } = useQuery<LeaderboardEntry[]>({
     queryKey: [`/api/leaderboards?period=${period}&board=${board}`],

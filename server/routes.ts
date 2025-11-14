@@ -1601,19 +1601,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { period = "weekly", board = "stars" } = req.query;
       
-      // Get user details first
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+      
+      console.log(`📊 Fetching ${period} position for user ${userId}`);
+      
       const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
 
-      // Use the dedicated storage method to get exact position
       const positionData = await storage.getUserLeaderboardPosition(userId, period as string, board as string);
       
-      // If storage method failed completely, return error
       if (!positionData) {
         return res.status(500).json({ message: "Failed to calculate position" });
       }
+
+      console.log(`✅ Returning ${period} position: ${positionData.position}, stars: ${positionData.stars}`);
 
       res.json({
         position: positionData.position,
