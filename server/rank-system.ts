@@ -9,15 +9,7 @@ import {
   getRankTier,
   getStarsToNextRank,
   type TieredRank,
-  type BaseRank,
 } from "@shared/ranks";
-
-// Helper to check if rank is Elite or higher
-function isEliteOrHigher(rank: string): boolean {
-  const baseRank = getBaseRank(rank);
-  const eliteAndAbove: BaseRank[] = ["Elite", "Master", "Legend", "Oracle", "Sage", "Prophet"];
-  return eliteAndAbove.includes(baseRank);
-}
 
 export async function updateUserStars(
   userId: string,
@@ -43,13 +35,10 @@ export async function updateUserStars(
   let newLosingStreak = user.losingStreak || 0;
 
   // Confidence-based star rewards/penalties
-  // CRITICAL: HIGH confidence penalties apply to ALL ranks
-  // MEDIUM confidence penalties only apply to Elite+ ranks
-  const isElite = isEliteOrHigher(oldRank);
-  
+  // CRITICAL: MEDIUM and HIGH confidence penalties apply to ALL ranks
   const confidenceMultipliers = {
     LOW: { correct: 1, incorrect: 0 },
-    MEDIUM: { correct: 2, incorrect: isElite ? -1 : 0 },
+    MEDIUM: { correct: 2, incorrect: -1 },
     HIGH: { correct: 3, incorrect: -2 },
   };
 

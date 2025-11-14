@@ -77,7 +77,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Pick Confidence:</span> LOW (+1★ win), MEDIUM (+2★/-1★ for Elite+), HIGH (+3★/-2★ all ranks, Premium)
+                    <span className="font-bold text-foreground">Pick Confidence:</span> LOW (+1★ win), MEDIUM (+2★/-1★), HIGH (+3★/-2★, Premium only)
                   </div>
                 </div>
                 <div className="flex gap-3">

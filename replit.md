@@ -72,6 +72,20 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 ### Recent Changes
 
+#### Confidence-Based Penalty System & Monthly Countdown Fix (November 14, 2025)
+
+**Star Penalty System - Updated Rules:**
+- ✅ **LOW confidence**: +1★ win, no penalty (all ranks)
+- ✅ **MEDIUM confidence**: +2★ win, -1★ loss (ALL ranks)
+- ✅ **HIGH confidence**: +3★ win, -2★ loss (ALL ranks, Premium only)
+- Backend: Removed rank-based filtering for MEDIUM penalties (server/rank-system.ts)
+- Frontend: Updated documentation in Leaderboards (weekly/monthly/rank sections) and CompetitionModal
+
+**Monthly Countdown Bug Fix:**
+- ✅ Fixed "NaNh NaNm" display bug in monthly competition widget
+- Added null checks and date validation (client/src/pages/Leaderboards.tsx)
+- Countdown now displays "Loading..." while fetching data, then shows proper format (e.g., "16d 12h remaining")
+
 #### Complete Gamification System Implementation (November 13, 2025)
 
 **Monthly Competition System - FULLY IMPLEMENTED:**

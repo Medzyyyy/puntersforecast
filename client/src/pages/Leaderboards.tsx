@@ -136,8 +136,8 @@ function WeeklyCompetition() {
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• LOW: +1★ win, no penalty</p>
-                <p>• MEDIUM: +2★ win, -1★ loss (Elite+ only)</p>
-                <p>• HIGH: +3★ win, -2★ loss (ALL ranks, Premium only)</p>
+                <p>• MEDIUM: +2★ win, -1★ loss (all ranks)</p>
+                <p>• HIGH: +3★ win, -2★ loss (all ranks, Premium only)</p>
                 <p>• Streak bonus: +1★ every 6 wins (HIGH: +2★)</p>
               </div>
             </div>
@@ -285,8 +285,8 @@ function MonthlyCompetition() {
               <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• LOW: +1★ win, no penalty</p>
-                <p>• MEDIUM: +2★ win, -1★ loss (Elite+ only)</p>
-                <p>• HIGH: +3★ win, -2★ loss (ALL ranks, Premium only)</p>
+                <p>• MEDIUM: +2★ win, -1★ loss (all ranks)</p>
+                <p>• HIGH: +3★ win, -2★ loss (all ranks, Premium only)</p>
                 <p>• Streak bonus: +1★ every 6 wins (HIGH: +2★)</p>
               </div>
             </div>
@@ -346,8 +346,8 @@ function RankProgressionInfo() {
           
           <div className="mt-4 pt-4 border-t border-border/30 text-xs text-muted-foreground space-y-1">
             <p>• LOW confidence: +1★ win, no penalty</p>
-            <p>• MEDIUM confidence: +2★ win, -1★ loss (Elite+ ranks)</p>
-            <p>• HIGH confidence: +3★ win, -2★ loss (ALL ranks, Premium)</p>
+            <p>• MEDIUM confidence: +2★ win, -1★ loss (all ranks)</p>
+            <p>• HIGH confidence: +3★ win, -2★ loss (all ranks, Premium)</p>
             <p>• Streak bonus: +1★ every 6 wins (HIGH: +2★)</p>
           </div>
         </div>
