@@ -4,12 +4,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { Link } from "wouter";
-import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock, TrendingUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock, TrendingUp, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
 import { differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
+import { RANK_THRESHOLDS, getProphetThreshold, toRomanNumeral } from "@shared/ranks";
 
 interface LeaderboardEntry {
   position: number;
@@ -27,16 +28,46 @@ interface LeaderboardEntry {
 type Period = "daily" | "weekly" | "monthly" | "all";
 type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
 
-const RANK_INFO = [
-  { rank: "Rookie", stars: 0, color: "text-rank-rookie" },
-  { rank: "Challenger", stars: 15, color: "text-rank-apprentice" },
-  { rank: "Elite", stars: 35, color: "text-rank-challenger" },
-  { rank: "Master", stars: 80, color: "text-rank-master" },
-  { rank: "Legend", stars: 150, color: "text-rank-slayer" },
-  { rank: "Oracle", stars: 300, color: "text-rank-oracle" },
-  { rank: "Sage", stars: 500, color: "text-rank-sage" },
-  { rank: "Prophet", stars: 1000, color: "text-rank-prophet" },
-];
+// Generate dynamic rank info including unlimited Prophet tiers
+function generateRankInfo() {
+  const baseRanks = [
+    { rank: "Rookie", stars: RANK_THRESHOLDS.ROOKIE, color: "text-rank-rookie" },
+    { rank: "Challenger I", stars: RANK_THRESHOLDS.CHALLENGER_I, color: "text-rank-apprentice" },
+    { rank: "Challenger II", stars: RANK_THRESHOLDS.CHALLENGER_II, color: "text-rank-apprentice" },
+    { rank: "Challenger III", stars: RANK_THRESHOLDS.CHALLENGER_III, color: "text-rank-apprentice" },
+    { rank: "Elite I", stars: RANK_THRESHOLDS.ELITE_I, color: "text-rank-challenger" },
+    { rank: "Elite II", stars: RANK_THRESHOLDS.ELITE_II, color: "text-rank-challenger" },
+    { rank: "Elite III", stars: RANK_THRESHOLDS.ELITE_III, color: "text-rank-challenger" },
+    { rank: "Master I", stars: RANK_THRESHOLDS.MASTER_I, color: "text-rank-master" },
+    { rank: "Master II", stars: RANK_THRESHOLDS.MASTER_II, color: "text-rank-master" },
+    { rank: "Master III", stars: RANK_THRESHOLDS.MASTER_III, color: "text-rank-master" },
+    { rank: "Legend I", stars: RANK_THRESHOLDS.LEGEND_I, color: "text-rank-slayer" },
+    { rank: "Legend II", stars: RANK_THRESHOLDS.LEGEND_II, color: "text-rank-slayer" },
+    { rank: "Legend III", stars: RANK_THRESHOLDS.LEGEND_III, color: "text-rank-slayer" },
+    { rank: "Oracle I", stars: RANK_THRESHOLDS.ORACLE_I, color: "text-rank-oracle" },
+    { rank: "Oracle II", stars: RANK_THRESHOLDS.ORACLE_II, color: "text-rank-oracle" },
+    { rank: "Oracle III", stars: RANK_THRESHOLDS.ORACLE_III, color: "text-rank-oracle" },
+    { rank: "Sage I", stars: RANK_THRESHOLDS.SAGE_I, color: "text-rank-sage" },
+    { rank: "Sage II", stars: RANK_THRESHOLDS.SAGE_II, color: "text-rank-sage" },
+    { rank: "Sage III", stars: RANK_THRESHOLDS.SAGE_III, color: "text-rank-sage" },
+    { rank: "Prophet I", stars: getProphetThreshold(1), color: "text-rank-prophet" },
+    { rank: "Prophet II", stars: getProphetThreshold(2), color: "text-rank-prophet" },
+    { rank: "Prophet III", stars: getProphetThreshold(3), color: "text-rank-prophet" },
+  ];
+
+  // Add Prophet IV through Prophet X (tiers 4-10)
+  for (let tier = 4; tier <= 10; tier++) {
+    baseRanks.push({
+      rank: `Prophet ${toRomanNumeral(tier)}`,
+      stars: getProphetThreshold(tier),
+      color: "text-rank-prophet"
+    });
+  }
+
+  return baseRanks;
+}
+
+const RANK_INFO = generateRankInfo();
 
 function WeeklyCompetition() {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -308,7 +339,7 @@ function RankProgressionInfo() {
       >
         <div className="flex items-center gap-2">
           <Info className="w-4 h-4 text-muted-foreground" />
-          <span className="text-muted-foreground">Rank Progression System</span>
+          <span className="text-muted-foreground">Rank Progression & Decay System</span>
         </div>
         {isExpanded ? (
           <ChevronUp className="w-4 h-4 text-muted-foreground" />
@@ -325,24 +356,44 @@ function RankProgressionInfo() {
                 key={rank.rank}
                 className={cn(
                   "flex items-center justify-between py-2 px-3 border border-border/30 bg-card/30",
-                  index === RANK_INFO.length - 1 && "border-yellow-500/20 bg-yellow-500/5"
+                  rank.rank.startsWith("Prophet") && "border-yellow-500/20 bg-yellow-500/5"
                 )}
-                data-testid={`rank-info-${rank.rank.toLowerCase()}`}
+                data-testid={`rank-info-${rank.rank.toLowerCase().replace(/ /g, '-')}`}
               >
                 <span className={cn("font-bold", rank.color)}>{rank.rank.toUpperCase()}</span>
                 <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">{rank.stars}★</span>
+                  <span className="text-muted-foreground">{rank.stars.toLocaleString()}★</span>
                   {index < RANK_INFO.length - 1 && (
                     <span className="text-muted-foreground text-xs">
-                      ({RANK_INFO[index + 1].stars - rank.stars} to next)
+                      ({(RANK_INFO[index + 1].stars - rank.stars).toLocaleString()} to next)
                     </span>
                   )}
                 </div>
               </div>
             ))}
           </div>
+
+          {/* Unlimited Prophet Progression Explanation */}
+          <div className="mt-4 pt-4 border-t border-yellow-500/20 bg-yellow-500/5 p-3 text-xs space-y-1">
+            <p className="text-yellow-500 font-bold mb-1">UNLIMITED PROPHET PROGRESSION</p>
+            <p className="text-muted-foreground">• Prophet ranks keep climbing—each new tier costs +1,000★</p>
+            <p className="text-muted-foreground">• Prophet IV begins at 7,200★, Prophet X at 13,200★</p>
+            <p className="text-muted-foreground">• No rank cap—challenge yourself to reach Prophet XX and beyond!</p>
+          </div>
+
+          {/* Rank Decay System */}
+          <div className="mt-4 pt-4 border-t border-red-500/20 bg-red-500/5 p-3 text-xs space-y-1">
+            <p className="text-red-500 font-bold mb-1 flex items-center gap-1">
+              <AlertTriangle className="w-3 h-3" /> RANK DECAY SYSTEM
+            </p>
+            <p className="text-muted-foreground">• Inactive users lose 5★ every 14 days of inactivity</p>
+            <p className="text-muted-foreground">• Activity tracked by daily picks and logins</p>
+            <p className="text-muted-foreground">• Minimum rank floor: Challenger I (cannot decay below 45★)</p>
+            <p className="text-muted-foreground">• Stay active to protect your rank!</p>
+          </div>
           
           <div className="mt-4 pt-4 border-t border-border/30 text-xs text-muted-foreground space-y-1">
+            <p className="font-bold mb-1">SCORING SYSTEM</p>
             <p>• LOW confidence: +1★ win, no penalty</p>
             <p>• MEDIUM confidence: +2★ win, -1★ loss (all ranks)</p>
             <p>• HIGH confidence: +3★ win, -2★ loss (all ranks, Premium)</p>

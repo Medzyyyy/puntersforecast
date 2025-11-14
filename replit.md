@@ -1,7 +1,7 @@
 # PuntersForecast
 
 ### Overview
-PuntersForecast is a minimalist, terminal-inspired sports prediction platform that utilizes an AI system ("The Machine") to provide daily NBA and EPL match predictions. It aims to engage users through gamified features, including earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform boasts a retro monochrome aesthetic and an analytics-driven AI engine for win probability based on multi-factor analysis, using betting odds only as a reference.
+PuntersForecast is a minimalist, terminal-inspired sports prediction platform that provides daily NBA and EPL match predictions using an AI system ("The Machine"). Its core purpose is to engage users through gamified features such as star earning, streak building, an unlimited rank-based progression system with Prophet ranks (1000 stars per tier, no cap), rank decay for inactive users (5★ per 14 days, floor at Challenger I), real-time match chat, achievements, and leaderboards. Daily challenges offer bonus stars and randomly reward free users with bonus Second Chance or Consensus View power-up uses. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that determines win probabilities based on multi-factor analysis, using betting odds only as a reference. The business vision is to create a compelling, gamified experience around sports predictions, leveraging advanced AI to deliver accurate and engaging content to users.
 
 ### User Preferences
 Preferred communication style: Simple, everyday language.
@@ -9,49 +9,31 @@ Preferred communication style: Simple, everyday language.
 ### System Architecture
 
 #### UI/UX Decisions
-The platform features a retro monochrome, terminal-inspired design with monospace fonts and zero border radius, enforced by a custom design system built with Shadcn/ui and Radix UI primitives. It includes mobile viewport optimization.
+The platform uses a retro monochrome, terminal-inspired design with monospace fonts and zero border radius, enforced by a custom design system built with Shadcn/ui and Radix UI primitives. It is optimized for mobile viewports.
 
 #### Technical Implementations
 **Frontend:** React 18, TypeScript, Vite, Wouter for routing, TanStack Query for server state management, WebSockets for real-time updates, and Tailwind CSS for styling.
-**Backend:** Node.js, Express.js, and TypeScript. Drizzle ORM for type-safe PostgreSQL interactions. Authentication via Replit Auth (OIDC) and Passport.js with session storage. Implements a RESTful API and WebSocket server.
-**AI System:** Utilizes Groq AI (Llama-3.3-70B-Versatile) for automated prediction generation and detailed analysis. It employs sport-specific prompts and an analytics engine that calculates win probability based on a weighted multi-factor model. Key components include:
--   **Elo Rating System:** Calculates team strength with sport-specific K-factors and home advantage.
--   **Non-linear Rest Curve:** Adjusts player performance based on recovery time.
--   **Bayesian Reliability Scoring:** Validates team memory and prevents small-sample overfitting.
--   **Isotonic Calibration:** Ensures predicted probabilities are well-calibrated.
--   **Logistic Regression:** Automatically learns optimal weights for prediction factors (Elo, team stats, injuries, H2H, rest, home advantage) with separate models for NBA and EPL.
--   **Enhanced Player-Stats Analytics (14-Feature Model):** Incorporates player-level performance data and additional team performance metrics (e.g., offensive/defensive rating differential, recent form, depth score) for improved accuracy, with a fallback to a 6-feature model if player stats are unavailable.
--   **Monte Carlo Uncertainty Quantification:** Provides confidence intervals and risk scores for predictions.
--   **Automated ML Pipeline:** Daily cron jobs orchestrate model training, calibration, Elo updates, and metrics tracking.
-
-**Data Flow:** Raw AI confidence is calibrated, displayed, and logged for daily metric computation and model retraining.
-**Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and various ML-specific tables.
+**Backend:** Node.js, Express.js, and TypeScript. Drizzle ORM for type-safe PostgreSQL interactions. Authentication uses Replit Auth (OIDC) and Passport.js with session storage, implementing a RESTful API and WebSocket server.
+**AI System:** Utilizes Groq AI (Llama-3.3-70B-Versatile) for automated prediction and analysis. The analytics engine calculates win probability via a weighted multi-factor model, including an Elo Rating System, Non-linear Rest Curve, Bayesian Reliability Scoring, Isotonic Calibration, and Logistic Regression to learn optimal weights. It features an Enhanced Player-Stats Analytics (14-Feature Model) with a fallback, and Monte Carlo Uncertainty Quantification for confidence intervals. An automated ML pipeline orchestrates daily model training, calibration, and updates.
+**Data Flow:** Raw AI confidence is calibrated, displayed, and logged for daily metrics and model retraining.
+**Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM, supporting users, teams, matches, predictions, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification:** Star-earning for correct picks (no penalties for losses), streak building, rank-based progression, achievements, and leaderboards. Users only gain stars, never lose them.
+*   **Gamification:** Star-earning for correct picks with confidence-based penalties, streak building, unlimited rank-based progression with Prophet ranks (1000 stars per tier, no cap), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards.
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
-*   **Competitions:**
-    -   **Weekly Competition ($20 prize):** Highest stars in the current week (Sunday-Sunday, ET). Manual payout by admin. Winner captured automatically via cron job at 11:59 PM ET every Sunday.
-    -   **Monthly Competition ($50 prize):** Highest cumulative stars in the current month (1st-last day, ET). Manual payout by admin. Winner captured automatically via cron job at 11:59 PM ET on last day of each month.
-*   **Daily Challenges:** Four challenges available daily for all users (not tiered):
-    -   **Perfect Day** (3 bonus stars): Go undefeated today
-    -   **Streak Keeper** (2 bonus stars): Maintain any active streak today
-    -   **Contrarian King** (3 bonus stars): Pick against >70% consensus and go 2/2+
-    -   **AI Whisperer** (2 bonus stars): Match AI on all picks today and go 3/4+
-*   **Power-Ups (Premium Only):** Weekly-limited power-ups for strategic gameplay:
-    -   **Double Down** (2 per week): Earn 2x stars if correct, lose 2x if wrong
-    -   **Safety Net** (2 per week): Protected pick - wrong = lose 0 stars
-    -   **Oracle Mode** (1 per week): See AI's exact confidence before picking
-    -   **Perfect Week Insurance** (1 per month): +5 bonus stars if going 20/20 or better
+*   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs at 11:59 PM ET.
+*   **Daily Challenges:** Four daily challenges (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards free users +1 bonus Second Chance or Consensus View power-up use (50/50 chance).
+*   **Power-Ups:** 
+    - **Premium-Exclusive:** Double Down (2/week), Safety Net (2/week), Oracle Mode (1/week), Perfect Week Insurance (1/month)
+    - **Free with Bonus System:** Second Chance (1/day + bonus from challenges), Consensus View (1/day + bonus from challenges)
 *   **Social Interaction:** Real-time public match chat, direct messaging, and a notification system.
-*   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, notification triggers, weekly/monthly winner capture, and daily challenge resets.
-*   **Betting Lab (Experimental):** A simulation system for tracking hypothetical betting performance.
-*   **GDPR Compliance:** Includes Privacy Policy, Terms of Service, cookie banner, data export, and account deletion.
-*   **ML Monitoring Dashboard:** Full-stack implementation with backend APIs and frontend visualizations for metrics trends, calibration curves, weight evolution, Elo rating trends, and uncertainty quantification.
-*   **Team Profile Pages:** Individual team analytics pages displaying Elo-based power ratings, team memory patterns, and recent graded match history.
-*   **CBS Sports-Inspired Power Rankings:** Featured on the Analytics page, displaying all NBA and EPL teams ranked by Elo rating with "Biggest Movers" highlights and filtering options.
-*   **Player Statistics (NBA):** Detailed box scores for completed NBA games, fetched from ESPN, displaying player stats (minutes, points, rebounds, assists, shooting stats, plus/minus).
-*   **Premium Tier System ("Pro Punter"):** $9.99/month subscription offering early access to AI analysis, full analytics dashboard, glossy blue verification badge, power-ups (Double Down, Safety Net, Oracle Mode), and weekly username changes. Includes admin capabilities for user and subscription management, and ML validation. Stripe is integrated for subscription processing with a two-step subscription flow: (1) Features landing page showcasing premium benefits, (2) Secure payment form after user opts in. Mobile-optimized with responsive header showing "PF" logo on small screens and prominent upgrade button for non-premium users.
+*   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and gamification resets.
+*   **ML Monitoring Dashboard:** Full-stack implementation for visualizing metrics trends, calibration curves, and Elo rating trends.
+*   **Team Profile Pages:** Individual team analytics displaying Elo-based power ratings and match history.
+*   **CBS Sports-Inspired Power Rankings:** Displaying NBA and EPL teams ranked by Elo rating.
+*   **Player Statistics (NBA):** Detailed box scores for completed NBA games.
+*   **Premium Tier System ("Pro Punter"):** A $9.99/month subscription offering early AI analysis access, full analytics dashboard, power-ups, and other exclusive features. Stripe is integrated for subscription processing.
+*   **Star Penalty System:** Penalties apply for losses based on confidence levels (Medium: -1★, High: -2★), while Low confidence has no penalty.
 
 ### External Dependencies
 
@@ -59,117 +41,12 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **Replit Auth:** OpenID Connect (OIDC) user authentication.
 
 #### Real-Time Communication
-*   **WebSocket Protocol:** Bidirectional messaging between client and server.
+*   **WebSocket Protocol:** Bidirectional messaging.
 
 #### External Data Providers
-*   **ESPN Hidden API:** Real-time NBA/EPL live scores, schedules, match data, team standings, team rosters, and EPL play-by-play events.
+*   **ESPN Hidden API:** Real-time NBA/EPL live scores, schedules, match data, team standings, rosters, and EPL play-by-play.
 *   **BallDontLie GOAT Tier API:** NBA injuries, team statistics, and historical game data.
 *   **Groq LLM API:** Automated prediction generation and AI post-mortem analysis (Llama-3.3-70B-Versatile).
 *   **Odds API:** Betting odds and line movement analysis.
 *   **Brave Search API:** Web search and news aggregation.
-*   **ESPN Injury API:** Fallback for NBA injury data.
 *   **Stripe:** Payment processing for subscriptions.
-
-### Recent Changes
-
-#### Simplified Triple Threat UX & Free AI Analysis (November 14, 2025)
-
-**Triple Threat Power-Up Simplification:**
-- ✅ Removed redundant checkbox - HIGH confidence is now automatically available for premium users
-- ✅ HIGH confidence button shows remaining uses (e.g., "+3 / -2★ 🔒 (1x)")
-- ✅ Selecting HIGH automatically consumes a Triple Threat power-up (no manual activation needed)
-- ✅ Button is disabled when no power-ups remain
-- ✅ Active configuration summary shows when HIGH confidence is selected
-- UX Flow: Premium user with power-ups → Select HIGH → Power-up auto-activates → Submit pick
-
-**AI Analysis Now Free:**
-- ✅ Removed premium gate from AI analysis display
-- ✅ Full analysis visible to all users (including guests without accounts)
-- ✅ Backend always returns `fullAnalysis` field (no premium check)
-- ✅ Updated comment: "Full analysis is now FREE for all users"
-
-#### Confidence-Based Penalty System & Monthly Countdown Fix (November 14, 2025)
-
-**Star Penalty System - Updated Rules:**
-- ✅ **LOW confidence**: +1★ win, no penalty (all ranks)
-- ✅ **MEDIUM confidence**: +2★ win, -1★ loss (ALL ranks)
-- ✅ **HIGH confidence**: +3★ win, -2★ loss (ALL ranks, Premium only)
-- Backend: Removed rank-based filtering for MEDIUM penalties (server/rank-system.ts)
-- Frontend: Updated documentation in Leaderboards (weekly/monthly/rank sections) and CompetitionModal
-
-**Monthly Countdown Bug Fix:**
-- ✅ Fixed "NaNh NaNm" display bug in monthly competition widget
-- Added null checks and date validation (client/src/pages/Leaderboards.tsx)
-- Countdown now displays "Loading..." while fetching data, then shows proper format (e.g., "16d 12h remaining")
-
-#### Complete Gamification System Implementation (November 13, 2025)
-
-**Monthly Competition System - FULLY IMPLEMENTED:**
-- Backend:
-  - Storage methods: `getMonthlyLeaderboard()`, `captureMonthlyWinner()`, `getAllMonthlyWinners()`
-  - API endpoints: `GET /api/monthly-competition/leaderboard`, `GET /api/monthly-competition/winners`
-  - Cron job: Automated winner capture on last day of month at 11:59 PM ET
-  - Database: `monthlyWinners` table with proper Eastern timezone date bounds
-- Frontend:
-  - Dedicated `/monthly-competition` page with live countdown timer
-  - Current leaderboard display with top performers
-  - Historical winners section with prize amounts ($50)
-  - Mobile-responsive layout with proper test-id coverage
-- Prize Structure: $50 per month for highest cumulative stars
-
-**Daily Challenges System - FULLY IMPLEMENTED:**
-- Backend:
-  - Storage methods: `getCurrentDailyChallenges()`, `getUserChallengeProgress()`, `getChallengeHistory()`
-  - API endpoints: `GET /api/challenges/current`, `GET /api/challenges/history`
-  - Automatic challenge seeding on server startup
-  - Eastern timezone date handling for consistent daily resets
-- Frontend:
-  - Homepage widget (`DailyChallengesWidget`) showing current progress
-  - Dedicated `/challenges` page with 7-day history and detailed descriptions
-  - Visual progress indicators with completion badges
-  - Mobile-responsive layout
-- Challenges Available (All users, all days):
-  - Perfect Day (3 bonus stars): Go undefeated today
-  - Streak Keeper (2 bonus stars): Maintain any active streak today
-  - Contrarian King (3 bonus stars): Pick against >70% consensus and go 2/2+
-  - AI Whisperer (2 bonus stars): Match AI on all picks today and go 3/4+
-
-**Premium Power-Ups System - FULLY IMPLEMENTED:**
-- Backend:
-  - Storage methods: Full CRUD operations for power-ups and activations
-  - API endpoints: Premium-gated with proper authentication checks
-  - Automated reset cron jobs: Weekly (Sunday 11:59 PM ET), Monthly (last day 11:59 PM ET)
-  - Power-up limits enforced server-side via `POWER_UP_LIMITS` constants
-- Frontend:
-  - Activation UI in `PredictionCard` with collapsible power-up selector
-  - Oracle Mode confidence reveal (exact percentage displayed when activated)
-  - Visual indicators for active power-ups on pick buttons
-  - Loading states and premium user gating
-  - Proper state management (collapsible closes after pick submission)
-- Power-Ups:
-  - Double Down (2/week): Earn 2x stars if correct, lose 2x if wrong
-  - Safety Net (2/week): Protected pick - wrong = lose 0 stars
-  - Oracle Mode (1/week): See AI's exact confidence before picking
-  - Perfect Week Insurance (1/month): +5 bonus stars if going 20/20 or better
-- Integration Status:
-  - ✅ Activation flow (before pick submission)
-  - ⏳ Grading flow (to be integrated in `server/sports-api.ts` auto-grading)
-  - ⏳ Perfect Week Insurance processing (to be integrated in weekly cron)
-
-**Victory Log Enhancement - FULLY IMPLEMENTED:**
-- Added prominent Monthly Competition cross-promotion CTA
-- Purple gradient card with Crown icon linking to `/monthly-competition`
-- Clear separation of weekly ($20) vs monthly ($50) competitions
-- Uses valid HTML with Button onClick navigation (wouter's `setLocation`)
-- Maintains focus on weekly winners while promoting monthly competition
-
-**Technical Notes:**
-- All systems use Eastern timezone consistently for date boundaries
-- Premium features properly gated with authentication checks
-- Loading states and error handling implemented throughout
-- Comprehensive test-id coverage for automated testing
-- Cron jobs coordinated to avoid conflicts (winner capture before power-up resets)
-
-**Integration Points Remaining:**
-1. Power-up effects in pick grading flow (`server/sports-api.ts`)
-2. Perfect Week Insurance bonus calculation in weekly cron job
