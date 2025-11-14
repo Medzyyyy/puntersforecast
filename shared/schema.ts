@@ -68,6 +68,7 @@ export const users = pgTable("users", {
   isBanned: boolean("is_banned").notNull().default(false),
   bannedReason: text("banned_reason"),
   bannedAt: timestamp("banned_at"),
+  lastActiveDate: timestamp("last_active_date").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
