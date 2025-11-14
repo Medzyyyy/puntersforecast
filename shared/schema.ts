@@ -49,6 +49,8 @@ export const users = pgTable("users", {
   losingStreak: integer("losing_streak").notNull().default(0),
   tripleThreatsUsedToday: integer("triple_threats_used_today").notNull().default(0),
   streakProtectionsUsedToday: integer("streak_protections_used_today").notNull().default(0),
+  secondChancesUsedToday: integer("second_chances_used_today").notNull().default(0),
+  consensusViewsUsedToday: integer("consensus_views_used_today").notNull().default(0),
   lastPowerUpReset: timestamp("last_power_up_reset").defaultNow(),
   emailVerified: boolean("email_verified").notNull().default(false),
   country: varchar("country"),

@@ -157,6 +157,12 @@ export interface IStorage {
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
   getPicksByMatch(matchId: string): Promise<Pick[]>;
+  deleteUserPick(userId: string, matchId: string): Promise<void>;
+  undoPickWithTransaction(params: {
+    userId: string;
+    matchId: string;
+    choice: "AGREE" | "DISAGREE";
+  }): Promise<void>;
   createPickWithTransaction(params: {
     pick: InsertPick;
     powerUpValidation: {
@@ -172,6 +178,7 @@ export interface IStorage {
   
   getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined>;
   updateCommunityCounter(matchId: string, data: Partial<CommunityCounter>): Promise<CommunityCounter>;
+  decrementCommunityCounter(matchId: string, choice: "AGREE" | "DISAGREE"): Promise<void>;
   
   getDailyGold(date: Date): Promise<DailyGold | undefined>;
   createDailyGold(gold: InsertDailyGold): Promise<DailyGold>;
@@ -678,6 +685,43 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(picks).where(eq(picks.matchId, matchId));
   }
 
+  async deleteUserPick(userId: string, matchId: string): Promise<void> {
+    await db.delete(picks).where(and(eq(picks.userId, userId), eq(picks.matchId, matchId)));
+  }
+
+  async undoPickWithTransaction(params: {
+    userId: string;
+    matchId: string;
+    choice: "AGREE" | "DISAGREE";
+  }): Promise<void> {
+    await db.transaction(async (tx) => {
+      // 1. Delete the pick
+      await tx.delete(picks).where(and(eq(picks.userId, params.userId), eq(picks.matchId, params.matchId)));
+
+      // 2. Decrement community counter (with row-level lock to prevent race conditions)
+      const agreeDecrement = params.choice === "AGREE" ? 1 : 0;
+      const disagreeDecrement = params.choice === "DISAGREE" ? 1 : 0;
+
+      const [existingCounter] = await tx
+        .select()
+        .from(communityCounter)
+        .where(eq(communityCounter.matchId, params.matchId))
+        .for('update'); // Row-level lock
+
+      if (existingCounter) {
+        await tx
+          .update(communityCounter)
+          .set({
+            agreeCount: sql`GREATEST(0, ${communityCounter.agreeCount} - ${agreeDecrement})`,
+            disagreeCount: sql`GREATEST(0, ${communityCounter.disagreeCount} - ${disagreeDecrement})`,
+            updatedAt: new Date(),
+          })
+          .where(eq(communityCounter.matchId, params.matchId));
+      }
+      // If counter doesn't exist, it's OK - match may have been cleaned up
+    });
+  }
+
   async getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined> {
     const [counter] = await db.select().from(communityCounter).where(eq(communityCounter.matchId, matchId));
     return counter;
@@ -693,6 +737,20 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return counter;
+  }
+
+  async decrementCommunityCounter(matchId: string, choice: "AGREE" | "DISAGREE"): Promise<void> {
+    const agreeDecrement = choice === "AGREE" ? 1 : 0;
+    const disagreeDecrement = choice === "DISAGREE" ? 1 : 0;
+
+    await db
+      .update(communityCounter)
+      .set({
+        agreeCount: sql`GREATEST(0, ${communityCounter.agreeCount} - ${agreeDecrement})`,
+        disagreeCount: sql`GREATEST(0, ${communityCounter.disagreeCount} - ${disagreeDecrement})`,
+        updatedAt: new Date(),
+      })
+      .where(eq(communityCounter.matchId, matchId));
   }
 
   async getDailyGold(date: Date): Promise<DailyGold | undefined> {

@@ -56,6 +56,8 @@ interface PredictionData {
 interface PowerUpsAvailable {
   tripleThreatsAvailable: number;
   streakProtectionsAvailable: number;
+  secondChancesAvailable: number;
+  consensusViewsAvailable: number;
 }
 
 type ConfidenceLevel = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -107,12 +109,19 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const [linkCopied, setLinkCopied] = useState(false);
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel>('LOW');
   const [useStreakProtection, setUseStreakProtection] = useState(false);
+  const [useConsensusView, setUseConsensusView] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   // Track prediction view on mount
   useEffect(() => {
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
+
+  // Fetch power-ups only for premium users
+  const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
+    queryKey: ['/api/powerups/available'],
+    enabled: isPremium && isAuthenticated,
+  });
 
   // Auto-downgrade confidence to LOW when Triple Threat runs out
   useEffect(() => {
@@ -124,12 +133,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       });
     }
   }, [powerUps, confidenceLevel, toast]);
-
-  // Fetch power-ups only for premium users
-  const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
-    queryKey: ['/api/powerups/available'],
-    enabled: isPremium && isAuthenticated,
-  });
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {

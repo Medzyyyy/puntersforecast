@@ -540,12 +540,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({
           tripleThreatsAvailable: 0,
           streakProtectionsAvailable: 0,
+          secondChancesAvailable: 0,
+          consensusViewsAvailable: 0,
         });
       }
 
       // Daily limits
       const TRIPLE_THREAT_DAILY_LIMIT = 1;
       const STREAK_PROTECTION_DAILY_LIMIT = 1;
+      const SECOND_CHANCE_DAILY_LIMIT = 1;
+      const CONSENSUS_VIEW_DAILY_LIMIT = 1;
 
       // Check if daily reset needed (same logic as pick creation)
       const now = new Date();
@@ -564,16 +568,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       let currentTripleThreatsUsed = user.tripleThreatsUsedToday || 0;
       let currentStreakProtectionsUsed = user.streakProtectionsUsedToday || 0;
+      let currentSecondChancesUsed = user.secondChancesUsedToday || 0;
+      let currentConsensusViewsUsed = user.consensusViewsUsedToday || 0;
       
       if (needsReset) {
         currentTripleThreatsUsed = 0;
         currentStreakProtectionsUsed = 0;
+        currentSecondChancesUsed = 0;
+        currentConsensusViewsUsed = 0;
         // Note: Reset happens lazily on next pick submission
       }
 
       res.json({
         tripleThreatsAvailable: Math.max(0, TRIPLE_THREAT_DAILY_LIMIT - currentTripleThreatsUsed),
         streakProtectionsAvailable: Math.max(0, STREAK_PROTECTION_DAILY_LIMIT - currentStreakProtectionsUsed),
+        secondChancesAvailable: Math.max(0, SECOND_CHANCE_DAILY_LIMIT - currentSecondChancesUsed),
+        consensusViewsAvailable: Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT - currentConsensusViewsUsed),
       });
     } catch (error: any) {
       console.error("Error fetching power-ups:", error);
@@ -1175,17 +1185,153 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/community/:matchId', async (req: any, res) => {
+  /**
+   * POST /api/picks/undo
+   * Undo the most recent pick (Second Chance power-up)
+   */
+  app.post('/api/picks/undo', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { matchId } = req.body;
+      if (!matchId) {
+        return res.status(400).json({ message: "Missing matchId" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Check premium status
+      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
+      if (!isPremium) {
+        return res.status(403).json({ message: "Premium feature: Second Chance power-up required" });
+      }
+
+      // Check if user has Second Chance available
+      const SECOND_CHANCE_DAILY_LIMIT = 1;
+      const now = new Date();
+      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
+      let needsReset = false;
+      
+      if (!lastReset) {
+        needsReset = true;
+      } else {
+        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
+        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
+        needsReset = etNowDay > etLastResetDay;
+      }
+
+      let currentSecondChancesUsed = user.secondChancesUsedToday || 0;
+      if (needsReset) {
+        currentSecondChancesUsed = 0;
+      }
+
+      const secondChancesAvailable = Math.max(0, SECOND_CHANCE_DAILY_LIMIT - currentSecondChancesUsed);
+      if (secondChancesAvailable === 0) {
+        return res.status(403).json({ message: "No Second Chance power-ups remaining today" });
+      }
+
+      // Check if pick exists
+      const userPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!userPick) {
+        return res.status(404).json({ message: "No pick found for this match" });
+      }
+
+      // Check if match has started (can't undo after match starts)
+      const match = await storage.getMatch(matchId);
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      if (match.status !== 'SCHEDULED') {
+        return res.status(400).json({ message: "Cannot undo pick after match has started" });
+      }
+
+      // Undo pick with transaction (delete + decrement counter atomically)
+      await storage.undoPickWithTransaction({
+        userId,
+        matchId,
+        choice: userPick.choice as "AGREE" | "DISAGREE",
+      });
+
+      // Increment second chances used
+      await storage.updateUser(userId, {
+        secondChancesUsedToday: currentSecondChancesUsed + 1,
+        lastPowerUpReset: needsReset ? now : user.lastPowerUpReset,
+      });
+
+      res.json({ message: "Pick successfully undone" });
+    } catch (error) {
+      console.error("Error undoing pick:", error);
+      res.status(500).json({ message: "Failed to undo pick" });
+    }
+  });
+
+  app.get('/api/community/:matchId', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session?.userId;
       const { matchId } = req.params;
 
-      if (userId) {
-        const userPick = await storage.getUserPickForMatch(userId, matchId);
-        if (!userPick) {
-          return res.status(403).json({ message: "Must make a pick to view community stats" });
-        }
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
       }
+
+      // Must have made a pick first
+      const userPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!userPick) {
+        return res.status(403).json({ message: "Must make a pick to view community stats" });
+      }
+
+      // Check if user has used Consensus View power-up
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Check premium status
+      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
+      if (!isPremium) {
+        return res.status(403).json({ message: "Premium feature: Consensus View power-up required" });
+      }
+
+      // Check if user has Consensus View available
+      const CONSENSUS_VIEW_DAILY_LIMIT = 1;
+      const now = new Date();
+      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
+      let needsReset = false;
+      
+      if (!lastReset) {
+        needsReset = true;
+      } else {
+        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
+        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
+        needsReset = etNowDay > etLastResetDay;
+      }
+
+      let currentConsensusViewsUsed = user.consensusViewsUsedToday || 0;
+      if (needsReset) {
+        currentConsensusViewsUsed = 0;
+      }
+
+      const consensusViewsAvailable = Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT - currentConsensusViewsUsed);
+      if (consensusViewsAvailable === 0) {
+        return res.status(403).json({ message: "No Consensus View power-ups remaining today" });
+      }
+
+      // Increment consensus views used
+      await storage.updateUser(userId, {
+        consensusViewsUsedToday: currentConsensusViewsUsed + 1,
+        lastPowerUpReset: needsReset ? now : user.lastPowerUpReset,
+      });
 
       const counter = await storage.getCommunityCounter(matchId);
       res.json(counter || { agreeCount: 0, disagreeCount: 0 });
