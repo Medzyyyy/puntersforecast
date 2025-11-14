@@ -1832,10 +1832,10 @@ export class DatabaseStorage implements IStorage {
 
       // For stars board only (simplest implementation)
       if (board === "stars") {
-        // For now, we only track cumulative stars, not weekly/daily splits
-        // All periods use the main stars column
-        const starColumn = users.stars;
-        const userStars = user.stars || 0;
+        // For all-time period, use totalCareerStars. For others, use within-tier stars
+        const isAllTime = period === "all";
+        const starColumn = isAllTime ? users.totalCareerStars : users.stars;
+        const userStars = isAllTime ? (user.totalCareerStars || 0) : (user.stars || 0);
 
         // Get top user's stars (even for zero-star users)
         const topUserResult = await db
