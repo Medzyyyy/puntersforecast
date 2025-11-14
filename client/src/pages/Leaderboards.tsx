@@ -75,7 +75,14 @@ function WeeklyCompetition() {
   const { user } = useAuth();
 
   const { data: myPosition } = useQuery<any>({
-    queryKey: ['/api/leaderboards/my-position?period=weekly&board=stars'],
+    queryKey: ['/api/leaderboards/my-position', 'weekly', 'stars'],
+    queryFn: async () => {
+      const res = await fetch('/api/leaderboards/my-position?period=weekly&board=stars', {
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Failed to fetch position');
+      return res.json();
+    },
     enabled: !!user,
   });
 
@@ -186,7 +193,14 @@ function MonthlyCompetition() {
   const { user } = useAuth();
 
   const { data: myPosition } = useQuery<any>({
-    queryKey: ['/api/leaderboards/my-position?period=monthly&board=stars'],
+    queryKey: ['/api/leaderboards/my-position', 'monthly', 'stars'],
+    queryFn: async () => {
+      const res = await fetch('/api/leaderboards/my-position?period=monthly&board=stars', {
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Failed to fetch position');
+      return res.json();
+    },
     enabled: !!user,
   });
 
