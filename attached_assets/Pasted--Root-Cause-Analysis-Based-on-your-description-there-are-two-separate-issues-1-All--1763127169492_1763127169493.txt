@@ -1,0 +1,533 @@
+## Root Cause Analysis
+
+Based on your description, there are **two separate issues**:
+
+1. **All-time leaderboard showing 0★** → Data retrieval problem
+2. **Position cards showing wrong rank** → Query logic problem
+
+Let me help you debug both systematically.
+
+---
+
+## Issue 1: All-Time Leaderboard Shows 0★
+
+**Likely causes:**
+
+### **A. `totalCareerStars` column is actually empty**
+
+Check if the column has data:
+
+```sql
+-- Run this in your database
+SELECT 
+  username,
+  stars,
+  "totalCareerStars",
+  "earnedStars"
+FROM users
+ORDER BY "totalCareerStars" DESC
+LIMIT 10;
+```
+
+**If `totalCareerStars` is NULL or 0 for everyone:**
+- The column exists but was never populated
+- You need a migration to backfill it
+
+```typescript
+// Migration to populate totalCareerStars
+async function backfillTotalCareerStars() {
+  const users = await db.select().from(usersTable);
+  
+  for (const user of users) {
+    // Option 1: Use earnedStars if that's already populated
+    await db.update(usersTable)
+      .set({ totalCareerStars: user.earnedStars })
+      .where(eq(usersTable.id, user.id));
+    
+    // Option 2: Calculate from pointsLedger
+    const ledgerTotal = await db
+      .select({ total: sum(pointsLedger.points) })
+      .from(pointsLedger)
+      .where(eq(pointsLedger.userId, user.id));
+    
+    await db.update(usersTable)
+      .set({ totalCareerStars: ledgerTotal[0]?.total || 0 })
+      .where(eq(usersTable.id, user.id));
+  }
+}
+```
+
+### **B. Query is returning wrong column**
+
+Check your `getTopUsers()` implementation:
+
+```typescript
+// ❌ WRONG - Still returning the old 'stars' column
+async getTopUsers(period?: string) {
+  const query = db.select({
+    username: usersTable.username,
+    stars: usersTable.stars, // ← This is within-tier progress, not total
+    // ...
+  });
+}
+
+// ✅ CORRECT - Return totalCareerStars for all-time
+async getTopUsers(period?: string) {
+  if (period === 'all-time') {
+    return db.select({
+      username: usersTable.username,
+      stars: usersTable.totalCareerStars, // ← Lifetime total
+      // ...
+    }).orderBy(desc(usersTable.totalCareerStars));
+  }
+  
+  // For weekly/monthly, calculate from pointsLedger
+  // (see below)
+}
+```
+
+### **C. Column name mismatch (PostgreSQL case sensitivity)**
+
+PostgreSQL is case-sensitive with quoted identifiers:
+
+```typescript
+// ❌ WRONG - Won't work if column is "totalCareerStars"
+usersTable.totalCareerStars
+
+// ✅ CORRECT - Make sure your schema matches
+// In your schema definition:
+export const usersTable = pgTable('users', {
+  totalCareerStars: integer('totalCareerStars').default(0),
+  // OR
+  totalCareerStars: integer('total_career_stars').default(0),
+});
+```
+
+Check your actual database schema:
+```sql
+SELECT column_name 
+FROM information_schema.columns 
+WHERE table_name = 'users' 
+  AND column_name LIKE '%career%';
+```
+
+---
+
+## Issue 2: Position Cards Show Wrong Rank
+
+**The problem:** Position cards are calling `getUserLeaderboardPosition()` with `period` parameter, but the function is ignoring it and returning all-time position.
+
+### **Check your `getUserLeaderboardPosition()` implementation:**
+
+```typescript
+// ❌ WRONG - Always returns all-time position
+async getUserLeaderboardPosition(userId: number, period?: string) {
+  const allUsers = await db
+    .select()
+    .from(usersTable)
+    .orderBy(desc(usersTable.totalCareerStars)); // ← Ignores period!
+  
+  const position = allUsers.findIndex(u => u.id === userId) + 1;
+  return { position, stars: allUsers[position-1].totalCareerStars };
+}
+```
+
+### **✅ CORRECT - Period-aware position:**
+
+```typescript
+async getUserLeaderboardPosition(userId: number, period: string = 'all-time') {
+  if (period === 'all-time') {
+    // All-time: Rank by totalCareerStars
+    const allUsers = await db
+      .select({
+        id: usersTable.id,
+        stars: usersTable.totalCareerStars
+      })
+      .from(usersTable)
+      .orderBy(desc(usersTable.totalCareerStars));
+    
+    const position = allUsers.findIndex(u => u.id === userId) + 1;
+    return { 
+      position, 
+      stars: allUsers[position - 1]?.stars || 0 
+    };
+  }
+  
+  // Weekly/Monthly: Rank by period-specific stars from pointsLedger
+  const { startDate, endDate } = getPeriodDates(period);
+  
+  // Get all users' stars for this period
+  const periodStars = await db
+    .select({
+      userId: pointsLedger.userId,
+      stars: sum(pointsLedger.points).as('stars')
+    })
+    .from(pointsLedger)
+    .where(
+      and(
+        gte(pointsLedger.timestamp, startDate),
+        lte(pointsLedger.timestamp, endDate)
+      )
+    )
+    .groupBy(pointsLedger.userId)
+    .orderBy(desc(sql`stars`));
+  
+  // Find user's position in this period
+  const position = periodStars.findIndex(u => u.userId === userId) + 1;
+  const userStars = periodStars[position - 1]?.stars || 0;
+  
+  return { position, stars: userStars };
+}
+
+function getPeriodDates(period: string) {
+  const now = new Date();
+  
+  if (period === 'weekly') {
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(now.getDate() - now.getDay()); // Sunday
+    startOfWeek.setHours(0, 0, 0, 0);
+    
+    return {
+      startDate: startOfWeek,
+      endDate: now
+    };
+  }
+  
+  if (period === 'monthly') {
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    
+    return {
+      startDate: startOfMonth,
+      endDate: now
+    };
+  }
+  
+  // All-time
+  return {
+    startDate: new Date(0),
+    endDate: now
+  };
+}
+```
+
+---
+
+## Issue 3: Leaderboards.tsx Query Logic
+
+Check your frontend queries in `Leaderboards.tsx`:
+
+### **Weekly Tab (Lines 77-90):**
+
+```typescript
+// ❌ WRONG - Not passing period parameter
+const { data: weeklyLeaderboard } = useQuery({
+  queryKey: ['/api/leaderboard'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard');
+    return response.json();
+  }
+});
+
+// ✅ CORRECT - Pass period parameter
+const { data: weeklyLeaderboard } = useQuery({
+  queryKey: ['/api/leaderboard', 'weekly'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard?period=weekly');
+    return response.json();
+  }
+});
+```
+
+### **Position Card (Should use period-specific data):**
+
+```typescript
+// ❌ WRONG - Uses all-time position for weekly card
+<Card>
+  <CardContent>
+    <div className="text-2xl font-bold">#{userPosition.position}</div>
+    <p className="text-xs text-muted-foreground">All-Time Position</p>
+  </CardContent>
+</Card>
+
+// ✅ CORRECT - Fetch period-specific position
+const { data: weeklyPosition } = useQuery({
+  queryKey: ['/api/leaderboard/position', 'weekly'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard/position?period=weekly');
+    return response.json();
+  }
+});
+
+<Card>
+  <CardContent>
+    <div className="text-2xl font-bold">#{weeklyPosition?.position || '-'}</div>
+    <p className="text-xs text-muted-foreground">Weekly Position</p>
+  </CardContent>
+</Card>
+```
+
+---
+
+## Complete Fix (Step-by-Step)
+
+### **Step 1: Verify Database State**
+
+```sql
+-- Check if totalCareerStars has data
+SELECT 
+  username,
+  stars AS "within_tier_progress",
+  "totalCareerStars" AS "lifetime_total",
+  "earnedStars" AS "earned_total"
+FROM users
+WHERE "totalCareerStars" > 0
+ORDER BY "totalCareerStars" DESC
+LIMIT 5;
+```
+
+**If empty → Run backfill migration (see Issue 1A above)**
+
+### **Step 2: Fix Backend `getTopUsers()`**
+
+```typescript
+// server/storage.ts - Line 1650
+async getTopUsers(period: string = 'all-time', limit: number = 100) {
+  if (period === 'all-time') {
+    // All-time: Use totalCareerStars
+    return db
+      .select({
+        id: usersTable.id,
+        username: usersTable.username,
+        stars: usersTable.totalCareerStars,
+        rank: usersTable.rank,
+        // ... other fields
+      })
+      .from(usersTable)
+      .orderBy(desc(usersTable.totalCareerStars))
+      .limit(limit);
+  }
+  
+  // Weekly/Monthly: Calculate from pointsLedger
+  const { startDate, endDate } = getPeriodDates(period);
+  
+  const periodLeaderboard = await db
+    .select({
+      userId: pointsLedger.userId,
+      username: usersTable.username,
+      stars: sum(pointsLedger.points).as('stars'),
+      rank: usersTable.rank,
+    })
+    .from(pointsLedger)
+    .innerJoin(usersTable, eq(pointsLedger.userId, usersTable.id))
+    .where(
+      and(
+        gte(pointsLedger.timestamp, startDate),
+        lte(pointsLedger.timestamp, endDate)
+      )
+    )
+    .groupBy(pointsLedger.userId, usersTable.username, usersTable.rank)
+    .orderBy(desc(sql`stars`))
+    .limit(limit);
+  
+  return periodLeaderboard;
+}
+```
+
+### **Step 3: Fix Backend `getUserLeaderboardPosition()`**
+
+```typescript
+// server/storage.ts - Line 1820
+async getUserLeaderboardPosition(userId: number, period: string = 'all-time') {
+  if (period === 'all-time') {
+    const allUsers = await db
+      .select({
+        id: usersTable.id,
+        stars: usersTable.totalCareerStars
+      })
+      .from(usersTable)
+      .orderBy(desc(usersTable.totalCareerStars));
+    
+    const position = allUsers.findIndex(u => u.id === userId) + 1;
+    return { 
+      position: position || allUsers.length + 1, 
+      stars: allUsers[position - 1]?.stars || 0 
+    };
+  }
+  
+  // Weekly/Monthly logic (see full implementation above in Issue 2)
+  const { startDate, endDate } = getPeriodDates(period);
+  
+  const periodStars = await db
+    .select({
+      userId: pointsLedger.userId,
+      stars: sum(pointsLedger.points).as('stars')
+    })
+    .from(pointsLedger)
+    .where(
+      and(
+        gte(pointsLedger.timestamp, startDate),
+        lte(pointsLedger.timestamp, endDate)
+      )
+    )
+    .groupBy(pointsLedger.userId)
+    .orderBy(desc(sql`stars`));
+  
+  const position = periodStars.findIndex(u => u.userId === userId) + 1;
+  const userStars = periodStars.find(u => u.userId === userId)?.stars || 0;
+  
+  return { 
+    position: position || periodStars.length + 1, 
+    stars: Number(userStars) 
+  };
+}
+```
+
+### **Step 4: Fix Frontend Queries**
+
+```typescript
+// client/src/pages/Leaderboards.tsx
+
+// All-Time Tab
+const { data: allTimeLeaderboard } = useQuery({
+  queryKey: ['/api/leaderboard', 'all-time'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard?period=all-time');
+    if (!response.ok) throw new Error('Failed to fetch');
+    return response.json();
+  }
+});
+
+const { data: allTimePosition } = useQuery({
+  queryKey: ['/api/leaderboard/position', 'all-time'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard/position?period=all-time');
+    if (!response.ok) throw new Error('Failed to fetch');
+    return response.json();
+  }
+});
+
+// Weekly Tab (Lines 77-90)
+const { data: weeklyLeaderboard } = useQuery({
+  queryKey: ['/api/leaderboard', 'weekly'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard?period=weekly');
+    if (!response.ok) throw new Error('Failed to fetch');
+    return response.json();
+  }
+});
+
+const { data: weeklyPosition } = useQuery({
+  queryKey: ['/api/leaderboard/position', 'weekly'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard/position?period=weekly');
+    if (!response.ok) throw new Error('Failed to fetch');
+    return response.json();
+  }
+});
+
+// Monthly Tab (Lines 198-208)
+const { data: monthlyLeaderboard } = useQuery({
+  queryKey: ['/api/leaderboard', 'monthly'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard?period=monthly');
+    if (!response.ok) throw new Error('Failed to fetch');
+    return response.json();
+  }
+});
+
+const { data: monthlyPosition } = useQuery({
+  queryKey: ['/api/leaderboard/position', 'monthly'],
+  queryFn: async () => {
+    const response = await fetch('/api/leaderboard/position?period=monthly');
+    if (!response.ok) throw new Error('Failed to fetch');
+    return response.json();
+  }
+});
+```
+
+### **Step 5: Update API Routes**
+
+Make sure your API endpoints accept and use the `period` parameter:
+
+```typescript
+// server/routes.ts (or wherever your API is defined)
+
+app.get('/api/leaderboard', async (req, res) => {
+  const period = req.query.period as string || 'all-time';
+  const leaderboard = await storage.getTopUsers(period);
+  res.json(leaderboard);
+});
+
+app.get('/api/leaderboard/position', async (req, res) => {
+  const period = req.query.period as string || 'all-time';
+  const userId = req.user?.id; // From auth middleware
+  
+  if (!userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  
+  const position = await storage.getUserLeaderboardPosition(userId, period);
+  res.json(position);
+});
+```
+
+---
+
+## Debugging Checklist
+
+Run through this in order:
+
+**✅ Database Level:**
+- [ ] `totalCareerStars` column exists
+- [ ] `totalCareerStars` has non-zero values for users
+- [ ] Column name matches schema exactly (case-sensitive)
+
+**✅ Backend Level:**
+- [ ] `getTopUsers()` returns `totalCareerStars` for all-time period
+- [ ] `getTopUsers()` calculates from `pointsLedger` for weekly/monthly
+- [ ] `getUserLeaderboardPosition()` uses correct column based on period
+- [ ] API routes accept and pass through `period` parameter
+
+**✅ Frontend Level:**
+- [ ] All-time queries use `?period=all-time`
+- [ ] Weekly queries use `?period=weekly`
+- [ ] Monthly queries use `?period=monthly`
+- [ ] Position cards use period-specific queries (not all-time)
+
+**✅ Test Each Period:**
+```bash
+# Test all-time
+curl http://localhost:5000/api/leaderboard?period=all-time
+
+# Test weekly
+curl http://localhost:5000/api/leaderboard?period=weekly
+
+# Test monthly
+curl http://localhost:5000/api/leaderboard?period=monthly
+
+# Test position (replace :userId with actual ID)
+curl http://localhost:5000/api/leaderboard/position?period=weekly \
+  -H "Cookie: your-session-cookie"
+```
+
+---
+
+## Most Likely Culprit
+
+Based on your description, I'd bet **Issue 1A** is the problem:
+
+> "All-time leaderboard shows 0★ for all users"
+
+This suggests `totalCareerStars` column is empty. Run this query:
+
+```sql
+SELECT COUNT(*) 
+FROM users 
+WHERE "totalCareerStars" > 0;
+```
+
+If it returns `0`, you need the backfill migration from Issue 1A.
+
+If it returns a positive number, then Issue 1B or 1C is the problem (query returning wrong column or column name mismatch).
+
+Let me know what the database query returns and I can narrow down the exact fix!
