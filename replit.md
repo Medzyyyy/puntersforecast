@@ -72,6 +72,22 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 ### Recent Changes
 
+#### Simplified Triple Threat UX & Free AI Analysis (November 14, 2025)
+
+**Triple Threat Power-Up Simplification:**
+- ✅ Removed redundant checkbox - HIGH confidence is now automatically available for premium users
+- ✅ HIGH confidence button shows remaining uses (e.g., "+3 / -2★ 🔒 (1x)")
+- ✅ Selecting HIGH automatically consumes a Triple Threat power-up (no manual activation needed)
+- ✅ Button is disabled when no power-ups remain
+- ✅ Active configuration summary shows when HIGH confidence is selected
+- UX Flow: Premium user with power-ups → Select HIGH → Power-up auto-activates → Submit pick
+
+**AI Analysis Now Free:**
+- ✅ Removed premium gate from AI analysis display
+- ✅ Full analysis visible to all users (including guests without accounts)
+- ✅ Backend always returns `fullAnalysis` field (no premium check)
+- ✅ Updated comment: "Full analysis is now FREE for all users"
+
 #### Confidence-Based Penalty System & Monthly Countdown Fix (November 14, 2025)
 
 **Star Penalty System - Updated Rules:**
