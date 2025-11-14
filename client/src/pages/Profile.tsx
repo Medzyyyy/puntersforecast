@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
+import { getStarsProgress, normalizeRank } from "@shared/ranks";
 
 interface FollowerUser {
   id: string;
@@ -206,9 +207,13 @@ export default function Profile() {
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <div className="text-2xl font-mono font-bold" data-testid="text-stars">
-                {data.user.stars}★
+                {(() => {
+                  const normalizedRank = normalizeRank(data.user.rank);
+                  const progress = getStarsProgress(normalizedRank, data.user.stars);
+                  return `${progress.current}★/${progress.max}★`;
+                })()}
               </div>
-              <div className="text-sm text-muted-foreground">Stars</div>
+              <div className="text-sm text-muted-foreground">Stars (Current Tier)</div>
             </div>
 
             <div className="space-y-1">

@@ -1651,10 +1651,11 @@ export class DatabaseStorage implements IStorage {
             username: users.username,
             email: users.email,
             rank: users.rank,
-            stars: users.stars,
+            stars: users.stars, // Within-tier stars for display
+            totalCareerStars: users.totalCareerStars, // Lifetime total for ranking
           })
           .from(users)
-          .orderBy(desc(users.stars))
+          .orderBy(desc(users.totalCareerStars))
           .limit(100);
         return result;
       } else {

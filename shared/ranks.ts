@@ -208,47 +208,53 @@ export function calculateRank(stars: number): TieredRank {
 // Alias for backwards compatibility
 export const getRankFromStars = calculateRank;
 
-// Get stars needed for next rank (supports unlimited Prophet progression)
-export function getStarsToNextRank(currentStars: number): { nextRank: string; starsNeeded: number } | null {
-  const currentRank = calculateRank(currentStars);
-  const baseRank = getBaseRank(currentRank);
+// Get stars needed for next rank (uses within-tier stars with reset system)
+export function getStarsToNextRank(
+  rank: TieredRank,
+  starsWithinTier: number
+): { nextRank: string; starsNeeded: number; maxStars: number } | null {
+  const maxStars = getStarsNeededForCurrentRank(rank);
+  const nextRank = getNextRank(rank);
   
-  // Special handling for Prophet ranks (unlimited progression)
-  if (baseRank === "Prophet") {
-    const currentTier = getRankTier(currentRank);
-    const nextTier = currentTier + 1;
-    const nextThreshold = getProphetThreshold(nextTier);
-    
-    return {
-      nextRank: `Prophet ${toRomanNumeral(nextTier)}`,
-      starsNeeded: nextThreshold - currentStars,
-    };
+  if (!nextRank) {
+    return null; // No more ranks (shouldn't happen with unlimited Prophet)
   }
   
-  // For non-Prophet ranks, use the static threshold table
-  const sortedRanks = Object.entries(RANK_THRESHOLDS)
-    .sort(([, a], [, b]) => a - b);
+  const starsNeeded = maxStars - starsWithinTier;
   
-  for (let i = 0; i < sortedRanks.length; i++) {
-    const [rank, threshold] = sortedRanks[i];
-    if (rank === currentRank && i < sortedRanks.length - 1) {
-      const [nextRank, nextThreshold] = sortedRanks[i + 1];
-      return {
-        nextRank,
-        starsNeeded: nextThreshold - currentStars,
-      };
-    }
-  }
+  return {
+    nextRank,
+    starsNeeded,
+    maxStars,
+  };
+}
+
+// Helper to get star progress info for UI display
+export function getStarsProgress(
+  rank: TieredRank,
+  starsWithinTier: number
+): {
+  current: number;
+  max: number;
+  percentage: number;
+  nextRank: string | null;
+  starsNeeded: number;
+  displayText: string;
+} {
+  const maxStars = getStarsNeededForCurrentRank(rank);
   
-  // If we're at Sage III, next is Prophet I
-  if (currentRank === "Sage III") {
-    return {
-      nextRank: "Prophet I",
-      starsNeeded: RANK_THRESHOLDS["Prophet I"] - currentStars,
-    };
-  }
+  // Defensive clamp for legacy data where stars might exceed max
+  const clampedStars = Math.min(starsWithinTier, maxStars - 1);
+  const nextRankInfo = getStarsToNextRank(rank, clampedStars);
   
-  return null;
+  return {
+    current: clampedStars,
+    max: maxStars,
+    percentage: Math.min((clampedStars / maxStars) * 100, 100),
+    nextRank: nextRankInfo?.nextRank || null,
+    starsNeeded: nextRankInfo?.starsNeeded || 0,
+    displayText: `${rank} - ${clampedStars}★/${maxStars}★`,
+  };
 }
 
 // Rank style metadata for UI components

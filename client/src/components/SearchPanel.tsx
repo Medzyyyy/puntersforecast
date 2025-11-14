@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { RankTag } from "./RankTag";
 import { Link } from "wouter";
 import { Search } from "lucide-react";
+import { getStarsProgress, normalizeRank } from "@shared/ranks";
 
 interface SearchResult {
   id: string;
@@ -62,7 +63,11 @@ export function SearchPanel() {
                   <span className="font-mono font-semibold">{user.username}</span>
                 </div>
                 <div className="text-sm text-muted-foreground">
-                  {user.stars}★ • {user.achievements.slice(0, 2).join(" ")}
+                  {(() => {
+                    const normalizedRank = normalizeRank(user.rank);
+                    const progress = getStarsProgress(normalizedRank, user.stars);
+                    return `${progress.current}★/${progress.max}★`;
+                  })()} • {user.achievements.slice(0, 2).join(" ")}
                 </div>
               </div>
             </div>
