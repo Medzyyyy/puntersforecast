@@ -1,10 +1,48 @@
 // Shared rank system utilities for both client and server
 
 export type BaseRank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" | "Sage" | "Prophet";
-export type RankTier = 1 | 2 | 3;
-export type TieredRank = `${BaseRank} I` | `${BaseRank} II` | `${BaseRank} III`;
+export type RankTier = number; // Unlimited tiers for Prophet ranks
+export type TieredRank = string; // Dynamic string for unlimited Prophet progression
 
-// Tiered rank system with progressive difficulty
+// Convert number to Roman numeral (supports I-X and beyond)
+export function toRomanNumeral(num: number): string {
+  const romanNumerals: [number, string][] = [
+    [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+    [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+  ];
+  
+  let result = '';
+  for (const [value, numeral] of romanNumerals) {
+    while (num >= value) {
+      result += numeral;
+      num -= value;
+    }
+  }
+  return result;
+}
+
+// Convert Roman numeral to number
+export function fromRomanNumeral(roman: string): number {
+  const romanMap: Record<string, number> = {
+    'I': 1, 'V': 5, 'X': 10, 'L': 50,
+    'C': 100, 'D': 500, 'M': 1000
+  };
+  
+  let result = 0;
+  for (let i = 0; i < roman.length; i++) {
+    const current = romanMap[roman[i]];
+    const next = romanMap[roman[i + 1]];
+    if (next && current < next) {
+      result -= current;
+    } else {
+      result += current;
+    }
+  }
+  return result;
+}
+
+// Tiered rank system with progressive difficulty (Rookie-Sage capped at tier III)
 export const RANK_THRESHOLDS: Record<string, number> = {
   "Rookie I": 0,
   "Rookie II": 10,
@@ -27,22 +65,41 @@ export const RANK_THRESHOLDS: Record<string, number> = {
   "Sage I": 1700,
   "Sage II": 2000,
   "Sage III": 2400,
+  // Prophet ranks start at tier I and continue infinitely with 1000 stars per rank
   "Prophet I": 2900,
   "Prophet II": 3500,
   "Prophet III": 4200,
+  // Prophet IV+ calculated dynamically: 4200 + (tier - 3) * 1000
 };
+
+// Calculate Prophet rank threshold dynamically
+export function getProphetThreshold(tier: number): number {
+  if (tier <= 3) {
+    return RANK_THRESHOLDS[`Prophet ${toRomanNumeral(tier)}`];
+  }
+  // Prophet IV+ = Prophet III (4200) + (tier - 3) * 1000
+  return 4200 + (tier - 3) * 1000;
+}
 
 // Extract base rank name (without tier)
 export function getBaseRank(rank: string): BaseRank {
-  const baseRank = rank.replace(/ (I|II|III)$/, "");
+  // Remove any Roman numeral tier suffix
+  const baseRank = rank.replace(/ [IVXLCDM]+$/, "");
   return baseRank as BaseRank;
 }
 
-// Get the tier number (1, 2, or 3)
+// Get the tier number (supports unlimited tiers for Prophet)
 export function getRankTier(rank: string): RankTier {
-  if (rank.includes(" III")) return 3;
-  if (rank.includes(" II")) return 2;
-  return 1;
+  const match = rank.match(/ ([IVXLCDM]+)$/);
+  if (!match) return 1;
+  
+  const romanNumeral = match[1];
+  const tier = fromRomanNumeral(romanNumeral);
+  
+  // Validate: tier must be positive
+  if (!tier || tier < 1) return 1;
+  
+  return tier;
 }
 
 // Get tier indicator (★, ★★, or ★★★)
@@ -57,7 +114,7 @@ export function formatRankLabel(rank: string, includeTierStars: boolean = false)
     const baseRank = getBaseRank(rank);
     const tierIndicator = getTierIndicator(rank);
     const tier = getRankTier(rank);
-    return `${baseRank} ${tier === 1 ? 'I' : tier === 2 ? 'II' : 'III'} ${tierIndicator}`;
+    return `${baseRank} ${toRomanNumeral(tier)} ${tierIndicator}`;
   }
   return rank;
 }
@@ -77,7 +134,7 @@ export function formatRankAbbreviation(rank: string): string {
     Prophet: "PRO",
   };
   const abbrev = abbreviations[baseRank] || "RKE";
-  return `${abbrev}-${tier === 1 ? 'I' : tier === 2 ? 'II' : 'III'}`;
+  return `${abbrev}-${toRomanNumeral(tier)}`;
 }
 
 // Normalize legacy rank names to tiered format
@@ -122,9 +179,24 @@ export function normalizeRank(rank: string | undefined | null): TieredRank {
   return rank as TieredRank;
 }
 
-// Calculate rank from stars
+// Calculate rank from stars (supports unlimited Prophet ranks)
 export function calculateRank(stars: number): TieredRank {
+  // Check if in Prophet range (2900+)
+  if (stars >= 2900) {
+    // Calculate Prophet tier dynamically
+    if (stars < 3500) return "Prophet I";
+    if (stars < 4200) return "Prophet II";
+    
+    // Prophet III+ calculated dynamically
+    // Each tier after III requires an additional 1000 stars
+    const starsAboveProphetIII = stars - 4200;
+    const tier = 3 + Math.floor(starsAboveProphetIII / 1000);
+    return `Prophet ${toRomanNumeral(tier)}` as TieredRank;
+  }
+  
+  // For non-Prophet ranks, use the static threshold table
   const sortedRanks = Object.entries(RANK_THRESHOLDS)
+    .filter(([rank]) => !rank.startsWith("Prophet"))
     .sort(([, a], [, b]) => b - a);
   
   for (const [rank, threshold] of sortedRanks) {
@@ -139,9 +211,24 @@ export function calculateRank(stars: number): TieredRank {
 // Alias for backwards compatibility
 export const getRankFromStars = calculateRank;
 
-// Get stars needed for next rank
+// Get stars needed for next rank (supports unlimited Prophet progression)
 export function getStarsToNextRank(currentStars: number): { nextRank: string; starsNeeded: number } | null {
   const currentRank = calculateRank(currentStars);
+  const baseRank = getBaseRank(currentRank);
+  
+  // Special handling for Prophet ranks (unlimited progression)
+  if (baseRank === "Prophet") {
+    const currentTier = getRankTier(currentRank);
+    const nextTier = currentTier + 1;
+    const nextThreshold = getProphetThreshold(nextTier);
+    
+    return {
+      nextRank: `Prophet ${toRomanNumeral(nextTier)}`,
+      starsNeeded: nextThreshold - currentStars,
+    };
+  }
+  
+  // For non-Prophet ranks, use the static threshold table
   const sortedRanks = Object.entries(RANK_THRESHOLDS)
     .sort(([, a], [, b]) => a - b);
   
@@ -154,6 +241,14 @@ export function getStarsToNextRank(currentStars: number): { nextRank: string; st
         starsNeeded: nextThreshold - currentStars,
       };
     }
+  }
+  
+  // If we're at Sage III, next is Prophet I
+  if (currentRank === "Sage III") {
+    return {
+      nextRank: "Prophet I",
+      starsNeeded: 2900 - currentStars,
+    };
   }
   
   return null;
