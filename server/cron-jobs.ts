@@ -730,6 +730,83 @@ async function resetMonthlyPowerUps() {
   }
 }
 
+async function processRankDecay() {
+  console.log("[CRON] Running daily rank decay check at midnight ET");
+  
+  try {
+    const now = new Date();
+    
+    // Rank decay rules:
+    // - Inactivity threshold: 14 days
+    // - Decay rate: 5 stars per 14 days of inactivity
+    // - Minimum floor: Challenger I (45 stars)
+    const INACTIVITY_THRESHOLD_DAYS = 14;
+    const DECAY_STARS_PER_PERIOD = 5;
+    const DECAY_PERIOD_DAYS = 14;
+    const MINIMUM_STARS = 45; // Challenger I
+    
+    // Get all users with stars >= 45 (at or above the floor)
+    const allUsers = await db.select({
+      id: users.id,
+      stars: users.stars,
+      rank: users.rank,
+      lastActiveDate: users.lastActiveDate,
+    }).from(users).where(gte(users.stars, MINIMUM_STARS));
+    
+    let decayedCount = 0;
+    let totalStarsDecayed = 0;
+    
+    for (const user of allUsers) {
+      const lastActive = user.lastActiveDate ? new Date(user.lastActiveDate) : new Date();
+      const daysSinceActivity = Math.floor((now.getTime() - lastActive.getTime()) / (1000 * 60 * 60 * 24));
+      
+      // Only decay if inactive for more than threshold
+      if (daysSinceActivity <= INACTIVITY_THRESHOLD_DAYS) {
+        continue;
+      }
+      
+      // Calculate decay periods (every 14 days of inactivity = 5 stars lost)
+      const decayPeriods = Math.floor(daysSinceActivity / DECAY_PERIOD_DAYS);
+      const totalDecay = decayPeriods * DECAY_STARS_PER_PERIOD;
+      
+      if (totalDecay <= 0) {
+        continue;
+      }
+      
+      // Apply decay but never go below the floor
+      const newStars = Math.max(MINIMUM_STARS, user.stars - totalDecay);
+      const actualDecay = user.stars - newStars;
+      
+      if (actualDecay > 0) {
+        try {
+          // Update stars and recalculate rank
+          const { calculateRank } = await import("@shared/ranks");
+          const newRank = calculateRank(newStars);
+          
+          await db.update(users)
+            .set({
+              stars: newStars,
+              rank: newRank,
+              updatedAt: now,
+            })
+            .where(eq(users.id, user.id));
+          
+          decayedCount++;
+          totalStarsDecayed += actualDecay;
+          
+          console.log(`[CRON] Decayed user ${user.id}: ${user.stars} → ${newStars} stars (${actualDecay} lost, ${daysSinceActivity} days inactive)`);
+        } catch (error) {
+          console.error(`[CRON] Error applying decay to user ${user.id}:`, error);
+        }
+      }
+    }
+    
+    console.log(`[CRON] 📉 Rank decay complete: ${decayedCount} users decayed, ${totalStarsDecayed} total stars removed`);
+  } catch (error) {
+    console.error("[CRON] Error in rank decay process:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -812,6 +889,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Monthly power-up reset on last day of month at 11:59 PM ET");
+
+  cron.schedule("0 6 * * *", processRankDecay, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Rank decay check daily at 6:00 AM UTC (midnight ET)");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

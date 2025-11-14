@@ -370,6 +370,13 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
+  async touchUserActivity(userId: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ lastActiveDate: new Date() })
+      .where(eq(users.id, userId));
+  }
+
   async searchUsers(query: string): Promise<User[]> {
     return await db
       .select()
@@ -608,20 +615,20 @@ export class DatabaseStorage implements IStorage {
       // 2. Create pick
       const [newPick] = await tx.insert(picks).values(params.pick).returning();
 
-      // 3. Atomically increment power-up counters
-      const updates: any = {};
+      // 3. Atomically increment power-up counters and update activity timestamp
+      const updates: any = {
+        lastActiveDate: new Date(), // Track activity for rank decay system
+      };
       if (params.powerUpValidation.usedTripleThreat) {
         updates.tripleThreatsUsedToday = sql`COALESCE(${users.tripleThreatsUsedToday}, 0) + 1`;
       }
       if (params.powerUpValidation.usedStreakProtection) {
         updates.streakProtectionsUsedToday = sql`COALESCE(${users.streakProtectionsUsedToday}, 0) + 1`;
       }
-      if (Object.keys(updates).length > 0) {
-        await tx
-          .update(users)
-          .set(updates)
-          .where(eq(users.id, params.pick.userId));
-      }
+      await tx
+        .update(users)
+        .set(updates)
+        .where(eq(users.id, params.pick.userId));
 
       // 4. Upsert community counter (prevents race condition on initialization)
       const agreeIncrement = params.choice === "AGREE" ? 1 : 0;
