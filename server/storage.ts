@@ -101,7 +101,7 @@ import {
   type InsertPowerUpActivation,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, sum } from "drizzle-orm";
 
 // Custom error classes for domain-specific failures
 export class PowerUpLimitExceededError extends Error {
@@ -1824,58 +1824,68 @@ export class DatabaseStorage implements IStorage {
     totalUsers: number;
   } | null> {
     try {
+      console.log(`📊 Fetching ${period} position for user ${userId}`);
+
       const user = await this.getUser(userId);
       if (!user) {
         return null;
       }
 
-      // For stars board only (simplest implementation)
+      // For stars board only
       if (board === "stars") {
-        // For all-time period, use totalCareerStars. For others, use within-tier stars
-        const isAllTime = period === "all";
-        const starColumn = isAllTime ? users.totalCareerStars : users.stars;
-        const userStars = isAllTime ? (user.totalCareerStars || 0) : (user.stars || 0);
-
-        // Get top user's stars (even for zero-star users)
-        const topUserResult = await db
-          .select({ topStars: sql<number>`max(${starColumn})` })
-          .from(users);
-        
-        const topUserStars = topUserResult[0]?.topStars || 0;
-
-        // Count total users with stars > 0 for this period
-        const totalUsersResult = await db
-          .select({ count: sql<number>`count(*)` })
-          .from(users)
-          .where(gt(starColumn, 0));
-        
-        const totalUsers = totalUsersResult[0]?.count || 0;
-
-        // If user has 0 stars, return null position but include context
-        if (userStars === 0) {
+        // ALL-TIME: Use totalCareerStars column
+        if (period === "all") {
+          const allUsers = await db
+            .select({ id: users.id, stars: users.totalCareerStars })
+            .from(users)
+            .where(gt(users.totalCareerStars, 0))
+            .orderBy(desc(users.totalCareerStars));
+          
+          const userIndex = allUsers.findIndex(u => u.id === userId);
+          const userStars = userIndex >= 0 ? allUsers[userIndex].stars : (user.totalCareerStars || 0);
+          const position = userIndex >= 0 ? userIndex + 1 : null;
+          const topUserStars = allUsers[0]?.stars || 0;
+          
+          console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
+          
           return {
-            position: null,
-            stars: 0,
-            gapToFirst: topUserStars,
+            position,
+            stars: userStars,
+            gapToFirst: position === 1 ? 0 : topUserStars - userStars,
             topUserStars,
-            totalUsers,
+            totalUsers: allUsers.length
           };
         }
-
-        // Count users with more stars than current user
-        const usersAhead = await db
-          .select({ count: sql<number>`count(*)` })
-          .from(users)
-          .where(gt(starColumn, userStars));
         
-        const position = (usersAhead[0]?.count || 0) + 1;
-
+        // WEEKLY/MONTHLY: Calculate from pointsLedger
+        const periodStart = this.getPeriodStartDate(period);
+        console.log(`📅 Period start: ${periodStart.toISOString()}`);
+        
+        const periodLeaderboard = await db
+          .select({
+            userId: pointsLedger.userId,
+            totalPoints: sum(pointsLedger.points).mapWith(Number).as('totalPoints'),
+          })
+          .from(pointsLedger)
+          .where(gte(pointsLedger.createdAt, periodStart))
+          .groupBy(pointsLedger.userId)
+          .orderBy(desc(sum(pointsLedger.points)));
+        
+        console.log(`📊 Period leaderboard size: ${periodLeaderboard.length} users`);
+        
+        const userIndex = periodLeaderboard.findIndex(p => p.userId === userId);
+        const userStars = userIndex >= 0 ? periodLeaderboard[userIndex].totalPoints : 0;
+        const position = userIndex >= 0 ? userIndex + 1 : null;
+        const topUserStars = periodLeaderboard[0]?.totalPoints || 0;
+        
+        console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
+        
         return {
           position,
           stars: userStars,
-          gapToFirst: topUserStars - userStars,
+          gapToFirst: position === 1 ? 0 : topUserStars - userStars,
           topUserStars,
-          totalUsers,
+          totalUsers: periodLeaderboard.length
         };
       }
 
@@ -1891,6 +1901,26 @@ export class DatabaseStorage implements IStorage {
       console.error("Error getting user leaderboard position:", error);
       return null;
     }
+  }
+
+  private getPeriodStartDate(period: string): Date {
+    const now = new Date();
+    
+    if (period === "weekly") {
+      // Start of current week (Sunday 00:00 UTC)
+      const startOfWeek = new Date(now);
+      startOfWeek.setUTCDate(now.getUTCDate() - now.getUTCDay());
+      startOfWeek.setUTCHours(0, 0, 0, 0);
+      return startOfWeek;
+    }
+    
+    if (period === "monthly") {
+      // Start of current month (1st day, 00:00 UTC)
+      return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    }
+    
+    // Default to beginning of time
+    return new Date(0);
   }
 
   async getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }> {
