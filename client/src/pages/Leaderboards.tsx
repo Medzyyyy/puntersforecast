@@ -164,14 +164,14 @@ function MonthlyCompetition() {
   });
 
   useEffect(() => {
-    if (!currentMonth?.endDate) {
+    if (!currentMonth?.metadata?.endDate) {
       setTimeLeft("Loading...");
       return;
     }
 
     const updateCountdown = () => {
       const now = new Date();
-      const end = new Date(currentMonth.endDate);
+      const end = new Date(currentMonth.metadata.endDate);
       
       // Validate dates
       if (isNaN(end.getTime())) {

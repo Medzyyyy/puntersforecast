@@ -28,9 +28,12 @@ interface LeaderboardEntry {
 }
 
 interface MonthlyCompetitionData {
-  currentMonthLeaderboard: LeaderboardEntry[];
-  startDate: string;
-  endDate: string;
+  leaderboard: LeaderboardEntry[];
+  metadata: {
+    startDate: string;
+    endDate: string;
+    daysRemaining: number;
+  };
 }
 
 export default function MonthlyCompetition() {
@@ -45,14 +48,14 @@ export default function MonthlyCompetition() {
   const [timeLeft, setTimeLeft] = useState<string>("Loading...");
 
   useEffect(() => {
-    if (!currentMonth?.endDate) {
+    if (!currentMonth?.metadata?.endDate) {
       setTimeLeft("Loading...");
       return;
     }
 
     const updateCountdown = () => {
       const now = new Date();
-      const end = new Date(currentMonth.endDate);
+      const end = new Date(currentMonth.metadata.endDate);
       
       // Validate dates
       if (isNaN(end.getTime())) {
@@ -79,7 +82,7 @@ export default function MonthlyCompetition() {
   }, [currentMonth]);
 
   const latestWinner = winners && winners.length > 0 ? winners[0] : null;
-  const currentLeader = currentMonth?.currentMonthLeaderboard?.[0];
+  const currentLeader = currentMonth?.leaderboard?.[0];
 
   const isLoading = isLoadingHistory || isLoadingCurrent;
 
@@ -119,8 +122,8 @@ export default function MonthlyCompetition() {
 
                 <div className="mb-4 text-center">
                   <div className="text-sm font-mono text-muted-foreground mb-1">
-                    {currentMonth.startDate && currentMonth.endDate ? (
-                      <>{format(new Date(currentMonth.startDate), 'MMMM d')} - {format(new Date(currentMonth.endDate), 'MMMM d, yyyy')}</>
+                    {currentMonth.metadata?.startDate && currentMonth.metadata?.endDate ? (
+                      <>{format(new Date(currentMonth.metadata.startDate), 'MMMM d')} - {format(new Date(currentMonth.metadata.endDate), 'MMMM d, yyyy')}</>
                     ) : (
                       'Current Month'
                     )}
@@ -151,10 +154,10 @@ export default function MonthlyCompetition() {
                   </div>
                 )}
 
-                {currentMonth.currentMonthLeaderboard && currentMonth.currentMonthLeaderboard.length > 1 && (
+                {currentMonth.leaderboard && currentMonth.leaderboard.length > 1 && (
                   <div className="mt-4 space-y-2">
                     <div className="text-xs font-mono text-muted-foreground mb-2">TOP CONTENDERS</div>
-                    {currentMonth.currentMonthLeaderboard.slice(1, 5).map((entry, index) => (
+                    {currentMonth.leaderboard.slice(1, 5).map((entry, index) => (
                       <div
                         key={entry.userId}
                         className="p-3 bg-background/30 border border-border/50 hover-elevate"
