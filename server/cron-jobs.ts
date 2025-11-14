@@ -2,7 +2,7 @@ import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
 import { users, messages, matches } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, gte } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";

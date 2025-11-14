@@ -570,20 +570,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let currentStreakProtectionsUsed = user.streakProtectionsUsedToday || 0;
       let currentSecondChancesUsed = user.secondChancesUsedToday || 0;
       let currentConsensusViewsUsed = user.consensusViewsUsedToday || 0;
+      let bonusSecondChances = user.bonusSecondChances || 0;
+      let bonusConsensusViews = user.bonusConsensusViews || 0;
       
       if (needsReset) {
         currentTripleThreatsUsed = 0;
         currentStreakProtectionsUsed = 0;
         currentSecondChancesUsed = 0;
         currentConsensusViewsUsed = 0;
+        bonusSecondChances = 0;
+        bonusConsensusViews = 0;
         // Note: Reset happens lazily on next pick submission
       }
 
       res.json({
         tripleThreatsAvailable: Math.max(0, TRIPLE_THREAT_DAILY_LIMIT - currentTripleThreatsUsed),
         streakProtectionsAvailable: Math.max(0, STREAK_PROTECTION_DAILY_LIMIT - currentStreakProtectionsUsed),
-        secondChancesAvailable: Math.max(0, SECOND_CHANCE_DAILY_LIMIT - currentSecondChancesUsed),
-        consensusViewsAvailable: Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT - currentConsensusViewsUsed),
+        secondChancesAvailable: Math.max(0, SECOND_CHANCE_DAILY_LIMIT + bonusSecondChances - currentSecondChancesUsed),
+        consensusViewsAvailable: Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT + bonusConsensusViews - currentConsensusViewsUsed),
       });
     } catch (error: any) {
       console.error("Error fetching power-ups:", error);
@@ -1229,11 +1233,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       let currentSecondChancesUsed = user.secondChancesUsedToday || 0;
+      let bonusSecondChances = user.bonusSecondChances || 0;
       if (needsReset) {
         currentSecondChancesUsed = 0;
+        bonusSecondChances = 0;
       }
 
-      const secondChancesAvailable = Math.max(0, SECOND_CHANCE_DAILY_LIMIT - currentSecondChancesUsed);
+      const secondChancesAvailable = Math.max(0, SECOND_CHANCE_DAILY_LIMIT + bonusSecondChances - currentSecondChancesUsed);
       if (secondChancesAvailable === 0) {
         return res.status(403).json({ message: "No Second Chance power-ups remaining today" });
       }
@@ -1318,11 +1324,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       let currentConsensusViewsUsed = user.consensusViewsUsedToday || 0;
+      let bonusConsensusViews = user.bonusConsensusViews || 0;
       if (needsReset) {
         currentConsensusViewsUsed = 0;
+        bonusConsensusViews = 0;
       }
 
-      const consensusViewsAvailable = Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT - currentConsensusViewsUsed);
+      const consensusViewsAvailable = Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT + bonusConsensusViews - currentConsensusViewsUsed);
       if (consensusViewsAvailable === 0) {
         return res.status(403).json({ message: "No Consensus View power-ups remaining today" });
       }

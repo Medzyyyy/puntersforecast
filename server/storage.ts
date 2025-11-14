@@ -2520,13 +2520,35 @@ export class DatabaseStorage implements IStorage {
     progress: number,
     target: number,
     isCompleted: boolean
-  ): Promise<UserDailyChallengeProgress | undefined> {
+  ): Promise<UserDailyChallengeProgress & { powerUpGranted?: "SECOND_CHANCE" | "CONSENSUS_VIEW" } | undefined> {
     const challengeDate = new Date();
     challengeDate.setUTCHours(0, 0, 0, 0);
     
     const completedAt = isCompleted ? new Date() : null;
     const challenge = await db.select().from(dailyChallenges).where(eq(dailyChallenges.id, challengeId)).limit(1);
     const bonusStarsAwarded = isCompleted && challenge.length > 0 ? challenge[0].bonusStars : 0;
+    
+    // Randomly grant bonus power-up for completed challenges (free users only)
+    let powerUpGranted: "SECOND_CHANCE" | "CONSENSUS_VIEW" | undefined;
+    if (isCompleted && bonusStarsAwarded > 0) {
+      const user = await this.getUser(userId);
+      // Only grant power-ups to non-premium users
+      if (user && user.subscriptionStatus !== 'active') {
+        // 50/50 chance for Second Chance or Consensus View
+        powerUpGranted = Math.random() < 0.5 ? "SECOND_CHANCE" : "CONSENSUS_VIEW";
+        
+        // Grant bonus power-up
+        if (powerUpGranted === "SECOND_CHANCE") {
+          await db.update(users)
+            .set({ bonusSecondChances: sql`COALESCE(${users.bonusSecondChances}, 0) + 1` })
+            .where(eq(users.id, userId));
+        } else {
+          await db.update(users)
+            .set({ bonusConsensusViews: sql`COALESCE(${users.bonusConsensusViews}, 0) + 1` })
+            .where(eq(users.id, userId));
+        }
+      }
+    }
     
     const [updated] = await db
       .insert(userDailyChallengeProgress)
@@ -2557,7 +2579,7 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     
-    return updated;
+    return { ...updated, powerUpGranted };
   }
   
   async initializeDailyChallengesForUser(userId: string, date: Date): Promise<void> {
