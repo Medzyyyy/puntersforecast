@@ -66,10 +66,11 @@ export const RANK_THRESHOLDS: Record<string, number> = {
   "Sage II": 2000,
   "Sage III": 2400,
   // Prophet ranks start at tier I and continue infinitely with 1000 stars per rank
-  "Prophet I": 2900,
-  "Prophet II": 3500,
-  "Prophet III": 4200,
-  // Prophet IV+ calculated dynamically: 4200 + (tier - 3) * 1000
+  // Prophet I-III at fixed thresholds, Prophet IV+ uses +1000★ per tier
+  "Prophet I": 4200,
+  "Prophet II": 5200,
+  "Prophet III": 6200,
+  // Prophet IV+ calculated dynamically: 4200 + (tier - 1) * 1000
 };
 
 // Calculate Prophet rank threshold dynamically
@@ -77,8 +78,10 @@ export function getProphetThreshold(tier: number): number {
   if (tier <= 3) {
     return RANK_THRESHOLDS[`Prophet ${toRomanNumeral(tier)}`];
   }
-  // Prophet IV+ = Prophet III (4200) + (tier - 3) * 1000
-  return 4200 + (tier - 3) * 1000;
+  // Prophet IV+ = Prophet I (4200) + (tier - 1) * 1000
+  // Prophet IV: 4200 + (4-1)*1000 = 7200★
+  // Prophet X: 4200 + (10-1)*1000 = 13200★
+  return 4200 + (tier - 1) * 1000;
 }
 
 // Extract base rank name (without tier)
@@ -181,16 +184,17 @@ export function normalizeRank(rank: string | undefined | null): TieredRank {
 
 // Calculate rank from stars (supports unlimited Prophet ranks)
 export function calculateRank(stars: number): TieredRank {
-  // Check if in Prophet range (2900+)
-  if (stars >= 2900) {
-    // Calculate Prophet tier dynamically
-    if (stars < 3500) return "Prophet I";
-    if (stars < 4200) return "Prophet II";
+  // Check if in Prophet range (4200+)
+  if (stars >= RANK_THRESHOLDS["Prophet I"]) {
+    // Calculate Prophet tier dynamically based on getProphetThreshold
+    if (stars < RANK_THRESHOLDS["Prophet II"]) return "Prophet I";
+    if (stars < RANK_THRESHOLDS["Prophet III"]) return "Prophet II";
     
     // Prophet III+ calculated dynamically
-    // Each tier after III requires an additional 1000 stars
-    const starsAboveProphetIII = stars - 4200;
-    const tier = 3 + Math.floor(starsAboveProphetIII / 1000);
+    // Prophet I starts at 4200, each tier requires +1000 stars
+    // tier = 1 + floor((stars - 4200) / 1000)
+    const starsAboveProphetI = stars - RANK_THRESHOLDS["Prophet I"];
+    const tier = 1 + Math.floor(starsAboveProphetI / 1000);
     return `Prophet ${toRomanNumeral(tier)}` as TieredRank;
   }
   
@@ -247,7 +251,7 @@ export function getStarsToNextRank(currentStars: number): { nextRank: string; st
   if (currentRank === "Sage III") {
     return {
       nextRank: "Prophet I",
-      starsNeeded: 2900 - currentStars,
+      starsNeeded: RANK_THRESHOLDS["Prophet I"] - currentStars,
     };
   }
   
