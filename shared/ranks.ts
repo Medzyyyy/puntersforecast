@@ -274,3 +274,132 @@ export const rankColors: Record<BaseRank, string> = {
   Sage: "text-rank-sage",
   Prophet: "text-rank-prophet",
 };
+
+// ===== NEW RESET SYSTEM FUNCTIONS =====
+
+// Get stars needed to rank up from current rank (within-tier threshold)
+export function getStarsNeededForCurrentRank(rank: TieredRank): number {
+  const baseRank = getBaseRank(rank);
+  
+  // For Prophet ranks, always 1000 stars per tier
+  if (baseRank === "Prophet") {
+    return 1000;
+  }
+  
+  // For non-Prophet ranks, calculate difference between current and next threshold
+  const sortedRanks = Object.entries(RANK_THRESHOLDS)
+    .filter(([r]) => !r.startsWith("Prophet"))
+    .sort(([, a], [, b]) => a - b);
+  
+  const currentIndex = sortedRanks.findIndex(([r]) => r === rank);
+  if (currentIndex === -1) return 1000; // Default for unknown ranks
+  
+  const currentThreshold = sortedRanks[currentIndex][1];
+  
+  // Check if there's a next non-Prophet rank
+  if (currentIndex < sortedRanks.length - 1) {
+    const nextThreshold = sortedRanks[currentIndex + 1][1];
+    return nextThreshold - currentThreshold;
+  }
+  
+  // If at Sage III, next is Prophet I which needs 1000 stars
+  if (rank === "Sage III") {
+    return RANK_THRESHOLDS["Prophet I"] - RANK_THRESHOLDS["Sage III"]; // 1000 - 995 = 5
+  }
+  
+  return 1000; // Default
+}
+
+// Get next rank from current rank
+export function getNextRank(rank: TieredRank): TieredRank | null {
+  const baseRank = getBaseRank(rank);
+  
+  // For Prophet ranks, increment tier
+  if (baseRank === "Prophet") {
+    const currentTier = getRankTier(rank);
+    return `Prophet ${toRomanNumeral(currentTier + 1)}` as TieredRank;
+  }
+  
+  // For non-Prophet ranks, look up next in table
+  const sortedRanks = Object.entries(RANK_THRESHOLDS)
+    .filter(([r]) => !r.startsWith("Prophet"))
+    .sort(([, a], [, b]) => a - b);
+  
+  const currentIndex = sortedRanks.findIndex(([r]) => r === rank);
+  if (currentIndex === -1 || currentIndex === sortedRanks.length - 1) {
+    // At Sage III, next is Prophet I
+    if (rank === "Sage III") return "Prophet I";
+    return null;
+  }
+  
+  return sortedRanks[currentIndex + 1][0] as TieredRank;
+}
+
+// Get previous rank from current rank (for demotion)
+export function getPreviousRank(rank: TieredRank): TieredRank | null {
+  const baseRank = getBaseRank(rank);
+  
+  // For Prophet ranks, decrement tier
+  if (baseRank === "Prophet") {
+    const currentTier = getRankTier(rank);
+    if (currentTier === 1) return "Sage III"; // Prophet I → Sage III
+    return `Prophet ${toRomanNumeral(currentTier - 1)}` as TieredRank;
+  }
+  
+  // For non-Prophet ranks, look up previous in table
+  const sortedRanks = Object.entries(RANK_THRESHOLDS)
+    .filter(([r]) => !r.startsWith("Prophet"))
+    .sort(([, a], [, b]) => a - b);
+  
+  const currentIndex = sortedRanks.findIndex(([r]) => r === rank);
+  if (currentIndex === -1 || currentIndex === 0) {
+    return null; // At lowest rank
+  }
+  
+  return sortedRanks[currentIndex - 1][0] as TieredRank;
+}
+
+// Apply star delta with automatic rank promotion/demotion
+export function applyStarDelta(
+  currentRank: TieredRank,
+  currentStars: number,
+  delta: number
+): { rank: TieredRank; stars: number; rankChanged: boolean; direction?: "promotion" | "demotion" } {
+  let newStars = currentStars + delta;
+  let newRank = currentRank;
+  let rankChanged = false;
+  let direction: "promotion" | "demotion" | undefined;
+  
+  // Handle promotions (positive overflow)
+  while (newStars >= getStarsNeededForCurrentRank(newRank)) {
+    const starsNeeded = getStarsNeededForCurrentRank(newRank);
+    newStars -= starsNeeded; // Carry overflow to next tier
+    const nextRank = getNextRank(newRank);
+    if (!nextRank) break; // No more ranks to promote to
+    newRank = nextRank;
+    rankChanged = true;
+    direction = "promotion";
+  }
+  
+  // Handle demotions (negative underflow)
+  while (newStars < 0) {
+    const previousRank = getPreviousRank(newRank);
+    if (!previousRank) {
+      // At lowest rank, clamp to 0
+      newStars = 0;
+      break;
+    }
+    // Demote and add stars from previous tier
+    newRank = previousRank;
+    newStars += getStarsNeededForCurrentRank(previousRank);
+    rankChanged = true;
+    direction = "demotion";
+  }
+  
+  return {
+    rank: newRank,
+    stars: Math.max(0, newStars), // Ensure never negative
+    rankChanged,
+    direction,
+  };
+}

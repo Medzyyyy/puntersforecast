@@ -40,10 +40,11 @@ export const users = pgTable("users", {
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
   username: varchar("username").unique(),
-  rank: varchar("rank").notNull().default("Rookie"),
-  stars: integer("stars").notNull().default(0),
-  earnedStars: integer("earned_stars").notNull().default(0),
+  rank: varchar("rank").notNull().default("Rookie I"),
+  stars: integer("stars").notNull().default(0), // Stars within current tier (resets on rank up)
+  earnedStars: integer("earned_stars").notNull().default(0), // Total career earned stars (never resets)
   purchasedStars: integer("purchased_stars").notNull().default(0),
+  totalCareerStars: integer("total_career_stars").notNull().default(0), // Total lifetime stars for stats
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
