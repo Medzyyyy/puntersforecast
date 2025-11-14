@@ -135,10 +135,10 @@ function WeeklyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-                <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
-                <p>• Wrong pick: -1★ (Elite rank+)</p>
-                <p>• Losing streak cap: Max -5★ (Elite rank+)</p>
+                <p>• LOW: +1★ win, no penalty</p>
+                <p>• MEDIUM: +2★ win, -1★ loss (Elite+ only)</p>
+                <p>• HIGH: +3★ win, -2★ loss (ALL ranks, Premium only)</p>
+                <p>• Streak bonus: +1★ every 6 wins (HIGH: +2★)</p>
               </div>
             </div>
           </div>
@@ -164,11 +164,20 @@ function MonthlyCompetition() {
   });
 
   useEffect(() => {
-    if (!currentMonth) return;
+    if (!currentMonth?.endDate) {
+      setTimeLeft("Loading...");
+      return;
+    }
 
     const updateCountdown = () => {
       const now = new Date();
       const end = new Date(currentMonth.endDate);
+      
+      // Validate dates
+      if (isNaN(end.getTime())) {
+        setTimeLeft("Invalid date");
+        return;
+      }
       
       const days = differenceInDays(end, now);
       const hours = differenceInHours(end, now) % 24;
@@ -188,7 +197,7 @@ function MonthlyCompetition() {
     return () => clearInterval(interval);
   }, [currentMonth]);
 
-  if (!timeLeft) return null;
+  if (!timeLeft || timeLeft === "Loading...") return null;
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -275,10 +284,10 @@ function MonthlyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
               <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-                <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
-                <p>• Wrong pick: -1★ (Elite rank+)</p>
-                <p>• Losing streak cap: Max -5★ (Elite rank+)</p>
+                <p>• LOW: +1★ win, no penalty</p>
+                <p>• MEDIUM: +2★ win, -1★ loss (Elite+ only)</p>
+                <p>• HIGH: +3★ win, -2★ loss (ALL ranks, Premium only)</p>
+                <p>• Streak bonus: +1★ every 6 wins (HIGH: +2★)</p>
               </div>
             </div>
           </div>
@@ -336,10 +345,10 @@ function RankProgressionInfo() {
           </div>
           
           <div className="mt-4 pt-4 border-t border-border/30 text-xs text-muted-foreground space-y-1">
-            <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-            <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
-            <p>• Wrong pick: -1★ (Elite rank and above)</p>
-            <p>• Losing streak cap: Max -5★ (Elite rank and above)</p>
+            <p>• LOW confidence: +1★ win, no penalty</p>
+            <p>• MEDIUM confidence: +2★ win, -1★ loss (Elite+ ranks)</p>
+            <p>• HIGH confidence: +3★ win, -2★ loss (ALL ranks, Premium)</p>
+            <p>• Streak bonus: +1★ every 6 wins (HIGH: +2★)</p>
           </div>
         </div>
       )}

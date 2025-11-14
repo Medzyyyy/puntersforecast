@@ -77,13 +77,13 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Earn Stars:</span> Agree (+1★) or Disagree (+2★) with The Machine's predictions. Gold picks earn +3★
+                    <span className="font-bold text-foreground">Pick Confidence:</span> LOW (+1★ win), MEDIUM (+2★/-1★ for Elite+), HIGH (+3★/-2★ all ranks, Premium)
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">2.</span>
                   <div>
-                    <span className="font-bold text-foreground">Build Streaks:</span> Earn +1★ bonus every 6 consecutive wins (+2★ for gold picks)
+                    <span className="font-bold text-foreground">Build Streaks:</span> Earn +1★ bonus every 6 consecutive wins (+2★ for HIGH confidence)
                   </div>
                 </div>
                 <div className="flex gap-3">
