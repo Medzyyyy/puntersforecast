@@ -8,6 +8,8 @@ import {
   getBaseRank,
   getRankTier,
   getStarsToNextRank,
+  applyStarDelta,
+  getStarsNeededForCurrentRank,
   type TieredRank,
 } from "@shared/ranks";
 
@@ -73,23 +75,24 @@ export async function updateUserStars(
     }
   }
 
-  // Update both earned stars and total stars
-  // CRITICAL: Don't recalculate from earned + purchased each time - that double-counts purchased stars!
-  // Instead, apply the delta to the existing total
-  const newEarnedStars = Math.max(0, (user.earnedStars || 0) + starsDelta);
-  const newTotalStars = Math.max(0, user.stars + starsDelta); // Apply delta to existing total
+  // Apply star delta with automatic rank promotion/demotion
+  const currentRank = normalizeRank(user.rank);
+  const currentStars = user.stars || 0;
+  const rankResult = applyStarDelta(currentRank, currentStars, starsDelta);
   
-  // RANK MUST BE CALCULATED FROM EARNED STARS ONLY (for competitive integrity)
-  const newRank = calculateRank(newEarnedStars);
+  // Update career totals (only accumulate positive gains, never subtract)
+  const newEarnedStars = (user.earnedStars || 0) + Math.max(0, starsDelta);
+  const newTotalCareerStars = (user.totalCareerStars || user.stars || 0) + Math.max(0, starsDelta);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
   const updatedUser = await storage.updateUser(userId, {
-    stars: newTotalStars,
-    earnedStars: newEarnedStars,
+    stars: rankResult.stars, // Stars within current tier (resets on rank up)
+    earnedStars: newEarnedStars, // Total career earned stars
+    totalCareerStars: newTotalCareerStars, // Total career stars including purchased
     currentStreak: newStreak,
     bestStreak: newBestStreak,
     losingStreak: newLosingStreak,
-    rank: newRank,
+    rank: rankResult.rank, // Current rank tier
   });
 
   if (!updatedUser) throw new Error("Failed to update user");
@@ -110,8 +113,9 @@ export async function updateUserStars(
     // Star losses from MEDIUM/HIGH confidence are now possible
   }
 
-  if (newRank !== oldRank) {
-    await notifyRankUp(userId, newRank, oldRank);
+  // Only notify for promotions (not demotions)
+  if (rankResult.rankChanged && rankResult.direction === "promotion") {
+    await notifyRankUp(userId, rankResult.rank, oldRank);
     await notifyFollowerActivity(userId, "rank_up");
   }
 
@@ -139,7 +143,7 @@ export async function updateUserStars(
     user: updatedUser,
     starsDelta,
     oldRank,
-    newRank,
+    newRank: rankResult.rank,
     newStreak,
     streakBonus,
   };
@@ -203,7 +207,8 @@ async function getUserStatsForAchievements(userId: string) {
     winsVsMachine,
     accuracy,
     followerCount,
-    stars: user.stars,
+    stars: user.stars, // Stars within current tier
+    totalCareerStars: user.totalCareerStars || user.stars || 0, // Total lifetime stars
     currentStreak: user.currentStreak,
     rank: normalizeRank(user.rank),
   };
@@ -240,11 +245,11 @@ export async function checkAllAchievements(userId: string) {
   if (stats.totalPicks >= 500) await awardIfNeeded("picks_500");
   if (stats.totalPicks >= 1250) await awardIfNeeded("picks_1250");
 
-  // Star milestones
-  if (stats.stars >= 100) await awardIfNeeded("stars_100");
-  if (stats.stars >= 250) await awardIfNeeded("stars_250");
-  if (stats.stars >= 500) await awardIfNeeded("stars_500");
-  if (stats.stars >= 1000) await awardIfNeeded("stars_1000");
+  // Star milestones (use totalCareerStars for cumulative achievements)
+  if (stats.totalCareerStars >= 100) await awardIfNeeded("stars_100");
+  if (stats.totalCareerStars >= 250) await awardIfNeeded("stars_250");
+  if (stats.totalCareerStars >= 500) await awardIfNeeded("stars_500");
+  if (stats.totalCareerStars >= 1000) await awardIfNeeded("stars_1000");
 
   // Streak achievements - use bestStreak for historical achievement unlocking
   const bestStreak = stats.user.bestStreak;
