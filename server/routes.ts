@@ -845,15 +845,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Check if user is premium (for analysis access)
+      // Check if user is premium (for other features)
       const user = userId ? await storage.getUser(userId) : null;
       const { isPremiumUser } = await import("./utils/premium");
       const hasAnalysisAccess = isPremiumUser(user);
       
-      // Match has started - show analysis to everyone
-      const matchStarted = new Date(randomMatch.startTime).getTime() < currentTime;
-      const showFullAnalysis = matchStarted || hasAnalysisAccess;
-      
+      // Full analysis is now FREE for all users
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
         match: {
@@ -870,7 +867,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           confidencePct: prediction.confidencePct,
           rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
-          fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
+          fullAnalysis: prediction.fullAnalysis, // Free for all users
         },
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
