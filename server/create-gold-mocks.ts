@@ -36,7 +36,8 @@ async function createGoldMocks() {
     console.log(`Found ${availableMatches.length} scheduled matches\n`);
 
     // Create gold winners for the past 5 days
-    const goldsCreated: number[] = [];
+    const goldsCreated: Array<{claimed: boolean}> = [];
+    let createdCount = 0;
     
     for (let i = 0; i < Math.min(5, allUsers.length); i++) {
       const daysAgo = i;
@@ -58,17 +59,21 @@ async function createGoldMocks() {
         continue;
       }
 
+      // First 3 created entries are claimed
+      const shouldClaim = createdCount < 3;
+
       // Create gold entry
       const goldData: InsertDailyGold = {
         goldDate: goldDate,
         winnerId: user.id,
-        claimed: i < 3, // First 3 are claimed
-        claimedAt: i < 3 ? new Date(goldDate.getTime() + 1000 * 60 * 60 * 2) : null, // Claimed 2 hours later
-        claimedMatchId: i < 3 ? match.id : null,
+        claimed: shouldClaim,
+        claimedAt: shouldClaim ? new Date(goldDate.getTime() + 1000 * 60 * 60 * 2) : null, // Claimed 2 hours later
+        claimedMatchId: shouldClaim ? match.id : null,
       };
 
       await db.insert(dailyGold).values(goldData);
-      goldsCreated.push(i);
+      goldsCreated.push({claimed: shouldClaim});
+      createdCount++;
 
       console.log(`✅ Created gold for ${goldDate.toISOString().split('T')[0]}`);
       console.log(`   Winner: ${user.username} (${user.id})`);
@@ -81,8 +86,8 @@ async function createGoldMocks() {
 
     console.log(`\n🎉 Created ${goldsCreated.length} gold lottery entries!`);
     console.log("\n📝 Summary:");
-    console.log(`   - ${goldsCreated.filter((_, i) => i < 3).length} claimed (with predictions)`);
-    console.log(`   - ${goldsCreated.filter((_, i) => i >= 3).length} unclaimed (pending)`);
+    console.log(`   - ${goldsCreated.filter(g => g.claimed).length} claimed (with predictions)`);
+    console.log(`   - ${goldsCreated.filter(g => !g.claimed).length} unclaimed (pending)`);
     console.log("\n💡 To view gold predictions:");
     console.log("   1. Visit the home page while logged in as one of the winners");
     console.log("   2. Look for the [ GOLD ] 3 stars! badge on predictions");
