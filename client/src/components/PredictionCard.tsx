@@ -407,12 +407,29 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
         
-        {/* AI Analysis Section - Free for all users */}
-        {data.prediction.fullAnalysis && (
+        {/* AI Analysis Section - Premium Only (Oracle Mode) */}
+        {isPremium && data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
-            <div className="font-mono text-sm font-bold mb-2">THE MACHINE'S ANALYSIS</div>
+            <div className="font-mono text-sm font-bold mb-2 flex items-center gap-2">
+              <Eye className="w-4 h-4" />
+              THE MACHINE'S ANALYSIS
+              <Badge variant="secondary" className="text-xs">PREMIUM</Badge>
+            </div>
             <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
               {data.prediction.fullAnalysis}
+            </div>
+          </div>
+        )}
+        
+        {!isPremium && data.prediction.fullAnalysis && (
+          <div className="pt-4 border-t border-border">
+            <div className="font-mono text-sm font-bold mb-2 text-muted-foreground flex items-center gap-2">
+              <Eye className="w-4 h-4" />
+              THE MACHINE'S ANALYSIS
+              <Badge variant="outline" className="text-xs">LOCKED</Badge>
+            </div>
+            <div className="font-mono text-sm text-muted-foreground italic">
+              Upgrade to Pro Punter to access detailed AI analysis and Oracle Mode
             </div>
           </div>
         )}

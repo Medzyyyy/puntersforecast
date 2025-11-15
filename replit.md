@@ -12,6 +12,7 @@ Preferred communication style: Simple, everyday language.
 - **Removed Power-Ups**: Triple Threat, Streak Protection, Double Down, and Perfect Week Insurance eliminated to ensure fair competition.
 - **Kept Power-Ups**: Safety Net (2/week) and Oracle Mode (1/week) remain as premium-exclusive tactical aids.
 - **Premium Model**: Repositioned as "information advantage" - premium users get better tools and early access, NOT more stars.
+- **AI Analysis Access**: Full AI analysis now premium-only (Oracle Mode). Free users see locked message encouraging upgrade.
 - **Database**: Removed tripleThreatsUsedToday and streakProtectionsUsedToday user fields; removed usedTripleThreat and usedStreakProtection pick fields.
 
 ### System Architecture
