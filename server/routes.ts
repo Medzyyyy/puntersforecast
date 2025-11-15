@@ -604,7 +604,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Validate power-up type
-      const validPowerUps = ['SAFETY_NET', 'ORACLE_MODE'];
+      const validPowerUps = ['SAFETY_NET'];
       if (!validPowerUps.includes(powerUpType)) {
         return res.status(400).json({ error: "Invalid power-up type" });
       }
@@ -681,6 +681,137 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error fetching power-up activations:", error);
       res.status(500).json({ error: "Failed to fetch activations" });
+    }
+  });
+
+  /**
+   * GET /api/powerups/inventory
+   * Get user's earned power-up inventory (free users earn through challenges)
+   */
+  app.get("/api/powerups/inventory", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const inventory = await storage.getPowerUpInventory(userId);
+
+      res.json({ inventory });
+    } catch (error: any) {
+      console.error("Error fetching power-up inventory:", error);
+      res.status(500).json({ error: "Failed to fetch inventory" });
+    }
+  });
+
+  /**
+   * GET /api/powerups/peeked-matches
+   * Get all matches the user has peeked (for unlocking content)
+   */
+  app.get("/api/powerups/peeked-matches", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const peekedMatches = await storage.getUserPeekedMatches(userId);
+
+      res.json({ peekedMatches });
+    } catch (error: any) {
+      console.error("Error fetching peeked matches:", error);
+      res.status(500).json({ error: "Failed to fetch peeked matches" });
+    }
+  });
+
+  /**
+   * POST /api/powerups/use-peek
+   * Use a single-match peek power-up (Analysis Peek or Consensus Peek)
+   */
+  app.post("/api/powerups/use-peek", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { powerUpType, matchId } = req.body;
+
+      if (!powerUpType || !matchId) {
+        return res.status(400).json({ error: "Missing powerUpType or matchId" });
+      }
+
+      const validPeekTypes = ['ANALYSIS_PEEK', 'CONSENSUS_PEEK'];
+      if (!validPeekTypes.includes(powerUpType)) {
+        return res.status(400).json({ error: "Invalid peek power-up type" });
+      }
+
+      await storage.usePowerUp(userId, powerUpType, matchId);
+
+      res.json({ success: true, message: `${powerUpType} used successfully` });
+    } catch (error: any) {
+      console.error("Error using peek power-up:", error);
+      res.status(500).json({ error: error.message || "Failed to use power-up" });
+    }
+  });
+
+  /**
+   * POST /api/powerups/activate-day-pass
+   * Activate a day pass (Analysis Day Pass or Consensus Day Pass)
+   */
+  app.post("/api/powerups/activate-day-pass", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { powerUpType } = req.body;
+
+      if (!powerUpType) {
+        return res.status(400).json({ error: "Missing powerUpType" });
+      }
+
+      const validDayPassTypes = ['ANALYSIS_DAY_PASS', 'CONSENSUS_DAY_PASS'];
+      if (!validDayPassTypes.includes(powerUpType)) {
+        return res.status(400).json({ error: "Invalid day pass type" });
+      }
+
+      const alreadyActive = await storage.checkDayPassActive(userId, powerUpType);
+      if (alreadyActive) {
+        return res.status(400).json({ error: "Day pass already active" });
+      }
+
+      await storage.activateDayPass(userId, powerUpType);
+
+      res.json({ success: true, message: `${powerUpType} activated until 11:59 PM ET` });
+    } catch (error: any) {
+      console.error("Error activating day pass:", error);
+      res.status(500).json({ error: error.message || "Failed to activate day pass" });
+    }
+  });
+
+  /**
+   * GET /api/powerups/day-pass-status
+   * Check if user has active day passes
+   */
+  app.get("/api/powerups/day-pass-status", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const analysisActive = await storage.checkDayPassActive(userId, 'ANALYSIS_DAY_PASS');
+      const consensusActive = await storage.checkDayPassActive(userId, 'CONSENSUS_DAY_PASS');
+
+      res.json({
+        analysisActive,
+        consensusActive,
+      });
+    } catch (error: any) {
+      console.error("Error checking day pass status:", error);
+      res.status(500).json({ error: "Failed to check day pass status" });
     }
   });
 

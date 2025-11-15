@@ -7,13 +7,15 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 Preferred communication style: Simple, everyday language.
 
 ### Recent Changes (November 15, 2025)
-**Game Rebalancing - Removed Pay-to-Win Power-Ups:**
-- **Confidence System**: All confidence levels (LOW, MEDIUM, HIGH) now free for all users. No power-ups required.
-- **Removed Power-Ups**: Triple Threat, Streak Protection, Double Down, and Perfect Week Insurance eliminated to ensure fair competition.
-- **Kept Power-Ups**: Safety Net (2/week) and Oracle Mode (1/week) remain as premium-exclusive tactical aids.
-- **Premium Model**: Repositioned as "information advantage" - premium users get better tools and early access, NOT more stars.
-- **AI Analysis Access**: Full AI analysis now premium-only (Oracle Mode). Free users see locked message encouraging upgrade.
-- **Database**: Removed tripleThreatsUsedToday and streakProtectionsUsedToday user fields; removed usedTripleThreat and usedStreakProtection pick fields.
+**Power-Up System Redesign - Information Advantage Model:**
+- **Oracle Mode Removed**: Exact AI confidence percentage removed as it provides no actionable value.
+- **Premium Always-On Info**: Premium users now have unlimited AI analysis and consensus view access (no limits).
+- **Premium Tactical Power-Ups**: Safety Net (2/week) and Second Chance (1/day) for premium users.
+- **Earned Power-Up Inventory**: Free users earn power-ups through daily challenges with weekly reset (use it or lose it).
+- **Power-Up Types**: Analysis Peek/Day Pass, Consensus Peek/Day Pass, Second Chance (earned via challenges).
+- **Reward Distribution**: 70% common (single-match peeks), 30% rare (day passes).
+- **Weekly Reset**: All earned power-ups reset Sunday 11:59 PM ET, preventing indefinite stacking.
+- **Fair Competition**: All users have equal star-earning potential regardless of payment status.
 
 ### System Architecture
 
@@ -31,18 +33,21 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 *   **Gamification:** Star-earning for correct picks with confidence-based penalties, streak building, unlimited rank-based progression with Prophet ranks using tier × 1000 formula (Prophet I=1000★, Prophet IV=4000★, Prophet X=10000★, unlimited tiers), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards. Updated rank thresholds: Oracle I (850★), Oracle II (900★), Oracle III (950★), Sage I (970★), Sage II (985★), Sage III (995★).
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs at 11:59 PM ET.
-*   **Daily Challenges:** Four daily challenges (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards free users +1 bonus Second Chance or Consensus View power-up use (50/50 chance).
+*   **Daily Challenges:** Four daily challenges (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards earned power-ups: 70% chance for common (Analysis Peek, Consensus Peek, Second Chance), 30% chance for rare (Analysis Day Pass, Consensus Day Pass).
 *   **Confidence System:** All users can choose LOW (+1★/-0★), MEDIUM (+2★/-1★), or HIGH (+3★/-2★) confidence levels for free. No power-ups required.
 *   **Power-Ups (Information Advantage Model):** 
-    - **Premium-Exclusive (Tactical):** Safety Net (2/week), Oracle Mode (1/week) - strategic aids for premium users
-    - **Free with Bonus System:** Second Chance (1/day + bonus from challenges), Consensus View (1/day + bonus from challenges)
+    - **Premium Always-On:** Unlimited AI analysis + unlimited consensus view (never locked)
+    - **Premium Tactical:** Safety Net (2/week - converts loss to push), Second Chance (1/day - undo one pick)
+    - **Earned Power-Ups (Free Users):** Analysis Peek (single match), Analysis Day Pass (all matches today), Consensus Peek (single match), Consensus Day Pass (all matches today), Second Chance (single use)
+    - **Weekly Reset:** All earned power-ups reset Sunday 11:59 PM ET (use it or lose it)
+    - **Day Pass Expiration:** Day passes expire at 11:59 PM ET on activation day
 *   **Social Interaction:** Real-time public match chat, direct messaging, and a notification system.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and gamification resets.
 *   **ML Monitoring Dashboard:** Full-stack implementation for visualizing metrics trends, calibration curves, and Elo rating trends.
 *   **Team Profile Pages:** Individual team analytics displaying Elo-based power ratings and match history.
 *   **CBS Sports-Inspired Power Rankings:** Displaying NBA and EPL teams ranked by Elo rating.
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games.
-*   **Premium Tier System ("Pro Punter"):** A $9.99/month subscription positioned as "information advantage" model - offering early AI analysis access, full analytics dashboard, tactical power-ups (Safety Net, Oracle Mode), and exclusive features. Premium users get better tools and information, NOT more stars. Stripe is integrated for subscription processing.
+*   **Premium Tier System ("Pro Punter"):** A $9.99/month subscription positioned as "information advantage" model - offering unlimited AI analysis access, unlimited consensus view, full analytics dashboard, and tactical power-ups (Safety Net 2/week, Second Chance 1/day). Premium users get better tools and information, NOT more stars. Stripe is integrated for subscription processing.
 *   **Star Rewards/Penalties System:** All confidence levels free for all users. LOW (+1★/-0★), MEDIUM (+2★/-1★), HIGH (+3★/-2★). Fair competition ensured.
 
 ### External Dependencies

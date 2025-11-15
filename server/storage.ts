@@ -96,6 +96,15 @@ import {
   userPowerUps,
   type UserPowerUp,
   type InsertUserPowerUp,
+  powerUpInventory,
+  type PowerUpInventory,
+  type InsertPowerUpInventory,
+  dayPassActivations,
+  type DayPassActivation,
+  type InsertDayPassActivation,
+  matchPeekUsage,
+  type MatchPeekUsage,
+  type InsertMatchPeekUsage,
   powerUpActivations,
   type PowerUpActivation,
   type InsertPowerUpActivation,
@@ -119,8 +128,8 @@ export class UserNotFoundError extends Error {
 }
 
 export const POWER_UP_LIMITS = {
-  SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - converts loss to push (no stars lost)" },
-  ORACLE_MODE: { weekly: 1, monthly: 0, description: "See AI exact confidence percentage before picking" },
+  SAFETY_NET: { weekly: 2, daily: 0, description: "Protected pick - converts loss to push (no stars lost)" },
+  SECOND_CHANCE: { weekly: 0, daily: 1, description: "Undo one pick per day" },
 } as const;
 
 export type PowerUpType = keyof typeof POWER_UP_LIMITS;
@@ -310,15 +319,24 @@ export interface IStorage {
   updateStripeInfo(userId: string, data: { stripeCustomerId: string | null; stripeSubscriptionId: string | null }): Promise<User | undefined>;
   getUserByStripeCustomerId(stripeCustomerId: string): Promise<User | undefined>;
   
-  // Power-ups
+  // Power-ups (Premium)
   getUserPowerUps(userId: string, weekStart: Date): Promise<{ [key: string]: { available: number; max: number } }>;
   initializeUserPowerUps(userId: string, weekStart: Date): Promise<void>;
   getPowerUpActivations(userId: string, weekStart: Date, weekEnd: Date): Promise<PowerUpActivation[]>;
   activatePowerUp(activation: InsertPowerUpActivation): Promise<PowerUpActivation>;
   consumePowerUp(userId: string, powerUpType: PowerUpType, weekStart: Date): Promise<void>;
   resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void>;
+  resetWeeklyPowerUpInventory(): Promise<void>;
   resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void>;
   getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
+  
+  // Power-up Inventory (Earned)
+  earnPowerUp(userId: string, powerUpType: string, count?: number): Promise<void>;
+  usePowerUp(userId: string, powerUpType: string, matchId?: string): Promise<void>;
+  getPowerUpInventory(userId: string): Promise<{ [key: string]: number }>;
+  activateDayPass(userId: string, powerUpType: string): Promise<void>;
+  checkDayPassActive(userId: string, powerUpType: string): Promise<boolean>;
+  cleanupExpiredDayPasses(): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2490,25 +2508,22 @@ export class DatabaseStorage implements IStorage {
     const challenge = await db.select().from(dailyChallenges).where(eq(dailyChallenges.id, challengeId)).limit(1);
     const bonusStarsAwarded = isCompleted && challenge.length > 0 ? challenge[0].bonusStars : 0;
     
-    // Randomly grant bonus power-up for completed challenges (free users only)
-    let powerUpGranted: "SECOND_CHANCE" | "CONSENSUS_VIEW" | undefined;
+    // Randomly grant bonus power-up for completed challenges (all users can earn)
+    let powerUpGranted: string | undefined;
     if (isCompleted && bonusStarsAwarded > 0) {
       const user = await this.getUser(userId);
-      // Only grant power-ups to non-premium users
-      if (user && user.subscriptionStatus !== 'active') {
-        // 50/50 chance for Second Chance or Consensus View
-        powerUpGranted = Math.random() < 0.5 ? "SECOND_CHANCE" : "CONSENSUS_VIEW";
+      if (user) {
+        const roll = Math.random();
         
-        // Grant bonus power-up
-        if (powerUpGranted === "SECOND_CHANCE") {
-          await db.update(users)
-            .set({ bonusSecondChances: sql`COALESCE(${users.bonusSecondChances}, 0) + 1` })
-            .where(eq(users.id, userId));
+        if (roll < 0.7) {
+          const commonPowerUps = ['ANALYSIS_PEEK', 'CONSENSUS_PEEK', 'SECOND_CHANCE'];
+          powerUpGranted = commonPowerUps[Math.floor(Math.random() * commonPowerUps.length)];
         } else {
-          await db.update(users)
-            .set({ bonusConsensusViews: sql`COALESCE(${users.bonusConsensusViews}, 0) + 1` })
-            .where(eq(users.id, userId));
+          const rarePowerUps = ['ANALYSIS_DAY_PASS', 'CONSENSUS_DAY_PASS'];
+          powerUpGranted = rarePowerUps[Math.floor(Math.random() * rarePowerUps.length)];
         }
+        
+        await this.earnPowerUp(userId, powerUpGranted, 1);
       }
     }
     
@@ -2705,7 +2720,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void> {
-    const weeklyPowerUps: PowerUpType[] = ['SAFETY_NET', 'ORACLE_MODE'];
+    const weeklyPowerUps: PowerUpType[] = ['SAFETY_NET'];
     
     for (const powerUpType of weeklyPowerUps) {
       const limits = POWER_UP_LIMITS[powerUpType];
@@ -2729,6 +2744,14 @@ export class DatabaseStorage implements IStorage {
         });
     }
   }
+  
+  async resetWeeklyPowerUpInventory(): Promise<void> {
+    const currentWeekStart = this.getCurrentWeekBoundaries().start;
+    
+    await db.delete(powerUpInventory).where(
+      eq(powerUpInventory.weekStartDate, currentWeekStart)
+    );
+  }
 
   async resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void> {
     // No monthly power-ups anymore (removed PERFECT_WEEK)
@@ -2742,6 +2765,173 @@ export class DatabaseStorage implements IStorage {
       .from(powerUpActivations)
       .where(eq(powerUpActivations.pickId, pickId));
     return activation;
+  }
+  
+  async earnPowerUp(userId: string, powerUpType: string, count: number = 1): Promise<void> {
+    const weekStart = this.getCurrentWeekBoundaries().start;
+    
+    await db
+      .insert(powerUpInventory)
+      .values({
+        userId,
+        powerUpType,
+        weekStartDate: weekStart,
+        count,
+      })
+      .onConflictDoUpdate({
+        target: [powerUpInventory.userId, powerUpInventory.powerUpType, powerUpInventory.weekStartDate],
+        set: {
+          count: sql`${powerUpInventory.count} + ${count}`,
+          updatedAt: new Date(),
+        },
+      });
+  }
+  
+  async usePowerUp(userId: string, powerUpType: string, matchId: string): Promise<void> {
+    const weekStart = this.getCurrentWeekBoundaries().start;
+    
+    if (matchId && (powerUpType === 'ANALYSIS_PEEK' || powerUpType === 'CONSENSUS_PEEK')) {
+      const alreadyPeeked = await this.hasUserPeekedMatch(userId, matchId, powerUpType);
+      if (alreadyPeeked) {
+        throw new Error(`Already used ${powerUpType} on this match`);
+      }
+    }
+    
+    const [inventory] = await db
+      .select()
+      .from(powerUpInventory)
+      .where(
+        and(
+          eq(powerUpInventory.userId, userId),
+          eq(powerUpInventory.powerUpType, powerUpType),
+          eq(powerUpInventory.weekStartDate, weekStart)
+        )
+      );
+    
+    if (!inventory || inventory.count <= 0) {
+      throw new Error(`No ${powerUpType} available`);
+    }
+    
+    await db
+      .update(powerUpInventory)
+      .set({
+        count: sql`${powerUpInventory.count} - 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(powerUpInventory.id, inventory.id));
+    
+    if (matchId && (powerUpType === 'ANALYSIS_PEEK' || powerUpType === 'CONSENSUS_PEEK')) {
+      await db.insert(matchPeekUsage).values({
+        userId,
+        matchId,
+        powerUpType,
+      });
+    }
+  }
+  
+  async hasUserPeekedMatch(userId: string, matchId: string, powerUpType: string): Promise<boolean> {
+    const [peek] = await db
+      .select()
+      .from(matchPeekUsage)
+      .where(
+        and(
+          eq(matchPeekUsage.userId, userId),
+          eq(matchPeekUsage.matchId, matchId),
+          eq(matchPeekUsage.powerUpType, powerUpType)
+        )
+      )
+      .limit(1);
+    
+    return !!peek;
+  }
+  
+  async getUserPeekedMatches(userId: string): Promise<MatchPeekUsage[]> {
+    return await db
+      .select()
+      .from(matchPeekUsage)
+      .where(eq(matchPeekUsage.userId, userId));
+  }
+  
+  async getPowerUpInventory(userId: string): Promise<{ [key: string]: number }> {
+    const weekStart = this.getCurrentWeekBoundaries().start;
+    
+    const inventory = await db
+      .select()
+      .from(powerUpInventory)
+      .where(
+        and(
+          eq(powerUpInventory.userId, userId),
+          eq(powerUpInventory.weekStartDate, weekStart)
+        )
+      );
+    
+    const result: { [key: string]: number } = {};
+    for (const item of inventory) {
+      result[item.powerUpType] = item.count;
+    }
+    
+    return result;
+  }
+  
+  private getETEndOfDay(): Date {
+    const now = new Date();
+    
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    
+    const parts = formatter.formatToParts(now);
+    const year = parseInt(parts.find(p => p.type === 'year')!.value);
+    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+    const day = parseInt(parts.find(p => p.type === 'day')!.value);
+    
+    const etMidnight = new Date(`${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}T23:59:59.999-05:00`);
+    
+    return etMidnight;
+  }
+
+  async activateDayPass(userId: string, powerUpType: string): Promise<void> {
+    const now = new Date();
+    const expiresAt = this.getETEndOfDay();
+    
+    await this.usePowerUp(userId, powerUpType);
+    
+    await db.insert(dayPassActivations).values({
+      userId,
+      powerUpType,
+      activatedAt: now,
+      expiresAt,
+    });
+  }
+  
+  async checkDayPassActive(userId: string, powerUpType: string): Promise<boolean> {
+    const now = new Date();
+    
+    const [activation] = await db
+      .select()
+      .from(dayPassActivations)
+      .where(
+        and(
+          eq(dayPassActivations.userId, userId),
+          eq(dayPassActivations.powerUpType, powerUpType),
+          gt(dayPassActivations.expiresAt, now)
+        )
+      )
+      .orderBy(desc(dayPassActivations.createdAt))
+      .limit(1);
+    
+    return !!activation;
+  }
+  
+  async cleanupExpiredDayPasses(): Promise<void> {
+    const now = new Date();
+    
+    await db
+      .delete(dayPassActivations)
+      .where(lt(dayPassActivations.expiresAt, now));
   }
 }
 

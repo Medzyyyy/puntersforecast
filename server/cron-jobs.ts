@@ -638,6 +638,17 @@ async function runDailyEloUpdate() {
   }
 }
 
+async function cleanupExpiredDayPasses() {
+  console.log("[CRON] Cleaning up expired day passes");
+  
+  try {
+    await storage.cleanupExpiredDayPasses();
+    console.log("[CRON] ✅ Expired day passes cleaned up");
+  } catch (error) {
+    console.error("[CRON] Error cleaning up expired day passes:", error);
+  }
+}
+
 async function resetWeeklyPowerUps() {
   console.log("[CRON] Running weekly power-up reset at 11:59 PM ET on Sunday");
   
@@ -661,7 +672,15 @@ async function resetWeeklyPowerUps() {
     // Since this runs at 11:59 PM Sunday, next week starts in 1 minute (midnight)
     const nextWeekStart = new Date(Date.UTC(year, month, day + 1, 0, 0, 0, 0));
     
-    // Get all premium users
+    // Reset earned power-up inventory for ALL users (free & premium)
+    try {
+      await storage.resetWeeklyPowerUpInventory();
+      console.log(`[CRON] ⚡ Reset earned power-up inventory for all users`);
+    } catch (error) {
+      console.error(`[CRON] Error resetting power-up inventory:`, error);
+    }
+    
+    // Reset Safety Net weekly limits for premium users
     const allUsers = await db.select({ id: users.id }).from(users).where(
       eq(users.subscriptionStatus, 'active')
     );
@@ -676,7 +695,7 @@ async function resetWeeklyPowerUps() {
       }
     }
     
-    console.log(`[CRON] ⚡ Reset weekly power-ups for ${resetCount} premium users`);
+    console.log(`[CRON] ⚡ Reset weekly Safety Net limits for ${resetCount} premium users`);
   } catch (error) {
     console.error("[CRON] Error in weekly power-up reset:", error);
   }
@@ -913,6 +932,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Rank decay check daily at 6:00 AM UTC (midnight ET)");
+
+  cron.schedule("0 0 * * *", cleanupExpiredDayPasses, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Expired day pass cleanup daily at midnight ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

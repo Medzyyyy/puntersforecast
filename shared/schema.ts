@@ -1034,11 +1034,11 @@ export const userDailyChallengeProgress = pgTable("user_daily_challenge_progress
 export type UserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferSelect;
 export type InsertUserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferInsert;
 
-// User power-ups table (tracks power-up usage per week)
+// User power-ups table (tracks premium tactical power-up usage per week/day)
 export const userPowerUps = pgTable("user_power_ups", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
-  powerUpType: varchar("power_up_type").notNull(), // "DOUBLE_DOWN", "SAFETY_NET", "ORACLE_MODE", "PERFECT_WEEK"
+  powerUpType: varchar("power_up_type").notNull(), // "SAFETY_NET" for premium users
   weekStartDate: timestamp("week_start_date").notNull(),
   usedCount: integer("used_count").notNull().default(0),
   maxCount: integer("max_count").notNull(), // Weekly limit
@@ -1051,6 +1051,54 @@ export const userPowerUps = pgTable("user_power_ups", {
 
 export type UserPowerUp = typeof userPowerUps.$inferSelect;
 export type InsertUserPowerUp = typeof userPowerUps.$inferInsert;
+
+// Power-up inventory table (tracks earned power-ups for free users with weekly reset)
+export const powerUpInventory = pgTable("power_up_inventory", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  powerUpType: varchar("power_up_type").notNull(), // "ANALYSIS_PEEK", "ANALYSIS_DAY_PASS", "CONSENSUS_PEEK", "CONSENSUS_DAY_PASS", "SECOND_CHANCE"
+  count: integer("count").notNull().default(0), // How many of this power-up the user has
+  weekStartDate: timestamp("week_start_date").notNull(), // Week this inventory belongs to (resets Sunday 11:59 PM ET)
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_powerup_inventory_user_week").on(table.userId, table.weekStartDate),
+  unique("unique_user_powerup_inventory_week").on(table.userId, table.powerUpType, table.weekStartDate),
+]);
+
+export type PowerUpInventory = typeof powerUpInventory.$inferSelect;
+export type InsertPowerUpInventory = typeof powerUpInventory.$inferInsert;
+
+// Day pass activations table (tracks active day passes with expiration)
+export const dayPassActivations = pgTable("day_pass_activations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  powerUpType: varchar("power_up_type").notNull(), // "ANALYSIS_DAY_PASS" or "CONSENSUS_DAY_PASS"
+  activatedAt: timestamp("activated_at").notNull().defaultNow(),
+  expiresAt: timestamp("expires_at").notNull(), // 11:59 PM ET on the day of activation
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_day_pass_user_type").on(table.userId, table.powerUpType),
+  index("idx_day_pass_expiry").on(table.expiresAt),
+]);
+
+export type DayPassActivation = typeof dayPassActivations.$inferSelect;
+export type InsertDayPassActivation = typeof dayPassActivations.$inferInsert;
+
+// Match peek tracking (tracks which matches users have used peek power-ups on)
+export const matchPeekUsage = pgTable("match_peek_usage", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  powerUpType: varchar("power_up_type").notNull(), // "ANALYSIS_PEEK" or "CONSENSUS_PEEK"
+  usedAt: timestamp("used_at").notNull().defaultNow(),
+}, (table) => [
+  index("idx_match_peek_user_match").on(table.userId, table.matchId),
+  unique("unique_user_match_peek_type").on(table.userId, table.matchId, table.powerUpType),
+]);
+
+export type MatchPeekUsage = typeof matchPeekUsage.$inferSelect;
+export type InsertMatchPeekUsage = typeof matchPeekUsage.$inferInsert;
 
 // Power-up activations table (tracks which picks have power-ups applied)
 export const powerUpActivations = pgTable("power_up_activations", {
