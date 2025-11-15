@@ -119,10 +119,8 @@ export class UserNotFoundError extends Error {
 }
 
 export const POWER_UP_LIMITS = {
-  DOUBLE_DOWN: { weekly: 2, monthly: 0, description: "2x stars if correct, lose 2x if wrong" },
-  SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - wrong = lose 0 stars" },
-  ORACLE_MODE: { weekly: 1, monthly: 0, description: "See AI exact confidence before picking" },
-  PERFECT_WEEK: { weekly: 0, monthly: 1, description: "+5 bonus stars if going 20/20 or better in a week" },
+  SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - converts loss to push (no stars lost)" },
+  ORACLE_MODE: { weekly: 1, monthly: 0, description: "See AI exact confidence percentage before picking" },
 } as const;
 
 export type PowerUpType = keyof typeof POWER_UP_LIMITS;
@@ -165,13 +163,6 @@ export interface IStorage {
   }): Promise<void>;
   createPickWithTransaction(params: {
     pick: InsertPick;
-    powerUpValidation: {
-      usedTripleThreat: boolean;
-      usedStreakProtection: boolean;
-      tripleThreatLimit: number;
-      streakProtectionLimit: number;
-      lastResetDate: Date | null;
-    };
     choice: "AGREE" | "DISAGREE";
     ledgerEntries: InsertPointsLedger[];
   }): Promise<Pick>;
@@ -547,87 +538,28 @@ export class DatabaseStorage implements IStorage {
 
   async createPickWithTransaction(params: {
     pick: InsertPick;
-    powerUpValidation: {
-      usedTripleThreat: boolean;
-      usedStreakProtection: boolean;
-      tripleThreatLimit: number;
-      streakProtectionLimit: number;
-      lastResetDate: Date | null;
-    };
     choice: "AGREE" | "DISAGREE";
     ledgerEntries: InsertPointsLedger[];
   }): Promise<Pick> {
     return await db.transaction(async (tx) => {
-      // 1. Lock user row and re-validate power-up availability inside transaction
+      // 1. Lock user row to prevent race conditions
       const [userLocked] = await tx
         .select()
         .from(users)
         .where(eq(users.id, params.pick.userId))
-        .for('update'); // Lock prevents concurrent picks from bypassing limits
+        .for('update');
 
       if (!userLocked) {
         throw new UserNotFoundError();
       }
 
-      // Check if daily reset needed (inside transaction after lock)
-      const now = new Date();
-      const lastReset = userLocked.lastPowerUpReset ? new Date(userLocked.lastPowerUpReset) : null;
-      let needsReset = false;
-      
-      if (!lastReset) {
-        needsReset = true;
-      } else {
-        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
-        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
-        needsReset = etNowDay > etLastResetDay;
-      }
-
-      let currentTripleThreatsUsed = userLocked.tripleThreatsUsedToday || 0;
-      let currentStreakProtectionsUsed = userLocked.streakProtectionsUsedToday || 0;
-
-      if (needsReset) {
-        currentTripleThreatsUsed = 0;
-        currentStreakProtectionsUsed = 0;
-        await tx
-          .update(users)
-          .set({
-            tripleThreatsUsedToday: 0,
-            streakProtectionsUsedToday: 0,
-            lastPowerUpReset: now,
-          })
-          .where(eq(users.id, params.pick.userId));
-      }
-
-      // Validate power-up availability after lock (prevents exceeding limits)
-      if (params.powerUpValidation.usedTripleThreat) {
-        if (currentTripleThreatsUsed >= params.powerUpValidation.tripleThreatLimit) {
-          throw new PowerUpLimitExceededError("Triple Threats");
-        }
-      }
-      if (params.powerUpValidation.usedStreakProtection) {
-        if (currentStreakProtectionsUsed >= params.powerUpValidation.streakProtectionLimit) {
-          throw new PowerUpLimitExceededError("Streak Protections");
-        }
-      }
-
       // 2. Create pick
       const [newPick] = await tx.insert(picks).values(params.pick).returning();
 
-      // 3. Atomically increment power-up counters and update activity timestamp
-      const updates: any = {
-        lastActiveDate: new Date(), // Track activity for rank decay system
-      };
-      if (params.powerUpValidation.usedTripleThreat) {
-        updates.tripleThreatsUsedToday = sql`COALESCE(${users.tripleThreatsUsedToday}, 0) + 1`;
-      }
-      if (params.powerUpValidation.usedStreakProtection) {
-        updates.streakProtectionsUsedToday = sql`COALESCE(${users.streakProtectionsUsedToday}, 0) + 1`;
-      }
+      // 3. Update user's last activity date (for rank decay system)
       await tx
         .update(users)
-        .set(updates)
+        .set({ lastActiveDate: new Date() })
         .where(eq(users.id, params.pick.userId));
 
       // 4. Upsert community counter (prevents race condition on initialization)
@@ -2773,7 +2705,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void> {
-    const weeklyPowerUps: PowerUpType[] = ['DOUBLE_DOWN', 'SAFETY_NET', 'ORACLE_MODE'];
+    const weeklyPowerUps: PowerUpType[] = ['SAFETY_NET', 'ORACLE_MODE'];
     
     for (const powerUpType of weeklyPowerUps) {
       const limits = POWER_UP_LIMITS[powerUpType];
@@ -2799,29 +2731,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void> {
-    const monthlyPowerUps: PowerUpType[] = ['PERFECT_WEEK'];
-    
-    for (const powerUpType of monthlyPowerUps) {
-      const limits = POWER_UP_LIMITS[powerUpType];
-      
-      await db
-        .insert(userPowerUps)
-        .values({
-          userId,
-          powerUpType,
-          weekStartDate: monthStart,
-          usedCount: 0,
-          maxCount: limits.monthly,
-        })
-        .onConflictDoUpdate({
-          target: [userPowerUps.userId, userPowerUps.powerUpType, userPowerUps.weekStartDate],
-          set: {
-            usedCount: 0,
-            maxCount: limits.monthly,
-            updatedAt: new Date(),
-          },
-        });
-    }
+    // No monthly power-ups anymore (removed PERFECT_WEEK)
+    // This method is kept for backwards compatibility but does nothing
+    return;
   }
 
   async getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined> {

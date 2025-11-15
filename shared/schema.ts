@@ -48,8 +48,6 @@ export const users = pgTable("users", {
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
-  tripleThreatsUsedToday: integer("triple_threats_used_today").notNull().default(0),
-  streakProtectionsUsedToday: integer("streak_protections_used_today").notNull().default(0),
   secondChancesUsedToday: integer("second_chances_used_today").notNull().default(0),
   consensusViewsUsedToday: integer("consensus_views_used_today").notNull().default(0),
   bonusSecondChances: integer("bonus_second_chances").notNull().default(0),
@@ -349,8 +347,6 @@ export const picks = pgTable("picks", {
   userId: varchar("user_id").notNull().references(() => users.id),
   choice: varchar("choice").notNull(),
   confidenceLevel: confidenceLevelEnum("confidence_level").notNull().default("LOW"),
-  usedTripleThreat: boolean("used_triple_threat").notNull().default(false),
-  usedStreakProtection: boolean("used_streak_protection").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
@@ -362,8 +358,6 @@ export type InsertPick = typeof picks.$inferInsert;
 export const insertPickSchema = createInsertSchema(picks, {
   choice: z.enum(["AGREE", "DISAGREE", "HOME", "AWAY", "DRAW"]),
   confidenceLevel: z.enum(["LOW", "MEDIUM", "HIGH"]),
-  usedTripleThreat: z.boolean(),
-  usedStreakProtection: z.boolean(),
 }).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table

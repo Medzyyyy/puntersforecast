@@ -17,8 +17,7 @@ export async function updateUserStars(
   userId: string,
   isCorrect: boolean,
   confidenceLevel: "LOW" | "MEDIUM" | "HIGH",
-  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
-  usedStreakProtection: boolean = false
+  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string }
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -36,8 +35,7 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Confidence-based star rewards/penalties
-  // CRITICAL: MEDIUM and HIGH confidence penalties apply to ALL ranks
+  // Confidence-based star rewards/penalties (free for all users)
   const confidenceMultipliers = {
     LOW: { correct: 1, incorrect: 0 },
     MEDIUM: { correct: 2, incorrect: -1 },
@@ -48,15 +46,10 @@ export async function updateUserStars(
 
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
-    newLosingStreak = 0; // Reset losing streak on win
+    newLosingStreak = 0;
     
     // Apply confidence multiplier
     starsDelta = multiplier.correct;
-    
-    // Streak Protection caps HIGH confidence win at +2★ (prevents abuse)
-    if (usedStreakProtection && confidenceLevel === "HIGH") {
-      starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
-    }
 
     // Streak bonus every 6 wins
     if (newStreak % 6 === 0) {
@@ -64,15 +57,10 @@ export async function updateUserStars(
       starsDelta += streakBonus;
     }
   } else {
-    // Wrong pick - Streak Protection prevents BOTH star loss AND streak breaks
-    if (usedStreakProtection) {
-      starsDelta = 0; // No star loss when protected
-      // Streaks stay unchanged (no reset)
-    } else {
-      starsDelta = multiplier.incorrect; // Apply penalty
-      newStreak = 0; // Reset winning streak on loss
-      newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
-    }
+    // Wrong pick - apply penalty and reset streaks
+    starsDelta = multiplier.incorrect;
+    newStreak = 0;
+    newLosingStreak = (user.losingStreak || 0) + 1;
   }
 
   // Apply star delta with automatic rank promotion/demotion
@@ -86,13 +74,13 @@ export async function updateUserStars(
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
   const updatedUser = await storage.updateUser(userId, {
-    stars: rankResult.stars, // Stars within current tier (resets on rank up)
-    earnedStars: newEarnedStars, // Total career earned stars
-    totalCareerStars: newTotalCareerStars, // Total career stars including purchased
+    stars: rankResult.stars,
+    earnedStars: newEarnedStars,
+    totalCareerStars: newTotalCareerStars,
     currentStreak: newStreak,
     bestStreak: newBestStreak,
     losingStreak: newLosingStreak,
-    rank: rankResult.rank, // Current rank tier
+    rank: rankResult.rank,
   });
 
   if (!updatedUser) throw new Error("Failed to update user");
@@ -103,7 +91,7 @@ export async function updateUserStars(
     delta: starsDelta,
     reason: isCorrect 
       ? `WIN_${confidenceLevel}` 
-      : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
+      : `LOSS_${confidenceLevel}`,
   });
 
   if (matchDetails) {

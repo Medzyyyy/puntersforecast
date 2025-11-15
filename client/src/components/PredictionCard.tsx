@@ -53,13 +53,6 @@ interface PredictionData {
   };
 }
 
-interface PowerUpsAvailable {
-  tripleThreatsAvailable: number;
-  streakProtectionsAvailable: number;
-  secondChancesAvailable: number;
-  consensusViewsAvailable: number;
-}
-
 type ConfidenceLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 
 function useCountdown(targetDate: string) {
@@ -108,8 +101,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel>('LOW');
-  const [useStreakProtection, setUseStreakProtection] = useState(false);
-  const [useConsensusView, setUseConsensusView] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   // Track prediction view on mount
@@ -117,36 +108,9 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
 
-  // Fetch power-ups only for premium users
-  const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
-    queryKey: ['/api/powerups/available'],
-    enabled: isPremium && isAuthenticated,
-  });
-
-  // Auto-downgrade confidence to LOW when Triple Threat runs out
-  useEffect(() => {
-    if (confidenceLevel === 'HIGH' && (!powerUps || powerUps.tripleThreatsAvailable === 0)) {
-      setConfidenceLevel('LOW');
-      toast({
-        title: "Confidence Downgraded",
-        description: "No Triple Threat power-ups remaining",
-      });
-    }
-  }, [powerUps, confidenceLevel, toast]);
-
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
       showLoginModal();
-      return;
-    }
-    
-    // Validate HIGH confidence has available uses
-    if (confidenceLevel === 'HIGH' && (!powerUps || powerUps.tripleThreatsAvailable === 0)) {
-      toast({
-        title: "No Triple Threat Available",
-        description: "You've used all Triple Threat power-ups for today",
-        variant: "destructive",
-      });
       return;
     }
     
@@ -154,14 +118,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   };
 
   const handleConfidenceSelect = (level: ConfidenceLevel) => {
-    // If selecting HIGH without available power-ups, show tooltip
-    if (level === 'HIGH' && (!powerUps || powerUps.tripleThreatsAvailable === 0)) {
-      toast({
-        title: "Premium Feature",
-        description: "Triple Threat power-up required for HIGH confidence (1x/day for premium users)",
-      });
-      return;
-    }
+    // All confidence levels are free for all users
     setConfidenceLevel(level);
   };
 
@@ -190,24 +147,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      // Capture state snapshot at mutation start to prevent race conditions
-      const streakProtectionActive = useStreakProtection;
-      let safeConfidence = confidenceLevel;
-      
-      // SECURITY: Auto-activate Triple Threat for HIGH confidence
-      // Clamp to MEDIUM if no power-ups available (safety net)
-      const tripleThreatActive = safeConfidence === 'HIGH' && powerUps && powerUps.tripleThreatsAvailable > 0;
-      if (safeConfidence === 'HIGH' && !tripleThreatActive) {
-        safeConfidence = 'MEDIUM';
-      }
-      
-      // Submit pick with validated confidence level and power-up flags
+      // Submit pick with chosen confidence level (all levels are free)
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
-        confidenceLevel: safeConfidence,
-        usedTripleThreat: tripleThreatActive,
-        usedStreakProtection: streakProtectionActive,
+        confidenceLevel: confidenceLevel,
       });
       return await response.json();
     },
@@ -220,24 +164,16 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       
       // Reset state
       setConfidenceLevel('LOW');
-      setUseStreakProtection(false);
       
-      // Invalidate both endpoints and power-ups cache
+      // Invalidate prediction endpoints
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] }),
-        queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] }),
       ]);
-      
-      const powerUpsUsed = [];
-      if (confidenceLevel === 'HIGH') powerUpsUsed.push("Triple Threat");
-      if (useStreakProtection) powerUpsUsed.push("Streak Protection");
       
       toast({
         title: "Pick recorded",
-        description: powerUpsUsed.length > 0 
-          ? `${confidenceLevel} confidence with ${powerUpsUsed.join(" + ")}!` 
-          : `${confidenceLevel} confidence locked.`,
+        description: `${confidenceLevel} confidence locked.`,
       });
       
       // Load next prediction after cache is invalidated
@@ -405,60 +341,15 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 </Button>
                 <Button
                   variant={confidenceLevel === 'HIGH' ? 'default' : 'outline'}
-                  className={`font-mono text-sm flex-col h-auto py-3 ${
-                    (!powerUps || powerUps.tripleThreatsAvailable === 0) && 'opacity-50'
-                  }`}
+                  className="font-mono text-sm flex-col h-auto py-3"
                   onClick={() => handleConfidenceSelect('HIGH')}
-                  disabled={!powerUps || powerUps.tripleThreatsAvailable === 0}
                   data-testid="button-confidence-high"
                 >
                   <div className="font-bold">HIGH</div>
-                  <div className="text-xs opacity-70">
-                    +3 / -2★ 🔒{powerUps && ` (${powerUps.tripleThreatsAvailable}x)`}
-                  </div>
+                  <div className="text-xs opacity-70">+3 / -2★</div>
                 </Button>
               </div>
             </div>
-
-            {/* Power-Ups - Premium Only */}
-            {isPremium && powerUps && powerUps.streakProtectionsAvailable > 0 && (
-              <div className="space-y-2 p-3 border border-border" data-testid="powerups-section">
-                <div className="font-mono text-xs text-muted-foreground">
-                  ⚡ POWER-UPS
-                </div>
-                
-                {/* Streak Protection */}
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useStreakProtection}
-                    onChange={(e) => setUseStreakProtection(e.target.checked)}
-                    disabled={powerUps.streakProtectionsAvailable === 0}
-                    className="mt-1"
-                    data-testid="checkbox-streak-protection"
-                  />
-                  <div className="flex-1">
-                    <div className="font-mono text-sm">
-                      Streak Protection ({powerUps.streakProtectionsAvailable}x left today)
-                    </div>
-                    <div className="font-mono text-xs text-muted-foreground">
-                      No star loss or streak break (HIGH capped at +2★)
-                    </div>
-                  </div>
-                </label>
-              </div>
-            )}
-
-            {/* Active Configuration Summary */}
-            {(confidenceLevel === 'HIGH' || useStreakProtection) && (
-              <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
-                <div className="font-mono text-xs font-bold text-center">
-                  {confidenceLevel === 'HIGH' && useStreakProtection && '⚡🛡️ TRIPLE THREAT + STREAK PROTECTION ACTIVE'}
-                  {confidenceLevel === 'HIGH' && !useStreakProtection && '⚡ TRIPLE THREAT ACTIVE - HIGH confidence selected'}
-                  {confidenceLevel !== 'HIGH' && useStreakProtection && '🛡️ STREAK PROTECTION ACTIVE - Streak protected'}
-                </div>
-              </div>
-            )}
 
             {/* AGREE/DISAGREE Buttons with Confidence Display */}
             <div className="flex gap-3">

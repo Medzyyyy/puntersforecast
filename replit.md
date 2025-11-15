@@ -6,6 +6,14 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 ### User Preferences
 Preferred communication style: Simple, everyday language.
 
+### Recent Changes (November 15, 2025)
+**Game Rebalancing - Removed Pay-to-Win Power-Ups:**
+- **Confidence System**: All confidence levels (LOW, MEDIUM, HIGH) now free for all users. No power-ups required.
+- **Removed Power-Ups**: Triple Threat, Streak Protection, Double Down, and Perfect Week Insurance eliminated to ensure fair competition.
+- **Kept Power-Ups**: Safety Net (2/week) and Oracle Mode (1/week) remain as premium-exclusive tactical aids.
+- **Premium Model**: Repositioned as "information advantage" - premium users get better tools and early access, NOT more stars.
+- **Database**: Removed tripleThreatsUsedToday and streakProtectionsUsedToday user fields; removed usedTripleThreat and usedStreakProtection pick fields.
+
 ### System Architecture
 
 #### UI/UX Decisions
@@ -23,8 +31,9 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs at 11:59 PM ET.
 *   **Daily Challenges:** Four daily challenges (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards free users +1 bonus Second Chance or Consensus View power-up use (50/50 chance).
-*   **Power-Ups:** 
-    - **Premium-Exclusive:** Double Down (2/week), Safety Net (2/week), Oracle Mode (1/week), Perfect Week Insurance (1/month)
+*   **Confidence System:** All users can choose LOW (+1★/-0★), MEDIUM (+2★/-1★), or HIGH (+3★/-2★) confidence levels for free. No power-ups required.
+*   **Power-Ups (Information Advantage Model):** 
+    - **Premium-Exclusive (Tactical):** Safety Net (2/week), Oracle Mode (1/week) - strategic aids for premium users
     - **Free with Bonus System:** Second Chance (1/day + bonus from challenges), Consensus View (1/day + bonus from challenges)
 *   **Social Interaction:** Real-time public match chat, direct messaging, and a notification system.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and gamification resets.
@@ -32,8 +41,8 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 *   **Team Profile Pages:** Individual team analytics displaying Elo-based power ratings and match history.
 *   **CBS Sports-Inspired Power Rankings:** Displaying NBA and EPL teams ranked by Elo rating.
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games.
-*   **Premium Tier System ("Pro Punter"):** A $9.99/month subscription offering early AI analysis access, full analytics dashboard, power-ups, and other exclusive features. Stripe is integrated for subscription processing.
-*   **Star Penalty System:** Penalties apply for losses based on confidence levels (Medium: -1★, High: -2★), while Low confidence has no penalty.
+*   **Premium Tier System ("Pro Punter"):** A $9.99/month subscription positioned as "information advantage" model - offering early AI analysis access, full analytics dashboard, tactical power-ups (Safety Net, Oracle Mode), and exclusive features. Premium users get better tools and information, NOT more stars. Stripe is integrated for subscription processing.
+*   **Star Rewards/Penalties System:** All confidence levels free for all users. LOW (+1★/-0★), MEDIUM (+2★/-1★), HIGH (+3★/-2★). Fair competition ensured.
 
 ### External Dependencies
 
