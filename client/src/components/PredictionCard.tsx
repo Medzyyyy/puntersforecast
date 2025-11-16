@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ChatDrawer } from "./ChatDrawer";
-import { MessageSquare, AlertCircle, Share2, Check, Zap, Shield, Eye, ChevronDown } from "lucide-react";
+import { MessageSquare, AlertCircle, Share2, Check, Zap, Shield, Eye, ChevronDown, Users, RotateCcw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
@@ -103,10 +104,137 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel>('LOW');
   const countdown = useCountdown(data.match.startTime);
 
+  // Power-up state management
+  const [powerUpInventory, setPowerUpInventory] = useState({
+    analysisPeek: 0,
+    consensusPeek: 0,
+    secondChance: 0,
+  });
+
+  const [activeDayPasses, setActiveDayPasses] = useState({
+    analysisPassActive: false,
+    consensusPassActive: false,
+    expiresAt: null as Date | null,
+  });
+
+  const [analysisUnlocked, setAnalysisUnlocked] = useState(false);
+  const [consensusUnlocked, setConsensusUnlocked] = useState(false);
+
+  const [showAnalysisConfirm, setShowAnalysisConfirm] = useState(false);
+  const [showConsensusConfirm, setShowConsensusConfirm] = useState(false);
+  const [showSecondChanceConfirm, setShowSecondChanceConfirm] = useState(false);
+
   // Track prediction view on mount
   useEffect(() => {
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
+
+  // Fetch power-up inventory and match-specific unlock state for free users
+  useEffect(() => {
+    if (isAuthenticated && !isPremium) {
+      fetch('/api/powerups/inventory', { credentials: 'include' })
+        .then(res => res.json())
+        .then(data => setPowerUpInventory(data))
+        .catch(err => console.error('Error fetching inventory:', err));
+
+      fetch('/api/powerups/active-day-passes', { credentials: 'include' })
+        .then(res => res.json())
+        .then(data => setActiveDayPasses(data))
+        .catch(err => console.error('Error fetching day passes:', err));
+
+      // Check if this specific match has been unlocked via peek
+      fetch(`/api/powerups/match-unlocks/${data.match.id}`, { credentials: 'include' })
+        .then(res => res.json())
+        .then(unlockData => {
+          setAnalysisUnlocked(unlockData.analysisUnlocked || false);
+          setConsensusUnlocked(unlockData.consensusUnlocked || false);
+        })
+        .catch(err => console.error('Error fetching match unlocks:', err));
+    }
+  }, [isAuthenticated, isPremium, data.match.id]);
+
+  // Rehydrate unlock states from active day passes (takes priority over per-match unlocks)
+  useEffect(() => {
+    // Explicitly set unlock state based on day pass status
+    if (activeDayPasses.analysisPassActive) {
+      setAnalysisUnlocked(true);
+    }
+    if (activeDayPasses.consensusPassActive) {
+      setConsensusUnlocked(true);
+    }
+    // Note: Don't set to false here - per-match unlocks from peeks should persist
+  }, [activeDayPasses]);
+
+  // Mutation: Activate single-use power-up (peek)
+  const activatePowerUpMutation = useMutation({
+    mutationFn: async (powerUpType: 'analysis_peek' | 'consensus_peek') => {
+      const res = await apiRequest('POST', '/api/powerups/use-peek', {
+        powerUpType: powerUpType === 'analysis_peek' ? 'ANALYSIS_PEEK' : 'CONSENSUS_PEEK',
+        matchId: data.match.id,
+      });
+      return await res.json();
+    },
+    onSuccess: (_, powerUpType) => {
+      setPowerUpInventory(prev => ({
+        ...prev,
+        [powerUpType === 'analysis_peek' ? 'analysisPeek' : 'consensusPeek']: prev[powerUpType === 'analysis_peek' ? 'analysisPeek' : 'consensusPeek'] - 1,
+      }));
+
+      if (powerUpType === 'analysis_peek') {
+        setAnalysisUnlocked(true);
+      } else {
+        setConsensusUnlocked(true);
+      }
+
+      toast({
+        title: '✨ Power-Up Activated',
+        description: `${powerUpType === 'analysis_peek' ? 'AI Analysis' : 'Consensus View'} unlocked!`,
+        duration: 5000,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: '❌ Failed to Activate',
+        description: error.message,
+        variant: 'destructive',
+        duration: 5000,
+      });
+    },
+  });
+
+  // Mutation: Use Second Chance
+  const useSecondChanceMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/powerups/use-second-chance', {
+        matchId: data.match.id,
+      });
+      return await res.json();
+    },
+    onSuccess: (responseData) => {
+      setPowerUpInventory(prev => ({
+        ...prev,
+        secondChance: responseData.remainingToday,
+      }));
+
+      queryClient.invalidateQueries({ queryKey: ['/api/picks'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/predictions/spotlight'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/predictions/random'] });
+
+      toast({
+        title: '🔄 Pick Undone',
+        description: `Second Chance used. ${responseData.remainingToday} remaining.`,
+        duration: 5000,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: '❌ Failed to Undo Pick',
+        description: error.message,
+        variant: 'destructive',
+        duration: 5000,
+      });
+    },
+  });
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
@@ -205,8 +333,39 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const hasPicked = isAuthenticated && !!data.userPick;
   const formattedDate = new Date(data.match.startTime).toLocaleString();
 
+  // Helper functions for power-up checks
+  const canUnlockAnalysis = !isPremium && (
+    activeDayPasses.analysisPassActive || powerUpInventory.analysisPeek > 0
+  );
+
+  const canUnlockConsensus = !isPremium && (
+    activeDayPasses.consensusPassActive || powerUpInventory.consensusPeek > 0
+  );
+
+  const canUseSecondChance = hasPicked && countdown !== "Match has started" && (
+    isPremium || powerUpInventory.secondChance > 0
+  );
+
+  // Handler functions for unlocking power-ups
+  const handleUnlockAnalysis = () => {
+    if (activeDayPasses.analysisPassActive) {
+      setAnalysisUnlocked(true);
+    } else if (powerUpInventory.analysisPeek > 0) {
+      setShowAnalysisConfirm(true);
+    }
+  };
+
+  const handleUnlockConsensus = () => {
+    if (activeDayPasses.consensusPassActive) {
+      setConsensusUnlocked(true);
+    } else if (powerUpInventory.consensusPeek > 0) {
+      setShowConsensusConfirm(true);
+    }
+  };
+
   return (
-    <Card className="max-w-2xl mx-auto">
+    <>
+      <Card className="max-w-2xl mx-auto">
       <CardHeader>
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-2 flex-1">
@@ -301,15 +460,37 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         </div>
 
-        {/* Consensus View - Premium Only (before picking) */}
-        {!hasPicked && isPremium && data.communityStats && data.communityStats.totalCount >= 25 && (
+        {/* Consensus View - Premium or Unlocked */}
+        {!hasPicked && (isPremium || consensusUnlocked) && data.communityStats && data.communityStats.totalCount >= 25 && (
           <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
             <div className="font-mono text-xs text-muted-foreground mb-1">
-              CONSENSUS VIEW (PREMIUM)
+              CONSENSUS VIEW {isPremium ? '(PREMIUM)' : '(UNLOCKED)'}
             </div>
             <div className="font-mono text-sm">
               Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})
             </div>
+          </div>
+        )}
+
+        {/* Consensus View Unlock Button for Free Users */}
+        {!hasPicked && canUnlockConsensus && !consensusUnlocked && data.communityStats && data.communityStats.totalCount >= 25 && (
+          <div className="p-3 border border-border">
+            <Button
+              onClick={handleUnlockConsensus}
+              disabled={activatePowerUpMutation.isPending}
+              className="w-full font-mono"
+              variant="outline"
+              data-testid="button-unlock-consensus"
+            >
+              <Users className="mr-2 h-4 w-4" />
+              {activatePowerUpMutation.isPending ? (
+                'Unlocking...'
+              ) : activeDayPasses.consensusPassActive ? (
+                'View Consensus (Day Pass Active)'
+              ) : (
+                `View Consensus (${powerUpInventory.consensusPeek} Peek${powerUpInventory.consensusPeek !== 1 ? 's' : ''} Left)`
+              )}
+            </Button>
           </div>
         )}
 
@@ -386,6 +567,24 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               Your prediction is locked.
             </div>
 
+            {/* Second Chance Button */}
+            {canUseSecondChance && (
+              <Button
+                onClick={() => setShowSecondChanceConfirm(true)}
+                disabled={useSecondChanceMutation.isPending}
+                className="w-full font-mono"
+                variant="destructive"
+                data-testid="button-use-second-chance"
+              >
+                <RotateCcw className="mr-2 h-4 w-4" />
+                {useSecondChanceMutation.isPending ? (
+                  'Undoing Pick...'
+                ) : (
+                  `Undo Pick (Second Chance)`
+                )}
+              </Button>
+            )}
+
             {data.communityStats && (
               <div className="p-4 border border-border">
                 <div className="font-mono text-sm" data-testid="text-community-stats">
@@ -407,13 +606,14 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
         
-        {/* AI Analysis Section - Premium Only (Oracle Mode) */}
-        {isPremium && data.prediction.fullAnalysis && (
+        {/* AI Analysis Section */}
+        {(isPremium || analysisUnlocked) && data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
             <div className="font-mono text-sm font-bold mb-2 flex items-center gap-2">
               <Eye className="w-4 h-4" />
               THE MACHINE'S ANALYSIS
-              <Badge variant="secondary" className="text-xs">PREMIUM</Badge>
+              {isPremium && <Badge variant="secondary" className="text-xs">PREMIUM</Badge>}
+              {!isPremium && analysisUnlocked && <Badge variant="secondary" className="text-xs">UNLOCKED</Badge>}
             </div>
             <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
               {data.prediction.fullAnalysis}
@@ -421,7 +621,35 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
         
-        {!isPremium && data.prediction.fullAnalysis && (
+        {/* Unlock Analysis Button for Free Users with Power-Ups */}
+        {canUnlockAnalysis && !analysisUnlocked && data.prediction.fullAnalysis && (
+          <div className="pt-4 border-t border-border">
+            <div className="font-mono text-sm font-bold mb-2 text-muted-foreground flex items-center gap-2">
+              <Eye className="w-4 h-4" />
+              THE MACHINE'S ANALYSIS
+              <Badge variant="outline" className="text-xs">LOCKED</Badge>
+            </div>
+            <Button
+              onClick={handleUnlockAnalysis}
+              disabled={activatePowerUpMutation.isPending}
+              className="w-full font-mono"
+              variant="outline"
+              data-testid="button-unlock-analysis"
+            >
+              <Eye className="mr-2 h-4 w-4" />
+              {activatePowerUpMutation.isPending ? (
+                'Unlocking...'
+              ) : activeDayPasses.analysisPassActive ? (
+                'Unlock AI Analysis (Day Pass Active)'
+              ) : (
+                `Unlock AI Analysis (${powerUpInventory.analysisPeek} Peek${powerUpInventory.analysisPeek !== 1 ? 's' : ''} Left)`
+              )}
+            </Button>
+          </div>
+        )}
+
+        {/* Upgrade Prompt for Free Users without Power-Ups */}
+        {!isPremium && !canUnlockAnalysis && !analysisUnlocked && data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
             <div className="font-mono text-sm font-bold mb-2 text-muted-foreground flex items-center gap-2">
               <Eye className="w-4 h-4" />
@@ -429,11 +657,86 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               <Badge variant="outline" className="text-xs">LOCKED</Badge>
             </div>
             <div className="font-mono text-sm text-muted-foreground italic">
-              Upgrade to Pro Punter to access detailed AI analysis and Oracle Mode
+              Upgrade to Pro Punter for unlimited AI analysis or complete daily challenges to earn Analysis Peeks.
             </div>
           </div>
         )}
       </CardContent>
     </Card>
+
+    {/* Confirmation Dialogs */}
+    <AlertDialog open={showAnalysisConfirm} onOpenChange={setShowAnalysisConfirm}>
+      <AlertDialogContent data-testid="dialog-confirm-analysis">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Use Analysis Peek?</AlertDialogTitle>
+          <AlertDialogDescription>
+            You have {powerUpInventory.analysisPeek} Analysis Peek{powerUpInventory.analysisPeek !== 1 ? 's' : ''} left this week.
+            {powerUpInventory.analysisPeek === 1 && " This is your last one!"}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="button-cancel-analysis">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setShowAnalysisConfirm(false);
+              activatePowerUpMutation.mutate('analysis_peek');
+            }}
+            data-testid="button-confirm-analysis"
+          >
+            Use It
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog open={showConsensusConfirm} onOpenChange={setShowConsensusConfirm}>
+      <AlertDialogContent data-testid="dialog-confirm-consensus">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Use Consensus Peek?</AlertDialogTitle>
+          <AlertDialogDescription>
+            You have {powerUpInventory.consensusPeek} Consensus Peek{powerUpInventory.consensusPeek !== 1 ? 's' : ''} left this week.
+            {powerUpInventory.consensusPeek === 1 && " This is your last one!"}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="button-cancel-consensus">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setShowConsensusConfirm(false);
+              activatePowerUpMutation.mutate('consensus_peek');
+            }}
+            data-testid="button-confirm-consensus"
+          >
+            Use It
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog open={showSecondChanceConfirm} onOpenChange={setShowSecondChanceConfirm}>
+      <AlertDialogContent data-testid="dialog-confirm-second-chance">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Use Second Chance?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will undo your pick and allow you to make a new prediction.
+            {!isPremium && ` You have ${powerUpInventory.secondChance} Second Chance${powerUpInventory.secondChance !== 1 ? 's' : ''} remaining.`}
+            {isPremium && " You get 1 per day."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="button-cancel-second-chance">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setShowSecondChanceConfirm(false);
+              useSecondChanceMutation.mutate();
+            }}
+            data-testid="button-confirm-second-chance"
+          >
+            Undo Pick
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

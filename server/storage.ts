@@ -108,6 +108,9 @@ import {
   powerUpActivations,
   type PowerUpActivation,
   type InsertPowerUpActivation,
+  powerUpUsageLog,
+  type PowerUpUsageLog,
+  type InsertPowerUpUsageLog,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, sum } from "drizzle-orm";
@@ -3069,6 +3072,198 @@ export class DatabaseStorage implements IStorage {
         weekEndDate: weekBoundaries.end,
       },
       activeDayPasses,
+    };
+  }
+
+  /**
+   * Check if premium user has used daily Second Chance today (ET timezone)
+   */
+  async hasUsedDailySecondChance(userId: string): Promise<boolean> {
+    const now = new Date();
+    
+    // Get today's midnight ET using DST-aware helper
+    const etFormatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const etParts = etFormatter.formatToParts(now);
+    const etYear = parseInt(etParts.find(p => p.type === 'year')!.value);
+    const etMonth = parseInt(etParts.find(p => p.type === 'month')!.value) - 1;
+    const etDay = parseInt(etParts.find(p => p.type === 'day')!.value);
+    
+    const todayStart = this.getETMidnightUTC(etYear, etMonth, etDay);
+    
+    const [usage] = await db
+      .select()
+      .from(powerUpUsageLog)
+      .where(
+        and(
+          eq(powerUpUsageLog.userId, userId),
+          eq(powerUpUsageLog.powerUpType, 'SECOND_CHANCE'),
+          gte(powerUpUsageLog.usedAt, todayStart)
+        )
+      )
+      .limit(1);
+    
+    return !!usage;
+  }
+
+  /**
+   * Use Second Chance to undo a pick
+   * Handles both premium (1/day) and free users (earned inventory)
+   */
+  async useSecondChance(userId: string, matchId: string): Promise<{
+    success: boolean;
+    error?: string;
+    remainingToday: number;
+  }> {
+    // 1. Check if user has a pick on this match
+    const [userPick] = await db
+      .select()
+      .from(picks)
+      .where(
+        and(
+          eq(picks.userId, userId),
+          eq(picks.matchId, matchId)
+        )
+      )
+      .limit(1);
+    
+    if (!userPick) {
+      return {
+        success: false,
+        error: 'No pick found for this match',
+        remainingToday: 0,
+      };
+    }
+    
+    // 2. Check if match has already started
+    const [match] = await db
+      .select()
+      .from(matches)
+      .where(eq(matches.id, matchId))
+      .limit(1);
+    
+    if (!match) {
+      return {
+        success: false,
+        error: 'Match not found',
+        remainingToday: 0,
+      };
+    }
+    
+    const now = new Date();
+    if (new Date(match.startTime) <= now) {
+      return {
+        success: false,
+        error: 'Cannot undo pick after match has started',
+        remainingToday: 0,
+      };
+    }
+    
+    // 3. Check if user is premium
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    
+    if (!user) {
+      return {
+        success: false,
+        error: 'User not found',
+        remainingToday: 0,
+      };
+    }
+    
+    const isPremium = user.subscriptionStatus !== 'free';
+    
+    let hasSecondChance = false;
+    let remainingAfterUse = 0;
+    
+    if (isPremium) {
+      // Premium users: 1 per day (check if already used today)
+      const hasUsedToday = await this.hasUsedDailySecondChance(userId);
+      
+      if (hasUsedToday) {
+        return {
+          success: false,
+          error: 'Daily Second Chance already used today',
+          remainingToday: 0,
+        };
+      }
+      
+      hasSecondChance = true;
+      remainingAfterUse = 0; // Premium only gets 1/day
+    } else {
+      // Free users: Check earned inventory
+      const weekStart = this.getCurrentWeekBoundaries().start;
+      const [inventory] = await db
+        .select()
+        .from(powerUpInventory)
+        .where(
+          and(
+            eq(powerUpInventory.userId, userId),
+            eq(powerUpInventory.powerUpType, 'SECOND_CHANCE'),
+            eq(powerUpInventory.weekStartDate, weekStart)
+          )
+        )
+        .limit(1);
+      
+      if (!inventory || inventory.count <= 0) {
+        return {
+          success: false,
+          error: 'No Second Chance power-ups available',
+          remainingToday: 0,
+        };
+      }
+      
+      hasSecondChance = true;
+      remainingAfterUse = inventory.count - 1;
+      
+      // Decrement inventory
+      await db
+        .update(powerUpInventory)
+        .set({ 
+          count: sql`${powerUpInventory.count} - 1`,
+          updatedAt: new Date()
+        })
+        .where(eq(powerUpInventory.id, inventory.id));
+    }
+    
+    if (!hasSecondChance) {
+      return {
+        success: false,
+        error: 'No Second Chance available',
+        remainingToday: 0,
+      };
+    }
+    
+    // 4. Delete the pick
+    await db
+      .delete(picks)
+      .where(
+        and(
+          eq(picks.userId, userId),
+          eq(picks.matchId, matchId)
+        )
+      );
+    
+    // 5. Log usage
+    await db.insert(powerUpUsageLog).values({
+      userId,
+      powerUpType: 'SECOND_CHANCE',
+      matchId,
+      usedAt: new Date(),
+    });
+    
+    console.log(`🔄 User ${userId} used Second Chance to undo pick on match ${matchId}`);
+    
+    return {
+      success: true,
+      remainingToday: remainingAfterUse,
     };
   }
 }

@@ -25,6 +25,16 @@ Preferred communication style: Simple, everyday language.
 - **API Endpoint**: Added `/api/powerups/full-inventory` returning comprehensive power-up data with ET timezone calculations.
 - **Privacy Implementation**: Power-up inventory only visible to profile owner (strategic information kept private).
 
+**Power-Up Activation UI (PredictionCard.tsx):**
+- **3-Tier Unlock System for AI Analysis**: Premium/unlocked users see analysis immediately → Free users with power-ups see unlock button → Free users without power-ups see upgrade prompt
+- **3-Tier Unlock System for Consensus View**: Same progressive disclosure pattern ensuring fair information advantage
+- **Second Chance Button**: Shows "Undo Pick" button when user has already made a pick (before match starts) with remaining Second Chance power-ups
+- **Confirmation Dialogs**: Three AlertDialog modals confirm power-up usage (Analysis Peek, Consensus Peek, Second Chance) showing remaining counts
+- **State Rehydration**: Fetches match-specific unlock state via `/api/powerups/match-unlocks/:matchId` so peeked matches stay unlocked after page reload
+- **Day Pass Priority**: Active day passes automatically unlock content; per-match peeks persist independently
+- **Backend Endpoint**: Added `GET /api/powerups/match-unlocks/:matchId` checking powerUpUsageLog for ANALYSIS_PEEK/CONSENSUS_PEEK usage
+- **Conversion Loop**: Earn power-up → use it → see premium feature → want unlimited access → subscribe to Pro Punter
+
 ### Recent Changes (November 15, 2025)
 **Power-Up System Redesign - Information Advantage Model:**
 - **Oracle Mode Removed**: Exact AI confidence percentage removed as it provides no actionable value.

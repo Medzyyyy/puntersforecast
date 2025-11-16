@@ -1113,3 +1113,18 @@ export const powerUpActivations = pgTable("power_up_activations", {
 
 export type PowerUpActivation = typeof powerUpActivations.$inferSelect;
 export type InsertPowerUpActivation = typeof powerUpActivations.$inferInsert;
+
+// Power-up usage log (tracks all power-up usage for analytics and daily limits)
+export const powerUpUsageLog = pgTable("power_up_usage_log", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  powerUpType: varchar("power_up_type").notNull(), // Type of power-up used
+  matchId: varchar("match_id"), // Optional: which match it was used on (null for day passes)
+  usedAt: timestamp("used_at").notNull().defaultNow(),
+}, (table) => [
+  index("idx_powerup_usage_user_date").on(table.userId, table.usedAt),
+  index("idx_powerup_usage_type").on(table.powerUpType),
+]);
+
+export type PowerUpUsageLog = typeof powerUpUsageLog.$inferSelect;
+export type InsertPowerUpUsageLog = typeof powerUpUsageLog.$inferInsert;

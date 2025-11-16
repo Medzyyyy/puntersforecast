@@ -1,0 +1,874 @@
+## Complete Power-Up Activation UI Implementation
+
+I'll build the full power-up activation system with UI buttons, backend endpoints, and state management.
+
+---
+
+## Step 1: Backend Endpoints
+
+### **Add to `server/routes.ts`:**
+
+```typescript
+// ==========================================
+// POWER-UP ACTIVATION ENDPOINTS
+// ==========================================
+
+/**
+ * Get user's power-up inventory (earned through challenges)
+ */
+app.get('/api/powerups/inventory', isAuthenticated, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const inventory = await storage.getUserPowerUpInventory(userId);
+    
+    return res.json({
+      analysisPeek: inventory.analysis_peek || 0,
+      consensusPeek: inventory.consensus_peek || 0,
+      secondChance: inventory.second_chance || 0,
+    });
+  } catch (error) {
+    console.error('Error fetching power-up inventory:', error);
+    return res.status(500).json({ error: 'Failed to fetch inventory' });
+  }
+});
+
+/**
+ * Check if user has active day passes
+ */
+app.get('/api/powerups/active-day-passes', isAuthenticated, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const passes = await storage.getActiveDayPasses(userId);
+    
+    return res.json({
+      analysisPassActive: passes.analysisActive,
+      consensusPassActive: passes.consensusActive,
+      expiresAt: passes.expiresAt,
+    });
+  } catch (error) {
+    console.error('Error checking day passes:', error);
+    return res.status(500).json({ error: 'Failed to check day passes' });
+  }
+});
+
+/**
+ * Activate a single-use power-up (peek)
+ */
+app.post('/api/powerups/activate', isAuthenticated, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const { powerUpType, matchId } = req.body;
+    
+    if (!powerUpType || !['analysis_peek', 'consensus_peek'].includes(powerUpType)) {
+      return res.status(400).json({ error: 'Invalid power-up type' });
+    }
+    
+    const result = await storage.activatePowerUp(userId, powerUpType, matchId);
+    
+    if (!result.success) {
+      return res.status(400).json({ error: result.error || 'No power-ups available' });
+    }
+    
+    return res.json({
+      success: true,
+      remainingCount: result.remainingCount,
+      message: `${powerUpType} activated`,
+    });
+  } catch (error) {
+    console.error('Error activating power-up:', error);
+    return res.status(500).json({ error: 'Failed to activate power-up' });
+  }
+});
+
+/**
+ * Use Second Chance to undo a pick
+ */
+app.post('/api/powerups/use-second-chance', isAuthenticated, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const { matchId } = req.body;
+    
+    if (!matchId) {
+      return res.status(400).json({ error: 'Match ID required' });
+    }
+    
+    const result = await storage.useSecondChance(userId, matchId);
+    
+    if (!result.success) {
+      return res.status(400).json({ error: result.error || 'Cannot use Second Chance' });
+    }
+    
+    return res.json({
+      success: true,
+      remainingToday: result.remainingToday,
+      message: 'Pick undone successfully',
+    });
+  } catch (error) {
+    console.error('Error using Second Chance:', error);
+    return res.status(500).json({ error: 'Failed to use Second Chance' });
+  }
+});
+```
+
+---
+
+## Step 2: Storage Methods
+
+### **Add to `server/storage.ts`:**
+
+```typescript
+/**
+ * Get user's power-up inventory (current week only)
+ */
+async getUserPowerUpInventory(userId: string) {
+  const powerUps = await this.db
+    .select()
+    .from(userPowerUps)
+    .where(eq(userPowerUps.userId, userId));
+  
+  const inventory: Record<string, number> = {};
+  
+  powerUps.forEach(pu => {
+    inventory[pu.powerUpType] = pu.count || 0;
+  });
+  
+  return inventory;
+}
+
+/**
+ * Check if user has active day passes (expires at midnight ET)
+ */
+async getActiveDayPasses(userId: string) {
+  const now = new Date();
+  
+  // Get all active day passes that haven't expired
+  const activePasses = await this.db
+    .select()
+    .from(userPowerUps)
+    .where(
+      and(
+        eq(userPowerUps.userId, userId),
+        sql`${userPowerUps.powerUpType} LIKE '%_day_pass'`,
+        gt(userPowerUps.expiresAt, now)
+      )
+    );
+  
+  const analysisPass = activePasses.find(p => p.powerUpType === 'analysis_day_pass');
+  const consensusPass = activePasses.find(p => p.powerUpType === 'consensus_day_pass');
+  
+  return {
+    analysisActive: !!analysisPass,
+    consensusActive: !!consensusPass,
+    expiresAt: analysisPass?.expiresAt || consensusPass?.expiresAt || null,
+  };
+}
+
+/**
+ * Activate a single-use power-up (consume 1 peek)
+ */
+async activatePowerUp(userId: string, powerUpType: string, matchId: string) {
+  // Check if user has this power-up
+  const powerUp = await this.db
+    .select()
+    .from(userPowerUps)
+    .where(
+      and(
+        eq(userPowerUps.userId, userId),
+        eq(userPowerUps.powerUpType, powerUpType)
+      )
+    )
+    .limit(1);
+  
+  if (powerUp.length === 0 || powerUp[0].count <= 0) {
+    return {
+      success: false,
+      error: 'No power-ups available',
+      remainingCount: 0,
+    };
+  }
+  
+  // Decrement count
+  await this.db
+    .update(userPowerUps)
+    .set({ 
+      count: sql`${userPowerUps.count} - 1`,
+      lastUsed: new Date()
+    })
+    .where(
+      and(
+        eq(userPowerUps.userId, userId),
+        eq(userPowerUps.powerUpType, powerUpType)
+      )
+    );
+  
+  // Log usage (for analytics)
+  await this.db.insert(powerUpUsageLog).values({
+    userId,
+    powerUpType,
+    matchId,
+    usedAt: new Date(),
+  });
+  
+  console.log(`💎 User ${userId} activated ${powerUpType} on match ${matchId}`);
+  
+  return {
+    success: true,
+    remainingCount: powerUp[0].count - 1,
+  };
+}
+
+/**
+ * Use Second Chance to undo a pick
+ */
+async useSecondChance(userId: string, matchId: string) {
+  // 1. Check if user has a pick on this match
+  const userPick = await this.db
+    .select()
+    .from(picks)
+    .where(
+      and(
+        eq(picks.userId, userId),
+        eq(picks.matchId, matchId)
+      )
+    )
+    .limit(1);
+  
+  if (userPick.length === 0) {
+    return {
+      success: false,
+      error: 'No pick found for this match',
+      remainingToday: 0,
+    };
+  }
+  
+  // 2. Check if match has already started
+  const match = await this.db
+    .select()
+    .from(matches)
+    .where(eq(matches.id, matchId))
+    .limit(1);
+  
+  if (match.length === 0) {
+    return {
+      success: false,
+      error: 'Match not found',
+      remainingToday: 0,
+    };
+  }
+  
+  const now = new Date();
+  if (new Date(match[0].startTime) <= now) {
+    return {
+      success: false,
+      error: 'Cannot undo pick after match has started',
+      remainingToday: 0,
+    };
+  }
+  
+  // 3. Check if user is premium
+  const user = await this.db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  
+  const isPremium = user[0]?.isPremium || false;
+  
+  let hasSecondChance = false;
+  let remainingAfterUse = 0;
+  
+  if (isPremium) {
+    // Premium users: 1 per day (check if already used today)
+    const hasUsedToday = await this.hasUsedDailySecondChance(userId);
+    
+    if (hasUsedToday) {
+      return {
+        success: false,
+        error: 'Daily Second Chance already used today',
+        remainingToday: 0,
+      };
+    }
+    
+    hasSecondChance = true;
+    remainingAfterUse = 0; // Premium only gets 1/day
+  } else {
+    // Free users: Check earned inventory
+    const powerUp = await this.db
+      .select()
+      .from(userPowerUps)
+      .where(
+        and(
+          eq(userPowerUps.userId, userId),
+          eq(userPowerUps.powerUpType, 'second_chance')
+        )
+      )
+      .limit(1);
+    
+    if (powerUp.length === 0 || powerUp[0].count <= 0) {
+      return {
+        success: false,
+        error: 'No Second Chance power-ups available',
+        remainingToday: 0,
+      };
+    }
+    
+    hasSecondChance = true;
+    remainingAfterUse = powerUp[0].count - 1;
+    
+    // Decrement inventory
+    await this.db
+      .update(userPowerUps)
+      .set({ 
+        count: sql`${userPowerUps.count} - 1`,
+        lastUsed: new Date()
+      })
+      .where(
+        and(
+          eq(userPowerUps.userId, userId),
+          eq(userPowerUps.powerUpType, 'second_chance')
+        )
+      );
+  }
+  
+  if (!hasSecondChance) {
+    return {
+      success: false,
+      error: 'No Second Chance available',
+      remainingToday: 0,
+    };
+  }
+  
+  // 4. Delete the pick
+  await this.db
+    .delete(picks)
+    .where(
+      and(
+        eq(picks.userId, userId),
+        eq(picks.matchId, matchId)
+      )
+    );
+  
+  // 5. Log usage
+  await this.db.insert(powerUpUsageLog).values({
+    userId,
+    powerUpType: 'second_chance',
+    matchId,
+    usedAt: new Date(),
+  });
+  
+  console.log(`🔄 User ${userId} used Second Chance to undo pick on match ${matchId}`);
+  
+  return {
+    success: true,
+    remainingToday: remainingAfterUse,
+  };
+}
+
+/**
+ * Check if premium user has used daily Second Chance today
+ */
+async hasUsedDailySecondChance(userId: string): Promise<boolean> {
+  const { start: todayStart } = this.getCurrentDayBoundariesET();
+  
+  const usage = await this.db
+    .select()
+    .from(powerUpUsageLog)
+    .where(
+      and(
+        eq(powerUpUsageLog.userId, userId),
+        eq(powerUpUsageLog.powerUpType, 'second_chance'),
+        gte(powerUpUsageLog.usedAt, todayStart)
+      )
+    )
+    .limit(1);
+  
+  return usage.length > 0;
+}
+
+/**
+ * Get today's boundaries in ET timezone
+ */
+private getCurrentDayBoundariesET(): { start: Date; end: Date } {
+  const now = new Date();
+  const etDateString = now.toLocaleString('en-US', { timeZone: 'America/New_York' });
+  const etDate = new Date(etDateString);
+  
+  // Start of day (00:00:00 ET)
+  const start = new Date(etDate);
+  start.setHours(0, 0, 0, 0);
+  
+  // End of day (23:59:59.999 ET)
+  const end = new Date(etDate);
+  end.setHours(23, 59, 59, 999);
+  
+  return { start, end };
+}
+```
+
+---
+
+## Step 3: Add Database Schema (if missing)
+
+### **Add to `shared/schema.ts`:**
+
+```typescript
+/**
+ * Power-up usage log (for analytics and daily limits)
+ */
+export const powerUpUsageLog = pgTable('power_up_usage_log', {
+  id: serial('id').primaryKey(),
+  userId: varchar('userId').notNull(),
+  powerUpType: varchar('powerUpType').notNull(),
+  matchId: varchar('matchId'),
+  usedAt: timestamp('usedAt').defaultNow().notNull(),
+});
+```
+
+**Migration:**
+```sql
+CREATE TABLE IF NOT EXISTS power_up_usage_log (
+  id SERIAL PRIMARY KEY,
+  "userId" VARCHAR NOT NULL,
+  "powerUpType" VARCHAR NOT NULL,
+  "matchId" VARCHAR,
+  "usedAt" TIMESTAMP DEFAULT NOW() NOT NULL
+);
+
+CREATE INDEX idx_powerup_usage_user_date ON power_up_usage_log("userId", "usedAt");
+```
+
+---
+
+## Step 4: Frontend Power-Up Activation UI
+
+### **Update `client/src/components/PredictionCard.tsx`:**
+
+Add these imports at the top:
+
+```typescript
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Eye, Users, RotateCcw } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+```
+
+Add state management inside the component:
+
+```typescript
+export function PredictionCard({ match, userPick }: PredictionCardProps) {
+  const { user } = useUser();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  
+  // ... existing state ...
+  
+  // Power-up state
+  const [powerUpInventory, setPowerUpInventory] = useState({
+    analysisPeek: 0,
+    consensusPeek: 0,
+    secondChance: 0,
+  });
+  
+  const [activeDayPasses, setActiveDayPasses] = useState({
+    analysisActive: false,
+    consensusActive: false,
+    expiresAt: null as Date | null,
+  });
+  
+  const [analysisUnlocked, setAnalysisUnlocked] = useState(false);
+  const [consensusUnlocked, setConsensusUnlocked] = useState(false);
+  
+  const [showAnalysisConfirm, setShowAnalysisConfirm] = useState(false);
+  const [showConsensusConfirm, setShowConsensusConfirm] = useState(false);
+  const [showSecondChanceConfirm, setShowSecondChanceConfirm] = useState(false);
+  
+  const isPremium = user?.isPremium || false;
+  const hasPicked = !!userPick;
+  
+  // Fetch power-up inventory for free users
+  useEffect(() => {
+    if (user && !isPremium) {
+      // Fetch inventory
+      fetch('/api/powerups/inventory', { credentials: 'include' })
+        .then(res => res.json())
+        .then(data => setPowerUpInventory(data))
+        .catch(err => console.error('Error fetching inventory:', err));
+      
+      // Fetch active day passes
+      fetch('/api/powerups/active-day-passes', { credentials: 'include' })
+        .then(res => res.json())
+        .then(data => setActiveDayPasses(data))
+        .catch(err => console.error('Error fetching day passes:', err));
+    }
+  }, [user, isPremium]);
+  
+  // Mutation: Activate power-up
+  const activatePowerUpMutation = useMutation({
+    mutationFn: async (powerUpType: 'analysis_peek' | 'consensus_peek') => {
+      const res = await fetch('/api/powerups/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ powerUpType, matchId: match.id }),
+      });
+      
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to activate power-up');
+      }
+      
+      return res.json();
+    },
+    onSuccess: (data, powerUpType) => {
+      // Update local state
+      setPowerUpInventory(prev => ({
+        ...prev,
+        [powerUpType === 'analysis_peek' ? 'analysisPeek' : 'consensusPeek']: data.remainingCount,
+      }));
+      
+      // Unlock content
+      if (powerUpType === 'analysis_peek') {
+        setAnalysisUnlocked(true);
+      } else {
+        setConsensusUnlocked(true);
+      }
+      
+      // Show success toast
+      toast({
+        title: '✨ Power-Up Activated',
+        description: `${powerUpType === 'analysis_peek' ? 'AI Analysis' : 'Consensus View'} unlocked! ${data.remainingCount} ${powerUpType}s remaining.`,
+        duration: 5000,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: '❌ Failed to Activate',
+        description: error.message,
+        variant: 'destructive',
+        duration: 5000,
+      });
+    },
+  });
+  
+  // Mutation: Use Second Chance
+  const useSecondChanceMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch('/api/powerups/use-second-chance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ matchId: match.id }),
+      });
+      
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to use Second Chance');
+      }
+      
+      return res.json();
+    },
+    onSuccess: (data) => {
+      // Update inventory
+      setPowerUpInventory(prev => ({
+        ...prev,
+        secondChance: data.remainingToday,
+      }));
+      
+      // Invalidate picks query to refresh UI
+      queryClient.invalidateQueries({ queryKey: ['/api/picks'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/matches'] });
+      
+      // Show success toast
+      toast({
+        title: '🔄 Pick Undone',
+        description: `Second Chance used. ${data.remainingToday} remaining today.`,
+        duration: 5000,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: '❌ Failed to Undo Pick',
+        description: error.message,
+        variant: 'destructive',
+        duration: 5000,
+      });
+    },
+  });
+  
+  // Handlers
+  const handleUnlockAnalysis = () => {
+    if (activeDayPasses.analysisActive) {
+      // Day pass active, just reveal
+      setAnalysisUnlocked(true);
+    } else if (powerUpInventory.analysisPeek > 0) {
+      // Show confirmation
+      setShowAnalysisConfirm(true);
+    }
+  };
+  
+  const handleUnlockConsensus = () => {
+    if (activeDayPasses.consensusActive) {
+      // Day pass active, just reveal
+      setConsensusUnlocked(true);
+    } else if (powerUpInventory.consensusPeek > 0) {
+      // Show confirmation
+      setShowConsensusConfirm(true);
+    }
+  };
+  
+  const handleConfirmAnalysis = () => {
+    setShowAnalysisConfirm(false);
+    activatePowerUpMutation.mutate('analysis_peek');
+  };
+  
+  const handleConfirmConsensus = () => {
+    setShowConsensusConfirm(false);
+    activatePowerUpMutation.mutate('consensus_peek');
+  };
+  
+  const handleConfirmSecondChance = () => {
+    setShowSecondChanceConfirm(false);
+    useSecondChanceMutation.mutate();
+  };
+  
+  // Check if user can use power-ups
+  const canUnlockAnalysis = !isPremium && (
+    activeDayPasses.analysisActive || powerUpInventory.analysisPeek > 0
+  );
+  
+  const canUnlockConsensus = !isPremium && (
+    activeDayPasses.consensusActive || powerUpInventory.consensusPeek > 0
+  );
+  
+  const canUseSecondChance = hasPicked && !match.isStarted && (
+    (isPremium && !hasUsedDailySecondChance) || // Premium: 1/day
+    (!isPremium && powerUpInventory.secondChance > 0) // Free: earned inventory
+  );
+```
+
+Now add the UI elements in the JSX:
+
+```tsx
+{/* AI ANALYSIS SECTION */}
+{isPremium || analysisUnlocked ? (
+  // Show analysis for premium users or unlocked free users
+  <div className="space-y-2">
+    <h3 className="text-sm font-bold text-green-400">
+      🤖 THE MACHINE'S ANALYSIS
+    </h3>
+    <div className="text-xs text-gray-300 space-y-1">
+      {match.aiAnalysis || "Analysis not available"}
+    </div>
+  </div>
+) : canUnlockAnalysis ? (
+  // Show unlock button for free users with power-ups
+  <div className="space-y-2">
+    <Button
+      onClick={handleUnlockAnalysis}
+      disabled={activatePowerUpMutation.isPending}
+      className="w-full rounded-none font-mono"
+      variant="outline"
+    >
+      <Eye className="mr-2 h-4 w-4" />
+      {activatePowerUpMutation.isPending ? (
+        'Unlocking...'
+      ) : activeDayPasses.analysisActive ? (
+        `Unlock AI Analysis (Day Pass Active)`
+      ) : (
+        `Unlock AI Analysis (${powerUpInventory.analysisPeek} Peek${powerUpInventory.analysisPeek !== 1 ? 's' : ''} Left)`
+      )}
+    </Button>
+    {activeDayPasses.analysisActive && activeDayPasses.expiresAt && (
+      <p className="text-xs text-gray-400 text-center">
+        Day Pass expires at {new Date(activeDayPasses.expiresAt).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'America/New_York'
+        })} ET
+      </p>
+    )}
+  </div>
+) : (
+  // Show upgrade prompt for users without power-ups
+  <div className="text-xs text-gray-400 border border-gray-700 p-3 rounded-none">
+    <p className="mb-2">🔒 AI Analysis locked</p>
+    <p>
+      Upgrade to <span className="text-green-400">Pro Punter</span> for unlimited AI analysis
+      or complete daily challenges to earn Analysis Peeks.
+    </p>
+  </div>
+)}
+
+{/* CONSENSUS VIEW SECTION */}
+{!hasPicked && (
+  <>
+    {isPremium || consensusUnlocked ? (
+      // Show consensus for premium users or unlocked free users
+      <div className="space-y-2">
+        <h3 className="text-sm font-bold text-blue-400">
+          📊 COMMUNITY CONSENSUS
+        </h3>
+        <div className="text-xs text-gray-300">
+          {/* Your existing consensus display code */}
+        </div>
+      </div>
+    ) : canUnlockConsensus ? (
+      // Show unlock button for free users with power-ups
+      <Button
+        onClick={handleUnlockConsensus}
+        disabled={activatePowerUpMutation.isPending}
+        className="w-full rounded-none font-mono"
+        variant="outline"
+      >
+        <Users className="mr-2 h-4 w-4" />
+        {activatePowerUpMutation.isPending ? (
+          'Unlocking...'
+        ) : activeDayPasses.consensusActive ? (
+          `View Consensus (Day Pass Active)`
+        ) : (
+          `View Consensus (${powerUpInventory.consensusPeek} Peek${powerUpInventory.consensusPeek !== 1 ? 's' : ''} Left)`
+        )}
+      </Button>
+    ) : (
+      // Show upgrade prompt
+      <div className="text-xs text-gray-400 border border-gray-700 p-3 rounded-none">
+        <p className="mb-2">🔒 Consensus View locked</p>
+        <p>
+          Complete daily challenges to earn Consensus Peeks or upgrade to Pro Punter.
+        </p>
+      </div>
+    )}
+  </>
+)}
+
+{/* SECOND CHANCE BUTTON (for users who have picked) */}
+{hasPicked && canUseSecondChance && (
+  <div className="mt-4">
+    <Button
+      onClick={() => setShowSecondChanceConfirm(true)}
+      disabled={useSecondChanceMutation.isPending}
+      className="w-full rounded-none font-mono"
+      variant="destructive"
+    >
+      <RotateCcw className="mr-2 h-4 w-4" />
+      {useSecondChanceMutation.isPending ? (
+        'Undoing Pick...'
+      ) : isPremium ? (
+        'Undo Pick (Daily Second Chance)'
+      ) : (
+        `Undo Pick (${powerUpInventory.secondChance} Second Chance${powerUpInventory.secondChance !== 1 ? 's' : ''} Left)`
+      )}
+    </Button>
+  </div>
+)}
+
+{/* CONFIRMATION DIALOGS */}
+<AlertDialog open={showAnalysisConfirm} onOpenChange={setShowAnalysisConfirm}>
+  <AlertDialogContent className="rounded-none font-mono">
+    <AlertDialogHeader>
+      <AlertDialogTitle>Use Analysis Peek?</AlertDialogTitle>
+      <AlertDialogDescription>
+        You have {powerUpInventory.analysisPeek} Analysis Peek{powerUpInventory.analysisPeek !== 1 ? 's' : ''} left this week.
+        {powerUpInventory.analysisPeek === 1 && " This is your last one!"}
+        <br /><br />
+        This will reveal The Machine's detailed analysis for this match.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel className="rounded-none">Cancel</AlertDialogCancel>
+      <AlertDialogAction 
+        onClick={handleConfirmAnalysis}
+        className="rounded-none"
+      >
+        Use It
+      </AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+
+<AlertDialog open={showConsensusConfirm} onOpenChange={setShowConsensusConfirm}>
+  <AlertDialogContent className="rounded-none font-mono">
+    <AlertDialogHeader>
+      <AlertDialogTitle>Use Consensus Peek?</AlertDialogTitle>
+      <AlertDialogDescription>
+        You have {powerUpInventory.consensusPeek} Consensus Peek{powerUpInventory.consensusPeek !== 1 ? 's' : ''} left this week.
+        {powerUpInventory.consensusPeek === 1 && " This is your last one!"}
+        <br /><br />
+        This will show you what percentage of users picked each team.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel className="rounded-none">Cancel</AlertDialogCancel>
+      <AlertDialogAction 
+        onClick={handleConfirmConsensus}
+        className="rounded-none"
+      >
+        Use It
+      </AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+
+<AlertDialog open={showSecondChanceConfirm} onOpenChange={setShowSecondChanceConfirm}>
+  <AlertDialogContent className="rounded-none font-mono">
+    <AlertDialogHeader>
+      <AlertDialogTitle>Use Second Chance?</AlertDialogTitle>
+      <AlertDialogDescription>
+        {isPremium ? (
+          <>This will use your daily Second Chance. You won't be able to undo any other picks today.</>
+        ) : (
+          <>
+            You have {powerUpInventory.secondChance} Second Chance{powerUpInventory.secondChance !== 1 ? 's' : ''} remaining.
+            {powerUpInventory.secondChance === 1 && " This is your last one!"}
+          </>
+        )}
+        <br /><br />
+        Your pick will be deleted and you can make a new choice for this match.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel className="rounded-none">Cancel</AlertDialogCancel>
+      <AlertDialogAction 
+        onClick={handleConfirmSecondChance}
+        className="rounded-none bg-red-600 hover:bg-red-700"
+      >
+        Undo Pick
+      </AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+```
+
+---
+
+## Step 5: Testing Checklist
+
+### **Test Case 1: Free User with Analysis Peek**
+```
+1. Complete "Perfect Day" challenge → Get Analysis Peek
+2. Go to match card
+3. See "Unlock AI Analysis (1 Peek Left)" button
+4. Click button → Confirmation dialog appears
+5. Confirm → Analysis reveals smoothly
+6. Toast: "AI Analysis unlocked! 0 Analysis Peeks remaining"
+7. Button disappears (no peeks left)
+```
+
+### **Test Case 2: Free User with Day Pass**
+```
+1. Earn Analysis Day Pass from challenge
+2. Go to match card
+3. See "Unlock AI Analysis (Day Pass Active)" button
+4. Click button → Analysis reveals immediately (no confirmation)
+5. Go to another match → Can unlock again (unlimited today)
+6. Check expiration: "Day Pass expires at 11:59 PM ET"
+```
+
+### **Test Case 3: Premium User (No Buttons)**
+```
+1. Premium user sees analysis automatically
+2. No unlock buttons visible
+3. Consensus view always visible (no unlock needed)
+```
+
+### **Test Case 4: Second Chance - Free

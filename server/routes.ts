@@ -697,7 +697,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const inventory = await storage.getPowerUpInventory(userId);
 
-      res.json({ inventory });
+      // Transform to camelCase for frontend
+      res.json({
+        analysisPeek: inventory['ANALYSIS_PEEK'] || 0,
+        consensusPeek: inventory['CONSENSUS_PEEK'] || 0,
+        secondChance: inventory['SECOND_CHANCE'] || 0,
+      });
     } catch (error: any) {
       console.error("Error fetching power-up inventory:", error);
       res.status(500).json({ error: "Failed to fetch inventory" });
@@ -816,6 +821,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
+   * GET /api/powerups/active-day-passes
+   * Get active day passes with expiration times
+   */
+  app.get("/api/powerups/active-day-passes", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const activePasses = await storage.getActiveDayPasses(userId);
+      
+      // Check if analysis or consensus pass is active
+      const analysisPass = activePasses.find(p => p.powerUpType === 'ANALYSIS_DAY_PASS');
+      const consensusPass = activePasses.find(p => p.powerUpType === 'CONSENSUS_DAY_PASS');
+
+      res.json({
+        analysisPassActive: !!analysisPass,
+        consensusPassActive: !!consensusPass,
+        expiresAt: analysisPass?.expiresAt || consensusPass?.expiresAt || null,
+      });
+    } catch (error: any) {
+      console.error("Error fetching active day passes:", error);
+      res.status(500).json({ error: "Failed to fetch active day passes" });
+    }
+  });
+
+  /**
+   * POST /api/powerups/use-second-chance
+   * Use Second Chance to undo a pick (premium: 1/day, free: earned inventory)
+   */
+  app.post("/api/powerups/use-second-chance", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { matchId } = req.body;
+      if (!matchId) {
+        return res.status(400).json({ error: "Match ID required" });
+      }
+
+      const result = await storage.useSecondChance(userId, matchId);
+
+      if (!result.success) {
+        return res.status(400).json({ error: result.error || 'Cannot use Second Chance' });
+      }
+
+      res.json({
+        success: true,
+        remainingToday: result.remainingToday,
+        message: 'Pick undone successfully',
+      });
+    } catch (error: any) {
+      console.error("Error using Second Chance:", error);
+      res.status(500).json({ error: error.message || "Failed to use Second Chance" });
+    }
+  });
+
+  /**
    * GET /api/powerups/full-inventory
    * Get comprehensive power-up inventory for profile display (owner only)
    */
@@ -832,6 +898,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error fetching full power-up inventory:", error);
       res.status(500).json({ error: "Failed to fetch power-up inventory" });
+    }
+  });
+
+  /**
+   * GET /api/powerups/match-unlocks/:matchId
+   * Check if analysis/consensus has been unlocked for a specific match
+   */
+  app.get("/api/powerups/match-unlocks/:matchId", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const { matchId } = req.params;
+
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      // Check if user used peek power-ups on this match
+      const usageRecords = await db
+        .select()
+        .from(powerUpUsageLog)
+        .where(
+          and(
+            eq(powerUpUsageLog.userId, userId),
+            eq(powerUpUsageLog.matchId, matchId),
+            or(
+              eq(powerUpUsageLog.powerUpType, 'ANALYSIS_PEEK'),
+              eq(powerUpUsageLog.powerUpType, 'CONSENSUS_PEEK')
+            )
+          )
+        );
+
+      const analysisUnlocked = usageRecords.some(r => r.powerUpType === 'ANALYSIS_PEEK');
+      const consensusUnlocked = usageRecords.some(r => r.powerUpType === 'CONSENSUS_PEEK');
+
+      res.json({
+        analysisUnlocked,
+        consensusUnlocked,
+      });
+    } catch (error: any) {
+      console.error("Error checking match unlocks:", error);
+      res.status(500).json({ error: "Failed to check match unlocks" });
     }
   });
 
