@@ -815,6 +815,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * GET /api/powerups/full-inventory
+   * Get comprehensive power-up inventory for profile display (owner only)
+   */
+  app.get("/api/powerups/full-inventory", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const inventory = await storage.getFullPowerUpInventory(userId);
+
+      res.json(inventory);
+    } catch (error: any) {
+      console.error("Error fetching full power-up inventory:", error);
+      res.status(500).json({ error: "Failed to fetch power-up inventory" });
+    }
+  });
+
   // Database initialization endpoint - visit this once after deployment to set up production database
   app.get('/api/admin/init-database', async (req, res) => {
     try {

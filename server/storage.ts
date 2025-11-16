@@ -2931,6 +2931,101 @@ export class DatabaseStorage implements IStorage {
       .delete(dayPassActivations)
       .where(lt(dayPassActivations.expiresAt, now));
   }
+  
+  async getActiveDayPasses(userId: string): Promise<Array<{
+    powerUpType: string;
+    expiresAt: Date;
+    timeRemainingMs: number;
+  }>> {
+    const now = new Date();
+    
+    const activePasses = await db
+      .select()
+      .from(dayPassActivations)
+      .where(
+        and(
+          eq(dayPassActivations.userId, userId),
+          gt(dayPassActivations.expiresAt, now)
+        )
+      )
+      .orderBy(desc(dayPassActivations.createdAt));
+    
+    return activePasses.map(pass => ({
+      powerUpType: pass.powerUpType,
+      expiresAt: pass.expiresAt,
+      timeRemainingMs: pass.expiresAt.getTime() - now.getTime(),
+    }));
+  }
+  
+  async getFullPowerUpInventory(userId: string): Promise<{
+    premiumTactical: {
+      safetyNet: { available: number; max: number; resetsAt: Date };
+      secondChance: { available: number; resetsAt: Date };
+    };
+    earnedInventory: {
+      analysisPeek: number;
+      consensusPeek: number;
+      secondChance: number;
+      analysisDayPass: number;
+      consensusDayPass: number;
+      weekEndDate: Date;
+    };
+    activeDayPasses: Array<{
+      powerUpType: string;
+      expiresAt: Date;
+      timeRemainingMs: number;
+    }>;
+  }> {
+    const weekBoundaries = this.getCurrentWeekBoundaries();
+    const now = new Date();
+    
+    // Get premium tactical power-ups
+    const powerUps = await this.getUserPowerUps(userId, weekBoundaries.start);
+    
+    // Calculate next daily reset (midnight ET)
+    const nextDailyReset = new Date();
+    const etFormatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const etParts = etFormatter.formatToParts(now);
+    const etYear = parseInt(etParts.find(p => p.type === 'year')!.value);
+    const etMonth = parseInt(etParts.find(p => p.type === 'month')!.value) - 1;
+    const etDay = parseInt(etParts.find(p => p.type === 'day')!.value);
+    nextDailyReset.setFullYear(etYear, etMonth, etDay + 1);
+    nextDailyReset.setHours(0, 0, 0, 0);
+    
+    // Get earned inventory
+    const earnedInventory = await this.getPowerUpInventory(userId);
+    
+    // Get active day passes
+    const activeDayPasses = await this.getActiveDayPasses(userId);
+    
+    return {
+      premiumTactical: {
+        safetyNet: {
+          available: powerUps['SAFETY_NET']?.available || 0,
+          max: powerUps['SAFETY_NET']?.max || 2,
+          resetsAt: weekBoundaries.end,
+        },
+        secondChance: {
+          available: 1, // Always 1 per day for all users
+          resetsAt: nextDailyReset,
+        },
+      },
+      earnedInventory: {
+        analysisPeek: earnedInventory['ANALYSIS_PEEK'] || 0,
+        consensusPeek: earnedInventory['CONSENSUS_PEEK'] || 0,
+        secondChance: earnedInventory['SECOND_CHANCE'] || 0,
+        analysisDayPass: earnedInventory['ANALYSIS_DAY_PASS'] || 0,
+        consensusDayPass: earnedInventory['CONSENSUS_DAY_PASS'] || 0,
+        weekEndDate: weekBoundaries.end,
+      },
+      activeDayPasses,
+    };
+  }
 }
 
 export const storage = new DatabaseStorage();

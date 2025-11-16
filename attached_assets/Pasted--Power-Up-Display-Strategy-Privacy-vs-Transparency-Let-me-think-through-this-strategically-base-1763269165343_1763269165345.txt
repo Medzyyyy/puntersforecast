@@ -1,0 +1,504 @@
+## Power-Up Display Strategy: Privacy vs. Transparency
+
+Let me think through this strategically based on your game's competitive nature and the psychology of what you're building.
+
+---
+
+## My Strong Recommendation: **Hybrid Approach**
+
+### **Show Different Info to Different Audiences**
+
+```
+WHEN YOU VIEW YOUR OWN PROFILE:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💎 YOUR POWER-UP INVENTORY
+
+PREMIUM TACTICAL (Resets weekly):
+├─ 🛡️ Safety Net: 2 available (0/2 used this week)
+├─ 🔄 Second Chance: 1 available (resets daily)
+└─ Resets: Monday 12:00 AM ET (2 days, 5 hours)
+
+EARNED INVENTORY (Resets Sunday 11:59 PM ET):
+├─ 🔮 Analysis Peek: 3 available
+├─ 📊 Consensus Peek: 5 available
+├─ 🔄 Second Chance (earned): 2 available
+└─ Expires: Sunday 11:59 PM ET (4 days, 3 hours)
+
+ACTIVE DAY PASSES:
+├─ 🔮 Analysis Day Pass: Active (expires in 6 hours)
+├─ 📊 Consensus Day Pass: Active (expires in 14 hours)
+└─ [Use Another Power-Up]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHEN OTHERS VIEW YOUR PROFILE:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+@Champion123 | Gold III | ⭐ Premium
+
+No power-up information visible
+(Strategic information is private)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```
+
+---
+
+## Why Hybrid Is Best
+
+### **1. Privacy Arguments (Winner)**
+
+```
+WHY HIDE FROM OTHERS:
+
+STRATEGIC ADVANTAGE:
+├─ "He has 0 Safety Nets left—if I force him into a risky pick..."
+├─ Competitors can exploit your depleted resources
+├─ Poker analogy: You don't show your chip stack
+└─ Keeps competitive depth
+
+PSYCHOLOGICAL WARFARE:
+├─ Uncertainty is powerful
+├─ "Does he have safety nets? Should I play aggressive?"
+├─ Mystery = strategic complexity
+└─ Makes the game deeper
+
+PREMIUM PROTECTION:
+├─ Seeing "2 Safety Nets" broadcasts premium status
+├─ But you already have premium badge visible
+├─ No need to show detailed inventory
+└─ Prevents premium users from being targeted
+
+PREVENTS TARGETING:
+├─ Free user with 5 earned power-ups = "whale to hunt"
+├─ Premium user low on resources = "vulnerable"
+├─ Better to keep inventory hidden
+└─ Levels the playing field
+```
+
+### **2. Transparency Arguments (Loser)**
+
+```
+WHY SHOW TO OTHERS:
+
+FLEX POTENTIAL:
+├─ "I have 10 earned power-ups!"
+├─ But this mostly benefits hoarders, not competitors
+└─ Not compelling enough to outweigh privacy
+
+TRUST BUILDING:
+├─ "See, premium actually gives you these resources"
+├─ But you can show this in marketing, not live profiles
+└─ Weak argument
+
+INTIMIDATION FACTOR:
+├─ "He has 10 power-ups, I'm scared"
+├─ But this discourages competition
+└─ Bad for engagement
+```
+
+**Winner: Privacy.** Strategic information should be hidden from competitors.
+
+---
+
+## What Information To Display (On Your Own Profile)
+
+### **Option A: Full Transparency (Recommended)**
+
+```
+💎 POWER-UP INVENTORY
+
+PREMIUM TACTICAL POWER-UPS:
+┌─────────────────────────────────────┐
+│ 🛡️ Safety Net                       │
+│ Available: 2                        │
+│ Used this week: 0/2                 │
+│ Resets: Monday 12:00 AM ET          │
+│ (in 2 days, 5 hours)               │
+├─────────────────────────────────────┤
+│ 🔄 Second Chance (Daily)            │
+│ Available: 1                        │
+│ Resets: Tomorrow 12:00 AM ET        │
+│ (in 8 hours)                       │
+└─────────────────────────────────────┘
+
+EARNED INVENTORY (Expires Sunday 11:59 PM):
+┌─────────────────────────────────────┐
+│ 🔮 Analysis Peek: 3                 │
+│ 📊 Consensus Peek: 5                │
+│ 🔄 Second Chance: 2                 │
+│                                     │
+│ ⚠️ Use by Sunday or lose them!      │
+│ Expires in: 4 days, 3 hours        │
+└─────────────────────────────────────┘
+
+ACTIVE DAY PASSES:
+┌─────────────────────────────────────┐
+│ ✅ Analysis Day Pass                │
+│    Expires: Tonight 11:59 PM (6h)   │
+│ ✅ Consensus Day Pass               │
+│    Expires: Tomorrow 11:59 PM (14h) │
+└─────────────────────────────────────┘
+
+[Use Power-Up on Next Pick]
+```
+
+**Why Full Details:**
+- ✅ User knows exactly what they have
+- ✅ Clear expiration urgency ("use it or lose it")
+- ✅ Shows used vs. available (helps track usage)
+- ✅ Countdown timers create FOMO
+- ✅ No confusion about when things reset
+
+### **Option B: Minimalist (Not Recommended)**
+
+```
+💎 POWER-UPS
+
+🛡️ Safety Net: 2 available
+🔄 Second Chance: 1 available
+🔮 Analysis Peek: 3
+📊 Consensus Peek: 5
+
+Resets: Monday 12:00 AM ET
+```
+
+**Why This Is Worse:**
+- ❌ No urgency (no countdown timers)
+- ❌ Unclear which resets when (daily vs weekly vs Sunday)
+- ❌ Doesn't show used count (can't track patterns)
+- ❌ Missing active day pass info
+
+**Verdict: Use Option A (Full Transparency for Self)**
+
+---
+
+## Where on the Profile Page
+
+### **Recommended Layout: Dedicated Card**
+
+```
+PROFILE PAGE STRUCTURE:
+
+┌─────────────────────────────────────────┐
+│ @YourUsername | Gold III | ⭐ Premium  │
+│ 38 ⭐ this week (Rank #12)             │
+│ 156 💎 gems available                  │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│ 📊 THIS WEEK                            │
+│ Record: 18-7 (72% accuracy)            │
+│ Current streak: 5 wins                 │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│ 💎 POWER-UP INVENTORY (Private)        │
+│                                         │
+│ [Full power-up breakdown here]         │
+│ [Premium tactical section]             │
+│ [Earned inventory section]             │
+│ [Active day passes section]            │
+│                                         │
+│ [Use Power-Up] button                  │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│ 🏆 ACHIEVEMENTS                         │
+│ [Badge grid]                           │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│ 📈 RECENT PICKS                         │
+│ [Pick history]                         │
+└─────────────────────────────────────────┘
+```
+
+**Why Dedicated Card:**
+- ✅ Prominent placement (important feature)
+- ✅ Plenty of space for details
+- ✅ Clear "(Private)" label so users know it's hidden from others
+- ✅ Can expand/collapse if needed
+- ✅ Logical grouping of all power-up info
+
+### **Alternative: Expandable Section (Also Good)**
+
+```
+PROFILE PAGE (Collapsed):
+
+┌─────────────────────────────────────────┐
+│ @YourUsername | Gold III               │
+│ 38 ⭐ | 156 💎                         │
+│                                         │
+│ 💎 Power-Ups (2 available) [▼ Expand]  │
+└─────────────────────────────────────────┘
+
+PROFILE PAGE (Expanded):
+
+┌─────────────────────────────────────────┐
+│ 💎 POWER-UP INVENTORY [▲ Collapse]     │
+│                                         │
+│ PREMIUM TACTICAL:                       │
+│ 🛡️ Safety Net: 2 (resets in 2d 5h)    │
+│ 🔄 Second Chance: 1 (resets in 8h)    │
+│                                         │
+│ EARNED INVENTORY:                       │
+│ 🔮 Analysis: 3 (expires Sun 11:59pm)   │
+│ 📊 Consensus: 5 (expires Sun 11:59pm)  │
+│                                         │
+│ ACTIVE:                                 │
+│ ✅ Analysis Pass (6h left)             │
+│ ✅ Consensus Pass (14h left)           │
+└─────────────────────────────────────────┘
+```
+
+**Why This Works:**
+- ✅ Saves space when collapsed
+- ✅ Quick glance at "2 available"
+- ✅ Full details on expand
+- ✅ Users who care can dive deeper
+
+**My Vote: Expandable section** for cleaner profile, but always expanded by default on your own profile.
+
+---
+
+## Visual Design Recommendations
+
+### **Use Color Psychology:**
+
+```
+AVAILABLE POWER-UPS:
+├─ Green badge/highlight
+├─ Bold text
+├─ "Ready to use"
+└─ Call-to-action feel
+
+USED/DEPLETED:
+├─ Gray/dimmed badge
+├─ Strikethrough or faded
+├─ "Used 2/2"
+└─ Clear it's unavailable
+
+EXPIRING SOON:
+├─ Yellow/orange warning
+├─ "Expires in 2 hours!"
+├─ Pulsing animation
+└─ Creates urgency
+
+ACTIVE DAY PASSES:
+├─ Blue/purple glow
+├─ "Active now"
+├─ Countdown timer
+└─ Shows current benefit
+```
+
+### **Example Visual States:**
+
+```
+┌─────────────────────────────────────┐
+│ PREMIUM TACTICAL POWER-UPS          │
+├─────────────────────────────────────┤
+│ 🛡️ Safety Net                       │
+│ ✅ Available: 2                      │ ← Green checkmark
+│ Used: 0/2 this week                 │
+│ Resets in: 2d 5h                    │
+├─────────────────────────────────────┤
+│ 🔄 Second Chance                    │
+│ ⚠️ Used (0 available)               │ ← Yellow warning
+│ Resets in: 8h                       │
+└─────────────────────────────────────┘
+
+┌─────────────────────────────────────┐
+│ EARNED INVENTORY                     │
+├─────────────────────────────────────┤
+│ 🔮 Analysis Peek: 3                 │ ← Green (available)
+│ 📊 Consensus Peek: 5                │ ← Green (available)
+│ 🔄 Second Chance: 0                 │ ← Gray (none left)
+│                                     │
+│ ⚠️ Expires in: 4d 3h                │ ← Yellow (approaching)
+│ Use them before Sunday 11:59 PM!   │
+└─────────────────────────────────────┘
+
+┌─────────────────────────────────────┐
+│ ACTIVE DAY PASSES                    │
+├─────────────────────────────────────┤
+│ ✨ Analysis Day Pass: ACTIVE         │ ← Blue glow
+│    Expires: Tonight 11:59 PM (6h)   │ ← Countdown
+│ ✨ Consensus Day Pass: ACTIVE        │ ← Blue glow
+│    Expires: Tomorrow 11:59 PM (14h) │
+└─────────────────────────────────────┘
+```
+
+---
+
+## Mobile Considerations
+
+### **Mobile View (Compact):**
+
+```
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+@YourUsername | Gold III
+38 ⭐ | 156 💎
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💎 POWER-UPS [▼]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[Tap to expand full inventory]
+
+QUICK VIEW:
+🛡️ 2  🔄 1  🔮 3  📊 5
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```
+
+**On tap, expand to show full details:**
+
+```
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💎 POWER-UP INVENTORY [▲]
+
+PREMIUM TACTICAL:
+🛡️ Safety Net: 2 (resets 2d 5h)
+🔄 Second Chance: 1 (resets 8h)
+
+EARNED:
+🔮 Analysis: 3 (expires Sun)
+📊 Consensus: 5 (expires Sun)
+
+ACTIVE:
+✅ Analysis Pass (6h)
+✅ Consensus Pass (14h)
+
+[Use Power-Up]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```
+
+---
+
+## Edge Cases to Handle
+
+### **1. Premium User Viewing Free User's Profile:**
+
+```
+@FreeUser123 | Silver II
+
+No power-up inventory visible
+(This user doesn't have premium tactical power-ups)
+```
+
+OR just don't show the section at all for non-premium users' profiles.
+
+### **2. Free User Viewing Their Own Profile:**
+
+```
+💎 POWER-UP INVENTORY
+
+PREMIUM TACTICAL:
+├─ 🛡️ Safety Net: Premium only
+├─ 🔄 Second Chance: Premium only
+└─ [UPGRADE TO PREMIUM] to unlock
+
+EARNED INVENTORY:
+├─ 🔮 Analysis Peek: 3 (expires Sunday)
+├─ 📊 Consensus Peek: 5 (expires Sunday)
+└─ Earn more from daily challenges!
+```
+
+**Shows what they're missing (conversion driver) + what they have.**
+
+### **3. All Power-Ups Depleted:**
+
+```
+💎 POWER-UP INVENTORY
+
+PREMIUM TACTICAL:
+├─ 🛡️ Safety Net: 0 available (2/2 used)
+│   Resets: Monday 12:00 AM (2d 5h)
+├─ 🔄 Second Chance: 0 available
+│   Resets: Tomorrow 12:00 AM (8h)
+
+EARNED INVENTORY:
+├─ None remaining
+└─ Complete challenges to earn more!
+
+TIP: Plan your picks carefully until resets!
+```
+
+**Encourages strategic thinking when resources are low.**
+
+---
+
+## Implementation Priority
+
+### **Phase 1: Basic Display (This Week)**
+
+```
+BUILD:
+├─ Power-up inventory card on profile (own profile only)
+├─ Show available counts for each power-up type
+├─ Show reset timers (daily/weekly/Sunday)
+├─ Hide from other users viewing your profile
+└─ 2-3 days work
+
+SKIP FOR NOW:
+├─ Fancy animations
+├─ Used vs available tracking display
+├─ Expandable sections
+└─ Just get basic info showing
+```
+
+### **Phase 2: Polish (Next Week)**
+
+```
+ADD:
+├─ Used vs available display (0/2, 1/2, 2/2)
+├─ Color coding (green/yellow/gray)
+├─ Countdown timers (dynamic)
+├─ Active day pass section
+└─ 2-3 days work
+```
+
+### **Phase 3: Advanced (Later)**
+
+```
+ADD:
+├─ Expandable/collapsible sections
+├─ Mobile-optimized compact view
+├─ Pulsing animations for expiring items
+├─ "Quick use" button from profile
+└─ 3-4 days work
+```
+
+---
+
+## My Final Recommendation
+
+```
+✅ PRIVACY: Show inventory ONLY to profile owner
+├─ Keeps strategic information private
+├─ Prevents competitive exploitation
+└─ Mystery = deeper gameplay
+
+✅ DETAIL LEVEL: Full transparency for self
+├─ Available counts
+├─ Used counts (0/2 used this week)
+├─ Reset timers (countdown)
+├─ Expiration warnings
+└─ Active day passes with time remaining
+
+✅ LAYOUT: Dedicated expandable card
+├─ Collapsed by default for others' profiles (hidden)
+├─ Expanded by default on your own profile
+├─ Prominent placement (below stats, above achievements)
+└─ Clear "(Private)" label
+
+✅ VISUAL DESIGN:
+├─ Green = available
+├─ Yellow = expiring soon
+├─ Gray = depleted
+├─ Blue glow = active
+└─ Countdown timers everywhere
+```
+
+**Build Phase 1 this week:** Basic card with counts and timers, private to owner only.
+
+This balances strategic depth (privacy) with user clarity (full details for yourself). The competitive integrity stays intact while users have perfect information about their own resources.
+
+Does this approach work for you?
