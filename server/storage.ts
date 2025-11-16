@@ -1807,36 +1807,81 @@ export class DatabaseStorage implements IStorage {
           };
         }
         
-        // WEEKLY/MONTHLY: Calculate from pointsLedger
-        const periodStart = this.getPeriodStartDate(period);
-        console.log(`📅 Period start: ${periodStart.toISOString()}`);
+        // WEEKLY: Use same boundaries as getLeaderboard()
+        if (period === "weekly") {
+          const { start: weekStart, end: weekEnd } = this.getCurrentWeekBoundaries();
+          console.log(`📅 Week boundaries: ${weekStart.toISOString()} to ${weekEnd.toISOString()}`);
+          
+          const weeklyLeaderboard = await db
+            .select({
+              userId: pointsLedger.userId,
+              totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
+            })
+            .from(pointsLedger)
+            .where(
+              and(
+                gte(pointsLedger.createdAt, weekStart),
+                lte(pointsLedger.createdAt, weekEnd)
+              )
+            )
+            .groupBy(pointsLedger.userId)
+            .orderBy(desc(sum(pointsLedger.delta)));
+          
+          console.log(`📊 Weekly leaderboard size: ${weeklyLeaderboard.length} users`);
+          
+          const userIndex = weeklyLeaderboard.findIndex(p => p.userId === userId);
+          const userStars = userIndex >= 0 ? weeklyLeaderboard[userIndex].totalPoints : 0;
+          const position = userIndex >= 0 ? userIndex + 1 : null;
+          const topUserStars = weeklyLeaderboard[0]?.totalPoints || 0;
+          
+          console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
+          
+          return {
+            position,
+            stars: userStars,
+            gapToFirst: position === 1 ? 0 : topUserStars - userStars,
+            topUserStars,
+            totalUsers: weeklyLeaderboard.length
+          };
+        }
         
-        const periodLeaderboard = await db
-          .select({
-            userId: pointsLedger.userId,
-            totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
-          })
-          .from(pointsLedger)
-          .where(gte(pointsLedger.createdAt, periodStart))
-          .groupBy(pointsLedger.userId)
-          .orderBy(desc(sum(pointsLedger.delta)));
-        
-        console.log(`📊 Period leaderboard size: ${periodLeaderboard.length} users`);
-        
-        const userIndex = periodLeaderboard.findIndex(p => p.userId === userId);
-        const userStars = userIndex >= 0 ? periodLeaderboard[userIndex].totalPoints : 0;
-        const position = userIndex >= 0 ? userIndex + 1 : null;
-        const topUserStars = periodLeaderboard[0]?.totalPoints || 0;
-        
-        console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
-        
-        return {
-          position,
-          stars: userStars,
-          gapToFirst: position === 1 ? 0 : topUserStars - userStars,
-          topUserStars,
-          totalUsers: periodLeaderboard.length
-        };
+        // MONTHLY: Use same boundaries as getLeaderboard()
+        if (period === "monthly") {
+          const { start: monthStart, end: monthEnd } = this.getCurrentMonthBoundaries();
+          console.log(`📅 Month boundaries: ${monthStart.toISOString()} to ${monthEnd.toISOString()}`);
+          
+          const monthlyLeaderboard = await db
+            .select({
+              userId: pointsLedger.userId,
+              totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
+            })
+            .from(pointsLedger)
+            .where(
+              and(
+                gte(pointsLedger.createdAt, monthStart),
+                lte(pointsLedger.createdAt, monthEnd)
+              )
+            )
+            .groupBy(pointsLedger.userId)
+            .orderBy(desc(sum(pointsLedger.delta)));
+          
+          console.log(`📊 Monthly leaderboard size: ${monthlyLeaderboard.length} users`);
+          
+          const userIndex = monthlyLeaderboard.findIndex(p => p.userId === userId);
+          const userStars = userIndex >= 0 ? monthlyLeaderboard[userIndex].totalPoints : 0;
+          const position = userIndex >= 0 ? userIndex + 1 : null;
+          const topUserStars = monthlyLeaderboard[0]?.totalPoints || 0;
+          
+          console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
+          
+          return {
+            position,
+            stars: userStars,
+            gapToFirst: position === 1 ? 0 : topUserStars - userStars,
+            topUserStars,
+            totalUsers: monthlyLeaderboard.length
+          };
+        }
       }
 
       // For other boards, return a default response for now

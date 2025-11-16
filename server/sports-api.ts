@@ -1,6 +1,7 @@
 import { storage } from "./storage";
 import type { InsertMatch, InsertTeam } from "@shared/schema";
-import { notifyMatchEnded } from "./notifications";
+import { notifyMatchEnded, notifyChallengeCompleted } from "./notifications";
+import { checkAndUpdateDailyChallenges } from "./daily-challenges";
 
 const ESPN_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports";
 
@@ -764,6 +765,28 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
         homeTeam: homeTeam?.name || "",
         awayTeam: awayTeam?.name || "",
       }, usedStreakProtection);
+      
+      // Check and update daily challenges after grading this pick
+      try {
+        const challengeResults = await checkAndUpdateDailyChallenges(pick.userId, matchId);
+        
+        if (challengeResults.completed.length > 0) {
+          console.log(`[CHALLENGES] User ${pick.userId} completed ${challengeResults.completed.length} challenges`);
+          console.log(`[CHALLENGES] Awarded ${challengeResults.starsAwarded}★ bonus stars`);
+          
+          // Send notification for each completed challenge (guaranteed 1:1 mapping)
+          for (const challenge of challengeResults.completed) {
+            await notifyChallengeCompleted(
+              pick.userId,
+              challenge.title,
+              challenge.bonusStars,
+              challenge.powerUp
+            );
+          }
+        }
+      } catch (error) {
+        console.error(`[CHALLENGES] Error checking daily challenges for user ${pick.userId}:`, error);
+      }
     }
 
     // Send notifications

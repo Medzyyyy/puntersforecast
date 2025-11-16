@@ -156,3 +156,30 @@ export async function notifyMatchEnded(matchId: string) {
     console.error("[NOTIFICATIONS] Error sending match end notifications:", error);
   }
 }
+
+export async function notifyChallengeCompleted(
+  userId: string, 
+  challengeTitle: string, 
+  bonusStars: number, 
+  powerUpAwarded: string
+) {
+  try {
+    // Format power-up name for display
+    const powerUpDisplay = powerUpAwarded
+      .split('_')
+      .map(word => word.charAt(0) + word.slice(1).toLowerCase())
+      .join(' ');
+    
+    const notification: InsertNotification = {
+      userId,
+      type: "achievement",
+      title: "Daily Challenge Complete!",
+      message: `${challengeTitle} completed! You earned ${bonusStars}★ and a ${powerUpDisplay} power-up.`,
+    };
+
+    await storage.createNotification(notification);
+    console.log(`[NOTIFICATIONS] Sent challenge completion notification to user ${userId}: ${challengeTitle}`);
+  } catch (error) {
+    console.error("[NOTIFICATIONS] Error sending challenge completion notification:", error);
+  }
+}
