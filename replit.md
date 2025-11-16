@@ -7,6 +7,16 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 Preferred communication style: Simple, everyday language.
 
 ### Recent Changes (November 16, 2025)
+**Complete Daily Challenge System with DST-Aware Date Handling:**
+- **Challenge Verification System**: Created `server/daily-challenges.ts` with all 12 challenge types (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer, First Blood, Hot Hand, etc.)
+- **DST-Aware Date Logic**: Implemented `getETMidnightUTC()` using Intl.DateTimeFormat to properly detect EST (UTC-5) vs EDT (UTC-4) offset at runtime, preventing midnight boundary bugs during spring forward/fall back transitions
+- **Power-Up Reward Distribution**: Challenge completions award 70% common (Analysis Peek, Consensus Peek, Second Chance) and 30% rare (Analysis Day Pass, Consensus Day Pass) power-ups
+- **Match Grading Integration**: Added `checkAndUpdateDailyChallenges()` call to `autoGradeMatch()` to verify challenges and award rewards when picks are graded
+- **Notification System**: Created `notifyChallengeCompleted()` to inform users of bonus stars and power-up rewards earned
+- **Leaderboard Position Fix**: Fixed getUserLeaderboardPosition() to use same ET timezone boundaries (Monday-Sunday weekly, 1st-last day monthly) as getLeaderboard()
+- **Date Range Comparison**: Uses gte/lte instead of exact equality to avoid timestamp precision edge cases
+- **Type Safety**: Structured return types with 1:1 challenge-to-power-up mapping prevent notification crashes
+
 **Power-Up Inventory UI Implementation:**
 - **Profile Page Integration**: Added PowerUpInventory component showing earned and premium tactical power-ups (owner-only view for privacy).
 - **Real-Time Countdown Timers**: Displays time remaining until weekly reset (Sunday 11:59 PM ET) and daily reset (midnight ET).
