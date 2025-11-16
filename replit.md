@@ -39,7 +39,9 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM, supporting users, teams, matches, predictions, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification:** Star-earning for correct picks with confidence-based penalties, streak building, unlimited rank-based progression with Prophet ranks using tier × 1000 formula (Prophet I=1000★, Prophet IV=4000★, Prophet X=10000★, unlimited tiers), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards. Updated rank thresholds: Oracle I (850★), Oracle II (900★), Oracle III (950★), Sage I (970★), Sage II (985★), Sage III (995★).
+*   **Gamification:** Star-earning for correct picks with confidence-based penalties, streak building, unlimited rank-based progression with Prophet ranks using tier × 1000 formula (Prophet I=1000★, Prophet IV=4000★, Prophet X=10000★, unlimited tiers), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards. 
+    - **Rank Structure:** Rookie I-III (3 tiers), Challenger I-III (3 tiers), Elite I-IV (4 tiers), Master I-IV (4 tiers), Legend I-V (5 tiers), Oracle I-V (5 tiers), Sage I-V (5 tiers), Prophet I-∞ (unlimited tiers).
+    - **Key Thresholds:** Elite IV (255★), Master IV (495★), Legend IV-V (820★, 840★), Oracle IV-V (960★, 965★), Sage IV-V (997★, 999★), Prophet I+ (tier × 1000).
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs at 11:59 PM ET.
 *   **Daily Challenges:** Four daily challenges (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards earned power-ups: 70% chance for common (Analysis Peek, Consensus Peek, Second Chance), 30% chance for rare (Analysis Day Pass, Consensus Day Pass).
