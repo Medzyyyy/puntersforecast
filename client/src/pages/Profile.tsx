@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { RankTag } from "@/components/RankTag";
 import { TrophyBadge } from "@/components/TrophyBadge";
 import { UsernameBadge } from "@/components/UsernameBadge";
+import { PowerUpInventory } from "@/components/PowerUpInventory";
+import { PremiumBenefits } from "@/components/PremiumBenefits";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -324,8 +326,19 @@ export default function Profile() {
               </SheetContent>
             </Sheet>
           </div>
+        </CardContent>
+      </Card>
 
-          <div className="border-t border-border pt-6">
+      {isOwnProfile && (
+        <>
+          <PowerUpInventory isPremium={data.user.isPremium || false} />
+          {!data.user.isPremium && <PremiumBenefits />}
+        </>
+      )}
+
+      <Card>
+        <CardContent className="pt-6">
+          <div>
             <h3 className="font-mono font-bold mb-3">Achievements</h3>
             <div className="flex flex-wrap gap-2">
               {data.achievements.length === 0 ? (
