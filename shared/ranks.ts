@@ -42,7 +42,11 @@ export function fromRomanNumeral(roman: string): number {
   return result;
 }
 
-// Tiered rank system with progressive difficulty (Rookie-Sage capped at tier III)
+// Tiered rank system with progressive difficulty
+// Rookie-Challenger: I-III (3 tiers)
+// Elite-Master: I-IV (4 tiers)
+// Legend-Oracle-Sage: I-V (5 tiers)
+// Prophet: Unlimited tiers (tier × 1000 formula)
 export const RANK_THRESHOLDS: Record<string, number> = {
   "Rookie I": 0,
   "Rookie II": 10,
@@ -53,18 +57,26 @@ export const RANK_THRESHOLDS: Record<string, number> = {
   "Elite I": 125,
   "Elite II": 160,
   "Elite III": 205,
+  "Elite IV": 255,
   "Master I": 260,
   "Master II": 330,
   "Master III": 410,
+  "Master IV": 495,
   "Legend I": 500,
   "Legend II": 650,
   "Legend III": 800,
+  "Legend IV": 820,
+  "Legend V": 840,
   "Oracle I": 850,
   "Oracle II": 900,
   "Oracle III": 950,
+  "Oracle IV": 960,
+  "Oracle V": 965,
   "Sage I": 970,
   "Sage II": 985,
   "Sage III": 995,
+  "Sage IV": 997,
+  "Sage V": 999,
   // Prophet ranks use simple formula: tier × 1000 stars
   "Prophet I": 1000,
   "Prophet II": 2000,
