@@ -1814,12 +1814,12 @@ export class DatabaseStorage implements IStorage {
         const periodLeaderboard = await db
           .select({
             userId: pointsLedger.userId,
-            totalPoints: sum(pointsLedger.points).mapWith(Number).as('totalPoints'),
+            totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
           })
           .from(pointsLedger)
           .where(gte(pointsLedger.createdAt, periodStart))
           .groupBy(pointsLedger.userId)
-          .orderBy(desc(sum(pointsLedger.points)));
+          .orderBy(desc(sum(pointsLedger.delta)));
         
         console.log(`📊 Period leaderboard size: ${periodLeaderboard.length} users`);
         
@@ -1914,8 +1914,6 @@ export class DatabaseStorage implements IStorage {
         pickChoice: picks.choice,
         pickCreatedAt: picks.createdAt,
         confidenceLevel: picks.confidenceLevel,
-        usedTripleThreat: picks.usedTripleThreat,
-        usedStreakProtection: picks.usedStreakProtection,
         matchId: matches.id,
         homeTeamId: matches.homeTeamId,
         awayTeamId: matches.awayTeamId,
@@ -2500,7 +2498,7 @@ export class DatabaseStorage implements IStorage {
     progress: number,
     target: number,
     isCompleted: boolean
-  ): Promise<UserDailyChallengeProgress & { powerUpGranted?: "SECOND_CHANCE" | "CONSENSUS_VIEW" } | undefined> {
+  ): Promise<UserDailyChallengeProgress & { powerUpGranted?: string } | undefined> {
     const challengeDate = new Date();
     challengeDate.setUTCHours(0, 0, 0, 0);
     
@@ -2897,7 +2895,7 @@ export class DatabaseStorage implements IStorage {
     const now = new Date();
     const expiresAt = this.getETEndOfDay();
     
-    await this.usePowerUp(userId, powerUpType);
+    await this.usePowerUp(userId, powerUpType, 'DAY_PASS_ACTIVATION');
     
     await db.insert(dayPassActivations).values({
       userId,
