@@ -6,6 +6,15 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 ### User Preferences
 Preferred communication style: Simple, everyday language.
 
+### Recent Changes (November 16, 2025)
+**Power-Up Inventory UI Implementation:**
+- **Profile Page Integration**: Added PowerUpInventory component showing earned and premium tactical power-ups (owner-only view for privacy).
+- **Real-Time Countdown Timers**: Displays time remaining until weekly reset (Sunday 11:59 PM ET) and daily reset (midnight ET).
+- **Collapsible Design**: Minimalist expandable card showing power-up counts, active day passes, and expiration warnings.
+- **Premium Benefits Display**: Free users see PremiumBenefits component explaining the "information advantage" model.
+- **API Endpoint**: Added `/api/powerups/full-inventory` returning comprehensive power-up data with ET timezone calculations.
+- **Privacy Implementation**: Power-up inventory only visible to profile owner (strategic information kept private).
+
 ### Recent Changes (November 15, 2025)
 **Power-Up System Redesign - Information Advantage Model:**
 - **Oracle Mode Removed**: Exact AI confidence percentage removed as it provides no actionable value.
