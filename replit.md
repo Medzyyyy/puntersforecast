@@ -7,6 +7,13 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 Preferred communication style: Simple, everyday language.
 
 ### Recent Changes (November 17, 2025)
+**All-Time Leaderboard Fix (totalCareerStars Auto-Update):**
+- **Root Cause**: The `totalCareerStars` column was never being updated when users earned/lost stars
+- **Solution**: Modified `createPointsLedger()` in `server/storage.ts` to auto-update totalCareerStars on every points transaction
+- **Backfill**: Created and ran `/api/admin/backfill-career-stars` endpoint to fix all 63 existing users' career totals
+- **Result**: All-time leaderboard now shows accurate lifetime star totals instead of zeros
+- **Going Forward**: New star earnings automatically update totalCareerStars in real-time
+
 **Premium System Temporarily Hidden:**
 - **Header Upgrade Button**: Commented out the "Upgrade" button in header for all non-premium users
 - **PredictionCard Upgrade Prompts**: Commented out "Upgrade to Pro Punter..." messages in locked feature sections

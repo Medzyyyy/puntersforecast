@@ -1,81 +1,50 @@
-import { db } from "./db";
-import { users, pointsLedger } from "@shared/schema";
-import { eq, sql } from "drizzle-orm";
+import { db } from './db';
+import { users, pointsLedger } from '../shared/schema';
+import { eq, sql } from 'drizzle-orm';
 
 /**
- * Backfill total_career_stars from pointsLedger
- * Run this once to populate the column for existing users
+ * One-time script to backfill totalCareerStars for all users
+ * Run this once to fix the all-time leaderboard showing zeros
  */
 async function backfillCareerStars() {
-  console.log("[BACKFILL] Starting total_career_stars backfill...");
+  console.log('[BACKFILL] Starting totalCareerStars backfill...');
   
   try {
-    // Get all users with their total points from pointsLedger
-    const userTotals = await db
-      .select({
-        userId: pointsLedger.userId,
-        totalPoints: sql<number>`SUM(${pointsLedger.delta})`.as('totalPoints'),
-      })
-      .from(pointsLedger)
-      .groupBy(pointsLedger.userId);
-    
-    console.log(`[BACKFILL] Found ${userTotals.length} users with point history`);
+    // Get all users
+    const allUsers = await db.select({ id: users.id }).from(users);
+    console.log(`[BACKFILL] Found ${allUsers.length} users to process`);
     
     let updated = 0;
-    let skipped = 0;
-    
-    for (const userTotal of userTotals) {
-      const totalPoints = Number(userTotal.totalPoints) || 0;
+    for (const user of allUsers) {
+      // Calculate total stars from points ledger
+      const result = await db
+        .select({
+          totalStars: sql<number>`COALESCE(SUM(${pointsLedger.delta}), 0)`.as('totalStars')
+        })
+        .from(pointsLedger)
+        .where(eq(pointsLedger.userId, user.id));
       
-      // Only backfill if positive points (lifetime accumulation)
-      if (totalPoints > 0) {
-        await db
-          .update(users)
-          .set({ 
-            totalCareerStars: totalPoints,
-            // Also update earnedStars if it's 0
-            earnedStars: sql`CASE WHEN ${users.earnedStars} = 0 THEN ${totalPoints} ELSE ${users.earnedStars} END`,
-          })
-          .where(eq(users.id, userTotal.userId));
-        
-        updated++;
-        console.log(`[BACKFILL] Updated user ${userTotal.userId}: ${totalPoints}★`);
-      } else {
-        skipped++;
+      const totalStars = result[0]?.totalStars || 0;
+      
+      // Update user's totalCareerStars
+      await db
+        .update(users)
+        .set({ totalCareerStars: totalStars })
+        .where(eq(users.id, user.id));
+      
+      updated++;
+      
+      if (updated % 10 === 0) {
+        console.log(`[BACKFILL] Processed ${updated}/${allUsers.length} users...`);
       }
     }
     
-    console.log(`[BACKFILL] Complete! Updated ${updated} users, skipped ${skipped} users with 0 or negative points`);
-    
-    // Show the results
-    const topUsers = await db
-      .select({
-        username: users.username,
-        email: users.email,
-        totalCareerStars: users.totalCareerStars,
-      })
-      .from(users)
-      .orderBy(sql`${users.totalCareerStars} DESC NULLS LAST`)
-      .limit(10);
-    
-    console.log("\n[BACKFILL] Top 10 users by total career stars:");
-    topUsers.forEach((user, index) => {
-      console.log(`  ${index + 1}. ${user.username || user.email}: ${user.totalCareerStars}★`);
-    });
-    
+    console.log(`[BACKFILL] ✅ Successfully backfilled totalCareerStars for ${updated} users`);
+    process.exit(0);
   } catch (error) {
-    console.error("[BACKFILL] Error:", error);
-    throw error;
+    console.error('[BACKFILL] ❌ Error during backfill:', error);
+    process.exit(1);
   }
 }
 
-// Run the backfill
-backfillCareerStars()
-  .then(() => {
-    console.log("\n[BACKFILL] Migration complete!");
-    process.exit(0);
-  })
-  .catch((error) => {
-    console.error("\n[BACKFILL] Migration failed:", error);
-    process.exit(1);
-  });
+backfillCareerStars();

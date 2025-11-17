@@ -1013,6 +1013,16 @@ export class DatabaseStorage implements IStorage {
 
   async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {
     const [newEntry] = await db.insert(pointsLedger).values(entry).returning();
+    
+    // Update user's totalCareerStars for all-time leaderboard
+    // Use COALESCE to handle any NULL values safely
+    await db
+      .update(users)
+      .set({
+        totalCareerStars: sql`COALESCE(${users.totalCareerStars}, 0) + ${entry.delta}`
+      })
+      .where(eq(users.id, entry.userId));
+    
     return newEntry;
   }
 

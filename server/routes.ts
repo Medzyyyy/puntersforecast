@@ -1886,6 +1886,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin endpoint to backfill totalCareerStars for all-time leaderboard fix
+  app.post('/api/admin/backfill-career-stars', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      
+      if (userId !== adminUserId) {
+        return res.status(403).json({ 
+          message: "Forbidden: Admin access required" 
+        });
+      }
+
+      console.log('[BACKFILL] Starting totalCareerStars backfill...');
+      
+      // Get all users
+      const allUsers = await db.select({ id: users.id }).from(users);
+      console.log(`[BACKFILL] Found ${allUsers.length} users to process`);
+      
+      let updated = 0;
+      for (const user of allUsers) {
+        // Calculate total stars from points ledger
+        const result = await db
+          .select({
+            totalStars: sql<number>`COALESCE(SUM(${pointsLedger.delta}), 0)`.as('totalStars')
+          })
+          .from(pointsLedger)
+          .where(eq(pointsLedger.userId, user.id));
+        
+        const totalStars = result[0]?.totalStars || 0;
+        
+        // Update user's totalCareerStars
+        await db
+          .update(users)
+          .set({ totalCareerStars: totalStars })
+          .where(eq(users.id, user.id));
+        
+        updated++;
+        
+        if (updated % 10 === 0) {
+          console.log(`[BACKFILL] Processed ${updated}/${allUsers.length} users...`);
+        }
+      }
+      
+      console.log(`[BACKFILL] ✅ Successfully backfilled totalCareerStars for ${updated} users`);
+      
+      res.json({
+        success: true,
+        usersUpdated: updated,
+        message: `Successfully backfilled totalCareerStars for ${updated} users`
+      });
+    } catch (error: any) {
+      console.error('[BACKFILL] ❌ Error during backfill:', error);
+      res.status(500).json({ 
+        success: false,
+        message: "Failed to backfill career stars",
+        error: error.message 
+      });
+    }
+  });
+
   // Daily Challenges endpoints
   app.get('/api/challenges/daily', isAuthenticated, async (req: any, res) => {
     try {
