@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { isAuthenticated } from "./replitAuth";
+import { isAuthenticated } from "./custom-auth";
 import { requireAdmin } from "./middleware/premium";
 import { storage } from "./storage";
 import { z } from "zod";
