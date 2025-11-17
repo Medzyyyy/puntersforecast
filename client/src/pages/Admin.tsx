@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -178,6 +178,27 @@ export default function Admin() {
     },
   });
 
+  const recalculateRanksMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/admin/recalculate-ranks', {});
+      return await response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      toast({
+        title: "Ranks Recalculated",
+        description: `Successfully updated ${data.updated} user ranks based on career stars`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to recalculate ranks",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Check if current user is admin
   if (!currentUser || !currentUser.isAdmin) {
     return (
@@ -284,6 +305,38 @@ export default function Admin() {
             </Card>
           </div>
         )}
+
+        {/* System Maintenance */}
+        <Card className="border-yellow-500/50">
+          <CardHeader>
+            <CardTitle className="font-mono flex items-center gap-2 text-yellow-500">
+              <RefreshCw className="w-5 h-5" />
+              SYSTEM MAINTENANCE
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="font-mono font-bold">Recalculate User Ranks</div>
+                  <div className="font-mono text-sm text-muted-foreground">
+                    Fixes rank/stars sync issues by recalculating all user ranks from points ledger
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  className="font-mono hover-elevate active-elevate-2"
+                  onClick={() => recalculateRanksMutation.mutate()}
+                  disabled={recalculateRanksMutation.isPending}
+                  data-testid="button-fix-ranks"
+                >
+                  <RefreshCw className={`w-4 h-4 mr-2 ${recalculateRanksMutation.isPending ? 'animate-spin' : ''}`} />
+                  {recalculateRanksMutation.isPending ? "Fixing..." : "Fix Ranks"}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Search */}
         <Card>
