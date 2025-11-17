@@ -271,11 +271,14 @@ export function registerAdminRoutes(app: Express) {
       const { recalculateAllRanks } = await import("./scripts/recalculate-ranks");
       
       console.log("[ADMIN] Triggering rank migration...");
-      await recalculateAllRanks();
+      const result = await recalculateAllRanks();
       
       res.json({
         success: true,
-        message: "Rank migration completed successfully. All user ranks have been recalculated.",
+        updated: result.updated,
+        unchanged: result.unchanged,
+        total: result.total,
+        message: `Rank migration completed. Updated ${result.updated} users, ${result.unchanged} unchanged.`,
       });
     } catch (error) {
       console.error("Error running rank migration:", error);

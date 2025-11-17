@@ -82,6 +82,12 @@ export async function recalculateAllRanks() {
     console.log(`[RANK MIGRATION] - Unchanged ranks: ${unchangedCount}`);
     console.log(`[RANK MIGRATION] - Total processed: ${allUsers.length}`);
 
+    return {
+      updated: updatedCount,
+      unchanged: unchangedCount,
+      total: allUsers.length,
+    };
+
   } catch (error) {
     console.error("[RANK MIGRATION] ❌ Error during migration:", error);
     throw error;
