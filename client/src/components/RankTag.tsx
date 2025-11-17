@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
+import { getBaseRank, formatRankAbbreviation, normalizeRank as sharedNormalizeRank, type BaseRank } from "@shared/ranks";
 
-type Rank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" | "Sage" | "Prophet" | "ADMIN";
+type Rank = BaseRank | "ADMIN";
 
 interface RankTagProps {
   rank?: Rank | string;
@@ -32,52 +33,43 @@ const rankStyles: Record<Rank, string> = {
   ADMIN: "underline decoration-[#FF69B4]",
 };
 
-const rankAbbreviations: Record<Rank, string> = {
-  Rookie: "RKE",
-  Challenger: "CHL",
-  Elite: "ELT",
-  Master: "MTR",
-  Legend: "LGD",
-  Oracle: "ORC",
-  Sage: "SGE",
-  Prophet: "PRO",
-  ADMIN: "ADM",
-};
-
-function normalizeRank(rank: string): Rank {
-  // Only apply legacy mapping for uppercase rank names (old system)
-  // Current system uses properly cased rank names
-  const legacyMap: Record<string, Rank> = {
-    ROOKIE: "Rookie",
-    APPRENTICE: "Challenger",
-    CHALLENGER: "Elite",
-    MASTER: "Master",
-    SLAYER: "Legend",
-    ORACLE: "Oracle",
-  };
-  
-  // If rank is already properly cased (current system), return as-is
-  if (rank && rank[0] === rank[0].toUpperCase() && rank.slice(1) === rank.slice(1).toLowerCase()) {
-    return rank as Rank;
-  }
-  
-  // Otherwise apply legacy mapping
-  return (legacyMap[rank.toUpperCase()] || rank) as Rank;
-}
-
 export function RankTag({ rank, className, showAbbreviation }: RankTagProps) {
-  const normalizedRank = normalizeRank(rank || "Rookie");
-  const abbreviation = rankAbbreviations[normalizedRank] || "RKE";
+  if (!rank || rank === "ADMIN") {
+    const displayRank = rank === "ADMIN" ? "ADMIN" : "Rookie";
+    const baseRank = displayRank as Rank;
+    return (
+      <span
+        className={cn(
+          "font-mono text-sm uppercase",
+          rankColors[baseRank],
+          rankStyles[baseRank],
+          className
+        )}
+        data-testid={`rank-tag-${displayRank.toLowerCase()}`}
+      >
+        {displayRank}
+      </span>
+    );
+  }
+
+  // Normalize tiered ranks (e.g., "Challenger I" -> "Challenger I")
+  const normalizedRank = sharedNormalizeRank(rank);
+  
+  // Get base rank for styling (e.g., "Challenger I" -> "Challenger")
+  const baseRank = getBaseRank(normalizedRank) as Rank;
+  
+  // Get abbreviation (e.g., "Challenger I" -> "CHL-I")
+  const abbreviation = formatRankAbbreviation(normalizedRank);
   
   return (
     <span
       className={cn(
         "font-mono text-sm uppercase",
-        rankColors[normalizedRank],
-        rankStyles[normalizedRank],
+        rankColors[baseRank],
+        rankStyles[baseRank],
         className
       )}
-      data-testid={`rank-tag-${normalizedRank.toLowerCase()}`}
+      data-testid={`rank-tag-${baseRank.toLowerCase()}`}
     >
       {showAbbreviation ? (
         // Leaderboard: abbreviation on mobile, full name on desktop
