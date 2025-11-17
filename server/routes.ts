@@ -2226,6 +2226,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: user.username || user.email || "Unknown",
           rank: user.rank,
           stars: user.stars,
+          totalCareerStars: user.totalCareerStars || 0,
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
           weeklyWinCount,
