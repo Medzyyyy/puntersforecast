@@ -6,6 +6,14 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 ### User Preferences
 Preferred communication style: Simple, everyday language.
 
+### Recent Changes (November 17, 2025)
+**Premium System Temporarily Hidden:**
+- **Header Upgrade Button**: Commented out the "Upgrade" button in header for all non-premium users
+- **PredictionCard Upgrade Prompts**: Commented out "Upgrade to Pro Punter..." messages in locked feature sections
+- **Reason**: Premium subscription system not ready for production launch yet
+- **Backend Intact**: All Stripe integration, premium logic, and power-up systems remain functional in code (just hidden from UI)
+- **Easy Reactivation**: Simply uncomment marked sections when ready to launch premium features
+
 ### Recent Changes (November 16, 2025)
 **Complete Daily Challenge System with DST-Aware Date Handling:**
 - **Challenge Verification System**: Created `server/daily-challenges.ts` with all 12 challenge types (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer, First Blood, Hot Hand, etc.)

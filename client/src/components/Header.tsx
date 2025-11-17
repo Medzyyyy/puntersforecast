@@ -88,7 +88,8 @@ export function Header({ onMenuClick }: HeaderProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          {isAuthenticated && !isPremium && (
+          {/* PREMIUM SYSTEM TEMPORARILY HIDDEN */}
+          {/* {isAuthenticated && !isPremium && (
             <Button
               asChild
               size="sm"
@@ -100,7 +101,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                 <span className="hidden sm:inline">Upgrade</span>
               </Link>
             </Button>
-          )}
+          )} */}
           
           {isAuthenticated && (
             <>

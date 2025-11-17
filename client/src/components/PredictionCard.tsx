@@ -648,8 +648,9 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
 
+        {/* PREMIUM SYSTEM TEMPORARILY HIDDEN */}
         {/* Upgrade Prompt for Free Users without Power-Ups */}
-        {!isPremium && !canUnlockAnalysis && !analysisUnlocked && data.prediction.fullAnalysis && (
+        {/* {!isPremium && !canUnlockAnalysis && !analysisUnlocked && data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
             <div className="font-mono text-sm font-bold mb-2 text-muted-foreground flex items-center gap-2">
               <Eye className="w-4 h-4" />
@@ -660,7 +661,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               Upgrade to Pro Punter for unlimited AI analysis or complete daily challenges to earn Analysis Peeks.
             </div>
           </div>
-        )}
+        )} */}
       </CardContent>
     </Card>
 
