@@ -31,6 +31,7 @@ interface ProfileData {
     username: string;
     rank: string;
     stars: number;
+    totalCareerStars: number;
     currentStreak: number;
     bestStreak: number;
     weeklyWinCount: number;
