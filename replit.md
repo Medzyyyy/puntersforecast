@@ -37,6 +37,20 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games.
 *   **Premium Tier System ("Pro Punter"):** A $9.99/month subscription offering unlimited AI analysis access, unlimited consensus view, full analytics dashboard, and tactical power-ups (Safety Net 2/week, Second Chance 1/day).
 
+### Deployment & Operations
+
+#### Health Checks
+The server provides health check endpoints for deployment monitoring:
+- `/health` - Simple health check endpoint returning 200 OK
+- `/api/health` - API health check endpoint returning 200 OK
+
+#### Rank Migration
+After updating the rank progression system (Prophet I at 3000★), a migration script recalculates all user ranks:
+- **Development:** Runs automatically on server startup
+- **Production:** Run manually after deployment using: `npx tsx server/scripts/run-rank-migration.ts`
+
+The migration safely recalculates each user's rank and stars-within-tier based on their totalCareerStars using the new progression thresholds.
+
 ### External Dependencies
 
 #### Authentication

@@ -93,6 +93,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Mount admin routes
   registerAdminRoutes(app);
 
+  // Health check endpoint for deployment monitoring
+  app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  app.get('/api/health', (req, res) => {
+    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
   // ===== STRIPE SUBSCRIPTION ROUTES (from javascript_stripe blueprint) =====
   
   /**

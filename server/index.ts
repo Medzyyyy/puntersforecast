@@ -61,11 +61,14 @@ app.use((req, res, next) => {
     console.error("[STARTUP] Error awarding early adopter achievements:", error);
   }
 
-  // Recalculate all user ranks based on new progression system
-  try {
-    await recalculateAllRanks();
-  } catch (error) {
-    console.error("[STARTUP] Error recalculating user ranks:", error);
+  // Recalculate all user ranks based on new progression system (development only)
+  // In production, run migrations manually using: npx tsx server/scripts/run-rank-migration.ts
+  if (process.env.NODE_ENV === "development") {
+    try {
+      await recalculateAllRanks();
+    } catch (error) {
+      console.error("[STARTUP] Error recalculating user ranks:", error);
+    }
   }
 
   // Clean up mock data in production

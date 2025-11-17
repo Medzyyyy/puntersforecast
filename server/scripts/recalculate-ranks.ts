@@ -87,16 +87,3 @@ export async function recalculateAllRanks() {
     throw error;
   }
 }
-
-// Only run standalone if this file is executed directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-  recalculateAllRanks()
-    .then(() => {
-      console.log("[RANK MIGRATION] Script completed successfully");
-      process.exit(0);
-    })
-    .catch((error) => {
-      console.error("[RANK MIGRATION] Script failed:", error);
-      process.exit(1);
-    });
-}
