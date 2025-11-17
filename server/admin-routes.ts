@@ -261,4 +261,25 @@ export function registerAdminRoutes(app: Express) {
       res.status(500).json({ error: "Failed to validate ML metrics" });
     }
   });
+  
+  /**
+   * POST /api/admin/recalculate-ranks - Trigger rank migration
+   * Recalculates all user ranks based on their totalCareerStars
+   */
+  app.post("/api/admin/recalculate-ranks", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { recalculateAllRanks } = await import("./scripts/recalculate-ranks");
+      
+      console.log("[ADMIN] Triggering rank migration...");
+      await recalculateAllRanks();
+      
+      res.json({
+        success: true,
+        message: "Rank migration completed successfully. All user ranks have been recalculated.",
+      });
+    } catch (error) {
+      console.error("Error running rank migration:", error);
+      res.status(500).json({ error: "Failed to run rank migration" });
+    }
+  });
 }
