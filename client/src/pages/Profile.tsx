@@ -207,13 +207,9 @@ export default function Profile() {
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <div className="text-2xl font-mono font-bold" data-testid="text-stars">
-                {(() => {
-                  const normalizedRank = normalizeRank(data.user.rank);
-                  const progress = getStarsProgress(normalizedRank, data.user.stars);
-                  return `${progress.current}★/${progress.max}★`;
-                })()}
+                {data.user.totalCareerStars}★
               </div>
-              <div className="text-sm text-muted-foreground">Stars (Current Tier)</div>
+              <div className="text-sm text-muted-foreground">All Time Stars</div>
             </div>
 
             <div className="space-y-1">
