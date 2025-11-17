@@ -14,7 +14,7 @@ import { sql } from "drizzle-orm";
  * Recalculates all user ranks based on their current totalCareerStars
  * This script updates the rank progression to the new system with Prophet I at 3000★
  */
-async function recalculateAllRanks() {
+export async function recalculateAllRanks() {
   console.log("[RANK MIGRATION] Starting rank recalculation for all users...");
   
   try {
@@ -88,13 +88,15 @@ async function recalculateAllRanks() {
   }
 }
 
-// Run the migration
-recalculateAllRanks()
-  .then(() => {
-    console.log("[RANK MIGRATION] Script completed successfully");
-    process.exit(0);
-  })
-  .catch((error) => {
-    console.error("[RANK MIGRATION] Script failed:", error);
-    process.exit(1);
-  });
+// Only run standalone if this file is executed directly
+if (import.meta.url === `file://${process.argv[1]}`) {
+  recalculateAllRanks()
+    .then(() => {
+      console.log("[RANK MIGRATION] Script completed successfully");
+      process.exit(0);
+    })
+    .catch((error) => {
+      console.error("[RANK MIGRATION] Script failed:", error);
+      process.exit(1);
+    });
+}

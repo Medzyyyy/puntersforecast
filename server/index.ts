@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements, seedDailyChallenges } from "./seed-data";
+import { recalculateAllRanks } from "./scripts/recalculate-ranks";
 
 const app = express();
 app.use(express.json());
@@ -58,6 +59,13 @@ app.use((req, res, next) => {
     await awardEarlyAdopterAchievements();
   } catch (error) {
     console.error("[STARTUP] Error awarding early adopter achievements:", error);
+  }
+
+  // Recalculate all user ranks based on new progression system
+  try {
+    await recalculateAllRanks();
+  } catch (error) {
+    console.error("[STARTUP] Error recalculating user ranks:", error);
   }
 
   // Clean up mock data in production
