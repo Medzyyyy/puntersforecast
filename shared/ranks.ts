@@ -42,41 +42,42 @@ export function fromRomanNumeral(roman: string): number {
   return result;
 }
 
-// Tiered rank system with progressive difficulty
-// Rookie-Challenger: I-III (3 tiers)
-// Elite-Master: I-IV (4 tiers)
-// Legend-Oracle-Sage: I-V (5 tiers)
+// Tiered rank system with balanced progressive difficulty
+// Rookie-Challenger: I-III (3 tiers) - Quick start (15-35 star jumps)
+// Elite-Master: I-IV (4 tiers) - Steady climb (40-75 star jumps)
+// Legend: I-V (5 tiers) - Major achievements (40 star jumps)
+// Oracle-Sage: I-V (5 tiers each) - Elite mastery (19-25 star jumps)
 // Prophet: Unlimited tiers (tier × 1000 formula)
 export const RANK_THRESHOLDS: Record<string, number> = {
   "Rookie I": 0,
-  "Rookie II": 10,
-  "Rookie III": 25,
-  "Challenger I": 45,
-  "Challenger II": 65,
-  "Challenger III": 95,
-  "Elite I": 125,
-  "Elite II": 160,
-  "Elite III": 205,
-  "Elite IV": 255,
-  "Master I": 260,
-  "Master II": 330,
-  "Master III": 410,
-  "Master IV": 495,
-  "Legend I": 500,
-  "Legend II": 650,
-  "Legend III": 800,
-  "Legend IV": 820,
-  "Legend V": 840,
-  "Oracle I": 850,
-  "Oracle II": 900,
-  "Oracle III": 950,
-  "Oracle IV": 960,
-  "Oracle V": 965,
-  "Sage I": 970,
-  "Sage II": 985,
-  "Sage III": 995,
-  "Sage IV": 997,
-  "Sage V": 999,
+  "Rookie II": 15,
+  "Rookie III": 35,
+  "Challenger I": 60,
+  "Challenger II": 90,
+  "Challenger III": 125,
+  "Elite I": 165,
+  "Elite II": 210,
+  "Elite III": 260,
+  "Elite IV": 315,
+  "Master I": 375,
+  "Master II": 440,
+  "Master III": 510,
+  "Master IV": 585,
+  "Legend I": 625,
+  "Legend II": 665,
+  "Legend III": 705,
+  "Legend IV": 745,
+  "Legend V": 785,
+  "Oracle I": 804,
+  "Oracle II": 823,
+  "Oracle III": 842,
+  "Oracle IV": 861,
+  "Oracle V": 880,
+  "Sage I": 899,
+  "Sage II": 918,
+  "Sage III": 937,
+  "Sage IV": 956,
+  "Sage V": 975,
   // Prophet ranks use simple formula: tier × 1000 stars
   "Prophet I": 1000,
   "Prophet II": 2000,
@@ -320,9 +321,9 @@ export function getStarsNeededForCurrentRank(rank: TieredRank): number {
     return nextThreshold - currentThreshold;
   }
   
-  // If at Sage III, next is Prophet I which needs 1000 stars
-  if (rank === "Sage III") {
-    return RANK_THRESHOLDS["Prophet I"] - RANK_THRESHOLDS["Sage III"]; // 1000 - 995 = 5
+  // If at Sage V (highest non-Prophet rank), next is Prophet I
+  if (rank === "Sage V") {
+    return RANK_THRESHOLDS["Prophet I"] - RANK_THRESHOLDS["Sage V"]; // 1000 - 975 = 25
   }
   
   return 1000; // Default
@@ -345,8 +346,8 @@ export function getNextRank(rank: TieredRank): TieredRank | null {
   
   const currentIndex = sortedRanks.findIndex(([r]) => r === rank);
   if (currentIndex === -1 || currentIndex === sortedRanks.length - 1) {
-    // At Sage III, next is Prophet I
-    if (rank === "Sage III") return "Prophet I";
+    // At Sage V (highest non-Prophet), next is Prophet I
+    if (rank === "Sage V") return "Prophet I";
     return null;
   }
   
@@ -360,7 +361,7 @@ export function getPreviousRank(rank: TieredRank): TieredRank | null {
   // For Prophet ranks, decrement tier
   if (baseRank === "Prophet") {
     const currentTier = getRankTier(rank);
-    if (currentTier === 1) return "Sage III"; // Prophet I → Sage III
+    if (currentTier === 1) return "Sage V"; // Prophet I → Sage V
     return `Prophet ${toRomanNumeral(currentTier - 1)}` as TieredRank;
   }
   

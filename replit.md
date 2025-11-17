@@ -7,12 +7,28 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 Preferred communication style: Simple, everyday language.
 
 ### Recent Changes (November 17, 2025)
-**All-Time Leaderboard Fix (totalCareerStars Auto-Update):**
-- **Root Cause**: The `totalCareerStars` column was never being updated when users earned/lost stars
-- **Solution**: Modified `createPointsLedger()` in `server/storage.ts` to auto-update totalCareerStars on every points transaction
-- **Backfill**: Created and ran `/api/admin/backfill-career-stars` endpoint to fix all 63 existing users' career totals
-- **Result**: All-time leaderboard now shows accurate lifetime star totals instead of zeros
-- **Going Forward**: New star earnings automatically update totalCareerStars in real-time
+**All-Time Leaderboard Fix (Query-Based Solution - No Backfill Needed):**
+- **Root Cause**: All-Time Stars leaderboard used `users.totalCareerStars` column which was never being updated
+- **Better Solution**: Changed `getLeaderboard()` and `getUserLeaderboardPosition()` to calculate from `pointsLedger` transaction history using `SUM(pointsLedger.delta)` - matching the proven logic already used by Weekly/Monthly tabs
+- **Result**: All-Time Stars leaderboard now shows accurate lifetime totals **instantly** without any backfill endpoint
+- **Consistency**: All time periods (Daily/Weekly/Monthly/All-Time) now use identical query logic
+- **Performance**: Minimal impact - aggregating 100 users from transaction history is fast enough
+- **Files Changed**: `server/storage.ts` (getLeaderboard, getUserLeaderboardPosition functions)
+
+**Balanced Rank Progression System:**
+- **Problem**: Old system had ridiculous jumps - Sage III→IV only 2★, Sage IV→V only 2★, Sage V→Prophet I only 1★, while other jumps were 150★
+- **New System**: Smooth, logical progression with minimum 15★ jumps between all tiers:
+  - **Rookie (3 tiers)**: 0★, 15★, 35★ - Quick start (15-20★ jumps)
+  - **Challenger (3 tiers)**: 60★, 90★, 125★ - Building skills (25-35★ jumps)
+  - **Elite (4 tiers)**: 165★, 210★, 260★, 315★ - Steady climb (40-55★ jumps)
+  - **Master (4 tiers)**: 375★, 440★, 510★, 585★ - Expert level (60-75★ jumps)
+  - **Legend (5 tiers)**: 625★, 665★, 705★, 745★, 785★ - Legendary status (40★ jumps)
+  - **Oracle (5 tiers)**: 804★, 823★, 842★, 861★, 880★ - Near perfection (19★ jumps)
+  - **Sage (5 tiers)**: 899★, 918★, 937★, 956★, 975★ - Ultimate mastery (19★ jumps)
+  - **Prophet I**: 1000★ (25★ jump from Sage V), then tier × 1000 formula continues (Prophet II=2000★, etc.)
+- **Impact**: Higher ranks now feel **harder** instead of easier - no more 1-2 star gimmes
+- **Existing Users**: Ranks will recalculate based on totalCareerStars - no one loses progress
+- **Files Changed**: `shared/ranks.ts` (RANK_THRESHOLDS object, getNextRank, getPreviousRank, getStarsNeededForCurrentRank functions)
 
 **Premium System Temporarily Hidden:**
 - **Header Upgrade Button**: Commented out the "Upgrade" button in header for all non-premium users
@@ -76,7 +92,7 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 #### Feature Specifications
 *   **Gamification:** Star-earning for correct picks with confidence-based penalties, streak building, unlimited rank-based progression with Prophet ranks using tier × 1000 formula (Prophet I=1000★, Prophet IV=4000★, Prophet X=10000★, unlimited tiers), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards. 
     - **Rank Structure:** Rookie I-III (3 tiers), Challenger I-III (3 tiers), Elite I-IV (4 tiers), Master I-IV (4 tiers), Legend I-V (5 tiers), Oracle I-V (5 tiers), Sage I-V (5 tiers), Prophet I-∞ (unlimited tiers).
-    - **Key Thresholds:** Elite IV (255★), Master IV (495★), Legend IV-V (820★, 840★), Oracle IV-V (960★, 965★), Sage IV-V (997★, 999★), Prophet I+ (tier × 1000).
+    - **Key Thresholds:** Rookie III (35★), Challenger III (125★), Elite IV (315★), Master IV (585★), Legend V (785★), Oracle V (880★), Sage V (975★), Prophet I+ (tier × 1000).
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs at 11:59 PM ET.
 *   **Daily Challenges:** Four daily challenges (Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards earned power-ups: 70% chance for common (Analysis Peek, Consensus Peek, Second Chance), 30% chance for rare (Analysis Day Pass, Consensus Day Pass).

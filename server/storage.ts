@@ -1607,45 +1607,31 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (board === "stars") {
-      if (period === "all") {
-        const result = await db
-          .select({
-            userId: users.id,
-            username: users.username,
-            email: users.email,
-            rank: users.rank,
-            stars: users.totalCareerStars, // All-time shows total career stars
-          })
-          .from(users)
-          .orderBy(desc(users.totalCareerStars))
-          .limit(100);
-        return result;
-      } else {
-        // Build date filter conditions
-        const conditions = [];
-        if (dateFilter) {
-          conditions.push(gte(pointsLedger.createdAt, dateFilter));
-        }
-        if (endDateFilter) {
-          conditions.push(lte(pointsLedger.createdAt, endDateFilter));
-        }
-        
-        const result = await db
-          .select({
-            userId: pointsLedger.userId,
-            username: users.username,
-            email: users.email,
-            rank: users.rank,
-            stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
-          })
-          .from(pointsLedger)
-          .innerJoin(users, eq(pointsLedger.userId, users.id))
-          .where(conditions.length > 0 ? and(...conditions) : undefined)
-          .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
-          .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
-          .limit(100);
-        return result;
+      // Build date filter conditions (all periods use same logic now)
+      const conditions = [];
+      if (dateFilter) {
+        conditions.push(gte(pointsLedger.createdAt, dateFilter));
       }
+      if (endDateFilter) {
+        conditions.push(lte(pointsLedger.createdAt, endDateFilter));
+      }
+      
+      // For all periods (including "all"), calculate from transaction history
+      const result = await db
+        .select({
+          userId: pointsLedger.userId,
+          username: users.username,
+          email: users.email,
+          rank: users.rank,
+          stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+        })
+        .from(pointsLedger)
+        .innerJoin(users, eq(pointsLedger.userId, users.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
+        .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
+        .limit(100);
+      return result;
     } else if (board === "ai_slayers") {
       // Build date filter conditions
       const conditions = [];
@@ -1796,18 +1782,23 @@ export class DatabaseStorage implements IStorage {
 
       // For stars board only
       if (board === "stars") {
-        // ALL-TIME: Use totalCareerStars column
+        // ALL-TIME: Calculate from transaction history (same as weekly/monthly)
         if (period === "all") {
-          const allUsers = await db
-            .select({ id: users.id, stars: users.totalCareerStars })
-            .from(users)
-            .where(gt(users.totalCareerStars, 0))
-            .orderBy(desc(users.totalCareerStars));
+          const allTimeLeaderboard = await db
+            .select({
+              userId: pointsLedger.userId,
+              totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
+            })
+            .from(pointsLedger)
+            .groupBy(pointsLedger.userId)
+            .orderBy(desc(sum(pointsLedger.delta)));
           
-          const userIndex = allUsers.findIndex(u => u.id === userId);
-          const userStars = userIndex >= 0 ? allUsers[userIndex].stars : (user.totalCareerStars || 0);
+          console.log(`📊 All-time leaderboard size: ${allTimeLeaderboard.length} users`);
+          
+          const userIndex = allTimeLeaderboard.findIndex(p => p.userId === userId);
+          const userStars = userIndex >= 0 ? allTimeLeaderboard[userIndex].totalPoints : 0;
           const position = userIndex >= 0 ? userIndex + 1 : null;
-          const topUserStars = allUsers[0]?.stars || 0;
+          const topUserStars = allTimeLeaderboard[0]?.totalPoints || 0;
           
           console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
           
@@ -1816,7 +1807,7 @@ export class DatabaseStorage implements IStorage {
             stars: userStars,
             gapToFirst: position === 1 ? 0 : topUserStars - userStars,
             topUserStars,
-            totalUsers: allUsers.length
+            totalUsers: allTimeLeaderboard.length
           };
         }
         
