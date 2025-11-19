@@ -12,7 +12,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, powerUpUsageLog } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, powerUpUsageLog, userBounties } from "@shared/schema";
 import { eq, sql, desc, and, inArray, lte, gte, or } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -948,6 +948,110 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error checking match unlocks:", error);
       res.status(500).json({ error: "Failed to check match unlocks" });
+    }
+  });
+
+  // ==================== BOUNTIES (SEASON 2) ====================
+
+  // Get today's 4 daily bounties
+  app.get("/api/bounties/daily", isAuthenticated, async (req: any, res) => {
+    try {
+      const { featureFlags } = await import('./config/feature-flags');
+      
+      if (!featureFlags.ENABLE_BOUNTIES) {
+        return res.status(404).json({ error: "Bounties feature not enabled" });
+      }
+
+      const userId = req.session.userId;
+      const { getCurrentDateET, getAvailableBountiesForUser } = await import('./bounty-system');
+      const dateET = getCurrentDateET();
+
+      const bounties = await getAvailableBountiesForUser(userId, dateET);
+      res.json({ bounties, date: dateET });
+    } catch (error: any) {
+      console.error("Error fetching daily bounties:", error);
+      res.status(500).json({ error: "Failed to fetch daily bounties" });
+    }
+  });
+
+  // Select a bounty for the user
+  app.post("/api/bounties/select", isAuthenticated, async (req: any, res) => {
+    try {
+      const { featureFlags } = await import('./config/feature-flags');
+      
+      if (!featureFlags.ENABLE_BOUNTIES) {
+        return res.status(404).json({ error: "Bounties feature not enabled" });
+      }
+
+      const userId = req.session.userId;
+      const { bountyId, slot } = req.body;
+
+      if (!bountyId) {
+        return res.status(400).json({ error: "Bounty ID is required" });
+      }
+
+      const { getCurrentDateET, selectBountyForUser } = await import('./bounty-system');
+      const dateET = getCurrentDateET();
+
+      const userBounty = await selectBountyForUser(userId, bountyId, dateET, slot || 1);
+      res.json({ userBounty });
+    } catch (error: any) {
+      console.error("Error selecting bounty:", error);
+      res.status(400).json({ error: error.message || "Failed to select bounty" });
+    }
+  });
+
+  // Get user's active bounties with progress
+  app.get("/api/bounties/my-active", isAuthenticated, async (req: any, res) => {
+    try {
+      const { featureFlags } = await import('./config/feature-flags');
+      
+      if (!featureFlags.ENABLE_BOUNTIES) {
+        return res.status(404).json({ error: "Bounties feature not enabled" });
+      }
+
+      const userId = req.session.userId;
+      const { getCurrentDateET } = await import('./bounty-system');
+      const dateET = getCurrentDateET();
+
+      const activeBounties = await storage.getUserActiveBounties(userId, dateET);
+      res.json({ activeBounties, date: dateET });
+    } catch (error: any) {
+      console.error("Error fetching active bounties:", error);
+      res.status(500).json({ error: "Failed to fetch active bounties" });
+    }
+  });
+
+  // Get user's bounty progress (all statuses) for a date
+  app.get("/api/bounties/progress", isAuthenticated, async (req: any, res) => {
+    try {
+      const { featureFlags } = await import('./config/feature-flags');
+      
+      if (!featureFlags.ENABLE_BOUNTIES) {
+        return res.status(404).json({ error: "Bounties feature not enabled" });
+      }
+
+      const userId = req.session.userId;
+      const { date } = req.query;
+      
+      const { getCurrentDateET } = await import('./bounty-system');
+      const dateET = date as string || getCurrentDateET();
+
+      // Get all bounties for this date (not just active)
+      const bounties = await db
+        .select()
+        .from(userBounties)
+        .where(
+          and(
+            eq(userBounties.userId, userId),
+            eq(userBounties.date, dateET)
+          )
+        );
+
+      res.json({ bounties, date: dateET });
+    } catch (error: any) {
+      console.error("Error fetching bounty progress:", error);
+      res.status(500).json({ error: "Failed to fetch bounty progress" });
     }
   });
 

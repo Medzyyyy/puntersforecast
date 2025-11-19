@@ -756,6 +756,10 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           (pick.choice === "DISAGREE" && !isMachineCorrect);
       }
 
+      // Get user's prior losing streak BEFORE grading updates it
+      const userBeforeGrading = await storage.getUser(pick.userId);
+      const priorLosingStreak = userBeforeGrading?.losingStreak || 0;
+
       // Use confidence level from pick (defaults to LOW if not set)
       const confidenceLevel = pick.confidenceLevel || "LOW";
       
@@ -789,6 +793,23 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
         }
       } catch (error) {
         console.error(`[CHALLENGES] Error checking daily challenges for user ${pick.userId}:`, error);
+      }
+      
+      // Update bounty progress (Season 2 system)
+      try {
+        const { updateBountyProgress, getCurrentDateET } = await import("./bounty-system");
+        const dateET = getCurrentDateET();
+        
+        await updateBountyProgress(pick.userId, {
+          isCorrect: userWasCorrect,
+          choice: pick.choice as "AGREE" | "DISAGREE" | undefined,
+          matchId,
+          league: match.league,
+          dateET,
+          priorLosingStreak,
+        });
+      } catch (error) {
+        console.error(`[BOUNTIES] Error updating bounty progress for user ${pick.userId}:`, error);
       }
     }
 

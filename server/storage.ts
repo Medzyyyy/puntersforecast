@@ -93,6 +93,15 @@ import {
   userDailyChallengeProgress,
   type UserDailyChallengeProgress,
   type InsertUserDailyChallengeProgress,
+  bounties,
+  type Bounty,
+  type InsertBounty,
+  dailyBountyOffers,
+  type DailyBountyOffer,
+  type InsertDailyBountyOffer,
+  userBounties,
+  type UserBounty,
+  type InsertUserBounty,
   userPowerUps,
   type UserPowerUp,
   type InsertUserPowerUp,
@@ -315,6 +324,16 @@ export interface IStorage {
   getUserDailyChallengeProgress(userId: string, date: Date): Promise<UserDailyChallengeProgress[]>;
   updateDailyChallengeProgress(userId: string, challengeId: string, progress: number, target: number, isCompleted: boolean): Promise<UserDailyChallengeProgress | undefined>;
   initializeDailyChallengesForUser(userId: string, date: Date): Promise<void>;
+  
+  // Bounties (Season 2 system)
+  upsertBounty(bounty: Omit<Bounty, "createdAt">): Promise<Bounty>;
+  getDailyBountyOffers(date: string): Promise<DailyBountyOffer[]>;
+  createDailyBountyOffer(offer: Omit<InsertDailyBountyOffer, "id">): Promise<DailyBountyOffer>;
+  getUserBountyForDate(userId: string, date: string, slot: number): Promise<UserBounty | undefined>;
+  getUserActiveBounties(userId: string, date: string): Promise<UserBounty[]>;
+  createUserBounty(userBounty: Omit<InsertUserBounty, "id">): Promise<UserBounty>;
+  updateUserBounty(id: string, data: Partial<UserBounty>): Promise<UserBounty | undefined>;
+  grantPowerUpToInventory(userId: string, powerUpType: string): Promise<void>;
   
   // Stripe operations
   updateStripeCustomerId(userId: string, stripeCustomerId: string | null): Promise<User | undefined>;
@@ -2634,6 +2653,95 @@ export class DatabaseStorage implements IStorage {
         });
       }
     }
+  }
+  
+  // Bounties (Season 2 system)
+  async upsertBounty(bountyData: Omit<Bounty, "createdAt">): Promise<Bounty> {
+    const [bounty] = await db
+      .insert(bounties)
+      .values(bountyData)
+      .onConflictDoUpdate({
+        target: bounties.id,
+        set: {
+          name: bountyData.name,
+          description: bountyData.description,
+          criteriaJson: bountyData.criteriaJson,
+          difficulty: bountyData.difficulty,
+          rewardType: bountyData.rewardType,
+          isActive: bountyData.isActive,
+          sortOrder: bountyData.sortOrder,
+        },
+      })
+      .returning();
+    return bounty;
+  }
+
+  async getDailyBountyOffers(date: string): Promise<DailyBountyOffer[]> {
+    const offers = await db
+      .select()
+      .from(dailyBountyOffers)
+      .where(eq(dailyBountyOffers.date, date))
+      .orderBy(asc(dailyBountyOffers.slot));
+    return offers;
+  }
+
+  async createDailyBountyOffer(offerData: Omit<InsertDailyBountyOffer, "id">): Promise<DailyBountyOffer> {
+    const [offer] = await db
+      .insert(dailyBountyOffers)
+      .values(offerData)
+      .returning();
+    return offer;
+  }
+
+  async getUserBountyForDate(userId: string, date: string, slot: number): Promise<UserBounty | undefined> {
+    const [bounty] = await db
+      .select()
+      .from(userBounties)
+      .where(
+        and(
+          eq(userBounties.userId, userId),
+          eq(userBounties.date, date),
+          eq(userBounties.slot, slot)
+        )
+      )
+      .limit(1);
+    return bounty;
+  }
+
+  async getUserActiveBounties(userId: string, date: string): Promise<UserBounty[]> {
+    const activeBounties = await db
+      .select()
+      .from(userBounties)
+      .where(
+        and(
+          eq(userBounties.userId, userId),
+          eq(userBounties.date, date),
+          eq(userBounties.status, "PENDING")
+        )
+      );
+    return activeBounties;
+  }
+
+  async createUserBounty(bountyData: Omit<InsertUserBounty, "id">): Promise<UserBounty> {
+    const [bounty] = await db
+      .insert(userBounties)
+      .values(bountyData)
+      .returning();
+    return bounty;
+  }
+
+  async updateUserBounty(id: string, data: Partial<UserBounty>): Promise<UserBounty | undefined> {
+    const [bounty] = await db
+      .update(userBounties)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(userBounties.id, id))
+      .returning();
+    return bounty;
+  }
+
+  async grantPowerUpToInventory(userId: string, powerUpType: string): Promise<void> {
+    // Use earnPowerUp which handles the weekly inventory system
+    await this.earnPowerUp(userId, powerUpType, 1);
   }
   
   async updateStripeCustomerId(userId: string, stripeCustomerId: string | null): Promise<User | undefined> {
