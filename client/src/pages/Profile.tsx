@@ -104,6 +104,13 @@ export default function Profile() {
     enabled: followingOpen && !!params?.id,
   });
 
+  // Fetch real-time career stars from points ledger (single source of truth) when viewing own profile
+  const isOwnProfile = currentUser?.id === params?.id;
+  const { data: careerStarsData } = useQuery<{ totalCareerStars: number }>({
+    queryKey: ["/api/user/career-stars"],
+    enabled: isOwnProfile && isAuthenticated,
+  });
+
   const followMutation = useMutation({
     mutationFn: async () => {
       if (data?.isFollowing) {
@@ -166,7 +173,10 @@ export default function Profile() {
     );
   }
 
-  const isOwnProfile = currentUser?.id === params?.id;
+  // Use real-time career stars from points ledger when viewing own profile, fallback to cached value
+  const displayCareerStars = isOwnProfile && careerStarsData 
+    ? careerStarsData.totalCareerStars 
+    : data.user.totalCareerStars;
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
@@ -208,7 +218,7 @@ export default function Profile() {
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <div className="text-2xl font-mono font-bold" data-testid="text-stars">
-                {data.user.totalCareerStars}★
+                {displayCareerStars}★
               </div>
               <div className="text-sm text-muted-foreground">All Time Stars</div>
             </div>

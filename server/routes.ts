@@ -2092,6 +2092,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get real-time career stars from points ledger (single source of truth)
+  app.get('/api/user/career-stars', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Calculate total stars from points ledger (real-time, authoritative source)
+      const result = await db
+        .select({
+          totalStars: sql<number>`COALESCE(SUM(${pointsLedger.delta}), 0)`.as('totalStars')
+        })
+        .from(pointsLedger)
+        .where(eq(pointsLedger.userId, userId));
+      
+      const totalCareerStars = result[0]?.totalStars || 0;
+
+      res.json({ totalCareerStars });
+    } catch (error) {
+      console.error("Error fetching career stars:", error);
+      res.status(500).json({ message: "Failed to fetch career stars" });
+    }
+  });
+
   app.post('/api/user/change-password', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
