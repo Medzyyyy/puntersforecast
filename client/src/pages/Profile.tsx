@@ -25,6 +25,29 @@ interface FollowerUser {
   isPremium: boolean;
 }
 
+interface Achievement {
+  id: string;
+  title: string;
+  tier: string;
+  unlockedAt: string;
+  isLegacy?: boolean;
+  season?: number;
+}
+
+// Helper to normalize season value across all achievement displays
+const getNormalizedSeason = (achievement: Achievement): number => {
+  // If season is explicitly set, use it
+  if (achievement.season !== undefined && achievement.season !== null) {
+    return achievement.season;
+  }
+  // If no season but isLegacy is false, treat as Season 2 (current default)
+  if (achievement.isLegacy === false) {
+    return 2;
+  }
+  // Default to Season 1 (legacy)
+  return 1;
+};
+
 interface ProfileData {
   user: {
     id: string;
@@ -42,12 +65,7 @@ interface ProfileData {
     correctPicks: number;
     winRate: number;
   };
-  achievements: Array<{
-    id: string;
-    title: string;
-    tier: string;
-    unlockedAt: string;
-  }>;
+  achievements: Array<Achievement>;
   recentPicks: Array<{
     matchId: string;
     homeTeam: string;
@@ -353,18 +371,38 @@ export default function Profile() {
               ) : (
                 [...data.achievements]
                   .sort((a, b) => {
+                    // Sort by season (highest/current first), then by tier
+                    const seasonA = getNormalizedSeason(a);
+                    const seasonB = getNormalizedSeason(b);
+                    if (seasonA !== seasonB) {
+                      return seasonB - seasonA; // Higher season first
+                    }
                     const tierOrder = { BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4, SPECIAL: 5 };
                     return (tierOrder[a.tier as keyof typeof tierOrder] || 0) - (tierOrder[b.tier as keyof typeof tierOrder] || 0);
                   })
-                  .map((achievement) => (
-                    <Badge
-                      key={achievement.id}
-                      className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
-                      data-testid={`achievement-${achievement.id}`}
-                    >
-                      {achievement.title}
-                    </Badge>
-                  ))
+                  .map((achievement) => {
+                    const season = getNormalizedSeason(achievement);
+                    const showSeasonBadge = season !== 2; // Don't show badge for current season (S2)
+                    
+                    return (
+                      <div key={achievement.id} className="relative">
+                        <Badge
+                          className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
+                          data-testid={`achievement-${achievement.id}`}
+                        >
+                          {achievement.title}
+                        </Badge>
+                        {showSeasonBadge && (
+                          <Badge 
+                            className="absolute -top-1 -right-1 h-4 px-1 text-[9px] bg-muted-foreground/80 text-white border-0"
+                            data-testid={`season-badge-${achievement.id}`}
+                          >
+                            S{season}
+                          </Badge>
+                        )}
+                      </div>
+                    );
+                  })
               )}
             </div>
           </div>
