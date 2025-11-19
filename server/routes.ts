@@ -2059,94 +2059,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Daily Challenges endpoints
+  // Daily Challenges endpoints (DEPRECATED - replaced by bounty system)
+  // Kept for backward compatibility - returns empty arrays
   app.get('/api/challenges/daily', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user?.claims?.sub || req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Get current date in Eastern timezone
-      const { getETDateKey } = await import("./cron-jobs");
-      const today = getETDateKey();
-
-      // Get all active challenges
-      const challenges = await storage.getDailyChallenges();
-
-      // Get or create user's progress for today
-      let userProgress = await storage.getUserDailyChallengeProgress(userId, today);
-      
-      if (userProgress.length === 0) {
-        await storage.initializeDailyChallengesForUser(userId, today);
-        userProgress = await storage.getUserDailyChallengeProgress(userId, today);
-      }
-
-      // Combine challenges with progress
-      const challengesWithProgress = challenges.map(challenge => {
-        const progress = userProgress.find(p => p.challengeId === challenge.id);
-        return {
-          ...challenge,
-          progress: progress?.progress || 0,
-          target: progress?.target || 1,
-          isCompleted: progress?.isCompleted || false,
-          completedAt: progress?.completedAt,
-          bonusStarsAwarded: progress?.bonusStarsAwarded || 0,
-        };
-      });
-
-      res.json(challengesWithProgress);
-    } catch (error) {
-      console.error("Error fetching daily challenges:", error);
-      res.status(500).json({ message: "Failed to fetch daily challenges" });
-    }
+    // Daily challenges replaced by bounty system in Season 2
+    // Return empty array for backward compatibility
+    res.json([]);
   });
 
   app.get('/api/challenges/history', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user?.claims?.sub || req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Get current date in Eastern timezone
-      const { getETDateKey } = await import("./cron-jobs");
-      const today = getETDateKey();
-
-      // Calculate 7 days ago
-      const sevenDaysAgo = new Date(today);
-      sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7);
-
-      // Query completed challenges from past 7 days
-      const completedChallenges = await db
-        .select({
-          challengeId: userDailyChallengeProgress.challengeId,
-          challengeDate: userDailyChallengeProgress.challengeDate,
-          completedAt: userDailyChallengeProgress.completedAt,
-          bonusStarsAwarded: userDailyChallengeProgress.bonusStarsAwarded,
-          title: dailyChallenges.title,
-          description: dailyChallenges.description,
-        })
-        .from(userDailyChallengeProgress)
-        .innerJoin(
-          dailyChallenges,
-          eq(userDailyChallengeProgress.challengeId, dailyChallenges.id)
-        )
-        .where(
-          and(
-            eq(userDailyChallengeProgress.userId, userId),
-            eq(userDailyChallengeProgress.isCompleted, true),
-            gte(userDailyChallengeProgress.challengeDate, sevenDaysAgo),
-            lte(userDailyChallengeProgress.challengeDate, today)
-          )
-        )
-        .orderBy(desc(userDailyChallengeProgress.challengeDate));
-
-      res.json(completedChallenges);
-    } catch (error) {
-      console.error("Error fetching challenge history:", error);
-      res.status(500).json({ message: "Failed to fetch challenge history" });
-    }
+    // Daily challenges replaced by bounty system in Season 2
+    // Return empty array for backward compatibility
+    res.json([]);
   });
 
   app.get('/api/users/search', isAuthenticated, async (req: any, res) => {
