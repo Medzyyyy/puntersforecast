@@ -451,6 +451,58 @@ export async function seedDatabase() {
       progressNeeded: 1,
       isSecret: true,
     },
+    
+    // Season 2 - AGREE/DISAGREE scoring achievements
+    {
+      id: "balanced_player_v2",
+      title: "[BALANCED v2]",
+      description: "Win at least one AGREE and one DISAGREE pick in the same day",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "disagree_streak_5",
+      title: "[BOLD STREAK]",
+      description: "Win 5 DISAGREE picks in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "agree_streak_10",
+      title: "[STEADY WINS]",
+      description: "Win 10 AGREE picks in a row",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "disagree_wins_10",
+      title: "[RISK TAKER v2]",
+      description: "Win 10 DISAGREE picks total",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "rebel",
+      title: "[REBEL]",
+      description: "Make 20 DISAGREE picks within a single week",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
   ];
 
   for (const achievement of achievementsData) {
@@ -467,6 +519,8 @@ export async function seedDatabase() {
             type: achievement.type,
             progressNeeded: achievement.progressNeeded,
             isSecret: achievement.isSecret,
+            isLegacy: achievement.isLegacy ?? false,
+            season: achievement.season ?? 1,
           },
         });
     } catch (e) {
@@ -743,6 +797,58 @@ export async function seedAchievements() {
       progressNeeded: 1,
       isSecret: true,
     },
+    
+    // Season 2 - AGREE/DISAGREE scoring achievements
+    {
+      id: "balanced_player_v2",
+      title: "[BALANCED v2]",
+      description: "Win at least one AGREE and one DISAGREE pick in the same day",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "disagree_streak_5",
+      title: "[BOLD STREAK]",
+      description: "Win 5 DISAGREE picks in a row",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "agree_streak_10",
+      title: "[STEADY WINS]",
+      description: "Win 10 AGREE picks in a row",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "disagree_wins_10",
+      title: "[RISK TAKER v2]",
+      description: "Win 10 DISAGREE picks total",
+      tier: "SILVER",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
+    {
+      id: "rebel",
+      title: "[REBEL]",
+      description: "Make 20 DISAGREE picks within a single week",
+      tier: "GOLD",
+      type: "ONESHOT",
+      isSecret: false,
+      isLegacy: false,
+      season: 2,
+    },
   ];
 
   for (const achievement of achievementsData) {
@@ -759,6 +865,8 @@ export async function seedAchievements() {
             type: achievement.type,
             progressNeeded: achievement.progressNeeded,
             isSecret: achievement.isSecret,
+            isLegacy: achievement.isLegacy ?? false,
+            season: achievement.season ?? 1,
           },
         });
     } catch (e) {
