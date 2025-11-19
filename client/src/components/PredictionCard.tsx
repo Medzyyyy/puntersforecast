@@ -15,6 +15,9 @@ import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { analytics } from "@/lib/analytics";
 
+// Feature flag: Enable V2 Scoring (AGREE/DISAGREE without confidence levels)
+const ENABLE_V2_SCORING = import.meta.env.VITE_ENABLE_V2_SCORING === 'true';
+
 interface InjuryReport {
   playerName: string;
   status: string;
@@ -496,43 +499,45 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         {!hasPicked && (
           <div className="space-y-4 pt-2">
-            {/* Confidence Selector */}
-            <div className="space-y-2">
-              <div className="font-mono text-xs text-muted-foreground text-center">
-                SELECT CONFIDENCE LEVEL
+            {/* Confidence Selector (V1 only) */}
+            {!ENABLE_V2_SCORING && (
+              <div className="space-y-2">
+                <div className="font-mono text-xs text-muted-foreground text-center">
+                  SELECT CONFIDENCE LEVEL
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Button
+                    variant={confidenceLevel === 'LOW' ? 'default' : 'outline'}
+                    className="font-mono text-sm flex-col h-auto py-3"
+                    onClick={() => handleConfidenceSelect('LOW')}
+                    data-testid="button-confidence-low"
+                  >
+                    <div className="font-bold">LOW</div>
+                    <div className="text-xs opacity-70">+1 / 0★</div>
+                  </Button>
+                  <Button
+                    variant={confidenceLevel === 'MEDIUM' ? 'default' : 'outline'}
+                    className="font-mono text-sm flex-col h-auto py-3"
+                    onClick={() => handleConfidenceSelect('MEDIUM')}
+                    data-testid="button-confidence-medium"
+                  >
+                    <div className="font-bold">MEDIUM</div>
+                    <div className="text-xs opacity-70">+2 / -1★</div>
+                  </Button>
+                  <Button
+                    variant={confidenceLevel === 'HIGH' ? 'default' : 'outline'}
+                    className="font-mono text-sm flex-col h-auto py-3"
+                    onClick={() => handleConfidenceSelect('HIGH')}
+                    data-testid="button-confidence-high"
+                  >
+                    <div className="font-bold">HIGH</div>
+                    <div className="text-xs opacity-70">+3 / -2★</div>
+                  </Button>
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <Button
-                  variant={confidenceLevel === 'LOW' ? 'default' : 'outline'}
-                  className="font-mono text-sm flex-col h-auto py-3"
-                  onClick={() => handleConfidenceSelect('LOW')}
-                  data-testid="button-confidence-low"
-                >
-                  <div className="font-bold">LOW</div>
-                  <div className="text-xs opacity-70">+1 / 0★</div>
-                </Button>
-                <Button
-                  variant={confidenceLevel === 'MEDIUM' ? 'default' : 'outline'}
-                  className="font-mono text-sm flex-col h-auto py-3"
-                  onClick={() => handleConfidenceSelect('MEDIUM')}
-                  data-testid="button-confidence-medium"
-                >
-                  <div className="font-bold">MEDIUM</div>
-                  <div className="text-xs opacity-70">+2 / -1★</div>
-                </Button>
-                <Button
-                  variant={confidenceLevel === 'HIGH' ? 'default' : 'outline'}
-                  className="font-mono text-sm flex-col h-auto py-3"
-                  onClick={() => handleConfidenceSelect('HIGH')}
-                  data-testid="button-confidence-high"
-                >
-                  <div className="font-bold">HIGH</div>
-                  <div className="text-xs opacity-70">+3 / -2★</div>
-                </Button>
-              </div>
-            </div>
+            )}
 
-            {/* AGREE/DISAGREE Buttons with Confidence Display */}
+            {/* AGREE/DISAGREE Buttons */}
             <div className="flex gap-3">
               <Button
                 className="flex-1 font-mono text-base h-auto py-3 flex-col"
@@ -542,7 +547,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               >
                 <div>[ AGREE ]</div>
                 <div className="text-xs opacity-70">
-                  {confidenceLevel} {confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}
+                  {ENABLE_V2_SCORING ? '+1★ / 0★' : `${confidenceLevel} ${confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}`}
                 </div>
               </Button>
               <Button
@@ -554,7 +559,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               >
                 <div>[ DISAGREE ]</div>
                 <div className="text-xs opacity-70">
-                  {confidenceLevel} {confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}
+                  {ENABLE_V2_SCORING ? '+2★ / 0★' : `${confidenceLevel} ${confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}`}
                 </div>
               </Button>
             </div>
