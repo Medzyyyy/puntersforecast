@@ -1,0 +1,404 @@
+## Critical System Disconnect - Profile vs Leaderboard Using Different Data Sources
+
+You've identified a **fundamental architectural problem**: The profile page and leaderboard are reading from different database columns, and the star calculation logic is broken.
+
+---
+
+## The Root Problems
+
+### **Problem 1: Two Separate Star Systems**
+
+```
+PROFILE PAGE:
+├─ Reads: users.stars (within-tier progress)
+├─ Resets on rank-up (back to 0)
+├─ Shows: 0 stars (Rookie I)
+└─ ❌ WRONG SOURCE
+
+LEADERBOARD:
+├─ Reads: SUM(pointsLedger.points) (actual earned stars)
+├─ Never resets (cumulative)
+├─ Shows: 156 stars (correct)
+└─ ✅ CORRECT SOURCE
+```
+
+**They're reading different columns, so they show different numbers.**
+
+### **Problem 2: Star Multiplication Bug**
+
+You earned picks worth 15 stars, but got 25 stars. This suggests:
+- Stars are being multiplied somewhere (confidence level multipliers?)
+- Or stars are being awarded multiple times (duplicate grading?)
+- Or bonus stars from challenges are being counted incorrectly
+
+---
+
+## Fix 1: Make Profile Use Same Data as Leaderboard
+
+### **Update Profile to Read from `pointsLedger` (Not `users.stars`)**
+
+**File: `client/src/pages/Profile.tsx` (or wherever profile displays stars)**
+
+```typescript
+// ❌ OLD (WRONG) - Reading from users.stars
+const { data: user } = useQuery({
+  queryKey: ['/api/user/profile'],
+});
+
+return (
+  <div>
+    <div>{user.stars}★</div> {/* Wrong: This is within-tier progress */}
+    <div>Rank: {user.rank}</div>
+  </div>
+);
+
+// ✅ NEW (CORRECT) - Reading from pointsLedger via leaderboard API
+const { data: user } = useQuery({
+  queryKey: ['/api/user/profile'],
+});
+
+const { data: weeklyPosition } = useQuery({
+  queryKey: ['/api/leaderboards/my-position', 'weekly'],
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=weekly&board=stars', {
+      credentials: 'include'
+    });
+    return res.json();
+  }
+});
+
+const { data: monthlyPosition } = useQuery({
+  queryKey: ['/api/leaderboards/my-position', 'monthly'],
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=monthly&board=stars', {
+      credentials: 'include'
+    });
+    return res.json();
+  }
+});
+
+const { data: allTimePosition } = useQuery({
+  queryKey: ['/api/leaderboards/my-position', 'all-time'],
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=all-time&board=stars', {
+      credentials: 'include'
+    });
+    return res.json();
+  }
+});
+
+return (
+  <div>
+    {/* THIS WEEK */}
+    <div className="mb-4">
+      <div className="text-2xl font-bold">{weeklyPosition?.stars || 0}★</div>
+      <div className="text-sm text-gray-400">This Week</div>
+      <div className="text-xs text-gray-500">Position: #{weeklyPosition?.position || '-'}</div>
+    </div>
+    
+    {/* THIS MONTH */}
+    <div className="mb-4">
+      <div className="text-xl font-bold">{monthlyPosition?.stars || 0}★</div>
+      <div className="text-sm text-gray-400">This Month</div>
+      <div className="text-xs text-gray-500">Position: #{monthlyPosition?.position || '-'}</div>
+    </div>
+    
+    {/* ALL-TIME (Career) */}
+    <div className="mb-4">
+      <div className="text-lg">{allTimePosition?.stars || 0}★</div>
+      <div className="text-sm text-gray-400">Career Total</div>
+      <div className="text-xs text-gray-500">Rank: {user?.rank || 'Rookie I'}</div>
+    </div>
+  </div>
+);
+```
+
+**This makes profile and leaderboard read from the SAME source** (`pointsLedger`).
+
+---
+
+## Fix 2: Debug Star Multiplication Bug
+
+### **Check Today's Star Transactions**
+
+Run this SQL query to see exactly what happened:
+
+```sql
+-- Replace 'YOUR_USER_ID' with your actual user ID
+SELECT 
+  points AS "stars_awarded",
+  reason,
+  "createdAt",
+  TO_CHAR("createdAt" AT TIME ZONE 'America/New_York', 'HH24:MI:SS') AS "time_ET"
+FROM "pointsLedger"
+WHERE "userId" = 'YOUR_USER_ID'
+  AND "createdAt" >= (NOW() AT TIME ZONE 'America/New_York')::date
+ORDER BY "createdAt" ASC;
+```
+
+**Expected output (if correct):**
+```
+stars_awarded | reason              | time_ET
+--------------+---------------------+---------
+1             | Correct pick (LOW)  | 14:23:15
+2             | Correct pick (MED)  | 15:45:32
+3             | Correct pick (HIGH) | 18:12:05
+3             | Challenge: Perfect  | 18:12:06
+-- TOTAL: 9 stars
+```
+
+**If you see multiplication happening:**
+```
+stars_awarded | reason              | time_ET
+--------------+---------------------+---------
+2             | Correct pick (LOW)  | 14:23:15  ← Should be 1!
+4             | Correct pick (MED)  | 15:45:32  ← Should be 2!
+6             | Correct pick (HIGH) | 18:12:05  ← Should be 3!
+-- TOTAL: 12 stars (but should be 6)
+```
+
+This would show **2x multiplication bug**.
+
+---
+
+## Fix 3: Find and Remove Star Multiplication
+
+### **Check Confidence Level Multipliers in Pick Grading**
+
+**File: `server/sports-api.ts` or `server/rank-system.ts`**
+
+Look for where stars are awarded after grading:
+
+```typescript
+// ❌ WRONG - Multiplying by confidence level
+async function awardStarsForPick(userId: string, pick: any, isCorrect: boolean) {
+  let stars = 0;
+  
+  if (isCorrect) {
+    if (pick.confidenceLevel === 'LOW') {
+      stars = 1 * 2; // ← BUG: Why multiply by 2?
+    } else if (pick.confidenceLevel === 'MEDIUM') {
+      stars = 2 * 2; // ← BUG: Wrong!
+    } else if (pick.confidenceLevel === 'HIGH') {
+      stars = 3 * 2; // ← BUG: Wrong!
+    }
+  } else {
+    // Handle losses
+  }
+  
+  await db.insert(pointsLedger).values({
+    userId,
+    points: stars,
+    reason: `Correct pick (${pick.confidenceLevel})`,
+  });
+}
+
+// ✅ CORRECT - Simple addition (no multiplication)
+async function awardStarsForPick(userId: string, pick: any, isCorrect: boolean) {
+  let stars = 0;
+  
+  if (isCorrect) {
+    if (pick.confidenceLevel === 'LOW') {
+      stars = 1; // Just add 1
+    } else if (pick.confidenceLevel === 'MEDIUM') {
+      stars = 2; // Just add 2
+    } else if (pick.confidenceLevel === 'HIGH') {
+      stars = 3; // Just add 3
+    }
+  } else {
+    if (pick.confidenceLevel === 'LOW') {
+      stars = 0; // No penalty
+    } else if (pick.confidenceLevel === 'MEDIUM') {
+      stars = -1; // Lose 1 star
+    } else if (pick.confidenceLevel === 'HIGH') {
+      stars = -2; // Lose 2 stars
+    }
+  }
+  
+  await db.insert(pointsLedger).values({
+    userId,
+    points: stars,
+    reason: `${isCorrect ? 'Correct' : 'Wrong'} pick (${pick.confidenceLevel})`,
+  });
+}
+```
+
+**Search your codebase for:**
+- Any `points * 2` or similar multiplication
+- Any "streak multipliers" or "bonus multipliers"
+- Anything that modifies the base star values
+
+---
+
+## Fix 4: Remove `users.stars` Column Entirely (Optional but Recommended)
+
+The `users.stars` column is causing confusion because it's a **separate star counter** that resets on rank-up. This is why profile shows 0 stars (Rookie I reset) while leaderboard shows 156 (actual total).
+
+### **Option A: Deprecate `users.stars` (Recommended)**
+
+```sql
+-- Make users.stars obsolete
+-- Don't delete it (breaks existing code), just stop using it
+
+-- Profile and leaderboard should ONLY read from pointsLedger
+```
+
+**Change everywhere:**
+```typescript
+// ❌ Never use this again
+user.stars
+
+// ✅ Always calculate from pointsLedger
+const stars = await calculateStarsFromLedger(userId, period);
+```
+
+### **Option B: Sync `users.stars` with `pointsLedger` (Complex)**
+
+```typescript
+// After every star award, update users.stars to match
+async function awardStarsForPick(userId: string, stars: number) {
+  // Add to ledger
+  await db.insert(pointsLedger).values({
+    userId,
+    points: stars,
+    reason: '...',
+  });
+  
+  // Sync users.stars to match ledger total
+  const total = await db
+    .select({ total: sum(pointsLedger.points) })
+    .from(pointsLedger)
+    .where(eq(pointsLedger.userId, userId));
+  
+  await db
+    .update(users)
+    .set({ stars: total[0].total })
+    .where(eq(users.id, userId));
+}
+```
+
+**I recommend Option A** - just stop using `users.stars` entirely.
+
+---
+
+## Fix 5: Unified Star Display Component
+
+Create a single source of truth for displaying stars:
+
+**New file: `client/src/components/UserStars.tsx`**
+
+```typescript
+import { useQuery } from '@tanstack/react-query';
+
+export function UserStars({ period = 'weekly' }: { period?: 'weekly' | 'monthly' | 'all-time' }) {
+  const { data: position } = useQuery({
+    queryKey: ['/api/leaderboards/my-position', period],
+    queryFn: async () => {
+      const res = await fetch(`/api/leaderboards/my-position?period=${period}&board=stars`, {
+        credentials: 'include'
+      });
+      return res.json();
+    }
+  });
+  
+  return (
+    <div>
+      <div className="text-2xl font-bold">{position?.stars || 0}★</div>
+      <div className="text-sm text-gray-400">
+        {period === 'weekly' && 'This Week'}
+        {period === 'monthly' && 'This Month'}
+        {period === 'all-time' && 'Career Total'}
+      </div>
+      <div className="text-xs text-gray-500">
+        Position: #{position?.position || '-'}
+      </div>
+    </div>
+  );
+}
+```
+
+**Use everywhere:**
+
+```tsx
+// Profile page
+<UserStars period="weekly" />
+<UserStars period="monthly" />
+<UserStars period="all-time" />
+
+// Navbar
+<UserStars period="weekly" />
+
+// Leaderboard
+<UserStars period="weekly" />
+```
+
+**This ensures profile, leaderboard, and navbar ALL show the same numbers.**
+
+---
+
+## Immediate Action Plan
+
+### **Step 1: Find the Multiplication Bug (5 minutes)**
+
+Run this SQL query and send me the output:
+
+```sql
+SELECT 
+  points,
+  reason,
+  "createdAt"
+FROM "pointsLedger"
+WHERE "userId" = 'YOUR_USER_ID'
+  AND "createdAt" >= (NOW() AT TIME ZONE 'America/New_York')::date
+ORDER BY "createdAt" ASC;
+```
+
+**Tell me:**
+1. How many rows show up? (Should be ~3-5 for a few picks)
+2. What are the `points` values? (Should be 1, 2, or 3 for LOW/MED/HIGH)
+3. Are there any duplicates? (Same pick awarded twice?)
+
+### **Step 2: Fix Profile to Use Leaderboard Data (10 minutes)**
+
+Replace your profile's star display with:
+
+```typescript
+const { data: weeklyPosition } = useQuery({
+  queryKey: ['/api/leaderboards/my-position', 'weekly'],
+  queryFn: async () => {
+    const res = await fetch('/api/leaderboards/my-position?period=weekly&board=stars', {
+      credentials: 'include'
+    });
+    return res.json();
+  }
+});
+
+return <div>{weeklyPosition?.stars || 0}★ this week</div>;
+```
+
+### **Step 3: Search for Multiplication (5 minutes)**
+
+Search your codebase for:
+```bash
+grep -r "points \* " server/
+grep -r "stars \* " server/
+grep -r "confidenceMultiplier" server/
+```
+
+**Send me any lines that match.**
+
+---
+
+## Summary
+
+**Your issues:**
+1. ✅ Profile shows 0 stars (Rookie I) - Because it reads `users.stars` which resets
+2. ✅ Leaderboard shows 156 stars - Correct, reads from `pointsLedger`
+3. ✅ Got 25 stars instead of 15 - Multiplication bug somewhere
+
+**The fixes:**
+1. Make profile read from `pointsLedger` (same as leaderboard)
+2. Find and remove star multiplication logic
+3. Create unified `<UserStars>` component used everywhere
+
+**Tell me the SQL query results** and I'll pinpoint exactly where the multiplication bug is.
