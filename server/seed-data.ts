@@ -889,6 +889,8 @@ export async function seedDailyChallenges() {
       bonusStars: 4,
       sortOrder: 5,
       isActive: true,
+      isLegacy: true,
+      season: 1,
     },
     {
       id: "risk_taker",
@@ -897,6 +899,8 @@ export async function seedDailyChallenges() {
       bonusStars: 3,
       sortOrder: 6,
       isActive: true,
+      isLegacy: true,
+      season: 1,
     },
     {
       id: "mixed_bag",
@@ -905,6 +909,8 @@ export async function seedDailyChallenges() {
       bonusStars: 3,
       sortOrder: 7,
       isActive: true,
+      isLegacy: true,
+      season: 1,
     },
     {
       id: "power_picker",
@@ -921,6 +927,8 @@ export async function seedDailyChallenges() {
       bonusStars: 2,
       sortOrder: 9,
       isActive: true,
+      isLegacy: true,
+      season: 1,
     },
     {
       id: "underdog_hunter",
@@ -961,6 +969,8 @@ export async function seedDailyChallenges() {
             bonusStars: challenge.bonusStars,
             sortOrder: challenge.sortOrder,
             isActive: challenge.isActive,
+            isLegacy: challenge.isLegacy ?? false,
+            season: challenge.season ?? 2,
           },
         });
     } catch (e) {

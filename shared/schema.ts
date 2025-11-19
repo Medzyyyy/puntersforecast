@@ -1011,6 +1011,8 @@ export const dailyChallenges = pgTable("daily_challenges", {
   bonusStars: integer("bonus_stars").notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
+  isLegacy: boolean("is_legacy").notNull().default(false), // Season 1 confidence-based challenges
+  season: integer("season").default(2), // null=all seasons, 1=Season 1, 2=Season 2
 });
 
 export type DailyChallenge = typeof dailyChallenges.$inferSelect;
