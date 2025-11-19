@@ -20,7 +20,8 @@ export async function updateUserStars(
   confidenceLevel: "LOW" | "MEDIUM" | "HIGH",
   matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
   choice?: "AGREE" | "DISAGREE",
-  machinePick?: string
+  machinePick?: string,
+  hasSafetyNet?: boolean
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -49,10 +50,19 @@ export async function updateUserStars(
       
       // No streak bonuses in v2 scoring
     } else {
-      // Wrong pick - no penalty, just reset streak
+      // Wrong pick - no penalty in v2, but Safety Net can protect streaks on DISAGREE losses
       starsDelta = 0;
-      newStreak = 0;
-      newLosingStreak = (user.losingStreak || 0) + 1;
+      
+      if (hasSafetyNet && choice === "DISAGREE") {
+        // Safety Net in v2: Protects BOTH streaks on DISAGREE losses (high-risk plays)
+        // User keeps both currentStreak and losingStreak unchanged
+        console.log(`[SAFETY NET] Protected streak/stats for user ${userId} on DISAGREE loss`);
+        // Don't modify newStreak or newLosingStreak - keep current values
+      } else {
+        // Normal v2 loss: Reset currentStreak, increment losingStreak
+        newStreak = 0;
+        newLosingStreak = (user.losingStreak || 0) + 1;
+      }
     }
   } else {
     // Legacy Season 1 scoring: Confidence-based star rewards/penalties with streak bonuses
@@ -77,9 +87,19 @@ export async function updateUserStars(
         starsDelta += streakBonus;
       }
     } else {
-      // Wrong pick - apply penalty and reset streaks
-      starsDelta = multiplier.incorrect;
-      newStreak = 0;
+      // Wrong pick in legacy scoring
+      if (hasSafetyNet && multiplier.incorrect < 0) {
+        // Safety Net in legacy: Converts penalty to push (0 stars)
+        starsDelta = 0;
+        console.log(`[SAFETY NET] Protected user ${userId} from ${multiplier.incorrect}★ penalty`);
+        // Streak is still reset even with Safety Net in legacy mode
+        newStreak = 0;
+      } else {
+        // Normal legacy loss: Apply penalty and reset streak
+        starsDelta = multiplier.incorrect;
+        newStreak = 0;
+      }
+      
       newLosingStreak = (user.losingStreak || 0) + 1;
     }
   }

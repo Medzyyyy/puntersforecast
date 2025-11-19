@@ -758,13 +758,16 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
 
       // Use confidence level from pick (defaults to LOW if not set)
       const confidenceLevel = pick.confidenceLevel || "LOW";
-      const usedStreakProtection = pick.usedStreakProtection || false;
+      
+      // Check if Safety Net power-up is active for this pick
+      const powerUpActivation = await storage.getPowerUpActivation(pick.id);
+      const hasSafetyNet = powerUpActivation?.powerUpType === 'SAFETY_NET';
       
       await updateUserStars(pick.userId, userWasCorrect, confidenceLevel, {
         matchId,
         homeTeam: homeTeam?.name || "",
         awayTeam: awayTeam?.name || "",
-      }, usedStreakProtection);
+      }, pick.choice as "AGREE" | "DISAGREE" | undefined, prediction.machinePick, hasSafetyNet);
       
       // Check and update daily challenges after grading this pick
       try {
