@@ -649,6 +649,30 @@ async function cleanupExpiredDayPasses() {
   }
 }
 
+async function rotateBounties() {
+  console.log("[CRON] Running daily bounty rotation at midnight ET");
+  
+  try {
+    const { featureFlags } = await import("./config/feature-flags");
+    
+    // Skip if bounties are not enabled
+    if (!featureFlags.ENABLE_BOUNTIES) {
+      console.log("[CRON] Bounties feature disabled, skipping rotation");
+      return;
+    }
+    
+    const { rotateDailyBounties, getCurrentDateET } = await import("./bounty-system");
+    const dateET = getCurrentDateET();
+    
+    console.log(`[CRON] Generating 4 daily bounties for ${dateET}`);
+    await rotateDailyBounties(dateET);
+    
+    console.log("[CRON] ✅ Daily bounty rotation complete");
+  } catch (error) {
+    console.error("[CRON] Error in daily bounty rotation:", error);
+  }
+}
+
 async function resetWeeklyPowerUps() {
   console.log("[CRON] Running weekly power-up reset at 11:59 PM ET on Sunday");
   
@@ -857,6 +881,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Daily gold selection at 00:00 ET");
+
+  cron.schedule("0 0 * * *", rotateBounties, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Daily bounty rotation at 00:00 ET (behind ENABLE_BOUNTIES flag)");
 
   cron.schedule("0 18 * * *", goldAutoReveal, {
     timezone: "UTC",
