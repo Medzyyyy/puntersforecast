@@ -17,13 +17,13 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM, supporting users, teams, matches, predictions, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification:** Star-earning for correct picks with confidence-based penalties, streak building, unlimited rank-based progression with Prophet ranks using tier × 3000 formula (Prophet I=3000★, Prophet IV=12000★, Prophet X=30000★, unlimited tiers), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards. 
+*   **Gamification:** Star-earning for correct picks, streak building, unlimited rank-based progression with Prophet ranks using tier × 3000 formula (Prophet I=3000★, Prophet IV=12000★, Prophet X=30000★, unlimited tiers), rank decay system (5★ lost per 14 days inactivity, floor at Challenger I), achievements, and leaderboards. 
     - **Rank Structure:** Rookie I-III (3 tiers), Challenger I-III (3 tiers), Elite I-IV (4 tiers), Master I-IV (4 tiers), Legend I-V (5 tiers), Oracle I-V (5 tiers), Sage I-V (5 tiers), Prophet I-∞ (unlimited tiers).
     - **Key Thresholds:** Rookie III (45★), Challenger III (150★), Elite IV (360★), Master IV (650★), Legend V (1125★), Oracle V (1725★), Sage V (2450★), Prophet I+ (tier × 3000).
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs.
-*   **Daily Challenges:** Daily challenges (e.g., Perfect Day, Streak Keeper, Contrarian King, AI Whisperer) offering bonus stars. Challenge completion randomly awards earned power-ups: 70% chance for common (Analysis Peek, Consensus Peek, Second Chance), 30% chance for rare (Analysis Day Pass, Consensus Day Pass).
-*   **Confidence System:** All users can choose LOW (+1★/-0★), MEDIUM (+2★/-1★), or HIGH (+3★/-2★) confidence levels for free.
+*   **Bounty System (Season 2):** User-choice bounty system where 4 daily bounties are randomly selected and displayed to all users. Free users can select 1 bounty slot, premium users get 2 slots. Upon completion, users receive random power-up rewards: 70% common (Analysis Peek, Consensus Peek), 30% rare (Analysis Day Pass, Consensus Day Pass). Bounties rotate daily at midnight ET. Replaces the old fixed daily challenges system.
+*   **V2 Scoring (Season 2):** Simple AGREE/DISAGREE picks replace the old confidence-based system (LOW/MEDIUM/HIGH). AGREE with correct prediction: +1★, DISAGREE with correct prediction: +2★, wrong picks: 0★. No star penalties for incorrect picks.
 *   **Power-Ups (Information Advantage Model):**
     *   **Premium Always-On:** Unlimited AI analysis + unlimited consensus view.
     *   **Premium Tactical:** Safety Net (2/week), Second Chance (1/day).
