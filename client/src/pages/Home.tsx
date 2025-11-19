@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { PredictionCard } from "@/components/PredictionCard";
-import { DailyChallengesWidget } from "@/components/DailyChallengesWidget";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -130,12 +129,6 @@ export default function Home() {
                 </Button>
               </div>
             </div>
-            
-            {isAuthenticated && (
-              <div className="w-full max-w-3xl mt-6">
-                <DailyChallengesWidget />
-              </div>
-            )}
           </div>
         </div>
       </div>
