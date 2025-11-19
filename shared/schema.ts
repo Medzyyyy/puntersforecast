@@ -347,6 +347,7 @@ export const picks = pgTable("picks", {
   userId: varchar("user_id").notNull().references(() => users.id),
   choice: varchar("choice").notNull(),
   confidenceLevel: confidenceLevelEnum("confidence_level").notNull().default("LOW"),
+  scoringVersion: varchar("scoring_version").default("v1"), // "v1" (confidence-based) or "v2" (agree/disagree)
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
@@ -488,6 +489,8 @@ export const achievements = pgTable("achievements", {
   type: varchar("type").notNull(),
   progressNeeded: integer("progress_needed"),
   isSecret: boolean("is_secret").notNull().default(false),
+  isLegacy: boolean("is_legacy").notNull().default(false), // Mark old confidence-based achievements
+  season: integer("season").notNull().default(1), // Season 1 = confidence-based, Season 2 = agree/disagree
 });
 
 export type Achievement = typeof achievements.$inferSelect;
@@ -1033,6 +1036,59 @@ export const userDailyChallengeProgress = pgTable("user_daily_challenge_progress
 
 export type UserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferSelect;
 export type InsertUserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferInsert;
+
+// Bounties table (Season 2 system - replaces daily challenges)
+export const bounties = pgTable("bounties", {
+  id: varchar("id").primaryKey(),
+  name: varchar("name").notNull(),
+  description: text("description").notNull(),
+  criteriaJson: jsonb("criteria_json").notNull(), // Stores bounty completion criteria
+  difficulty: varchar("difficulty").notNull(), // "EASY", "MEDIUM", "HARD"
+  rewardType: varchar("reward_type").notNull(), // "COMMON" (70%) or "RARE" (30%)
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Bounty = typeof bounties.$inferSelect;
+export type InsertBounty = typeof bounties.$inferInsert;
+
+// Daily bounty offers (global rotation - same 4 bounties for all users each day)
+export const dailyBountyOffers = pgTable("daily_bounty_offers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  date: varchar("date").notNull(), // YYYY-MM-DD in ET timezone
+  bountyId: varchar("bounty_id").notNull().references(() => bounties.id),
+  slot: integer("slot").notNull(), // 1-4 (position in daily offer)
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_daily_bounty_date").on(table.date),
+  unique("unique_date_slot").on(table.date, table.slot),
+]);
+
+export type DailyBountyOffer = typeof dailyBountyOffers.$inferSelect;
+export type InsertDailyBountyOffer = typeof dailyBountyOffers.$inferInsert;
+
+// User bounties (tracks user selection and progress)
+export const userBounties = pgTable("user_bounties", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  bountyId: varchar("bounty_id").notNull().references(() => bounties.id),
+  date: varchar("date").notNull(), // YYYY-MM-DD in ET timezone
+  slot: integer("slot").notNull().default(1), // 1 for free users, 1 or 2 for premium users
+  status: varchar("status").notNull().default("PENDING"), // "PENDING", "COMPLETED", "FAILED", "EXPIRED"
+  progressJson: jsonb("progress_json"), // Stores progress data (e.g., {correctPicks: 2, targetPicks: 3})
+  powerUpAwarded: varchar("power_up_awarded"), // Type of power-up awarded on completion
+  rewardGrantedAt: timestamp("reward_granted_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_user_bounty_date").on(table.userId, table.date),
+  index("idx_user_bounty_status").on(table.status),
+  unique("unique_user_bounty_date_slot").on(table.userId, table.date, table.slot), // Free users: slot 1 only, Premium: slots 1-2
+]);
+
+export type UserBounty = typeof userBounties.$inferSelect;
+export type InsertUserBounty = typeof userBounties.$inferInsert;
 
 // User power-ups table (tracks premium tactical power-up usage per week/day)
 export const userPowerUps = pgTable("user_power_ups", {

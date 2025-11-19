@@ -4,6 +4,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements, seedDailyChallenges } from "./seed-data";
 import { recalculateAllRanks } from "./scripts/recalculate-ranks";
+import { logFeatureFlags } from "./config/feature-flags";
 
 const app = express();
 app.use(express.json());
@@ -40,6 +41,9 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Log feature flags on startup
+  logFeatureFlags();
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();
