@@ -1,6 +1,7 @@
 import { storage } from "./storage";
 import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notifyStarsEarned } from "./notifications";
 import type { User } from "@shared/schema";
+import { featureFlags } from "./config/feature-flags";
 import {
   RANK_THRESHOLDS,
   normalizeRank,
@@ -17,7 +18,9 @@ export async function updateUserStars(
   userId: string,
   isCorrect: boolean,
   confidenceLevel: "LOW" | "MEDIUM" | "HIGH",
-  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string }
+  matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
+  choice?: "AGREE" | "DISAGREE",
+  machinePick?: string
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -35,32 +38,50 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Confidence-based star rewards/penalties (free for all users)
-  const confidenceMultipliers = {
-    LOW: { correct: 1, incorrect: 0 },
-    MEDIUM: { correct: 2, incorrect: -1 },
-    HIGH: { correct: 3, incorrect: -2 },
-  };
-
-  const multiplier = confidenceMultipliers[confidenceLevel];
-
-  if (isCorrect) {
-    newStreak = user.currentStreak + 1;
-    newLosingStreak = 0;
-    
-    // Apply confidence multiplier
-    starsDelta = multiplier.correct;
-
-    // Streak bonus every 6 wins
-    if (newStreak % 6 === 0) {
-      streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
-      starsDelta += streakBonus;
+  if (featureFlags.ENABLE_V2_SCORING && choice) {
+    // Season 2 scoring: AGREE = +1★, DISAGREE = +2★, wrong = 0★ (no penalties, no streak bonuses)
+    if (isCorrect) {
+      newStreak = user.currentStreak + 1;
+      newLosingStreak = 0;
+      
+      // DISAGREE picks are worth more because they're contrarian (higher risk)
+      starsDelta = choice === "DISAGREE" ? 2 : 1;
+      
+      // No streak bonuses in v2 scoring
+    } else {
+      // Wrong pick - no penalty, just reset streak
+      starsDelta = 0;
+      newStreak = 0;
+      newLosingStreak = (user.losingStreak || 0) + 1;
     }
   } else {
-    // Wrong pick - apply penalty and reset streaks
-    starsDelta = multiplier.incorrect;
-    newStreak = 0;
-    newLosingStreak = (user.losingStreak || 0) + 1;
+    // Legacy Season 1 scoring: Confidence-based star rewards/penalties with streak bonuses
+    const confidenceMultipliers = {
+      LOW: { correct: 1, incorrect: 0 },
+      MEDIUM: { correct: 2, incorrect: -1 },
+      HIGH: { correct: 3, incorrect: -2 },
+    };
+
+    const multiplier = confidenceMultipliers[confidenceLevel];
+
+    if (isCorrect) {
+      newStreak = user.currentStreak + 1;
+      newLosingStreak = 0;
+      
+      // Apply confidence multiplier
+      starsDelta = multiplier.correct;
+
+      // Streak bonus every 6 wins (legacy only)
+      if (newStreak % 6 === 0) {
+        streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
+        starsDelta += streakBonus;
+      }
+    } else {
+      // Wrong pick - apply penalty and reset streaks
+      starsDelta = multiplier.incorrect;
+      newStreak = 0;
+      newLosingStreak = (user.losingStreak || 0) + 1;
+    }
   }
 
   // Apply star delta with automatic rank promotion/demotion
@@ -85,13 +106,25 @@ export async function updateUserStars(
 
   if (!updatedUser) throw new Error("Failed to update user");
 
+  // Create points ledger entry with appropriate reason
+  let reason: string;
+  if (featureFlags.ENABLE_V2_SCORING && choice) {
+    // V2 scoring reasons
+    reason = isCorrect 
+      ? `WIN_${choice}` // WIN_AGREE or WIN_DISAGREE
+      : `LOSS_${choice}`; // LOSS_AGREE or LOSS_DISAGREE (both 0★)
+  } else {
+    // Legacy confidence-based reasons
+    reason = isCorrect 
+      ? `WIN_${confidenceLevel}` 
+      : `LOSS_${confidenceLevel}`;
+  }
+
   await storage.createPointsLedger({
     userId,
     matchId: matchDetails?.matchId || null,
     delta: starsDelta,
-    reason: isCorrect 
-      ? `WIN_${confidenceLevel}` 
-      : `LOSS_${confidenceLevel}`,
+    reason,
   });
 
   if (matchDetails) {
