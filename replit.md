@@ -4,6 +4,10 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 **Current System:** The platform uses V2 scoring (simple AGREE/DISAGREE picks) and a bounty system where users select from 4 daily rotating bounties to earn power-up rewards. Premium users can earn cosmetic rewards from bounties.
 
 **Recent Updates (Nov 2025):**
+- Implemented 7-day expiration system for badges to create scarcity (colors/titles remain permanent)
+- Added expiration countdown display in cosmetics modal showing time remaining for badges
+- Added automated cron job for daily badge expiration cleanup at midnight ET
+- Fixed cosmetics display bug using Cache-Control headers and correct CSS property mapping
 - Added cosmetics system for premium user rewards (badges, name colors, titles)
 - Fixed admin dashboard to support server-side search across all users
 - Removed season branding from user-facing UI
@@ -36,6 +40,8 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
     - Premium users receive: 60% power-up, 40% cosmetic reward
     - Bounties rotate daily at midnight ET. Replaces the old fixed daily challenges system.
 *   **Cosmetics System:** Premium users can unlock and equip cosmetic items (badges, name colors, titles) earned from bounty completions (40% chance). Cosmetics are publicly visible in profiles, leaderboards, and chat for social proof. Rarity tiers: COMMON, RARE, LEGENDARY.
+    - **Badge Expiration:** Badges are temporary and expire 7 days after unlock to create scarcity and prestige. Expiration countdown is visible in the cosmetics modal. Colors and titles are permanent once unlocked.
+    - **Automated Cleanup:** Daily cron job at midnight ET automatically removes expired badges from user inventories.
 *   **V2 Scoring:** Simple AGREE/DISAGREE picks replace the old confidence-based system (LOW/MEDIUM/HIGH). AGREE with correct prediction: +1★, DISAGREE with correct prediction: +2★, wrong picks: 0★. No star penalties for incorrect picks.
 *   **Power-Ups (Information Advantage Model):**
     *   **Premium Always-On:** Unlimited AI analysis + unlimited consensus view.
