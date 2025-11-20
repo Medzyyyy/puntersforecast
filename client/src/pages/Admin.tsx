@@ -221,6 +221,35 @@ export default function Admin() {
     },
   });
 
+  const unlockAllCosmeticsMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/admin/cosmetics/unlock-all', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to unlock cosmetics');
+      }
+      return await response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cosmetics'] });
+      toast({
+        title: "Cosmetics Unlocked",
+        description: "All cosmetics have been unlocked for your admin account",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to unlock cosmetics",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Check if current user is admin
   if (!currentUser || !currentUser.isAdmin) {
     return (
@@ -348,6 +377,24 @@ export default function Admin() {
                 >
                   <RefreshCw className={`w-4 h-4 mr-2 ${recalculateRanksMutation.isPending ? 'animate-spin' : ''}`} />
                   {recalculateRanksMutation.isPending ? "Fixing..." : "Fix Ranks"}
+                </Button>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-border pt-4">
+                <div className="space-y-1">
+                  <div className="font-mono font-bold">Unlock All Cosmetics</div>
+                  <div className="font-mono text-sm text-muted-foreground">
+                    Unlock all cosmetic items for admin account (badges, titles, colors)
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  className="font-mono hover-elevate active-elevate-2"
+                  onClick={() => unlockAllCosmeticsMutation.mutate()}
+                  disabled={unlockAllCosmeticsMutation.isPending}
+                  data-testid="button-unlock-cosmetics"
+                >
+                  <Crown className="w-4 h-4 mr-2" />
+                  {unlockAllCosmeticsMutation.isPending ? "Unlocking..." : "Unlock All"}
                 </Button>
               </div>
             </div>
