@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Calendar, Target, Crown } from "lucide-react";
+import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueries } from "@tanstack/react-query";
@@ -7,9 +7,6 @@ import { format } from "date-fns";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
-
-// Feature flag: Enable Bounties System
-const ENABLE_BOUNTIES = import.meta.env.VITE_ENABLE_BOUNTIES === 'true';
 
 const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
@@ -91,38 +88,6 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           </Link>
         );
       })}
-      
-      {ENABLE_BOUNTIES && (
-        <Link href="/bounties">
-          <Button
-            variant="ghost"
-            className={cn(
-              "w-full justify-start gap-3 hover-elevate active-elevate-2",
-              location === "/bounties" && "bg-accent"
-            )}
-            onClick={onNavigate}
-            data-testid="link-bounties"
-          >
-            <Target className="h-5 w-5" />
-            <span>Bounties</span>
-          </Button>
-        </Link>
-      )}
-      
-      <Link href="/cosmetics">
-        <Button
-          variant="ghost"
-          className={cn(
-            "w-full justify-start gap-3 hover-elevate active-elevate-2",
-            location === "/cosmetics" && "bg-accent"
-          )}
-          onClick={onNavigate}
-          data-testid="link-cosmetics"
-        >
-          <Crown className="h-5 w-5" />
-          <span>Cosmetics</span>
-        </Button>
-      </Link>
       
       {isPremium && (
         <Link href="/analytics">

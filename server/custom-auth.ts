@@ -186,12 +186,6 @@ router.get("/user", async (req, res) => {
       return res.status(401).json({ message: "User not found" });
     }
     
-    // TEMPORARY: Bootstrap admin access for user 12326046
-    // TODO: Remove this after running rank migration in production
-    if (user.id === '12326046') {
-      user.isAdmin = true;
-    }
-    
     res.json({
       id: user.id,
       email: user.email,

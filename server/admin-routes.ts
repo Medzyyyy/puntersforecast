@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { isAuthenticated } from "./custom-auth";
+import { isAuthenticated } from "./replitAuth";
 import { requireAdmin } from "./middleware/premium";
 import { storage } from "./storage";
 import { z } from "zod";
@@ -259,30 +259,6 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error validating ML:", error);
       res.status(500).json({ error: "Failed to validate ML metrics" });
-    }
-  });
-  
-  /**
-   * POST /api/admin/recalculate-ranks - Trigger rank migration
-   * Recalculates all user ranks based on their totalCareerStars
-   */
-  app.post("/api/admin/recalculate-ranks", isAuthenticated, requireAdmin, async (req, res) => {
-    try {
-      const { recalculateAllRanks } = await import("./scripts/recalculate-ranks");
-      
-      console.log("[ADMIN] Triggering rank migration...");
-      const result = await recalculateAllRanks();
-      
-      res.json({
-        success: true,
-        updated: result.updated,
-        unchanged: result.unchanged,
-        total: result.total,
-        message: `Rank migration completed. Updated ${result.updated} users, ${result.unchanged} unchanged.`,
-      });
-    } catch (error) {
-      console.error("Error running rank migration:", error);
-      res.status(500).json({ error: "Failed to run rank migration" });
     }
   });
 }

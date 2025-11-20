@@ -11,8 +11,6 @@ import {
   pointsLedger,
   achievements,
   userAchievements,
-  cosmetics,
-  userCosmetics,
   dailyGold,
   weeklyWinners,
   monthlyWinners,
@@ -50,10 +48,6 @@ import {
   type InsertAchievement,
   type UserAchievement,
   type InsertUserAchievement,
-  type Cosmetic,
-  type InsertCosmetic,
-  type UserCosmetic,
-  type InsertUserCosmetic,
   type DailyGold,
   type InsertDailyGold,
   type WeeklyWinner,
@@ -99,36 +93,15 @@ import {
   userDailyChallengeProgress,
   type UserDailyChallengeProgress,
   type InsertUserDailyChallengeProgress,
-  bounties,
-  type Bounty,
-  type InsertBounty,
-  dailyBountyOffers,
-  type DailyBountyOffer,
-  type InsertDailyBountyOffer,
-  userBounties,
-  type UserBounty,
-  type InsertUserBounty,
   userPowerUps,
   type UserPowerUp,
   type InsertUserPowerUp,
-  powerUpInventory,
-  type PowerUpInventory,
-  type InsertPowerUpInventory,
-  dayPassActivations,
-  type DayPassActivation,
-  type InsertDayPassActivation,
-  matchPeekUsage,
-  type MatchPeekUsage,
-  type InsertMatchPeekUsage,
   powerUpActivations,
   type PowerUpActivation,
   type InsertPowerUpActivation,
-  powerUpUsageLog,
-  type PowerUpUsageLog,
-  type InsertPowerUpUsageLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, sum } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
 
 // Custom error classes for domain-specific failures
 export class PowerUpLimitExceededError extends Error {
@@ -146,8 +119,10 @@ export class UserNotFoundError extends Error {
 }
 
 export const POWER_UP_LIMITS = {
-  SAFETY_NET: { weekly: 2, daily: 0, description: "Protected pick - converts loss to push (no stars lost)" },
-  SECOND_CHANCE: { weekly: 0, daily: 1, description: "Undo one pick per day" },
+  DOUBLE_DOWN: { weekly: 2, monthly: 0, description: "2x stars if correct, lose 2x if wrong" },
+  SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - wrong = lose 0 stars" },
+  ORACLE_MODE: { weekly: 1, monthly: 0, description: "See AI exact confidence before picking" },
+  PERFECT_WEEK: { weekly: 0, monthly: 1, description: "+5 bonus stars if going 20/20 or better in a week" },
 } as const;
 
 export type PowerUpType = keyof typeof POWER_UP_LIMITS;
@@ -182,21 +157,21 @@ export interface IStorage {
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
   getPicksByMatch(matchId: string): Promise<Pick[]>;
-  deleteUserPick(userId: string, matchId: string): Promise<void>;
-  undoPickWithTransaction(params: {
-    userId: string;
-    matchId: string;
-    choice: "AGREE" | "DISAGREE";
-  }): Promise<void>;
   createPickWithTransaction(params: {
     pick: InsertPick;
+    powerUpValidation: {
+      usedTripleThreat: boolean;
+      usedStreakProtection: boolean;
+      tripleThreatLimit: number;
+      streakProtectionLimit: number;
+      lastResetDate: Date | null;
+    };
     choice: "AGREE" | "DISAGREE";
     ledgerEntries: InsertPointsLedger[];
   }): Promise<Pick>;
   
   getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined>;
   updateCommunityCounter(matchId: string, data: Partial<CommunityCounter>): Promise<CommunityCounter>;
-  decrementCommunityCounter(matchId: string, choice: "AGREE" | "DISAGREE"): Promise<void>;
   
   getDailyGold(date: Date): Promise<DailyGold | undefined>;
   createDailyGold(gold: InsertDailyGold): Promise<DailyGold>;
@@ -228,15 +203,6 @@ export interface IStorage {
   createAchievement(achievement: InsertAchievement): Promise<Achievement>;
   getUserAchievements(userId: string): Promise<UserAchievement[]>;
   createUserAchievement(userAchievement: InsertUserAchievement): Promise<UserAchievement>;
-  
-  getAllCosmetics(): Promise<Cosmetic[]>;
-  getUserCosmetics(userId: string): Promise<UserCosmetic[]>;
-  getCosmeticOwnershipCounts(): Promise<Map<string, number>>;
-  unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic>;
-  unlockAllCosmeticsForUser(userId: string): Promise<void>;
-  equipCosmetic(userId: string, cosmeticId: string): Promise<void>;
-  unequipCosmetic(userId: string, cosmeticId: string): Promise<void>;
-  applyMultipleCosmetics(userId: string, badgeId: string | null, titleId: string | null, colorId: string | null): Promise<void>;
   
   createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner>;
   getAllWeeklyWinners(): Promise<WeeklyWinner[]>;
@@ -340,40 +306,21 @@ export interface IStorage {
   updateDailyChallengeProgress(userId: string, challengeId: string, progress: number, target: number, isCompleted: boolean): Promise<UserDailyChallengeProgress | undefined>;
   initializeDailyChallengesForUser(userId: string, date: Date): Promise<void>;
   
-  // Bounties (Season 2 system)
-  upsertBounty(bounty: Omit<Bounty, "createdAt">): Promise<Bounty>;
-  getDailyBountyOffers(date: string): Promise<DailyBountyOffer[]>;
-  createDailyBountyOffer(offer: Omit<InsertDailyBountyOffer, "id">): Promise<DailyBountyOffer>;
-  getUserBountyForDate(userId: string, date: string, slot: number): Promise<UserBounty | undefined>;
-  getUserActiveBounties(userId: string, date: string): Promise<UserBounty[]>;
-  createUserBounty(userBounty: Omit<InsertUserBounty, "id">): Promise<UserBounty>;
-  updateUserBounty(id: string, data: Partial<UserBounty>): Promise<UserBounty | undefined>;
-  grantPowerUpToInventory(userId: string, powerUpType: string): Promise<void>;
-  
   // Stripe operations
   updateStripeCustomerId(userId: string, stripeCustomerId: string | null): Promise<User | undefined>;
   updateStripeSubscriptionId(userId: string, stripeSubscriptionId: string | null): Promise<User | undefined>;
   updateStripeInfo(userId: string, data: { stripeCustomerId: string | null; stripeSubscriptionId: string | null }): Promise<User | undefined>;
   getUserByStripeCustomerId(stripeCustomerId: string): Promise<User | undefined>;
   
-  // Power-ups (Premium)
+  // Power-ups
   getUserPowerUps(userId: string, weekStart: Date): Promise<{ [key: string]: { available: number; max: number } }>;
   initializeUserPowerUps(userId: string, weekStart: Date): Promise<void>;
   getPowerUpActivations(userId: string, weekStart: Date, weekEnd: Date): Promise<PowerUpActivation[]>;
   activatePowerUp(activation: InsertPowerUpActivation): Promise<PowerUpActivation>;
   consumePowerUp(userId: string, powerUpType: PowerUpType, weekStart: Date): Promise<void>;
   resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void>;
-  resetWeeklyPowerUpInventory(): Promise<void>;
   resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void>;
   getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
-  
-  // Power-up Inventory (Earned)
-  earnPowerUp(userId: string, powerUpType: string, count?: number): Promise<void>;
-  usePowerUp(userId: string, powerUpType: string, matchId?: string): Promise<void>;
-  getPowerUpInventory(userId: string): Promise<{ [key: string]: number }>;
-  activateDayPass(userId: string, powerUpType: string): Promise<void>;
-  checkDayPassActive(userId: string, powerUpType: string): Promise<boolean>;
-  cleanupExpiredDayPasses(): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -414,13 +361,6 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, id))
       .returning();
     return user;
-  }
-
-  async touchUserActivity(userId: string): Promise<void> {
-    await db
-      .update(users)
-      .set({ lastActiveDate: new Date() })
-      .where(eq(users.id, userId));
   }
 
   async searchUsers(query: string): Promise<User[]> {
@@ -593,29 +533,88 @@ export class DatabaseStorage implements IStorage {
 
   async createPickWithTransaction(params: {
     pick: InsertPick;
+    powerUpValidation: {
+      usedTripleThreat: boolean;
+      usedStreakProtection: boolean;
+      tripleThreatLimit: number;
+      streakProtectionLimit: number;
+      lastResetDate: Date | null;
+    };
     choice: "AGREE" | "DISAGREE";
     ledgerEntries: InsertPointsLedger[];
   }): Promise<Pick> {
     return await db.transaction(async (tx) => {
-      // 1. Lock user row to prevent race conditions
+      // 1. Lock user row and re-validate power-up availability inside transaction
       const [userLocked] = await tx
         .select()
         .from(users)
         .where(eq(users.id, params.pick.userId))
-        .for('update');
+        .for('update'); // Lock prevents concurrent picks from bypassing limits
 
       if (!userLocked) {
         throw new UserNotFoundError();
       }
 
+      // Check if daily reset needed (inside transaction after lock)
+      const now = new Date();
+      const lastReset = userLocked.lastPowerUpReset ? new Date(userLocked.lastPowerUpReset) : null;
+      let needsReset = false;
+      
+      if (!lastReset) {
+        needsReset = true;
+      } else {
+        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
+        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
+        needsReset = etNowDay > etLastResetDay;
+      }
+
+      let currentTripleThreatsUsed = userLocked.tripleThreatsUsedToday || 0;
+      let currentStreakProtectionsUsed = userLocked.streakProtectionsUsedToday || 0;
+
+      if (needsReset) {
+        currentTripleThreatsUsed = 0;
+        currentStreakProtectionsUsed = 0;
+        await tx
+          .update(users)
+          .set({
+            tripleThreatsUsedToday: 0,
+            streakProtectionsUsedToday: 0,
+            lastPowerUpReset: now,
+          })
+          .where(eq(users.id, params.pick.userId));
+      }
+
+      // Validate power-up availability after lock (prevents exceeding limits)
+      if (params.powerUpValidation.usedTripleThreat) {
+        if (currentTripleThreatsUsed >= params.powerUpValidation.tripleThreatLimit) {
+          throw new PowerUpLimitExceededError("Triple Threats");
+        }
+      }
+      if (params.powerUpValidation.usedStreakProtection) {
+        if (currentStreakProtectionsUsed >= params.powerUpValidation.streakProtectionLimit) {
+          throw new PowerUpLimitExceededError("Streak Protections");
+        }
+      }
+
       // 2. Create pick
       const [newPick] = await tx.insert(picks).values(params.pick).returning();
 
-      // 3. Update user's last activity date (for rank decay system)
-      await tx
-        .update(users)
-        .set({ lastActiveDate: new Date() })
-        .where(eq(users.id, params.pick.userId));
+      // 3. Atomically increment power-up counters
+      const updates: any = {};
+      if (params.powerUpValidation.usedTripleThreat) {
+        updates.tripleThreatsUsedToday = sql`COALESCE(${users.tripleThreatsUsedToday}, 0) + 1`;
+      }
+      if (params.powerUpValidation.usedStreakProtection) {
+        updates.streakProtectionsUsedToday = sql`COALESCE(${users.streakProtectionsUsedToday}, 0) + 1`;
+      }
+      if (Object.keys(updates).length > 0) {
+        await tx
+          .update(users)
+          .set(updates)
+          .where(eq(users.id, params.pick.userId));
+      }
 
       // 4. Upsert community counter (prevents race condition on initialization)
       const agreeIncrement = params.choice === "AGREE" ? 1 : 0;
@@ -679,43 +678,6 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(picks).where(eq(picks.matchId, matchId));
   }
 
-  async deleteUserPick(userId: string, matchId: string): Promise<void> {
-    await db.delete(picks).where(and(eq(picks.userId, userId), eq(picks.matchId, matchId)));
-  }
-
-  async undoPickWithTransaction(params: {
-    userId: string;
-    matchId: string;
-    choice: "AGREE" | "DISAGREE";
-  }): Promise<void> {
-    await db.transaction(async (tx) => {
-      // 1. Delete the pick
-      await tx.delete(picks).where(and(eq(picks.userId, params.userId), eq(picks.matchId, params.matchId)));
-
-      // 2. Decrement community counter (with row-level lock to prevent race conditions)
-      const agreeDecrement = params.choice === "AGREE" ? 1 : 0;
-      const disagreeDecrement = params.choice === "DISAGREE" ? 1 : 0;
-
-      const [existingCounter] = await tx
-        .select()
-        .from(communityCounter)
-        .where(eq(communityCounter.matchId, params.matchId))
-        .for('update'); // Row-level lock
-
-      if (existingCounter) {
-        await tx
-          .update(communityCounter)
-          .set({
-            agreeCount: sql`GREATEST(0, ${communityCounter.agreeCount} - ${agreeDecrement})`,
-            disagreeCount: sql`GREATEST(0, ${communityCounter.disagreeCount} - ${disagreeDecrement})`,
-            updatedAt: new Date(),
-          })
-          .where(eq(communityCounter.matchId, params.matchId));
-      }
-      // If counter doesn't exist, it's OK - match may have been cleaned up
-    });
-  }
-
   async getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined> {
     const [counter] = await db.select().from(communityCounter).where(eq(communityCounter.matchId, matchId));
     return counter;
@@ -731,20 +693,6 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return counter;
-  }
-
-  async decrementCommunityCounter(matchId: string, choice: "AGREE" | "DISAGREE"): Promise<void> {
-    const agreeDecrement = choice === "AGREE" ? 1 : 0;
-    const disagreeDecrement = choice === "DISAGREE" ? 1 : 0;
-
-    await db
-      .update(communityCounter)
-      .set({
-        agreeCount: sql`GREATEST(0, ${communityCounter.agreeCount} - ${agreeDecrement})`,
-        disagreeCount: sql`GREATEST(0, ${communityCounter.disagreeCount} - ${disagreeDecrement})`,
-        updatedAt: new Date(),
-      })
-      .where(eq(communityCounter.matchId, matchId));
   }
 
   async getDailyGold(date: Date): Promise<DailyGold | undefined> {
@@ -1047,16 +995,6 @@ export class DatabaseStorage implements IStorage {
 
   async createPointsLedger(entry: InsertPointsLedger): Promise<PointsLedger> {
     const [newEntry] = await db.insert(pointsLedger).values(entry).returning();
-    
-    // Update user's totalCareerStars for all-time leaderboard
-    // Use COALESCE to handle any NULL values safely
-    await db
-      .update(users)
-      .set({
-        totalCareerStars: sql`COALESCE(${users.totalCareerStars}, 0) + ${entry.delta}`
-      })
-      .where(eq(users.id, entry.userId));
-    
     return newEntry;
   }
 
@@ -1090,184 +1028,6 @@ export class DatabaseStorage implements IStorage {
       .values(userAchievement)
       .returning();
     return newUserAchievement;
-  }
-
-  async getAllCosmetics(): Promise<Cosmetic[]> {
-    return await db.select().from(cosmetics).where(eq(cosmetics.isActive, true));
-  }
-
-  async getUserCosmetics(userId: string): Promise<UserCosmetic[]> {
-    // Filter out expired badges (where expiresAt is in the past)
-    const allUserCosmetics = await db
-      .select()
-      .from(userCosmetics)
-      .where(eq(userCosmetics.userId, userId));
-    
-    const now = new Date();
-    return allUserCosmetics.filter(uc => {
-      // Keep cosmetics that don't expire (expiresAt is null) or haven't expired yet
-      return !uc.expiresAt || uc.expiresAt > now;
-    });
-  }
-
-  async getCosmeticOwnershipCounts(): Promise<Map<string, number>> {
-    const counts = await db
-      .select({
-        cosmeticId: userCosmetics.cosmeticId,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(userCosmetics)
-      .groupBy(userCosmetics.cosmeticId);
-
-    const countsMap = new Map<string, number>();
-    for (const row of counts) {
-      countsMap.set(row.cosmeticId, row.count);
-    }
-    return countsMap;
-  }
-
-  async unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic> {
-    const existing = await db
-      .select()
-      .from(userCosmetics)
-      .where(
-        and(
-          eq(userCosmetics.userId, userId),
-          eq(userCosmetics.cosmeticId, cosmeticId)
-        )
-      )
-      .limit(1);
-
-    if (existing.length > 0) {
-      return existing[0];
-    }
-
-    // Check if this is a badge (badges expire after 7 days, colors/titles are permanent)
-    const [cosmetic] = await db
-      .select()
-      .from(cosmetics)
-      .where(eq(cosmetics.id, cosmeticId))
-      .limit(1);
-
-    const isBadge = cosmetic?.type === "BADGE";
-    const expiresAt = isBadge 
-      ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days from now
-      : null; // Permanent for colors and titles
-
-    const [newUserCosmetic] = await db
-      .insert(userCosmetics)
-      .values({
-        userId,
-        cosmeticId,
-        unlockedAt: new Date(),
-        isEquipped: false,
-        expiresAt,
-      })
-      .returning();
-    return newUserCosmetic;
-  }
-
-  async equipCosmetic(userId: string, cosmeticId: string): Promise<void> {
-    const cosmetic = await db
-      .select()
-      .from(cosmetics)
-      .where(eq(cosmetics.id, cosmeticId))
-      .limit(1);
-
-    if (cosmetic.length === 0) {
-      throw new Error("Cosmetic not found");
-    }
-
-    const cosmeticType = cosmetic[0].type;
-
-    await db
-      .update(userCosmetics)
-      .set({ isEquipped: false })
-      .where(
-        and(
-          eq(userCosmetics.userId, userId),
-          inArray(
-            userCosmetics.cosmeticId,
-            db
-              .select({ id: cosmetics.id })
-              .from(cosmetics)
-              .where(eq(cosmetics.type, cosmeticType))
-          )
-        )
-      );
-
-    await db
-      .update(userCosmetics)
-      .set({ isEquipped: true })
-      .where(
-        and(
-          eq(userCosmetics.userId, userId),
-          eq(userCosmetics.cosmeticId, cosmeticId)
-        )
-      );
-  }
-
-  async unequipCosmetic(userId: string, cosmeticId: string): Promise<void> {
-    await db
-      .update(userCosmetics)
-      .set({ isEquipped: false })
-      .where(
-        and(
-          eq(userCosmetics.userId, userId),
-          eq(userCosmetics.cosmeticId, cosmeticId)
-        )
-      );
-  }
-
-  async unlockAllCosmeticsForUser(userId: string): Promise<void> {
-    const allCosmetics = await db.select().from(cosmetics);
-    
-    for (const cosmetic of allCosmetics) {
-      await this.unlockCosmeticForUser(userId, cosmetic.id);
-    }
-  }
-
-  async applyMultipleCosmetics(userId: string, badgeId: string | null, titleId: string | null, colorId: string | null): Promise<void> {
-    const user = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-
-    if (user.length === 0) {
-      throw new Error("User not found");
-    }
-
-    const isAdmin = user[0].isAdmin;
-    const userOwnedCosmetics = await this.getUserCosmetics(userId);
-    const ownedIds = new Set(userOwnedCosmetics.map(uc => uc.cosmeticId));
-
-    const verifyOwnership = async (cosmeticId: string | null) => {
-      if (!cosmeticId) return;
-      if (!isAdmin && !ownedIds.has(cosmeticId)) {
-        throw new Error("Cosmetic not owned");
-      }
-    };
-
-    await Promise.all([
-      verifyOwnership(badgeId),
-      verifyOwnership(titleId),
-      verifyOwnership(colorId),
-    ]);
-
-    await db
-      .update(userCosmetics)
-      .set({ isEquipped: false })
-      .where(eq(userCosmetics.userId, userId));
-
-    const cosmeticsToEquip = [badgeId, titleId, colorId].filter(id => id !== null) as string[];
-
-    for (const cosmeticId of cosmeticsToEquip) {
-      if (!ownedIds.has(cosmeticId) && isAdmin) {
-        await this.unlockCosmeticForUser(userId, cosmeticId);
-      }
-      await this.equipCosmetic(userId, cosmeticId);
-    }
   }
 
   async createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner> {
@@ -1819,31 +1579,45 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (board === "stars") {
-      // Build date filter conditions (all periods use same logic now)
-      const conditions = [];
-      if (dateFilter) {
-        conditions.push(gte(pointsLedger.createdAt, dateFilter));
+      if (period === "all") {
+        const result = await db
+          .select({
+            userId: users.id,
+            username: users.username,
+            email: users.email,
+            rank: users.rank,
+            stars: users.stars,
+          })
+          .from(users)
+          .orderBy(desc(users.stars))
+          .limit(100);
+        return result;
+      } else {
+        // Build date filter conditions
+        const conditions = [];
+        if (dateFilter) {
+          conditions.push(gte(pointsLedger.createdAt, dateFilter));
+        }
+        if (endDateFilter) {
+          conditions.push(lte(pointsLedger.createdAt, endDateFilter));
+        }
+        
+        const result = await db
+          .select({
+            userId: pointsLedger.userId,
+            username: users.username,
+            email: users.email,
+            rank: users.rank,
+            stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+          })
+          .from(pointsLedger)
+          .innerJoin(users, eq(pointsLedger.userId, users.id))
+          .where(conditions.length > 0 ? and(...conditions) : undefined)
+          .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
+          .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
+          .limit(100);
+        return result;
       }
-      if (endDateFilter) {
-        conditions.push(lte(pointsLedger.createdAt, endDateFilter));
-      }
-      
-      // For all periods (including "all"), calculate from transaction history
-      const result = await db
-        .select({
-          userId: pointsLedger.userId,
-          username: users.username,
-          email: users.email,
-          rank: users.rank,
-          stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
-        })
-        .from(pointsLedger)
-        .innerJoin(users, eq(pointsLedger.userId, users.id))
-        .where(conditions.length > 0 ? and(...conditions) : undefined)
-        .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
-        .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
-        .limit(100);
-      return result;
     } else if (board === "ai_slayers") {
       // Build date filter conditions
       const conditions = [];
@@ -1985,119 +1759,59 @@ export class DatabaseStorage implements IStorage {
     totalUsers: number;
   } | null> {
     try {
-      console.log(`📊 Fetching ${period} position for user ${userId}`);
-
       const user = await this.getUser(userId);
       if (!user) {
         return null;
       }
 
-      // For stars board only
+      // For stars board only (simplest implementation)
       if (board === "stars") {
-        // ALL-TIME: Calculate from transaction history (same as weekly/monthly)
-        if (period === "all") {
-          const allTimeLeaderboard = await db
-            .select({
-              userId: pointsLedger.userId,
-              totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
-            })
-            .from(pointsLedger)
-            .groupBy(pointsLedger.userId)
-            .orderBy(desc(sum(pointsLedger.delta)));
-          
-          console.log(`📊 All-time leaderboard size: ${allTimeLeaderboard.length} users`);
-          
-          const userIndex = allTimeLeaderboard.findIndex(p => p.userId === userId);
-          const userStars = userIndex >= 0 ? allTimeLeaderboard[userIndex].totalPoints : 0;
-          const position = userIndex >= 0 ? userIndex + 1 : null;
-          const topUserStars = allTimeLeaderboard[0]?.totalPoints || 0;
-          
-          console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
-          
-          return {
-            position,
-            stars: userStars,
-            gapToFirst: position === 1 ? 0 : topUserStars - userStars,
-            topUserStars,
-            totalUsers: allTimeLeaderboard.length
-          };
-        }
+        // For now, we only track cumulative stars, not weekly/daily splits
+        // All periods use the main stars column
+        const starColumn = users.stars;
+        const userStars = user.stars || 0;
+
+        // Get top user's stars (even for zero-star users)
+        const topUserResult = await db
+          .select({ topStars: sql<number>`max(${starColumn})` })
+          .from(users);
         
-        // WEEKLY: Use same boundaries as getLeaderboard()
-        if (period === "weekly") {
-          const { start: weekStart, end: weekEnd } = this.getCurrentWeekBoundaries();
-          console.log(`📅 Week boundaries: ${weekStart.toISOString()} to ${weekEnd.toISOString()}`);
-          
-          const weeklyLeaderboard = await db
-            .select({
-              userId: pointsLedger.userId,
-              totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
-            })
-            .from(pointsLedger)
-            .where(
-              and(
-                gte(pointsLedger.createdAt, weekStart),
-                lte(pointsLedger.createdAt, weekEnd)
-              )
-            )
-            .groupBy(pointsLedger.userId)
-            .orderBy(desc(sum(pointsLedger.delta)));
-          
-          console.log(`📊 Weekly leaderboard size: ${weeklyLeaderboard.length} users`);
-          
-          const userIndex = weeklyLeaderboard.findIndex(p => p.userId === userId);
-          const userStars = userIndex >= 0 ? weeklyLeaderboard[userIndex].totalPoints : 0;
-          const position = userIndex >= 0 ? userIndex + 1 : null;
-          const topUserStars = weeklyLeaderboard[0]?.totalPoints || 0;
-          
-          console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
-          
-          return {
-            position,
-            stars: userStars,
-            gapToFirst: position === 1 ? 0 : topUserStars - userStars,
-            topUserStars,
-            totalUsers: weeklyLeaderboard.length
-          };
-        }
+        const topUserStars = topUserResult[0]?.topStars || 0;
+
+        // Count total users with stars > 0 for this period
+        const totalUsersResult = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(users)
+          .where(gt(starColumn, 0));
         
-        // MONTHLY: Use same boundaries as getLeaderboard()
-        if (period === "monthly") {
-          const { start: monthStart, end: monthEnd } = this.getCurrentMonthBoundaries();
-          console.log(`📅 Month boundaries: ${monthStart.toISOString()} to ${monthEnd.toISOString()}`);
-          
-          const monthlyLeaderboard = await db
-            .select({
-              userId: pointsLedger.userId,
-              totalPoints: sum(pointsLedger.delta).mapWith(Number).as('totalPoints'),
-            })
-            .from(pointsLedger)
-            .where(
-              and(
-                gte(pointsLedger.createdAt, monthStart),
-                lte(pointsLedger.createdAt, monthEnd)
-              )
-            )
-            .groupBy(pointsLedger.userId)
-            .orderBy(desc(sum(pointsLedger.delta)));
-          
-          console.log(`📊 Monthly leaderboard size: ${monthlyLeaderboard.length} users`);
-          
-          const userIndex = monthlyLeaderboard.findIndex(p => p.userId === userId);
-          const userStars = userIndex >= 0 ? monthlyLeaderboard[userIndex].totalPoints : 0;
-          const position = userIndex >= 0 ? userIndex + 1 : null;
-          const topUserStars = monthlyLeaderboard[0]?.totalPoints || 0;
-          
-          console.log(`✅ Returning ${period} position: ${position}, stars: ${userStars}`);
-          
+        const totalUsers = totalUsersResult[0]?.count || 0;
+
+        // If user has 0 stars, return null position but include context
+        if (userStars === 0) {
           return {
-            position,
-            stars: userStars,
-            gapToFirst: position === 1 ? 0 : topUserStars - userStars,
+            position: null,
+            stars: 0,
+            gapToFirst: topUserStars,
             topUserStars,
-            totalUsers: monthlyLeaderboard.length
+            totalUsers,
           };
         }
+
+        // Count users with more stars than current user
+        const usersAhead = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(users)
+          .where(gt(starColumn, userStars));
+        
+        const position = (usersAhead[0]?.count || 0) + 1;
+
+        return {
+          position,
+          stars: userStars,
+          gapToFirst: topUserStars - userStars,
+          topUserStars,
+          totalUsers,
+        };
       }
 
       // For other boards, return a default response for now
@@ -2112,26 +1826,6 @@ export class DatabaseStorage implements IStorage {
       console.error("Error getting user leaderboard position:", error);
       return null;
     }
-  }
-
-  private getPeriodStartDate(period: string): Date {
-    const now = new Date();
-    
-    if (period === "weekly") {
-      // Start of current week (Sunday 00:00 UTC)
-      const startOfWeek = new Date(now);
-      startOfWeek.setUTCDate(now.getUTCDate() - now.getUTCDay());
-      startOfWeek.setUTCHours(0, 0, 0, 0);
-      return startOfWeek;
-    }
-    
-    if (period === "monthly") {
-      // Start of current month (1st day, 00:00 UTC)
-      return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    }
-    
-    // Default to beginning of time
-    return new Date(0);
   }
 
   async getUserStats(userId: string): Promise<{ totalPicks: number; correctPicks: number; winRate: number; }> {
@@ -2175,6 +1869,8 @@ export class DatabaseStorage implements IStorage {
         pickChoice: picks.choice,
         pickCreatedAt: picks.createdAt,
         confidenceLevel: picks.confidenceLevel,
+        usedTripleThreat: picks.usedTripleThreat,
+        usedStreakProtection: picks.usedStreakProtection,
         matchId: matches.id,
         homeTeamId: matches.homeTeamId,
         awayTeamId: matches.awayTeamId,
@@ -2759,32 +2455,13 @@ export class DatabaseStorage implements IStorage {
     progress: number,
     target: number,
     isCompleted: boolean
-  ): Promise<UserDailyChallengeProgress & { powerUpGranted?: string } | undefined> {
+  ): Promise<UserDailyChallengeProgress | undefined> {
     const challengeDate = new Date();
     challengeDate.setUTCHours(0, 0, 0, 0);
     
     const completedAt = isCompleted ? new Date() : null;
     const challenge = await db.select().from(dailyChallenges).where(eq(dailyChallenges.id, challengeId)).limit(1);
     const bonusStarsAwarded = isCompleted && challenge.length > 0 ? challenge[0].bonusStars : 0;
-    
-    // Randomly grant bonus power-up for completed challenges (all users can earn)
-    let powerUpGranted: string | undefined;
-    if (isCompleted && bonusStarsAwarded > 0) {
-      const user = await this.getUser(userId);
-      if (user) {
-        const roll = Math.random();
-        
-        if (roll < 0.7) {
-          const commonPowerUps = ['ANALYSIS_PEEK', 'CONSENSUS_PEEK', 'SECOND_CHANCE'];
-          powerUpGranted = commonPowerUps[Math.floor(Math.random() * commonPowerUps.length)];
-        } else {
-          const rarePowerUps = ['ANALYSIS_DAY_PASS', 'CONSENSUS_DAY_PASS'];
-          powerUpGranted = rarePowerUps[Math.floor(Math.random() * rarePowerUps.length)];
-        }
-        
-        await this.earnPowerUp(userId, powerUpGranted, 1);
-      }
-    }
     
     const [updated] = await db
       .insert(userDailyChallengeProgress)
@@ -2815,7 +2492,7 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     
-    return { ...updated, powerUpGranted };
+    return updated;
   }
   
   async initializeDailyChallengesForUser(userId: string, date: Date): Promise<void> {
@@ -2846,95 +2523,6 @@ export class DatabaseStorage implements IStorage {
         });
       }
     }
-  }
-  
-  // Bounties (Season 2 system)
-  async upsertBounty(bountyData: Omit<Bounty, "createdAt">): Promise<Bounty> {
-    const [bounty] = await db
-      .insert(bounties)
-      .values(bountyData)
-      .onConflictDoUpdate({
-        target: bounties.id,
-        set: {
-          name: bountyData.name,
-          description: bountyData.description,
-          criteriaJson: bountyData.criteriaJson,
-          difficulty: bountyData.difficulty,
-          rewardType: bountyData.rewardType,
-          isActive: bountyData.isActive,
-          sortOrder: bountyData.sortOrder,
-        },
-      })
-      .returning();
-    return bounty;
-  }
-
-  async getDailyBountyOffers(date: string): Promise<DailyBountyOffer[]> {
-    const offers = await db
-      .select()
-      .from(dailyBountyOffers)
-      .where(eq(dailyBountyOffers.date, date))
-      .orderBy(asc(dailyBountyOffers.slot));
-    return offers;
-  }
-
-  async createDailyBountyOffer(offerData: Omit<InsertDailyBountyOffer, "id">): Promise<DailyBountyOffer> {
-    const [offer] = await db
-      .insert(dailyBountyOffers)
-      .values(offerData)
-      .returning();
-    return offer;
-  }
-
-  async getUserBountyForDate(userId: string, date: string, slot: number): Promise<UserBounty | undefined> {
-    const [bounty] = await db
-      .select()
-      .from(userBounties)
-      .where(
-        and(
-          eq(userBounties.userId, userId),
-          eq(userBounties.date, date),
-          eq(userBounties.slot, slot)
-        )
-      )
-      .limit(1);
-    return bounty;
-  }
-
-  async getUserActiveBounties(userId: string, date: string): Promise<UserBounty[]> {
-    const activeBounties = await db
-      .select()
-      .from(userBounties)
-      .where(
-        and(
-          eq(userBounties.userId, userId),
-          eq(userBounties.date, date),
-          eq(userBounties.status, "PENDING")
-        )
-      );
-    return activeBounties;
-  }
-
-  async createUserBounty(bountyData: Omit<InsertUserBounty, "id">): Promise<UserBounty> {
-    const [bounty] = await db
-      .insert(userBounties)
-      .values(bountyData)
-      .returning();
-    return bounty;
-  }
-
-  async updateUserBounty(id: string, data: Partial<UserBounty>): Promise<UserBounty | undefined> {
-    const [bounty] = await db
-      .update(userBounties)
-      .set({ ...data, updatedAt: new Date() })
-      .where(eq(userBounties.id, id))
-      .returning();
-    return bounty;
-  }
-
-  async grantPowerUpToInventory(userId: string, powerUpType: string): Promise<void> {
-    // Use earnPowerUp which handles the weekly inventory system
-    await this.earnPowerUp(userId, powerUpType, 1);
   }
   
   async updateStripeCustomerId(userId: string, stripeCustomerId: string | null): Promise<User | undefined> {
@@ -3068,7 +2656,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void> {
-    const weeklyPowerUps: PowerUpType[] = ['SAFETY_NET'];
+    const weeklyPowerUps: PowerUpType[] = ['DOUBLE_DOWN', 'SAFETY_NET', 'ORACLE_MODE'];
     
     for (const powerUpType of weeklyPowerUps) {
       const limits = POWER_UP_LIMITS[powerUpType];
@@ -3092,19 +2680,31 @@ export class DatabaseStorage implements IStorage {
         });
     }
   }
-  
-  async resetWeeklyPowerUpInventory(): Promise<void> {
-    const currentWeekStart = this.getCurrentWeekBoundaries().start;
-    
-    await db.delete(powerUpInventory).where(
-      eq(powerUpInventory.weekStartDate, currentWeekStart)
-    );
-  }
 
   async resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void> {
-    // No monthly power-ups anymore (removed PERFECT_WEEK)
-    // This method is kept for backwards compatibility but does nothing
-    return;
+    const monthlyPowerUps: PowerUpType[] = ['PERFECT_WEEK'];
+    
+    for (const powerUpType of monthlyPowerUps) {
+      const limits = POWER_UP_LIMITS[powerUpType];
+      
+      await db
+        .insert(userPowerUps)
+        .values({
+          userId,
+          powerUpType,
+          weekStartDate: monthStart,
+          usedCount: 0,
+          maxCount: limits.monthly,
+        })
+        .onConflictDoUpdate({
+          target: [userPowerUps.userId, userPowerUps.powerUpType, userPowerUps.weekStartDate],
+          set: {
+            usedCount: 0,
+            maxCount: limits.monthly,
+            updatedAt: new Date(),
+          },
+        });
+    }
   }
 
   async getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined> {
@@ -3113,460 +2713,6 @@ export class DatabaseStorage implements IStorage {
       .from(powerUpActivations)
       .where(eq(powerUpActivations.pickId, pickId));
     return activation;
-  }
-  
-  async earnPowerUp(userId: string, powerUpType: string, count: number = 1): Promise<void> {
-    const weekStart = this.getCurrentWeekBoundaries().start;
-    
-    await db
-      .insert(powerUpInventory)
-      .values({
-        userId,
-        powerUpType,
-        weekStartDate: weekStart,
-        count,
-      })
-      .onConflictDoUpdate({
-        target: [powerUpInventory.userId, powerUpInventory.powerUpType, powerUpInventory.weekStartDate],
-        set: {
-          count: sql`${powerUpInventory.count} + ${count}`,
-          updatedAt: new Date(),
-        },
-      });
-  }
-  
-  async usePowerUp(userId: string, powerUpType: string, matchId: string): Promise<void> {
-    const weekStart = this.getCurrentWeekBoundaries().start;
-    
-    if (matchId && (powerUpType === 'ANALYSIS_PEEK' || powerUpType === 'CONSENSUS_PEEK')) {
-      const alreadyPeeked = await this.hasUserPeekedMatch(userId, matchId, powerUpType);
-      if (alreadyPeeked) {
-        throw new Error(`Already used ${powerUpType} on this match`);
-      }
-    }
-    
-    const [inventory] = await db
-      .select()
-      .from(powerUpInventory)
-      .where(
-        and(
-          eq(powerUpInventory.userId, userId),
-          eq(powerUpInventory.powerUpType, powerUpType),
-          eq(powerUpInventory.weekStartDate, weekStart)
-        )
-      );
-    
-    if (!inventory || inventory.count <= 0) {
-      throw new Error(`No ${powerUpType} available`);
-    }
-    
-    await db
-      .update(powerUpInventory)
-      .set({
-        count: sql`${powerUpInventory.count} - 1`,
-        updatedAt: new Date(),
-      })
-      .where(eq(powerUpInventory.id, inventory.id));
-    
-    if (matchId && (powerUpType === 'ANALYSIS_PEEK' || powerUpType === 'CONSENSUS_PEEK')) {
-      await db.insert(matchPeekUsage).values({
-        userId,
-        matchId,
-        powerUpType,
-      });
-    }
-  }
-  
-  async hasUserPeekedMatch(userId: string, matchId: string, powerUpType: string): Promise<boolean> {
-    const [peek] = await db
-      .select()
-      .from(matchPeekUsage)
-      .where(
-        and(
-          eq(matchPeekUsage.userId, userId),
-          eq(matchPeekUsage.matchId, matchId),
-          eq(matchPeekUsage.powerUpType, powerUpType)
-        )
-      )
-      .limit(1);
-    
-    return !!peek;
-  }
-  
-  async getUserPeekedMatches(userId: string): Promise<MatchPeekUsage[]> {
-    return await db
-      .select()
-      .from(matchPeekUsage)
-      .where(eq(matchPeekUsage.userId, userId));
-  }
-  
-  async getPowerUpInventory(userId: string): Promise<{ [key: string]: number }> {
-    const weekStart = this.getCurrentWeekBoundaries().start;
-    
-    const inventory = await db
-      .select()
-      .from(powerUpInventory)
-      .where(
-        and(
-          eq(powerUpInventory.userId, userId),
-          eq(powerUpInventory.weekStartDate, weekStart)
-        )
-      );
-    
-    const result: { [key: string]: number } = {};
-    for (const item of inventory) {
-      result[item.powerUpType] = item.count;
-    }
-    
-    return result;
-  }
-  
-  private getETEndOfDay(): Date {
-    const now = new Date();
-    
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    
-    const parts = formatter.formatToParts(now);
-    const year = parseInt(parts.find(p => p.type === 'year')!.value);
-    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
-    const day = parseInt(parts.find(p => p.type === 'day')!.value);
-    
-    const etMidnight = new Date(`${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}T23:59:59.999-05:00`);
-    
-    return etMidnight;
-  }
-
-  async activateDayPass(userId: string, powerUpType: string): Promise<void> {
-    const now = new Date();
-    const expiresAt = this.getETEndOfDay();
-    
-    await this.usePowerUp(userId, powerUpType, 'DAY_PASS_ACTIVATION');
-    
-    await db.insert(dayPassActivations).values({
-      userId,
-      powerUpType,
-      activatedAt: now,
-      expiresAt,
-    });
-  }
-  
-  async checkDayPassActive(userId: string, powerUpType: string): Promise<boolean> {
-    const now = new Date();
-    
-    const [activation] = await db
-      .select()
-      .from(dayPassActivations)
-      .where(
-        and(
-          eq(dayPassActivations.userId, userId),
-          eq(dayPassActivations.powerUpType, powerUpType),
-          gt(dayPassActivations.expiresAt, now)
-        )
-      )
-      .orderBy(desc(dayPassActivations.createdAt))
-      .limit(1);
-    
-    return !!activation;
-  }
-  
-  async cleanupExpiredDayPasses(): Promise<void> {
-    const now = new Date();
-    
-    await db
-      .delete(dayPassActivations)
-      .where(lt(dayPassActivations.expiresAt, now));
-  }
-  
-  async getActiveDayPasses(userId: string): Promise<Array<{
-    powerUpType: string;
-    expiresAt: Date;
-    timeRemainingMs: number;
-  }>> {
-    const now = new Date();
-    
-    const activePasses = await db
-      .select()
-      .from(dayPassActivations)
-      .where(
-        and(
-          eq(dayPassActivations.userId, userId),
-          gt(dayPassActivations.expiresAt, now)
-        )
-      )
-      .orderBy(desc(dayPassActivations.createdAt));
-    
-    return activePasses.map(pass => ({
-      powerUpType: pass.powerUpType,
-      expiresAt: pass.expiresAt,
-      timeRemainingMs: pass.expiresAt.getTime() - now.getTime(),
-    }));
-  }
-  
-  async getFullPowerUpInventory(userId: string): Promise<{
-    premiumTactical: {
-      safetyNet: { available: number; max: number; resetsAt: Date };
-      secondChance: { available: number; resetsAt: Date };
-    };
-    earnedInventory: {
-      analysisPeek: number;
-      consensusPeek: number;
-      secondChance: number;
-      analysisDayPass: number;
-      consensusDayPass: number;
-      weekEndDate: Date;
-    };
-    activeDayPasses: Array<{
-      powerUpType: string;
-      expiresAt: Date;
-      timeRemainingMs: number;
-    }>;
-  }> {
-    const weekBoundaries = this.getCurrentWeekBoundaries();
-    const now = new Date();
-    
-    // Get premium tactical power-ups
-    const powerUps = await this.getUserPowerUps(userId, weekBoundaries.start);
-    
-    // Calculate next daily reset (midnight ET)
-    const nextDailyReset = new Date();
-    const etFormatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    const etParts = etFormatter.formatToParts(now);
-    const etYear = parseInt(etParts.find(p => p.type === 'year')!.value);
-    const etMonth = parseInt(etParts.find(p => p.type === 'month')!.value) - 1;
-    const etDay = parseInt(etParts.find(p => p.type === 'day')!.value);
-    nextDailyReset.setFullYear(etYear, etMonth, etDay + 1);
-    nextDailyReset.setHours(0, 0, 0, 0);
-    
-    // Get earned inventory
-    const earnedInventory = await this.getPowerUpInventory(userId);
-    
-    // Get active day passes
-    const activeDayPasses = await this.getActiveDayPasses(userId);
-    
-    return {
-      premiumTactical: {
-        safetyNet: {
-          available: powerUps['SAFETY_NET']?.available || 0,
-          max: powerUps['SAFETY_NET']?.max || 2,
-          resetsAt: weekBoundaries.end,
-        },
-        secondChance: {
-          available: 1, // Always 1 per day for all users
-          resetsAt: nextDailyReset,
-        },
-      },
-      earnedInventory: {
-        analysisPeek: earnedInventory['ANALYSIS_PEEK'] || 0,
-        consensusPeek: earnedInventory['CONSENSUS_PEEK'] || 0,
-        secondChance: earnedInventory['SECOND_CHANCE'] || 0,
-        analysisDayPass: earnedInventory['ANALYSIS_DAY_PASS'] || 0,
-        consensusDayPass: earnedInventory['CONSENSUS_DAY_PASS'] || 0,
-        weekEndDate: weekBoundaries.end,
-      },
-      activeDayPasses,
-    };
-  }
-
-  /**
-   * Check if premium user has used daily Second Chance today (ET timezone)
-   */
-  async hasUsedDailySecondChance(userId: string): Promise<boolean> {
-    const now = new Date();
-    
-    // Get today's midnight ET using DST-aware helper
-    const etFormatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    const etParts = etFormatter.formatToParts(now);
-    const etYear = parseInt(etParts.find(p => p.type === 'year')!.value);
-    const etMonth = parseInt(etParts.find(p => p.type === 'month')!.value) - 1;
-    const etDay = parseInt(etParts.find(p => p.type === 'day')!.value);
-    
-    const todayStart = this.getETMidnightUTC(etYear, etMonth, etDay);
-    
-    const [usage] = await db
-      .select()
-      .from(powerUpUsageLog)
-      .where(
-        and(
-          eq(powerUpUsageLog.userId, userId),
-          eq(powerUpUsageLog.powerUpType, 'SECOND_CHANCE'),
-          gte(powerUpUsageLog.usedAt, todayStart)
-        )
-      )
-      .limit(1);
-    
-    return !!usage;
-  }
-
-  /**
-   * Use Second Chance to undo a pick
-   * Handles both premium (1/day) and free users (earned inventory)
-   */
-  async useSecondChance(userId: string, matchId: string): Promise<{
-    success: boolean;
-    error?: string;
-    remainingToday: number;
-  }> {
-    // 1. Check if user has a pick on this match
-    const [userPick] = await db
-      .select()
-      .from(picks)
-      .where(
-        and(
-          eq(picks.userId, userId),
-          eq(picks.matchId, matchId)
-        )
-      )
-      .limit(1);
-    
-    if (!userPick) {
-      return {
-        success: false,
-        error: 'No pick found for this match',
-        remainingToday: 0,
-      };
-    }
-    
-    // 2. Check if match has already started
-    const [match] = await db
-      .select()
-      .from(matches)
-      .where(eq(matches.id, matchId))
-      .limit(1);
-    
-    if (!match) {
-      return {
-        success: false,
-        error: 'Match not found',
-        remainingToday: 0,
-      };
-    }
-    
-    const now = new Date();
-    if (new Date(match.startTime) <= now) {
-      return {
-        success: false,
-        error: 'Cannot undo pick after match has started',
-        remainingToday: 0,
-      };
-    }
-    
-    // 3. Check if user is premium
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    
-    if (!user) {
-      return {
-        success: false,
-        error: 'User not found',
-        remainingToday: 0,
-      };
-    }
-    
-    const isPremium = user.subscriptionStatus !== 'free';
-    
-    let hasSecondChance = false;
-    let remainingAfterUse = 0;
-    
-    if (isPremium) {
-      // Premium users: 1 per day (check if already used today)
-      const hasUsedToday = await this.hasUsedDailySecondChance(userId);
-      
-      if (hasUsedToday) {
-        return {
-          success: false,
-          error: 'Daily Second Chance already used today',
-          remainingToday: 0,
-        };
-      }
-      
-      hasSecondChance = true;
-      remainingAfterUse = 0; // Premium only gets 1/day
-    } else {
-      // Free users: Check earned inventory
-      const weekStart = this.getCurrentWeekBoundaries().start;
-      const [inventory] = await db
-        .select()
-        .from(powerUpInventory)
-        .where(
-          and(
-            eq(powerUpInventory.userId, userId),
-            eq(powerUpInventory.powerUpType, 'SECOND_CHANCE'),
-            eq(powerUpInventory.weekStartDate, weekStart)
-          )
-        )
-        .limit(1);
-      
-      if (!inventory || inventory.count <= 0) {
-        return {
-          success: false,
-          error: 'No Second Chance power-ups available',
-          remainingToday: 0,
-        };
-      }
-      
-      hasSecondChance = true;
-      remainingAfterUse = inventory.count - 1;
-      
-      // Decrement inventory
-      await db
-        .update(powerUpInventory)
-        .set({ 
-          count: sql`${powerUpInventory.count} - 1`,
-          updatedAt: new Date()
-        })
-        .where(eq(powerUpInventory.id, inventory.id));
-    }
-    
-    if (!hasSecondChance) {
-      return {
-        success: false,
-        error: 'No Second Chance available',
-        remainingToday: 0,
-      };
-    }
-    
-    // 4. Delete the pick
-    await db
-      .delete(picks)
-      .where(
-        and(
-          eq(picks.userId, userId),
-          eq(picks.matchId, matchId)
-        )
-      );
-    
-    // 5. Log usage
-    await db.insert(powerUpUsageLog).values({
-      userId,
-      powerUpType: 'SECOND_CHANCE',
-      matchId,
-      usedAt: new Date(),
-    });
-    
-    console.log(`🔄 User ${userId} used Second Chance to undo pick on match ${matchId}`);
-    
-    return {
-      success: true,
-      remainingToday: remainingAfterUse,
-    };
   }
 }
 

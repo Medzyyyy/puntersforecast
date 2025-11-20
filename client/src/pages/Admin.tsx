@@ -1,10 +1,10 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, RefreshCw } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -38,36 +38,14 @@ interface SystemStats {
 
 export default function Admin() {
   const [searchTerm, setSearchTerm] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [premiumMonths, setPremiumMonths] = useState("1");
   const [banReason, setBanReason] = useState("");
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
 
-  // Debounce search term to avoid too many API calls
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchTerm);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
-  // Server-side search - includes search parameter in queryKey
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
-    queryKey: ['/api/admin/users', debouncedSearch ? { search: debouncedSearch } : {}],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (debouncedSearch) {
-        params.append('search', debouncedSearch);
-      }
-      const url = `/api/admin/users${params.toString() ? `?${params.toString()}` : ''}`;
-      const response = await fetch(url, {
-        credentials: 'include',
-      });
-      if (!response.ok) throw new Error('Failed to fetch users');
-      return response.json();
-    },
+    queryKey: ['/api/admin/users'],
   });
   
   const users = usersResponse?.users;
@@ -200,56 +178,6 @@ export default function Admin() {
     },
   });
 
-  const recalculateRanksMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest('POST', '/api/admin/recalculate-ranks', {});
-      return await response.json();
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
-      toast({
-        title: "Ranks Recalculated",
-        description: `Successfully updated ${data.updated} user ranks based on career stars`,
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to recalculate ranks",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const unlockAllCosmeticsMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/admin/cosmetics/unlock-all', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to unlock cosmetics');
-      }
-      return await response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/cosmetics'] });
-      toast({
-        title: "Cosmetics Unlocked",
-        description: "All cosmetics have been unlocked for your admin account",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to unlock cosmetics",
-        variant: "destructive",
-      });
-    },
-  });
-
   // Check if current user is admin
   if (!currentUser || !currentUser.isAdmin) {
     return (
@@ -274,6 +202,12 @@ export default function Admin() {
       </div>
     );
   }
+
+  const filteredUsers = users?.filter(user =>
+    user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (user.displayName && user.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
+  ) || [];
 
   if (isLoading) {
     return (
@@ -351,56 +285,6 @@ export default function Admin() {
           </div>
         )}
 
-        {/* System Maintenance */}
-        <Card className="border-yellow-500/50">
-          <CardHeader>
-            <CardTitle className="font-mono flex items-center gap-2 text-yellow-500">
-              <RefreshCw className="w-5 h-5" />
-              SYSTEM MAINTENANCE
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="font-mono font-bold">Recalculate User Ranks</div>
-                  <div className="font-mono text-sm text-muted-foreground">
-                    Fixes rank/stars sync issues by recalculating all user ranks from points ledger
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  className="font-mono hover-elevate active-elevate-2"
-                  onClick={() => recalculateRanksMutation.mutate()}
-                  disabled={recalculateRanksMutation.isPending}
-                  data-testid="button-fix-ranks"
-                >
-                  <RefreshCw className={`w-4 h-4 mr-2 ${recalculateRanksMutation.isPending ? 'animate-spin' : ''}`} />
-                  {recalculateRanksMutation.isPending ? "Fixing..." : "Fix Ranks"}
-                </Button>
-              </div>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-border pt-4">
-                <div className="space-y-1">
-                  <div className="font-mono font-bold">Unlock All Cosmetics</div>
-                  <div className="font-mono text-sm text-muted-foreground">
-                    Unlock all cosmetic items for admin account (badges, titles, colors)
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  className="font-mono hover-elevate active-elevate-2"
-                  onClick={() => unlockAllCosmeticsMutation.mutate()}
-                  disabled={unlockAllCosmeticsMutation.isPending}
-                  data-testid="button-unlock-cosmetics"
-                >
-                  <Crown className="w-4 h-4 mr-2" />
-                  {unlockAllCosmeticsMutation.isPending ? "Unlocking..." : "Unlock All"}
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Search */}
         <Card>
           <CardHeader>
@@ -423,11 +307,11 @@ export default function Admin() {
         {/* User List */}
         <Card>
           <CardHeader>
-            <CardTitle className="font-mono">USER LIST ({users?.length || 0})</CardTitle>
+            <CardTitle className="font-mono">USER LIST ({filteredUsers.length})</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {users?.map((user: AdminUser) => (
+              {filteredUsers.map((user) => (
                 <div
                   key={user.id}
                   className="border-2 border-border rounded-none p-4 hover-elevate"
@@ -657,7 +541,7 @@ export default function Admin() {
                 </div>
               ))}
 
-              {(!users || users.length === 0) && (
+              {filteredUsers.length === 0 && (
                 <div className="text-center py-8 font-mono text-muted-foreground" data-testid="text-no-users">
                   No users found
                 </div>

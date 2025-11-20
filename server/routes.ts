@@ -12,8 +12,8 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, powerUpUsageLog, userBounties } from "@shared/schema";
-import { eq, sql, desc, and, inArray, lte, gte, or } from "drizzle-orm";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress } from "@shared/schema";
+import { eq, sql, desc, and, inArray, lte, gte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
@@ -92,15 +92,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Mount admin routes
   registerAdminRoutes(app);
-
-  // Health check endpoint for deployment monitoring
-  app.get('/health', (req, res) => {
-    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
-  });
-
-  app.get('/api/health', (req, res) => {
-    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
-  });
 
   // ===== STRIPE SUBSCRIPTION ROUTES (from javascript_stripe blueprint) =====
   
@@ -529,8 +520,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   /**
    * GET /api/powerups/available
-   * Returns user's current utility power-up availability (Second Chance & Consensus View)
-   * Note: These are available to ALL users (free + premium), with bonuses from daily challenges
+   * Returns user's current power-up availability (NEW: counter-based system)
    */
   app.get("/api/powerups/available", isAuthenticated, async (req: any, res) => {
     try {
@@ -544,11 +534,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Daily limits for utility power-ups (available to all users)
-      const SECOND_CHANCE_DAILY_LIMIT = 1;
-      const CONSENSUS_VIEW_DAILY_LIMIT = 1;
+      // Check premium status
+      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
+      if (!isPremium) {
+        return res.json({
+          tripleThreatsAvailable: 0,
+          streakProtectionsAvailable: 0,
+        });
+      }
 
-      // Check if daily reset needed
+      // Daily limits
+      const TRIPLE_THREAT_DAILY_LIMIT = 1;
+      const STREAK_PROTECTION_DAILY_LIMIT = 1;
+
+      // Check if daily reset needed (same logic as pick creation)
       const now = new Date();
       const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
       let needsReset = false;
@@ -563,21 +562,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         needsReset = etNowDay > etLastResetDay;
       }
 
-      let currentSecondChancesUsed = user.secondChancesUsedToday || 0;
-      let currentConsensusViewsUsed = user.consensusViewsUsedToday || 0;
-      let bonusSecondChances = user.bonusSecondChances || 0;
-      let bonusConsensusViews = user.bonusConsensusViews || 0;
+      let currentTripleThreatsUsed = user.tripleThreatsUsedToday || 0;
+      let currentStreakProtectionsUsed = user.streakProtectionsUsedToday || 0;
       
       if (needsReset) {
-        currentSecondChancesUsed = 0;
-        currentConsensusViewsUsed = 0;
-        bonusSecondChances = 0;
-        bonusConsensusViews = 0;
+        currentTripleThreatsUsed = 0;
+        currentStreakProtectionsUsed = 0;
+        // Note: Reset happens lazily on next pick submission
       }
 
       res.json({
-        secondChancesAvailable: Math.max(0, SECOND_CHANCE_DAILY_LIMIT + bonusSecondChances - currentSecondChancesUsed),
-        consensusViewsAvailable: Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT + bonusConsensusViews - currentConsensusViewsUsed),
+        tripleThreatsAvailable: Math.max(0, TRIPLE_THREAT_DAILY_LIMIT - currentTripleThreatsUsed),
+        streakProtectionsAvailable: Math.max(0, STREAK_PROTECTION_DAILY_LIMIT - currentStreakProtectionsUsed),
       });
     } catch (error: any) {
       console.error("Error fetching power-ups:", error);
@@ -613,7 +609,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Validate power-up type
-      const validPowerUps = ['SAFETY_NET'];
+      const validPowerUps = ['DOUBLE_DOWN', 'SAFETY_NET', 'ORACLE_MODE', 'PERFECT_WEEK'];
       if (!validPowerUps.includes(powerUpType)) {
         return res.status(400).json({ error: "Invalid power-up type" });
       }
@@ -690,510 +686,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error fetching power-up activations:", error);
       res.status(500).json({ error: "Failed to fetch activations" });
-    }
-  });
-
-  /**
-   * GET /api/powerups/inventory
-   * Get user's earned power-up inventory (free users earn through challenges)
-   */
-  app.get("/api/powerups/inventory", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const inventory = await storage.getPowerUpInventory(userId);
-
-      // Transform to camelCase for frontend
-      res.json({
-        analysisPeek: inventory['ANALYSIS_PEEK'] || 0,
-        consensusPeek: inventory['CONSENSUS_PEEK'] || 0,
-        secondChance: inventory['SECOND_CHANCE'] || 0,
-      });
-    } catch (error: any) {
-      console.error("Error fetching power-up inventory:", error);
-      res.status(500).json({ error: "Failed to fetch inventory" });
-    }
-  });
-
-  /**
-   * GET /api/powerups/peeked-matches
-   * Get all matches the user has peeked (for unlocking content)
-   */
-  app.get("/api/powerups/peeked-matches", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const peekedMatches = await storage.getUserPeekedMatches(userId);
-
-      res.json({ peekedMatches });
-    } catch (error: any) {
-      console.error("Error fetching peeked matches:", error);
-      res.status(500).json({ error: "Failed to fetch peeked matches" });
-    }
-  });
-
-  /**
-   * POST /api/powerups/use-peek
-   * Use a single-match peek power-up (Analysis Peek or Consensus Peek)
-   */
-  app.post("/api/powerups/use-peek", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const { powerUpType, matchId } = req.body;
-
-      if (!powerUpType || !matchId) {
-        return res.status(400).json({ error: "Missing powerUpType or matchId" });
-      }
-
-      const validPeekTypes = ['ANALYSIS_PEEK', 'CONSENSUS_PEEK'];
-      if (!validPeekTypes.includes(powerUpType)) {
-        return res.status(400).json({ error: "Invalid peek power-up type" });
-      }
-
-      await storage.usePowerUp(userId, powerUpType, matchId);
-
-      res.json({ success: true, message: `${powerUpType} used successfully` });
-    } catch (error: any) {
-      console.error("Error using peek power-up:", error);
-      res.status(500).json({ error: error.message || "Failed to use power-up" });
-    }
-  });
-
-  /**
-   * POST /api/powerups/activate-day-pass
-   * Activate a day pass (Analysis Day Pass or Consensus Day Pass)
-   */
-  app.post("/api/powerups/activate-day-pass", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const { powerUpType } = req.body;
-
-      if (!powerUpType) {
-        return res.status(400).json({ error: "Missing powerUpType" });
-      }
-
-      const validDayPassTypes = ['ANALYSIS_DAY_PASS', 'CONSENSUS_DAY_PASS'];
-      if (!validDayPassTypes.includes(powerUpType)) {
-        return res.status(400).json({ error: "Invalid day pass type" });
-      }
-
-      const alreadyActive = await storage.checkDayPassActive(userId, powerUpType);
-      if (alreadyActive) {
-        return res.status(400).json({ error: "Day pass already active" });
-      }
-
-      await storage.activateDayPass(userId, powerUpType);
-
-      res.json({ success: true, message: `${powerUpType} activated until 11:59 PM ET` });
-    } catch (error: any) {
-      console.error("Error activating day pass:", error);
-      res.status(500).json({ error: error.message || "Failed to activate day pass" });
-    }
-  });
-
-  /**
-   * GET /api/powerups/day-pass-status
-   * Check if user has active day passes
-   */
-  app.get("/api/powerups/day-pass-status", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const analysisActive = await storage.checkDayPassActive(userId, 'ANALYSIS_DAY_PASS');
-      const consensusActive = await storage.checkDayPassActive(userId, 'CONSENSUS_DAY_PASS');
-
-      res.json({
-        analysisActive,
-        consensusActive,
-      });
-    } catch (error: any) {
-      console.error("Error checking day pass status:", error);
-      res.status(500).json({ error: "Failed to check day pass status" });
-    }
-  });
-
-  /**
-   * GET /api/powerups/active-day-passes
-   * Get active day passes with expiration times
-   */
-  app.get("/api/powerups/active-day-passes", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const activePasses = await storage.getActiveDayPasses(userId);
-      
-      // Check if analysis or consensus pass is active
-      const analysisPass = activePasses.find(p => p.powerUpType === 'ANALYSIS_DAY_PASS');
-      const consensusPass = activePasses.find(p => p.powerUpType === 'CONSENSUS_DAY_PASS');
-
-      res.json({
-        analysisPassActive: !!analysisPass,
-        consensusPassActive: !!consensusPass,
-        expiresAt: analysisPass?.expiresAt || consensusPass?.expiresAt || null,
-      });
-    } catch (error: any) {
-      console.error("Error fetching active day passes:", error);
-      res.status(500).json({ error: "Failed to fetch active day passes" });
-    }
-  });
-
-  /**
-   * POST /api/powerups/use-second-chance
-   * Use Second Chance to undo a pick (premium: 1/day, free: earned inventory)
-   */
-  app.post("/api/powerups/use-second-chance", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const { matchId } = req.body;
-      if (!matchId) {
-        return res.status(400).json({ error: "Match ID required" });
-      }
-
-      const result = await storage.useSecondChance(userId, matchId);
-
-      if (!result.success) {
-        return res.status(400).json({ error: result.error || 'Cannot use Second Chance' });
-      }
-
-      res.json({
-        success: true,
-        remainingToday: result.remainingToday,
-        message: 'Pick undone successfully',
-      });
-    } catch (error: any) {
-      console.error("Error using Second Chance:", error);
-      res.status(500).json({ error: error.message || "Failed to use Second Chance" });
-    }
-  });
-
-  /**
-   * GET /api/powerups/full-inventory
-   * Get comprehensive power-up inventory for profile display (owner only)
-   */
-  app.get("/api/powerups/full-inventory", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const inventory = await storage.getFullPowerUpInventory(userId);
-
-      res.json(inventory);
-    } catch (error: any) {
-      console.error("Error fetching full power-up inventory:", error);
-      res.status(500).json({ error: "Failed to fetch power-up inventory" });
-    }
-  });
-
-  /**
-   * GET /api/powerups/match-unlocks/:matchId
-   * Check if analysis/consensus has been unlocked for a specific match
-   */
-  app.get("/api/powerups/match-unlocks/:matchId", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      const { matchId } = req.params;
-
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      // Check if user used peek power-ups on this match
-      const usageRecords = await db
-        .select()
-        .from(powerUpUsageLog)
-        .where(
-          and(
-            eq(powerUpUsageLog.userId, userId),
-            eq(powerUpUsageLog.matchId, matchId),
-            or(
-              eq(powerUpUsageLog.powerUpType, 'ANALYSIS_PEEK'),
-              eq(powerUpUsageLog.powerUpType, 'CONSENSUS_PEEK')
-            )
-          )
-        );
-
-      const analysisUnlocked = usageRecords.some(r => r.powerUpType === 'ANALYSIS_PEEK');
-      const consensusUnlocked = usageRecords.some(r => r.powerUpType === 'CONSENSUS_PEEK');
-
-      res.json({
-        analysisUnlocked,
-        consensusUnlocked,
-      });
-    } catch (error: any) {
-      console.error("Error checking match unlocks:", error);
-      res.status(500).json({ error: "Failed to check match unlocks" });
-    }
-  });
-
-  // ==================== BOUNTIES (SEASON 2) ====================
-
-  // Get today's 4 daily bounties
-  app.get("/api/bounties/daily", isAuthenticated, async (req: any, res) => {
-    try {
-      const { featureFlags } = await import('./config/feature-flags');
-      
-      if (!featureFlags.ENABLE_BOUNTIES) {
-        return res.status(404).json({ error: "Bounties feature not enabled" });
-      }
-
-      const userId = req.session.userId;
-      const { getCurrentDateET, getAvailableBountiesForUser } = await import('./bounty-system');
-      const dateET = getCurrentDateET();
-
-      const bounties = await getAvailableBountiesForUser(userId, dateET);
-      res.json({ bounties, date: dateET });
-    } catch (error: any) {
-      console.error("Error fetching daily bounties:", error);
-      res.status(500).json({ error: "Failed to fetch daily bounties" });
-    }
-  });
-
-  // Select a bounty for the user
-  app.post("/api/bounties/select", isAuthenticated, async (req: any, res) => {
-    try {
-      const { featureFlags } = await import('./config/feature-flags');
-      
-      if (!featureFlags.ENABLE_BOUNTIES) {
-        return res.status(404).json({ error: "Bounties feature not enabled" });
-      }
-
-      const userId = req.session.userId;
-      const { bountyId, slot } = req.body;
-
-      if (!bountyId) {
-        return res.status(400).json({ error: "Bounty ID is required" });
-      }
-
-      const { getCurrentDateET, selectBountyForUser } = await import('./bounty-system');
-      const dateET = getCurrentDateET();
-
-      const userBounty = await selectBountyForUser(userId, bountyId, dateET, slot || 1);
-      res.json({ userBounty });
-    } catch (error: any) {
-      console.error("Error selecting bounty:", error);
-      res.status(400).json({ error: error.message || "Failed to select bounty" });
-    }
-  });
-
-  // Get user's active bounties with progress
-  app.get("/api/bounties/my-active", isAuthenticated, async (req: any, res) => {
-    try {
-      const { featureFlags } = await import('./config/feature-flags');
-      
-      if (!featureFlags.ENABLE_BOUNTIES) {
-        return res.status(404).json({ error: "Bounties feature not enabled" });
-      }
-
-      const userId = req.session.userId;
-      const { getCurrentDateET } = await import('./bounty-system');
-      const dateET = getCurrentDateET();
-
-      const activeBounties = await storage.getUserActiveBounties(userId, dateET);
-      res.json({ activeBounties, date: dateET });
-    } catch (error: any) {
-      console.error("Error fetching active bounties:", error);
-      res.status(500).json({ error: "Failed to fetch active bounties" });
-    }
-  });
-
-  // Get user's bounty progress (all statuses) for a date
-  app.get("/api/bounties/progress", isAuthenticated, async (req: any, res) => {
-    try {
-      const { featureFlags } = await import('./config/feature-flags');
-      
-      if (!featureFlags.ENABLE_BOUNTIES) {
-        return res.status(404).json({ error: "Bounties feature not enabled" });
-      }
-
-      const userId = req.session.userId;
-      const { date } = req.query;
-      
-      const { getCurrentDateET } = await import('./bounty-system');
-      const dateET = date as string || getCurrentDateET();
-
-      // Get all bounties for this date (not just active)
-      const bounties = await db
-        .select()
-        .from(userBounties)
-        .where(
-          and(
-            eq(userBounties.userId, userId),
-            eq(userBounties.date, dateET)
-          )
-        );
-
-      res.json({ bounties, date: dateET });
-    } catch (error: any) {
-      console.error("Error fetching bounty progress:", error);
-      res.status(500).json({ error: "Failed to fetch bounty progress" });
-    }
-  });
-
-  // ==================== COSMETICS ====================
-
-  // Get all cosmetics with unlock status for current user
-  app.get("/api/cosmetics", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session.userId;
-      const allCosmetics = await storage.getAllCosmetics();
-      const userCosmetics = await storage.getUserCosmetics(userId);
-      const ownershipCounts = await storage.getCosmeticOwnershipCounts();
-      const totalUsers = await storage.getUserCount();
-
-      const userCosmeticMap = new Map(
-        userCosmetics.map((uc) => [uc.cosmeticId, uc])
-      );
-
-      const cosmeticsWithStatus = allCosmetics.map((cosmetic) => {
-        const userCosmetic = userCosmeticMap.get(cosmetic.id);
-        return {
-          ...cosmetic,
-          unlocked: !!userCosmetic,
-          equipped: userCosmetic?.isEquipped || false,
-          unlockedAt: userCosmetic?.unlockedAt || null,
-          expiresAt: userCosmetic?.expiresAt || null, // Include expiration for badges
-          ownershipCount: ownershipCounts.get(cosmetic.id) || 0,
-        };
-      });
-
-      // Disable caching to ensure fresh data after cosmetic updates
-      res.setHeader("Cache-Control", "no-store, max-age=0");
-      res.setHeader("Pragma", "no-cache");
-      res.setHeader("Expires", "0");
-      
-      res.json({ cosmetics: cosmeticsWithStatus, totalUsers });
-    } catch (error: any) {
-      console.error("Error fetching cosmetics:", error);
-      res.status(500).json({ error: "Failed to fetch cosmetics" });
-    }
-  });
-
-  // Get user's cosmetics collection
-  app.get("/api/users/:userId/cosmetics", async (req: any, res) => {
-    try {
-      const { userId } = req.params;
-      const userCosmetics = await storage.getUserCosmetics(userId);
-
-      const cosmeticIds = userCosmetics.map((uc) => uc.cosmeticId);
-      const allCosmetics = await storage.getAllCosmetics();
-      const cosmeticsMap = new Map(allCosmetics.map((c) => [c.id, c]));
-
-      const collection = userCosmetics.map((uc) => {
-        const cosmetic = cosmeticsMap.get(uc.cosmeticId);
-        return {
-          ...cosmetic,
-          unlocked: true,
-          equipped: uc.isEquipped,
-          unlockedAt: uc.unlockedAt,
-          expiresAt: uc.expiresAt, // Include expiration for badges (null for colors/titles)
-        };
-      });
-
-      // Disable caching to ensure fresh data after cosmetic updates
-      res.setHeader("Cache-Control", "no-store, max-age=0");
-      res.setHeader("Pragma", "no-cache");
-      res.setHeader("Expires", "0");
-
-      res.json({ cosmetics: collection });
-    } catch (error: any) {
-      console.error("Error fetching user cosmetics:", error);
-      res.status(500).json({ error: "Failed to fetch user cosmetics" });
-    }
-  });
-
-  // Equip a cosmetic
-  app.post("/api/cosmetics/:id/equip", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session.userId;
-      const { id: cosmeticId } = req.params;
-
-      const userCosmetics = await storage.getUserCosmetics(userId);
-      const hasCosmetic = userCosmetics.some((uc) => uc.cosmeticId === cosmeticId);
-
-      if (!hasCosmetic) {
-        return res.status(403).json({ error: "Cosmetic not unlocked" });
-      }
-
-      await storage.equipCosmetic(userId, cosmeticId);
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error("Error equipping cosmetic:", error);
-      res.status(500).json({ error: error.message || "Failed to equip cosmetic" });
-    }
-  });
-
-  // Unequip a cosmetic
-  app.post("/api/cosmetics/:id/unequip", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session.userId;
-      const { id: cosmeticId } = req.params;
-
-      await storage.unequipCosmetic(userId, cosmeticId);
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error("Error unequipping cosmetic:", error);
-      res.status(500).json({ error: "Failed to unequip cosmetic" });
-    }
-  });
-
-  // Apply multiple cosmetics at once
-  app.post("/api/cosmetics/apply", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session.userId;
-      const { badgeId, titleId, colorId } = req.body;
-      
-      console.log("[COSMETICS] Applying cosmetics for user:", userId);
-      console.log("[COSMETICS] Badge:", badgeId, "Title:", titleId, "Color:", colorId);
-
-      await storage.applyMultipleCosmetics(userId, badgeId || null, titleId || null, colorId || null);
-      
-      console.log("[COSMETICS] Successfully applied cosmetics");
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error("[COSMETICS] Error applying cosmetics:", error);
-      res.status(500).json({ error: error.message || "Failed to apply cosmetics" });
-    }
-  });
-
-  // Admin: Unlock all cosmetics
-  app.post("/api/admin/cosmetics/unlock-all", isAuthenticated, async (req: any, res) => {
-    try {
-      const user = await storage.getUser(req.session.userId);
-      if (!user?.isAdmin) {
-        return res.status(403).json({ error: "Admin access required" });
-      }
-
-      await storage.unlockAllCosmeticsForUser(req.session.userId);
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error("Error unlocking all cosmetics:", error);
-      res.status(500).json({ error: "Failed to unlock all cosmetics" });
     }
   });
 
@@ -1353,12 +845,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Check if user is premium (for other features)
+      // Check if user is premium (for analysis access)
       const user = userId ? await storage.getUser(userId) : null;
       const { isPremiumUser } = await import("./utils/premium");
       const hasAnalysisAccess = isPremiumUser(user);
       
-      // Full analysis is now FREE for all users
+      // Match has started - show analysis to everyone
+      const matchStarted = new Date(randomMatch.startTime).getTime() < currentTime;
+      const showFullAnalysis = matchStarted || hasAnalysisAccess;
+      
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
         match: {
@@ -1375,7 +870,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           confidencePct: prediction.confidencePct,
           rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
-          fullAnalysis: prediction.fullAnalysis, // Free for all users
+          fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
@@ -1505,14 +1000,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session.userId;
       
-      // Validate request body
+      // Validate request body - return 400 for validation errors
       const parseResult = insertPickSchema.safeParse(req.body);
       if (!parseResult.success) {
         return res.status(400).json({ message: "Invalid request data" });
       }
       const validated = parseResult.data;
 
-      // Validate match status and time
+      // Validate match status and time - only allow picks on SCHEDULED matches before start time
       const match = await storage.getMatch(validated.matchId);
       if (!match) {
         return res.status(404).json({ message: "Match not found" });
@@ -1521,7 +1016,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Cannot pick on matches that have started or finished" });
       }
       
-      // Time-based check - reject picks after match start
+      // Additional time-based check - reject picks after match start time (even if status hasn't updated)
       const currentTime = Date.now();
       const matchStartTime = new Date(match.startTime).getTime();
       if (currentTime > matchStartTime) {
@@ -1533,21 +1028,103 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Pick already made for this match" });
       }
 
+      // SERVER-SIDE POWER-UP MANAGEMENT
       const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
 
-      // Create pick (no power-up validation needed - confidence levels are free for all)
+      // Daily limits
+      const TRIPLE_THREAT_DAILY_LIMIT = 1;
+      const STREAK_PROTECTION_DAILY_LIMIT = 1;
+
+      // Check if daily reset needed (11:59 PM ET boundary)
+      const now = new Date();
+      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
+      let needsReset = false;
+      
+      if (!lastReset) {
+        needsReset = true;
+      } else {
+        // Check if we've crossed the daily boundary (11:59 PM ET)
+        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
+        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
+        needsReset = etNowDay > etLastResetDay;
+      }
+
+      // Reset counters if needed
+      let currentTripleThreatsUsed = user.tripleThreatsUsedToday || 0;
+      let currentStreakProtectionsUsed = user.streakProtectionsUsedToday || 0;
+      
+      if (needsReset) {
+        currentTripleThreatsUsed = 0;
+        currentStreakProtectionsUsed = 0;
+        await storage.updateUser(userId, {
+          tripleThreatsUsedToday: 0,
+          streakProtectionsUsedToday: 0,
+          lastPowerUpReset: now,
+        });
+      }
+
+      // SECURITY: Validate HIGH confidence requires Triple Threat
+      if (validated.confidenceLevel === 'HIGH' && !validated.usedTripleThreat) {
+        return res.status(400).json({ 
+          message: "HIGH confidence requires Triple Threat power-up" 
+        });
+      }
+
+      // Check premium status (only pre-transaction check - limits enforced inside transaction)
+      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
+
+      // SECURITY: Premium-only features (basic check before transaction)
+      if (validated.usedTripleThreat && !isPremium) {
+        return res.status(400).json({ message: "Triple Threat is a premium feature" });
+      }
+      if (validated.usedStreakProtection && !isPremium) {
+        return res.status(400).json({ message: "Streak Protection is a premium feature" });
+      }
+
+      // Prepare ledger entries for audit trail
+      const ledgerEntries = [];
+      if (validated.usedTripleThreat) {
+        ledgerEntries.push({
+          userId,
+          matchId: validated.matchId,
+          delta: 0,
+          reason: 'POWER_UP_TRIPLE_THREAT',
+        });
+      }
+      if (validated.usedStreakProtection) {
+        ledgerEntries.push({
+          userId,
+          matchId: validated.matchId,
+          delta: 0,
+          reason: 'POWER_UP_STREAK_PROTECTION',
+        });
+      }
+
+      // Execute all mutations atomically in a single transaction
+      // Transaction locks user row, validates limits, and atomically increments counters
       await storage.createPickWithTransaction({
         pick: {
           matchId: validated.matchId,
           userId,
           choice: validated.choice,
           confidenceLevel: validated.confidenceLevel,
+          usedTripleThreat: validated.usedTripleThreat,
+          usedStreakProtection: validated.usedStreakProtection,
+        },
+        powerUpValidation: {
+          usedTripleThreat: validated.usedTripleThreat,
+          usedStreakProtection: validated.usedStreakProtection,
+          tripleThreatLimit: TRIPLE_THREAT_DAILY_LIMIT,
+          streakProtectionLimit: STREAK_PROTECTION_DAILY_LIMIT,
+          lastResetDate: user.lastPowerUpReset,
         },
         choice: validated.choice as "AGREE" | "DISAGREE",
-        ledgerEntries: [], // No power-up ledger entries needed
+        ledgerEntries,
       });
 
       // Generate username if needed (user already fetched above)
@@ -1587,161 +1164,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       console.error("Error creating pick:", error);
+      
+      // Handle typed domain errors with proper HTTP status codes
+      if (error instanceof storage.PowerUpLimitExceededError) {
+        return res.status(400).json({ message: error.message });
+      }
+      if (error instanceof storage.UserNotFoundError) {
+        return res.status(404).json({ message: error.message });
+      }
+      
+      // All other errors are server failures
       res.status(500).json({ message: "Failed to create pick" });
     }
   });
 
-  /**
-   * POST /api/picks/undo
-   * Undo the most recent pick (Second Chance power-up)
-   */
-  app.post('/api/picks/undo', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const { matchId } = req.body;
-      if (!matchId) {
-        return res.status(400).json({ message: "Missing matchId" });
-      }
-
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ message: "User not found" });
-      }
-
-      // Check premium status
-      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
-      if (!isPremium) {
-        return res.status(403).json({ message: "Premium feature: Second Chance power-up required" });
-      }
-
-      // Check if user has Second Chance available
-      const SECOND_CHANCE_DAILY_LIMIT = 1;
-      const now = new Date();
-      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
-      let needsReset = false;
-      
-      if (!lastReset) {
-        needsReset = true;
-      } else {
-        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
-        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
-        needsReset = etNowDay > etLastResetDay;
-      }
-
-      let currentSecondChancesUsed = user.secondChancesUsedToday || 0;
-      let bonusSecondChances = user.bonusSecondChances || 0;
-      if (needsReset) {
-        currentSecondChancesUsed = 0;
-        bonusSecondChances = 0;
-      }
-
-      const secondChancesAvailable = Math.max(0, SECOND_CHANCE_DAILY_LIMIT + bonusSecondChances - currentSecondChancesUsed);
-      if (secondChancesAvailable === 0) {
-        return res.status(403).json({ message: "No Second Chance power-ups remaining today" });
-      }
-
-      // Check if pick exists
-      const userPick = await storage.getUserPickForMatch(userId, matchId);
-      if (!userPick) {
-        return res.status(404).json({ message: "No pick found for this match" });
-      }
-
-      // Check if match has started (can't undo after match starts)
-      const match = await storage.getMatch(matchId);
-      if (!match) {
-        return res.status(404).json({ message: "Match not found" });
-      }
-
-      if (match.status !== 'SCHEDULED') {
-        return res.status(400).json({ message: "Cannot undo pick after match has started" });
-      }
-
-      // Undo pick with transaction (delete + decrement counter atomically)
-      await storage.undoPickWithTransaction({
-        userId,
-        matchId,
-        choice: userPick.choice as "AGREE" | "DISAGREE",
-      });
-
-      // Increment second chances used
-      await storage.updateUser(userId, {
-        secondChancesUsedToday: currentSecondChancesUsed + 1,
-        lastPowerUpReset: needsReset ? now : user.lastPowerUpReset,
-      });
-
-      res.json({ message: "Pick successfully undone" });
-    } catch (error) {
-      console.error("Error undoing pick:", error);
-      res.status(500).json({ message: "Failed to undo pick" });
-    }
-  });
-
-  app.get('/api/community/:matchId', isAuthenticated, async (req: any, res) => {
+  app.get('/api/community/:matchId', async (req: any, res) => {
     try {
       const userId = req.session?.userId;
       const { matchId } = req.params;
 
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
+      if (userId) {
+        const userPick = await storage.getUserPickForMatch(userId, matchId);
+        if (!userPick) {
+          return res.status(403).json({ message: "Must make a pick to view community stats" });
+        }
       }
-
-      // Must have made a pick first
-      const userPick = await storage.getUserPickForMatch(userId, matchId);
-      if (!userPick) {
-        return res.status(403).json({ message: "Must make a pick to view community stats" });
-      }
-
-      // Check if user has used Consensus View power-up
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ message: "User not found" });
-      }
-
-      // Check premium status
-      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
-      if (!isPremium) {
-        return res.status(403).json({ message: "Premium feature: Consensus View power-up required" });
-      }
-
-      // Check if user has Consensus View available
-      const CONSENSUS_VIEW_DAILY_LIMIT = 1;
-      const now = new Date();
-      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
-      let needsReset = false;
-      
-      if (!lastReset) {
-        needsReset = true;
-      } else {
-        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
-        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
-        needsReset = etNowDay > etLastResetDay;
-      }
-
-      let currentConsensusViewsUsed = user.consensusViewsUsedToday || 0;
-      let bonusConsensusViews = user.bonusConsensusViews || 0;
-      if (needsReset) {
-        currentConsensusViewsUsed = 0;
-        bonusConsensusViews = 0;
-      }
-
-      const consensusViewsAvailable = Math.max(0, CONSENSUS_VIEW_DAILY_LIMIT + bonusConsensusViews - currentConsensusViewsUsed);
-      if (consensusViewsAvailable === 0) {
-        return res.status(403).json({ message: "No Consensus View power-ups remaining today" });
-      }
-
-      // Increment consensus views used
-      await storage.updateUser(userId, {
-        consensusViewsUsedToday: currentConsensusViewsUsed + 1,
-        lastPowerUpReset: needsReset ? now : user.lastPowerUpReset,
-      });
 
       const counter = await storage.getCommunityCounter(matchId);
       res.json(counter || { agreeCount: 0, disagreeCount: 0 });
@@ -2003,24 +1450,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { period = "weekly", board = "stars" } = req.query;
       
-      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-      res.set('Pragma', 'no-cache');
-      res.set('Expires', '0');
-      
-      console.log(`📊 Fetching ${period} position for user ${userId}`);
-      
+      // Get user details first
       const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
 
+      // Use the dedicated storage method to get exact position
       const positionData = await storage.getUserLeaderboardPosition(userId, period as string, board as string);
       
+      // If storage method failed completely, return error
       if (!positionData) {
         return res.status(500).json({ message: "Failed to calculate position" });
       }
-
-      console.log(`✅ Returning ${period} position: ${positionData.position}, stars: ${positionData.stars}`);
 
       res.json({
         position: positionData.position,
@@ -2141,78 +1583,94 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin endpoint to backfill totalCareerStars for all-time leaderboard fix
-  app.post('/api/admin/backfill-career-stars', isAuthenticated, async (req: any, res) => {
+  // Daily Challenges endpoints
+  app.get('/api/challenges/daily', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
-      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
-      
-      if (userId !== adminUserId) {
-        return res.status(403).json({ 
-          message: "Forbidden: Admin access required" 
-        });
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
       }
 
-      console.log('[BACKFILL] Starting totalCareerStars backfill...');
+      // Get current date in Eastern timezone
+      const { getETDateKey } = await import("./cron-jobs");
+      const today = getETDateKey();
+
+      // Get all active challenges
+      const challenges = await storage.getDailyChallenges();
+
+      // Get or create user's progress for today
+      let userProgress = await storage.getUserDailyChallengeProgress(userId, today);
       
-      // Get all users
-      const allUsers = await db.select({ id: users.id }).from(users);
-      console.log(`[BACKFILL] Found ${allUsers.length} users to process`);
-      
-      let updated = 0;
-      for (const user of allUsers) {
-        // Calculate total stars from points ledger
-        const result = await db
-          .select({
-            totalStars: sql<number>`COALESCE(SUM(${pointsLedger.delta}), 0)`.as('totalStars')
-          })
-          .from(pointsLedger)
-          .where(eq(pointsLedger.userId, user.id));
-        
-        const totalStars = result[0]?.totalStars || 0;
-        
-        // Update user's totalCareerStars
-        await db
-          .update(users)
-          .set({ totalCareerStars: totalStars })
-          .where(eq(users.id, user.id));
-        
-        updated++;
-        
-        if (updated % 10 === 0) {
-          console.log(`[BACKFILL] Processed ${updated}/${allUsers.length} users...`);
-        }
+      if (userProgress.length === 0) {
+        await storage.initializeDailyChallengesForUser(userId, today);
+        userProgress = await storage.getUserDailyChallengeProgress(userId, today);
       }
-      
-      console.log(`[BACKFILL] ✅ Successfully backfilled totalCareerStars for ${updated} users`);
-      
-      res.json({
-        success: true,
-        usersUpdated: updated,
-        message: `Successfully backfilled totalCareerStars for ${updated} users`
+
+      // Combine challenges with progress
+      const challengesWithProgress = challenges.map(challenge => {
+        const progress = userProgress.find(p => p.challengeId === challenge.id);
+        return {
+          ...challenge,
+          progress: progress?.progress || 0,
+          target: progress?.target || 1,
+          isCompleted: progress?.isCompleted || false,
+          completedAt: progress?.completedAt,
+          bonusStarsAwarded: progress?.bonusStarsAwarded || 0,
+        };
       });
-    } catch (error: any) {
-      console.error('[BACKFILL] ❌ Error during backfill:', error);
-      res.status(500).json({ 
-        success: false,
-        message: "Failed to backfill career stars",
-        error: error.message 
-      });
+
+      res.json(challengesWithProgress);
+    } catch (error) {
+      console.error("Error fetching daily challenges:", error);
+      res.status(500).json({ message: "Failed to fetch daily challenges" });
     }
   });
 
-  // Daily Challenges endpoints (DEPRECATED - replaced by bounty system)
-  // Kept for backward compatibility - returns empty arrays
-  app.get('/api/challenges/daily', isAuthenticated, async (req: any, res) => {
-    // Daily challenges replaced by bounty system in Season 2
-    // Return empty array for backward compatibility
-    res.json([]);
-  });
-
   app.get('/api/challenges/history', isAuthenticated, async (req: any, res) => {
-    // Daily challenges replaced by bounty system in Season 2
-    // Return empty array for backward compatibility
-    res.json([]);
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Get current date in Eastern timezone
+      const { getETDateKey } = await import("./cron-jobs");
+      const today = getETDateKey();
+
+      // Calculate 7 days ago
+      const sevenDaysAgo = new Date(today);
+      sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7);
+
+      // Query completed challenges from past 7 days
+      const completedChallenges = await db
+        .select({
+          challengeId: userDailyChallengeProgress.challengeId,
+          challengeDate: userDailyChallengeProgress.challengeDate,
+          completedAt: userDailyChallengeProgress.completedAt,
+          bonusStarsAwarded: userDailyChallengeProgress.bonusStarsAwarded,
+          title: dailyChallenges.title,
+          description: dailyChallenges.description,
+        })
+        .from(userDailyChallengeProgress)
+        .innerJoin(
+          dailyChallenges,
+          eq(userDailyChallengeProgress.challengeId, dailyChallenges.id)
+        )
+        .where(
+          and(
+            eq(userDailyChallengeProgress.userId, userId),
+            eq(userDailyChallengeProgress.isCompleted, true),
+            gte(userDailyChallengeProgress.challengeDate, sevenDaysAgo),
+            lte(userDailyChallengeProgress.challengeDate, today)
+          )
+        )
+        .orderBy(desc(userDailyChallengeProgress.challengeDate));
+
+      res.json(completedChallenges);
+    } catch (error) {
+      console.error("Error fetching challenge history:", error);
+      res.status(500).json({ message: "Failed to fetch challenge history" });
+    }
   });
 
   app.get('/api/users/search', isAuthenticated, async (req: any, res) => {
@@ -2259,31 +1717,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating preferences:", error);
       res.status(500).json({ message: "Failed to update preferences" });
-    }
-  });
-
-  // Get real-time career stars from points ledger (single source of truth)
-  app.get('/api/user/career-stars', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user?.claims?.sub || req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Calculate total stars from points ledger (real-time, authoritative source)
-      const result = await db
-        .select({
-          totalStars: sql<number>`COALESCE(SUM(${pointsLedger.delta}), 0)`.as('totalStars')
-        })
-        .from(pointsLedger)
-        .where(eq(pointsLedger.userId, userId));
-      
-      const totalCareerStars = result[0]?.totalStars || 0;
-
-      res.json({ totalCareerStars });
-    } catch (error) {
-      console.error("Error fetching career stars:", error);
-      res.status(500).json({ message: "Failed to fetch career stars" });
     }
   });
 
@@ -2421,7 +1854,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: user.username || user.email || "Unknown",
           rank: user.rank,
           stars: user.stars,
-          totalCareerStars: user.totalCareerStars || 0,
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
           weeklyWinCount,
@@ -4194,12 +3626,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         // Use confidence level from pick (defaults to LOW if not set)
         const confidenceLevel = pick.confidenceLevel || "LOW";
+        const usedStreakProtection = pick.usedStreakProtection || false;
         
         await updateUserStars(pick.userId, userWasCorrect, confidenceLevel, {
           matchId,
           homeTeam: homeTeam?.name || "",
           awayTeam: awayTeam?.name || "",
-        });
+        }, usedStreakProtection);
         
         // Check all achievements after updating user stars
         await checkAllAchievements(pick.userId);

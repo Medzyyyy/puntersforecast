@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { PredictionCard } from "@/components/PredictionCard";
+import { DailyChallengesWidget } from "@/components/DailyChallengesWidget";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -109,25 +110,33 @@ export default function Home() {
 
       <div className="flex-1 overflow-y-auto">
         <div className="container mx-auto px-4 py-8">
-          <div className="flex flex-col items-center">
-            <div className="w-full max-w-3xl space-y-4">
-              <PredictionCard 
-                data={prediction} 
-                isAuthenticated={isAuthenticated}
-                onPickSuccess={handleRefresh}
-              />
-              
-              <div className="flex justify-center">
-                <Button
-                  onClick={handleRefresh}
-                  variant="outline"
-                  className="gap-2 hover-elevate active-elevate-2"
-                  data-testid="button-refresh"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Next Prediction
-                </Button>
+          <div className="max-w-5xl mx-auto">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 space-y-4">
+                <PredictionCard 
+                  data={prediction} 
+                  isAuthenticated={isAuthenticated}
+                  onPickSuccess={handleRefresh}
+                />
+                
+                <div className="flex justify-center">
+                  <Button
+                    onClick={handleRefresh}
+                    variant="outline"
+                    className="gap-2 hover-elevate active-elevate-2"
+                    data-testid="button-refresh"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Next Prediction
+                  </Button>
+                </div>
               </div>
+              
+              {isAuthenticated && (
+                <div className="lg:col-span-1">
+                  <DailyChallengesWidget />
+                </div>
+              )}
             </div>
           </div>
         </div>

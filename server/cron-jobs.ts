@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, messages, matches, userCosmetics } from "@shared/schema";
-import { eq, gte, and, isNotNull, sql } from "drizzle-orm";
+import { users, messages, matches } from "@shared/schema";
+import { eq } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
@@ -638,41 +638,6 @@ async function runDailyEloUpdate() {
   }
 }
 
-async function cleanupExpiredDayPasses() {
-  console.log("[CRON] Cleaning up expired day passes");
-  
-  try {
-    await storage.cleanupExpiredDayPasses();
-    console.log("[CRON] ✅ Expired day passes cleaned up");
-  } catch (error) {
-    console.error("[CRON] Error cleaning up expired day passes:", error);
-  }
-}
-
-async function rotateBounties() {
-  console.log("[CRON] Running daily bounty rotation at midnight ET");
-  
-  try {
-    const { featureFlags } = await import("./config/feature-flags");
-    
-    // Skip if bounties are not enabled
-    if (!featureFlags.ENABLE_BOUNTIES) {
-      console.log("[CRON] Bounties feature disabled, skipping rotation");
-      return;
-    }
-    
-    const { rotateDailyBounties, getCurrentDateET } = await import("./bounty-system");
-    const dateET = getCurrentDateET();
-    
-    console.log(`[CRON] Generating 4 daily bounties for ${dateET}`);
-    await rotateDailyBounties(dateET);
-    
-    console.log("[CRON] ✅ Daily bounty rotation complete");
-  } catch (error) {
-    console.error("[CRON] Error in daily bounty rotation:", error);
-  }
-}
-
 async function resetWeeklyPowerUps() {
   console.log("[CRON] Running weekly power-up reset at 11:59 PM ET on Sunday");
   
@@ -696,15 +661,7 @@ async function resetWeeklyPowerUps() {
     // Since this runs at 11:59 PM Sunday, next week starts in 1 minute (midnight)
     const nextWeekStart = new Date(Date.UTC(year, month, day + 1, 0, 0, 0, 0));
     
-    // Reset earned power-up inventory for ALL users (free & premium)
-    try {
-      await storage.resetWeeklyPowerUpInventory();
-      console.log(`[CRON] ⚡ Reset earned power-up inventory for all users`);
-    } catch (error) {
-      console.error(`[CRON] Error resetting power-up inventory:`, error);
-    }
-    
-    // Reset Safety Net weekly limits for premium users
+    // Get all premium users
     const allUsers = await db.select({ id: users.id }).from(users).where(
       eq(users.subscriptionStatus, 'active')
     );
@@ -719,7 +676,7 @@ async function resetWeeklyPowerUps() {
       }
     }
     
-    console.log(`[CRON] ⚡ Reset weekly Safety Net limits for ${resetCount} premium users`);
+    console.log(`[CRON] ⚡ Reset weekly power-ups for ${resetCount} premium users`);
   } catch (error) {
     console.error("[CRON] Error in weekly power-up reset:", error);
   }
@@ -773,124 +730,6 @@ async function resetMonthlyPowerUps() {
   }
 }
 
-async function processRankDecay() {
-  console.log("[CRON] Running daily rank decay check at midnight ET");
-  
-  try {
-    const now = new Date();
-    
-    // Rank decay rules:
-    // - Inactivity threshold: 14 days
-    // - Decay rate: 5 stars per 14 days of inactivity
-    // - Minimum floor: Challenger I (cannot decay below this rank)
-    const INACTIVITY_THRESHOLD_DAYS = 14;
-    const DECAY_STARS_PER_PERIOD = 5;
-    const DECAY_PERIOD_DAYS = 14;
-    const MINIMUM_RANK = "Challenger I";
-    
-    // Get all users who are above Challenger I
-    const allUsers = await db.select({
-      id: users.id,
-      stars: users.stars,
-      rank: users.rank,
-      lastActiveDate: users.lastActiveDate,
-    }).from(users);
-    
-    let decayedCount = 0;
-    let totalStarsDecayed = 0;
-    
-    for (const user of allUsers) {
-      const lastActive = user.lastActiveDate ? new Date(user.lastActiveDate) : new Date();
-      const daysSinceActivity = Math.floor((now.getTime() - lastActive.getTime()) / (1000 * 60 * 60 * 24));
-      
-      // Only decay if inactive for more than threshold
-      if (daysSinceActivity <= INACTIVITY_THRESHOLD_DAYS) {
-        continue;
-      }
-      
-      // Skip if at or below minimum rank floor
-      const { normalizeRank, getBaseRank } = await import("@shared/ranks");
-      const currentRank = normalizeRank(user.rank);
-      const baseRank = getBaseRank(currentRank);
-      
-      // Skip Rookie and Challenger ranks (floor is Challenger I)
-      if (baseRank === "Rookie" || currentRank === MINIMUM_RANK) {
-        continue;
-      }
-      
-      // Calculate decay periods (every 14 days of inactivity = 5 stars lost)
-      const decayPeriods = Math.floor(daysSinceActivity / DECAY_PERIOD_DAYS);
-      const totalDecay = decayPeriods * DECAY_STARS_PER_PERIOD;
-      
-      if (totalDecay <= 0) {
-        continue;
-      }
-      
-      try {
-        // Apply decay using applyStarDelta (handles demotions automatically)
-        const { applyStarDelta } = await import("@shared/ranks");
-        let rankResult = applyStarDelta(currentRank, user.stars, -totalDecay);
-        
-        // Clamp at Challenger I floor if demotion would go below it
-        const resultBaseRank = getBaseRank(rankResult.rank);
-        if (resultBaseRank === "Rookie") {
-          // Clamp at Challenger I with 0 stars (minimum floor)
-          rankResult = {
-            rank: MINIMUM_RANK,
-            stars: 0,
-            rankChanged: true,
-            direction: "demotion",
-          };
-        }
-        
-        // Only update if something changed
-        if (rankResult.stars !== user.stars || rankResult.rank !== currentRank) {
-          await db.update(users)
-            .set({
-              stars: rankResult.stars,
-              rank: rankResult.rank,
-              updatedAt: now,
-            })
-            .where(eq(users.id, user.id));
-          
-          decayedCount++;
-          totalStarsDecayed += totalDecay;
-          
-          console.log(`[CRON] Decayed user ${user.id}: ${currentRank} (${user.stars}★) → ${rankResult.rank} (${rankResult.stars}★) [${totalDecay}★ decay applied, ${daysSinceActivity} days inactive]`);
-        }
-      } catch (error) {
-        console.error(`[CRON] Error applying decay to user ${user.id}:`, error);
-      }
-    }
-    
-    console.log(`[CRON] 📉 Rank decay complete: ${decayedCount} users decayed, ${totalStarsDecayed} total stars removed`);
-  } catch (error) {
-    console.error("[CRON] Error in rank decay process:", error);
-  }
-}
-
-async function cleanupExpiredBadges() {
-  console.log("[CRON] Cleaning up expired badges...");
-
-  try {
-    const now = new Date();
-    
-    // Delete expired badges from user_cosmetics table
-    const result = await db
-      .delete(userCosmetics)
-      .where(
-        and(
-          isNotNull(userCosmetics.expiresAt),
-          sql`${userCosmetics.expiresAt} < ${now}`
-        )
-      );
-    
-    console.log(`[CRON] 🗑️ Expired badge cleanup complete: ${result.rowCount || 0} badges removed`);
-  } catch (error) {
-    console.error("[CRON] Error cleaning up expired badges:", error);
-  }
-}
-
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -903,11 +742,6 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Daily gold selection at 00:00 ET");
-
-  cron.schedule("0 0 * * *", rotateBounties, {
-    timezone: "America/New_York",
-  });
-  console.log("[CRON] Scheduled: Daily bounty rotation at 00:00 ET (behind ENABLE_BOUNTIES flag)");
 
   cron.schedule("0 18 * * *", goldAutoReveal, {
     timezone: "UTC",
@@ -978,21 +812,6 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Monthly power-up reset on last day of month at 11:59 PM ET");
-
-  cron.schedule("0 6 * * *", processRankDecay, {
-    timezone: "UTC",
-  });
-  console.log("[CRON] Scheduled: Rank decay check daily at 6:00 AM UTC (midnight ET)");
-
-  cron.schedule("0 0 * * *", cleanupExpiredDayPasses, {
-    timezone: "America/New_York",
-  });
-  console.log("[CRON] Scheduled: Expired day pass cleanup daily at midnight ET");
-
-  cron.schedule("0 0 * * *", cleanupExpiredBadges, {
-    timezone: "America/New_York",
-  });
-  console.log("[CRON] Scheduled: Expired badge cleanup daily at midnight ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }

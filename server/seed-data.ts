@@ -1,7 +1,7 @@
 import { storage } from "./storage";
 import { db } from "./db";
-import { achievements, users, dailyChallenges, cosmetics, bounties } from "@shared/schema";
-import type { InsertTeam, InsertMatch, InsertPrediction, InsertAchievement, InsertDailyChallenge, InsertCosmetic, InsertBounty } from "@shared/schema";
+import { achievements, users, dailyChallenges } from "@shared/schema";
+import type { InsertTeam, InsertMatch, InsertPrediction, InsertAchievement, InsertDailyChallenge } from "@shared/schema";
 
 export async function seedDatabase() {
   console.log("Seeding database...");
@@ -451,58 +451,6 @@ export async function seedDatabase() {
       progressNeeded: 1,
       isSecret: true,
     },
-    
-    // Season 2 - AGREE/DISAGREE scoring achievements
-    {
-      id: "balanced_player_v2",
-      title: "[BALANCED v2]",
-      description: "Win at least one AGREE and one DISAGREE pick in the same day",
-      tier: "SILVER",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "disagree_streak_5",
-      title: "[BOLD STREAK]",
-      description: "Win 5 DISAGREE picks in a row",
-      tier: "GOLD",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "agree_streak_10",
-      title: "[STEADY WINS]",
-      description: "Win 10 AGREE picks in a row",
-      tier: "SILVER",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "disagree_wins_10",
-      title: "[RISK TAKER v2]",
-      description: "Win 10 DISAGREE picks total",
-      tier: "SILVER",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "rebel",
-      title: "[REBEL]",
-      description: "Make 20 DISAGREE picks within a single week",
-      tier: "GOLD",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
   ];
 
   for (const achievement of achievementsData) {
@@ -519,8 +467,6 @@ export async function seedDatabase() {
             type: achievement.type,
             progressNeeded: achievement.progressNeeded,
             isSecret: achievement.isSecret,
-            isLegacy: achievement.isLegacy ?? false,
-            season: achievement.season ?? 1,
           },
         });
     } catch (e) {
@@ -797,58 +743,6 @@ export async function seedAchievements() {
       progressNeeded: 1,
       isSecret: true,
     },
-    
-    // Season 2 - AGREE/DISAGREE scoring achievements
-    {
-      id: "balanced_player_v2",
-      title: "[BALANCED v2]",
-      description: "Win at least one AGREE and one DISAGREE pick in the same day",
-      tier: "SILVER",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "disagree_streak_5",
-      title: "[BOLD STREAK]",
-      description: "Win 5 DISAGREE picks in a row",
-      tier: "GOLD",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "agree_streak_10",
-      title: "[STEADY WINS]",
-      description: "Win 10 AGREE picks in a row",
-      tier: "SILVER",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "disagree_wins_10",
-      title: "[RISK TAKER v2]",
-      description: "Win 10 DISAGREE picks total",
-      tier: "SILVER",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
-    {
-      id: "rebel",
-      title: "[REBEL]",
-      description: "Make 20 DISAGREE picks within a single week",
-      tier: "GOLD",
-      type: "ONESHOT",
-      isSecret: false,
-      isLegacy: false,
-      season: 2,
-    },
   ];
 
   for (const achievement of achievementsData) {
@@ -865,8 +759,6 @@ export async function seedAchievements() {
             type: achievement.type,
             progressNeeded: achievement.progressNeeded,
             isSecret: achievement.isSecret,
-            isLegacy: achievement.isLegacy ?? false,
-            season: achievement.season ?? 1,
           },
         });
     } catch (e) {
@@ -875,218 +767,6 @@ export async function seedAchievements() {
   }
   
   console.log("[STARTUP] Achievements seeded/updated successfully");
-}
-
-export async function seedCosmetics() {
-  const cosmeticsData: InsertCosmetic[] = [
-    // Badges - Common (from bounties)
-    {
-      id: "badge_bounty_hunter",
-      type: "BADGE",
-      name: "Bounty Hunter",
-      description: "Completed your first bounty",
-      rarity: "COMMON",
-      unlockMethod: "BOUNTY",
-      cssData: { icon: "🎯", color: "green" },
-    },
-    {
-      id: "badge_streak_master",
-      type: "BADGE",
-      name: "Streak Master",
-      description: "Built a 10-day login streak",
-      rarity: "COMMON",
-      unlockMethod: "BOUNTY",
-      cssData: { icon: "🔥", color: "orange" },
-    },
-    
-    // Badges - Rare (from bounties)
-    {
-      id: "badge_contrarian",
-      type: "BADGE",
-      name: "The Contrarian",
-      description: "Won 100 DISAGREE picks",
-      rarity: "RARE",
-      unlockMethod: "BOUNTY",
-      cssData: { icon: "⚡", color: "cyan" },
-    },
-    {
-      id: "badge_oracle",
-      type: "BADGE",
-      name: "Oracle Vision",
-      description: "Reached Oracle rank",
-      rarity: "RARE",
-      unlockMethod: "ACHIEVEMENT",
-      cssData: { icon: "👁", color: "purple" },
-    },
-    
-    // Badges - Legendary (premium/special)
-    {
-      id: "badge_founder",
-      type: "BADGE",
-      name: "Founder",
-      description: "Early supporter of PuntersForecast",
-      rarity: "LEGENDARY",
-      unlockMethod: "PREMIUM",
-      cssData: { icon: "⭐", color: "gold" },
-    },
-    {
-      id: "badge_prophet",
-      type: "BADGE",
-      name: "Prophet",
-      description: "Reached Prophet rank",
-      rarity: "LEGENDARY",
-      unlockMethod: "ACHIEVEMENT",
-      cssData: { icon: "🔮", color: "violet" },
-    },
-    
-    // Name Colors - Common
-    {
-      id: "color_terminal_green",
-      type: "COLOR",
-      name: "Terminal Green",
-      description: "Classic terminal green text",
-      rarity: "COMMON",
-      unlockMethod: "BOUNTY",
-      cssData: { textColor: "#00ff00" },
-    },
-    {
-      id: "color_amber",
-      type: "COLOR",
-      name: "Amber Alert",
-      description: "Retro amber monitor glow",
-      rarity: "COMMON",
-      unlockMethod: "BOUNTY",
-      cssData: { textColor: "#ffbf00" },
-    },
-    
-    // Name Colors - Rare
-    {
-      id: "color_cyan",
-      type: "COLOR",
-      name: "Cyan Vision",
-      description: "Electric cyan text",
-      rarity: "RARE",
-      unlockMethod: "BOUNTY",
-      cssData: { textColor: "#00ffff" },
-    },
-    {
-      id: "color_magenta",
-      type: "COLOR",
-      name: "Magenta Prophecy",
-      description: "Bold magenta text",
-      rarity: "RARE",
-      unlockMethod: "BOUNTY",
-      cssData: { textColor: "#ff00ff" },
-    },
-    
-    // Titles - Common
-    {
-      id: "title_the_predictor",
-      type: "TITLE",
-      name: "The Predictor",
-      description: "Simple and effective",
-      rarity: "COMMON",
-      unlockMethod: "BOUNTY",
-      cssData: { display: "The Predictor" },
-    },
-    {
-      id: "title_bounty_hunter",
-      type: "TITLE",
-      name: "Bounty Hunter",
-      description: "Completed 50 bounties",
-      rarity: "COMMON",
-      unlockMethod: "BOUNTY",
-      cssData: { display: "Bounty Hunter" },
-    },
-    
-    // Titles - Rare
-    {
-      id: "title_underdog_champion",
-      type: "TITLE",
-      name: "Underdog Champion",
-      description: "Master of DISAGREE picks",
-      rarity: "RARE",
-      unlockMethod: "BOUNTY",
-      cssData: { display: "Underdog Champion" },
-    },
-    {
-      id: "title_oracle",
-      type: "TITLE",
-      name: "Oracle",
-      description: "Reached Oracle rank",
-      rarity: "RARE",
-      unlockMethod: "ACHIEVEMENT",
-      cssData: { display: "Oracle" },
-    },
-    
-    // Titles - Legendary
-    {
-      id: "title_the_prophet",
-      type: "TITLE",
-      name: "The Prophet",
-      description: "Reached Prophet rank",
-      rarity: "LEGENDARY",
-      unlockMethod: "ACHIEVEMENT",
-      cssData: { display: "The Prophet" },
-    },
-    {
-      id: "title_machine_killer",
-      type: "TITLE",
-      name: "Machine Killer",
-      description: "Beat The Machine 1000 times",
-      rarity: "LEGENDARY",
-      unlockMethod: "ACHIEVEMENT",
-      cssData: { display: "Machine Killer" },
-    },
-  ];
-
-  for (const cosmetic of cosmeticsData) {
-    try {
-      await db.insert(cosmetics).values(cosmetic).onConflictDoUpdate({
-        target: cosmetics.id,
-        set: {
-          name: cosmetic.name,
-          description: cosmetic.description,
-          rarity: cosmetic.rarity,
-          unlockMethod: cosmetic.unlockMethod,
-          cssData: cosmetic.cssData,
-          isActive: cosmetic.isActive ?? true,
-        },
-      });
-    } catch (error) {
-      console.error(`Error seeding cosmetic ${cosmetic.id}:`, error);
-    }
-  }
-  
-  console.log("[STARTUP] Cosmetics seeded/updated successfully");
-}
-
-export async function seedBounties() {
-  const { BOUNTY_POOL } = await import('./bounty-system');
-  
-  for (const bounty of BOUNTY_POOL) {
-    try {
-      await db.insert(bounties).values({
-        ...bounty,
-        createdAt: new Date(),
-      }).onConflictDoUpdate({
-        target: bounties.id,
-        set: {
-          name: bounty.name,
-          description: bounty.description,
-          criteriaJson: bounty.criteriaJson,
-          difficulty: bounty.difficulty,
-          rewardType: bounty.rewardType,
-          isActive: bounty.isActive,
-          sortOrder: bounty.sortOrder,
-        },
-      });
-    } catch (error) {
-      console.error(`Error seeding bounty ${bounty.id}:`, error);
-    }
-  }
-  
-  console.log("[STARTUP] Bounties seeded/updated successfully");
 }
 
 export async function awardEarlyAdopterAchievements() {
@@ -1209,8 +889,6 @@ export async function seedDailyChallenges() {
       bonusStars: 4,
       sortOrder: 5,
       isActive: true,
-      isLegacy: true,
-      season: 1,
     },
     {
       id: "risk_taker",
@@ -1219,8 +897,6 @@ export async function seedDailyChallenges() {
       bonusStars: 3,
       sortOrder: 6,
       isActive: true,
-      isLegacy: true,
-      season: 1,
     },
     {
       id: "mixed_bag",
@@ -1229,8 +905,6 @@ export async function seedDailyChallenges() {
       bonusStars: 3,
       sortOrder: 7,
       isActive: true,
-      isLegacy: true,
-      season: 1,
     },
     {
       id: "power_picker",
@@ -1247,8 +921,6 @@ export async function seedDailyChallenges() {
       bonusStars: 2,
       sortOrder: 9,
       isActive: true,
-      isLegacy: true,
-      season: 1,
     },
     {
       id: "underdog_hunter",
@@ -1289,8 +961,6 @@ export async function seedDailyChallenges() {
             bonusStars: challenge.bonusStars,
             sortOrder: challenge.sortOrder,
             isActive: challenge.isActive,
-            isLegacy: challenge.isLegacy ?? false,
-            season: challenge.season ?? 2,
           },
         });
     } catch (e) {

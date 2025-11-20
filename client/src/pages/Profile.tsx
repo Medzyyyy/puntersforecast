@@ -6,9 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { RankTag } from "@/components/RankTag";
 import { TrophyBadge } from "@/components/TrophyBadge";
 import { UsernameBadge } from "@/components/UsernameBadge";
-import { PowerUpInventory } from "@/components/PowerUpInventory";
-import { PremiumBenefits } from "@/components/PremiumBenefits";
-import CosmeticLoadoutModal from "@/components/CosmeticLoadoutModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -16,7 +13,6 @@ import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
-import { getStarsProgress, normalizeRank } from "@shared/ranks";
 
 interface FollowerUser {
   id: string;
@@ -26,35 +22,12 @@ interface FollowerUser {
   isPremium: boolean;
 }
 
-interface Achievement {
-  id: string;
-  title: string;
-  tier: string;
-  unlockedAt: string;
-  isLegacy?: boolean;
-  season?: number;
-}
-
-interface Cosmetic {
-  id: string;
-  type: "BADGE" | "COLOR" | "TITLE";
-  name: string;
-  description: string;
-  rarity: "COMMON" | "RARE" | "LEGENDARY";
-  unlockMethod: "BOUNTY" | "ACHIEVEMENT" | "PREMIUM";
-  cssData: Record<string, any>;
-  unlocked: boolean;
-  equipped: boolean;
-  unlockedAt?: string | null;
-}
-
 interface ProfileData {
   user: {
     id: string;
     username: string;
     rank: string;
     stars: number;
-    totalCareerStars: number;
     currentStreak: number;
     bestStreak: number;
     weeklyWinCount: number;
@@ -65,7 +38,12 @@ interface ProfileData {
     correctPicks: number;
     winRate: number;
   };
-  achievements: Array<Achievement>;
+  achievements: Array<{
+    id: string;
+    title: string;
+    tier: string;
+    unlockedAt: string;
+  }>;
   recentPicks: Array<{
     matchId: string;
     homeTeam: string;
@@ -76,6 +54,8 @@ interface ProfileData {
     starsDelta?: number | null;
     isGold?: boolean;
     confidenceLevel?: "LOW" | "MEDIUM" | "HIGH";
+    usedTripleThreat?: boolean;
+    usedStreakProtection?: boolean;
   }>;
   isFollowing?: boolean;
   canMessage?: boolean;
@@ -90,7 +70,6 @@ export default function Profile() {
   const { toast } = useToast();
   const [followersOpen, setFollowersOpen] = useState(false);
   const [followingOpen, setFollowingOpen] = useState(false);
-  const [cosmeticModalOpen, setCosmeticModalOpen] = useState(false);
 
   const getTierBadgeClass = (tier: string) => {
     const bronzeClass = "bg-orange-700 text-white";
@@ -121,47 +100,6 @@ export default function Profile() {
   const { data: following = [] } = useQuery<FollowerUser[]>({
     queryKey: [`/api/users/${params?.id}/following`],
     enabled: followingOpen && !!params?.id,
-  });
-
-  // Fetch real-time career stars from points ledger (single source of truth) when viewing own profile
-  const isOwnProfile = currentUser?.id === params?.id;
-  const { data: careerStarsData } = useQuery<{ totalCareerStars: number }>({
-    queryKey: ["/api/user/career-stars"],
-    enabled: isOwnProfile && isAuthenticated,
-  });
-
-  // Fetch user's cosmetics collection
-  const { data: cosmeticsData } = useQuery<{ cosmetics: Cosmetic[] }>({
-    queryKey: ["/api/users", params?.id, "cosmetics"],
-    enabled: !!params?.id,
-  });
-
-  const equipCosmeticMutation = useMutation({
-    mutationFn: async (cosmeticId: string) => {
-      await apiRequest("POST", `/api/cosmetics/${cosmeticId}/equip`, {});
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "cosmetics"] });
-      toast({ description: "Cosmetic equipped successfully" });
-    },
-    onError: (error: any) => {
-      const message = error.message || "Failed to equip cosmetic";
-      toast({ description: message, variant: "destructive" });
-    },
-  });
-
-  const unequipCosmeticMutation = useMutation({
-    mutationFn: async (cosmeticId: string) => {
-      await apiRequest("POST", `/api/cosmetics/${cosmeticId}/unequip`, {});
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "cosmetics"] });
-      toast({ description: "Cosmetic unequipped successfully" });
-    },
-    onError: (error: any) => {
-      const message = error.message || "Failed to unequip cosmetic";
-      toast({ description: message, variant: "destructive" });
-    },
   });
 
   const followMutation = useMutation({
@@ -226,17 +164,7 @@ export default function Profile() {
     );
   }
 
-  // Use real-time career stars from points ledger when viewing own profile, fallback to cached value
-  const displayCareerStars = isOwnProfile && careerStarsData 
-    ? careerStarsData.totalCareerStars 
-    : data.user.totalCareerStars;
-
-  // Extract equipped cosmetics for display
-  const equippedCosmetics = cosmeticsData?.cosmetics ? {
-    badge: cosmeticsData.cosmetics.find(c => c.type === "BADGE" && c.equipped) || null,
-    title: cosmeticsData.cosmetics.find(c => c.type === "TITLE" && c.equipped) || null,
-    color: cosmeticsData.cosmetics.find(c => c.type === "COLOR" && c.equipped) || null,
-  } : undefined;
+  const isOwnProfile = currentUser?.id === params?.id;
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
@@ -247,25 +175,7 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <RankTag rank={data.user.rank as any} />
                 <CardTitle className="text-2xl font-mono flex items-center gap-2" data-testid="text-username">
-                  {isOwnProfile ? (
-                    <button
-                      onClick={() => setCosmeticModalOpen(true)}
-                      className="hover-elevate active-elevate-2 transition-all"
-                      data-testid="button-open-cosmetics"
-                    >
-                      <UsernameBadge 
-                        username={data.user.username} 
-                        isPremium={data.user.isPremium || false}
-                        equippedCosmetics={equippedCosmetics}
-                      />
-                    </button>
-                  ) : (
-                    <UsernameBadge 
-                      username={data.user.username} 
-                      isPremium={data.user.isPremium || false}
-                      equippedCosmetics={equippedCosmetics}
-                    />
-                  )}
+                  <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
                   <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
               </div>
@@ -296,9 +206,9 @@ export default function Profile() {
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="space-y-1">
               <div className="text-2xl font-mono font-bold" data-testid="text-stars">
-                {displayCareerStars}★
+                {data.user.stars}★
               </div>
-              <div className="text-sm text-muted-foreground">All Time Stars</div>
+              <div className="text-sm text-muted-foreground">Stars</div>
             </div>
 
             <div className="space-y-1">
@@ -411,109 +321,8 @@ export default function Profile() {
               </SheetContent>
             </Sheet>
           </div>
-        </CardContent>
-      </Card>
 
-      {isOwnProfile && (
-        <>
-          <PowerUpInventory isPremium={data.user.isPremium || false} />
-          {!data.user.isPremium && <PremiumBenefits />}
-        </>
-      )}
-
-      {cosmeticsData && cosmeticsData.cosmetics.length > 0 && (
-        <Card>
-          <CardContent className="pt-6">
-            <h3 className="font-mono font-bold mb-3">Cosmetics Collection</h3>
-            
-            {/* Equipped Items */}
-            <div className="mb-6">
-              <h4 className="font-mono text-sm text-muted-foreground mb-2">EQUIPPED</h4>
-              <div className="flex flex-wrap gap-2">
-                {cosmeticsData.cosmetics.filter(c => c.equipped).length === 0 ? (
-                  <div className="text-sm text-muted-foreground">No cosmetics equipped</div>
-                ) : (
-                  cosmeticsData.cosmetics.filter(c => c.equipped).map((cosmetic) => (
-                    <div
-                      key={cosmetic.id}
-                      className="flex items-center gap-2 px-3 py-2 border border-border bg-card"
-                      data-testid={`equipped-cosmetic-${cosmetic.id}`}
-                    >
-                      <span className="font-mono text-sm">{cosmetic.name}</span>
-                      {isOwnProfile && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => unequipCosmeticMutation.mutate(cosmetic.id)}
-                          disabled={unequipCosmeticMutation.isPending}
-                          data-testid={`button-unequip-${cosmetic.id}`}
-                        >
-                          [X]
-                        </Button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Collection */}
-            <div>
-              <h4 className="font-mono text-sm text-muted-foreground mb-2">COLLECTION</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {cosmeticsData.cosmetics.filter(c => c.unlocked).map((cosmetic) => (
-                  <div
-                    key={cosmetic.id}
-                    className="flex items-center justify-between p-3 border border-border"
-                    data-testid={`cosmetic-${cosmetic.id}`}
-                  >
-                    <div>
-                      <div className="font-mono text-sm font-bold">{cosmetic.name}</div>
-                      <div className="text-xs text-muted-foreground">{cosmetic.description}</div>
-                      <div className="flex gap-2 mt-1">
-                        <Badge 
-                          className={`font-mono text-xs ${
-                            cosmetic.rarity === "LEGENDARY" ? "bg-purple-600 text-white" :
-                            cosmetic.rarity === "RARE" ? "bg-cyan-600 text-white" :
-                            "bg-green-600 text-white"
-                          }`}
-                          data-testid={`rarity-${cosmetic.id}`}
-                        >
-                          {cosmetic.rarity}
-                        </Badge>
-                        <Badge className="font-mono text-xs" variant="outline" data-testid={`type-${cosmetic.id}`}>
-                          {cosmetic.type}
-                        </Badge>
-                      </div>
-                    </div>
-                    {isOwnProfile && (
-                      <Button
-                        size="sm"
-                        variant={cosmetic.equipped ? "secondary" : "outline"}
-                        onClick={() => {
-                          if (cosmetic.equipped) {
-                            unequipCosmeticMutation.mutate(cosmetic.id);
-                          } else {
-                            equipCosmeticMutation.mutate(cosmetic.id);
-                          }
-                        }}
-                        disabled={equipCosmeticMutation.isPending || unequipCosmeticMutation.isPending}
-                        data-testid={`button-toggle-${cosmetic.id}`}
-                      >
-                        {cosmetic.equipped ? "Equipped" : "Equip"}
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardContent className="pt-6">
-          <div>
+          <div className="border-t border-border pt-6">
             <h3 className="font-mono font-bold mb-3">Achievements</h3>
             <div className="flex flex-wrap gap-2">
               {data.achievements.length === 0 ? (
@@ -521,7 +330,6 @@ export default function Profile() {
               ) : (
                 [...data.achievements]
                   .sort((a, b) => {
-                    // Sort by tier
                     const tierOrder = { BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4, SPECIAL: 5 };
                     return (tierOrder[a.tier as keyof typeof tierOrder] || 0) - (tierOrder[b.tier as keyof typeof tierOrder] || 0);
                   })
@@ -570,9 +378,14 @@ export default function Profile() {
                             [ HIGH ]
                           </Badge>
                         )}
-                        {pick.confidenceLevel === "MEDIUM" && (
-                          <Badge className="bg-yellow-500/20 text-yellow-400 border-yellow-500 font-mono text-xs" data-testid={`badge-confidence-${i}`}>
-                            [ MED ]
+                        {pick.usedTripleThreat && (
+                          <Badge className="bg-purple-500/20 text-purple-400 border-purple-500 font-mono text-xs" data-testid={`badge-triple-threat-${i}`}>
+                            [ TRIPLE THREAT ]
+                          </Badge>
+                        )}
+                        {pick.usedStreakProtection && (
+                          <Badge className="bg-blue-500/20 text-blue-400 border-blue-500 font-mono text-xs" data-testid={`badge-streak-protection-${i}`}>
+                            [ PROTECTION ]
                           </Badge>
                         )}
                         {pick.isGold ? (
@@ -616,17 +429,6 @@ export default function Profile() {
           )}
         </CardContent>
       </Card>
-
-      {/* Cosmetic Loadout Modal */}
-      {isOwnProfile && (
-        <CosmeticLoadoutModal
-          isOpen={cosmeticModalOpen}
-          onClose={() => setCosmeticModalOpen(false)}
-          username={data.user.username}
-          userId={data.user.id}
-          isAdmin={currentUser?.isAdmin || false}
-        />
-      )}
     </div>
   );
 }

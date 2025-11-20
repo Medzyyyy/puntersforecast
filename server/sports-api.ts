@@ -1,7 +1,6 @@
 import { storage } from "./storage";
 import type { InsertMatch, InsertTeam } from "@shared/schema";
-import { notifyMatchEnded, notifyChallengeCompleted } from "./notifications";
-import { checkAndUpdateDailyChallenges } from "./daily-challenges";
+import { notifyMatchEnded } from "./notifications";
 
 const ESPN_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports";
 
@@ -756,61 +755,15 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           (pick.choice === "DISAGREE" && !isMachineCorrect);
       }
 
-      // Get user's prior losing streak BEFORE grading updates it
-      const userBeforeGrading = await storage.getUser(pick.userId);
-      const priorLosingStreak = userBeforeGrading?.losingStreak || 0;
-
       // Use confidence level from pick (defaults to LOW if not set)
       const confidenceLevel = pick.confidenceLevel || "LOW";
-      
-      // Check if Safety Net power-up is active for this pick
-      const powerUpActivation = await storage.getPowerUpActivation(pick.id);
-      const hasSafetyNet = powerUpActivation?.powerUpType === 'SAFETY_NET';
+      const usedStreakProtection = pick.usedStreakProtection || false;
       
       await updateUserStars(pick.userId, userWasCorrect, confidenceLevel, {
         matchId,
         homeTeam: homeTeam?.name || "",
         awayTeam: awayTeam?.name || "",
-      }, pick.choice as "AGREE" | "DISAGREE" | undefined, prediction.machinePick, hasSafetyNet);
-      
-      // Check and update daily challenges after grading this pick
-      try {
-        const challengeResults = await checkAndUpdateDailyChallenges(pick.userId, matchId);
-        
-        if (challengeResults.completed.length > 0) {
-          console.log(`[CHALLENGES] User ${pick.userId} completed ${challengeResults.completed.length} challenges`);
-          console.log(`[CHALLENGES] Awarded ${challengeResults.starsAwarded}★ bonus stars`);
-          
-          // Send notification for each completed challenge (guaranteed 1:1 mapping)
-          for (const challenge of challengeResults.completed) {
-            await notifyChallengeCompleted(
-              pick.userId,
-              challenge.title,
-              challenge.bonusStars,
-              challenge.powerUp
-            );
-          }
-        }
-      } catch (error) {
-        console.error(`[CHALLENGES] Error checking daily challenges for user ${pick.userId}:`, error);
-      }
-      
-      // Update bounty progress (Season 2 system)
-      try {
-        const { updateBountyProgress, getCurrentDateET } = await import("./bounty-system");
-        const dateET = getCurrentDateET();
-        
-        await updateBountyProgress(pick.userId, {
-          isCorrect: userWasCorrect,
-          choice: pick.choice as "AGREE" | "DISAGREE" | undefined,
-          matchId,
-          league: match.league,
-          dateET,
-          priorLosingStreak,
-        });
-      } catch (error) {
-        console.error(`[BOUNTIES] Error updating bounty progress for user ${pick.userId}:`, error);
-      }
+      }, usedStreakProtection);
     }
 
     // Send notifications

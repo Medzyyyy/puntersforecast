@@ -12,8 +12,6 @@ interface Achievement {
   unlocked: boolean;
   progress?: number;
   unlockedAt?: string;
-  isLegacy?: boolean;
-  season?: number;
 }
 
 export default function Achievements() {
@@ -30,54 +28,16 @@ export default function Achievements() {
     return "bg-muted";
   };
 
-  // Group all achievements by tier (no season separation)
-  const groupByTier = (achs: Achievement[]) => {
-    return achs.reduce((acc, ach) => {
-      if (!acc[ach.tier]) acc[ach.tier] = [];
-      acc[ach.tier].push(ach);
-      return acc;
-    }, {} as Record<string, Achievement[]>);
-  };
-
-  const achievementsGrouped = groupByTier(achievements || []);
+  const groupedByTier = achievements?.reduce((acc, ach) => {
+    if (!acc[ach.tier]) acc[ach.tier] = [];
+    acc[ach.tier].push(ach);
+    return acc;
+  }, {} as Record<string, Achievement[]>);
 
   // Define tier order: easiest to hardest
   const tierOrder = ["BRONZE", "SILVER", "GOLD", "PLATINUM", "SPECIAL"];
   
-  const availableTiers = tierOrder.filter(tier => achievementsGrouped[tier]?.length);
-
-  const renderAchievementCard = (ach: Achievement) => (
-    <Card
-      key={ach.id}
-      className={!ach.unlocked ? "opacity-60" : ""}
-      data-testid={`achievement-${ach.id}`}
-    >
-      <CardHeader>
-        <div className="flex items-center justify-between mb-2">
-          <Badge className={tierColor(ach.tier)}>{ach.tier}</Badge>
-          {ach.unlocked && (
-            <span className="text-green-500 text-lg">✓</span>
-          )}
-        </div>
-        <CardTitle className="text-lg font-mono">{ach.title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        <p className="text-sm text-muted-foreground">{ach.description}</p>
-
-        {!ach.unlocked && ach.type === "PROGRESS" && (
-          <div className="text-sm font-mono">
-            Progress: {ach.progress || 0} / {ach.progressNeeded}
-          </div>
-        )}
-
-        {ach.unlocked && ach.unlockedAt && (
-          <div className="text-xs text-muted-foreground">
-            Unlocked {new Date(ach.unlockedAt).toLocaleDateString()}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+  const sortedTiers = tierOrder.filter(tier => groupedByTier?.[tier]?.length);
 
   return (
     <div className="container mx-auto py-8 px-4">
@@ -93,18 +53,47 @@ export default function Achievements() {
         <div className="text-center p-8 text-muted-foreground">No achievements available</div>
       )}
 
-      {!isLoading && achievements && achievements.length > 0 && (
-        <div className="space-y-6">
-          {availableTiers.map((tier) => (
+      <div className="space-y-8">
+        {sortedTiers.map((tier) => (
             <div key={tier}>
-              <h3 className="text-xl font-mono font-bold mb-4">{tier}</h3>
+              <h2 className="text-xl font-mono font-bold mb-4">{tier}</h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {achievementsGrouped[tier].map(renderAchievementCard)}
+                {groupedByTier![tier].map((ach) => (
+                  <Card
+                    key={ach.id}
+                    className={!ach.unlocked ? "opacity-60" : ""}
+                    data-testid={`achievement-${ach.id}`}
+                  >
+                    <CardHeader>
+                      <div className="flex items-center justify-between mb-2">
+                        <Badge className={tierColor(tier)}>{tier}</Badge>
+                        {ach.unlocked && (
+                          <span className="text-green-500 text-lg">✓</span>
+                        )}
+                      </div>
+                      <CardTitle className="text-lg font-mono">{ach.title}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <p className="text-sm text-muted-foreground">{ach.description}</p>
+
+                      {!ach.unlocked && ach.type === "PROGRESS" && (
+                        <div className="text-sm font-mono">
+                          Progress: {ach.progress || 0} / {ach.progressNeeded}
+                        </div>
+                      )}
+
+                      {ach.unlocked && ach.unlockedAt && (
+                        <div className="text-xs text-muted-foreground">
+                          Unlocked {new Date(ach.unlockedAt).toLocaleDateString()}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
             </div>
           ))}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

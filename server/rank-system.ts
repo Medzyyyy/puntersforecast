@@ -1,7 +1,6 @@
 import { storage } from "./storage";
 import { notifyRankUp, notifyFollowerActivity, notifyAchievementUnlocked, notifyStarsEarned } from "./notifications";
 import type { User } from "@shared/schema";
-import { featureFlags } from "./config/feature-flags";
 import {
   RANK_THRESHOLDS,
   normalizeRank,
@@ -9,8 +8,6 @@ import {
   getBaseRank,
   getRankTier,
   getStarsToNextRank,
-  applyStarDelta,
-  getStarsNeededForCurrentRank,
   type TieredRank,
 } from "@shared/ranks";
 
@@ -19,9 +16,7 @@ export async function updateUserStars(
   isCorrect: boolean,
   confidenceLevel: "LOW" | "MEDIUM" | "HIGH",
   matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
-  choice?: "AGREE" | "DISAGREE",
-  machinePick?: string,
-  hasSafetyNet?: boolean
+  usedStreakProtection: boolean = false
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -39,119 +34,72 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  if (featureFlags.ENABLE_V2_SCORING && choice) {
-    // Season 2 scoring: AGREE = +1/0★, DISAGREE = +2/-1★ (higher risk, higher reward)
-    if (isCorrect) {
-      newStreak = user.currentStreak + 1;
-      newLosingStreak = 0;
-      
-      // DISAGREE picks are worth more because they're contrarian (higher risk)
-      starsDelta = choice === "DISAGREE" ? 2 : 1;
-      
-      // No streak bonuses in v2 scoring
-    } else {
-      // Wrong pick - AGREE gets 0★, DISAGREE gets -1★ penalty
-      if (choice === "DISAGREE") {
-        // DISAGREE wrong: -1★ penalty (higher risk = higher penalty)
-        if (hasSafetyNet) {
-          // Safety Net in v2: Converts -1★ penalty to 0★ and protects streaks
-          starsDelta = 0;
-          console.log(`[SAFETY NET] Protected user ${userId} from -1★ penalty on DISAGREE loss`);
-          // Keep both streaks unchanged with Safety Net
-        } else {
-          // Normal DISAGREE loss: -1★ penalty
-          starsDelta = -1;
-          newStreak = 0;
-          newLosingStreak = (user.losingStreak || 0) + 1;
-        }
-      } else {
-        // AGREE wrong: 0★ (no penalty)
-        starsDelta = 0;
-        newStreak = 0;
-        newLosingStreak = (user.losingStreak || 0) + 1;
-      }
+  // Confidence-based star rewards/penalties
+  const confidenceMultipliers = {
+    LOW: { correct: 1, incorrect: 0 },
+    MEDIUM: { correct: 2, incorrect: -1 },
+    HIGH: { correct: 3, incorrect: -2 },
+  };
+
+  const multiplier = confidenceMultipliers[confidenceLevel];
+
+  if (isCorrect) {
+    newStreak = user.currentStreak + 1;
+    newLosingStreak = 0; // Reset losing streak on win
+    
+    // Apply confidence multiplier
+    starsDelta = multiplier.correct;
+    
+    // Streak Protection caps HIGH confidence win at +2★ (prevents abuse)
+    if (usedStreakProtection && confidenceLevel === "HIGH") {
+      starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
+    }
+
+    // Streak bonus every 6 wins
+    if (newStreak % 6 === 0) {
+      streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
+      starsDelta += streakBonus;
     }
   } else {
-    // Legacy Season 1 scoring: Confidence-based star rewards/penalties with streak bonuses
-    const confidenceMultipliers = {
-      LOW: { correct: 1, incorrect: 0 },
-      MEDIUM: { correct: 2, incorrect: -1 },
-      HIGH: { correct: 3, incorrect: -2 },
-    };
-
-    const multiplier = confidenceMultipliers[confidenceLevel];
-
-    if (isCorrect) {
-      newStreak = user.currentStreak + 1;
-      newLosingStreak = 0;
-      
-      // Apply confidence multiplier
-      starsDelta = multiplier.correct;
-
-      // Streak bonus every 6 wins (legacy only)
-      if (newStreak % 6 === 0) {
-        streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
-        starsDelta += streakBonus;
-      }
+    // Wrong pick - Streak Protection prevents BOTH star loss AND streak breaks
+    if (usedStreakProtection) {
+      starsDelta = 0; // No star loss when protected
+      // Streaks stay unchanged (no reset)
     } else {
-      // Wrong pick in legacy scoring
-      if (hasSafetyNet && multiplier.incorrect < 0) {
-        // Safety Net in legacy: Converts penalty to push (0 stars)
-        starsDelta = 0;
-        console.log(`[SAFETY NET] Protected user ${userId} from ${multiplier.incorrect}★ penalty`);
-        // Streak is still reset even with Safety Net in legacy mode
-        newStreak = 0;
-      } else {
-        // Normal legacy loss: Apply penalty and reset streak
-        starsDelta = multiplier.incorrect;
-        newStreak = 0;
-      }
-      
-      newLosingStreak = (user.losingStreak || 0) + 1;
+      starsDelta = multiplier.incorrect; // Apply penalty
+      newStreak = 0; // Reset winning streak on loss
+      newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
     }
   }
 
-  // Apply star delta with automatic rank promotion/demotion
-  const currentRank = normalizeRank(user.rank);
-  const currentStars = user.stars || 0;
-  const rankResult = applyStarDelta(currentRank, currentStars, starsDelta);
+  // Update both earned stars and total stars
+  // CRITICAL: Don't recalculate from earned + purchased each time - that double-counts purchased stars!
+  // Instead, apply the delta to the existing total
+  const newEarnedStars = Math.max(0, (user.earnedStars || 0) + starsDelta);
+  const newTotalStars = Math.max(0, user.stars + starsDelta); // Apply delta to existing total
   
-  // Update career totals (only accumulate positive gains, never subtract)
-  const newEarnedStars = (user.earnedStars || 0) + Math.max(0, starsDelta);
-  const newTotalCareerStars = (user.totalCareerStars || user.stars || 0) + Math.max(0, starsDelta);
+  // RANK MUST BE CALCULATED FROM EARNED STARS ONLY (for competitive integrity)
+  const newRank = calculateRank(newEarnedStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
   const updatedUser = await storage.updateUser(userId, {
-    stars: rankResult.stars,
+    stars: newTotalStars,
     earnedStars: newEarnedStars,
-    totalCareerStars: newTotalCareerStars,
     currentStreak: newStreak,
     bestStreak: newBestStreak,
     losingStreak: newLosingStreak,
-    rank: rankResult.rank,
+    rank: newRank,
   });
 
   if (!updatedUser) throw new Error("Failed to update user");
-
-  // Create points ledger entry with appropriate reason
-  let reason: string;
-  if (featureFlags.ENABLE_V2_SCORING && choice) {
-    // V2 scoring reasons
-    reason = isCorrect 
-      ? `WIN_${choice}` // WIN_AGREE or WIN_DISAGREE
-      : `LOSS_${choice}`; // LOSS_AGREE or LOSS_DISAGREE (both 0★)
-  } else {
-    // Legacy confidence-based reasons
-    reason = isCorrect 
-      ? `WIN_${confidenceLevel}` 
-      : `LOSS_${confidenceLevel}`;
-  }
 
   await storage.createPointsLedger({
     userId,
     matchId: matchDetails?.matchId || null,
     delta: starsDelta,
-    reason,
+    reason: isCorrect 
+      ? `WIN_${confidenceLevel}` 
+      : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
   });
 
   if (matchDetails) {
@@ -161,9 +109,8 @@ export async function updateUserStars(
     // Star losses from MEDIUM/HIGH confidence are now possible
   }
 
-  // Only notify for promotions (not demotions)
-  if (rankResult.rankChanged && rankResult.direction === "promotion") {
-    await notifyRankUp(userId, rankResult.rank, oldRank);
+  if (newRank !== oldRank) {
+    await notifyRankUp(userId, newRank, oldRank);
     await notifyFollowerActivity(userId, "rank_up");
   }
 
@@ -191,7 +138,7 @@ export async function updateUserStars(
     user: updatedUser,
     starsDelta,
     oldRank,
-    newRank: rankResult.rank,
+    newRank,
     newStreak,
     streakBonus,
   };
@@ -255,8 +202,7 @@ async function getUserStatsForAchievements(userId: string) {
     winsVsMachine,
     accuracy,
     followerCount,
-    stars: user.stars, // Stars within current tier
-    totalCareerStars: user.totalCareerStars || user.stars || 0, // Total lifetime stars
+    stars: user.stars,
     currentStreak: user.currentStreak,
     rank: normalizeRank(user.rank),
   };
@@ -293,11 +239,11 @@ export async function checkAllAchievements(userId: string) {
   if (stats.totalPicks >= 500) await awardIfNeeded("picks_500");
   if (stats.totalPicks >= 1250) await awardIfNeeded("picks_1250");
 
-  // Star milestones (use totalCareerStars for cumulative achievements)
-  if (stats.totalCareerStars >= 100) await awardIfNeeded("stars_100");
-  if (stats.totalCareerStars >= 250) await awardIfNeeded("stars_250");
-  if (stats.totalCareerStars >= 500) await awardIfNeeded("stars_500");
-  if (stats.totalCareerStars >= 1000) await awardIfNeeded("stars_1000");
+  // Star milestones
+  if (stats.stars >= 100) await awardIfNeeded("stars_100");
+  if (stats.stars >= 250) await awardIfNeeded("stars_250");
+  if (stats.stars >= 500) await awardIfNeeded("stars_500");
+  if (stats.stars >= 1000) await awardIfNeeded("stars_1000");
 
   // Streak achievements - use bestStreak for historical achievement unlocking
   const bestStreak = stats.user.bestStreak;

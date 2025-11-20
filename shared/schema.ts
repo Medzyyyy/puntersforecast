@@ -40,18 +40,15 @@ export const users = pgTable("users", {
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
   username: varchar("username").unique(),
-  rank: varchar("rank").notNull().default("Rookie I"),
-  stars: integer("stars").notNull().default(0), // Stars within current tier (resets on rank up)
-  earnedStars: integer("earned_stars").notNull().default(0), // Total career earned stars (never resets)
+  rank: varchar("rank").notNull().default("Rookie"),
+  stars: integer("stars").notNull().default(0),
+  earnedStars: integer("earned_stars").notNull().default(0),
   purchasedStars: integer("purchased_stars").notNull().default(0),
-  totalCareerStars: integer("total_career_stars").notNull().default(0), // Total lifetime stars for stats
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
-  secondChancesUsedToday: integer("second_chances_used_today").notNull().default(0),
-  consensusViewsUsedToday: integer("consensus_views_used_today").notNull().default(0),
-  bonusSecondChances: integer("bonus_second_chances").notNull().default(0),
-  bonusConsensusViews: integer("bonus_consensus_views").notNull().default(0),
+  tripleThreatsUsedToday: integer("triple_threats_used_today").notNull().default(0),
+  streakProtectionsUsedToday: integer("streak_protections_used_today").notNull().default(0),
   lastPowerUpReset: timestamp("last_power_up_reset").defaultNow(),
   emailVerified: boolean("email_verified").notNull().default(false),
   country: varchar("country"),
@@ -69,7 +66,6 @@ export const users = pgTable("users", {
   isBanned: boolean("is_banned").notNull().default(false),
   bannedReason: text("banned_reason"),
   bannedAt: timestamp("banned_at"),
-  lastActiveDate: timestamp("last_active_date").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -347,7 +343,8 @@ export const picks = pgTable("picks", {
   userId: varchar("user_id").notNull().references(() => users.id),
   choice: varchar("choice").notNull(),
   confidenceLevel: confidenceLevelEnum("confidence_level").notNull().default("LOW"),
-  scoringVersion: varchar("scoring_version").default("v1"), // "v1" (confidence-based) or "v2" (agree/disagree)
+  usedTripleThreat: boolean("used_triple_threat").notNull().default(false),
+  usedStreakProtection: boolean("used_streak_protection").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
@@ -359,6 +356,8 @@ export type InsertPick = typeof picks.$inferInsert;
 export const insertPickSchema = createInsertSchema(picks, {
   choice: z.enum(["AGREE", "DISAGREE", "HOME", "AWAY", "DRAW"]),
   confidenceLevel: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  usedTripleThreat: z.boolean(),
+  usedStreakProtection: z.boolean(),
 }).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table
@@ -489,8 +488,6 @@ export const achievements = pgTable("achievements", {
   type: varchar("type").notNull(),
   progressNeeded: integer("progress_needed"),
   isSecret: boolean("is_secret").notNull().default(false),
-  isLegacy: boolean("is_legacy").notNull().default(false), // Mark old confidence-based achievements
-  season: integer("season").notNull().default(1), // Season 1 = confidence-based, Season 2 = agree/disagree
 });
 
 export type Achievement = typeof achievements.$inferSelect;
@@ -508,36 +505,6 @@ export const userAchievements = pgTable("user_achievements", {
 
 export type UserAchievement = typeof userAchievements.$inferSelect;
 export type InsertUserAchievement = typeof userAchievements.$inferInsert;
-
-// Cosmetics catalog table
-export const cosmetics = pgTable("cosmetics", {
-  id: varchar("id").primaryKey(),
-  type: varchar("type").notNull(), // BADGE, COLOR, TITLE, EFFECT
-  name: varchar("name").notNull(),
-  description: text("description"),
-  rarity: varchar("rarity").notNull(), // COMMON, RARE, LEGENDARY
-  unlockMethod: varchar("unlock_method").notNull(), // BOUNTY, ACHIEVEMENT, PREMIUM
-  cssData: jsonb("css_data"), // Styling info (colors, icons, animations)
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt: timestamp("created_at").defaultNow(),
-});
-
-export type Cosmetic = typeof cosmetics.$inferSelect;
-export type InsertCosmetic = typeof cosmetics.$inferInsert;
-
-// User cosmetics table
-export const userCosmetics = pgTable("user_cosmetics", {
-  userId: varchar("user_id").notNull().references(() => users.id),
-  cosmeticId: varchar("cosmetic_id").notNull().references(() => cosmetics.id),
-  unlockedAt: timestamp("unlocked_at").defaultNow(),
-  isEquipped: boolean("is_equipped").notNull().default(false),
-  expiresAt: timestamp("expires_at"), // Badges expire after 7 days, colors/titles are permanent (null)
-}, (table) => ({
-  pk: primaryKey({ columns: [table.userId, table.cosmeticId] }),
-}));
-
-export type UserCosmetic = typeof userCosmetics.$inferSelect;
-export type InsertUserCosmetic = typeof userCosmetics.$inferInsert;
 
 // Daily gold table (lottery winner per day)
 export const dailyGold = pgTable("daily_gold", {
@@ -1041,8 +1008,6 @@ export const dailyChallenges = pgTable("daily_challenges", {
   bonusStars: integer("bonus_stars").notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
-  isLegacy: boolean("is_legacy").notNull().default(false), // Season 1 confidence-based challenges
-  season: integer("season").default(2), // null=all seasons, 1=Season 1, 2=Season 2
 });
 
 export type DailyChallenge = typeof dailyChallenges.$inferSelect;
@@ -1069,65 +1034,11 @@ export const userDailyChallengeProgress = pgTable("user_daily_challenge_progress
 export type UserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferSelect;
 export type InsertUserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferInsert;
 
-// Bounties table (Season 2 system - replaces daily challenges)
-export const bounties = pgTable("bounties", {
-  id: varchar("id").primaryKey(),
-  name: varchar("name").notNull(),
-  description: text("description").notNull(),
-  criteriaJson: jsonb("criteria_json").notNull(), // Stores bounty completion criteria
-  difficulty: varchar("difficulty").notNull(), // "EASY", "MEDIUM", "HARD"
-  rewardType: varchar("reward_type").notNull(), // "COMMON" (70%) or "RARE" (30%)
-  isActive: boolean("is_active").notNull().default(true),
-  sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: timestamp("created_at").defaultNow(),
-});
-
-export type Bounty = typeof bounties.$inferSelect;
-export type InsertBounty = typeof bounties.$inferInsert;
-
-// Daily bounty offers (global rotation - same 4 bounties for all users each day)
-export const dailyBountyOffers = pgTable("daily_bounty_offers", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  date: varchar("date").notNull(), // YYYY-MM-DD in ET timezone
-  bountyId: varchar("bounty_id").notNull().references(() => bounties.id),
-  slot: integer("slot").notNull(), // 1-4 (position in daily offer)
-  createdAt: timestamp("created_at").defaultNow(),
-}, (table) => [
-  index("idx_daily_bounty_date").on(table.date),
-  unique("unique_date_slot").on(table.date, table.slot),
-]);
-
-export type DailyBountyOffer = typeof dailyBountyOffers.$inferSelect;
-export type InsertDailyBountyOffer = typeof dailyBountyOffers.$inferInsert;
-
-// User bounties (tracks user selection and progress)
-export const userBounties = pgTable("user_bounties", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id),
-  bountyId: varchar("bounty_id").notNull().references(() => bounties.id),
-  date: varchar("date").notNull(), // YYYY-MM-DD in ET timezone
-  slot: integer("slot").notNull().default(1), // 1 for free users, 1 or 2 for premium users
-  status: varchar("status").notNull().default("PENDING"), // "PENDING", "COMPLETED", "FAILED", "EXPIRED"
-  progressJson: jsonb("progress_json"), // Stores progress data (e.g., {correctPicks: 2, targetPicks: 3})
-  powerUpAwarded: varchar("power_up_awarded"), // Type of power-up awarded on completion
-  cosmeticAwarded: varchar("cosmetic_awarded"), // Cosmetic ID awarded on completion (premium users only)
-  rewardGrantedAt: timestamp("reward_granted_at"),
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at").defaultNow(),
-}, (table) => [
-  index("idx_user_bounty_date").on(table.userId, table.date),
-  index("idx_user_bounty_status").on(table.status),
-  unique("unique_user_bounty_date_slot").on(table.userId, table.date, table.slot), // Free users: slot 1 only, Premium: slots 1-2
-]);
-
-export type UserBounty = typeof userBounties.$inferSelect;
-export type InsertUserBounty = typeof userBounties.$inferInsert;
-
-// User power-ups table (tracks premium tactical power-up usage per week/day)
+// User power-ups table (tracks power-up usage per week)
 export const userPowerUps = pgTable("user_power_ups", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
-  powerUpType: varchar("power_up_type").notNull(), // "SAFETY_NET" for premium users
+  powerUpType: varchar("power_up_type").notNull(), // "DOUBLE_DOWN", "SAFETY_NET", "ORACLE_MODE", "PERFECT_WEEK"
   weekStartDate: timestamp("week_start_date").notNull(),
   usedCount: integer("used_count").notNull().default(0),
   maxCount: integer("max_count").notNull(), // Weekly limit
@@ -1140,54 +1051,6 @@ export const userPowerUps = pgTable("user_power_ups", {
 
 export type UserPowerUp = typeof userPowerUps.$inferSelect;
 export type InsertUserPowerUp = typeof userPowerUps.$inferInsert;
-
-// Power-up inventory table (tracks earned power-ups for free users with weekly reset)
-export const powerUpInventory = pgTable("power_up_inventory", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id),
-  powerUpType: varchar("power_up_type").notNull(), // "ANALYSIS_PEEK", "ANALYSIS_DAY_PASS", "CONSENSUS_PEEK", "CONSENSUS_DAY_PASS", "SECOND_CHANCE"
-  count: integer("count").notNull().default(0), // How many of this power-up the user has
-  weekStartDate: timestamp("week_start_date").notNull(), // Week this inventory belongs to (resets Sunday 11:59 PM ET)
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at").defaultNow(),
-}, (table) => [
-  index("idx_powerup_inventory_user_week").on(table.userId, table.weekStartDate),
-  unique("unique_user_powerup_inventory_week").on(table.userId, table.powerUpType, table.weekStartDate),
-]);
-
-export type PowerUpInventory = typeof powerUpInventory.$inferSelect;
-export type InsertPowerUpInventory = typeof powerUpInventory.$inferInsert;
-
-// Day pass activations table (tracks active day passes with expiration)
-export const dayPassActivations = pgTable("day_pass_activations", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id),
-  powerUpType: varchar("power_up_type").notNull(), // "ANALYSIS_DAY_PASS" or "CONSENSUS_DAY_PASS"
-  activatedAt: timestamp("activated_at").notNull().defaultNow(),
-  expiresAt: timestamp("expires_at").notNull(), // 11:59 PM ET on the day of activation
-  createdAt: timestamp("created_at").defaultNow(),
-}, (table) => [
-  index("idx_day_pass_user_type").on(table.userId, table.powerUpType),
-  index("idx_day_pass_expiry").on(table.expiresAt),
-]);
-
-export type DayPassActivation = typeof dayPassActivations.$inferSelect;
-export type InsertDayPassActivation = typeof dayPassActivations.$inferInsert;
-
-// Match peek tracking (tracks which matches users have used peek power-ups on)
-export const matchPeekUsage = pgTable("match_peek_usage", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id),
-  matchId: varchar("match_id").notNull().references(() => matches.id),
-  powerUpType: varchar("power_up_type").notNull(), // "ANALYSIS_PEEK" or "CONSENSUS_PEEK"
-  usedAt: timestamp("used_at").notNull().defaultNow(),
-}, (table) => [
-  index("idx_match_peek_user_match").on(table.userId, table.matchId),
-  unique("unique_user_match_peek_type").on(table.userId, table.matchId, table.powerUpType),
-]);
-
-export type MatchPeekUsage = typeof matchPeekUsage.$inferSelect;
-export type InsertMatchPeekUsage = typeof matchPeekUsage.$inferInsert;
 
 // Power-up activations table (tracks which picks have power-ups applied)
 export const powerUpActivations = pgTable("power_up_activations", {
@@ -1202,18 +1065,3 @@ export const powerUpActivations = pgTable("power_up_activations", {
 
 export type PowerUpActivation = typeof powerUpActivations.$inferSelect;
 export type InsertPowerUpActivation = typeof powerUpActivations.$inferInsert;
-
-// Power-up usage log (tracks all power-up usage for analytics and daily limits)
-export const powerUpUsageLog = pgTable("power_up_usage_log", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id),
-  powerUpType: varchar("power_up_type").notNull(), // Type of power-up used
-  matchId: varchar("match_id"), // Optional: which match it was used on (null for day passes)
-  usedAt: timestamp("used_at").notNull().defaultNow(),
-}, (table) => [
-  index("idx_powerup_usage_user_date").on(table.userId, table.usedAt),
-  index("idx_powerup_usage_type").on(table.powerUpType),
-]);
-
-export type PowerUpUsageLog = typeof powerUpUsageLog.$inferSelect;
-export type InsertPowerUpUsageLog = typeof powerUpUsageLog.$inferInsert;
