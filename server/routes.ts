@@ -1081,6 +1081,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         };
       });
 
+      // Disable caching to ensure fresh data after cosmetic updates
+      res.setHeader("Cache-Control", "no-store, max-age=0");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
+      
       res.json({ cosmetics: cosmeticsWithStatus, totalUsers });
     } catch (error: any) {
       console.error("Error fetching cosmetics:", error);
@@ -1107,6 +1112,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           unlockedAt: uc.unlockedAt,
         };
       });
+
+      // Disable caching to ensure fresh data after cosmetic updates
+      res.setHeader("Cache-Control", "no-store, max-age=0");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
 
       res.json({ cosmetics: collection });
     } catch (error: any) {
