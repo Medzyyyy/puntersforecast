@@ -21,9 +21,6 @@ import {
   Crown 
 } from "lucide-react";
 
-// Feature flag: Enable Bounties System
-const ENABLE_BOUNTIES = import.meta.env.VITE_ENABLE_BOUNTIES === 'true';
-
 interface Bounty {
   id: string;
   type: string;
@@ -61,19 +58,6 @@ export default function Bounties() {
   const { isAuthenticated, isPremium } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
-
-  // Redirect if feature is disabled
-  if (!ENABLE_BOUNTIES) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-6">
-        <AlertCircle className="w-16 h-16 text-muted-foreground mb-4" />
-        <h2 className="font-mono text-2xl mb-2">BOUNTIES UNAVAILABLE</h2>
-        <p className="text-muted-foreground text-center">
-          This feature is currently disabled.
-        </p>
-      </div>
-    );
-  }
 
   // Fetch daily bounties
   const { data: dailyBounties, isLoading: loadingDaily } = useQuery<Bounty[]>({
