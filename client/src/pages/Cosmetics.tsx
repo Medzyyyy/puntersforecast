@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Crown, Lock, Sparkles, Shield, Star } from "lucide-react";
-import { Link } from "wouter";
 
 type CosmeticType = "BADGE" | "NAME_COLOR" | "TITLE";
 type CosmeticRarity = "COMMON" | "RARE" | "LEGENDARY";
@@ -49,14 +46,14 @@ export default function Cosmetics() {
   const totalCosmetics = cosmetics.length;
   const completionRate = totalCosmetics > 0 ? Math.round((totalUnlocked / totalCosmetics) * 100) : 0;
 
-  const getRarityBadgeVariant = (rarity: CosmeticRarity): "default" | "secondary" | "destructive" => {
+  const getRarityClass = (rarity: CosmeticRarity) => {
     switch (rarity) {
       case "LEGENDARY":
-        return "destructive";
+        return "bg-destructive/10 border-destructive text-destructive";
       case "RARE":
-        return "default";
+        return "bg-primary/10 border-primary text-primary";
       default:
-        return "secondary";
+        return "bg-muted border-border text-muted-foreground";
     }
   };
 
@@ -121,7 +118,7 @@ export default function Cosmetics() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-6 max-w-4xl">
+    <div className="container mx-auto px-4 py-6 max-w-4xl font-mono">
       {/* Hero Section */}
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-2">
@@ -132,7 +129,7 @@ export default function Cosmetics() {
           Exclusive rewards for Pro Punters. Unlock badges, titles, and name colors through daily bounty completions.
         </p>
 
-        {/* Stats Row - Zero border radius divs */}
+        {/* Stats Row */}
         <div className="grid grid-cols-2 gap-3 mb-4">
           <div className="border border-border bg-card p-4" data-testid="card-cosmetics-collection">
             <div className="text-xs text-muted-foreground font-mono mb-1">YOUR COLLECTION</div>
@@ -155,28 +152,9 @@ export default function Cosmetics() {
             </div>
           </div>
         </div>
-
-        {/* Premium CTA - Zero border radius */}
-        {totalUnlocked === 0 && (
-          <div className="bg-primary/5 border border-primary/20 p-4" data-testid="card-premium-cta">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex-1">
-                <div className="text-sm font-mono font-bold mb-1">Unlock Exclusive Cosmetics</div>
-                <div className="text-xs text-muted-foreground font-mono">
-                  Premium users earn cosmetic rewards from bounty completions (40% chance). Build your collection and stand out.
-                </div>
-              </div>
-              <Link href="/subscribe">
-                <Button size="sm" data-testid="button-upgrade-premium" className="font-mono shrink-0">
-                  Upgrade
-                </Button>
-              </Link>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Filter Tabs - Custom implementation with zero border radius */}
+      {/* Filter Tabs */}
       <div className="mb-4">
         <div className="grid grid-cols-4 gap-2 bg-muted p-1 border border-border" data-testid="tabs-cosmetic-filter">
           <button
@@ -218,7 +196,7 @@ export default function Cosmetics() {
         </div>
       </div>
 
-      {/* Cosmetics Grid - Zero border radius */}
+      {/* Cosmetics Grid */}
       <div className="grid gap-3">
         {filteredCosmetics.map((cosmetic) => {
           const ownershipPct = getOwnershipPercentage(cosmetic.ownershipCount);
@@ -233,13 +211,12 @@ export default function Cosmetics() {
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className="text-sm font-mono font-bold">{cosmetic.name}</span>
-                    <Badge
-                      variant={getRarityBadgeVariant(cosmetic.rarity)}
-                      className="text-xs font-mono"
+                    <span
+                      className={`px-2 py-0.5 text-xs font-mono border ${getRarityClass(cosmetic.rarity)}`}
                       data-testid={`badge-rarity-${cosmetic.rarity.toLowerCase()}`}
                     >
                       {cosmetic.rarity}
-                    </Badge>
+                    </span>
                     {!cosmetic.unlocked && (
                       <Lock className="h-3 w-3 text-muted-foreground" data-testid="icon-locked" />
                     )}
@@ -251,20 +228,20 @@ export default function Cosmetics() {
                     {cosmetic.description}
                   </p>
 
-                  {/* Ownership Stats - FOMO */}
+                  {/* Ownership Stats */}
                   <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono flex-wrap">
                     <span data-testid={`text-ownership-count-${cosmetic.id}`}>
                       {cosmetic.ownershipCount} users own this ({ownershipPct}%)
                     </span>
                     {ownershipPct > 0 && ownershipPct < 10 && (
-                      <Badge variant="secondary" className="text-xs font-mono">
+                      <span className="px-2 py-0.5 bg-secondary border border-border text-xs font-mono">
                         ULTRA RARE
-                      </Badge>
+                      </span>
                     )}
                     {ownershipPct >= 10 && ownershipPct < 25 && (
-                      <Badge variant="secondary" className="text-xs font-mono">
+                      <span className="px-2 py-0.5 bg-secondary border border-border text-xs font-mono">
                         RARE
-                      </Badge>
+                      </span>
                     )}
                   </div>
                 </div>
