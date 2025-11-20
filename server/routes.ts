@@ -1077,6 +1077,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           unlocked: !!userCosmetic,
           equipped: userCosmetic?.isEquipped || false,
           unlockedAt: userCosmetic?.unlockedAt || null,
+          expiresAt: userCosmetic?.expiresAt || null, // Include expiration for badges
           ownershipCount: ownershipCounts.get(cosmetic.id) || 0,
         };
       });
@@ -1110,6 +1111,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           unlocked: true,
           equipped: uc.isEquipped,
           unlockedAt: uc.unlockedAt,
+          expiresAt: uc.expiresAt, // Include expiration for badges (null for colors/titles)
         };
       });
 

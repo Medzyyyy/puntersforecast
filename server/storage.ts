@@ -1097,10 +1097,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserCosmetics(userId: string): Promise<UserCosmetic[]> {
-    return await db
+    // Filter out expired badges (where expiresAt is in the past)
+    const allUserCosmetics = await db
       .select()
       .from(userCosmetics)
       .where(eq(userCosmetics.userId, userId));
+    
+    const now = new Date();
+    return allUserCosmetics.filter(uc => {
+      // Keep cosmetics that don't expire (expiresAt is null) or haven't expired yet
+      return !uc.expiresAt || uc.expiresAt > now;
+    });
   }
 
   async getCosmeticOwnershipCounts(): Promise<Map<string, number>> {
