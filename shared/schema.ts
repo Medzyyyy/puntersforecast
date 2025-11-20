@@ -509,6 +509,35 @@ export const userAchievements = pgTable("user_achievements", {
 export type UserAchievement = typeof userAchievements.$inferSelect;
 export type InsertUserAchievement = typeof userAchievements.$inferInsert;
 
+// Cosmetics catalog table
+export const cosmetics = pgTable("cosmetics", {
+  id: varchar("id").primaryKey(),
+  type: varchar("type").notNull(), // BADGE, COLOR, TITLE, EFFECT
+  name: varchar("name").notNull(),
+  description: text("description"),
+  rarity: varchar("rarity").notNull(), // COMMON, RARE, LEGENDARY
+  unlockMethod: varchar("unlock_method").notNull(), // BOUNTY, ACHIEVEMENT, PREMIUM
+  cssData: jsonb("css_data"), // Styling info (colors, icons, animations)
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Cosmetic = typeof cosmetics.$inferSelect;
+export type InsertCosmetic = typeof cosmetics.$inferInsert;
+
+// User cosmetics table
+export const userCosmetics = pgTable("user_cosmetics", {
+  userId: varchar("user_id").notNull().references(() => users.id),
+  cosmeticId: varchar("cosmetic_id").notNull().references(() => cosmetics.id),
+  unlockedAt: timestamp("unlocked_at").defaultNow(),
+  isEquipped: boolean("is_equipped").notNull().default(false),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.cosmeticId] }),
+}));
+
+export type UserCosmetic = typeof userCosmetics.$inferSelect;
+export type InsertUserCosmetic = typeof userCosmetics.$inferInsert;
+
 // Daily gold table (lottery winner per day)
 export const dailyGold = pgTable("daily_gold", {
   goldDate: timestamp("gold_date").primaryKey(),
@@ -1080,6 +1109,7 @@ export const userBounties = pgTable("user_bounties", {
   status: varchar("status").notNull().default("PENDING"), // "PENDING", "COMPLETED", "FAILED", "EXPIRED"
   progressJson: jsonb("progress_json"), // Stores progress data (e.g., {correctPicks: 2, targetPicks: 3})
   powerUpAwarded: varchar("power_up_awarded"), // Type of power-up awarded on completion
+  cosmeticAwarded: varchar("cosmetic_awarded"), // Cosmetic ID awarded on completion (premium users only)
   rewardGrantedAt: timestamp("reward_granted_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

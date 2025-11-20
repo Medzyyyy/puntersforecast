@@ -34,19 +34,18 @@ interface Achievement {
   season?: number;
 }
 
-// Helper to normalize season value across all achievement displays
-const getNormalizedSeason = (achievement: Achievement): number => {
-  // If season is explicitly set, use it
-  if (achievement.season !== undefined && achievement.season !== null) {
-    return achievement.season;
-  }
-  // If no season but isLegacy is false, treat as Season 2 (current default)
-  if (achievement.isLegacy === false) {
-    return 2;
-  }
-  // Default to Season 1 (legacy)
-  return 1;
-};
+interface Cosmetic {
+  id: string;
+  type: "BADGE" | "COLOR" | "TITLE";
+  name: string;
+  description: string;
+  rarity: "COMMON" | "RARE" | "LEGENDARY";
+  unlockMethod: "BOUNTY" | "ACHIEVEMENT" | "PREMIUM";
+  cssData: Record<string, any>;
+  unlocked: boolean;
+  equipped: boolean;
+  unlockedAt?: string | null;
+}
 
 interface ProfileData {
   user: {
@@ -127,6 +126,40 @@ export default function Profile() {
   const { data: careerStarsData } = useQuery<{ totalCareerStars: number }>({
     queryKey: ["/api/user/career-stars"],
     enabled: isOwnProfile && isAuthenticated,
+  });
+
+  // Fetch user's cosmetics collection
+  const { data: cosmeticsData } = useQuery<{ cosmetics: Cosmetic[] }>({
+    queryKey: ["/api/users", params?.id, "cosmetics"],
+    enabled: !!params?.id,
+  });
+
+  const equipCosmeticMutation = useMutation({
+    mutationFn: async (cosmeticId: string) => {
+      await apiRequest("POST", `/api/cosmetics/${cosmeticId}/equip`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "cosmetics"] });
+      toast({ description: "Cosmetic equipped successfully" });
+    },
+    onError: (error: any) => {
+      const message = error.message || "Failed to equip cosmetic";
+      toast({ description: message, variant: "destructive" });
+    },
+  });
+
+  const unequipCosmeticMutation = useMutation({
+    mutationFn: async (cosmeticId: string) => {
+      await apiRequest("POST", `/api/cosmetics/${cosmeticId}/unequip`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users", params?.id, "cosmetics"] });
+      toast({ description: "Cosmetic unequipped successfully" });
+    },
+    onError: (error: any) => {
+      const message = error.message || "Failed to unequip cosmetic";
+      toast({ description: message, variant: "destructive" });
+    },
   });
 
   const followMutation = useMutation({
@@ -361,6 +394,96 @@ export default function Profile() {
         </>
       )}
 
+      {cosmeticsData && cosmeticsData.cosmetics.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <h3 className="font-mono font-bold mb-3">Cosmetics Collection</h3>
+            
+            {/* Equipped Items */}
+            <div className="mb-6">
+              <h4 className="font-mono text-sm text-muted-foreground mb-2">EQUIPPED</h4>
+              <div className="flex flex-wrap gap-2">
+                {cosmeticsData.cosmetics.filter(c => c.equipped).length === 0 ? (
+                  <div className="text-sm text-muted-foreground">No cosmetics equipped</div>
+                ) : (
+                  cosmeticsData.cosmetics.filter(c => c.equipped).map((cosmetic) => (
+                    <div
+                      key={cosmetic.id}
+                      className="flex items-center gap-2 px-3 py-2 border border-border bg-card"
+                      data-testid={`equipped-cosmetic-${cosmetic.id}`}
+                    >
+                      <span className="font-mono text-sm">{cosmetic.name}</span>
+                      {isOwnProfile && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => unequipCosmeticMutation.mutate(cosmetic.id)}
+                          disabled={unequipCosmeticMutation.isPending}
+                          data-testid={`button-unequip-${cosmetic.id}`}
+                        >
+                          [X]
+                        </Button>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Collection */}
+            <div>
+              <h4 className="font-mono text-sm text-muted-foreground mb-2">COLLECTION</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {cosmeticsData.cosmetics.filter(c => c.unlocked).map((cosmetic) => (
+                  <div
+                    key={cosmetic.id}
+                    className="flex items-center justify-between p-3 border border-border"
+                    data-testid={`cosmetic-${cosmetic.id}`}
+                  >
+                    <div>
+                      <div className="font-mono text-sm font-bold">{cosmetic.name}</div>
+                      <div className="text-xs text-muted-foreground">{cosmetic.description}</div>
+                      <div className="flex gap-2 mt-1">
+                        <Badge 
+                          className={`font-mono text-xs ${
+                            cosmetic.rarity === "LEGENDARY" ? "bg-purple-600 text-white" :
+                            cosmetic.rarity === "RARE" ? "bg-cyan-600 text-white" :
+                            "bg-green-600 text-white"
+                          }`}
+                          data-testid={`rarity-${cosmetic.id}`}
+                        >
+                          {cosmetic.rarity}
+                        </Badge>
+                        <Badge className="font-mono text-xs" variant="outline" data-testid={`type-${cosmetic.id}`}>
+                          {cosmetic.type}
+                        </Badge>
+                      </div>
+                    </div>
+                    {isOwnProfile && (
+                      <Button
+                        size="sm"
+                        variant={cosmetic.equipped ? "secondary" : "outline"}
+                        onClick={() => {
+                          if (cosmetic.equipped) {
+                            unequipCosmeticMutation.mutate(cosmetic.id);
+                          } else {
+                            equipCosmeticMutation.mutate(cosmetic.id);
+                          }
+                        }}
+                        disabled={equipCosmeticMutation.isPending || unequipCosmeticMutation.isPending}
+                        data-testid={`button-toggle-${cosmetic.id}`}
+                      >
+                        {cosmetic.equipped ? "Equipped" : "Equip"}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardContent className="pt-6">
           <div>
@@ -371,38 +494,19 @@ export default function Profile() {
               ) : (
                 [...data.achievements]
                   .sort((a, b) => {
-                    // Sort by season (highest/current first), then by tier
-                    const seasonA = getNormalizedSeason(a);
-                    const seasonB = getNormalizedSeason(b);
-                    if (seasonA !== seasonB) {
-                      return seasonB - seasonA; // Higher season first
-                    }
+                    // Sort by tier
                     const tierOrder = { BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4, SPECIAL: 5 };
                     return (tierOrder[a.tier as keyof typeof tierOrder] || 0) - (tierOrder[b.tier as keyof typeof tierOrder] || 0);
                   })
-                  .map((achievement) => {
-                    const season = getNormalizedSeason(achievement);
-                    const showSeasonBadge = season !== 2; // Don't show badge for current season (S2)
-                    
-                    return (
-                      <div key={achievement.id} className="relative">
-                        <Badge
-                          className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
-                          data-testid={`achievement-${achievement.id}`}
-                        >
-                          {achievement.title}
-                        </Badge>
-                        {showSeasonBadge && (
-                          <Badge 
-                            className="absolute -top-1 -right-1 h-4 px-1 text-[9px] bg-muted-foreground/80 text-white border-0"
-                            data-testid={`season-badge-${achievement.id}`}
-                          >
-                            S{season}
-                          </Badge>
-                        )}
-                      </div>
-                    );
-                  })
+                  .map((achievement) => (
+                    <Badge
+                      key={achievement.id}
+                      className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
+                      data-testid={`achievement-${achievement.id}`}
+                    >
+                      {achievement.title}
+                    </Badge>
+                  ))
               )}
             </div>
           </div>

@@ -1055,6 +1055,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ==================== COSMETICS ====================
+
+  // Get all cosmetics with unlock status for current user
+  app.get("/api/cosmetics", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const allCosmetics = await storage.getAllCosmetics();
+      const userCosmetics = await storage.getUserCosmetics(userId);
+
+      const userCosmeticMap = new Map(
+        userCosmetics.map((uc) => [uc.cosmeticId, uc])
+      );
+
+      const cosmeticsWithStatus = allCosmetics.map((cosmetic) => {
+        const userCosmetic = userCosmeticMap.get(cosmetic.id);
+        return {
+          ...cosmetic,
+          unlocked: !!userCosmetic,
+          equipped: userCosmetic?.isEquipped || false,
+          unlockedAt: userCosmetic?.unlockedAt || null,
+        };
+      });
+
+      res.json({ cosmetics: cosmeticsWithStatus });
+    } catch (error: any) {
+      console.error("Error fetching cosmetics:", error);
+      res.status(500).json({ error: "Failed to fetch cosmetics" });
+    }
+  });
+
+  // Get user's cosmetics collection
+  app.get("/api/users/:userId/cosmetics", async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const userCosmetics = await storage.getUserCosmetics(userId);
+
+      const cosmeticIds = userCosmetics.map((uc) => uc.cosmeticId);
+      const allCosmetics = await storage.getAllCosmetics();
+      const cosmeticsMap = new Map(allCosmetics.map((c) => [c.id, c]));
+
+      const collection = userCosmetics.map((uc) => {
+        const cosmetic = cosmeticsMap.get(uc.cosmeticId);
+        return {
+          ...cosmetic,
+          unlocked: true,
+          equipped: uc.isEquipped,
+          unlockedAt: uc.unlockedAt,
+        };
+      });
+
+      res.json({ cosmetics: collection });
+    } catch (error: any) {
+      console.error("Error fetching user cosmetics:", error);
+      res.status(500).json({ error: "Failed to fetch user cosmetics" });
+    }
+  });
+
+  // Equip a cosmetic
+  app.post("/api/cosmetics/:id/equip", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { id: cosmeticId } = req.params;
+
+      const userCosmetics = await storage.getUserCosmetics(userId);
+      const hasCosmetic = userCosmetics.some((uc) => uc.cosmeticId === cosmeticId);
+
+      if (!hasCosmetic) {
+        return res.status(403).json({ error: "Cosmetic not unlocked" });
+      }
+
+      await storage.equipCosmetic(userId, cosmeticId);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error equipping cosmetic:", error);
+      res.status(500).json({ error: error.message || "Failed to equip cosmetic" });
+    }
+  });
+
+  // Unequip a cosmetic
+  app.post("/api/cosmetics/:id/unequip", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { id: cosmeticId } = req.params;
+
+      await storage.unequipCosmetic(userId, cosmeticId);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error unequipping cosmetic:", error);
+      res.status(500).json({ error: "Failed to unequip cosmetic" });
+    }
+  });
+
   // Database initialization endpoint - visit this once after deployment to set up production database
   app.get('/api/admin/init-database', async (req, res) => {
     try {

@@ -9,6 +9,10 @@ interface PremiumBenefitsProps {
 }
 
 export function PremiumBenefits({ compact = false }: PremiumBenefitsProps) {
+  // Hide premium upgrade CTAs until Stripe is configured
+  // Users can still be granted premium via admin panel
+  return null;
+
   if (compact) {
     return (
       <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20" data-testid="card-premium-benefits">

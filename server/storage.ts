@@ -11,6 +11,8 @@ import {
   pointsLedger,
   achievements,
   userAchievements,
+  cosmetics,
+  userCosmetics,
   dailyGold,
   weeklyWinners,
   monthlyWinners,
@@ -48,6 +50,10 @@ import {
   type InsertAchievement,
   type UserAchievement,
   type InsertUserAchievement,
+  type Cosmetic,
+  type InsertCosmetic,
+  type UserCosmetic,
+  type InsertUserCosmetic,
   type DailyGold,
   type InsertDailyGold,
   type WeeklyWinner,
@@ -222,6 +228,12 @@ export interface IStorage {
   createAchievement(achievement: InsertAchievement): Promise<Achievement>;
   getUserAchievements(userId: string): Promise<UserAchievement[]>;
   createUserAchievement(userAchievement: InsertUserAchievement): Promise<UserAchievement>;
+  
+  getAllCosmetics(): Promise<Cosmetic[]>;
+  getUserCosmetics(userId: string): Promise<UserCosmetic[]>;
+  unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic>;
+  equipCosmetic(userId: string, cosmeticId: string): Promise<void>;
+  unequipCosmetic(userId: string, cosmeticId: string): Promise<void>;
   
   createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner>;
   getAllWeeklyWinners(): Promise<WeeklyWinner[]>;
@@ -1075,6 +1087,97 @@ export class DatabaseStorage implements IStorage {
       .values(userAchievement)
       .returning();
     return newUserAchievement;
+  }
+
+  async getAllCosmetics(): Promise<Cosmetic[]> {
+    return await db.select().from(cosmetics).where(eq(cosmetics.isActive, true));
+  }
+
+  async getUserCosmetics(userId: string): Promise<UserCosmetic[]> {
+    return await db
+      .select()
+      .from(userCosmetics)
+      .where(eq(userCosmetics.userId, userId));
+  }
+
+  async unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic> {
+    const existing = await db
+      .select()
+      .from(userCosmetics)
+      .where(
+        and(
+          eq(userCosmetics.userId, userId),
+          eq(userCosmetics.cosmeticId, cosmeticId)
+        )
+      )
+      .limit(1);
+
+    if (existing.length > 0) {
+      return existing[0];
+    }
+
+    const [newUserCosmetic] = await db
+      .insert(userCosmetics)
+      .values({
+        userId,
+        cosmeticId,
+        unlockedAt: new Date(),
+        isEquipped: false,
+      })
+      .returning();
+    return newUserCosmetic;
+  }
+
+  async equipCosmetic(userId: string, cosmeticId: string): Promise<void> {
+    const cosmetic = await db
+      .select()
+      .from(cosmetics)
+      .where(eq(cosmetics.id, cosmeticId))
+      .limit(1);
+
+    if (cosmetic.length === 0) {
+      throw new Error("Cosmetic not found");
+    }
+
+    const cosmeticType = cosmetic[0].type;
+
+    await db
+      .update(userCosmetics)
+      .set({ isEquipped: false })
+      .where(
+        and(
+          eq(userCosmetics.userId, userId),
+          inArray(
+            userCosmetics.cosmeticId,
+            db
+              .select({ id: cosmetics.id })
+              .from(cosmetics)
+              .where(eq(cosmetics.type, cosmeticType))
+          )
+        )
+      );
+
+    await db
+      .update(userCosmetics)
+      .set({ isEquipped: true })
+      .where(
+        and(
+          eq(userCosmetics.userId, userId),
+          eq(userCosmetics.cosmeticId, cosmeticId)
+        )
+      );
+  }
+
+  async unequipCosmetic(userId: string, cosmeticId: string): Promise<void> {
+    await db
+      .update(userCosmetics)
+      .set({ isEquipped: false })
+      .where(
+        and(
+          eq(userCosmetics.userId, userId),
+          eq(userCosmetics.cosmeticId, cosmeticId)
+        )
+      );
   }
 
   async createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner> {

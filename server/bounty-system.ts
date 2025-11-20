@@ -140,6 +140,24 @@ export function selectPowerUpReward(
 }
 
 /**
+ * Select random cosmetic based on rarity
+ */
+export async function selectCosmeticReward(
+  rewardType: "COMMON" | "RARE"
+): Promise<string | null> {
+  const allCosmetics = await storage.getAllCosmetics();
+  const eligibleCosmetics = allCosmetics.filter(
+    (c) => c.rarity === rewardType && c.unlockMethod === "BOUNTY"
+  );
+  
+  if (eligibleCosmetics.length === 0) {
+    return null;
+  }
+  
+  return eligibleCosmetics[Math.floor(Math.random() * eligibleCosmetics.length)].id;
+}
+
+/**
  * Generate daily bounty rotation (same 4 for all users)
  * Called by cron job at midnight ET
  */
@@ -486,18 +504,51 @@ export async function updateBountyProgress(
     // Handle completion
     if (completed) {
       const isPremium = user.subscriptionStatus === "active";
-      const powerUp = selectPowerUpReward(bounty.rewardType as "COMMON" | "RARE", isPremium);
-      
       userBounty.status = "COMPLETED";
-      userBounty.powerUpAwarded = powerUp;
       userBounty.rewardGrantedAt = new Date();
       
-      // Grant power-up to user's inventory
-      await storage.grantPowerUpToInventory(userId, powerUp);
-      
-      console.log(
-        `[BOUNTIES] User ${userId} completed bounty ${bounty.name}, awarded ${powerUp}`
-      );
+      if (isPremium) {
+        // Premium users: 60% power-up, 40% cosmetic
+        const rewardTypeRoll = Math.random();
+        const grantCosmetic = rewardTypeRoll < 0.4;
+        
+        if (grantCosmetic) {
+          // Grant cosmetic
+          const cosmeticId = await selectCosmeticReward(bounty.rewardType as "COMMON" | "RARE");
+          
+          if (cosmeticId) {
+            userBounty.cosmeticAwarded = cosmeticId;
+            await storage.unlockCosmeticForUser(userId, cosmeticId);
+            console.log(
+              `[BOUNTIES] User ${userId} completed bounty ${bounty.name}, awarded cosmetic ${cosmeticId}`
+            );
+          } else {
+            // Fallback to power-up if no cosmetic available
+            const powerUp = selectPowerUpReward(bounty.rewardType as "COMMON" | "RARE", isPremium);
+            userBounty.powerUpAwarded = powerUp;
+            await storage.grantPowerUpToInventory(userId, powerUp);
+            console.log(
+              `[BOUNTIES] User ${userId} completed bounty ${bounty.name}, awarded power-up ${powerUp} (cosmetic fallback)`
+            );
+          }
+        } else {
+          // Grant power-up
+          const powerUp = selectPowerUpReward(bounty.rewardType as "COMMON" | "RARE", isPremium);
+          userBounty.powerUpAwarded = powerUp;
+          await storage.grantPowerUpToInventory(userId, powerUp);
+          console.log(
+            `[BOUNTIES] User ${userId} completed bounty ${bounty.name}, awarded power-up ${powerUp}`
+          );
+        }
+      } else {
+        // Free users: always power-up (70% common, 30% rare)
+        const powerUp = selectPowerUpReward(bounty.rewardType as "COMMON" | "RARE", isPremium);
+        userBounty.powerUpAwarded = powerUp;
+        await storage.grantPowerUpToInventory(userId, powerUp);
+        console.log(
+          `[BOUNTIES] User ${userId} completed bounty ${bounty.name}, awarded power-up ${powerUp}`
+        );
+      }
       
       updated = true;
     }

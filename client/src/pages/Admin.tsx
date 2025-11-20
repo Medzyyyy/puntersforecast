@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -38,14 +38,36 @@ interface SystemStats {
 
 export default function Admin() {
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [premiumMonths, setPremiumMonths] = useState("1");
   const [banReason, setBanReason] = useState("");
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
 
+  // Debounce search term to avoid too many API calls
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Server-side search - includes search parameter in queryKey
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
-    queryKey: ['/api/admin/users'],
+    queryKey: ['/api/admin/users', debouncedSearch ? { search: debouncedSearch } : {}],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (debouncedSearch) {
+        params.append('search', debouncedSearch);
+      }
+      const url = `/api/admin/users${params.toString() ? `?${params.toString()}` : ''}`;
+      const response = await fetch(url, {
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error('Failed to fetch users');
+      return response.json();
+    },
   });
   
   const users = usersResponse?.users;
@@ -224,12 +246,6 @@ export default function Admin() {
     );
   }
 
-  const filteredUsers = users?.filter(user =>
-    user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (user.displayName && user.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
-  ) || [];
-
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background p-6">
@@ -360,11 +376,11 @@ export default function Admin() {
         {/* User List */}
         <Card>
           <CardHeader>
-            <CardTitle className="font-mono">USER LIST ({filteredUsers.length})</CardTitle>
+            <CardTitle className="font-mono">USER LIST ({users?.length || 0})</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {filteredUsers.map((user) => (
+              {users?.map((user: AdminUser) => (
                 <div
                   key={user.id}
                   className="border-2 border-border rounded-none p-4 hover-elevate"
@@ -594,7 +610,7 @@ export default function Admin() {
                 </div>
               ))}
 
-              {filteredUsers.length === 0 && (
+              {(!users || users.length === 0) && (
                 <div className="text-center py-8 font-mono text-muted-foreground" data-testid="text-no-users">
                   No users found
                 </div>

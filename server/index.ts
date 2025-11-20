@@ -2,9 +2,10 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
-import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements } from "./seed-data";
+import { seedDatabase, seedAchievements, seedCosmetics, seedBounties, awardEarlyAdopterAchievements } from "./seed-data";
 import { recalculateAllRanks } from "./scripts/recalculate-ranks";
-import { logFeatureFlags } from "./config/feature-flags";
+import { logFeatureFlags, featureFlags } from "./config/feature-flags";
+import { rotateDailyBounties } from "./bounty-system";
 
 const app = express();
 app.use(express.json());
@@ -51,8 +52,42 @@ app.use((req, res, next) => {
     console.error("[STARTUP] Error seeding achievements:", error);
   }
 
+  // Auto-seed/update cosmetics
+  try {
+    await seedCosmetics();
+  } catch (error) {
+    console.error("[STARTUP] Error seeding cosmetics:", error);
+  }
+
+  // Auto-seed/update bounties (must happen BEFORE bounty rotation)
+  if (featureFlags.ENABLE_BOUNTIES) {
+    try {
+      await seedBounties();
+    } catch (error) {
+      console.error("[STARTUP] Error seeding bounties:", error);
+    }
+  }
+
   // Daily challenges removed - replaced by bounty system in Season 2
-  // Bounty pool is seeded on-demand via bounty-system.ts
+  // Seed daily bounties if they don't exist for today
+  if (featureFlags.ENABLE_BOUNTIES) {
+    try {
+      const now = new Date();
+      const dateET = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }))
+        .toISOString()
+        .split("T")[0];
+      
+      const existing = await storage.getDailyBountyOffers(dateET);
+      if (existing.length === 0) {
+        console.log(`[STARTUP] No bounties for ${dateET}, seeding initial bounties...`);
+        await rotateDailyBounties(dateET);
+      } else {
+        console.log(`[STARTUP] Bounties already exist for ${dateET} (${existing.length} bounties)`);
+      }
+    } catch (error) {
+      console.error("[STARTUP] Error seeding initial bounties:", error);
+    }
+  }
 
   // Award early adopter achievements retroactively
   try {

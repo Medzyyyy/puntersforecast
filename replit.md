@@ -1,7 +1,14 @@
 ### Overview
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform that provides daily NBA and EPL match predictions using an AI system ("The Machine"). Its core purpose is to engage users through gamified features such as star earning, streak building, an unlimited rank-based progression system with Prophet ranks, rank decay for inactive users, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that determines win probabilities based on multi-factor analysis, using betting odds only as a reference. The business vision is to create a compelling, gamified experience around sports predictions, leveraging advanced AI to deliver accurate and engaging content to users.
 
-**Season 2 Active:** The platform now uses V2 scoring (simple AGREE/DISAGREE picks) and a bounty system where users select from 4 daily rotating bounties to earn power-up rewards.
+**Current System:** The platform uses V2 scoring (simple AGREE/DISAGREE picks) and a bounty system where users select from 4 daily rotating bounties to earn power-up rewards. Premium users can earn cosmetic rewards from bounties.
+
+**Recent Updates (Nov 2025):**
+- Added cosmetics system for premium user rewards (badges, name colors, titles)
+- Fixed admin dashboard to support server-side search across all users
+- Removed season branding from user-facing UI
+- Implemented automatic bounty seeding on server startup
+- Hidden premium upgrade CTAs until Stripe integration is fully configured
 
 ### User Preferences
 Preferred communication style: Simple, everyday language.
@@ -24,8 +31,12 @@ The platform uses a retro monochrome, terminal-inspired design with monospace fo
     - **Key Thresholds:** Rookie III (45★), Challenger III (150★), Elite IV (360★), Master IV (650★), Legend V (1125★), Oracle V (1725★), Sage V (2450★), Prophet I+ (tier × 3000).
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions for highest stars, with automatic winner capture via cron jobs.
-*   **Bounty System (Season 2):** User-choice bounty system where 4 daily bounties are randomly selected and displayed to all users. Free users can select 1 bounty slot, premium users get 2 slots. Upon completion, users receive random power-up rewards: 70% common (Analysis Peek, Consensus Peek), 30% rare (Analysis Day Pass, Consensus Day Pass). Bounties rotate daily at midnight ET. Replaces the old fixed daily challenges system.
-*   **V2 Scoring (Season 2):** Simple AGREE/DISAGREE picks replace the old confidence-based system (LOW/MEDIUM/HIGH). AGREE with correct prediction: +1★, DISAGREE with correct prediction: +2★, wrong picks: 0★. No star penalties for incorrect picks.
+*   **Bounty System:** User-choice bounty system where 4 daily bounties are randomly selected and displayed to all users. Free users can select 1 bounty slot, premium users get 2 slots. Upon completion:
+    - Free users receive power-up rewards: 70% common (Analysis Peek, Consensus Peek, Second Chance), 30% rare (Analysis Day Pass, Consensus Day Pass)
+    - Premium users receive: 60% power-up, 40% cosmetic reward
+    - Bounties rotate daily at midnight ET. Replaces the old fixed daily challenges system.
+*   **Cosmetics System:** Premium users can unlock and equip cosmetic items (badges, name colors, titles) earned from bounty completions (40% chance). Cosmetics are publicly visible in profiles, leaderboards, and chat for social proof. Rarity tiers: COMMON, RARE, LEGENDARY.
+*   **V2 Scoring:** Simple AGREE/DISAGREE picks replace the old confidence-based system (LOW/MEDIUM/HIGH). AGREE with correct prediction: +1★, DISAGREE with correct prediction: +2★, wrong picks: 0★. No star penalties for incorrect picks.
 *   **Power-Ups (Information Advantage Model):**
     *   **Premium Always-On:** Unlimited AI analysis + unlimited consensus view.
     *   **Premium Tactical:** Safety Net (2/week), Second Chance (1/day).

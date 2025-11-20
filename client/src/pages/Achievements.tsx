@@ -1,9 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronUp } from "lucide-react";
 
 interface Achievement {
   id: string;
@@ -19,23 +16,7 @@ interface Achievement {
   season?: number;
 }
 
-// Helper to normalize season value across all achievement displays
-const getNormalizedSeason = (achievement: Achievement): number => {
-  // If season is explicitly set, use it
-  if (achievement.season !== undefined && achievement.season !== null) {
-    return achievement.season;
-  }
-  // If no season but isLegacy is false, treat as Season 2 (current default)
-  if (achievement.isLegacy === false) {
-    return 2;
-  }
-  // Default to Season 1 (legacy)
-  return 1;
-};
-
 export default function Achievements() {
-  const [showLegacy, setShowLegacy] = useState(false);
-  
   const { data: achievements, isLoading } = useQuery<Achievement[]>({
     queryKey: ["/api/achievements"],
   });
@@ -49,11 +30,7 @@ export default function Achievements() {
     return "bg-muted";
   };
 
-  // Separate achievements by season using normalized season values
-  const season2Achievements = achievements?.filter(ach => getNormalizedSeason(ach) === 2) || [];
-  const legacyAchievements = achievements?.filter(ach => getNormalizedSeason(ach) === 1) || [];
-  const futureAchievements = achievements?.filter(ach => getNormalizedSeason(ach) > 2) || [];
-
+  // Group all achievements by tier (no season separation)
   const groupByTier = (achs: Achievement[]) => {
     return achs.reduce((acc, ach) => {
       if (!acc[ach.tier]) acc[ach.tier] = [];
@@ -62,16 +39,12 @@ export default function Achievements() {
     }, {} as Record<string, Achievement[]>);
   };
 
-  const season2Grouped = groupByTier(season2Achievements);
-  const legacyGrouped = groupByTier(legacyAchievements);
-  const futureGrouped = groupByTier(futureAchievements);
+  const achievementsGrouped = groupByTier(achievements || []);
 
   // Define tier order: easiest to hardest
   const tierOrder = ["BRONZE", "SILVER", "GOLD", "PLATINUM", "SPECIAL"];
   
-  const season2Tiers = tierOrder.filter(tier => season2Grouped[tier]?.length);
-  const legacyTiers = tierOrder.filter(tier => legacyGrouped[tier]?.length);
-  const futureTiers = tierOrder.filter(tier => futureGrouped[tier]?.length);
+  const availableTiers = tierOrder.filter(tier => achievementsGrouped[tier]?.length);
 
   const renderAchievementCard = (ach: Achievement) => (
     <Card
@@ -121,74 +94,15 @@ export default function Achievements() {
       )}
 
       {!isLoading && achievements && achievements.length > 0 && (
-        <div className="space-y-8">
-          {/* Future Season Achievements (if any exist) */}
-          {futureTiers.length > 0 && (
-            <div>
-              <h2 className="text-2xl font-mono font-bold mb-4 text-primary" data-testid="text-future-season-header">
-                Current Season Achievements
-              </h2>
-              <div className="space-y-6">
-                {futureTiers.map((tier) => (
-                  <div key={tier}>
-                    <h3 className="text-xl font-mono font-bold mb-4">{tier}</h3>
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {futureGrouped[tier].map(renderAchievementCard)}
-                    </div>
-                  </div>
-                ))}
+        <div className="space-y-6">
+          {availableTiers.map((tier) => (
+            <div key={tier}>
+              <h3 className="text-xl font-mono font-bold mb-4">{tier}</h3>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {achievementsGrouped[tier].map(renderAchievementCard)}
               </div>
             </div>
-          )}
-
-          {/* Season 2 Achievements */}
-          {season2Tiers.length > 0 && (
-            <div className={futureTiers.length > 0 ? "border-t pt-6" : ""}>
-              <h2 className="text-2xl font-mono font-bold mb-4" data-testid="text-season2-header">
-                {futureTiers.length > 0 ? "Season 2 Achievements" : "Current Season Achievements"}
-              </h2>
-              <div className="space-y-6">
-                {season2Tiers.map((tier) => (
-                  <div key={tier}>
-                    <h3 className="text-xl font-mono font-bold mb-4">{tier}</h3>
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {season2Grouped[tier].map(renderAchievementCard)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Legacy Achievements (Collapsible) */}
-          {legacyTiers.length > 0 && (
-            <div className="border-t pt-6">
-              <Button
-                variant="ghost"
-                onClick={() => setShowLegacy(!showLegacy)}
-                className="mb-4 w-full justify-between hover-elevate"
-                data-testid="button-toggle-legacy"
-              >
-                <span className="text-xl font-mono font-bold text-muted-foreground">
-                  Legacy Achievements (Season 1)
-                </span>
-                {showLegacy ? <ChevronUp /> : <ChevronDown />}
-              </Button>
-              
-              {showLegacy && (
-                <div className="space-y-6">
-                  {legacyTiers.map((tier) => (
-                    <div key={tier}>
-                      <h3 className="text-xl font-mono font-bold mb-4 text-muted-foreground">{tier}</h3>
-                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {legacyGrouped[tier].map(renderAchievementCard)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          ))}
         </div>
       )}
     </div>
