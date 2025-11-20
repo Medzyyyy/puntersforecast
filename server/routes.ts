@@ -1150,6 +1150,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Apply multiple cosmetics at once
+  app.post("/api/cosmetics/apply", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { badgeId, titleId, colorId } = req.body;
+
+      await storage.applyMultipleCosmetics(userId, badgeId || null, titleId || null, colorId || null);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error applying cosmetics:", error);
+      res.status(500).json({ error: error.message || "Failed to apply cosmetics" });
+    }
+  });
+
+  // Admin: Unlock all cosmetics
+  app.post("/api/admin/cosmetics/unlock-all", isAuthenticated, async (req: any, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId);
+      if (!user?.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      await storage.unlockAllCosmeticsForUser(req.session.userId);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error unlocking all cosmetics:", error);
+      res.status(500).json({ error: "Failed to unlock all cosmetics" });
+    }
+  });
+
   // Database initialization endpoint - visit this once after deployment to set up production database
   app.get('/api/admin/init-database', async (req, res) => {
     try {

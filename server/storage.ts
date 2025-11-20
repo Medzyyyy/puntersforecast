@@ -233,8 +233,10 @@ export interface IStorage {
   getUserCosmetics(userId: string): Promise<UserCosmetic[]>;
   getCosmeticOwnershipCounts(): Promise<Map<string, number>>;
   unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic>;
+  unlockAllCosmeticsForUser(userId: string): Promise<void>;
   equipCosmetic(userId: string, cosmeticId: string): Promise<void>;
   unequipCosmetic(userId: string, cosmeticId: string): Promise<void>;
+  applyMultipleCosmetics(userId: string, badgeId: string | null, titleId: string | null, colorId: string | null): Promise<void>;
   
   createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner>;
   getAllWeeklyWinners(): Promise<WeeklyWinner[]>;
@@ -1195,6 +1197,57 @@ export class DatabaseStorage implements IStorage {
           eq(userCosmetics.cosmeticId, cosmeticId)
         )
       );
+  }
+
+  async unlockAllCosmeticsForUser(userId: string): Promise<void> {
+    const allCosmetics = await db.select().from(cosmetics);
+    
+    for (const cosmetic of allCosmetics) {
+      await this.unlockCosmeticForUser(userId, cosmetic.id);
+    }
+  }
+
+  async applyMultipleCosmetics(userId: string, badgeId: string | null, titleId: string | null, colorId: string | null): Promise<void> {
+    const user = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (user.length === 0) {
+      throw new Error("User not found");
+    }
+
+    const isAdmin = user[0].isAdmin;
+    const userOwnedCosmetics = await this.getUserCosmetics(userId);
+    const ownedIds = new Set(userOwnedCosmetics.map(uc => uc.cosmeticId));
+
+    const verifyOwnership = async (cosmeticId: string | null) => {
+      if (!cosmeticId) return;
+      if (!isAdmin && !ownedIds.has(cosmeticId)) {
+        throw new Error("Cosmetic not owned");
+      }
+    };
+
+    await Promise.all([
+      verifyOwnership(badgeId),
+      verifyOwnership(titleId),
+      verifyOwnership(colorId),
+    ]);
+
+    await db
+      .update(userCosmetics)
+      .set({ isEquipped: false })
+      .where(eq(userCosmetics.userId, userId));
+
+    const cosmeticsToEquip = [badgeId, titleId, colorId].filter(id => id !== null) as string[];
+
+    for (const cosmeticId of cosmeticsToEquip) {
+      if (!ownedIds.has(cosmeticId) && isAdmin) {
+        await this.unlockCosmeticForUser(userId, cosmeticId);
+      }
+      await this.equipCosmetic(userId, cosmeticId);
+    }
   }
 
   async createWeeklyWinner(winner: InsertWeeklyWinner): Promise<WeeklyWinner> {
