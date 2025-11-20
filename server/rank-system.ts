@@ -40,7 +40,7 @@ export async function updateUserStars(
   let newLosingStreak = user.losingStreak || 0;
 
   if (featureFlags.ENABLE_V2_SCORING && choice) {
-    // Season 2 scoring: AGREE = +1★, DISAGREE = +2★, wrong = 0★ (no penalties, no streak bonuses)
+    // Season 2 scoring: AGREE = +1/0★, DISAGREE = +2/-1★ (higher risk, higher reward)
     if (isCorrect) {
       newStreak = user.currentStreak + 1;
       newLosingStreak = 0;
@@ -50,16 +50,23 @@ export async function updateUserStars(
       
       // No streak bonuses in v2 scoring
     } else {
-      // Wrong pick - no penalty in v2, but Safety Net can protect streaks on DISAGREE losses
-      starsDelta = 0;
-      
-      if (hasSafetyNet && choice === "DISAGREE") {
-        // Safety Net in v2: Protects BOTH streaks on DISAGREE losses (high-risk plays)
-        // User keeps both currentStreak and losingStreak unchanged
-        console.log(`[SAFETY NET] Protected streak/stats for user ${userId} on DISAGREE loss`);
-        // Don't modify newStreak or newLosingStreak - keep current values
+      // Wrong pick - AGREE gets 0★, DISAGREE gets -1★ penalty
+      if (choice === "DISAGREE") {
+        // DISAGREE wrong: -1★ penalty (higher risk = higher penalty)
+        if (hasSafetyNet) {
+          // Safety Net in v2: Converts -1★ penalty to 0★ and protects streaks
+          starsDelta = 0;
+          console.log(`[SAFETY NET] Protected user ${userId} from -1★ penalty on DISAGREE loss`);
+          // Keep both streaks unchanged with Safety Net
+        } else {
+          // Normal DISAGREE loss: -1★ penalty
+          starsDelta = -1;
+          newStreak = 0;
+          newLosingStreak = (user.losingStreak || 0) + 1;
+        }
       } else {
-        // Normal v2 loss: Reset currentStreak, increment losingStreak
+        // AGREE wrong: 0★ (no penalty)
+        starsDelta = 0;
         newStreak = 0;
         newLosingStreak = (user.losingStreak || 0) + 1;
       }
