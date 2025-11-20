@@ -1155,11 +1155,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session.userId;
       const { badgeId, titleId, colorId } = req.body;
+      
+      console.log("[COSMETICS] Applying cosmetics for user:", userId);
+      console.log("[COSMETICS] Badge:", badgeId, "Title:", titleId, "Color:", colorId);
 
       await storage.applyMultipleCosmetics(userId, badgeId || null, titleId || null, colorId || null);
+      
+      console.log("[COSMETICS] Successfully applied cosmetics");
       res.json({ success: true });
     } catch (error: any) {
-      console.error("Error applying cosmetics:", error);
+      console.error("[COSMETICS] Error applying cosmetics:", error);
       res.status(500).json({ error: error.message || "Failed to apply cosmetics" });
     }
   });
