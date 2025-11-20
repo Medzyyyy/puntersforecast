@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, messages, matches } from "@shared/schema";
-import { eq, gte } from "drizzle-orm";
+import { users, messages, matches, userCosmetics } from "@shared/schema";
+import { eq, gte, and, isNotNull, sql } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
@@ -869,6 +869,28 @@ async function processRankDecay() {
   }
 }
 
+async function cleanupExpiredBadges() {
+  console.log("[CRON] Cleaning up expired badges...");
+
+  try {
+    const now = new Date();
+    
+    // Delete expired badges from user_cosmetics table
+    const result = await db
+      .delete(userCosmetics)
+      .where(
+        and(
+          isNotNull(userCosmetics.expiresAt),
+          sql`${userCosmetics.expiresAt} < ${now}`
+        )
+      );
+    
+    console.log(`[CRON] 🗑️ Expired badge cleanup complete: ${result.rowCount || 0} badges removed`);
+  } catch (error) {
+    console.error("[CRON] Error cleaning up expired badges:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -966,6 +988,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Expired day pass cleanup daily at midnight ET");
+
+  cron.schedule("0 0 * * *", cleanupExpiredBadges, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Expired badge cleanup daily at midnight ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }
