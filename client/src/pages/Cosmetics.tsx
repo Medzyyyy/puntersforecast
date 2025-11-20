@@ -65,6 +65,8 @@ export default function Cosmetics() {
         return Crown;
       case "NAME_COLOR":
         return Sparkles;
+      default:
+        return Shield;
     }
   };
 
