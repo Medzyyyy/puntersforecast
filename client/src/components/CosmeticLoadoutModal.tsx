@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Crown, Lock, Sparkles, Shield, X } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -28,6 +28,7 @@ interface CosmeticLoadoutModalProps {
   isOpen: boolean;
   onClose: () => void;
   username: string;
+  userId: string;
   isAdmin?: boolean;
 }
 
@@ -35,6 +36,7 @@ export default function CosmeticLoadoutModal({
   isOpen,
   onClose,
   username,
+  userId,
   isAdmin = false,
 }: CosmeticLoadoutModalProps) {
   const { toast } = useToast();
@@ -46,6 +48,19 @@ export default function CosmeticLoadoutModal({
     queryKey: ["/api/cosmetics"],
     enabled: isOpen,
   });
+
+  // Initialize selections from currently equipped cosmetics
+  useEffect(() => {
+    if (data?.cosmetics && isOpen) {
+      const equippedBadge = data.cosmetics.find(c => c.type === "BADGE" && c.equipped);
+      const equippedTitle = data.cosmetics.find(c => c.type === "TITLE" && c.equipped);
+      const equippedColor = data.cosmetics.find(c => c.type === "COLOR" && c.equipped);
+      
+      setSelectedBadge(equippedBadge?.id || null);
+      setSelectedTitle(equippedTitle?.id || null);
+      setSelectedColor(equippedColor?.id || null);
+    }
+  }, [data, isOpen]);
 
   const applyMutation = useMutation({
     mutationFn: async (data: { badgeId: string | null; titleId: string | null; colorId: string | null }) => {
@@ -63,6 +78,7 @@ export default function CosmeticLoadoutModal({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/cosmetics"] });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "cosmetics"] });
       toast({
         title: "Cosmetics Applied",
         description: "Your loadout has been updated successfully!",
@@ -132,9 +148,13 @@ export default function CosmeticLoadoutModal({
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
           {cosmetic.type === "BADGE" && (
-            <span className="text-lg" role="img" aria-label="badge">
-              {cosmetic.cssData?.icon || "🛡"}
-            </span>
+            cosmetic.cssData?.icon ? (
+              <span className="text-lg" role="img" aria-label="badge">
+                {cosmetic.cssData.icon}
+              </span>
+            ) : (
+              <Shield className="h-4 w-4" />
+            )
           )}
           {cosmetic.type === "TITLE" && (
             <span className="px-2 py-0.5 bg-muted border border-border">
@@ -186,9 +206,13 @@ export default function CosmeticLoadoutModal({
           </div>
           <div className="flex items-center justify-center gap-3 p-4 bg-background border border-border">
             {selectedBadgeData && (
-              <span className="text-2xl" role="img" aria-label="badge">
-                {selectedBadgeData.cssData?.icon || "🛡"}
-              </span>
+              selectedBadgeData.cssData?.icon ? (
+                <span className="text-2xl" role="img" aria-label="badge">
+                  {selectedBadgeData.cssData.icon}
+                </span>
+              ) : (
+                <Shield className="h-6 w-6" />
+              )
             )}
             <div className="flex flex-col items-center gap-1">
               {selectedTitleData && (

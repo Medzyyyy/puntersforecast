@@ -608,6 +608,7 @@ export default function Profile() {
           isOpen={cosmeticModalOpen}
           onClose={() => setCosmeticModalOpen(false)}
           username={data.user.username}
+          userId={data.user.id}
           isAdmin={currentUser?.isAdmin || false}
         />
       )}
