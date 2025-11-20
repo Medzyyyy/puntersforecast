@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Crown, Lock, Sparkles, Shield, Star } from "lucide-react";
+import { Crown, Lock, Sparkles, Shield, Star, Eye } from "lucide-react";
 
 type CosmeticType = "BADGE" | "NAME_COLOR" | "TITLE";
 type CosmeticRarity = "COMMON" | "RARE" | "LEGENDARY";
@@ -24,9 +24,14 @@ interface CosmeticsResponse {
 
 export default function Cosmetics() {
   const [selectedTab, setSelectedTab] = useState<"all" | "badges" | "titles" | "colors">("all");
+  const [previewCosmetic, setPreviewCosmetic] = useState<Cosmetic | null>(null);
 
   const { data, isLoading } = useQuery<CosmeticsResponse>({
     queryKey: ["/api/cosmetics"],
+  });
+
+  const { data: userData } = useQuery<{ username: string }>({
+    queryKey: ["/api/auth/user"],
   });
 
   if (isLoading) {
@@ -41,6 +46,7 @@ export default function Cosmetics() {
 
   const cosmetics = data?.cosmetics || [];
   const totalUsers = data?.totalUsers || 0;
+  const username = userData?.username || "YourUsername";
 
   const totalUnlocked = cosmetics.filter((c) => c.unlocked).length;
   const totalCosmetics = cosmetics.length;
@@ -252,6 +258,16 @@ export default function Cosmetics() {
               {/* Preview */}
               {renderCosmeticPreview(cosmetic)}
 
+              {/* Preview Button */}
+              <button
+                onClick={() => setPreviewCosmetic(cosmetic)}
+                className="mt-3 w-full p-2 bg-background border border-border text-sm font-mono hover-elevate active-elevate-2 flex items-center justify-center gap-2"
+                data-testid={`button-preview-${cosmetic.id}`}
+              >
+                <Eye className="h-3 w-3" />
+                Preview on Username
+              </button>
+
               {/* Locked State */}
               {!cosmetic.unlocked && (
                 <div className="mt-3 p-2 bg-muted/50 border border-border">
@@ -269,6 +285,93 @@ export default function Cosmetics() {
       {filteredCosmetics.length === 0 && (
         <div className="text-center py-12">
           <div className="text-sm text-muted-foreground font-mono">No cosmetics in this category</div>
+        </div>
+      )}
+
+      {/* Preview Modal */}
+      {previewCosmetic && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          onClick={() => setPreviewCosmetic(null)}
+          data-testid="modal-preview"
+        >
+          <div
+            className="bg-background border border-border p-6 max-w-md w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-mono font-bold">Preview: {previewCosmetic.name}</h2>
+              <button
+                onClick={() => setPreviewCosmetic(null)}
+                className="text-muted-foreground hover-elevate active-elevate-2 p-2"
+                data-testid="button-close-preview"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Preview Display */}
+            <div className="mb-6 p-6 bg-muted border border-border">
+              <div className="text-xs text-muted-foreground font-mono mb-3 text-center">
+                How you'll appear in chat, leaderboards, and profiles:
+              </div>
+              
+              <div className="flex items-center justify-center gap-2 p-4 bg-background border border-border">
+                {/* Badge Preview */}
+                {previewCosmetic.type === "BADGE" && (
+                  <>
+                    <Shield className="h-5 w-5 text-primary" />
+                    <span className="text-base font-mono font-bold">{username}</span>
+                  </>
+                )}
+
+                {/* Title Preview */}
+                {previewCosmetic.type === "TITLE" && (
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="text-xs font-mono text-muted-foreground px-2 py-0.5 bg-muted border border-border">
+                      {previewCosmetic.value}
+                    </span>
+                    <span className="text-base font-mono font-bold">{username}</span>
+                  </div>
+                )}
+
+                {/* Name Color Preview */}
+                {previewCosmetic.type === "NAME_COLOR" && (
+                  <span
+                    className="text-base font-mono font-bold"
+                    style={{ color: previewCosmetic.value }}
+                  >
+                    {username}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Cosmetic Info */}
+            <div className="mb-4">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-sm font-mono font-bold">{previewCosmetic.name}</span>
+                <span
+                  className={`px-2 py-0.5 text-xs font-mono border ${getRarityClass(previewCosmetic.rarity)}`}
+                >
+                  {previewCosmetic.rarity}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground font-mono">
+                {previewCosmetic.description}
+              </p>
+            </div>
+
+            {/* Close Button */}
+            <button
+              onClick={() => setPreviewCosmetic(null)}
+              className="w-full p-2 bg-primary text-primary-foreground border border-primary-border font-mono hover-elevate active-elevate-2"
+              data-testid="button-close-preview-bottom"
+            >
+              Close Preview
+            </button>
+          </div>
         </div>
       )}
     </div>
