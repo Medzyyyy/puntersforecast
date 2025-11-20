@@ -8,6 +8,7 @@ import { TrophyBadge } from "@/components/TrophyBadge";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { PowerUpInventory } from "@/components/PowerUpInventory";
 import { PremiumBenefits } from "@/components/PremiumBenefits";
+import CosmeticLoadoutModal from "@/components/CosmeticLoadoutModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -89,6 +90,7 @@ export default function Profile() {
   const { toast } = useToast();
   const [followersOpen, setFollowersOpen] = useState(false);
   const [followingOpen, setFollowingOpen] = useState(false);
+  const [cosmeticModalOpen, setCosmeticModalOpen] = useState(false);
 
   const getTierBadgeClass = (tier: string) => {
     const bronzeClass = "bg-orange-700 text-white";
@@ -238,7 +240,17 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <RankTag rank={data.user.rank as any} />
                 <CardTitle className="text-2xl font-mono flex items-center gap-2" data-testid="text-username">
-                  <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
+                  {isOwnProfile ? (
+                    <button
+                      onClick={() => setCosmeticModalOpen(true)}
+                      className="hover-elevate active-elevate-2 transition-all"
+                      data-testid="button-open-cosmetics"
+                    >
+                      <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
+                    </button>
+                  ) : (
+                    <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
+                  )}
                   <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
               </div>
@@ -589,6 +601,16 @@ export default function Profile() {
           )}
         </CardContent>
       </Card>
+
+      {/* Cosmetic Loadout Modal */}
+      {isOwnProfile && (
+        <CosmeticLoadoutModal
+          isOpen={cosmeticModalOpen}
+          onClose={() => setCosmeticModalOpen(false)}
+          username={data.user.username}
+          isAdmin={currentUser?.isAdmin || false}
+        />
+      )}
     </div>
   );
 }
