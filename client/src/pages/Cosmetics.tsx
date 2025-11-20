@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Crown, Lock, Sparkles, Shield, Star, Eye } from "lucide-react";
 
-type CosmeticType = "BADGE" | "NAME_COLOR" | "TITLE";
+type CosmeticType = "BADGE" | "COLOR" | "TITLE";
 type CosmeticRarity = "COMMON" | "RARE" | "LEGENDARY";
 
 interface Cosmetic {
@@ -11,7 +11,7 @@ interface Cosmetic {
   description: string;
   type: CosmeticType;
   rarity: CosmeticRarity;
-  value: string;
+  cssData: Record<string, any>;
   unlocked: boolean;
   equipped: boolean;
   ownershipCount: number;
@@ -69,7 +69,7 @@ export default function Cosmetics() {
         return Shield;
       case "TITLE":
         return Crown;
-      case "NAME_COLOR":
+      case "COLOR":
         return Sparkles;
       default:
         return Shield;
@@ -80,20 +80,20 @@ export default function Cosmetics() {
     if (selectedTab === "all") return true;
     if (selectedTab === "badges") return cosmetic.type === "BADGE";
     if (selectedTab === "titles") return cosmetic.type === "TITLE";
-    if (selectedTab === "colors") return cosmetic.type === "NAME_COLOR";
+    if (selectedTab === "colors") return cosmetic.type === "COLOR";
     return true;
   });
 
   const renderCosmeticPreview = (cosmetic: Cosmetic) => {
     const Icon = getIconForType(cosmetic.type);
 
-    if (cosmetic.type === "NAME_COLOR") {
+    if (cosmetic.type === "COLOR") {
       return (
         <div className="flex items-center gap-2 p-3 bg-muted border border-border font-mono">
           <Sparkles className="h-4 w-4" />
           <span
             className="text-sm font-mono font-bold"
-            style={{ color: cosmetic.value }}
+            style={{ color: cosmetic.cssData?.textColor || "#ffffff" }}
           >
             YourUsername
           </span>
@@ -106,7 +106,7 @@ export default function Cosmetics() {
         <div className="flex items-center gap-2 p-3 bg-muted border border-border font-mono">
           <Crown className="h-4 w-4" />
           <span className="text-xs font-mono text-muted-foreground">
-            {cosmetic.value}
+            {cosmetic.cssData?.display || cosmetic.name}
           </span>
         </div>
       );
@@ -321,7 +321,9 @@ export default function Cosmetics() {
                 {/* Badge Preview */}
                 {previewCosmetic.type === "BADGE" && (
                   <>
-                    <Shield className="h-5 w-5 text-primary" />
+                    <span className="text-2xl" role="img" aria-label="badge">
+                      {previewCosmetic.cssData?.icon || "🛡"}
+                    </span>
                     <span className="text-base font-mono font-bold">{username}</span>
                   </>
                 )}
@@ -330,17 +332,17 @@ export default function Cosmetics() {
                 {previewCosmetic.type === "TITLE" && (
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-xs font-mono text-muted-foreground px-2 py-0.5 bg-muted border border-border">
-                      {previewCosmetic.value}
+                      {previewCosmetic.cssData?.display || previewCosmetic.name}
                     </span>
                     <span className="text-base font-mono font-bold">{username}</span>
                   </div>
                 )}
 
                 {/* Name Color Preview */}
-                {previewCosmetic.type === "NAME_COLOR" && (
+                {previewCosmetic.type === "COLOR" && (
                   <span
                     className="text-base font-mono font-bold"
-                    style={{ color: previewCosmetic.value }}
+                    style={{ color: previewCosmetic.cssData?.textColor || "#ffffff" }}
                   >
                     {username}
                   </span>
