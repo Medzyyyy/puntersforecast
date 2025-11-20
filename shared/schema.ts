@@ -531,6 +531,7 @@ export const userCosmetics = pgTable("user_cosmetics", {
   cosmeticId: varchar("cosmetic_id").notNull().references(() => cosmetics.id),
   unlockedAt: timestamp("unlocked_at").defaultNow(),
   isEquipped: boolean("is_equipped").notNull().default(false),
+  expiresAt: timestamp("expires_at"), // Badges expire after 7 days, colors/titles are permanent (null)
 }, (table) => ({
   pk: primaryKey({ columns: [table.userId, table.cosmeticId] }),
 }));
