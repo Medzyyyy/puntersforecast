@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 import { PremiumBadge } from "./PremiumBadge";
-import { Shield } from "lucide-react";
 
 interface EquippedCosmetics {
   badge?: {
@@ -41,16 +40,19 @@ export function UsernameBadge({
   const usernameColor = equippedCosmetics?.color?.cssData?.textColor || undefined;
   const titleText = equippedCosmetics?.title?.name || undefined;
   const badgeIcon = equippedCosmetics?.badge;
+  const badgeEmoji = badgeIcon?.cssData?.icon || undefined;
   const badgeColor = badgeIcon?.cssData?.color || undefined;
 
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
-      {badgeIcon && (
-        <Shield 
-          className="w-4 h-4" 
+      {badgeEmoji && (
+        <span 
+          className="text-base leading-none"
           style={badgeColor ? { color: badgeColor } : undefined}
-          data-testid={`badge-icon-${badgeIcon.id}`}
-        />
+          data-testid={`badge-icon-${badgeIcon?.id}`}
+        >
+          {badgeEmoji}
+        </span>
       )}
       {titleText && (
         <span className="text-xs opacity-70" data-testid="equipped-title">
