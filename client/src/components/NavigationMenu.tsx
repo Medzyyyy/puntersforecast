@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Calendar, Target } from "lucide-react";
+import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Calendar, Target, Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueries } from "@tanstack/react-query";
@@ -108,6 +108,21 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           </Button>
         </Link>
       )}
+      
+      <Link href="/cosmetics">
+        <Button
+          variant="ghost"
+          className={cn(
+            "w-full justify-start gap-3 hover-elevate active-elevate-2",
+            location === "/cosmetics" && "bg-accent"
+          )}
+          onClick={onNavigate}
+          data-testid="link-cosmetics"
+        >
+          <Crown className="h-5 w-5" />
+          <span>Cosmetics</span>
+        </Button>
+      </Link>
       
       {isPremium && (
         <Link href="/analytics">

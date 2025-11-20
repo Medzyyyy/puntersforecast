@@ -231,6 +231,7 @@ export interface IStorage {
   
   getAllCosmetics(): Promise<Cosmetic[]>;
   getUserCosmetics(userId: string): Promise<UserCosmetic[]>;
+  getCosmeticOwnershipCounts(): Promise<Map<string, number>>;
   unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic>;
   equipCosmetic(userId: string, cosmeticId: string): Promise<void>;
   unequipCosmetic(userId: string, cosmeticId: string): Promise<void>;
@@ -1098,6 +1099,22 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(userCosmetics)
       .where(eq(userCosmetics.userId, userId));
+  }
+
+  async getCosmeticOwnershipCounts(): Promise<Map<string, number>> {
+    const counts = await db
+      .select({
+        cosmeticId: userCosmetics.cosmeticId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(userCosmetics)
+      .groupBy(userCosmetics.cosmeticId);
+
+    const countsMap = new Map<string, number>();
+    for (const row of counts) {
+      countsMap.set(row.cosmeticId, row.count);
+    }
+    return countsMap;
   }
 
   async unlockCosmeticForUser(userId: string, cosmeticId: string): Promise<UserCosmetic> {

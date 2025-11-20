@@ -1063,6 +1063,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.session.userId;
       const allCosmetics = await storage.getAllCosmetics();
       const userCosmetics = await storage.getUserCosmetics(userId);
+      const ownershipCounts = await storage.getCosmeticOwnershipCounts();
+      const totalUsers = await storage.getUserCount();
 
       const userCosmeticMap = new Map(
         userCosmetics.map((uc) => [uc.cosmeticId, uc])
@@ -1075,10 +1077,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           unlocked: !!userCosmetic,
           equipped: userCosmetic?.isEquipped || false,
           unlockedAt: userCosmetic?.unlockedAt || null,
+          ownershipCount: ownershipCounts.get(cosmetic.id) || 0,
         };
       });
 
-      res.json({ cosmetics: cosmeticsWithStatus });
+      res.json({ cosmetics: cosmeticsWithStatus, totalUsers });
     } catch (error: any) {
       console.error("Error fetching cosmetics:", error);
       res.status(500).json({ error: "Failed to fetch cosmetics" });

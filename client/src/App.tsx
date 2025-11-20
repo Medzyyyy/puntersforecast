@@ -23,6 +23,7 @@ import Leaderboards from "@/pages/Leaderboards";
 import VictoryLog from "@/pages/VictoryLog";
 import MonthlyCompetition from "@/pages/MonthlyCompetition";
 import Bounties from "@/pages/Bounties";
+import Cosmetics from "@/pages/Cosmetics";
 import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
 import Profile from "@/pages/Profile";
@@ -90,6 +91,7 @@ function Router() {
           <Route path="/victory-log" component={VictoryLog} />
           <Route path="/monthly-competition" component={MonthlyCompetition} />
           <Route path="/bounties" component={Bounties} />
+          <Route path="/cosmetics" component={Cosmetics} />
           <Route path="/completed" component={Completed} />
           <Route path="/completed/:id" component={CompletedDetail} />
           <Route path="/profile/:id" component={Profile} />
