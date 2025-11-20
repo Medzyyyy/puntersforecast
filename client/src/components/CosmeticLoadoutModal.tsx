@@ -75,10 +75,12 @@ export default function CosmeticLoadoutModal({
       }
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/cosmetics"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "cosmetics"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ["/api/cosmetics"] }),
+        queryClient.refetchQueries({ queryKey: ["/api/auth/user"] }),
+        queryClient.refetchQueries({ queryKey: ["/api/users", userId, "cosmetics"] }),
+      ]);
       toast({
         title: "Cosmetics Applied",
         description: "Your loadout has been updated successfully!",
