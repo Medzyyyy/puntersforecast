@@ -231,6 +231,13 @@ export default function Profile() {
     ? careerStarsData.totalCareerStars 
     : data.user.totalCareerStars;
 
+  // Extract equipped cosmetics for display
+  const equippedCosmetics = cosmeticsData?.cosmetics ? {
+    badge: cosmeticsData.cosmetics.find(c => c.type === "BADGE" && c.equipped) || null,
+    title: cosmeticsData.cosmetics.find(c => c.type === "TITLE" && c.equipped) || null,
+    color: cosmeticsData.cosmetics.find(c => c.type === "COLOR" && c.equipped) || null,
+  } : undefined;
+
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <Card>
@@ -246,10 +253,18 @@ export default function Profile() {
                       className="hover-elevate active-elevate-2 transition-all"
                       data-testid="button-open-cosmetics"
                     >
-                      <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
+                      <UsernameBadge 
+                        username={data.user.username} 
+                        isPremium={data.user.isPremium || false}
+                        equippedCosmetics={equippedCosmetics}
+                      />
                     </button>
                   ) : (
-                    <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
+                    <UsernameBadge 
+                      username={data.user.username} 
+                      isPremium={data.user.isPremium || false}
+                      equippedCosmetics={equippedCosmetics}
+                    />
                   )}
                   <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
