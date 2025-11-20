@@ -37,16 +37,18 @@ export function UsernameBadge({
   showBadge = true,
   equippedCosmetics
 }: UsernameBadgeProps) {
-  const usernameColor = equippedCosmetics?.color?.cssData?.color || undefined;
+  // Extract cosmetic styles - note COLOR uses textColor, not color
+  const usernameColor = equippedCosmetics?.color?.cssData?.textColor || undefined;
   const titleText = equippedCosmetics?.title?.name || undefined;
   const badgeIcon = equippedCosmetics?.badge;
+  const badgeColor = badgeIcon?.cssData?.color || undefined;
 
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
       {badgeIcon && (
         <Shield 
           className="w-4 h-4" 
-          style={{ color: badgeIcon.cssData?.color }}
+          style={badgeColor ? { color: badgeColor } : undefined}
           data-testid={`badge-icon-${badgeIcon.id}`}
         />
       )}
