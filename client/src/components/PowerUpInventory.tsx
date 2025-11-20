@@ -121,29 +121,57 @@ export function PowerUpInventory({ isPremium }: PowerUpInventoryProps) {
       {isExpanded && (
         <CardContent className="space-y-4">
           {isPremium && (
-            <div className="space-y-2">
-              <div className="text-xs font-mono text-muted-foreground mb-2">PREMIUM TACTICAL</div>
-              
-              <div className="flex items-center justify-between p-2 bg-muted/50 border border-border">
-                <div className="flex items-center gap-2">
-                  <Shield className="h-3 w-3" />
-                  <span className="text-xs font-mono">Safety Net</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={data.premiumTactical.safetyNet.available > 0 ? "default" : "secondary"}
-                    className="text-xs font-mono"
-                    data-testid="badge-safety-net-count"
-                  >
-                    {data.premiumTactical.safetyNet.available}/{data.premiumTactical.safetyNet.max}
-                  </Badge>
-                  <div className="text-xs text-muted-foreground font-mono flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    {formatTimeRemaining(data.premiumTactical.safetyNet.resetsAt)}
+            <>
+              <div className="space-y-2">
+                <div className="text-xs font-mono text-muted-foreground mb-2">PREMIUM ALWAYS-ON</div>
+                <div className="p-3 bg-primary/10 border border-primary/30">
+                  <div className="space-y-1 text-xs font-mono text-muted-foreground">
+                    <div className="flex items-center gap-2">
+                      <Eye className="h-3 w-3 text-primary" />
+                      <span>Unlimited AI Analysis Access</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Users className="h-3 w-3 text-primary" />
+                      <span>Unlimited Consensus View</span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+              
+              <div className="space-y-2">
+                <div className="text-xs font-mono text-muted-foreground mb-2">PREMIUM TACTICAL</div>
+                
+                <div className="flex items-center justify-between p-2 bg-muted/50 border border-border">
+                  <div className="flex items-center gap-2">
+                    <Shield className="h-3 w-3" />
+                    <span className="text-xs font-mono">Safety Net</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={data.premiumTactical.safetyNet.available > 0 ? "default" : "secondary"}
+                      className="text-xs font-mono"
+                      data-testid="badge-safety-net-count"
+                    >
+                      {data.premiumTactical.safetyNet.available}/{data.premiumTactical.safetyNet.max}
+                    </Badge>
+                    <div className="text-xs text-muted-foreground font-mono flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      {formatTimeRemaining(data.premiumTactical.safetyNet.resetsAt)}
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="flex items-center justify-between p-2 bg-muted/50 border border-border">
+                  <div className="flex items-center gap-2">
+                    <RotateCcw className="h-3 w-3" />
+                    <span className="text-xs font-mono">Second Chance</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground font-mono">
+                    1 per day
+                  </div>
+                </div>
+              </div>
+            </>
           )}
 
           <div className="space-y-2">

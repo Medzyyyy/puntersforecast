@@ -549,6 +549,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 <div className="text-xs opacity-70">
                   {ENABLE_V2_SCORING ? '+1★ / 0★' : `${confidenceLevel} ${confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}`}
                 </div>
+                {(isPremium || consensusUnlocked) && data.communityStats && data.communityStats.totalCount >= 25 && (
+                  <div className="text-xs opacity-50 mt-1">
+                    {data.communityStats.agreePercent}% community
+                  </div>
+                )}
               </Button>
               <Button
                 variant="secondary"
@@ -561,6 +566,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 <div className="text-xs opacity-70">
                   {ENABLE_V2_SCORING ? '+2★ / 0★' : `${confidenceLevel} ${confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}`}
                 </div>
+                {(isPremium || consensusUnlocked) && data.communityStats && data.communityStats.totalCount >= 25 && (
+                  <div className="text-xs opacity-50 mt-1">
+                    {data.communityStats.disagreePercent}% community
+                  </div>
+                )}
               </Button>
             </div>
           </div>

@@ -326,7 +326,15 @@ export default function Bounties() {
                     
                     <div className="pt-2 border-t border-border">
                       <p className="text-xs text-muted-foreground mb-2">
-                        REWARD: Random power-up ({bounty.rarity === 'rare' ? '30%' : '70%'} {bounty.rarity})
+                        {isPremium ? (
+                          <>
+                            REWARD: 60% power-up, 40% cosmetic ({bounty.rarity === 'rare' ? '30%' : '70%'} {bounty.rarity})
+                          </>
+                        ) : (
+                          <>
+                            REWARD: Random power-up ({bounty.rarity === 'rare' ? '30%' : '70%'} {bounty.rarity})
+                          </>
+                        )}
                       </p>
                       
                       {isActive ? (
