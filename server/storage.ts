@@ -1135,6 +1135,18 @@ export class DatabaseStorage implements IStorage {
       return existing[0];
     }
 
+    // Check if this is a badge (badges expire after 7 days, colors/titles are permanent)
+    const [cosmetic] = await db
+      .select()
+      .from(cosmetics)
+      .where(eq(cosmetics.id, cosmeticId))
+      .limit(1);
+
+    const isBadge = cosmetic?.type === "BADGE";
+    const expiresAt = isBadge 
+      ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days from now
+      : null; // Permanent for colors and titles
+
     const [newUserCosmetic] = await db
       .insert(userCosmetics)
       .values({
@@ -1142,6 +1154,7 @@ export class DatabaseStorage implements IStorage {
         cosmeticId,
         unlockedAt: new Date(),
         isEquipped: false,
+        expiresAt,
       })
       .returning();
     return newUserCosmetic;
