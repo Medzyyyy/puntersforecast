@@ -17,6 +17,7 @@ interface Cosmetic {
   unlocked: boolean;
   equipped: boolean;
   ownershipCount: number;
+  expiresAt?: string | null; // Badges expire after 7 days
 }
 
 interface CosmeticsResponse {
@@ -127,6 +128,29 @@ export default function CosmeticLoadoutModal({
     }
   };
 
+  const getTimeRemaining = (expiresAt: string | null | undefined) => {
+    if (!expiresAt) return null;
+    
+    const now = new Date();
+    const expiry = new Date(expiresAt);
+    const diff = expiry.getTime() - now.getTime();
+    
+    if (diff <= 0) return "EXPIRED";
+    
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    
+    if (days > 0) {
+      return `${days}d ${hours}h left`;
+    } else if (hours > 0) {
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      return `${hours}h ${minutes}m left`;
+    } else {
+      const minutes = Math.floor(diff / (1000 * 60));
+      return `${minutes}m left`;
+    }
+  };
+
   const renderCosmeticItem = (
     cosmetic: Cosmetic,
     isSelected: boolean,
@@ -172,8 +196,15 @@ export default function CosmeticLoadoutModal({
             </span>
           )}
         </div>
-        <div className={`mt-2 px-2 py-0.5 text-xs font-mono border inline-block ${getRarityClass(cosmetic.rarity)}`}>
-          {cosmetic.rarity}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className={`px-2 py-0.5 text-xs font-mono border inline-block ${getRarityClass(cosmetic.rarity)}`}>
+            {cosmetic.rarity}
+          </div>
+          {cosmetic.type === "BADGE" && cosmetic.expiresAt && canSelect && (
+            <div className="px-2 py-0.5 text-xs font-mono border border-destructive/50 text-destructive bg-destructive/10 inline-block">
+              ⏰ {getTimeRemaining(cosmetic.expiresAt)}
+            </div>
+          )}
         </div>
       </button>
     );
