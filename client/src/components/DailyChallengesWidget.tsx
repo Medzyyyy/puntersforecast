@@ -1,33 +1,40 @@
 import { useQuery } from "@tanstack/react-query";
-import { Target, TrendingUp, Users, Sparkles, Trophy, ChevronRight } from "lucide-react";
+import { Target, TrendingUp, Users, Sparkles, Trophy, ChevronRight, Zap } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 
-interface DailyChallenge {
+interface Bounty {
   id: string;
   title: string;
   description: string;
-  bonusStars: number;
-  sortOrder: number;
-  progress?: number;
-  target?: number;
+  targetCount: number;
+  currentCount?: number;
   isCompleted?: boolean;
-  bonusStarsAwarded?: number;
+  reward: {
+    type: string;
+    rarity: 'common' | 'rare' | 'epic';
+  };
 }
 
-const getChallengeIcon = (title: string) => {
-  if (title.includes("Perfect Day")) return Trophy;
+const getBountyIcon = (title: string) => {
+  if (title.includes("Pick")) return Sparkles;
   if (title.includes("Streak")) return TrendingUp;
-  if (title.includes("Contrarian")) return Users;
-  if (title.includes("AI Whisperer")) return Sparkles;
-  return Target;
+  if (title.includes("Win")) return Trophy;
+  if (title.includes("Community")) return Users;
+  return Zap;
+};
+
+const getRarityColor = (rarity: string) => {
+  if (rarity === 'epic') return 'text-purple-500';
+  if (rarity === 'rare') return 'text-blue-500';
+  return 'text-green-500';
 };
 
 export function DailyChallengesWidget() {
-  const { data: challenges, isLoading } = useQuery<DailyChallenge[]>({
-    queryKey: ['/api/challenges/daily'],
+  const { data: bounties, isLoading } = useQuery<Bounty[]>({
+    queryKey: ['/api/bounties/daily'],
   });
 
   if (isLoading) {
@@ -35,7 +42,7 @@ export function DailyChallengesWidget() {
       <Card>
         <CardHeader className="p-4 border-b border-border">
           <div className="flex items-center justify-between">
-            <h3 className="font-mono font-bold text-sm">DAILY CHALLENGES</h3>
+            <h3 className="font-mono font-bold text-sm">DAILY BOUNTIES</h3>
           </div>
         </CardHeader>
         <CardContent className="p-4 text-center text-sm text-muted-foreground">
@@ -45,90 +52,82 @@ export function DailyChallengesWidget() {
     );
   }
 
-  if (!challenges || challenges.length === 0) {
+  if (!bounties || bounties.length === 0) {
     return (
       <Card>
         <CardHeader className="p-4 border-b border-border">
           <div className="flex items-center justify-between">
-            <h3 className="font-mono font-bold text-sm">DAILY CHALLENGES</h3>
+            <h3 className="font-mono font-bold text-sm">DAILY BOUNTIES</h3>
           </div>
         </CardHeader>
         <CardContent className="p-4 text-center text-sm text-muted-foreground">
-          No challenges available
+          No bounties available
         </CardContent>
       </Card>
     );
   }
 
-  const completedCount = challenges.filter(c => c.isCompleted).length;
-  const totalStarsEarned = challenges.reduce((sum, c) => sum + (c.bonusStarsAwarded || 0), 0);
+  const completedCount = bounties.filter(b => b.isCompleted).length;
 
   return (
-    <Card data-testid="card-daily-challenges">
+    <Card data-testid="card-daily-bounties">
       <CardHeader className="p-4 border-b border-border">
         <div className="flex items-center justify-between">
-          <h3 className="font-mono font-bold text-sm">DAILY CHALLENGES</h3>
-          <div className="flex items-center gap-2">
-            {totalStarsEarned > 0 && (
-              <Badge variant="secondary" className="text-xs font-mono" data-testid="badge-stars-earned">
-                +{totalStarsEarned}★
-              </Badge>
-            )}
-            <Badge variant="outline" className="text-xs font-mono" data-testid="badge-progress">
-              {completedCount}/{challenges.length}
-            </Badge>
-          </div>
+          <h3 className="font-mono font-bold text-sm">DAILY BOUNTIES</h3>
+          <Badge variant="outline" className="text-xs font-mono" data-testid="badge-progress">
+            {completedCount}/{bounties.length}
+          </Badge>
         </div>
       </CardHeader>
       
       <CardContent className="p-0">
         <div className="divide-y divide-border">
-          {challenges.map((challenge) => {
-            const Icon = getChallengeIcon(challenge.title);
-            const progress = challenge.target ? (challenge.progress || 0) / challenge.target * 100 : 0;
+          {bounties.map((bounty) => {
+            const Icon = getBountyIcon(bounty.title);
+            const progress = bounty.targetCount ? (bounty.currentCount || 0) / bounty.targetCount * 100 : 0;
 
             return (
               <div
-                key={challenge.id}
-                className={`p-4 hover-elevate ${challenge.isCompleted ? 'bg-green-500/5' : ''}`}
-                data-testid={`challenge-${challenge.id}`}
+                key={bounty.id}
+                className={`p-4 hover-elevate ${bounty.isCompleted ? 'bg-green-500/5' : ''}`}
+                data-testid={`bounty-${bounty.id}`}
               >
                 <div className="flex items-start gap-3">
-                  <div className={`p-2 border border-border ${challenge.isCompleted ? 'bg-green-500/10 border-green-500/30' : 'bg-background'}`}>
-                    <Icon className={`w-4 h-4 ${challenge.isCompleted ? 'text-green-500' : 'text-muted-foreground'}`} />
+                  <div className={`p-2 border border-border ${bounty.isCompleted ? 'bg-green-500/10 border-green-500/30' : 'bg-background'}`}>
+                    <Icon className={`w-4 h-4 ${bounty.isCompleted ? 'text-green-500' : 'text-muted-foreground'}`} />
                   </div>
                   
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <h4 className="font-mono font-bold text-sm" data-testid={`text-challenge-title-${challenge.id}`}>
-                        {challenge.title}
+                      <h4 className="font-mono font-bold text-sm" data-testid={`text-bounty-title-${bounty.id}`}>
+                        {bounty.title}
                       </h4>
                       <div className="flex items-center gap-1">
-                        {challenge.isCompleted ? (
-                          <Badge className="bg-green-500 text-white text-xs font-mono" data-testid={`badge-completed-${challenge.id}`}>
-                            ✓ +{challenge.bonusStars}★
+                        {bounty.isCompleted ? (
+                          <Badge className="bg-green-500 text-white text-xs font-mono" data-testid={`badge-completed-${bounty.id}`}>
+                            ✓ {bounty.reward.type}
                           </Badge>
                         ) : (
-                          <Badge variant="secondary" className="text-xs font-mono" data-testid={`badge-reward-${challenge.id}`}>
-                            {challenge.bonusStars}★
+                          <Badge className={`text-xs font-mono capitalize ${getRarityColor(bounty.reward.rarity)}`} variant="outline" data-testid={`badge-reward-${bounty.id}`}>
+                            {bounty.reward.type}
                           </Badge>
                         )}
                       </div>
                     </div>
                     
-                    <p className="text-xs text-muted-foreground mb-2" data-testid={`text-challenge-description-${challenge.id}`}>
-                      {challenge.description}
+                    <p className="text-xs text-muted-foreground mb-2" data-testid={`text-bounty-description-${bounty.id}`}>
+                      {bounty.description}
                     </p>
                     
-                    {!challenge.isCompleted && challenge.target && challenge.target > 0 && (
+                    {!bounty.isCompleted && bounty.targetCount && bounty.targetCount > 0 && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                           <span>Progress</span>
-                          <span className="font-mono" data-testid={`text-challenge-progress-${challenge.id}`}>
-                            {challenge.progress || 0}/{challenge.target}
+                          <span className="font-mono" data-testid={`text-bounty-progress-${bounty.id}`}>
+                            {bounty.currentCount || 0}/{bounty.targetCount}
                           </span>
                         </div>
-                        <Progress value={progress} className="h-1" data-testid={`progress-${challenge.id}`} />
+                        <Progress value={progress} className="h-1" data-testid={`progress-${bounty.id}`} />
                       </div>
                     )}
                   </div>
@@ -139,9 +138,9 @@ export function DailyChallengesWidget() {
         </div>
         
         <Link href="/challenges">
-          <div className="p-4 border-t border-border hover-elevate active-elevate-2 cursor-pointer" data-testid="link-view-all-challenges">
+          <div className="p-4 border-t border-border hover-elevate active-elevate-2 cursor-pointer" data-testid="link-view-all-bounties">
             <div className="flex items-center justify-between text-sm font-mono">
-              <span>View Challenge History</span>
+              <span>View Bounty History</span>
               <ChevronRight className="w-4 h-4" />
             </div>
           </div>
