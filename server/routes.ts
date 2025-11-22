@@ -1230,6 +1230,78 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get user utility tier and allowances
+  app.get('/api/user/utility-bonus', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const tier = await storage.getUtilityTier(userId, 'weekly');
+      const allowances = await storage.getDailyAllowances(userId);
+
+      return res.json({ tier, allowances });
+    } catch (error: any) {
+      console.error('Error fetching utility bonus:', error);
+      return res.status(500).json({ message: error.message || "Failed to fetch utility bonus" });
+    }
+  });
+
+  // Get user power-up inventory
+  app.get('/api/user/powerups', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const inventory = await storage.getPowerUpInventory(userId);
+      return res.json({ inventory });
+    } catch (error: any) {
+      console.error('Error fetching power-ups:', error);
+      return res.status(500).json({ message: error.message || "Failed to fetch power-ups" });
+    }
+  });
+
+  // Complete a bounty and grant reward
+  app.post('/api/bounties/complete', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { challengeId } = req.body;
+      if (!challengeId) {
+        return res.status(400).json({ message: "Challenge ID is required" });
+      }
+
+      // Import bounty rewards dynamically to avoid circular dependency
+      const { grantBountyReward, getPowerUpInfo } = await import('./bounty-rewards');
+      
+      // Get user's current streak for bonus calculation
+      const user = await storage.getUser(userId);
+      const loginStreak = user?.currentStreak || 0;
+
+      // Grant the reward
+      const { rarity, reward } = await grantBountyReward(userId, loginStreak);
+      const powerUpInfo = getPowerUpInfo(reward);
+
+      return res.json({
+        success: true,
+        reward: {
+          ...powerUpInfo,
+          type: reward,
+          rarity,
+        }
+      });
+    } catch (error: any) {
+      console.error('Error completing bounty:', error);
+      return res.status(500).json({ message: error.message || "Failed to complete bounty" });
+    }
+  });
+
   app.get('/api/challenges/history', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;

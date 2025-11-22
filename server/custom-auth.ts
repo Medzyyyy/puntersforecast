@@ -91,6 +91,9 @@ router.post("/signup", async (req, res) => {
       username,
     });
     
+    // Grant onboarding power-ups (second_chance=2, insight_peek=3, consensus_peek=2)
+    await storage.initializeNewUserPowerUps(user.id);
+    
     // Set session
     (req.session as any).userId = user.id;
     

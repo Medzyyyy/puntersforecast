@@ -2876,7 +2876,7 @@ export class DatabaseStorage implements IStorage {
     userId: string,
     period: 'weekly' | 'monthly' = 'weekly'
   ): Promise<'assist' | 'standard' | 'leader' | 'baseline'> {
-    const leaderboard = await this.getLeaderboard(period, 'stars', 2000);
+    const leaderboard = await this.getLeaderboard(period, 'stars');
     const total = leaderboard.length;
     
     if (total < 10) return 'baseline';
@@ -2990,7 +2990,7 @@ export class DatabaseStorage implements IStorage {
 
   async saveUtilityTier(userId: string, weekStart: Date): Promise<void> {
     const tier = await this.getUtilityTier(userId, 'weekly');
-    const leaderboard = await this.getLeaderboard('weekly', 'stars', 2000);
+    const leaderboard = await this.getLeaderboard('weekly', 'stars');
     const userPosition = leaderboard.findIndex(entry => entry.userId === userId);
     
     await db
