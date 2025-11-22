@@ -38,8 +38,6 @@ import Analytics from "@/pages/Analytics";
 import BettingLab from "@/pages/BettingLab";
 import TeamDetail from "@/pages/TeamDetail";
 import Admin from "@/pages/Admin";
-import Subscribe from "@/pages/Subscribe";
-import SubscribeSuccess from "@/pages/SubscribeSuccess";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -103,8 +101,6 @@ function Router() {
           <Route path="/analytics" component={Analytics} />
           <Route path="/analytics/team/:teamId" component={TeamDetail} />
           <Route path="/admin" component={Admin} />
-          <Route path="/subscribe" component={Subscribe} />
-          <Route path="/subscribe/success" component={SubscribeSuccess} />
           <Route component={NotFound} />
         </Switch>
       </main>

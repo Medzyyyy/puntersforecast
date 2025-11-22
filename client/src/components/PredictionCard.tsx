@@ -532,35 +532,15 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
         
-        {/* AI Analysis Section - Premium gated before match starts */}
-        {data.prediction.fullAnalysis ? (
+        {/* AI Analysis Section - Now free for everyone */}
+        {data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
             <div className="font-mono text-sm font-bold mb-2">THE MACHINE'S ANALYSIS</div>
             <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
               {data.prediction.fullAnalysis}
             </div>
           </div>
-        ) : !data.isPremium && new Date(data.match.startTime).getTime() > Date.now() ? (
-          <div className="pt-4 border-t border-border">
-            <div className="p-4 border border-yellow-500/30 bg-yellow-500/5 text-center">
-              <div className="font-mono text-sm text-yellow-500 font-bold mb-2">
-                🔒 DETAILED ANALYSIS LOCKED
-              </div>
-              <div className="font-mono text-xs text-muted-foreground mb-3">
-                Upgrade to Pro Punter to see The Machine's full breakdown before the match starts
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="font-mono hover-elevate active-elevate-2"
-                data-testid="button-upgrade-analysis"
-                onClick={() => window.location.href = "/subscribe"}
-              >
-                Upgrade to Pro - $9.99/mo
-              </Button>
-            </div>
-          </div>
-        ) : null}
+        )}
       </CardContent>
     </Card>
   );
