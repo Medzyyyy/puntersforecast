@@ -34,7 +34,7 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Confidence-based star rewards/penalties
+  // Confidence-based star rewards/penalties (BASE VALUES)
   const confidenceMultipliers = {
     LOW: { correct: 1, incorrect: 0 },
     MEDIUM: { correct: 2, incorrect: -1 },
@@ -42,6 +42,9 @@ export async function updateUserStars(
   };
 
   const multiplier = confidenceMultipliers[confidenceLevel];
+
+  // Get rank-based bonus (catch-up mechanism)
+  const bonus = await storage.getStarBonusForUser(userId, 'weekly');
 
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
@@ -55,6 +58,9 @@ export async function updateUserStars(
       starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
     }
 
+    // Apply catch-up bonus to wins
+    starsDelta += bonus.winBonus;
+
     // Streak bonus every 6 wins
     if (newStreak % 6 === 0) {
       streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
@@ -67,6 +73,14 @@ export async function updateUserStars(
       // Streaks stay unchanged (no reset)
     } else {
       starsDelta = multiplier.incorrect; // Apply penalty
+      
+      // Apply catch-up mechanism to losses (only if there's a penalty)
+      if (starsDelta < 0) {
+        // lossReduction is positive for bottom 50% (reduces penalty)
+        // and negative for top 10% (increases penalty)
+        starsDelta += bonus.lossReduction;
+      }
+      
       newStreak = 0; // Reset winning streak on loss
       newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
     }
@@ -98,9 +112,11 @@ export async function updateUserStars(
     matchId: matchDetails?.matchId || null,
     delta: starsDelta,
     reason: isCorrect 
-      ? `WIN_${confidenceLevel}` 
-      : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
+      ? `WIN_${confidenceLevel}_${bonus.tier.toUpperCase()}` 
+      : `LOSS_${confidenceLevel}_${bonus.tier.toUpperCase()}${usedStreakProtection ? '_PROTECTED' : ''}`,
   });
+
+  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${starsDelta}★ (base: ${isCorrect ? multiplier.correct : multiplier.incorrect}, tier: ${bonus.tier}, bonus: +${bonus.winBonus}/-${bonus.lossReduction})`);
 
   if (matchDetails) {
     if (starsDelta > 0) {

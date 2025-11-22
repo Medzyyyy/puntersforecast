@@ -17,14 +17,7 @@ import { eq, sql, desc, and, inArray, lte, gte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
-import Stripe from "stripe";
-import { isPremiumUser, requirePremium } from "./utils/premium";
-
-// Initialize Stripe (from javascript_stripe blueprint)
-if (!process.env.STRIPE_SECRET_KEY) {
-  throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY');
-}
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+// Premium system removed - focusing on community building instead of monetization
 
 let wss: WebSocketServer;
 
@@ -93,398 +86,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Mount admin routes
   registerAdminRoutes(app);
 
-  // ===== STRIPE SUBSCRIPTION ROUTES (from javascript_stripe blueprint) =====
-  
-  /**
-   * POST /api/create-setup-intent
-   * Creates a SetupIntent to collect payment method before subscription
-   */
-  app.post("/api/create-setup-intent", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      // If user already has an active subscription, return that status
-      if (user.stripeSubscriptionId) {
-        const subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
-        
-        if (subscription.status === 'active' || subscription.status === 'trialing') {
-          return res.json({
-            status: 'active',
-            subscriptionId: subscription.id,
-          });
-        }
-      }
-
-      // Create or retrieve Stripe customer
-      let customerId = user.stripeCustomerId;
-      
-      if (!customerId) {
-        const customer = await stripe.customers.create({
-          email: user.email,
-          name: user.username || `${user.firstName} ${user.lastName}`.trim() || undefined,
-          metadata: {
-            userId: user.id,
-          },
-        });
-        
-        customerId = customer.id;
-        await storage.updateStripeCustomerId(user.id, customerId);
-      }
-
-      // Create SetupIntent to collect payment method
-      const setupIntent = await stripe.setupIntents.create({
-        customer: customerId,
-        payment_method_types: ['card'],
-        metadata: {
-          userId: user.id,
-          priceId: process.env.STRIPE_PRICE_ID || '',
-        },
-      });
-
-      res.json({
-        clientSecret: setupIntent.client_secret,
-        setupIntentId: setupIntent.id,
-      });
-    } catch (error: any) {
-      console.error("Error creating setup intent:", error);
-      res.status(500).json({ 
-        error: "Failed to create setup intent",
-        message: error.message 
-      });
-    }
-  });
-
-  /**
-   * POST /api/confirm-and-subscribe
-   * Creates subscription after payment method has been confirmed via SetupIntent
-   */
-  app.post("/api/confirm-and-subscribe", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      const { setupIntentId } = req.body;
-      if (!setupIntentId) {
-        return res.status(400).json({ error: "Missing setupIntentId" });
-      }
-
-      // Retrieve the SetupIntent to get the payment method
-      const setupIntent = await stripe.setupIntents.retrieve(setupIntentId);
-
-      if (setupIntent.status !== 'succeeded') {
-        return res.status(400).json({ 
-          error: "SetupIntent has not been confirmed yet",
-          status: setupIntent.status
-        });
-      }
-
-      const paymentMethodId = setupIntent.payment_method as string;
-      const customerId = user.stripeCustomerId!;
-
-      // Security check: Ensure SetupIntent belongs to this user's customer
-      if (setupIntent.customer !== customerId) {
-        return res.status(403).json({ 
-          error: "SetupIntent does not belong to this customer" 
-        });
-      }
-
-      // Set as default payment method
-      await stripe.customers.update(customerId, {
-        invoice_settings: {
-          default_payment_method: paymentMethodId,
-        },
-      });
-
-      // Create subscription with the confirmed payment method
-      const subscriptionData: any = {
-        customer: customerId,
-        default_payment_method: paymentMethodId,
-        expand: ['latest_invoice.payment_intent'],
-      };
-
-      if (process.env.STRIPE_PRICE_ID) {
-        // Use pre-created Price ID from Stripe Dashboard
-        subscriptionData.items = [{ price: process.env.STRIPE_PRICE_ID }];
-      } else {
-        // Fallback: Create product and price inline (for testing/development only)
-        // NOTE: In production, create a Price in Stripe Dashboard and set STRIPE_PRICE_ID
-        subscriptionData.items = [{
-          price_data: {
-            currency: 'usd',
-            product_data: {
-              name: 'Pro Punter',
-              description: 'Premium subscription with full analytics, AI analysis, and exclusive features',
-            },
-            unit_amount: 999, // $9.99 in cents
-            recurring: {
-              interval: 'month',
-            },
-          },
-        }];
-      }
-
-      const subscription = await stripe.subscriptions.create(subscriptionData);
-
-      // Update user with subscription ID and status
-      await storage.updateStripeSubscriptionId(user.id, subscription.id);
-      
-      // Update subscription status based on Stripe response
-      if (subscription.status === 'active') {
-        await storage.updateUser(user.id, { 
-          subscriptionStatus: 'active',
-          subscriptionTier: 'pro_punter'
-        });
-      }
-
-      res.json({
-        subscriptionId: subscription.id,
-        status: subscription.status,
-        currentPeriodEnd: (subscription as any).current_period_end,
-      });
-    } catch (error: any) {
-      console.error("Error creating subscription:", error);
-      res.status(500).json({ 
-        error: "Failed to create subscription",
-        message: error.message 
-      });
-    }
-  });
-
-  /**
-   * GET /api/subscription/status
-   * Get current user's subscription status
-   */
-  app.get("/api/subscription/status", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ error: "User not found" });
-      }
-
-      if (!user.stripeSubscriptionId) {
-        return res.json({
-          hasSubscription: false,
-          status: 'none',
-        });
-      }
-
-      const subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
-
-      res.json({
-        hasSubscription: true,
-        status: subscription.status,
-        currentPeriodEnd: (subscription as any).current_period_end,
-        cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
-      });
-    } catch (error: any) {
-      console.error("Error fetching subscription status:", error);
-      res.status(500).json({ error: "Failed to fetch subscription status" });
-    }
-  });
-
-  /**
-   * POST /api/subscription/cancel
-   * Cancel user's subscription at period end
-   */
-  app.post("/api/subscription/cancel", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const user = await storage.getUser(userId);
-      if (!user || !user.stripeSubscriptionId) {
-        return res.status(404).json({ error: "No active subscription found" });
-      }
-
-      const subscription = await stripe.subscriptions.update(user.stripeSubscriptionId, {
-        cancel_at_period_end: true,
-      });
-
-      res.json({
-        success: true,
-        cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
-        currentPeriodEnd: (subscription as any).current_period_end,
-      });
-    } catch (error: any) {
-      console.error("Error cancelling subscription:", error);
-      res.status(500).json({ error: "Failed to cancel subscription" });
-    }
-  });
-
-  /**
-   * POST /api/stripe/webhook
-   * Stripe webhook handler for subscription events
-   * This endpoint must use raw body parser to verify Stripe signatures
-   */
-  app.post("/api/stripe/webhook", async (req, res) => {
-    const sig = req.headers['stripe-signature'];
-    
-    if (!sig) {
-      return res.status(400).json({ error: "Missing stripe-signature header" });
-    }
-
-    let event: Stripe.Event;
-
-    try {
-      // Note: In production, you should set STRIPE_WEBHOOK_SECRET
-      // For now, we'll accept events without signature verification in development
-      if (process.env.STRIPE_WEBHOOK_SECRET) {
-        event = stripe.webhooks.constructEvent(
-          req.body,
-          sig,
-          process.env.STRIPE_WEBHOOK_SECRET
-        );
-      } else {
-        event = JSON.parse(req.body.toString());
-      }
-    } catch (err: any) {
-      console.error(`Webhook signature verification failed: ${err.message}`);
-      return res.status(400).json({ error: `Webhook Error: ${err.message}` });
-    }
-
-    // Handle the event
-    try {
-      switch (event.type) {
-        case 'setup_intent.succeeded': {
-          // SetupIntent succeeded - payment method has been collected
-          const setupIntent = event.data.object as Stripe.SetupIntent;
-          const customerId = setupIntent.customer as string;
-          const paymentMethodId = setupIntent.payment_method as string;
-          
-          const user = await storage.getUserByStripeCustomerId(customerId);
-          if (!user) {
-            console.error(`[Webhook] No user found for customer ${customerId}`);
-            break;
-          }
-
-          console.log(`[Webhook] SetupIntent succeeded for user ${user.id}, payment method: ${paymentMethodId}`);
-          break;
-        }
-
-        case 'customer.subscription.created':
-        case 'customer.subscription.updated': {
-          const subscription = event.data.object as Stripe.Subscription;
-          const customerId = subscription.customer as string;
-          
-          // Find user by customer ID
-          const user = await storage.getUserByStripeCustomerId(customerId);
-          if (!user) {
-            console.error(`No user found for customer ${customerId}`);
-            break;
-          }
-
-          // Update subscription status
-          const status = subscription.status === 'active' || subscription.status === 'trialing' 
-            ? 'active' 
-            : subscription.status === 'canceled' || subscription.status === 'incomplete_expired'
-            ? 'cancelled'
-            : subscription.status;
-
-          await storage.updateUserSubscription(user.id, {
-            subscriptionStatus: status,
-            subscriptionTier: status === 'active' ? 'pro' : null,
-            subscriptionExpiresAt: (subscription as any).current_period_end 
-              ? new Date((subscription as any).current_period_end * 1000)
-              : null,
-          });
-
-          console.log(`Updated subscription for user ${user.id}: ${status}`);
-          break;
-        }
-
-        case 'customer.subscription.deleted': {
-          const subscription = event.data.object as Stripe.Subscription;
-          const customerId = subscription.customer as string;
-          
-          const user = await storage.getUserByStripeCustomerId(customerId);
-          if (!user) {
-            console.error(`No user found for customer ${customerId}`);
-            break;
-          }
-
-          // Downgrade to free tier
-          await storage.updateUserSubscription(user.id, {
-            subscriptionStatus: 'free',
-            subscriptionTier: null,
-            subscriptionExpiresAt: null,
-          });
-
-          // Clear subscription ID
-          await storage.updateStripeSubscriptionId(user.id, null);
-
-          console.log(`Subscription deleted for user ${user.id}`);
-          break;
-        }
-
-        case 'invoice.payment_succeeded': {
-          const invoice = event.data.object as Stripe.Invoice;
-          const customerId = invoice.customer as string;
-          
-          const user = await storage.getUserByStripeCustomerId(customerId);
-          if (!user) {
-            console.error(`No user found for customer ${customerId}`);
-            break;
-          }
-
-          console.log(`Payment succeeded for user ${user.id}`);
-          break;
-        }
-
-        case 'invoice.payment_failed': {
-          const invoice = event.data.object as Stripe.Invoice;
-          const customerId = invoice.customer as string;
-          
-          const user = await storage.getUserByStripeCustomerId(customerId);
-          if (!user) {
-            console.error(`No user found for customer ${customerId}`);
-            break;
-          }
-
-          // Update status to past_due
-          await storage.updateUserSubscription(user.id, {
-            subscriptionStatus: 'past_due',
-            subscriptionTier: user.subscriptionTier,
-            subscriptionExpiresAt: user.subscriptionExpiresAt,
-          });
-
-          console.log(`Payment failed for user ${user.id}`);
-          break;
-        }
-
-        default:
-          console.log(`Unhandled event type: ${event.type}`);
-      }
-
-      res.json({ received: true });
-    } catch (error: any) {
-      console.error('Error processing webhook:', error);
-      res.status(500).json({ error: 'Webhook processing failed' });
-    }
-  });
-
-  // ===== POWER-UPS API ENDPOINTS (Premium Only) =====
+  // ===== POWER-UPS API ENDPOINTS =====
 
   /**
    * Helper function to get current week start date (Sunday at midnight ET)
@@ -534,15 +136,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Check premium status
-      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
-      if (!isPremium) {
-        return res.json({
-          tripleThreatsAvailable: 0,
-          streakProtectionsAvailable: 0,
-        });
-      }
-
+      // Power-ups are now available to all users (community-first approach)
       // Daily limits
       const TRIPLE_THREAT_DAILY_LIMIT = 1;
       const STREAK_PROTECTION_DAILY_LIMIT = 1;
@@ -597,11 +191,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Check premium status
-      if (user.subscriptionStatus !== 'active' || user.subscriptionTier !== 'pro_punter') {
-        return res.status(403).json({ error: "Premium subscription required" });
-      }
-
+      // Power-ups are now available to all users (community-first approach)
       const { matchId, powerUpType } = req.body;
 
       if (!matchId || !powerUpType) {
@@ -845,14 +435,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Check if user is premium (for analysis access)
+      // Analysis is now available to everyone - focusing on community building
       const user = userId ? await storage.getUser(userId) : null;
-      const { isPremiumUser } = await import("./utils/premium");
-      const hasAnalysisAccess = isPremiumUser(user);
       
-      // Match has started - show analysis to everyone
-      const matchStarted = new Date(randomMatch.startTime).getTime() < currentTime;
-      const showFullAnalysis = matchStarted || hasAnalysisAccess;
+      // Always show full analysis (community-first approach)
+      const showFullAnalysis = true;
       
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
@@ -875,7 +462,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
         communityStats: null, // Always null on public endpoint
-        isPremium: hasAnalysisAccess,
       });
     } catch (error) {
       console.error("Error fetching random prediction:", error);
@@ -929,15 +515,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Check if user is premium (for analysis access)
+      // Analysis is now available to everyone - focusing on community building
       const user = await storage.getUser(userId);
-      const { isPremiumUser } = await import("./utils/premium");
-      const hasAnalysisAccess = isPremiumUser(user);
       
-      // Match has started - show analysis to everyone
-      const now = Date.now();
-      const matchStarted = new Date(scheduledMatch.startTime).getTime() < now;
-      const showFullAnalysis = matchStarted || hasAnalysisAccess;
+      // Always show full analysis (community-first approach)
+      const showFullAnalysis = true;
       
       res.json({
         match: {
@@ -959,7 +541,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
         communityStats,
-        isPremium: hasAnalysisAccess,
       });
     } catch (error) {
       console.error("Error fetching spotlight:", error);
@@ -1374,7 +955,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: entry.username,
             rank: entry.rank,
             stars: entry.stars || 0,
-            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1407,7 +987,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           return {
             ...winner,
-            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1429,7 +1008,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const user = await storage.getUser(winner.userId);
           return {
             ...winner,
-            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1438,6 +1016,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching weekly winners:", error);
       res.status(500).json({ message: "Failed to fetch weekly winners" });
+    }
+  });
+
+  /**
+   * GET /api/user/star-bonus
+   * Get user's current star bonus tier (for UI display)
+   */
+  app.get('/api/user/star-bonus', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
+      const period = (req.query.period as string) || 'weekly';
+      
+      if (!['weekly', 'monthly'].includes(period)) {
+        return res.status(400).json({ error: 'Invalid period. Use "weekly" or "monthly"' });
+      }
+      
+      const bonus = await storage.getStarBonusForUser(userId, period as 'weekly' | 'monthly');
+      
+      return res.json(bonus);
+    } catch (error) {
+      console.error('Error fetching star bonus:', error);
+      return res.status(500).json({ error: 'Failed to fetch star bonus' });
     }
   });
 
@@ -1470,7 +1074,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         username: user.username || user.email,
         rank: user.rank,
         stars: positionData.stars,
-        isPremium: isPremiumUser(user),
         gapToFirst: positionData.gapToFirst,
         topUserStars: positionData.topUserStars,
         totalUsers: positionData.totalUsers,
@@ -1505,7 +1108,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ...entry,
             position: index + 1,
             achievements,
-            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1857,7 +1459,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
           weeklyWinCount,
-          isPremium: isPremiumUser(user),
         },
         stats,
         achievements: achievementDetails.filter(a => a !== null),
@@ -1926,7 +1527,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: user.username || user.email || "Unknown",
             rank: normalizedRank,
             stars: user.stars || 0,
-            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -1977,7 +1577,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: user.username || user.email || "Unknown",
             rank: normalizedRank,
             stars: user.stars || 0,
-            isPremium: isPremiumUser(user),
           };
         })
       );
@@ -2004,7 +1603,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/analytics', requirePremium(storage), async (_req, res) => {
+  app.get('/api/analytics', async (_req, res) => {
     try {
       // Get all graded matches with full details for analytics
       const allGradedWithDetails = await db
@@ -2168,7 +1767,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team-specific analytics endpoint
-  app.get('/api/analytics/team/:teamName', requirePremium(storage), async (req, res) => {
+  app.get('/api/analytics/team/:teamName', async (req, res) => {
     try {
       const teamName = decodeURIComponent(req.params.teamName);
       
@@ -2441,7 +2040,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Batch validate all team memories against historical graded matches (premium only)
-  app.post('/api/analytics/batch-validate', requirePremium(storage), async (req: any, res) => {
+  app.post('/api/analytics/batch-validate', async (req: any, res) => {
     try {
       console.log('[BATCH VALIDATE] Starting batch validation of team memories...');
       
@@ -2749,7 +2348,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Elo Data - Get individual team Elo rating, rank, and trend (premium only)
-  app.get('/api/analytics/team/:teamName/elo', requirePremium(storage), async (req, res) => {
+  app.get('/api/analytics/team/:teamName/elo', async (req, res) => {
     try {
       const { teamName } = req.params;
       
@@ -3018,7 +2617,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: user?.username || user?.email || "Unknown",
             rank: normalizedRank,
             weeklyWinCount,
-            isPremium: isPremiumUser(user),
             kind: msg.kind,
             text: msg.text,
             isGuest: msg.isGuest || false,

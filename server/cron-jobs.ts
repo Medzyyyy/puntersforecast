@@ -383,7 +383,7 @@ async function captureWeeklyWinner() {
       username: winner.username,
       stars: winner.stars || 0,
       rank: winner.rank,
-      prizeAmount: 100,
+      prizeAmount: 20,
     });
     
     console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.stars} stars`);
@@ -451,9 +451,8 @@ async function captureMonthlyWinner() {
     }
     
     const winner = leaderboard[0];
-    const winnerUser = await storage.getUser(winner.userId);
-    const isPremium = winnerUser?.subscriptionStatus === 'active' && winnerUser?.subscriptionTier === 'pro_punter';
     
+    // All users are now equal in the community-first platform
     // Store the winner permanently
     await storage.createMonthlyWinner({
       monthStartDate: start,
@@ -463,10 +462,9 @@ async function captureMonthlyWinner() {
       stars: winner.stars || 0,
       rank: winner.rank,
       prizeAmount: 50,
-      isPremium,
     });
     
-    console.log(`[CRON] Monthly winner captured: ${winner.username} with ${winner.stars} stars (Premium: ${isPremium})`);
+    console.log(`[CRON] Monthly winner captured: ${winner.username} with ${winner.stars} stars`);
   } catch (error) {
     console.error("[CRON] Error capturing monthly winner:", error);
   }
