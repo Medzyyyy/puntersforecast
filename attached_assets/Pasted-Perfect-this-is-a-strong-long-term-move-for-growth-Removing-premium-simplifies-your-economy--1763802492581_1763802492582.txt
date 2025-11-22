@@ -1,0 +1,112 @@
+Perfect — this is a **strong long-term move** for growth. Removing premium simplifies your economy, strengthens community fairness, and helps build loyalty before monetisation. Here’s how to fully realign the **PuntersForecast bounty system** around **community growth, fairness, and power-up rewards only** (no cosmetics, no premium tiers, no stars).
+
+---
+
+## 🎯 New Design Goal
+
+> “Every player — free and equal — can earn meaningful power-ups that make the game more strategic, not pay-to-win.”
+
+No subscriptions. No cosmetics. No locked features.
+The bounties exist purely to **reward engagement and daily participation**.
+
+---
+
+## 🧩 Core Principles
+
+1. **Zero direct scoring impact** → power-ups only affect strategy, not stars.
+2. **Equal access** → every user can complete bounties and earn rewards.
+3. **Progressive depth** → long-term players unlock smarter or rarer power-ups.
+4. **Community first** → focus on streaks, loyalty, and smart play advantages.
+
+---
+
+## ⚙️ Simplified Bounty Loop
+
+**Daily Flow:**
+
+1. Player logs in → 4 random bounties appear
+2. Player picks 1 bounty → completes it (e.g. “Make 3 picks today”, “Win 2 matches in a row”)
+3. Player earns a **Power-Up** reward
+
+**Purpose:**
+This loop drives *daily activity* and *smart play*, not purchases.
+
+---
+
+## 🔋 Power-Up Rewards (No Cosmetics, No Stars)
+
+Here’s your clean list of **pure utility rewards** — all strategy-based, community-friendly, and fair:
+
+| Power-Up               | Description                                                     | Balance Impact                          |
+| ---------------------- | --------------------------------------------------------------- | --------------------------------------- |
+| **Second Chance**      | Change one pick before match starts.                            | No star change — just flexibility.      |
+| **Safety Net**         | Prevents star loss for one wrong pick (1-time use).             | Stops frustration, keeps fairness.      |
+| **Streak Shield**      | Protects daily streak if you miss one day (lasts 7 days).       | Retention boost only.                   |
+| **Rank Decay Shield**  | Freezes rank decay for 14 days of inactivity.                   | Long-term player retention.             |
+| **Insight Peek**       | View AI’s reasoning for 1 match.                                | Tactical advantage, not competitive.    |
+| **Consensus Peek**     | See how many users picked each side for 1 match.                | Social meta insight.                    |
+| **Upset Radar**        | Highlights one match with highest “upset” probability today.    | Adds fun strategic layer.               |
+| **Trend Tracker**      | Shows which teams have been performing above expectation.       | Educational value, improves engagement. |
+| **Hint Token**         | Reveals a key stat influencing The Machine’s prediction.        | Builds learning loop.                   |
+| **Scout Pass (Daily)** | View detailed AI analysis for all matches today (1-day effect). | Encourages engagement.                  |
+
+---
+
+## 🔁 Suggested Drop System
+
+Keep rarity simple — enough to keep players excited without adding monetisation complexity.
+
+| Rarity           | Drop Rate                                                    | Example Power-Ups |
+| ---------------- | ------------------------------------------------------------ | ----------------- |
+| **Common (60%)** | Second Chance, Insight Peek, Consensus Peek                  |                   |
+| **Rare (30%)**   | Safety Net, Scout Pass, Hint Token                           |                   |
+| **Epic (10%)**   | Streak Shield, Rank Decay Shield, Upset Radar, Trend Tracker |                   |
+
+### Optional: Streak Boost
+
+* 3-Day streak → +5% chance of Rare
+* 7-Day streak → +5% chance of Epic
+
+---
+
+## 💡 Growth-Oriented Additions
+
+Since you’re shifting from monetisation → community:
+
+1. **Leaderboard Titles or Roles**
+
+   * Give out Discord roles or in-game titles (not power) for milestones (e.g., “Daily Grinder”, “Elite Scout”).
+   * Builds identity without breaking balance.
+
+2. **Community Challenges**
+
+   * Weekly co-op bounty: “If the community completes 500 bounties, everyone gets 1 random power-up.”
+   * Promotes collaboration and community engagement.
+
+3. **Weekly Drops**
+
+   * Active users who complete at least 3 bounties/week get a guaranteed Epic reward.
+   * Encourages consistent activity.
+
+4. **Trading (Future Option)**
+
+   * Allow players to trade or gift power-ups.
+   * Builds social economy without money.
+
+---
+
+## ✅ Final Summary: Post-Monetisation Bounty System
+
+| Focus                    | Description                                           |
+| ------------------------ | ----------------------------------------------------- |
+| 🎯 **Goal**              | Reward engagement & strategy, not payment             |
+| 💰 **Monetisation**      | None (all free, community-first)                      |
+| ⚡ **Reward Type**        | Power-Ups only (no stars, no cosmetics)               |
+| 🔁 **Loop**              | Pick daily bounty → complete → earn 1 random power-up |
+| 📈 **Rarity**            | Common / Rare / Epic with streak boosts               |
+| 🧠 **Reward Categories** | Tactical info, strategic flexibility, retention tools |
+| ❤️ **Community Focus**   | Shared challenges, weekly drops, fair competition     |
+
+---
+
+Would you like me to design a **JSON structure or SQL table** for this new reward system (e.g. `bounties`, `power_ups`, and `user_powerups` tables) so you can integrate it directly into your Replit backend?
