@@ -415,11 +415,14 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               </div>
             </div>
 
-            {/* Power-Ups - Available to all authenticated users */}
+            {/* Power-Ups - Earned from completing daily bounties */}
             {powerUps && (
               <div className="space-y-2 p-3 border border-border" data-testid="powerups-section">
                 <div className="font-mono text-xs text-muted-foreground">
-                  ⚡ POWER-UPS (1X/DAY)
+                  ⚡ EARNED POWER-UPS
+                </div>
+                <div className="font-mono text-xs text-muted-foreground/70 mb-2">
+                  Complete daily bounties to unlock strategic advantages
                 </div>
                 
                 {/* Triple Threat */}
@@ -434,7 +437,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                   />
                   <div className="flex-1">
                     <div className="font-mono text-sm">
-                      Triple Threat ({powerUps.tripleThreatsAvailable}x left)
+                      Triple Threat {powerUps.tripleThreatsAvailable > 0 ? `(${powerUps.tripleThreatsAvailable}x available)` : '(0 available)'}
                     </div>
                     <div className="font-mono text-xs text-muted-foreground">
                       Unlocks HIGH confidence betting
@@ -454,10 +457,10 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                   />
                   <div className="flex-1">
                     <div className="font-mono text-sm">
-                      Streak Protection ({powerUps.streakProtectionsAvailable}x left)
+                      Streak Protection {powerUps.streakProtectionsAvailable > 0 ? `(${powerUps.streakProtectionsAvailable}x available)` : '(0 available)'}
                     </div>
                     <div className="font-mono text-xs text-muted-foreground">
-                      No star loss or streak break (HIGH capped at +2★)
+                      No star loss or streak break on this pick
                     </div>
                   </div>
                 </label>
