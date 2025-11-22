@@ -6,6 +6,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState } from "react";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { RankTag } from "@/components/RankTag";
 import { 
   LineChart, 
@@ -109,11 +111,7 @@ interface UncertaintyData {
 }
 
 export default function Analytics() {
-  return (
-    <PremiumGuard>
-      <AnalyticsContent />
-    </PremiumGuard>
-  );
+  return <AnalyticsContent />;
 }
 
 function AnalyticsContent() {
@@ -1241,9 +1239,6 @@ function TournamentStandings() {
                     <span className="font-mono font-bold" data-testid={`contender-username-${index}`}>
                       {entry.username}
                     </span>
-                    {entry.isPremium && (
-                      <Crown className="w-4 h-4 text-blue-500" />
-                    )}
                     {entry.userId === user?.id && (
                       <span className="text-xs font-mono text-blue-500 font-bold">(YOU)</span>
                     )}

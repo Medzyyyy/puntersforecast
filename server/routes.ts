@@ -746,12 +746,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating pick:", error);
       
-      // Handle typed domain errors with proper HTTP status codes
-      if (error instanceof storage.PowerUpLimitExceededError) {
-        return res.status(400).json({ message: error.message });
-      }
-      if (error instanceof storage.UserNotFoundError) {
-        return res.status(404).json({ message: error.message });
+      // Handle validation errors
+      if (error instanceof Error) {
+        if (error.message.includes("limit")) {
+          return res.status(400).json({ message: error.message });
+        }
+        if (error.message.includes("not found")) {
+          return res.status(404).json({ message: error.message });
+        }
       }
       
       // All other errors are server failures
