@@ -102,7 +102,6 @@ function useCountdown(targetDate: string) {
 export function PredictionCard({ data, isAuthenticated, showAnalysis = false, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; showAnalysis?: boolean; onPickSuccess?: () => void }) {
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
-  const { isPremium } = useAuth();
   const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel>('LOW');
@@ -126,10 +125,10 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     }
   }, [useTripleThreat, confidenceLevel, toast]);
 
-  // Fetch power-ups only for premium users
+  // Fetch power-ups for all authenticated users
   const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
     queryKey: ['/api/powerups/available'],
-    enabled: isPremium && isAuthenticated,
+    enabled: isAuthenticated,
   });
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
@@ -364,11 +363,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         </div>
 
-        {/* Consensus View - Premium Only (before picking) */}
-        {!hasPicked && isPremium && data.communityStats && data.communityStats.totalCount >= 25 && (
+        {/* Community Consensus View - Available to all */}
+        {!hasPicked && isAuthenticated && data.communityStats && data.communityStats.totalCount >= 25 && (
           <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
             <div className="font-mono text-xs text-muted-foreground mb-1">
-              CONSENSUS VIEW (PREMIUM)
+              COMMUNITY CONSENSUS
             </div>
             <div className="font-mono text-sm">
               Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})
@@ -417,8 +416,8 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               </div>
             </div>
 
-            {/* Power-Ups - Premium Only */}
-            {isPremium && powerUps && (
+            {/* Power-Ups - Available to all authenticated users */}
+            {powerUps && (
               <div className="space-y-2 p-3 border border-border" data-testid="powerups-section">
                 <div className="font-mono text-xs text-muted-foreground">
                   ⚡ POWER-UPS (1X/DAY)
