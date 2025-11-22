@@ -1238,10 +1238,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Unauthorized" });
       }
 
+      // Get authoritative tier from getUtilityTier()
       const tier = await storage.getUtilityTier(userId, 'weekly');
       const allowances = await storage.getDailyAllowances(userId);
 
-      return res.json({ tier, allowances });
+      // Ensure tier consistency
+      return res.json({ 
+        tier,
+        allowances: {
+          tier: allowances.tier,
+          bonusInsightPeeks: allowances.bonusInsightPeeks,
+          bonusConsensusPeeks: allowances.bonusConsensusPeeks,
+          bonusSecondChances: allowances.bonusSecondChances,
+        }
+      });
     } catch (error: any) {
       console.error('Error fetching utility bonus:', error);
       return res.status(500).json({ message: error.message || "Failed to fetch utility bonus" });

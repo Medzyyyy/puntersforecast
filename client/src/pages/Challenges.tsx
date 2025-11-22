@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Zap, TrendingUp, Users, Sparkles, Trophy, Calendar, Gift, Star, Target } from "lucide-react";
+import { Zap, TrendingUp, Users, Sparkles, Trophy, Calendar, Gift, Star, Target, Shield, Eye, RotateCcw } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
+import { useUtilityTier } from "@/hooks/use-utility-tier";
 
 interface Bounty {
   id: string;
@@ -50,6 +51,8 @@ export default function Challenges() {
     queryKey: ['/api/bounties/history'],
   });
 
+  const { data: utilityData } = useUtilityTier();
+
   const completedCount = bounties?.filter(b => b.isCompleted).length || 0;
   const isLoading = isLoadingBounties || isLoadingHistory;
 
@@ -64,6 +67,58 @@ export default function Challenges() {
           Complete bounties to earn power-ups and unlock strategic advantages
         </p>
       </div>
+
+      {utilityData && (
+        <Card className="mb-6" data-testid="card-utility-tier">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-primary" />
+                <h2 className="font-mono font-semibold">Utility Tier</h2>
+              </div>
+              <Badge variant={utilityData.tier === 'assist' ? 'default' : utilityData.tier === 'leader' ? 'secondary' : 'outline'} data-testid="badge-tier">
+                {utilityData.tier === 'assist' && 'Assist Mode'}
+                {utilityData.tier === 'standard' && 'Standard'}
+                {utilityData.tier === 'leader' && 'Leader Mode'}
+                {utilityData.tier === 'baseline' && 'Baseline'}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground mb-3">
+              {utilityData.tier === 'assist' && "You're in the bottom 50% - earning extra daily power-ups to help you climb!"}
+              {utilityData.tier === 'standard' && "You're in the middle 40% - standard daily allowances."}
+              {utilityData.tier === 'leader' && "You're in the top 10% - proving yourself without extra help!"}
+              {utilityData.tier === 'baseline' && "Complete some predictions to unlock your utility tier."}
+            </p>
+            {utilityData.allowances && (
+              <div className="grid grid-cols-3 gap-3">
+                <div className="text-center p-2 rounded-md bg-muted/50">
+                  <div className="flex items-center justify-center gap-1 mb-1">
+                    <RotateCcw className="w-4 h-4" />
+                    <span className="text-lg font-bold" data-testid="text-second-chances">{utilityData.allowances.bonusSecondChances}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Second Chances</p>
+                </div>
+                <div className="text-center p-2 rounded-md bg-muted/50">
+                  <div className="flex items-center justify-center gap-1 mb-1">
+                    <Eye className="w-4 h-4" />
+                    <span className="text-lg font-bold" data-testid="text-insight-peeks">{utilityData.allowances.bonusInsightPeeks}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Insight Peeks</p>
+                </div>
+                <div className="text-center p-2 rounded-md bg-muted/50">
+                  <div className="flex items-center justify-center gap-1 mb-1">
+                    <Users className="w-4 h-4" />
+                    <span className="text-lg font-bold" data-testid="text-consensus-peeks">{utilityData.allowances.bonusConsensusPeeks}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Consensus Peeks</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {isLoading && (
         <div className="p-8 text-center text-muted-foreground" data-testid="text-loading">

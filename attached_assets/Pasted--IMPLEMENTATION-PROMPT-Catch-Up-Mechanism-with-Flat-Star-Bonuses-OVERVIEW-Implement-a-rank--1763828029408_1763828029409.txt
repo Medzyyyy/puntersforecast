@@ -1,0 +1,580 @@
+# IMPLEMENTATION PROMPT: Catch-Up Mechanism with Flat Star Bonuses
+
+## OVERVIEW
+Implement a rank-based catch-up mechanism for weekly/monthly leaderboards where lower-ranked players earn bonus stars to stay competitive. Uses flat whole-number bonuses (no multipliers, no fractions).
+
+## CORE SYSTEM DESIGN
+
+### Star Bonus Tiers (Based on Leaderboard Percentile)
+
+**BOTTOM 50% (Catch-Up Bonus):**
+- Win Bonus: +1★ added to all correct picks
+- Loss Reduction: +1★ reduced from all wrong picks
+- Example: MEDIUM pick (normally +2/-1) becomes +3/0
+
+**MIDDLE 40% (Standard Rates):**
+- Win Bonus: 0★
+- Loss Reduction: 0★
+- Example: MEDIUM pick stays +2/-1 (baseline)
+
+**TOP 10% (Leader Mode - Optional):**
+- Win Bonus: 0★
+- Loss Reduction: -1★ (adds 1 more star penalty to losses)
+- Example: MEDIUM pick (normally +2/-1) becomes +2/-2
+
+### Resulting Star Values Per Tier
+
+```
+BOTTOM 50% (CATCH-UP):
+├─ LOW: +2★ / 0★ (was +1/0)
+├─ MEDIUM: +3★ / 0★ (was +2/-1) ← Loss eliminated!
+└─ HIGH: +4★ / -1★ (was +3/-2) ← Less penalty!
+
+MIDDLE 40% (STANDARD):
+├─ LOW: +1★ / 0★ (baseline)
+├─ MEDIUM: +2★ / -1★ (baseline)
+└─ HIGH: +3★ / -2★ (baseline)
+
+TOP 10% (LEADER):
+├─ LOW: +1★ / 0★ (same)
+├─ MEDIUM: +2★ / -2★ (was -1) ← Harder!
+└─ HIGH: +3★ / -3★ (was -2) ← Harder!
+```
+
+---
+
+## BACKEND IMPLEMENTATION
+
+### File: `server/storage.ts`
+
+Add these methods:
+
+```typescript
+/**
+ * Get star bonus based on user's rank (catch-up mechanism)
+ * Returns flat bonuses (whole numbers only)
+ */
+async getStarBonusForUser(
+  userId: string,
+  period: 'weekly' | 'monthly' = 'weekly'
+): Promise<{ winBonus: number; lossReduction: number; tier: string }> {
+  
+  try {
+    // Get user's current position in the period
+    const { position } = await this.getUserLeaderboardPosition(userId, period);
+    
+    // Get total competitors
+    const leaderboard = await this.getLeaderboard(period, 'stars', 1000);
+    const totalUsers = leaderboard.length;
+    
+    if (totalUsers < 10) {
+      // Not enough competition yet, use baseline
+      return { 
+        winBonus: 0, 
+        lossReduction: 0,
+        tier: 'baseline'
+      };
+    }
+    
+    const percentile = (position / totalUsers) * 100;
+    
+    // BOTTOM 50%: Catch-up bonus
+    if (percentile > 50) {
+      return {
+        winBonus: 1,         // Add +1★ to all wins
+        lossReduction: 1,    // Subtract 1★ from all losses (makes them less bad)
+        tier: 'catchup'
+      };
+    }
+    
+    // MIDDLE 40%: Standard rates (no bonus)
+    if (percentile > 10) {
+      return {
+        winBonus: 0,
+        lossReduction: 0,
+        tier: 'standard'
+      };
+    }
+    
+    // TOP 10%: Leader mode (optional - set lossReduction to 0 if too harsh)
+    return {
+      winBonus: 0,
+      lossReduction: -1,    // Add 1★ to all losses (makes them worse)
+      tier: 'leader'
+    };
+    
+  } catch (error) {
+    console.error('Error calculating star bonus:', error);
+    // Fallback to baseline on error
+    return { 
+      winBonus: 0, 
+      lossReduction: 0,
+      tier: 'baseline'
+    };
+  }
+}
+
+/**
+ * Award stars for a graded pick with rank-based bonuses applied
+ */
+async awardStarsForPick(
+  userId: string,
+  confidenceLevel: 'LOW' | 'MEDIUM' | 'HIGH',
+  isCorrect: boolean,
+  matchId: string
+): Promise<number> {
+  
+  // Base star values (without bonuses)
+  const baseStars: Record<string, { win: number; loss: number }> = {
+    LOW: { win: 1, loss: 0 },
+    MEDIUM: { win: 2, loss: -1 },
+    HIGH: { win: 3, loss: -2 },
+  };
+  
+  const base = baseStars[confidenceLevel];
+  let finalStars = isCorrect ? base.win : base.loss;
+  
+  // Get rank-based bonus
+  const bonus = await this.getStarBonusForUser(userId, 'weekly');
+  
+  // Apply bonus
+  if (isCorrect) {
+    // Add win bonus to correct picks
+    finalStars += bonus.winBonus;
+  } else if (finalStars < 0) {
+    // Only apply loss reduction if there's a penalty
+    // Note: Adding because lossReduction is positive for bottom 50% (reduces penalty)
+    //       and negative for top 10% (increases penalty)
+    finalStars += bonus.lossReduction;
+  }
+  
+  // Award stars via pointsLedger
+  await this.db.insert(pointsLedger).values({
+    userId,
+    points: finalStars,
+    reason: `Match ${matchId} pick (${confidenceLevel}, ${isCorrect ? 'correct' : 'wrong'}, ${bonus.tier} tier)`,
+    createdAt: new Date()
+  });
+  
+  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${finalStars}★ (base: ${isCorrect ? base.win : base.loss}, tier: ${bonus.tier}, bonus: +${bonus.winBonus}/-${bonus.lossReduction})`);
+  
+  return finalStars;
+}
+```
+
+---
+
+### File: `server/routes.ts`
+
+Add API endpoint to fetch user's current bonus tier:
+
+```typescript
+/**
+ * Get user's current star bonus tier (for UI display)
+ */
+app.get('/api/user/star-bonus', isAuthenticated, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const period = (req.query.period as string) || 'weekly';
+    
+    if (!['weekly', 'monthly'].includes(period)) {
+      return res.status(400).json({ error: 'Invalid period. Use "weekly" or "monthly"' });
+    }
+    
+    const bonus = await storage.getStarBonusForUser(userId, period as 'weekly' | 'monthly');
+    
+    return res.json(bonus);
+  } catch (error) {
+    console.error('Error fetching star bonus:', error);
+    return res.status(500).json({ error: 'Failed to fetch star bonus' });
+  }
+});
+```
+
+---
+
+### Integration Point: Match Grading
+
+**Find where picks are graded** (likely in `server/sports-api.ts` → `autoGradeMatch()` function or similar).
+
+**Replace the star awarding logic** with a call to `awardStarsForPick()`:
+
+```typescript
+// BEFORE (old logic):
+const starsEarned = isCorrect ? baseStars[confidenceLevel].win : baseStars[confidenceLevel].loss;
+await storage.awardStars(userId, starsEarned, `Match ${matchId} pick`);
+
+// AFTER (new logic with bonuses):
+const starsEarned = await storage.awardStarsForPick(
+  userId,
+  confidenceLevel,
+  isCorrect,
+  matchId
+);
+```
+
+---
+
+## FRONTEND IMPLEMENTATION
+
+### File: `client/src/hooks/useStarBonus.ts`
+
+Create custom hook to fetch user's bonus tier:
+
+```typescript
+import { useQuery } from '@tanstack/react-query';
+
+interface StarBonus {
+  winBonus: number;
+  lossReduction: number;
+  tier: 'catchup' | 'standard' | 'leader' | 'baseline';
+}
+
+export function useStarBonus(period: 'weekly' | 'monthly' = 'weekly') {
+  return useQuery<StarBonus>({
+    queryKey: ['/api/user/star-bonus', period],
+    queryFn: async () => {
+      const res = await fetch(`/api/user/star-bonus?period=${period}`, {
+        credentials: 'include'
+      });
+      
+      if (!res.ok) {
+        throw new Error('Failed to fetch star bonus');
+      }
+      
+      return res.json();
+    },
+    staleTime: 60000, // Cache for 1 minute
+    refetchOnWindowFocus: false,
+  });
+}
+```
+
+---
+
+### File: `client/src/components/PredictionCard.tsx`
+
+Add bonus display and adjusted star values:
+
+```typescript
+import { useStarBonus } from '@/hooks/useStarBonus';
+
+export function PredictionCard({ match, userPick }: PredictionCardProps) {
+  const { user } = useUser();
+  
+  // Fetch user's current bonus tier
+  const { data: starBonus } = useStarBonus('weekly');
+  
+  // ... existing state ...
+  
+  // Calculate adjusted star values based on bonus tier
+  const getAdjustedStarValues = (confidence: 'LOW' | 'MEDIUM' | 'HIGH') => {
+    const base = {
+      LOW: { win: 1, loss: 0 },
+      MEDIUM: { win: 2, loss: -1 },
+      HIGH: { win: 3, loss: -2 },
+    }[confidence];
+    
+    const bonus = starBonus || { winBonus: 0, lossReduction: 0 };
+    
+    return {
+      win: base.win + bonus.winBonus,
+      loss: base.loss < 0 ? base.loss + bonus.lossReduction : base.loss,
+    };
+  };
+  
+  return (
+    <div className="prediction-card">
+      {/* Show bonus banner at top of card */}
+      {starBonus?.tier === 'catchup' && (
+        <div className="bg-green-900/20 border border-green-500 p-3 rounded-none mb-4">
+          <div className="text-green-400 font-bold text-sm flex items-center gap-2">
+            <span>🚀</span>
+            <span>CATCH-UP BONUS ACTIVE</span>
+          </div>
+          <div className="text-xs text-gray-300 mt-1">
+            You're earning +{starBonus.winBonus}★ on wins and losing {starBonus.lossReduction}★ less on incorrect picks
+          </div>
+        </div>
+      )}
+      
+      {starBonus?.tier === 'leader' && (
+        <div className="bg-yellow-900/20 border border-yellow-500 p-3 rounded-none mb-4">
+          <div className="text-yellow-400 font-bold text-sm flex items-center gap-2">
+            <span>👑</span>
+            <span>LEADER MODE</span>
+          </div>
+          <div className="text-xs text-gray-300 mt-1">
+            Protect your lead! Wrong picks cost {Math.abs(starBonus.lossReduction)}★ more
+          </div>
+        </div>
+      )}
+      
+      {/* Match info, teams, etc. */}
+      {/* ... existing code ... */}
+      
+      {/* Confidence selector with adjusted star values */}
+      {!hasPicked && (
+        <div className="space-y-4">
+          <div className="text-sm text-gray-400 mb-2">
+            Choose your confidence level:
+          </div>
+          
+          <div className="grid grid-cols-3 gap-2">
+            {(['LOW', 'MEDIUM', 'HIGH'] as const).map((level) => {
+              const stars = getAdjustedStarValues(level);
+              return (
+                <button
+                  key={level}
+                  onClick={() => setConfidence(level)}
+                  disabled={!canPick}
+                  className={`
+                    p-3 border rounded-none font-mono transition-colors
+                    ${confidence === level 
+                      ? 'bg-green-500 text-black border-green-500' 
+                      : 'bg-black text-green-400 border-gray-600 hover:border-green-500'
+                    }
+                    ${!canPick && 'opacity-50 cursor-not-allowed'}
+                  `}
+                >
+                  <div className="font-bold text-sm">{level}</div>
+                  <div className="text-xs mt-1">
+                    {stars.win > 0 && <span className="text-green-300">+{stars.win}★</span>}
+                    {stars.loss < 0 && (
+                      <>
+                        <span className="text-gray-500"> / </span>
+                        <span className="text-red-300">{stars.loss}★</span>
+                      </>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      
+      {/* Rest of card content */}
+      {/* ... existing code ... */}
+    </div>
+  );
+}
+```
+
+---
+
+### File: `client/src/components/Leaderboard.tsx`
+
+Add explanation of bonus system to leaderboard page:
+
+```typescript
+export function Leaderboard() {
+  return (
+    <div className="leaderboard-page">
+      <div className="header mb-6">
+        <h1 className="text-2xl font-bold text-green-400">Weekly Leaderboard</h1>
+        
+        {/* Explain the catch-up system */}
+        <div className="bg-gray-900 border border-gray-700 p-4 rounded-none mt-4">
+          <h3 className="text-sm font-bold text-green-400 mb-2">
+            ⚖️ DYNAMIC STAR SYSTEM
+          </h3>
+          <div className="text-xs text-gray-300 space-y-2">
+            <div className="flex items-start gap-2">
+              <span className="text-green-400">🚀</span>
+              <div>
+                <span className="font-bold">Bottom 50%:</span> Earn +1★ bonus on wins, lose 1★ less on incorrect picks
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="text-blue-400">📊</span>
+              <div>
+                <span className="font-bold">Middle 40%:</span> Standard rates (no bonuses)
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="text-yellow-400">👑</span>
+              <div>
+                <span className="font-bold">Top 10%:</span> Standard wins, +1★ penalty on losses (protect your lead!)
+              </div>
+            </div>
+          </div>
+          <div className="text-xs text-gray-500 mt-3 italic">
+            Your tier updates in real-time based on your current rank. Everyone has a chance to win!
+          </div>
+        </div>
+      </div>
+      
+      {/* Leaderboard table */}
+      {/* ... existing code ... */}
+    </div>
+  );
+}
+```
+
+---
+
+### File: `client/src/components/Profile.tsx`
+
+Show user's current bonus status on profile page:
+
+```typescript
+import { useStarBonus } from '@/hooks/useStarBonus';
+
+export function Profile() {
+  const { data: weeklyBonus } = useStarBonus('weekly');
+  const { data: monthlyBonus } = useStarBonus('monthly');
+  
+  return (
+    <div className="profile-page">
+      {/* Existing profile content */}
+      
+      {/* Add bonus status card */}
+      <Card className="rounded-none border-gray-700">
+        <CardHeader>
+          <CardTitle className="text-green-400 font-mono">
+            Your Bonus Status
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Weekly bonus */}
+          <div>
+            <div className="text-sm text-gray-400 mb-1">Weekly:</div>
+            {weeklyBonus?.tier === 'catchup' && (
+              <div className="text-green-400 font-bold">
+                🚀 Catch-Up Bonus (+{weeklyBonus.winBonus}★ wins, {weeklyBonus.lossReduction}★ less losses)
+              </div>
+            )}
+            {weeklyBonus?.tier === 'standard' && (
+              <div className="text-blue-400">
+                📊 Standard Rates (no bonuses)
+              </div>
+            )}
+            {weeklyBonus?.tier === 'leader' && (
+              <div className="text-yellow-400 font-bold">
+                👑 Leader Mode (+{Math.abs(weeklyBonus.lossReduction)}★ penalty on losses)
+              </div>
+            )}
+          </div>
+          
+          {/* Monthly bonus */}
+          <div>
+            <div className="text-sm text-gray-400 mb-1">Monthly:</div>
+            {monthlyBonus?.tier === 'catchup' && (
+              <div className="text-green-400 font-bold">
+                🚀 Catch-Up Bonus (+{monthlyBonus.winBonus}★ wins, {monthlyBonus.lossReduction}★ less losses)
+              </div>
+            )}
+            {monthlyBonus?.tier === 'standard' && (
+              <div className="text-blue-400">
+                📊 Standard Rates (no bonuses)
+              </div>
+            )}
+            {monthlyBonus?.tier === 'leader' && (
+              <div className="text-yellow-400 font-bold">
+                👑 Leader Mode (+{Math.abs(monthlyBonus.lossReduction)}★ penalty on losses)
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+```
+
+---
+
+## TESTING CHECKLIST
+
+After implementation, verify:
+
+### Backend Tests:
+- [ ] User at rank #87 (bottom 50%) gets +1★ bonus on correct MEDIUM pick (3★ total instead of 2★)
+- [ ] User at rank #87 loses 0★ on wrong MEDIUM pick (instead of -1★)
+- [ ] User at rank #25 (middle 40%) gets standard rates (no bonuses)
+- [ ] User at rank #3 (top 10%) gets -2★ on wrong MEDIUM pick (instead of -1★)
+- [ ] User at rank #3 still gets +2★ on correct MEDIUM pick (no penalty on wins)
+- [ ] Bonuses recalculate when user's rank changes
+- [ ] `pointsLedger` entries include correct final star values
+
+### Frontend Tests:
+- [ ] Catch-up bonus banner appears for users in bottom 50%
+- [ ] Leader mode banner appears for users in top 10%
+- [ ] Confidence selector shows adjusted star values (e.g., "MEDIUM: +3★ / 0★" for bottom 50%)
+- [ ] Leaderboard explanation section displays correctly
+- [ ] Profile page shows current bonus status
+- [ ] Bonuses update when switching between weekly/monthly views
+
+### Edge Cases:
+- [ ] New users (no rank yet) get baseline rates
+- [ ] Leaderboards with <10 users use baseline rates (no bonuses)
+- [ ] User exactly at 50th percentile gets standard rates (not bonus)
+- [ ] User exactly at 10th percentile gets standard rates (not leader mode)
+
+---
+
+## EXPECTED BEHAVIOR AFTER IMPLEMENTATION
+
+### Scenario 1: User at Rank #87 on Wednesday
+
+```
+Current Rank: #87 of 120 users (bottom 50%)
+Bonus Tier: Catch-Up Bonus
+
+Makes MEDIUM confidence pick:
+├─ Pick is CORRECT:
+│   Base: +2★
+│   Bonus: +1★
+│   Total: +3★ awarded ✅
+│
+└─ Pick is WRONG:
+    Base: -1★
+    Reduction: +1★
+    Total: 0★ lost ✅
+
+Effect: User climbs faster, doesn't fall as hard
+```
+
+### Scenario 2: User at Rank #3 on Sunday
+
+```
+Current Rank: #3 of 120 users (top 10%)
+Bonus Tier: Leader Mode
+
+Makes HIGH confidence pick:
+├─ Pick is CORRECT:
+│   Base: +3★
+│   Bonus: 0★
+│   Total: +3★ awarded ✅
+│
+└─ Pick is WRONG:
+    Base: -2★
+    Penalty: -1★
+    Total: -3★ lost ✅
+
+Effect: Must protect lead carefully, wrong picks hurt more
+```
+
+---
+
+## NOTES
+
+- **Whole numbers only:** All star values are integers (no fractions, no rounding)
+- **Transparent system:** Users see exactly what they'll earn before picking
+- **Fair competition:** Bottom 50% get help, but skill still matters most
+- **Optional leader tax:** Can remove top 10% penalty by setting `lossReduction: 0` if it feels too punishing
+- **Updates dynamically:** Bonuses recalculate based on current rank throughout the week
+- **No premium advantage:** Free platform - everyone uses the same bonus system
+
+---
+
+## TUNING RECOMMENDATIONS
+
+If after deployment you find:
+- **Leaders running away:** Increase bottom 50% bonuses to +2★ win / +1★ loss reduction
+- **Too much compression:** Reduce bonuses to +1★ win / +0★ loss reduction (no loss elimination)
+- **Top players complaining:** Remove leader mode penalty (set to 0)
+- **Not enough drama:** Add more tiers (bottom 60%, top 5%, etc.)
+
+Start conservative and tune based on real data after 1-2 weeks of usage.

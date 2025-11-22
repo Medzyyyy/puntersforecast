@@ -24,8 +24,8 @@ function weightedPick(weights: Record<string, number>): string {
   return Object.keys(weights)[0];
 }
 
-// Random choice from array
-function randomChoice<T>(array: T[]): T {
+// Random choice from array (accepts readonly arrays)
+function randomChoice<T>(array: readonly T[]): T {
   return array[Math.floor(Math.random() * array.length)];
 }
 
@@ -69,7 +69,7 @@ export async function grantBountyReward(userId: string, loginStreak?: number): P
   const tier = await storage.getUtilityTier(userId, 'weekly');
   const rarity = rollRarity(tier, loginStreak);
   const pool = REWARD_TABLE[rarity];
-  const reward = randomChoice(pool);
+  const reward: string = randomChoice(pool);
   
   await storage.grantPowerUp(userId, reward, 1);
   

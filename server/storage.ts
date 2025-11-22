@@ -2894,30 +2894,41 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getDailyAllowances(userId: string): Promise<{
-    secondChancePerDay: number;
-    safetyNetsPerWeek: number;
-    bountyRerollsPerDay: number;
-    insightPeeksPerDay: number;
+    tier: 'assist' | 'standard' | 'leader' | 'baseline';
+    bonusInsightPeeks: number;
+    bonusConsensusPeeks: number;
+    bonusSecondChances: number;
   }> {
     const tier = await this.getUtilityTier(userId, 'weekly');
 
-    const base = {
-      secondChancePerDay: 1,
-      safetyNetsPerWeek: 0,
-      bountyRerollsPerDay: 0,
-      insightPeeksPerDay: 0,
-    };
-
+    // Assist Mode (bottom 50%): Extra daily allowances to help climb
     if (tier === 'assist') {
       return {
-        secondChancePerDay: base.secondChancePerDay + 1,
-        safetyNetsPerWeek: base.safetyNetsPerWeek + 1,
-        bountyRerollsPerDay: base.bountyRerollsPerDay + 1,
-        insightPeeksPerDay: base.insightPeeksPerDay + 1,
+        tier,
+        bonusInsightPeeks: 2,
+        bonusConsensusPeeks: 2,
+        bonusSecondChances: 1,
       };
     }
 
-    return base;
+    // Standard (middle 40%): Standard daily allowances
+    if (tier === 'standard') {
+      return {
+        tier,
+        bonusInsightPeeks: 1,
+        bonusConsensusPeeks: 1,
+        bonusSecondChances: 0,
+      };
+    }
+
+    // Leader Mode (top 10%): No bonuses, proving themselves
+    // Baseline: Not enough activity to establish tier
+    return {
+      tier,
+      bonusInsightPeeks: 0,
+      bonusConsensusPeeks: 0,
+      bonusSecondChances: 0,
+    };
   }
 
   async getPowerUpInventory(userId: string, powerUpType?: string): Promise<PowerUpInventory[]> {
