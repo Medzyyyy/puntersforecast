@@ -40,7 +40,6 @@ interface PredictionData {
     leagueInjuries?: InjuryReport[];
   };
   isGold: boolean;
-  isPremium?: boolean;
   userPick?: {
     choice: string;
   };
