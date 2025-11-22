@@ -1274,37 +1274,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Complete a bounty and grant reward
-  app.post('/api/bounties/complete', isAuthenticated, async (req: any, res) => {
+  // Get today's daily bounty status (single bounty per day)
+  app.get('/api/bounty/daily', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
       if (!userId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
 
-      const { challengeId } = req.body;
-      if (!challengeId) {
-        return res.status(400).json({ message: "Challenge ID is required" });
+      const hasCompleted = await storage.hasCompletedTodaysBounty(userId);
+
+      return res.json({
+        title: "Daily Machine Bounty",
+        description: "Complete one bounty per day to earn power-ups and strategic advantages",
+        isCompleted: hasCompleted,
+        rewardInfo: "Random power-up reward (Common 60%, Rare 30%, Epic 10%)"
+      });
+    } catch (error: any) {
+      console.error('Error fetching daily bounty:', error);
+      return res.status(500).json({ message: error.message || "Failed to fetch bounty" });
+    }
+  });
+
+  // Complete today's daily bounty and grant reward
+  app.post('/api/bounty/complete', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
       }
 
-      // Import bounty rewards dynamically to avoid circular dependency
-      const { grantBountyReward, getPowerUpInfo } = await import('./bounty-rewards');
-      
-      // Get user's current streak for bonus calculation
-      const user = await storage.getUser(userId);
-      const loginStreak = user?.currentStreak || 0;
+      const result = await storage.completeDailyBounty(userId);
 
-      // Grant the reward
-      const { rarity, reward } = await grantBountyReward(userId, loginStreak);
-      const powerUpInfo = getPowerUpInfo(reward);
+      if (!result.success) {
+        // Return 409 Conflict for already completed
+        return res.status(409).json({ message: result.message });
+      }
 
       return res.json({
         success: true,
-        reward: {
-          ...powerUpInfo,
-          type: reward,
-          rarity,
-        }
+        message: "Bounty completed!",
+        reward: result.reward
       });
     } catch (error: any) {
       console.error('Error completing bounty:', error);

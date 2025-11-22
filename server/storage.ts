@@ -2931,6 +2931,96 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
+  /**
+   * Check if user has completed today's bounty (single daily bounty system)
+   * Uses lightweight check against ET date key
+   */
+  async hasCompletedTodaysBounty(userId: string): Promise<boolean> {
+    const { DateTime } = await import('luxon');
+    const todayETKey = DateTime.now().setZone('America/New_York').toISODate();
+    
+    const [user] = await db
+      .select({ lastBountyDateKey: users.lastBountyDateKey })
+      .from(users)
+      .where(eq(users.id, userId));
+    
+    return user?.lastBountyDateKey === todayETKey;
+  }
+
+  /**
+   * Complete today's daily bounty and grant reward
+   * Uses atomic UPDATE with ET date key to prevent all race conditions
+   * NULL-safe: first-time users pass the conditional automatically
+   */
+  async completeDailyBounty(userId: string): Promise<{
+    success: boolean;
+    reward?: {
+      rarity: string;
+      powerUpType: string;
+      name: string;
+      description: string;
+    };
+    message?: string;
+  }> {
+    const { DateTime } = await import('luxon');
+    const { sql: sqlTemplate } = await import('drizzle-orm');
+    
+    // Get current ET date as ISO string (YYYY-MM-DD)
+    const todayETKey = DateTime.now().setZone('America/New_York').toISODate()!;
+
+    // Single transaction: atomic update + reward grant
+    const result = await db.transaction(async (tx) => {
+      // Atomic update: only succeed if date key is different from today (or NULL)
+      // WHERE clause handles both NULL (first-time) and string comparison
+      const [updatedUser] = await tx
+        .update(users)
+        .set({ 
+          lastBountyCompletionDate: new Date(),
+          lastBountyDateKey: todayETKey
+        })
+        .where(
+          sqlTemplate`${users.id} = ${userId} AND (${users.lastBountyDateKey} IS DISTINCT FROM ${todayETKey})`
+        )
+        .returning();
+      
+      // If no row updated, bounty already completed today
+      if (!updatedUser) {
+        return { alreadyCompleted: true };
+      }
+
+      // Grant reward using the returned user data (no stale reads)
+      const { grantBountyReward, getPowerUpInfo } = await import('./bounty-rewards');
+      const loginStreak = updatedUser.currentStreak || 0;
+      
+      const { rarity, reward } = await grantBountyReward(userId, loginStreak);
+      const powerUpInfo = getPowerUpInfo(reward);
+
+      return {
+        alreadyCompleted: false,
+        rarity,
+        reward,
+        powerUpInfo,
+      };
+    });
+
+    if (result.alreadyCompleted) {
+      return {
+        success: false,
+        message: "You've already completed today's bounty. Come back tomorrow!"
+      };
+    }
+
+    return {
+      success: true,
+      reward: {
+        rarity: result.rarity!,
+        powerUpType: result.reward!,
+        name: result.powerUpInfo!.name,
+        description: result.powerUpInfo!.description,
+      }
+    };
+  }
+
   async getPowerUpInventory(userId: string, powerUpType?: string): Promise<PowerUpInventory[]> {
     if (powerUpType) {
       return await db

@@ -1,70 +1,103 @@
-import { useQuery } from "@tanstack/react-query";
-import { Zap, TrendingUp, Users, Sparkles, Trophy, Calendar, Gift, Star, Target, Shield, Eye, RotateCcw } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Zap, Shield, Eye, RotateCcw, Users, Gift, CheckCircle2, Clock } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { format } from "date-fns";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
-interface Bounty {
-  id: string;
+interface DailyBounty {
   title: string;
   description: string;
-  targetCount: number;
-  currentCount?: number;
-  isCompleted?: boolean;
-  reward: {
-    type: string;
-    rarity: 'common' | 'rare' | 'epic';
-  };
+  isCompleted: boolean;
+  rewardInfo: string;
 }
 
-interface CompletedBounty {
-  id: string;
-  title: string;
-  reward: string;
+interface BountyReward {
   rarity: string;
-  completedAt: string;
+  powerUpType: string;
+  name: string;
+  description: string;
 }
-
-const getBountyIcon = (title: string) => {
-  if (title.includes("Pick")) return Sparkles;
-  if (title.includes("Streak")) return TrendingUp;
-  if (title.includes("Win")) return Trophy;
-  if (title.includes("Community")) return Users;
-  return Zap;
-};
-
-const getRarityColor = (rarity: string) => {
-  if (rarity === 'epic') return 'text-purple-500';
-  if (rarity === 'rare') return 'text-blue-500';
-  return 'text-green-500';
-};
 
 export default function Challenges() {
-  const { data: bounties, isLoading: isLoadingBounties } = useQuery<Bounty[]>({
-    queryKey: ['/api/bounties/daily'],
-  });
-
-  const { data: history, isLoading: isLoadingHistory } = useQuery<CompletedBounty[]>({
-    queryKey: ['/api/bounties/history'],
+  const { toast } = useToast();
+  
+  const { data: bounty, isLoading } = useQuery<DailyBounty>({
+    queryKey: ['/api/bounty/daily'],
   });
 
   const { data: utilityData } = useUtilityTier();
 
-  const completedCount = bounties?.filter(b => b.isCompleted).length || 0;
-  const isLoading = isLoadingBounties || isLoadingHistory;
+  const completeBountyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('/api/bounty/complete', 'POST');
+      const data = await res.json();
+      
+      // If 409 (already completed), show specific message
+      if (res.status === 409) {
+        toast({
+          title: "Already Completed",
+          description: data.message || "You've already completed today's bounty. Come back tomorrow!",
+        });
+        throw new Error('ALREADY_COMPLETED');
+      }
+      
+      // Check if response is OK
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to complete bounty");
+      }
+      
+      // Ensure we have a valid reward
+      if (!data.success || !data.reward) {
+        throw new Error("Invalid response from server");
+      }
+      
+      return data;
+    },
+    onSuccess: (data: { success: boolean; message: string; reward: BountyReward }) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/bounty/daily'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user/powerups'] });
+      
+      const rarityColor = data.reward.rarity === 'epic' ? 'text-purple-500' : 
+                          data.reward.rarity === 'rare' ? 'text-blue-500' : 
+                          'text-green-500';
+      
+      toast({
+        title: "Bounty Completed!",
+        description: (
+          <div className="space-y-1">
+            <p>You earned: <span className={`font-bold ${rarityColor}`}>{data.reward.name}</span></p>
+            <p className="text-xs text-muted-foreground">{data.reward.description}</p>
+          </div>
+        ),
+      });
+    },
+    onError: (error: any) => {
+      // Skip error toast for already completed (we already showed it)
+      if (error.message === 'ALREADY_COMPLETED') {
+        queryClient.invalidateQueries({ queryKey: ['/api/bounty/daily'] });
+        return;
+      }
+      
+      toast({
+        title: "Error",
+        description: error.message || "Failed to complete bounty",
+        variant: "destructive",
+      });
+    }
+  });
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <div className="mb-6">
         <h1 className="text-3xl font-mono font-bold mb-2 flex items-center gap-3" data-testid="text-page-title">
           <Zap className="w-8 h-8 text-yellow-500" />
-          Daily Bounties
+          Daily Bounty
         </h1>
         <p className="text-muted-foreground font-mono text-sm">
-          Complete bounties to earn power-ups and unlock strategic advantages
+          Complete one bounty per day to earn power-up rewards
         </p>
       </div>
 
@@ -122,159 +155,95 @@ export default function Challenges() {
 
       {isLoading && (
         <div className="p-8 text-center text-muted-foreground" data-testid="text-loading">
-          Loading bounties...
+          Loading bounty...
         </div>
       )}
 
-      {!isLoading && (
-        <>
-          <Card className="mb-6 bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border-yellow-500/30" data-testid="card-today">
-            <CardHeader className="p-6 border-b border-border">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-yellow-500" />
-                  <h2 className="font-mono font-bold">TODAY'S BOUNTIES</h2>
-                </div>
-                <Badge variant="outline" className="text-xs font-mono" data-testid="badge-completion">
-                  {completedCount}/{bounties?.length || 0}
+      {!isLoading && bounty && (
+        <Card className="mb-6 bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border-yellow-500/30" data-testid="card-daily-bounty">
+          <CardHeader className="p-6 border-b border-border">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Gift className="w-6 h-6 text-yellow-500" />
+                <h2 className="font-mono font-bold text-lg">{bounty.title}</h2>
+              </div>
+              {bounty.isCompleted ? (
+                <Badge className="bg-green-500 text-white font-mono" data-testid="badge-completed">
+                  <CheckCircle2 className="w-3 h-3 mr-1" />
+                  COMPLETED
                 </Badge>
-              </div>
-            </CardHeader>
-            
-            <CardContent className="p-0">
-              {(!bounties || bounties.length === 0) ? (
-                <div className="p-8 text-center text-muted-foreground">
-                  No bounties available today
-                </div>
               ) : (
-                <div className="divide-y divide-border">
-                  {bounties.map((bounty) => {
-                    const Icon = getBountyIcon(bounty.title);
-                    const progress = bounty.targetCount ? (bounty.currentCount || 0) / bounty.targetCount * 100 : 0;
-
-                    return (
-                      <div
-                        key={bounty.id}
-                        className={`p-6 hover-elevate ${bounty.isCompleted ? 'bg-green-500/5' : ''}`}
-                        data-testid={`today-bounty-${bounty.id}`}
-                      >
-                        <div className="flex items-start gap-4">
-                          <div className={`p-3 border border-border ${bounty.isCompleted ? 'bg-green-500/10 border-green-500/30' : 'bg-background'}`}>
-                            <Icon className={`w-6 h-6 ${bounty.isCompleted ? 'text-green-500' : 'text-muted-foreground'}`} />
-                          </div>
-                          
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <h4 className="font-mono font-bold text-lg" data-testid={`text-today-title-${bounty.id}`}>
-                                {bounty.title}
-                              </h4>
-                              <div className="flex items-center gap-1">
-                                {bounty.isCompleted ? (
-                                  <Badge className="bg-green-500 text-white font-mono" data-testid={`badge-today-completed-${bounty.id}`}>
-                                    ✓ {bounty.reward.type}
-                                  </Badge>
-                                ) : (
-                                  <Badge className={`font-mono ${getRarityColor(bounty.reward.rarity)}`} variant="outline" data-testid={`badge-today-reward-${bounty.id}`}>
-                                    {bounty.reward.type}
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-                            
-                            <p className="text-sm text-muted-foreground mb-3" data-testid={`text-today-description-${bounty.id}`}>
-                              {bounty.description}
-                            </p>
-                            
-                            {!bounty.isCompleted && bounty.targetCount && bounty.targetCount > 0 && (
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between text-sm text-muted-foreground">
-                                  <span>Progress</span>
-                                  <span className="font-mono" data-testid={`text-today-progress-${bounty.id}`}>
-                                    {bounty.currentCount || 0}/{bounty.targetCount}
-                                  </span>
-                                </div>
-                                <Progress value={progress} className="h-2" data-testid={`progress-today-${bounty.id}`} />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <Badge variant="outline" className="font-mono text-yellow-500 border-yellow-500/50" data-testid="badge-available">
+                  <Clock className="w-3 h-3 mr-1" />
+                  AVAILABLE
+                </Badge>
               )}
-            </CardContent>
-          </Card>
-
-          {history && history.length > 0 && (
-            <div className="border border-border">
-              <div className="p-4 border-b border-border bg-card">
-                <h2 className="font-mono font-bold text-sm flex items-center gap-2">
-                  <Gift className="w-4 h-4 text-yellow-500" />
-                  RECENT COMPLETIONS (Last 7 Days)
-                </h2>
-              </div>
-              
-              <div>
-                {history.map((completion, index) => {
-                  const Icon = getBountyIcon(completion.title);
-                  
-                  return (
-                    <div
-                      key={`${completion.id}-${completion.completedAt}`}
-                      className="p-4 border-b border-border last:border-b-0 hover-elevate"
-                      data-testid={`history-${index}`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="p-2 bg-green-500/10 border border-green-500/30">
-                            <Icon className="w-4 h-4 text-green-500" />
-                          </div>
-                          <div>
-                            <div className="font-mono font-bold text-sm" data-testid={`text-history-title-${index}`}>
-                              {completion.title}
-                            </div>
-                            <div className="text-xs text-muted-foreground font-mono">
-                              {format(new Date(completion.completedAt), 'MMM d, yyyy')}
-                            </div>
-                          </div>
-                        </div>
-                        <Badge className={`font-mono capitalize ${getRarityColor(completion.rarity)}`} variant="outline" data-testid={`badge-history-reward-${index}`}>
-                          {completion.reward}
-                        </Badge>
-                      </div>
-                    </div>
-                  );
-                })}
+            </div>
+          </CardHeader>
+          
+          <CardContent className="p-6">
+            <p className="text-muted-foreground mb-4">
+              {bounty.description}
+            </p>
+            
+            <div className="bg-muted/50 p-4 rounded-md mb-4">
+              <div className="flex items-start gap-2">
+                <Gift className="w-4 h-4 mt-0.5 text-purple-500" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold">Reward</p>
+                  <p className="text-xs text-muted-foreground">{bounty.rewardInfo}</p>
+                </div>
               </div>
             </div>
-          )}
 
-          {(!history || history.length === 0) && (
-            <Card>
-              <CardContent className="p-8 text-center space-y-2">
-                <Target className="w-12 h-12 text-muted-foreground/30 mx-auto" />
-                <p className="text-muted-foreground font-mono" data-testid="text-no-history">
-                  No completed bounties yet
-                </p>
-                <p className="text-muted-foreground/70 text-sm">
-                  Complete bounties to earn power-ups and strategic advantages
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-          <div className="mt-6 p-4 border border-border/50 bg-card/30 font-mono text-sm text-muted-foreground">
-            <p className="mb-2 font-bold text-foreground">How Bounties Work:</p>
-            <ul className="space-y-1">
-              <li>• Four daily bounties reset at midnight Eastern Time</li>
-              <li>• Complete bounties to earn power-ups (Common, Rare, Epic rarity)</li>
-              <li>• Power-ups give strategic advantages: Second Chance, Safety Net, Insight Peek, and more</li>
-              <li>• Available to all users - no paywall, pure community engagement</li>
-            </ul>
-          </div>
-        </>
+            {bounty.isCompleted ? (
+              <div className="text-center py-4">
+                <p className="text-green-500 font-mono mb-2">✓ Bounty complete for today!</p>
+                <p className="text-xs text-muted-foreground">Come back tomorrow for your next bounty</p>
+              </div>
+            ) : (
+              <Button 
+                onClick={() => completeBountyMutation.mutate()}
+                disabled={completeBountyMutation.isPending}
+                className="w-full font-mono"
+                data-testid="button-complete-bounty"
+              >
+                {completeBountyMutation.isPending ? "Completing..." : "Complete Bounty"}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       )}
+
+      {/* Info card about the bounty system */}
+      <Card>
+        <CardHeader>
+          <h3 className="font-mono font-semibold">How It Works</h3>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div className="flex items-start gap-2">
+            <span className="text-lg">🎯</span>
+            <div>
+              <p className="font-semibold">One Bounty Per Day</p>
+              <p className="text-muted-foreground">Complete one bounty daily to earn power-up rewards</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="text-lg">🎁</span>
+            <div>
+              <p className="font-semibold">Random Rewards</p>
+              <p className="text-muted-foreground">Earn Common (60%), Rare (30%), or Epic (10%) power-ups</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="text-lg">⏰</span>
+            <div>
+              <p className="font-semibold">Daily Reset</p>
+              <p className="text-muted-foreground">New bounty available every day at midnight ET</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

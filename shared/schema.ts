@@ -57,6 +57,8 @@ export const users = pgTable("users", {
   notifyAchievement: boolean("notify_achievement").notNull().default(true),
   notifyMatchStart: boolean("notify_match_start").notNull().default(true),
   notifyFollowerPick: boolean("notify_follower_pick").notNull().default(true),
+  lastBountyCompletionDate: timestamp("last_bounty_completion_date"), // Track when user last completed daily bounty
+  lastBountyDateKey: varchar("last_bounty_date_key"), // ET date key (YYYY-MM-DD) for atomic completion check
   isAdmin: boolean("is_admin").notNull().default(false),
   subscriptionStatus: varchar("subscription_status").notNull().default("free"),
   subscriptionTier: varchar("subscription_tier"),

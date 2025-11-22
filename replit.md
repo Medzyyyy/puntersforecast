@@ -143,3 +143,45 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 **Integration Points Remaining:**
 1. Power-up effects in pick grading flow (`server/sports-api.ts`)
 2. Perfect Week Insurance bonus calculation in weekly cron job
+
+#### Daily Bounty System Redesign (November 22, 2025)
+
+**Simplified Bounty System - FULLY IMPLEMENTED:**
+- Backend:
+  - Replaced 12 daily challenges with single daily bounty
+  - Added `lastBountyCompletionDate` (timestamp) and `lastBountyDateKey` (varchar) to users table
+  - Storage methods: `hasCompletedTodaysBounty()`, `completeDailyBounty()`
+  - API endpoints: `GET /api/bounty/daily`, `POST /api/bounty/complete`
+  - Uses Luxon for DST-safe ET timezone handling (`.toISODate()` returns "YYYY-MM-DD")
+  - Atomic completion enforcement via `UPDATE ... WHERE lastBountyDateKey IS DISTINCT FROM todayKey RETURNING *`
+  - Single transaction: atomic update + reward grant (prevents all race conditions)
+  - NULL-safe: IS DISTINCT FROM handles first-time users automatically
+- Frontend:
+  - Completely rewrote `client/src/pages/Challenges.tsx` for single daily bounty
+  - Shows bounty availability status and completion state
+  - Handles 409 conflicts with user-friendly "Already Completed" toast
+  - Validates reward exists before success toast
+  - Displays utility tier information alongside bounty
+- Bounty Mechanics:
+  - One bounty per day (always available if not completed today)
+  - Resets at midnight Eastern Time
+  - Reward probabilities: Common (60%), Rare (30%), Epic (10%)
+  - Rewards power-ups via existing `bounty-rewards.ts` system
+
+**Star Catch-Up Mechanism - CONFIRMED WORKING:**
+- Implementation location: `server/rank-system.ts` → `updateUserStars()`
+- Calls `storage.getStarBonusForUser(userId, 'weekly')` during pick grading
+- Tier calculation: `server/storage.ts` → `getStarBonusForUser()`
+- Tiers based on weekly leaderboard percentile:
+  - Bottom 50% (Catch-Up): +1★ win bonus, +1★ loss reduction
+  - Middle 40% (Standard): No bonuses
+  - Top 10% (Leader): -1★ loss reduction (harsher penalties on losses)
+- Applied automatically to all pick gradings
+- Logged in pointsLedger with tier information
+
+**Technical Notes:**
+- ET timezone handling uses Luxon library for DST-safe date operations
+- Atomic UPDATE prevents duplicate completions (concurrent requests, DST transitions)
+- Single transaction ensures reward + DB update are atomic (no orphaned rewards)
+- Frontend properly validates responses and handles all error states
+- Star catch-up bonus system already integrated into existing pick grading flow
