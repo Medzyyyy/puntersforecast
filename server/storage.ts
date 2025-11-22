@@ -99,6 +99,12 @@ import {
   powerUpActivations,
   type PowerUpActivation,
   type InsertPowerUpActivation,
+  powerUpInventory,
+  type PowerUpInventory,
+  type InsertPowerUpInventory,
+  userUtilityTiers,
+  type UserUtilityTier,
+  type InsertUserUtilityTier,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -2864,6 +2870,153 @@ export class DatabaseStorage implements IStorage {
       .from(powerUpActivations)
       .where(eq(powerUpActivations.pickId, pickId));
     return activation;
+  }
+
+  async getUtilityTier(
+    userId: string,
+    period: 'weekly' | 'monthly' = 'weekly'
+  ): Promise<'assist' | 'standard' | 'leader' | 'baseline'> {
+    const leaderboard = await this.getLeaderboard(period, 'stars', 2000);
+    const total = leaderboard.length;
+    
+    if (total < 10) return 'baseline';
+    
+    const userPosition = leaderboard.findIndex(entry => entry.userId === userId);
+    
+    if (userPosition === -1) return 'baseline';
+    
+    const position = userPosition + 1;
+    const pct = (position / total) * 100;
+    
+    if (pct > 50) return 'assist';
+    if (pct > 10) return 'standard';
+    return 'leader';
+  }
+
+  async getDailyAllowances(userId: string): Promise<{
+    secondChancePerDay: number;
+    safetyNetsPerWeek: number;
+    bountyRerollsPerDay: number;
+    insightPeeksPerDay: number;
+  }> {
+    const tier = await this.getUtilityTier(userId, 'weekly');
+
+    const base = {
+      secondChancePerDay: 1,
+      safetyNetsPerWeek: 0,
+      bountyRerollsPerDay: 0,
+      insightPeeksPerDay: 0,
+    };
+
+    if (tier === 'assist') {
+      return {
+        secondChancePerDay: base.secondChancePerDay + 1,
+        safetyNetsPerWeek: base.safetyNetsPerWeek + 1,
+        bountyRerollsPerDay: base.bountyRerollsPerDay + 1,
+        insightPeeksPerDay: base.insightPeeksPerDay + 1,
+      };
+    }
+
+    return base;
+  }
+
+  async getPowerUpInventory(userId: string, powerUpType?: string): Promise<PowerUpInventory[]> {
+    if (powerUpType) {
+      return await db
+        .select()
+        .from(powerUpInventory)
+        .where(
+          and(
+            eq(powerUpInventory.userId, userId),
+            eq(powerUpInventory.powerUpType, powerUpType)
+          )
+        );
+    }
+    
+    return await db
+      .select()
+      .from(powerUpInventory)
+      .where(eq(powerUpInventory.userId, userId));
+  }
+
+  async grantPowerUp(userId: string, powerUpType: string, quantity: number = 1): Promise<void> {
+    await db
+      .insert(powerUpInventory)
+      .values({
+        userId,
+        powerUpType,
+        quantity,
+      })
+      .onConflictDoUpdate({
+        target: [powerUpInventory.userId, powerUpInventory.powerUpType],
+        set: {
+          quantity: sql`${powerUpInventory.quantity} + ${quantity}`,
+          updatedAt: new Date(),
+        },
+      });
+  }
+
+  async consumePowerUpFromInventory(userId: string, powerUpType: string, quantity: number = 1): Promise<boolean> {
+    const existing = await db
+      .select()
+      .from(powerUpInventory)
+      .where(
+        and(
+          eq(powerUpInventory.userId, userId),
+          eq(powerUpInventory.powerUpType, powerUpType)
+        )
+      )
+      .limit(1);
+
+    if (existing.length === 0 || existing[0].quantity < quantity) {
+      return false;
+    }
+
+    await db
+      .update(powerUpInventory)
+      .set({
+        quantity: sql`${powerUpInventory.quantity} - ${quantity}`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(powerUpInventory.userId, userId),
+          eq(powerUpInventory.powerUpType, powerUpType)
+        )
+      );
+
+    return true;
+  }
+
+  async saveUtilityTier(userId: string, weekStart: Date): Promise<void> {
+    const tier = await this.getUtilityTier(userId, 'weekly');
+    const leaderboard = await this.getLeaderboard('weekly', 'stars', 2000);
+    const userPosition = leaderboard.findIndex(entry => entry.userId === userId);
+    
+    await db
+      .insert(userUtilityTiers)
+      .values({
+        userId,
+        weekStartDate: weekStart,
+        tier,
+        leaderboardPosition: userPosition !== -1 ? userPosition + 1 : null,
+        leaderboardTotal: leaderboard.length,
+      })
+      .onConflictDoUpdate({
+        target: [userUtilityTiers.userId, userUtilityTiers.weekStartDate],
+        set: {
+          tier,
+          leaderboardPosition: userPosition !== -1 ? userPosition + 1 : null,
+          leaderboardTotal: leaderboard.length,
+          calculatedAt: new Date(),
+        },
+      });
+  }
+
+  async initializeNewUserPowerUps(userId: string): Promise<void> {
+    await this.grantPowerUp(userId, 'second_chance', 2);
+    await this.grantPowerUp(userId, 'insight_peek', 3);
+    await this.grantPowerUp(userId, 'consensus_peek', 2);
   }
 }
 

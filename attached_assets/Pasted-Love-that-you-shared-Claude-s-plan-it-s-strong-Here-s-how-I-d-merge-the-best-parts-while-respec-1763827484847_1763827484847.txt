@@ -1,0 +1,215 @@
+Love that you shared Claude’s plan—it’s strong. Here’s how I’d **merge the best parts** while respecting your hard rules:
+
+* No premium (community-first)
+* No cosmetics
+* **No stars given/boosted/penalized** by bounties or tiers
+
+I’ll keep Claude’s growth levers (guest mode, live feed, referrals, private leagues, emails), but **swap his star-based catch-up** for a **utility-only catch-up** that never touches scoring.
+
+---
+
+# What to KEEP from Claude (unchanged)
+
+* **Guest mode / 1 free pick** → lowers signup friction
+* **Live activity feed** → social proof
+* **Referrals** (“Challenge your friends”) → organic growth
+* **Private leagues** → viral multiplier + retention
+* **Daily + weekly emails** → habit loops
+
+These are gold and don’t conflict with your constraints.
+
+---
+
+# Replace “Star Catch-Up” with **Utility Catch-Up**
+
+Same spirit (help the bottom catch up), **but only with power-ups**, not stars.
+
+## Tiers (by current weekly leaderboard percentile)
+
+* **Bottom 50% → “Assist Mode”**
+
+  * +1 **Second Chance** per day
+  * +1 **Safety Net** per week (prevents 1 wrong-pick loss; still records loss)
+  * +1 **Reroll** of daily bounty choice
+  * +1 **Insight Peek** per day (AI reasoning for 1 match)
+* **Middle 40% → “Standard”**
+
+  * Baseline allowances only (no changes)
+* **Top 10% → “Leader Mode”**
+
+  * No extra punishments
+  * No extra perks either (skill protects the lead)
+
+> Note: none of this changes stars. It only gives/denies **flexibility tools**.
+
+---
+
+# Bounty Reward Pool (Power-Ups only)
+
+* **Common (60%)**: Second Chance, Insight Peek, Consensus Peek
+* **Rare (30%)**: Safety Net, Scout Day Pass (all analyses today), Hint Token (key stat)
+* **Epic (10%)**: Streak Shield (protect login streak 7d), Rank Decay Shield (freeze 14d), Upset Radar (flag 1 likely upset)
+
+**Streak boosts (optional):**
+3-day login → +5% rare chance; 7-day → +5% epic chance.
+(Still power-ups only; zero star effects.)
+
+---
+
+# Utility Catch-Up: Implementation Sketch
+
+## Backend: calculate **utility tier**, not star bonus
+
+```ts
+// storage.ts
+async function getUtilityTier(
+  userId: string,
+  period: 'weekly' | 'monthly' = 'weekly'
+): Promise<'assist' | 'standard' | 'leader' | 'baseline'> {
+  const { position } = await this.getUserLeaderboardPosition(userId, period);
+  const leaderboard = await this.getLeaderboard(period, 'stars', 2000);
+  const total = leaderboard.length;
+  if (total < 10 || !position) return 'baseline';
+
+  const pct = (position / total) * 100;
+  if (pct > 50) return 'assist';
+  if (pct > 10) return 'standard';
+  return 'leader';
+}
+```
+
+### Daily allowance resolver (applied when issuing quotas for the day)
+
+```ts
+// powerup-allowances.ts
+type Allowances = {
+  secondChancePerDay: number;
+  safetyNetsPerWeek: number;
+  bountyRerollsPerDay: number;
+  insightPeeksPerDay: number;
+};
+
+export async function getDailyAllowances(userId: string): Promise<Allowances> {
+  const tier = await storage.getUtilityTier(userId, 'weekly');
+
+  const base: Allowances = {
+    secondChancePerDay: 1,
+    safetyNetsPerWeek: 0,
+    bountyRerollsPerDay: 0,
+    insightPeeksPerDay: 0,
+  };
+
+  if (tier === 'assist') {
+    return {
+      secondChancePerDay: base.secondChancePerDay + 1,
+      safetyNetsPerWeek: base.safetyNetsPerWeek + 1,
+      bountyRerollsPerDay: base.bountyRerollsPerDay + 1,
+      insightPeeksPerDay: base.insightPeeksPerDay + 1,
+    };
+  }
+
+  if (tier === 'leader') return base; // no nerfs, just no extras
+  return base; // standard/baseline
+}
+```
+
+### API to surface tier/allowances to UI
+
+```ts
+// routes.ts
+app.get('/api/user/utility-bonus', isAuthenticated, async (req: any, res) => {
+  const tier = await storage.getUtilityTier(req.user.id, 'weekly');
+  const allowances = await getDailyAllowances(req.user.id);
+  res.json({ tier, allowances });
+});
+```
+
+### Bounty reward issuance (never stars)
+
+```ts
+// bounties.ts
+const REWARD_TABLE = {
+  common: ['second_chance', 'consensus_peek', 'insight_peek'],
+  rare:   ['safety_net', 'scout_day_pass', 'hint_token'],
+  epic:   ['streak_shield', 'rank_decay_shield', 'upset_radar'],
+} as const;
+
+function rollRarity(tier: 'assist'|'standard'|'leader') {
+  // small rarity nudge for assist; none for leader
+  if (tier === 'assist') return weightedPick({ common: 0.55, rare: 0.35, epic: 0.10 });
+  return weightedPick({ common: 0.60, rare: 0.30, epic: 0.10 });
+}
+
+export async function grantBountyReward(userId: string) {
+  const tier = await storage.getUtilityTier(userId, 'weekly');
+  const rarity = rollRarity(tier);
+  const pool = REWARD_TABLE[rarity];
+  const reward = randomChoice(pool);
+  await storage.grantPowerUp(userId, reward, 1);
+  return { rarity, reward };
+}
+```
+
+---
+
+## Frontend: show **utility tier** (not star math)
+
+```ts
+// useUtilityBonus.ts
+export function useUtilityBonus() {
+  return useQuery({
+    queryKey: ['/api/user/utility-bonus'],
+    queryFn: async () => (await fetch('/api/user/utility-bonus', { credentials: 'include' })).json(),
+    staleTime: 60000,
+  });
+}
+```
+
+```tsx
+// Banner example
+const { data } = useUtilityBonus();
+{data?.tier === 'assist' && (
+  <div className="border p-3 text-green-300">
+    🚀 Assist Mode active: +1 Second Chance/day, +1 Safety Net/week, +1 bounty reroll/day, +1 Insight/day
+  </div>
+)}
+```
+
+---
+
+# Anti-Abuse Guards
+
+* **Second Chance** usable **only before** match start; max N per day from allowances + inventory.
+* **Safety Net** records the loss (for stats) but prevents star deduction; cap 1/week from allowance + inventory.
+* **Scout Day Pass**: analysis visibility only; no star effect.
+* **Upset Radar/Hint**: read-only info; no star effect.
+* **Rerolls**: capped by daily allowance; log usage to prevent spam.
+
+---
+
+# Onboarding (zero monetisation)
+
+* New user gift: `second_chance=2`, `insight_peek=3`, `consensus_peek=2`.
+* First pick achievement → grant `hint_token=1`.
+* Weekly engagement guarantee: complete ≥3 bounties this week → guarantee **one Rare** drop.
+
+---
+
+# Community Growth Flow (star-safe)
+
+* **Guest mode (1 play)** → “Save your record to compete”
+* **Live activity feed** on homepage (recent picks, bounties completed)
+* **Referrals**: both users get **utility** (e.g., +1 Second Chance +1 Insight), **not stars**
+* **Private leagues**: separate boards, bragging rights only
+* **Emails/Push**: streak reminders, “new bounties live”, weekly recap
+
+---
+
+# Why this works
+
+* Preserves competitive integrity (stars are earned only by picks).
+* Still gives trailing players tools to **engage and learn**, not free points.
+* Keeps leaders respected (no punishment tax, just fewer freebies).
+* Fits your “no premium, community-first” direction.
+
+If you want, I can output a **minimal SQL schema** (`power_ups`, `user_powerups`, `daily_allowances`, `bounties`, `bounty_rewards`) and **exact REST endpoints** next so you can drop this straight into your Replit codebase.

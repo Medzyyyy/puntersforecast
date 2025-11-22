@@ -1000,12 +1000,14 @@ export const monthlyWinners = pgTable("monthly_winners", {
 export type MonthlyWinner = typeof monthlyWinners.$inferSelect;
 export type InsertMonthlyWinner = typeof monthlyWinners.$inferInsert;
 
-// Daily challenges table (defines available challenges)
+// Daily challenges table (defines available challenges/bounties)
 export const dailyChallenges = pgTable("daily_challenges", {
   id: varchar("id").primaryKey(),
   title: varchar("title").notNull(),
   description: text("description").notNull(),
-  bonusStars: integer("bonus_stars").notNull(),
+  bonusStars: integer("bonus_stars").notNull().default(0), // Legacy - now using power-up rewards
+  rewardType: varchar("reward_type").default("power_up"), // "power_up" or "stars" (legacy)
+  rewardRarity: varchar("reward_rarity"), // "common", "rare", "epic"
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
 });
@@ -1034,7 +1036,7 @@ export const userDailyChallengeProgress = pgTable("user_daily_challenge_progress
 export type UserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferSelect;
 export type InsertUserDailyChallengeProgress = typeof userDailyChallengeProgress.$inferInsert;
 
-// User power-ups table (tracks power-up usage per week)
+// User power-ups table (tracks power-up usage per week - LEGACY for old power-ups)
 export const userPowerUps = pgTable("user_power_ups", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
@@ -1051,6 +1053,39 @@ export const userPowerUps = pgTable("user_power_ups", {
 
 export type UserPowerUp = typeof userPowerUps.$inferSelect;
 export type InsertUserPowerUp = typeof userPowerUps.$inferInsert;
+
+// Power-up inventory table (new system - tracks owned power-ups as inventory items)
+export const powerUpInventory = pgTable("power_up_inventory", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  powerUpType: varchar("power_up_type").notNull(), // "second_chance", "insight_peek", "consensus_peek", etc.
+  quantity: integer("quantity").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_powerup_inventory_user").on(table.userId),
+  unique("unique_user_powerup_type").on(table.userId, table.powerUpType),
+]);
+
+export type PowerUpInventory = typeof powerUpInventory.$inferSelect;
+export type InsertPowerUpInventory = typeof powerUpInventory.$inferInsert;
+
+// User utility tier tracking (leaderboard-based allowances)
+export const userUtilityTiers = pgTable("user_utility_tiers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  weekStartDate: timestamp("week_start_date").notNull(),
+  tier: varchar("tier").notNull(), // "assist", "standard", "leader", "baseline"
+  leaderboardPosition: integer("leaderboard_position"),
+  leaderboardTotal: integer("leaderboard_total"),
+  calculatedAt: timestamp("calculated_at").defaultNow(),
+}, (table) => [
+  index("idx_utility_tier_user_week").on(table.userId, table.weekStartDate),
+  unique("unique_user_week_tier").on(table.userId, table.weekStartDate),
+]);
+
+export type UserUtilityTier = typeof userUtilityTiers.$inferSelect;
+export type InsertUserUtilityTier = typeof userUtilityTiers.$inferInsert;
 
 // Power-up activations table (tracks which picks have power-ups applied)
 export const powerUpActivations = pgTable("power_up_activations", {
