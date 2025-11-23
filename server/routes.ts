@@ -598,14 +598,101 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "User not found" });
       }
 
-      // Phase 1: Simplified pick creation - just AGREE or DISAGREE
-      await storage.createPick({
-        matchId: validated.matchId,
-        userId,
-        choice: validated.choice,
-        usedTripleThreat: validated.usedTripleThreat || false,
-        usedStreakProtection: validated.usedStreakProtection || false,
-      });
+      // Validate and consume tactical power-ups atomically in transaction
+      const { db } = await import("./db");
+      const { powerUpInventory, powerUpActivations, picks } = await import("@shared/schema");
+      const { eq, and, sql, gt } = await import("drizzle-orm");
+      
+      const tacticalPowerUps: { type: string; flag: boolean }[] = [
+        { type: 'second_chance', flag: validated.usedSecondChance || false },
+        { type: 'insight_peek', flag: validated.usedInsightPeek || false },
+        { type: 'consensus_peek', flag: validated.usedConsensusPeek || false },
+      ];
+      
+      const requestedPowerUps = tacticalPowerUps.filter(p => p.flag);
+
+      // Use transaction to create pick and consume power-ups atomically
+      try {
+        await db.transaction(async (tx) => {
+          // Validate and lock inventory rows INSIDE transaction
+          for (const powerUp of requestedPowerUps) {
+            // SELECT FOR UPDATE to lock the row and prevent race conditions
+            // IMPORTANT: .limit() must come BEFORE .for('update') for valid SQL
+            const inventory = await tx
+              .select()
+              .from(powerUpInventory)
+              .where(and(
+                eq(powerUpInventory.userId, userId),
+                eq(powerUpInventory.powerUpType, powerUp.type),
+                gt(powerUpInventory.quantity, 0)
+              ))
+              .limit(1)
+              .for('update');
+            
+            if (inventory.length === 0) {
+              throw new Error(`INSUFFICIENT_POWERUP:${powerUp.type}`);
+            }
+          }
+          
+          // Create the pick
+          const pickResult = await tx.insert(picks).values({
+            matchId: validated.matchId,
+            userId,
+            choice: validated.choice,
+            usedTripleThreat: validated.usedTripleThreat || false,
+            usedStreakProtection: validated.usedStreakProtection || false,
+            usedSecondChance: validated.usedSecondChance || false,
+            usedInsightPeek: validated.usedInsightPeek || false,
+            usedConsensusPeek: validated.usedConsensusPeek || false,
+          }).returning();
+          
+          const pickId = pickResult[0].id;
+          
+          // Consume tactical power-ups from inventory and record activations
+          for (const powerUp of requestedPowerUps) {
+            // Conditionally decrement - only if quantity > 0
+            const updateResult = await tx
+              .update(powerUpInventory)
+              .set({ 
+                quantity: sql`quantity - 1`,
+              })
+              .where(and(
+                eq(powerUpInventory.userId, userId),
+                eq(powerUpInventory.powerUpType, powerUp.type),
+                gt(powerUpInventory.quantity, 0)
+              ))
+              .returning();
+            
+            // Assert exactly one row was updated
+            if (updateResult.length !== 1) {
+              throw new Error(`CONSUMPTION_FAILED:${powerUp.type}`);
+            }
+            
+            // Record activation
+            await tx.insert(powerUpActivations).values({
+              userId,
+              pickId,
+              powerUpType: powerUp.type,
+            });
+          }
+        });
+      } catch (error: any) {
+        // Handle power-up specific errors with 400 responses
+        if (error.message?.startsWith('INSUFFICIENT_POWERUP:')) {
+          const powerUpType = error.message.split(':')[1].replace('_', ' ');
+          return res.status(400).json({ 
+            message: `You don't have any ${powerUpType} power-ups. Complete daily bounties to earn more!`
+          });
+        }
+        if (error.message?.startsWith('CONSUMPTION_FAILED:')) {
+          const powerUpType = error.message.split(':')[1].replace('_', ' ');
+          return res.status(400).json({ 
+            message: `Failed to use ${powerUpType} power-up. It may have been used by another request.`
+          });
+        }
+        // Re-throw other errors to be handled by outer catch block
+        throw error;
+      }
 
       // Generate username if needed
       if (!user.username) {

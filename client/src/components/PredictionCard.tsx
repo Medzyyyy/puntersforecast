@@ -179,15 +179,18 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      // Phase 1: Binary choice system (AGREE/DISAGREE only)
+      // Binary choice system (AGREE/DISAGREE only) with tactical power-ups
       const streakProtectionActive = useStreakProtection;
       
-      // Submit pick with choice and power-up flag
+      // Submit pick with choice and all power-up flags
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
         usedTripleThreat: false, // No longer used, always false
         usedStreakProtection: streakProtectionActive,
+        usedSecondChance: useSecondChance,
+        usedInsightPeek: useInsightPeek,
+        usedConsensusPeek: useConsensusPeek,
       });
       return await response.json();
     },
