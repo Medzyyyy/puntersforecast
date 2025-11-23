@@ -911,6 +911,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
+   * GET /api/user/rank-multiplier
+   * Get user's current frozen multiplier for weekly/monthly competitions
+   * Returns the multiplier boost applied to star earnings
+   */
+  app.get('/api/user/rank-multiplier', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { getUserMultiplier } = await import('./rank-system');
+      
+      // Get both weekly and monthly multipliers
+      const weeklyMultiplier = await getUserMultiplier(userId, 'weekly');
+      const monthlyMultiplier = await getUserMultiplier(userId, 'monthly');
+      
+      // Use the higher of the two (max benefit)
+      const effectiveMultiplier = Math.max(weeklyMultiplier, monthlyMultiplier);
+      
+      res.json({
+        weeklyMultiplier,
+        monthlyMultiplier,
+        effectiveMultiplier,
+        boostActive: effectiveMultiplier > 1.0,
+      });
+    } catch (error) {
+      console.error('Error fetching rank multiplier:', error);
+      res.status(500).json({ message: 'Failed to fetch rank multiplier' });
+    }
+  });
+
+  /**
    * GET /api/user/utility-bonus
    * Get user's current utility tier and daily allowances (Assist Mode)
    * Returns extra peeks/rerolls for bottom 50% to help them climb

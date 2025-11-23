@@ -57,6 +57,13 @@ interface PowerUpsAvailable {
   streakProtectionsAvailable: number;
 }
 
+interface RankMultiplier {
+  weeklyMultiplier: number;
+  monthlyMultiplier: number;
+  effectiveMultiplier: number;
+  boostActive: boolean;
+}
+
 function useCountdown(targetDate: string) {
   const [timeLeft, setTimeLeft] = useState("");
 
@@ -113,6 +120,12 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   // Fetch power-ups for all authenticated users
   const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
     queryKey: ['/api/powerups/available'],
+    enabled: isAuthenticated,
+  });
+
+  // Fetch user's current rank multiplier
+  const { data: multiplier } = useQuery<RankMultiplier>({
+    queryKey: ['/api/user/rank-multiplier'],
     enabled: isAuthenticated,
   });
 
@@ -324,6 +337,18 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         {!hasPicked && (
           <div className="space-y-4 pt-2">
+            {/* Rank Multiplier Boost Banner */}
+            {multiplier?.boostActive && (
+              <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="multiplier-boost-banner">
+                <div className="font-mono text-xs font-bold text-center text-green-600 dark:text-green-400">
+                  🚀 {multiplier.effectiveMultiplier}x RANK BOOST ACTIVE
+                </div>
+                <div className="font-mono text-xs text-center text-muted-foreground mt-1">
+                  Your wins earn {multiplier.effectiveMultiplier === 1.15 ? '15%' : '30%'} more stars until tomorrow's freeze
+                </div>
+              </div>
+            )}
+
             {/* Phase 1: Binary Choice Explanation */}
             <div className="p-3 border border-border">
               <div className="font-mono text-xs text-muted-foreground text-center mb-2">
@@ -332,12 +357,20 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               <div className="grid grid-cols-2 gap-3 text-center font-mono text-xs">
                 <div>
                   <div className="font-bold">AGREE</div>
-                  <div className="text-muted-foreground">+1★ / -0★</div>
+                  <div className="text-muted-foreground">
+                    {multiplier?.boostActive 
+                      ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ / -0★` 
+                      : '+1★ / -0★'}
+                  </div>
                   <div className="text-muted-foreground/70">Safe choice</div>
                 </div>
                 <div>
                   <div className="font-bold">DISAGREE</div>
-                  <div className="text-muted-foreground">+2★ / -1★</div>
+                  <div className="text-muted-foreground">
+                    {multiplier?.boostActive 
+                      ? `+${Math.ceil(2 * multiplier.effectiveMultiplier)}★ / -1★` 
+                      : '+2★ / -1★'}
+                  </div>
                   <div className="text-muted-foreground/70">Risk/Reward</div>
                 </div>
               </div>
@@ -389,7 +422,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 data-testid="button-agree"
               >
                 <div>[ AGREE ]</div>
-                <div className="text-xs opacity-70">+1★ / -0★</div>
+                <div className="text-xs opacity-70">
+                  {multiplier?.boostActive 
+                    ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ / -0★` 
+                    : '+1★ / -0★'}
+                </div>
               </Button>
               <Button
                 variant="secondary"
@@ -399,7 +436,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 data-testid="button-disagree"
               >
                 <div>[ DISAGREE ]</div>
-                <div className="text-xs opacity-70">+2★ / -1★</div>
+                <div className="text-xs opacity-70">
+                  {multiplier?.boostActive 
+                    ? `+${Math.ceil(2 * multiplier.effectiveMultiplier)}★ / -1★` 
+                    : '+2★ / -1★'}
+                </div>
               </Button>
             </div>
           </div>
