@@ -24,7 +24,7 @@ interface LeaderboardEntry {
   isPremium: boolean;
 }
 
-type Period = "daily" | "weekly" | "monthly" | "all";
+type Period = "weekly" | "monthly";
 type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
 
 const RANK_INFO = [
@@ -348,7 +348,7 @@ function RankProgressionInfo() {
 }
 
 export default function Leaderboards() {
-  const [period, setPeriod] = useState<Period>("all");
+  const [period, setPeriod] = useState<Period>("weekly");
   const [board, setBoard] = useState<Board>("stars");
 
   const { data: entries, isLoading } = useQuery<LeaderboardEntry[]>({
@@ -368,18 +368,12 @@ export default function Leaderboards() {
         <RankProgressionInfo />
 
         <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
-          <TabsList className="grid w-full max-w-2xl grid-cols-4">
-            <TabsTrigger value="daily" data-testid="tab-daily">
-              Daily
-            </TabsTrigger>
+          <TabsList className="grid w-full max-w-2xl grid-cols-2">
             <TabsTrigger value="weekly" data-testid="tab-weekly">
-              Weekly
+              Weekly ($20 USD)
             </TabsTrigger>
             <TabsTrigger value="monthly" data-testid="tab-monthly">
-              Monthly
-            </TabsTrigger>
-            <TabsTrigger value="all" data-testid="tab-all">
-              All-time
+              Monthly ($50 USD)
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -422,15 +416,12 @@ export default function Leaderboards() {
           {!isLoading && (!entries || entries.length === 0) && (
             <div className="p-8 text-center space-y-2">
               <p className="text-muted-foreground font-mono">
-                {period === "daily" && "No games graded today yet"}
                 {period === "weekly" && "No games graded this week yet"}
-                {period === "all" && "No data available"}
+                {period === "monthly" && "No games graded this month yet"}
               </p>
-              {period !== "all" && (
-                <p className="text-muted-foreground text-sm">
-                  Check back after games finish to see the rankings!
-                </p>
-              )}
+              <p className="text-muted-foreground text-sm">
+                Check back after games finish to see the rankings!
+              </p>
             </div>
           )}
 
