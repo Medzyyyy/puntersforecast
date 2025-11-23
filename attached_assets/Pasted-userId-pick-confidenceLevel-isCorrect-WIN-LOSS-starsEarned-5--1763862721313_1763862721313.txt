@@ -1,0 +1,766 @@
+userId}: ${pick.confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${starsEarned}★`);
+    
+    // 5. Check daily bounty completion
+    try {
+      const bountyResult = await checkBountyCompletion(
+        pick.userId,
+        matchId
+      );
+      
+      if (bountyResult.completed && bountyResult.reward) {
+        console.log(`🎯 User ${pick.userId} completed daily bounty!`);
+        console.log(`Reward: ${bountyResult.reward.stars}★ + ${bountyResult.reward.powerUp}`);
+        
+        // Send notification about bounty completion
+        await sendNotification(pick.userId, {
+          type: 'bounty_completed',
+          title: '🎯 Bounty Completed!',
+          message: `You earned ${bountyResult.reward.stars}★ and a ${bountyResult.reward.powerUp}!`,
+        });
+      }
+    } catch (error) {
+      console.error(`❌ Error checking bounty for user ${pick.userId}:`, error);
+      // Don't fail entire grading if bounty check fails
+    }
+  }
+  
+  console.log(`✅ Finished grading match ${matchId}`);
+}
+```
+
+---
+
+## 8. DATABASE SCHEMA UPDATES
+
+### **New Tables Needed**
+
+```sql
+-- Daily Bounty System
+CREATE TABLE IF NOT EXISTS daily_bounties (
+  id SERIAL PRIMARY KEY,
+  date VARCHAR(10) NOT NULL UNIQUE, -- YYYY-MM-DD in ET
+  type VARCHAR(50) NOT NULL, -- 'perfect_day', 'high_roller', etc.
+  requirement TEXT NOT NULL,
+  reward_stars INTEGER NOT NULL,
+  reward_power_up VARCHAR(50) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_daily_bounties_date ON daily_bounties(date);
+
+-- Track user bounty completions (one per day per user)
+CREATE TABLE IF NOT EXISTS user_bounty_completions (
+  id SERIAL PRIMARY KEY,
+  user_id VARCHAR NOT NULL,
+  bounty_id INTEGER NOT NULL REFERENCES daily_bounties(id),
+  completed_at TIMESTAMP DEFAULT NOW(),
+  reward_power_up VARCHAR(50) NOT NULL, -- Which power-up they actually got
+  UNIQUE(user_id, bounty_id)
+);
+
+CREATE INDEX idx_bounty_completions_user ON user_bounty_completions(user_id);
+CREATE INDEX idx_bounty_completions_bounty ON user_bounty_completions(bounty_id);
+
+-- Private Leagues
+CREATE TABLE IF NOT EXISTS private_leagues (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  creator_id VARCHAR NOT NULL,
+  invite_code VARCHAR(20) UNIQUE NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS league_members (
+  id SERIAL PRIMARY KEY,
+  league_id INTEGER NOT NULL REFERENCES private_leagues(id),
+  user_id VARCHAR NOT NULL,
+  joined_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(league_id, user_id)
+);
+
+CREATE INDEX idx_league_members_league ON league_members(league_id);
+CREATE INDEX idx_league_members_user ON league_members(user_id);
+
+-- Referral System
+CREATE TABLE IF NOT EXISTS user_referrals (
+  id SERIAL PRIMARY KEY,
+  referrer_id VARCHAR NOT NULL,
+  referred_id VARCHAR NOT NULL,
+  referral_code VARCHAR(20) NOT NULL,
+  referred_at TIMESTAMP DEFAULT NOW(),
+  milestone_5_picks_rewarded BOOLEAN DEFAULT FALSE,
+  milestone_10_picks_rewarded BOOLEAN DEFAULT FALSE
+);
+
+CREATE INDEX idx_referrals_referrer ON user_referrals(referrer_id);
+CREATE INDEX idx_referrals_referred ON user_referrals(referred_id);
+
+-- Update users table
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(20) UNIQUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by VARCHAR; -- referral_code of referrer
+```
+
+---
+
+## 9. API ENDPOINTS SUMMARY
+
+### **Bounty Endpoints**
+
+```typescript
+// Get today's bounty
+GET /api/bounty/today
+Response: {
+  id: 1,
+  type: 'perfect_day',
+  requirement: 'Get all picks correct (min 3)',
+  rewardStars: 5,
+  rewardPowerUp: 'random',
+  completed: false,
+  progress: {
+    current: 2, // Correct picks so far
+    required: 3,
+    percentage: 66
+  },
+  expiresAt: '2024-01-15T04:59:59.999Z' // Midnight ET
+}
+
+// Get bounty completion history
+GET /api/bounty/history
+Response: {
+  thisWeek: [
+    { date: '2024-01-14', type: 'perfect_day', completed: true, reward: 'analysis_day_pass' },
+    { date: '2024-01-13', type: 'high_roller', completed: false }
+  ],
+  streak: 3, // Days in a row completed
+  totalCompleted: 28
+}
+```
+
+### **Star Bonus Endpoints**
+
+```typescript
+// Get current rank-based bonus
+GET /api/user/star-bonus?period=weekly
+Response: {
+  winBonus: 1,
+  lossReduction: 1,
+  tier: 'catchup'
+}
+
+// Get current position with bonus info
+GET /api/leaderboards/my-position?period=weekly
+Response: {
+  position: 87,
+  stars: 23,
+  bonus: {
+    tier: 'catchup',
+    winBonus: 1,
+    lossReduction: 1
+  },
+  nextTier: {
+    name: 'standard',
+    starsNeeded: 12
+  }
+}
+```
+
+### **Private League Endpoints**
+
+```typescript
+// Create private league
+POST /api/leagues/create
+Body: {
+  name: 'Office NBA League',
+  inviteEmails: ['email1@test.com', 'email2@test.com']
+}
+Response: {
+  id: 1,
+  name: 'Office NBA League',
+  inviteCode: 'ABC123XYZ',
+  inviteLink: 'https://puntersforecast.com/join?league=ABC123XYZ'
+}
+
+// Join league via invite code
+POST /api/leagues/join
+Body: { inviteCode: 'ABC123XYZ' }
+
+// Get league leaderboard
+GET /api/leagues/:id/leaderboard?period=weekly
+Response: {
+  leagueName: 'Office NBA League',
+  members: [
+    { username: '@You', stars: 34, rank: 1 },
+    { username: '@Coworker1', stars: 32, rank: 2 },
+    { username: '@Coworker2', stars: 28, rank: 3 }
+  ]
+}
+```
+
+### **Referral Endpoints**
+
+```typescript
+// Get referral link
+GET /api/referral/link
+Response: {
+  referralCode: 'CHAMP123',
+  link: 'https://puntersforecast.com?ref=CHAMP123',
+  shareText: "I'm rank #5! Think you can beat me?",
+  stats: {
+    referrals: 3,
+    pendingRewards: 1 // Friends who joined but haven't made 5 picks yet
+  }
+}
+
+// Track referral signup (called during signup)
+POST /api/auth/signup
+Body: {
+  username: 'newuser',
+  email: 'new@test.com',
+  password: 'password',
+  referralCode: 'CHAMP123' // Optional
+}
+```
+
+---
+
+## 10. FRONTEND COMPONENTS TO BUILD
+
+### **Priority 1: Bounty Widget (Homepage)**
+
+```typescript
+// client/src/components/DailyBounty.tsx
+
+import { useQuery } from '@tanstack/react-query';
+import { Card, CardHeader, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+
+export function DailyBounty() {
+  const { data: bounty, isLoading } = useQuery({
+    queryKey: ['/api/bounty/today'],
+    queryFn: async () => {
+      const res = await fetch('/api/bounty/today', { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch bounty');
+      return res.json();
+    },
+    refetchInterval: 30000, // Refresh every 30s to update progress
+  });
+  
+  if (isLoading || !bounty) return null;
+  
+  return (
+    <Card className="rounded-none border-yellow-500 bg-gradient-to-br from-yellow-900/10 to-transparent">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-2xl">🎯</span>
+            <h3 className="text-lg font-bold text-yellow-400 font-mono">
+              TODAY'S BOUNTY
+            </h3>
+          </div>
+          <div className="text-xs text-gray-400">
+            Resets in {bounty.timeRemaining}
+          </div>
+        </div>
+      </CardHeader>
+      
+      <CardContent className="space-y-3">
+        {/* Bounty details */}
+        <div>
+          <h4 className="font-bold text-green-400 mb-1">
+            {formatBountyName(bounty.type)}
+          </h4>
+          <p className="text-sm text-gray-300">
+            {bounty.requirement}
+          </p>
+        </div>
+        
+        {/* Progress bar */}
+        {!bounty.completed && bounty.progress && (
+          <div>
+            <div className="flex justify-between text-xs text-gray-400 mb-1">
+              <span>Progress</span>
+              <span>{bounty.progress.current}/{bounty.progress.required}</span>
+            </div>
+            <Progress 
+              value={bounty.progress.percentage} 
+              className="h-2 bg-gray-800"
+            />
+          </div>
+        )}
+        
+        {/* Rewards */}
+        <div className="flex items-center gap-3 text-sm">
+          <span className="text-gray-400">Rewards:</span>
+          <div className="flex items-center gap-2">
+            <span className="text-green-400 font-bold">+{bounty.rewardStars}★</span>
+            <span className="text-gray-500">+</span>
+            <span className="text-blue-400 font-bold">1 Power-Up</span>
+          </div>
+        </div>
+        
+        {/* Status */}
+        {bounty.completed ? (
+          <div className="bg-green-900/30 border border-green-500 p-3 text-center">
+            <div className="text-green-400 font-bold flex items-center justify-center gap-2">
+              <span>✅</span>
+              <span>COMPLETED!</span>
+            </div>
+            <div className="text-xs text-gray-300 mt-1">
+              You earned: {bounty.completionReward}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-yellow-900/20 border border-yellow-600 p-2 text-center">
+            <span className="text-yellow-400 text-xs font-mono">
+              ⏳ IN PROGRESS
+            </span>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+```
+
+### **Priority 2: Private League Widget**
+
+```typescript
+// client/src/components/PrivateLeague.tsx
+
+export function PrivateLeagueWidget({ leagueId }: { leagueId: string }) {
+  const { data: league } = useQuery({
+    queryKey: [`/api/leagues/${leagueId}/leaderboard`],
+    queryFn: async () => {
+      const res = await fetch(`/api/leagues/${leagueId}/leaderboard?period=weekly`, {
+        credentials: 'include'
+      });
+      return res.json();
+    },
+    refetchInterval: 60000,
+  });
+  
+  if (!league) return null;
+  
+  return (
+    <Card className="rounded-none border-gray-700">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">👥</span>
+            <h3 className="font-bold text-green-400">{league.leagueName}</h3>
+          </div>
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={() => copyInviteLink(leagueId)}
+            className="rounded-none"
+          >
+            Invite Friends
+          </Button>
+        </div>
+      </CardHeader>
+      
+      <CardContent>
+        <div className="space-y-2">
+          {league.members.slice(0, 5).map((member, idx) => (
+            <div 
+              key={member.userId}
+              className="flex items-center justify-between p-2 border border-gray-800"
+            >
+              <div className="flex items-center gap-2">
+                <span className={`font-mono ${idx === 0 ? 'text-yellow-400' : 'text-gray-400'}`}>
+                  #{member.rank}
+                </span>
+                <span className="text-sm">{member.username}</span>
+              </div>
+              <span className="text-green-400 font-mono">{member.stars}★</span>
+            </div>
+          ))}
+        </div>
+        
+        <Button 
+          variant="link" 
+          className="w-full mt-3 text-blue-400"
+          onClick={() => navigate(`/leagues/${leagueId}`)}
+        >
+          View Full Leaderboard →
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+```
+
+### **Priority 3: Referral Share Modal**
+
+```typescript
+// client/src/components/ReferralModal.tsx
+
+export function ReferralModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { data: referralData } = useQuery({
+    queryKey: ['/api/referral/link'],
+    queryFn: async () => {
+      const res = await fetch('/api/referral/link', { credentials: 'include' });
+      return res.json();
+    },
+    enabled: isOpen,
+  });
+  
+  const copyLink = () => {
+    navigator.clipboard.writeText(referralData.link);
+    toast({ title: '✅ Link copied!' });
+  };
+  
+  const shareToTwitter = () => {
+    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(referralData.shareText)}&url=${encodeURIComponent(referralData.link)}`;
+    window.open(url, '_blank');
+  };
+  
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="rounded-none font-mono">
+        <DialogHeader>
+          <DialogTitle className="text-green-400">
+            🎁 Invite Friends & Earn Rewards
+          </DialogTitle>
+        </DialogHeader>
+        
+        <div className="space-y-4">
+          {/* Rewards */}
+          <div className="bg-gray-900 border border-gray-700 p-4">
+            <h4 className="font-bold mb-2">You Both Get:</h4>
+            <ul className="space-y-1 text-sm text-gray-300">
+              <li>✅ +5 Analysis Peeks (you) / +3 Peeks (friend)</li>
+              <li>✅ +100★ bonus stars (after friend makes 5 picks)</li>
+              <li>✅ +1 Day Pass (after friend makes 10 picks)</li>
+            </ul>
+          </div>
+          
+          {/* Referral link */}
+          <div>
+            <label className="text-sm text-gray-400 mb-1 block">
+              Your Referral Link:
+            </label>
+            <div className="flex gap-2">
+              <input 
+                type="text" 
+                value={referralData?.link || ''} 
+                readOnly
+                className="flex-1 bg-gray-900 border border-gray-700 p-2 text-sm font-mono rounded-none"
+              />
+              <Button onClick={copyLink} className="rounded-none">
+                Copy
+              </Button>
+            </div>
+          </div>
+          
+          {/* Share buttons */}
+          <div className="flex gap-2">
+            <Button 
+              onClick={shareToTwitter}
+              className="flex-1 rounded-none bg-blue-500 hover:bg-blue-600"
+            >
+              Share on Twitter
+            </Button>
+            <Button 
+              onClick={() => shareToFacebook(referralData.link)}
+              className="flex-1 rounded-none bg-blue-700 hover:bg-blue-800"
+            >
+              Share on Facebook
+            </Button>
+          </div>
+          
+          {/* Stats */}
+          <div className="text-xs text-gray-400 text-center">
+            You've referred {referralData?.stats.referrals || 0} users
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+```
+
+---
+
+## 11. MARKETING AUTOMATION
+
+### **Daily Engagement Email (Automated)**
+
+```typescript
+// server/email-automation.ts
+
+import { schedule } from 'node-cron';
+
+// Send at 10 AM ET every day
+schedule.schedule('0 10 * * *', async () => {
+  console.log('📧 Sending daily engagement emails...');
+  
+  const activeUsers = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        eq(users.emailNotifications, true),
+        eq(users.isActive, true)
+      )
+    );
+  
+  for (const user of activeUsers) {
+    try {
+      const email = await generateDailyEmail(user);
+      await sendEmail(user.email, email);
+    } catch (error) {
+      console.error(`Failed to send email to ${user.email}:`, error);
+    }
+  }
+});
+
+async function generateDailyEmail(user: User) {
+  const todaysMatches = await getTodaysMatches();
+  const bounty = await getTodaysBounty();
+  const userStats = await getUserStats(user.id);
+  const starBonus = await storage.getStarBonusForUser(user.id, 'weekly');
+  
+  // Personalize subject line
+  let subject = '🏀 5 NBA games today';
+  
+  if (userStats.currentStreak >= 3) {
+    subject = `🔥 ${userStats.currentStreak}-day streak! Don't break it`;
+  } else if (starBonus.tier === 'catchup') {
+    subject = `🚀 Catch-up bonus active + ${todaysMatches.length} games today`;
+  } else if (bounty.type === 'perfect_day') {
+    subject = `🎯 Perfect Day bounty: +5★ if you go undefeated`;
+  }
+  
+  const html = `
+    <div style="font-family: monospace; background: #000; color: #0f0; padding: 20px;">
+      <h2 style="color: #0f0;">Hey ${user.username}!</h2>
+      
+      <div style="border: 1px solid #0f0; padding: 15px; margin: 20px 0;">
+        <h3>🎯 TODAY'S BOUNTY: ${formatBountyName(bounty.type)}</h3>
+        <p>${bounty.requirement}</p>
+        <p><strong>Reward:</strong> +${bounty.rewardStars}★ + Power-Up</p>
+      </div>
+      
+      ${starBonus.tier === 'catchup' ? `
+        <div style="border: 1px solid #00ff00; padding: 15px; margin: 20px 0; background: rgba(0,255,0,0.1);">
+          <h3>🚀 CATCH-UP BONUS ACTIVE</h3>
+          <p>You're earning +${starBonus.winBonus}★ on wins!</p>
+        </div>
+      ` : ''}
+      
+      <h3>Today's Matches:</h3>
+      <ul>
+        ${todaysMatches.slice(0, 5).map(m => `
+          <li>${m.homeTeam} vs ${m.awayTeam} (${formatTime(m.startTime)})</li>
+        `).join('')}
+      </ul>
+      
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="https://puntersforecast.com" style="background: #0f0; color: #000; padding: 15px 30px; text-decoration: none; font-weight: bold;">
+          MAKE YOUR PICKS
+        </a>
+      </div>
+      
+      <p style="color: #666; font-size: 12px;">
+        Your friend ${userStats.recentFriendActivity || '@Someone'} just picked - don't fall behind!
+      </p>
+    </div>
+  `;
+  
+  return { subject, html };
+}
+```
+
+### **Re-engagement Emails (Lapsed Users)**
+
+```typescript
+// Trigger: User hasn't logged in for 3 days
+schedule.schedule('0 18 * * *', async () => {
+  const lapsedUsers = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        sql`last_login_at < NOW() - INTERVAL '3 days'`,
+        sql`last_login_at > NOW() - INTERVAL '4 days'` // Only send once
+      )
+    );
+  
+  for (const user of lapsedUsers) {
+    const userStats = await getUserStats(user.id);
+    
+    await sendEmail(user.email, {
+      subject: `Your ${userStats.currentStreak}-day streak is about to break! 🔥`,
+      html: `
+        <h2>We miss you, ${user.username}!</h2>
+        <p>You're on a ${userStats.currentStreak}-day streak - don't lose it now!</p>
+        <p>You went from #${userStats.previousRank} to #${userStats.currentRank} while you were away.</p>
+        <p><strong>Good news:</strong> Catch-up bonus is active! You'll earn +1★ on every win.</p>
+        <a href="https://puntersforecast.com">Come back and reclaim your spot →</a>
+      `
+    });
+  }
+});
+```
+
+---
+
+## 12. ANALYTICS & METRICS TO TRACK
+
+### **Key Performance Indicators**
+
+```typescript
+// Daily tracking dashboard
+
+interface Metrics {
+  // Growth
+  newSignups: number;
+  totalActiveUsers: number;
+  dau: number; // Daily Active Users
+  wau: number; // Weekly Active Users
+  mau: number; // Monthly Active Users
+  
+  // Engagement
+  picksPerUser: number;
+  bountyCompletionRate: number; // % of users completing daily bounty
+  avgSessionDuration: number;
+  returnRate: {
+    day1: number, // % who return next day
+    day7: number, // % who return after 7 days
+    day30: number
+  };
+  
+  // Retention cohorts
+  cohort: {
+    week1: number, // % still active after week 1
+    week2: number,
+    week4: number,
+    week8: number
+  };
+  
+  // Viral
+  referralsPerUser: number;
+  viralCoefficient: number; // referrals per user who refers
+  privateLeagueParticipation: number; // % in private leagues
+  
+  // Monetization (future)
+  premiumConversionRate: number;
+  churnRate: number;
+}
+
+// Query example
+async function getMetrics(date: string): Promise<Metrics> {
+  const dayStart = new Date(`${date}T00:00:00Z`);
+  const dayEnd = new Date(`${date}T23:59:59Z`);
+  
+  // Count new signups
+  const newSignups = await db
+    .select({ count: sql`COUNT(*)` })
+    .from(users)
+    .where(
+      and(
+        gte(users.createdAt, dayStart),
+        lte(users.createdAt, dayEnd)
+      )
+    );
+  
+  // Count active users (made at least 1 pick today)
+  const dau = await db
+    .select({ count: sql`COUNT(DISTINCT user_id)` })
+    .from(picks)
+    .where(
+      and(
+        gte(picks.createdAt, dayStart),
+        lte(picks.createdAt, dayEnd)
+      )
+    );
+  
+  // ... more queries ...
+  
+  return {
+    newSignups: newSignups[0].count,
+    dau: dau[0].count,
+    // ... rest of metrics
+  };
+}
+```
+
+---
+
+## 13. FINAL IMPLEMENTATION CHECKLIST
+
+### **Week 1: Core System**
+- [ ] Implement rank-based star bonuses (catch-up mechanism)
+- [ ] Build daily bounty system (one per day, always available)
+- [ ] Remove tactical power-ups (Double Down, Safety Net, etc.)
+- [ ] Keep only information power-ups (Analysis/Consensus Peeks)
+- [ ] Update match card UI (show bounty indicator, star bonuses)
+- [ ] Update grading flow (award bonuses, check bounty completion)
+
+### **Week 2: Community Features**
+- [ ] Add guest mode (1 pick without signup)
+- [ ] Build private leagues system
+- [ ] Implement referral system with rewards
+- [ ] Add live activity feed on homepage
+- [ ] Create daily bounty widget
+
+### **Week 3: Engagement & Marketing**
+- [ ] Set up daily email automation (10 AM ET)
+- [ ] Create re-engagement email flows (3/7/14 day lapsed)
+- [ ] Add weekly recap email (Sunday nights)
+- [ ] Build referral share modal
+- [ ] Implement push notifications
+
+### **Week 4: Polish & Launch**
+- [ ] A/B test signup flow
+- [ ] Optimize onboarding (welcome gifts, first-pick tutorial)
+- [ ] Add analytics tracking
+- [ ] Create Reddit/Twitter content calendar
+- [ ] Launch referral campaign
+
+---
+
+## SUCCESS CRITERIA (30 Days)
+
+```
+GROWTH:
+├─ 10 users → 200+ users (20x growth)
+├─ Viral coefficient: >1.2 (each user brings 1.2+ more)
+└─ 5+ private leagues created
+
+ENGAGEMENT:
+├─ Day 1 retention: >70%
+├─ Day 7 retention: >40%
+├─ Bounty completion rate: >50%
+└─ Picks per user per week: >10
+
+COMMUNITY:
+├─ >30% of users in private leagues
+├─ >20% have referred a friend
+├─ >100 Reddit upvotes on weekly posts
+└─ Active Discord/community chat
+
+COMPETITIVE BALANCE:
+├─ Bottom 50% win rate: 55-60% (helped by bonuses)
+├─ Top 10 changes weekly (no runaway leaders)
+├─ Weekly prize winner: Different user each week
+└─ User feedback: "Fair and fun"
+```
+
+---
+
+## KEY TAKEAWAYS
+
+1. ✅ **Fairness First:** All users earn stars the same way (rank bonuses apply equally)
+2. ✅ **Daily Bounty:** One clear objective per day (simple, achievable, rewarding)
+3. ✅ **Catch-Up Mechanism:** Bottom 50% earn +1★ per win, lose less (keeps competitive)
+4. ✅ **No Pay-to-Win:** Removed tactical power-ups, kept information tools only
+5. ✅ **Viral Growth:** Private leagues + referrals + guest mode = exponential growth
+6. ✅ **Daily Habit:** 10 AM email + bounty system = come back every day
+7. ✅ **Community-First:** Social features > monetization in early days
+
+This comprehensive redesign prioritizes **fairness, balance, and community growth** over short-term monetization. Build a loyal, engaged user base first—monetization can come later once you have 1,000+ active users.
+
+Want me to generate the specific implementation code for any of these sections?

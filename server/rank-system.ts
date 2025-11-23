@@ -34,7 +34,7 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Confidence-based star rewards/penalties (BASE VALUES)
+  // Confidence-based star rewards/penalties (BASE VALUES ONLY - NO CATCH-UP BONUSES)
   const confidenceMultipliers = {
     LOW: { correct: 1, incorrect: 0 },
     MEDIUM: { correct: 2, incorrect: -1 },
@@ -43,23 +43,17 @@ export async function updateUserStars(
 
   const multiplier = confidenceMultipliers[confidenceLevel];
 
-  // Get rank-based bonus (catch-up mechanism)
-  const bonus = await storage.getStarBonusForUser(userId, 'weekly');
-
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     newLosingStreak = 0; // Reset losing streak on win
     
-    // Apply confidence multiplier
+    // Apply confidence multiplier (base stars only)
     starsDelta = multiplier.correct;
     
     // Streak Protection caps HIGH confidence win at +2★ (prevents abuse)
     if (usedStreakProtection && confidenceLevel === "HIGH") {
       starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
     }
-
-    // Apply catch-up bonus to wins
-    starsDelta += bonus.winBonus;
 
     // Streak bonus every 6 wins
     if (newStreak % 6 === 0) {
@@ -72,14 +66,8 @@ export async function updateUserStars(
       starsDelta = 0; // No star loss when protected
       // Streaks stay unchanged (no reset)
     } else {
-      starsDelta = multiplier.incorrect; // Apply penalty
-      
-      // Apply catch-up mechanism to losses (only if there's a penalty)
-      if (starsDelta < 0) {
-        // lossReduction is positive for bottom 50% (reduces penalty)
-        // and negative for top 10% (increases penalty)
-        starsDelta += bonus.lossReduction;
-      }
+      // Apply base penalty only (no catch-up adjustments)
+      starsDelta = multiplier.incorrect;
       
       newStreak = 0; // Reset winning streak on loss
       newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
@@ -112,12 +100,11 @@ export async function updateUserStars(
     matchId: matchDetails?.matchId || null,
     delta: starsDelta,
     reason: isCorrect 
-      ? `WIN_${confidenceLevel}_${bonus.tier.toUpperCase()}` 
-      : `LOSS_${confidenceLevel}_${bonus.tier.toUpperCase()}${usedStreakProtection ? '_PROTECTED' : ''}`,
+      ? `WIN_${confidenceLevel}` 
+      : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
   });
 
-  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${starsDelta}★ (base: ${isCorrect ? multiplier.correct : multiplier.incorrect}, tier: ${bonus.tier}, bonus: +${bonus.winBonus}/-${bonus.lossReduction})`);
-
+  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${starsDelta}★ (base rate, no bonuses)`);
   if (matchDetails) {
     if (starsDelta > 0) {
       await notifyStarsEarned(userId, starsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });

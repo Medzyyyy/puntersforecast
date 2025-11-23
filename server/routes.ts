@@ -1022,28 +1022,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
-   * GET /api/user/star-bonus
-   * Get user's current star bonus tier (for UI display)
+   * GET /api/user/utility-bonus
+   * Get user's current utility tier and daily allowances (Assist Mode)
+   * Returns extra peeks/rerolls for bottom 50% to help them climb
    */
-  app.get('/api/user/star-bonus', isAuthenticated, async (req: any, res) => {
+  app.get('/api/user/utility-bonus', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
       if (!userId) {
         return res.status(401).json({ error: 'Unauthorized' });
       }
-
-      const period = (req.query.period as string) || 'weekly';
       
-      if (!['weekly', 'monthly'].includes(period)) {
-        return res.status(400).json({ error: 'Invalid period. Use "weekly" or "monthly"' });
-      }
+      const allowances = await storage.getDailyAllowances(userId);
       
-      const bonus = await storage.getStarBonusForUser(userId, period as 'weekly' | 'monthly');
-      
-      return res.json(bonus);
+      return res.json({
+        tier: allowances.tier,
+        allowances: {
+          analysisPeeksPerDay: allowances.bonusInsightPeeks,
+          consensusPeeksPerDay: allowances.bonusConsensusPeeks,
+          bountyRerollsPerDay: allowances.bonusSecondChances,
+        }
+      });
     } catch (error) {
-      console.error('Error fetching star bonus:', error);
-      return res.status(500).json({ error: 'Failed to fetch star bonus' });
+      console.error('Error fetching utility bonus:', error);
+      return res.status(500).json({ error: 'Failed to fetch utility bonus' });
     }
   });
 

@@ -1,0 +1,311 @@
+Awesome—your “What Needs to Change” list is spot on. Here’s a tight, ship-ready patch set that implements all 5 items with minimal churn. I’m giving you **exact diffs**, **SQL migrations**, and **UI hooks** you can paste in.
+
+---
+
+# 1) Remove Star Catch-Up System
+
+## A) Delete usage in grading
+
+**server/grade.ts (or wherever you grade picks)**
+
+```diff
+- import { getStarBonusForUser } from './rank-system';
++ // star catch-up removed
+
+  const { win, loss } = CONFIDENCE_LEVELS[pick.confidenceLevel];
+- const bonus = await getStarBonusForUser(pick.userId, 'weekly');
+- const delta = isCorrect
+-   ? win + bonus.winBonus
+-   : Math.max(loss + bonus.lossReduction, 0);
++ // Base stars only (no dynamic bonuses)
++ const delta = isCorrect ? win : loss;
+
+  await storage.updateUserStars(pick.userId, delta, {
+-   bonusTier: bonus.tier,
+    reason: `${match.homeTeam} vs ${match.awayTeam}`,
+    matchId,
+    confidenceLevel: pick.confidenceLevel,
+  });
+```
+
+## B) Retire the function & endpoint
+
+**server/rank-system.ts**
+
+```diff
+- export async function getStarBonusForUser(...) { ... } // REMOVE entirely
+```
+
+**server/routes.ts**
+
+```diff
+- app.get('/api/user/star-bonus', isAuthenticated, async (req,res)=>{...});
++ // removed
+```
+
+**client**: remove any `useStarBonus` hook and UI banners referring to `+1★ wins / -1★ losses`.
+
+---
+
+# 2) Fix Bounties (No Star Rewards)
+
+## A) SQL migration
+
+```sql
+-- 001_drop_bounty_star_rewards.sql
+ALTER TABLE daily_bounties DROP COLUMN IF EXISTS reward_stars;
+ALTER TABLE daily_bounties ADD COLUMN IF NOT EXISTS reward_type VARCHAR(50) NOT NULL DEFAULT 'random';
+```
+
+> If you used a snake_case schema: adjust column names accordingly.
+
+## B) Server bounty logic
+
+**server/daily-bounty.ts**
+
+```diff
+- rewardStars: bountyType.stars,
+- rewardPowerUp: 'random',
++ reward_type: 'random',
+
+// on completion:
+- await db.insert(pointsLedger).values({ userId, points: bounty.rewardStars, ... });
+- const powerUp = await awardRandomPowerUp(userId);
++ const powerUp = await awardRandomPowerUp(userId, { peeks: 0.7, dayPasses: 0.3 });
+
+  await db.insert(user_bounty_completions).values({
+    user_id: userId,
+    bounty_id: bounty.id,
+    reward_power_up: powerUp
+  });
+
+  return { completed: true, reward: { powerUp } };
+```
+
+**server/bounty-rewards.ts** (new or existing)
+
+```ts
+const PEEK_POOL = ['analysis_peek', 'consensus_peek'] as const;
+const DAY_PASS_POOL = ['analysis_day_pass', 'consensus_day_pass'] as const;
+
+export function rollBountyReward(weights = { peeks: 0.7, dayPasses: 0.3 }) {
+  const r = Math.random();
+  if (r < weights.peeks) {
+    return PEEK_POOL[Math.floor(Math.random() * PEEK_POOL.length)];
+  }
+  return DAY_PASS_POOL[Math.floor(Math.random() * DAY_PASS_POOL.length)];
+}
+
+export async function awardRandomPowerUp(
+  userId: string,
+  weights?: { peeks: number; dayPasses: number }
+) {
+  const key = rollBountyReward(weights);
+  await storage.grantPowerUp(userId, key, 1);
+  return key;
+}
+```
+
+**API contract**
+
+```diff
+- POST /api/bounty/complete → { stars, powerUp }
++ POST /api/bounty/complete → { powerUp }
+```
+
+---
+
+# 3) Add Utility Allowance System (Assist Mode)
+
+## A) Server: compute tier + allowances
+
+**server/utility-bonus.ts (new)**
+
+```ts
+export type UtilityTier = 'assist' | 'standard' | 'leader' | 'baseline';
+export type Allowances = {
+  analysisPeeksPerDay: number;
+  consensusPeeksPerDay: number;
+  bountyRerollsPerDay: number;
+};
+
+export async function getUtilityTier(userId: string): Promise<UtilityTier> {
+  const { position } = await storage.getUserLeaderboardPosition(userId, 'weekly');
+  const board = await storage.getLeaderboard('weekly', 'stars', 5000);
+  if (!position || board.length < 10) return 'baseline';
+  const pct = (position / board.length) * 100;
+  if (pct > 50) return 'assist';
+  if (pct > 10) return 'standard';
+  return 'leader';
+}
+
+export async function getDailyAllowances(userId: string): Promise<{ tier: UtilityTier; allowances: Allowances }> {
+  const tier = await getUtilityTier(userId);
+  const base: Allowances = { analysisPeeksPerDay: 0, consensusPeeksPerDay: 0, bountyRerollsPerDay: 0 };
+  if (tier === 'assist') {
+    return {
+      tier,
+      allowances: {
+        analysisPeeksPerDay: base.analysisPeeksPerDay + 1,
+        consensusPeeksPerDay: base.consensusPeeksPerDay + 1,
+        bountyRerollsPerDay: base.bountyRerollsPerDay + 1,
+      }
+    };
+  }
+  return { tier, allowances: base };
+}
+```
+
+**server/routes.ts**
+
+```ts
+import { getDailyAllowances } from './utility-bonus';
+
+app.get('/api/user/utility-bonus', isAuthenticated, async (req: any, res) => {
+  const { tier, allowances } = await getDailyAllowances(req.user.id);
+  res.json({ tier, allowances });
+});
+```
+
+## B) Client: tiny banner
+
+**client/src/hooks/useUtilityBonus.ts**
+
+```ts
+import { useQuery } from '@tanstack/react-query';
+export function useUtilityBonus() {
+  return useQuery({
+    queryKey: ['/api/user/utility-bonus'],
+    queryFn: async () => {
+      const r = await fetch('/api/user/utility-bonus', { credentials: 'include' });
+      if (!r.ok) throw new Error('utility bonus fetch failed');
+      return r.json() as Promise<{ tier: string; allowances: { analysisPeeksPerDay: number; consensusPeeksPerDay: number; bountyRerollsPerDay: number } }>;
+    },
+    staleTime: 60_000
+  });
+}
+```
+
+**Banner example (dashboard)**
+
+```tsx
+const { data } = useUtilityBonus();
+{data?.tier === 'assist' && (
+  <div className="border border-green-500 p-2 text-green-400 font-mono text-xs">
+    🚀 Assist Mode: +{data.allowances.analysisPeeksPerDay} Analysis Peek/day, +{data.allowances.bountyRerollsPerDay} Bounty Reroll/day
+  </div>
+)}
+```
+
+---
+
+# 4) Fix Grading Logic Bug (load machine pick)
+
+**server/grade.ts**
+
+```diff
+- const isCorrect = (pick.choice === 'AGREE' && match.winner === prediction.machinePick) ||
+-                   (pick.choice === 'DISAGREE' && match.winner !== prediction.machinePick);
+
++ const model = await db
++   .select()
++   .from(model_predictions)
++   .where(eq(model_predictions.match_id, matchId))
++   .limit(1);
++ if (!model.length) throw new Error('Missing model prediction for match ' + matchId);
++ const machinePick = model[0].predicted_winner;
+
++ const isCorrect =
++   (pick.choice === 'AGREE'    && match.winner === machinePick) ||
++   (pick.choice === 'DISAGREE' && match.winner !== machinePick);
+```
+
+> Keep base star math only (from step #1).
+
+**Edge cases (recommended now):**
+
+* Postponed → leave ungraded; grade on reschedule.
+* Canceled/void → mark `void=true`, `starsEarned=0`, don’t affect streak, don’t count for bounty.
+* Abandoned with official result → grade per official.
+
+---
+
+# 5) Hide AI Details by Default (make info tools matter)
+
+**Server**: no change needed.
+
+**Client (PredictionCard)**
+
+```diff
+- // always show prediction + % + reasoning
++ // always show TEAM pick text; gate % + reasoning behind info tools
+
+{hasAnalysisAccess ? (
+  <div>
+    <div>Prediction: {match.aiPrediction} <span>({match.aiConfidence}%)</span></div>
+    <div>Reasoning: {match.aiReasoning}</div>
+    <ul>{match.aiKeyFactors.map(...)} </ul>
+  </div>
+) : (
+  <div className="relative border p-3">
+    <div className="text-sm">
+      🤖 The Machine picks <b>{match.aiPrediction}</b>
+    </div>
+    <div className="opacity-40 blur-[2px] text-xs">
+      Confidence % and reasoning locked
+    </div>
+    {powerUps.analysis_day_pass || powerUps.analysis_peek > 0 ? (
+      <Button onClick={() => unlockAnalysis(match.id)} className="rounded-none mt-2">
+        🔓 Use Analysis Peek
+      </Button>
+    ) : (
+      <div className="text-xs text-gray-500 mt-2">
+        Earn a Peek via Daily Bounty to view details
+      </div>
+    )}
+  </div>
+)}
+```
+
+> Do the same for consensus: show “Public leans Team A” teaser; % values require **Consensus Peek/Day Pass**.
+
+---
+
+## Minimal Cleanups
+
+* Remove any “premium” copy (upgrade buttons, gates).
+* In referral rewards / onboarding gifts, swap **stars** → **peeks/day passes**.
+* In emails, replace `+★` lines with “New bounty live / info power-ups available”.
+
+---
+
+## Quick Tests (copy checklist)
+
+**Grading**
+
+* MED win = +2★; MED loss = −1★; no bonus added.
+* With 100 users, rank #90 gets **no star change**, but gets **Assist Mode** allowances via `/api/user/utility-bonus`.
+
+**Bounties**
+
+* Completing bounty only grants `reward_power_up` in `user_bounty_completions`.
+* No ledger entries created for bounty stars.
+
+**UI**
+
+* Prediction shows team name to everyone; confidence % + reasoning require Peek/DayPass.
+* Assist Mode banner appears for bottom 50%.
+
+**Schema**
+
+* `daily_bounties.reward_stars` removed; `reward_type` present.
+
+---
+
+## One-liner commit message
+
+```
+feat(core): remove star catch-up + bounty star rewards; add utility allowances; fix grading machinePick; gate AI details behind info power-ups
+```
+
+If you want, I can also hand you a single **consolidated patch file** that removes the star-bonus code paths and adds `/api/user/utility-bonus` end-to-end.

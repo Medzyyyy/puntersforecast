@@ -1,0 +1,848 @@
+# COMPREHENSIVE SYSTEM REDESIGN: Fair, Balanced, Community-First
+
+## EXECUTIVE SUMMARY
+
+Based on all our discussions, here's the complete reimagined system focused on:
+- ✅ **Daily Bounty** (one per day, always available)
+- ✅ **Catch-up mechanism** (rank-based bonuses)
+- ✅ **Fair competition** (free-to-play, no pay-to-win)
+- ✅ **Community growth** (social features, viral loops)
+- ✅ **Simplified power-ups** (remove tactical advantages, keep information tools)
+
+---
+
+## 1. CONFIDENCE LEVEL SYSTEM (Final Design)
+
+### **Base Star Values (Before Catch-Up Bonuses)**
+
+```typescript
+// EXACT star rewards - applies to ALL users equally
+const CONFIDENCE_LEVELS = {
+  LOW: {
+    win: 1,
+    loss: 0,  // Protected (no penalty)
+    description: "Safe pick - earn 1★, lose nothing"
+  },
+  MEDIUM: {
+    win: 2,
+    loss: -1,  // Standard penalty
+    description: "Balanced - earn 2★, lose 1★"
+  },
+  HIGH: {
+    win: 3,
+    loss: -2,  // Higher risk
+    description: "Risky - earn 3★, lose 2★"
+  }
+};
+
+// NO DIFFERENCE between NBA and EPL
+// Same star system for all sports (keeps it simple)
+```
+
+### **With Rank-Based Catch-Up Bonuses Applied**
+
+```typescript
+// Example: User at rank #87 (bottom 50%)
+// Gets +1★ win bonus, +1★ loss reduction
+
+BOTTOM 50% ADJUSTED VALUES:
+├─ LOW: +2★ / 0★ (was +1/0)
+├─ MEDIUM: +3★ / 0★ (was +2/-1) ← Loss eliminated!
+└─ HIGH: +4★ / -1★ (was +3/-2) ← Half penalty
+
+TOP 10% ADJUSTED VALUES (optional):
+├─ LOW: +1★ / 0★ (same)
+├─ MEDIUM: +2★ / -2★ (was -1) ← Harder!
+└─ HIGH: +3★ / -3★ (was -2) ← Harder!
+```
+
+---
+
+## 2. POWER-UP SYSTEM (REMOVED TACTICAL ADVANTAGES)
+
+### **CRITICAL CHANGE: No More Competitive Power-Ups**
+
+To ensure fairness and avoid pay-to-win mechanics, **REMOVE ALL TACTICAL POWER-UPS**:
+
+```typescript
+// ❌ REMOVE THESE (were creating unfair advantages):
+// - Double Down (2x multiplier)
+// - Safety Net (loss protection)
+// - Triple Threat (3x multiplier)
+// - Second Chance (undo picks)
+
+// ✅ KEEP ONLY INFORMATION TOOLS (fair for free users):
+// - Analysis Peek (see AI reasoning)
+// - Consensus Peek (see crowd %)
+// - Analysis Day Pass (unlimited analysis today)
+// - Consensus Day Pass (unlimited consensus today)
+```
+
+### **Why Remove Tactical Power-Ups?**
+
+```
+PROBLEMS WITH TACTICAL POWER-UPS:
+├─ Double Down creates star inflation
+├─ Safety Net removes risk (defeats purpose of confidence levels)
+├─ Creates pay-to-win perception (even if earned free)
+├─ Complicates grading logic
+├─ Makes leaderboard rankings unclear ("Did they use power-ups?")
+└─ Hurts competitive integrity
+
+BETTER APPROACH:
+├─ Everyone earns stars the same way (pure skill)
+├─ Information tools help make better decisions (fair advantage)
+├─ Catch-up bonuses keep it competitive (rank-based, automatic)
+└─ Clean, transparent competition
+```
+
+### **Updated Power-Up List**
+
+```typescript
+// FINAL POWER-UP SYSTEM (Information Only)
+
+FREE USERS CAN EARN:
+├─ 🔮 Analysis Peek (1-use): See AI analysis for ONE match
+├─ 📊 Consensus Peek (1-use): See crowd picks for ONE match
+├─ 🔮 Analysis Day Pass (expires 11:59 PM ET): Unlimited analysis today
+└─ 📊 Consensus Day Pass (expires 11:59 PM ET): Unlimited consensus today
+
+EARNED THROUGH:
+├─ Daily challenges (70% peeks, 30% day passes)
+├─ Daily bounty completion
+├─ Achievement unlocks
+└─ Weekly rewards for active play
+
+PREMIUM USERS GET:
+├─ Unlimited AI analysis (always-on)
+├─ Unlimited consensus view (always-on)
+├─ No need for power-ups
+└─ BUT: Earn stars at same rate as free users (FAIR)
+```
+
+---
+
+## 3. DAILY BOUNTY SYSTEM (Simplified & Always Available)
+
+### **Design Philosophy**
+
+```
+BOUNTY = ONE SPECIAL CHALLENGE PER DAY
+
+GOALS:
+├─ Give users a clear daily objective
+├─ Reward consistent engagement
+├─ Create "must complete this" urgency
+├─ Simple to understand ("One bounty per day")
+└─ Always achievable (not RNG-dependent)
+```
+
+### **How It Works**
+
+```typescript
+// DAILY BOUNTY STRUCTURE
+
+interface DailyBounty {
+  id: string;
+  date: string; // YYYY-MM-DD (ET timezone)
+  type: 'perfect_day' | 'high_confidence' | 'consensus_fade' | 'ai_trust';
+  requirement: string;
+  reward: {
+    stars: number;
+    powerUp: string; // Random: analysis_peek, consensus_peek, or day_pass
+  };
+  completedBy: string[]; // User IDs who completed today
+}
+
+// BOUNTY TYPES (Rotates daily):
+
+MONDAY: "Perfect Day"
+├─ Requirement: Get all your picks correct today (minimum 3 picks)
+├─ Reward: +5★ + random power-up
+└─ Difficulty: Hard (requires skill + luck)
+
+TUESDAY: "High Roller"
+├─ Requirement: Win 2+ HIGH confidence picks today
+├─ Reward: +4★ + random power-up
+└─ Difficulty: Medium-Hard (requires confidence)
+
+WEDNESDAY: "Volume Shooter"
+├─ Requirement: Make 5+ picks with 60%+ win rate
+├─ Reward: +3★ + random power-up
+└─ Difficulty: Medium (volume + accuracy)
+
+THURSDAY: "Consensus Fade"
+├─ Requirement: Pick against crowd on 2 matches and win both
+├─ Reward: +4★ + random power-up
+└─ Difficulty: Medium-Hard (contrarian thinking)
+
+FRIDAY: "AI Whisperer"
+├─ Requirement: Match AI on all picks and go 3/4+
+├─ Reward: +3★ + random power-up
+└─ Difficulty: Medium (trust the machine)
+
+SATURDAY: "Weekend Warrior"
+├─ Requirement: Go 4-1 or better today
+├─ Reward: +5★ + random power-up
+└─ Difficulty: Medium (volume weekend games)
+
+SUNDAY: "Streak Master"
+├─ Requirement: Maintain a 5+ game winning streak
+├─ Reward: +4★ + random power-up
+└─ Difficulty: Hard (requires hot streak)
+```
+
+### **Bounty UI/UX**
+
+```typescript
+// PROMINENT DISPLAY ON HOMEPAGE
+
+<div className="daily-bounty-card">
+  <div className="bounty-header">
+    <span className="icon">🎯</span>
+    <h3>TODAY'S BOUNTY</h3>
+    <span className="timer">Resets in 8h 23m</span>
+  </div>
+  
+  <div className="bounty-content">
+    <h4 className="bounty-name">Perfect Day</h4>
+    <p className="bounty-requirement">
+      Get all your picks correct today (minimum 3 picks)
+    </p>
+    
+    <div className="bounty-progress">
+      <div className="progress-bar">
+        <div className="progress-fill" style={{ width: '66%' }} />
+      </div>
+      <span className="progress-text">2/3 correct so far</span>
+    </div>
+    
+    <div className="bounty-rewards">
+      <span className="reward">+5★</span>
+      <span className="reward">+1 Power-Up</span>
+    </div>
+    
+    {!bountyCompleted && (
+      <div className="bounty-status">
+        <span className="status-icon">⏳</span>
+        <span>In Progress</span>
+      </div>
+    )}
+    
+    {bountyCompleted && (
+      <div className="bounty-completed">
+        <span className="check-icon">✅</span>
+        <span>COMPLETED!</span>
+        <span className="reward-earned">Earned: Analysis Day Pass</span>
+      </div>
+    )}
+  </div>
+</div>
+
+// ON MATCH CARDS (if bounty requires this match type):
+<div className="bounty-indicator">
+  🎯 This pick counts toward today's bounty!
+</div>
+```
+
+### **Backend Implementation**
+
+```typescript
+// server/daily-bounty.ts
+
+/**
+ * Get today's bounty (creates if doesn't exist)
+ */
+export async function getTodaysBounty(): Promise<DailyBounty> {
+  const today = getETDateKey(); // YYYY-MM-DD in ET
+  
+  // Check if bounty exists for today
+  let bounty = await db
+    .select()
+    .from(dailyBounties)
+    .where(eq(dailyBounties.date, today))
+    .limit(1);
+  
+  if (bounty.length === 0) {
+    // Create today's bounty
+    const dayOfWeek = new Date().getDay(); // 0 = Sunday
+    const bountyType = BOUNTY_ROTATION[dayOfWeek];
+    
+    bounty = await db.insert(dailyBounties).values({
+      date: today,
+      type: bountyType.key,
+      requirement: bountyType.requirement,
+      rewardStars: bountyType.stars,
+      rewardPowerUp: 'random', // Will be determined on completion
+    }).returning();
+  }
+  
+  return bounty[0];
+}
+
+/**
+ * Check if user completed today's bounty
+ */
+export async function checkBountyCompletion(
+  userId: string,
+  matchId: string
+): Promise<{ completed: boolean; reward?: any }> {
+  
+  const bounty = await getTodaysBounty();
+  
+  // Check if already completed
+  const existing = await db
+    .select()
+    .from(userBountyCompletions)
+    .where(
+      and(
+        eq(userBountyCompletions.userId, userId),
+        eq(userBountyCompletions.bountyId, bounty.id)
+      )
+    )
+    .limit(1);
+  
+  if (existing.length > 0) {
+    return { completed: true }; // Already done today
+  }
+  
+  // Get user's picks today
+  const todayPicks = await getTodaysPicks(userId);
+  
+  // Check bounty condition
+  const meetsRequirement = await checkBountyRequirement(
+    bounty.type,
+    todayPicks
+  );
+  
+  if (!meetsRequirement) {
+    return { completed: false };
+  }
+  
+  // BOUNTY COMPLETED! Award rewards
+  
+  // 1. Award bonus stars
+  await db.insert(pointsLedger).values({
+    userId,
+    points: bounty.rewardStars,
+    reason: `Daily Bounty: ${bounty.type}`,
+    createdAt: new Date()
+  });
+  
+  // 2. Award random power-up
+  const powerUp = await awardRandomPowerUp(userId);
+  
+  // 3. Mark as completed
+  await db.insert(userBountyCompletions).values({
+    userId,
+    bountyId: bounty.id,
+    completedAt: new Date(),
+    rewardPowerUp: powerUp
+  });
+  
+  console.log(`🎯 User ${userId} completed bounty: ${bounty.type}`);
+  
+  return {
+    completed: true,
+    reward: {
+      stars: bounty.rewardStars,
+      powerUp: powerUp
+    }
+  };
+}
+
+// Bounty rotation (day of week → bounty type)
+const BOUNTY_ROTATION = {
+  0: { key: 'streak_master', requirement: '5+ win streak', stars: 4 }, // Sunday
+  1: { key: 'perfect_day', requirement: 'All correct (min 3)', stars: 5 }, // Monday
+  2: { key: 'high_roller', requirement: '2+ HIGH wins', stars: 4 }, // Tuesday
+  3: { key: 'volume_shooter', requirement: '5+ picks, 60%+ rate', stars: 3 }, // Wednesday
+  4: { key: 'consensus_fade', requirement: '2 contrarian wins', stars: 4 }, // Thursday
+  5: { key: 'ai_whisperer', requirement: 'Match AI, go 3/4+', stars: 3 }, // Friday
+  6: { key: 'weekend_warrior', requirement: '4-1 or better', stars: 5 }, // Saturday
+};
+```
+
+---
+
+## 4. GROQ PREDICTION PROMPT (Latest Version)
+
+```typescript
+// server/groq-predictions.ts
+
+const GROQ_SYSTEM_PROMPT = `You are an expert sports analyst AI that predicts NBA and EPL match outcomes.
+
+Your predictions should be data-driven, considering:
+- Team recent form (last 5-10 games)
+- Head-to-head history
+- Home/away performance
+- Rest days (back-to-back games, travel)
+- Key player injuries/absences
+- Seasonal trends
+- Historical matchup patterns
+
+Respond ONLY with valid JSON in this exact format:
+{
+  "prediction": "Team Name",
+  "confidence": 65,
+  "reasoning": "Brief 2-3 sentence explanation of key factors",
+  "keyFactors": ["Factor 1", "Factor 2", "Factor 3"]
+}
+
+Rules:
+- "prediction" must be exact team name from the match
+- "confidence" must be 50-90 (never below 50, never above 90)
+- Keep "reasoning" under 100 words
+- List 3-5 "keyFactors" as bullet points
+- Be honest about uncertainty (65-75% is typical, not every game is 85%+)`;
+
+export async function generatePrediction(match: Match): Promise<Prediction> {
+  const userPrompt = `Predict the winner of this match:
+
+${match.sport === 'NBA' ? '🏀 NBA' : '⚽ EPL'} Match:
+${match.homeTeam} vs ${match.awayTeam}
+Date: ${match.startTime}
+${match.homeTeam} is playing at home
+
+Recent form:
+${match.homeTeam}: ${match.homeRecentForm || 'N/A'}
+${match.awayTeam}: ${match.awayRecentForm || 'N/A'}
+
+${match.injuries ? `Injuries: ${match.injuries}` : ''}
+
+Provide your prediction in JSON format.`;
+
+  const response = await groq.chat.completions.create({
+    model: 'llama-3.3-70b-versatile',
+    messages: [
+      { role: 'system', content: GROQ_SYSTEM_PROMPT },
+      { role: 'user', content: userPrompt }
+    ],
+    temperature: 0.3, // Lower = more consistent
+    max_tokens: 500,
+    response_format: { type: 'json_object' }
+  });
+  
+  const prediction = JSON.parse(response.choices[0].message.content);
+  
+  // Validate and store
+  return {
+    matchId: match.id,
+    predictedWinner: prediction.prediction,
+    confidence: Math.min(90, Math.max(50, prediction.confidence)),
+    reasoning: prediction.reasoning,
+    keyFactors: prediction.keyFactors,
+    generatedAt: new Date()
+  };
+}
+```
+
+---
+
+## 5. MATCH CARD REDESIGN (Clean & Focused)
+
+### **Visual Hierarchy (Priority Order)**
+
+```
+1. MATCH INFO (Top)
+   ├─ Team names + logos
+   ├─ Match time (with countdown if <2 hours)
+   └─ Sport icon (NBA/EPL)
+
+2. BOUNTY INDICATOR (if applicable)
+   ├─ "🎯 Counts toward today's bounty!"
+   ├─ Only shows if this match type matches bounty requirement
+   └─ Prominent yellow border
+
+3. AI PREDICTION (Blurred for free users without power-up)
+   ├─ "The Machine predicts: Lakers (65% confidence)"
+   ├─ FREE: Unlock button ("Use Analysis Peek" or "Upgrade")
+   └─ PREMIUM: Always visible
+
+4. CONSENSUS VIEW (Blurred for free users without power-up)
+   ├─ "68% picked Lakers | 32% picked Celtics"
+   ├─ FREE: Unlock button ("Use Consensus Peek")
+   └─ PREMIUM: Always visible
+
+5. CONFIDENCE SELECTOR (if not picked)
+   ├─ LOW (+1★ / 0★) → Adjusted for rank bonus if applicable
+   ├─ MEDIUM (+2★ / -1★)
+   └─ HIGH (+3★ / -2★)
+
+6. PICK BUTTONS
+   ├─ AGREE (pick AI's choice)
+   └─ DISAGREE (pick opposite team)
+
+7. YOUR PICK (if already picked)
+   ├─ "You picked: Lakers (HIGH confidence)"
+   ├─ "Your prediction is locked in"
+   └─ Countdown to match start
+```
+
+### **Component Structure**
+
+```typescript
+// client/src/components/PredictionCard.tsx
+
+export function PredictionCard({ match }: { match: Match }) {
+  const { user } = useUser();
+  const { data: bounty } = useTodaysBounty();
+  const { data: starBonus } = useStarBonus('weekly');
+  const { data: powerUps } = usePowerUpInventory();
+  
+  const [confidence, setConfidence] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');
+  const [analysisUnlocked, setAnalysisUnlocked] = useState(false);
+  const [consensusUnlocked, setConsensusUnlocked] = useState(false);
+  
+  const isPremium = user?.isPremium || false;
+  const hasPicked = !!match.userPick;
+  
+  // Check if this match counts toward today's bounty
+  const countsForBounty = bounty && matchCountsForBounty(match, bounty);
+  
+  // Calculate adjusted star values with rank bonus
+  const getStarValues = (level: 'LOW' | 'MEDIUM' | 'HIGH') => {
+    const base = {
+      LOW: { win: 1, loss: 0 },
+      MEDIUM: { win: 2, loss: -1 },
+      HIGH: { win: 3, loss: -2 },
+    }[level];
+    
+    const bonus = starBonus || { winBonus: 0, lossReduction: 0 };
+    
+    return {
+      win: base.win + bonus.winBonus,
+      loss: base.loss < 0 ? base.loss + bonus.lossReduction : base.loss,
+    };
+  };
+  
+  return (
+    <Card className="prediction-card rounded-none border-gray-700">
+      {/* Bounty indicator */}
+      {countsForBounty && (
+        <div className="bg-yellow-900/20 border-l-4 border-yellow-500 p-3 mb-4">
+          <div className="flex items-center gap-2 text-yellow-400 font-bold text-sm">
+            <span>🎯</span>
+            <span>This pick counts toward today's bounty!</span>
+          </div>
+        </div>
+      )}
+      
+      {/* Catch-up bonus banner */}
+      {starBonus?.tier === 'catchup' && (
+        <div className="bg-green-900/20 border border-green-500 p-3 mb-4">
+          <div className="text-green-400 font-bold text-sm flex items-center gap-2">
+            <span>🚀</span>
+            <span>CATCH-UP BONUS ACTIVE</span>
+          </div>
+          <div className="text-xs text-gray-300 mt-1">
+            Earning +{starBonus.winBonus}★ on wins, losing {starBonus.lossReduction}★ less on incorrect picks
+          </div>
+        </div>
+      )}
+      
+      <CardHeader>
+        {/* Match info */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl">{match.sport === 'NBA' ? '🏀' : '⚽'}</span>
+            <div>
+              <h3 className="text-lg font-bold text-green-400">
+                {match.homeTeam} vs {match.awayTeam}
+              </h3>
+              <p className="text-xs text-gray-400">
+                {formatMatchTime(match.startTime)}
+              </p>
+            </div>
+          </div>
+          {match.timeUntilStart < 7200 && (
+            <div className="text-red-400 text-sm font-bold animate-pulse">
+              Starts in {formatCountdown(match.timeUntilStart)}
+            </div>
+          )}
+        </div>
+      </CardHeader>
+      
+      <CardContent className="space-y-4">
+        {/* AI Analysis section */}
+        {isPremium || analysisUnlocked ? (
+          <div className="bg-gray-900/50 border border-gray-700 p-3">
+            <h4 className="text-sm font-bold text-green-400 mb-2">
+              🤖 THE MACHINE'S ANALYSIS
+            </h4>
+            <div className="text-xs text-gray-300">
+              <div className="mb-2">
+                <span className="font-bold">Prediction:</span> {match.aiPrediction} 
+                <span className="text-green-400 ml-2">({match.aiConfidence}% confidence)</span>
+              </div>
+              <div className="mb-2">
+                <span className="font-bold">Reasoning:</span> {match.aiReasoning}
+              </div>
+              {match.aiKeyFactors && (
+                <div>
+                  <span className="font-bold">Key Factors:</span>
+                  <ul className="list-disc list-inside mt-1 space-y-1">
+                    {match.aiKeyFactors.map((factor, i) => (
+                      <li key={i}>{factor}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-gray-900/50 border border-gray-700 p-3 relative">
+            <div className="blur-sm select-none">
+              <h4 className="text-sm font-bold text-green-400 mb-2">
+                🤖 THE MACHINE'S ANALYSIS
+              </h4>
+              <div className="text-xs text-gray-300">
+                Prediction: ████████ (█%)
+                Reasoning: ███████████████████████████
+              </div>
+            </div>
+            <div className="absolute inset-0 flex items-center justify-center">
+              {powerUps?.analysisPeek > 0 || powerUps?.analysisDayPass ? (
+                <Button onClick={() => unlockAnalysis(match.id)} className="rounded-none">
+                  🔓 Use Analysis Peek ({powerUps.analysisPeek} left)
+                </Button>
+              ) : (
+                <div className="text-center">
+                  <p className="text-sm text-gray-400 mb-2">🔒 Analysis Locked</p>
+                  <p className="text-xs text-gray-500">
+                    Complete daily bounty or upgrade to unlock
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        
+        {/* Consensus view - similar structure */}
+        
+        {/* Confidence selector */}
+        {!hasPicked && (
+          <div className="space-y-2">
+            <p className="text-sm text-gray-400">Choose confidence level:</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(['LOW', 'MEDIUM', 'HIGH'] as const).map((level) => {
+                const stars = getStarValues(level);
+                return (
+                  <button
+                    key={level}
+                    onClick={() => setConfidence(level)}
+                    className={`p-3 border rounded-none font-mono transition-colors ${
+                      confidence === level
+                        ? 'bg-green-500 text-black border-green-500'
+                        : 'bg-black text-green-400 border-gray-600 hover:border-green-500'
+                    }`}
+                  >
+                    <div className="font-bold text-sm">{level}</div>
+                    <div className="text-xs mt-1">
+                      +{stars.win}★ / {stars.loss}★
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        
+        {/* Pick buttons */}
+        {!hasPicked && (
+          <div className="grid grid-cols-2 gap-4">
+            <Button 
+              onClick={() => makePick(match.id, match.aiPrediction, confidence)}
+              className="rounded-none bg-green-600 hover:bg-green-700"
+            >
+              AGREE
+              <span className="text-xs block">Pick {match.aiPrediction}</span>
+            </Button>
+            <Button 
+              onClick={() => makePick(match.id, getOpponent(match), confidence)}
+              className="rounded-none bg-red-600 hover:bg-red-700"
+            >
+              DISAGREE
+              <span className="text-xs block">Pick {getOpponent(match)}</span>
+            </Button>
+          </div>
+        )}
+        
+        {/* Your pick (if already picked) */}
+        {hasPicked && (
+          <div className="bg-blue-900/20 border border-blue-500 p-4 text-center">
+            <div className="text-blue-400 font-bold mb-1">
+              ✓ Your Prediction is Locked
+            </div>
+            <div className="text-sm text-gray-300">
+              You picked: {match.userPick.pickedTeam} ({match.userPick.confidence} confidence)
+            </div>
+            <div className="text-xs text-gray-400 mt-2">
+              Match starts {formatRelativeTime(match.startTime)}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+```
+
+---
+
+## 6. COMMUNITY GROWTH FEATURES (Build These Next)
+
+### **Priority 1: Guest Mode (Immediate Impact)**
+
+```typescript
+// Allow 1 pick without signup
+
+<GuestPickPrompt>
+  <h3>Try PuntersForecast Risk-Free</h3>
+  <p>Make your first pick without signing up</p>
+  <Button>Pick Lakers to Win</Button>
+  
+  {/* After pick is made */}
+  <SignupPrompt>
+    Nice pick! Sign up to:
+    ✅ Save your record
+    ✅ Compete for $20 weekly prizes
+    ✅ Unlock daily bounties
+    ✅ Track your progress
+    
+    Takes 10 seconds, no credit card needed
+    [SIGN UP NOW]
+  </SignupPrompt>
+</GuestPickPrompt>
+```
+
+### **Priority 2: Private Leagues (Viral Growth)**
+
+```typescript
+// Create league
+POST /api/leagues/create
+{
+  name: "Office NBA League",
+  inviteEmails: ["friend1@email.com", "friend2@email.com"]
+}
+
+// Separate leaderboard for league members
+GET /api/leagues/:id/leaderboard
+
+// UI: League card on dashboard
+<PrivateLeague name="Office NBA League">
+  <Leaderboard>
+    #1 You (34★)
+    #2 @Coworker1 (32★)
+    #3 @Coworker2 (28★)
+  </Leaderboard>
+  <Button>Invite More Friends</Button>
+</PrivateLeague>
+```
+
+### **Priority 3: Referral System**
+
+```typescript
+// Generate referral link
+GET /api/referral/link
+Response: {
+  link: "https://puntersforecast.com?ref=CHAMP123",
+  shareText: "I'm rank #5 on PuntersForecast! Think you can beat me?"
+}
+
+// Rewards
+Referrer: +5 Analysis Peeks + 100★
+Referred Friend: +3 Analysis Peeks welcome gift
+
+// After friend makes 5 picks:
+Both users: +1 Day Pass
+```
+
+### **Priority 4: Live Activity Feed**
+
+```typescript
+// Real-time activity on homepage
+<LiveActivityFeed>
+  @Champion123 just earned 3★
+  @AISlayer picked Lakers HIGH
+  @PickMaster completed today's bounty
+  @Newbie earned Analysis Peek
+  47 users are picking right now...
+</LiveActivityFeed>
+```
+
+### **Priority 5: Daily Engagement Email**
+
+```
+Subject: "🏀 5 NBA games today + New Bounty: Perfect Day"
+
+Hey @Username,
+
+Today's Bounty: Perfect Day
+Get all your picks correct today (min 3 picks)
+Reward: +5★ + Power-Up
+
+Your Status:
+├─ Current rank: #12 (up from #18!)
+├─ Catch-up bonus: ACTIVE (+1★ per win)
+└─ Streak: 3 days 🔥
+
+Today's Matches:
+🏀 Lakers vs Celtics (7:30 PM ET)
+🏀 Warriors vs Suns (10:00 PM ET)
+[+ 3 more]
+
+[MAKE YOUR PICKS]
+
+Your friend @Coworker just picked - don't fall behind!
+```
+
+---
+
+## 7. COMPLETE GRADING FLOW (With All Features)
+
+```typescript
+// server/sports-api.ts → autoGradeMatch()
+
+async function autoGradeMatch(matchId: string) {
+  console.log(`🎯 Auto-grading match ${matchId}`);
+  
+  // 1. Determine actual winner
+  const match = await getMatch(matchId);
+  const actualWinner = determineWinner(match);
+  
+  // 2. Get all picks for this match
+  const picks = await db
+    .select()
+    .from(picks)
+    .where(
+      and(
+        eq(picks.matchId, matchId),
+        eq(picks.isGraded, false)
+      )
+    );
+  
+  console.log(`Found ${picks.length} picks to grade`);
+  
+  for (const pick of picks) {
+    const isCorrect = pick.pickedTeam === actualWinner;
+    
+    // 3. Award stars with rank-based bonuses
+    const starsEarned = await storage.awardStarsForPick(
+      pick.userId,
+      pick.confidenceLevel,
+      isCorrect,
+      matchId
+    );
+    
+    // 4. Update pick as graded
+    await db
+      .update(picks)
+      .set({ 
+        isGraded: true,
+        isCorrect,
+        starsEarned // Store final stars (after bonuses)
+      })
+      .where(eq(picks.id, pick.id));
+    
+    console.log(`✅ User ${pick.
