@@ -33,7 +33,9 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Phase 1: Simplified scoring - AGREE = +1★, DISAGREE = +2★, wrong = 0★
+  // Phase 1: Simplified scoring
+  // AGREE: +1★ correct, -0★ wrong
+  // DISAGREE: +2★ correct, -1★ wrong (risk/reward)
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     newLosingStreak = 0;
@@ -46,11 +48,11 @@ export async function updateUserStars(
       baseStars = 1;
     }
   } else {
-    // Wrong pick - always 0 stars (no losses in Phase 1)
+    // Wrong picks: AGREE = 0★, DISAGREE = -1★
     if (usedStreakProtection) {
-      baseStars = 0; // Streaks stay unchanged
+      baseStars = 0; // Protection prevents any loss
     } else {
-      baseStars = 0;
+      baseStars = choice === "AGREE" ? 0 : -1;
       newStreak = 0; // Reset winning streak on loss
       newLosingStreak = (user.losingStreak || 0) + 1;
     }
@@ -143,23 +145,17 @@ export async function updateUserStars(
 export { getBaseRank, getRankTier, getStarsToNextRank } from "@shared/ranks";
 
 /**
- * Phase 1: Calculate rank-based catch-up multiplier
+ * Phase 1: Calculate rank-based catch-up multiplier (Option 1 - Aggressive)
  * @param rank - User's current rank in the period (1 = 1st place, 2 = 2nd place, etc.)
  * @param period - "weekly" or "monthly"
- * @returns Multiplier (1.0x, 1.08x, 1.15x for weekly, 1.0x, 1.10x, 1.20x for monthly)
+ * @returns Multiplier (Top 3 = 1.0x, Ranks 4-7 = 1.3x, Rank 8+ = 1.6x)
  */
 export function calculateRankMultiplier(rank: number, period: "weekly" | "monthly"): number {
-  if (period === "weekly") {
-    // Weekly: Top 3 = 1.0x, Ranks 4-7 = 1.08x, Ranks 8+ = 1.15x
-    if (rank <= 3) return 1.0;
-    if (rank <= 7) return 1.08;
-    return 1.15;
-  } else {
-    // Monthly: Top 3 = 1.0x, Ranks 4-7 = 1.10x, Ranks 8+ = 1.20x
-    if (rank <= 3) return 1.0;
-    if (rank <= 7) return 1.10;
-    return 1.20;
-  }
+  // Option 1: More aggressive catch-up mechanics
+  // Top 3 = no boost, Ranks 4-7 = 30% boost, Rank 8+ = 60% boost
+  if (rank <= 3) return 1.0;
+  if (rank <= 7) return 1.3;
+  return 1.6;
 }
 
 /**
