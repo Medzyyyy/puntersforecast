@@ -136,7 +136,7 @@ function WeeklyCompetition() {
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• AGREE: +1★/-0★ (safe) | DISAGREE: +2★/-1★ (risk)</p>
-                <p>• Rank Multipliers: Top 3=1.0x, 4-7=1.15x, 8+=1.30x</p>
+                <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
                 <p>• Stars floor: 0★ minimum (never negative)</p>
                 <p>• Streak Protection: Power-up prevents losses</p>
               </div>
@@ -276,7 +276,7 @@ function MonthlyCompetition() {
               <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
                 <p>• AGREE: +1★/-0★ (safe) | DISAGREE: +2★/-1★ (risk)</p>
-                <p>• Rank Multipliers: Top 3=1.0x, 4-7=1.15x, 8+=1.30x</p>
+                <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
                 <p>• Stars floor: 0★ minimum (never negative)</p>
                 <p>• Streak Protection: Power-up prevents losses</p>
               </div>

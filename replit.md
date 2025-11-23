@@ -27,16 +27,22 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification (Phase 1):** Simple, fair star-earning system with aggressive rank-based catch-up mechanics:
+*   **Gamification:** Simple, fair star-earning system with adaptive rank-based catch-up mechanics:
     -   **Binary Choice System:** Users choose AGREE (with The Machine) or DISAGREE (against The Machine). No complex confidence levels.
     -   **Base Earning (All Users):**
         -   AGREE correct: +1★, AGREE wrong: -0★ (safe choice)
         -   DISAGREE correct: +2★, DISAGREE wrong: -1★ (risk/reward)
     -   **Rank-Based Multipliers (Applied to Wins Only):**
-        -   Top 3: 1.0x (no boost)
-        -   Ranks 4-7: 1.15x (+15% boost)
-        -   Rank 8+: 1.30x (+30% boost)
-        -   Example: Rank 8 gets 5 correct picks = 5 base stars × 1.30 = 7 total stars
+        -   **Phase 1 (<25 qualified users):** Step function
+            -   Top 3: 1.0x (no boost)
+            -   Ranks 4-7: 1.15x (+15% boost)
+            -   Rank 8+: 1.30x (+30% boost)
+        -   **Phase 2 (25+ qualified users):** Linear Decay percentile-based curve
+            -   Top 10% (0.0-0.1 percentile): 1.0x - 1.05x
+            -   Mid 50% (0.25-0.75 percentile): 1.125x - 1.375x
+            -   Bottom 25% (0.75-1.0 percentile): 1.375x - 1.5x
+            -   Formula: multiplier = 1.0 + (percentile × 0.5)
+        -   **System automatically switches** between Phase 1 and Phase 2 based on daily qualified user count
         -   Multipliers frozen nightly at 00:05 ET using previous day's rankings
         -   Applied per-pick for instant feedback
         -   Requires minimum 5 picks (weekly) or 15 picks (monthly) to qualify
@@ -47,7 +53,6 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
     -   **Weekly/Monthly Competitions:** Fair competitions that reset to 0★ at period start.
     -   **No Pay-to-Win:** Zero premium gates on gameplay. All users earn stars based on choice, performance, and rank multiplier only.
     -   **Audit Trail:** Points ledger stores base stars, multiplier, choice metadata for complete transparency.
-    -   **Future-Proofing:** Phase 2 will introduce percentile-based multipliers when user base reaches 25+ active players.
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions with automated winner capture.
 *   **Daily Bounty:** A single daily task offering random power-up rewards (Common 60%, Rare 30%, Epic 10%), resetting daily at midnight ET.

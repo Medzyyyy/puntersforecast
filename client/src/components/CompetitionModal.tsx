@@ -83,7 +83,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">2.</span>
                   <div>
-                    <span className="font-bold text-foreground">Rank Multipliers:</span> Lower-ranked players get catch-up boosts (Top 3: 1.0x, Ranks 4-7: 1.15x, Rank 8+: 1.30x). Winners rise faster from behind!
+                    <span className="font-bold text-foreground">Rank Multipliers:</span> Lower-ranked players get adaptive catch-up boosts (up to 1.5x). System automatically scales based on competition size. Winners rise faster from behind!
                   </div>
                 </div>
                 <div className="flex gap-3">
