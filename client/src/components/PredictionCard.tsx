@@ -170,6 +170,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
+        usedTripleThreat: false, // No longer used, always false
         usedStreakProtection: streakProtectionActive,
       });
       return await response.json();
