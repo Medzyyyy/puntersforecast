@@ -35,6 +35,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
     -   **Weekly/Monthly Competitions:** Fair competitions that reset to 0★, ranking players by the same `stars` value used everywhere else.
     -   **No Pay-to-Win:** All premium/purchasedStars infrastructure removed. Fair, skill-based competition only.
     -   **Utility Assistance:** Bottom 50% of players receive bonus information tools (not stars) to help them improve, recalculated weekly.
+    -   **Ledger Consistency:** Points ledger entries, notifications, and UI displays all show the exact same star delta after clamping to zero. This ensures users with low star balances see accurate changes (e.g., user with 1★ losing MED confidence shows -1★ loss, not -1★).
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions with automated winner capture.
 *   **Daily Bounty:** A single daily task offering random power-up rewards (Common 60%, Rare 30%, Epic 10%), resetting daily at midnight ET.
