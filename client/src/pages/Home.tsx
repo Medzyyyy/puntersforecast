@@ -4,13 +4,16 @@ import { DailyChallengesWidget } from "@/components/DailyChallengesWidget";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock } from "lucide-react";
+import { RefreshCw, Clock, TrendingUp } from "lucide-react";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
+import { useUtilityTier } from "@/hooks/use-utility-tier";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
   const countdown = useNextPredictionCountdown();
+  const { data: utilityData } = useUtilityTier();
 
   const { data: prediction, isLoading, error } = useQuery<any>({
     queryKey: ["/api/predictions/random", refreshKey],
@@ -113,6 +116,41 @@ export default function Home() {
           <div className="max-w-5xl mx-auto">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-4">
+                {/* Assist Mode Banner - Bottom 50% players get extra tools */}
+                {isAuthenticated && utilityData && utilityData.tier === 'assist' && (
+                  <Card className="border-2 border-green-500 bg-green-500/10" data-testid="assist-mode-banner">
+                    <CardContent className="p-4">
+                      <div className="flex items-start gap-3">
+                        <TrendingUp className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
+                        <div className="flex-1">
+                          <div className="font-mono text-sm font-bold text-green-500 mb-1">
+                            ASSIST MODE ACTIVE
+                          </div>
+                          <p className="font-mono text-xs text-muted-foreground mb-2">
+                            You're in the bottom 50% this week. Extra tools granted to help you climb!
+                          </p>
+                          <div className="font-mono text-xs space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-green-500">+{utilityData.allowances.bonusInsightPeeks}</span>
+                              <span className="text-muted-foreground">bonus Insight Peeks today</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-green-500">+{utilityData.allowances.bonusConsensusPeeks}</span>
+                              <span className="text-muted-foreground">bonus Consensus Peeks today</span>
+                            </div>
+                            {utilityData.allowances.bonusSecondChances > 0 && (
+                              <div className="flex items-center gap-2">
+                                <span className="text-green-500">+{utilityData.allowances.bonusSecondChances}</span>
+                                <span className="text-muted-foreground">bonus Second Chances today</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                
                 <PredictionCard 
                   data={prediction} 
                   isAuthenticated={isAuthenticated}

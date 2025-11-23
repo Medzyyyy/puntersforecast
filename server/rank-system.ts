@@ -30,7 +30,6 @@ export async function updateUserStars(
 
   const oldRank = normalizeRank(user.rank);
   let starsDelta = 0;
-  let streakBonus = 0;
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
@@ -47,18 +46,12 @@ export async function updateUserStars(
     newStreak = user.currentStreak + 1;
     newLosingStreak = 0; // Reset losing streak on win
     
-    // Apply confidence multiplier (base stars only)
+    // Apply UNIFORM confidence multiplier (no bonuses, no penalties)
     starsDelta = multiplier.correct;
     
     // Streak Protection caps HIGH confidence win at +2★ (prevents abuse)
     if (usedStreakProtection && confidenceLevel === "HIGH") {
       starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
-    }
-
-    // Streak bonus every 6 wins
-    if (newStreak % 6 === 0) {
-      streakBonus = confidenceLevel === "HIGH" ? 2 : 1;
-      starsDelta += streakBonus;
     }
   } else {
     // Wrong pick - Streak Protection prevents BOTH star loss AND streak breaks
@@ -66,7 +59,7 @@ export async function updateUserStars(
       starsDelta = 0; // No star loss when protected
       // Streaks stay unchanged (no reset)
     } else {
-      // Apply base penalty only (no catch-up adjustments)
+      // Apply UNIFORM base penalty (no modifications based on rank or tier)
       starsDelta = multiplier.incorrect;
       
       newStreak = 0; // Reset winning streak on loss
@@ -143,7 +136,7 @@ export async function updateUserStars(
     oldRank,
     newRank,
     newStreak,
-    streakBonus,
+    streakBonus: 0, // Always 0 - no streak bonuses in fair system
   };
 }
 

@@ -45,6 +45,7 @@
     "@stripe/stripe-js": "^8.4.0",
     "@tanstack/react-query": "^5.60.5",
     "@types/bcrypt": "^6.0.0",
+    "@types/luxon": "^3.7.1",
     "@types/memoizee": "^0.4.12",
     "@types/node-cron": "^3.0.11",
     "@types/node-fetch": "^2.6.13",

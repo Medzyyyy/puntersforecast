@@ -153,8 +153,8 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     // If selecting HIGH without Triple Threat, show tooltip
     if (level === 'HIGH' && !useTripleThreat && (!powerUps || powerUps.tripleThreatsAvailable === 0)) {
       toast({
-        title: "Premium Feature",
-        description: "Triple Threat power-up required for HIGH confidence",
+        title: "Power-Up Required",
+        description: "Triple Threat power-up required for HIGH confidence (earn from daily bounty)",
       });
       return;
     }
@@ -534,12 +534,23 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
         
-        {/* AI Analysis Section - Now free for everyone */}
-        {data.prediction.fullAnalysis && (
+        {/* AI Analysis Section - Hidden by default, requires power-up activation */}
+        {showAnalysis && data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
             <div className="font-mono text-sm font-bold mb-2">THE MACHINE'S ANALYSIS</div>
             <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
               {data.prediction.fullAnalysis}
+            </div>
+          </div>
+        )}
+        
+        {/* Show peek activation option when analysis is hidden */}
+        {!showAnalysis && data.prediction.fullAnalysis && isAuthenticated && !hasPicked && (
+          <div className="pt-4 border-t border-border">
+            <div className="font-mono text-sm text-muted-foreground text-center py-3">
+              <Eye className="w-5 h-5 mx-auto mb-2 opacity-50" />
+              <p className="mb-2">AI analysis hidden</p>
+              <p className="text-xs">Use Insight Peek or Scout Day Pass to reveal</p>
             </div>
           </div>
         )}

@@ -31,18 +31,12 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **Gamification:** Star-earning for correct picks (no penalties for losses), streak building, rank-based progression, achievements, and leaderboards. Users only gain stars, never lose them.
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis, post-mortem learning, and real-time generation.
 *   **Competitions:**
-    -   **Weekly Competition ($20 prize):** Highest stars in the current week (Sunday-Sunday, ET). Manual payout by admin. Winner captured automatically via cron job at 11:59 PM ET every Sunday.
-    -   **Monthly Competition ($50 prize):** Highest cumulative stars in the current month (1st-last day, ET). Manual payout by admin. Winner captured automatically via cron job at 11:59 PM ET on last day of each month.
-*   **Daily Challenges:** Four challenges available daily for all users (not tiered):
-    -   **Perfect Day** (3 bonus stars): Go undefeated today
-    -   **Streak Keeper** (2 bonus stars): Maintain any active streak today
-    -   **Contrarian King** (3 bonus stars): Pick against >70% consensus and go 2/2+
-    -   **AI Whisperer** (2 bonus stars): Match AI on all picks today and go 3/4+
-*   **Power-Ups (Premium Only):** Weekly-limited power-ups for strategic gameplay:
-    -   **Double Down** (2 per week): Earn 2x stars if correct, lose 2x if wrong
-    -   **Safety Net** (2 per week): Protected pick - wrong = lose 0 stars
-    -   **Oracle Mode** (1 per week): See AI's exact confidence before picking
-    -   **Perfect Week Insurance** (1 per month): +5 bonus stars if going 20/20 or better
+    -   **Weekly Competition ($20 prize):** Resets to 0★ every Sunday at 11:59 PM ET. Everyone starts equal. Highest stars wins. Winner captured automatically via cron job.
+    -   **Monthly Competition ($50 prize):** Resets to 0★ on first day of month. Everyone starts equal. Highest cumulative stars wins. Winner captured automatically via cron job at 11:59 PM ET on last day.
+*   **Daily Bounty:** Single bounty per day (replaces old challenge system):
+    -   Complete once daily to earn random power-up rewards
+    -   Reward probabilities: Common 60% (info tools), Rare 30% (advanced tools), Epic 10% (strategic tools)
+    -   Resets at midnight Eastern Time
 *   **Social Interaction:** Real-time public match chat, direct messaging, and a notification system.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, notification triggers, weekly/monthly winner capture, and daily challenge resets.
 *   **Betting Lab (Experimental):** A simulation system for tracking hypothetical betting performance.
@@ -51,7 +45,11 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 *   **Team Profile Pages:** Individual team analytics pages displaying Elo-based power ratings, team memory patterns, and recent graded match history.
 *   **CBS Sports-Inspired Power Rankings:** Featured on the Analytics page, displaying all NBA and EPL teams ranked by Elo rating with "Biggest Movers" highlights and filtering options.
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games, fetched from ESPN, displaying player stats (minutes, points, rebounds, assists, shooting stats, plus/minus).
-*   **Premium Tier System ("Pro Punter"):** $9.99/month subscription offering early access to AI analysis, full analytics dashboard, glossy blue verification badge, power-ups (Double Down, Safety Net, Oracle Mode), and weekly username changes. Includes admin capabilities for user and subscription management, and ML validation. Stripe is integrated for subscription processing with a two-step subscription flow: (1) Features landing page showcasing premium benefits, (2) Secure payment form after user opts in. Mobile-optimized with responsive header showing "PF" logo on small screens and prominent upgrade button for non-premium users.
+*   **Utility Assistance System:** Fair, dynamic assistance for struggling players:
+    -   **Bottom 50% (Assist Tier):** Extra information tools daily (bonus peeks and second chances) to help climb rankings
+    -   **Middle 40% (Standard Tier):** Base allowances only
+    -   **Top 10% (Leader Tier):** No bonuses - compete at the top without assistance
+    -   Tiers recalculate weekly based on current standings, ensuring dynamic and fair competition
 
 ### External Dependencies
 
@@ -104,27 +102,20 @@ The platform features a retro monochrome, terminal-inspired design with monospac
   - Contrarian King (3 bonus stars): Pick against >70% consensus and go 2/2+
   - AI Whisperer (2 bonus stars): Match AI on all picks today and go 3/4+
 
-**Premium Power-Ups System - FULLY IMPLEMENTED:**
+**Power-Up Inventory System - IMPLEMENTED:**
 - Backend:
-  - Storage methods: Full CRUD operations for power-ups and activations
-  - API endpoints: Premium-gated with proper authentication checks
-  - Automated reset cron jobs: Weekly (Sunday 11:59 PM ET), Monthly (last day 11:59 PM ET)
-  - Power-up limits enforced server-side via `POWER_UP_LIMITS` constants
-- Frontend:
-  - Activation UI in `PredictionCard` with collapsible power-up selector
-  - Oracle Mode confidence reveal (exact percentage displayed when activated)
-  - Visual indicators for active power-ups on pick buttons
-  - Loading states and premium user gating
-  - Proper state management (collapsible closes after pick submission)
-- Power-Ups:
-  - Double Down (2/week): Earn 2x stars if correct, lose 2x if wrong
-  - Safety Net (2/week): Protected pick - wrong = lose 0 stars
-  - Oracle Mode (1/week): See AI's exact confidence before picking
-  - Perfect Week Insurance (1/month): +5 bonus stars if going 20/20 or better
+  - Storage methods: Full CRUD operations for power-up inventory (grantPowerUp, consumePowerUp, getPowerUpInventory)
+  - API endpoints: `GET /api/user/powerups` returns user's power-up inventory
+  - Power-ups stored in `powerUpInventory` table with quantity tracking
+  - Activations tracked in `powerUpActivations` table
+- Available Power-Ups (earned from daily bounty):
+  - **Information Tools (Common 60%):** second_chance, consensus_peek, insight_peek
+  - **Advanced Tools (Rare 30%):** safety_net, scout_day_pass, hint_token
+  - **Strategic Tools (Epic 10%):** streak_shield, rank_decay_shield, upset_radar
 - Integration Status:
-  - ✅ Activation flow (before pick submission)
-  - ⏳ Grading flow (to be integrated in `server/sports-api.ts` auto-grading)
-  - ⏳ Perfect Week Insurance processing (to be integrated in weekly cron)
+  - ✅ Bounty reward system grants power-ups
+  - ✅ Inventory tracking and display
+  - ⏳ Activation flow in PredictionCard (in progress)
 
 **Victory Log Enhancement - FULLY IMPLEMENTED:**
 - Added prominent Monthly Competition cross-promotion CTA
@@ -135,10 +126,9 @@ The platform features a retro monochrome, terminal-inspired design with monospac
 
 **Technical Notes:**
 - All systems use Eastern timezone consistently for date boundaries
-- Premium features properly gated with authentication checks
 - Loading states and error handling implemented throughout
 - Comprehensive test-id coverage for automated testing
-- Cron jobs coordinated to avoid conflicts (winner capture before power-up resets)
+- Cron jobs coordinated to avoid conflicts (winner capture before resets)
 
 **Integration Points Remaining:**
 1. Power-up effects in pick grading flow (`server/sports-api.ts`)
