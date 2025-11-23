@@ -154,17 +154,17 @@ export async function updateUserStars(
 export { getBaseRank, getRankTier, getStarsToNextRank } from "@shared/ranks";
 
 /**
- * Phase 1: Calculate rank-based catch-up multiplier (Option 1 - Aggressive)
+ * Phase 1: Calculate rank-based catch-up multiplier (Option D - Balanced)
  * @param rank - User's current rank in the period (1 = 1st place, 2 = 2nd place, etc.)
  * @param period - "weekly" or "monthly"
- * @returns Multiplier (Top 3 = 1.0x, Ranks 4-7 = 1.3x, Rank 8+ = 1.6x)
+ * @returns Multiplier (Top 3 = 1.0x, Ranks 4-7 = 1.15x, Rank 8+ = 1.30x)
  */
 export function calculateRankMultiplier(rank: number, period: "weekly" | "monthly"): number {
-  // Option 1: More aggressive catch-up mechanics
-  // Top 3 = no boost, Ranks 4-7 = 30% boost, Rank 8+ = 60% boost
+  // Option D: Balanced catch-up mechanics
+  // Top 3 = no boost, Ranks 4-7 = 15% boost, Rank 8+ = 30% boost
   if (rank <= 3) return 1.0;
-  if (rank <= 7) return 1.3;
-  return 1.6;
+  if (rank <= 7) return 1.15;
+  return 1.30;
 }
 
 /**

@@ -34,9 +34,9 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
         -   DISAGREE correct: +2★, DISAGREE wrong: -1★ (risk/reward)
     -   **Rank-Based Multipliers (Applied to Wins Only):**
         -   Top 3: 1.0x (no boost)
-        -   Ranks 4-7: 1.3x (+30% boost)
-        -   Rank 8+: 1.6x (+60% boost)
-        -   Example: Rank 8 gets 5 correct picks = 5 base stars × 1.6 = 8 total stars
+        -   Ranks 4-7: 1.15x (+15% boost)
+        -   Rank 8+: 1.30x (+30% boost)
+        -   Example: Rank 8 gets 5 correct picks = 5 base stars × 1.30 = 7 total stars
         -   Multipliers frozen nightly at 00:05 ET using previous day's rankings
         -   Applied per-pick for instant feedback
         -   Requires minimum 5 picks (weekly) or 15 picks (monthly) to qualify
