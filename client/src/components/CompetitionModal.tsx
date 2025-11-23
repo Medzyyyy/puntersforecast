@@ -77,25 +77,25 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Earn Stars:</span> Pick with confidence - LOW (+1/0★), MEDIUM (+2/-1★), or HIGH (+3/-2★). Everyone earns identical amounts.
+                    <span className="font-bold text-foreground">Simple Binary Choice:</span> AGREE with The Machine (+1★/-0★ safe) or DISAGREE (+2★/-1★ risk/reward). Everyone plays by the same rules.
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">2.</span>
                   <div>
-                    <span className="font-bold text-foreground">Build Streaks:</span> Win consecutively to build your streak. Use power-ups strategically to protect streaks and boost picks.
+                    <span className="font-bold text-foreground">Rank Multipliers:</span> Lower-ranked players get catch-up boosts (Top 3: 1.0x, Ranks 4-7: 1.15x, Rank 8+: 1.30x). Winners rise faster from behind!
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">3.</span>
                   <div>
-                    <span className="font-bold text-foreground">Rank Up:</span> Progress through ranks based on your stars: Rookie → Bronze → Silver → Gold → Platinum → Diamond → Master → Grandmaster → Legend
+                    <span className="font-bold text-foreground">Build Streaks:</span> Win consecutively to build your streak. Use Streak Protection power-ups to prevent losses and breaks.
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
-                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week wins $20 USD via PayPal. Fair skill-based competition.
+                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week wins $20 USD via PayPal. Fair, skill-based competition with zero pay-to-win.
                   </div>
                 </div>
               </div>
