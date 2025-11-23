@@ -77,25 +77,25 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Earn Stars:</span> Agree (+1★) or Disagree (+2★) with The Machine's predictions. Gold picks earn +3★
+                    <span className="font-bold text-foreground">Earn Stars:</span> Pick with confidence - LOW (+1/0★), MEDIUM (+2/-1★), or HIGH (+3/-2★). Everyone earns identical amounts.
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">2.</span>
                   <div>
-                    <span className="font-bold text-foreground">Build Streaks:</span> Earn +1★ bonus every 6 consecutive wins (+2★ for gold picks)
+                    <span className="font-bold text-foreground">Build Streaks:</span> Win consecutively to build your streak. Use power-ups strategically to protect streaks and boost picks.
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">3.</span>
                   <div>
-                    <span className="font-bold text-foreground">Rank Up:</span> Progress through ranks: Rookie → Challenger → Elite → Master → Legend → Oracle → Sage → Prophet
+                    <span className="font-bold text-foreground">Rank Up:</span> Progress through ranks based on your stars: Rookie → Bronze → Silver → Gold → Platinum → Diamond → Master → Grandmaster → Legend
                   </div>
                 </div>
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
-                    <span className="font-bold text-foreground">Winner:</span> Player with the most total stars each week wins $20 USD via PayPal
+                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week wins $20 USD via PayPal. Fair skill-based competition.
                   </div>
                 </div>
               </div>
