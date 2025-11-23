@@ -125,6 +125,9 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const [useInsightPeek, setUseInsightPeek] = useState(false);
   const [useConsensusPeek, setUseConsensusPeek] = useState(false);
   
+  // State for power-up confirmation
+  const [powerUpsConfirmed, setPowerUpsConfirmed] = useState(false);
+  
   const countdown = useCountdown(data.match.startTime);
 
   // Track prediction view on mount
@@ -213,6 +216,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       setUseSecondChance(false);
       setUseInsightPeek(false);
       setUseConsensusPeek(false);
+      setPowerUpsConfirmed(false);
       
       // Invalidate both endpoints and power-ups cache
       await Promise.all([
@@ -415,11 +419,16 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 
                 {/* Streak Protection (Daily Free) */}
                 {powerUps.streakProtectionsAvailable > 0 && (
-                  <label className="flex items-start gap-2 cursor-pointer">
+                  <label className={`flex items-start gap-2 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
                     <input
                       type="checkbox"
                       checked={useStreakProtection}
-                      onChange={(e) => setUseStreakProtection(e.target.checked)}
+                      onChange={(e) => {
+                        if (!powerUpsConfirmed) {
+                          setUseStreakProtection(e.target.checked);
+                        }
+                      }}
+                      disabled={powerUpsConfirmed}
                       className="mt-1"
                       data-testid="checkbox-streak-protection"
                     />
@@ -450,15 +459,18 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                       return (
                         <div key={item.id}>
                           {isTactical ? (
-                            <label className="flex items-start gap-2 cursor-pointer p-2 border border-border/30 bg-card/30 hover-elevate" data-testid={`powerup-${item.powerUpType}`}>
+                            <label className={`flex items-start gap-2 p-2 border border-border/30 bg-card/30 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover-elevate'}`} data-testid={`powerup-${item.powerUpType}`}>
                               <input
                                 type="checkbox"
                                 checked={isActivated}
                                 onChange={(e) => {
-                                  if (item.powerUpType === 'second_chance') setUseSecondChance(e.target.checked);
-                                  else if (item.powerUpType === 'insight_peek') setUseInsightPeek(e.target.checked);
-                                  else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(e.target.checked);
+                                  if (!powerUpsConfirmed) {
+                                    if (item.powerUpType === 'second_chance') setUseSecondChance(e.target.checked);
+                                    else if (item.powerUpType === 'insight_peek') setUseInsightPeek(e.target.checked);
+                                    else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(e.target.checked);
+                                  }
                                 }}
+                                disabled={powerUpsConfirmed}
                                 className="mt-1"
                                 data-testid={`checkbox-${item.powerUpType}`}
                               />
@@ -494,20 +506,61 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                     })}
                   </div>
                 )}
+                
+                {/* Lock In / Reset Button */}
+                {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek) && (
+                  <Button
+                    onClick={() => {
+                      setPowerUpsConfirmed(true);
+                      toast({
+                        title: "Power-Ups Locked In!",
+                        description: "Your selected power-ups are now active. Make your pick!",
+                      });
+                    }}
+                    className="w-full font-mono text-sm"
+                    data-testid="button-lock-in-powerups"
+                  >
+                    🔒 Lock In Power-Ups
+                  </Button>
+                )}
+                
+                {powerUpsConfirmed && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setPowerUpsConfirmed(false);
+                      setUseStreakProtection(false);
+                      setUseSecondChance(false);
+                      setUseInsightPeek(false);
+                      setUseConsensusPeek(false);
+                      toast({
+                        title: "Power-Ups Reset",
+                        description: "You can now select different power-ups",
+                      });
+                    }}
+                    className="w-full font-mono text-sm"
+                    data-testid="button-reset-powerups"
+                  >
+                    ↻ Reset Selection
+                  </Button>
+                )}
               </div>
             )}
 
-            {/* Active Power-Ups Banner */}
-            {(useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek) && (
+            {/* Active Power-Ups Banner - Only show when confirmed */}
+            {powerUpsConfirmed && (useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek) && (
               <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
                 <div className="font-mono text-xs font-bold text-center mb-1">
-                  ⚡ ACTIVE POWER-UPS
+                  ⚡ LOCKED IN POWER-UPS
                 </div>
                 <div className="font-mono text-xs text-center text-muted-foreground space-y-0.5">
                   {useStreakProtection && <div>🛡️ Streak Protection</div>}
                   {useSecondChance && <div>🔄 Second Chance</div>}
                   {useInsightPeek && <div>👁️ Insight Peek</div>}
                   {useConsensusPeek && <div>👥 Consensus Peek</div>}
+                </div>
+                <div className="font-mono text-xs text-center text-muted-foreground mt-2">
+                  These will be applied to your next pick
                 </div>
               </div>
             )}
