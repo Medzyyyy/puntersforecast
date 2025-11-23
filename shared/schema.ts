@@ -42,8 +42,6 @@ export const users = pgTable("users", {
   username: varchar("username").unique(),
   rank: varchar("rank").notNull().default("Rookie"),
   stars: integer("stars").notNull().default(0),
-  earnedStars: integer("earned_stars").notNull().default(0),
-  purchasedStars: integer("purchased_stars").notNull().default(0),
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
