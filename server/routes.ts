@@ -136,38 +136,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Power-ups are now available to all users (community-first approach)
-      // Daily limits
-      const TRIPLE_THREAT_DAILY_LIMIT = 1;
-      const STREAK_PROTECTION_DAILY_LIMIT = 1;
-
-      // Check if daily reset needed (same logic as pick creation)
-      const now = new Date();
-      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
-      let needsReset = false;
-      
-      if (!lastReset) {
-        needsReset = true;
-      } else {
-        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
-        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
-        needsReset = etNowDay > etLastResetDay;
-      }
-
-      let currentTripleThreatsUsed = user.tripleThreatsUsedToday || 0;
-      let currentStreakProtectionsUsed = user.streakProtectionsUsedToday || 0;
-      
-      if (needsReset) {
-        currentTripleThreatsUsed = 0;
-        currentStreakProtectionsUsed = 0;
-        // Note: Reset happens lazily on next pick submission
-      }
-
+      // Phase 1: No power-ups that affect stars
+      // Only utility power-ups available (streakProtection kept for backwards compatibility)
       res.json({
-        tripleThreatsAvailable: Math.max(0, TRIPLE_THREAT_DAILY_LIMIT - currentTripleThreatsUsed),
-        streakProtectionsAvailable: Math.max(0, STREAK_PROTECTION_DAILY_LIMIT - currentStreakProtectionsUsed),
+        tripleThreatsAvailable: 0, // Removed in Phase 1
+        streakProtectionsAvailable: user.streakProtectionsUsedToday < 1 ? 1 : 0,
       });
     } catch (error: any) {
       console.error("Error fetching power-ups:", error);
@@ -609,106 +582,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Pick already made for this match" });
       }
 
-      // SERVER-SIDE POWER-UP MANAGEMENT
+      // Fetch user for username generation
       const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
 
-      // Daily limits
-      const TRIPLE_THREAT_DAILY_LIMIT = 1;
-      const STREAK_PROTECTION_DAILY_LIMIT = 1;
-
-      // Check if daily reset needed (11:59 PM ET boundary)
-      const now = new Date();
-      const lastReset = user.lastPowerUpReset ? new Date(user.lastPowerUpReset) : null;
-      let needsReset = false;
-      
-      if (!lastReset) {
-        needsReset = true;
-      } else {
-        // Check if we've crossed the daily boundary (11:59 PM ET)
-        const etNow = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etLastReset = new Date(lastReset.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        const etNowDay = new Date(etNow.getFullYear(), etNow.getMonth(), etNow.getDate());
-        const etLastResetDay = new Date(etLastReset.getFullYear(), etLastReset.getMonth(), etLastReset.getDate());
-        needsReset = etNowDay > etLastResetDay;
-      }
-
-      // Reset counters if needed
-      let currentTripleThreatsUsed = user.tripleThreatsUsedToday || 0;
-      let currentStreakProtectionsUsed = user.streakProtectionsUsedToday || 0;
-      
-      if (needsReset) {
-        currentTripleThreatsUsed = 0;
-        currentStreakProtectionsUsed = 0;
-        await storage.updateUser(userId, {
-          tripleThreatsUsedToday: 0,
-          streakProtectionsUsedToday: 0,
-          lastPowerUpReset: now,
-        });
-      }
-
-      // SECURITY: Validate HIGH confidence requires Triple Threat
-      if (validated.confidenceLevel === 'HIGH' && !validated.usedTripleThreat) {
-        return res.status(400).json({ 
-          message: "HIGH confidence requires Triple Threat power-up" 
-        });
-      }
-
-      // Check premium status (only pre-transaction check - limits enforced inside transaction)
-      const isPremium = user.subscriptionStatus === 'active' && user.subscriptionTier === 'pro_punter';
-
-      // SECURITY: Premium-only features (basic check before transaction)
-      if (validated.usedTripleThreat && !isPremium) {
-        return res.status(400).json({ message: "Triple Threat is a premium feature" });
-      }
-      if (validated.usedStreakProtection && !isPremium) {
-        return res.status(400).json({ message: "Streak Protection is a premium feature" });
-      }
-
-      // Prepare ledger entries for audit trail
-      const ledgerEntries = [];
-      if (validated.usedTripleThreat) {
-        ledgerEntries.push({
-          userId,
-          matchId: validated.matchId,
-          delta: 0,
-          reason: 'POWER_UP_TRIPLE_THREAT',
-        });
-      }
-      if (validated.usedStreakProtection) {
-        ledgerEntries.push({
-          userId,
-          matchId: validated.matchId,
-          delta: 0,
-          reason: 'POWER_UP_STREAK_PROTECTION',
-        });
-      }
-
-      // Execute all mutations atomically in a single transaction
-      // Transaction locks user row, validates limits, and atomically increments counters
-      await storage.createPickWithTransaction({
-        pick: {
-          matchId: validated.matchId,
-          userId,
-          choice: validated.choice,
-          confidenceLevel: validated.confidenceLevel,
-          usedTripleThreat: validated.usedTripleThreat,
-          usedStreakProtection: validated.usedStreakProtection,
-        },
-        powerUpValidation: {
-          usedTripleThreat: validated.usedTripleThreat,
-          usedStreakProtection: validated.usedStreakProtection,
-          tripleThreatLimit: TRIPLE_THREAT_DAILY_LIMIT,
-          streakProtectionLimit: STREAK_PROTECTION_DAILY_LIMIT,
-          lastResetDate: user.lastPowerUpReset,
-        },
-        choice: validated.choice as "AGREE" | "DISAGREE",
-        ledgerEntries,
+      // Phase 1: Simplified pick creation - just AGREE or DISAGREE
+      await storage.createPick({
+        matchId: validated.matchId,
+        userId,
+        choice: validated.choice,
+        usedTripleThreat: validated.usedTripleThreat || false,
+        usedStreakProtection: validated.usedStreakProtection || false,
       });
 
-      // Generate username if needed (user already fetched above)
+      // Generate username if needed
       if (!user.username) {
         const randomUsername = `punter${Math.random().toString(36).substring(2, 8)}`;
         await storage.updateUser(userId, { username: randomUsername });
@@ -3318,11 +3207,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           (pick.choice === "AGREE" && isMachineCorrect) ||
           (pick.choice === "DISAGREE" && !isMachineCorrect);
 
-        // Use confidence level from pick (defaults to LOW if not set)
-        const confidenceLevel = pick.confidenceLevel || "LOW";
+        // Phase 1: Simplified grading - AGREE = +1★, DISAGREE = +2★, wrong = 0★
         const usedStreakProtection = pick.usedStreakProtection || false;
         
-        await updateUserStars(pick.userId, userWasCorrect, confidenceLevel, {
+        await updateUserStars(pick.userId, userWasCorrect, pick.choice as "AGREE" | "DISAGREE", {
           matchId,
           homeTeam: homeTeam?.name || "",
           awayTeam: awayTeam?.name || "",

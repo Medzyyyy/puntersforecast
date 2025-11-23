@@ -18,7 +18,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums
-export const confidenceLevelEnum = pgEnum("confidence_level", ["LOW", "MEDIUM", "HIGH"]);
+// Note: confidence levels removed in Phase 1 simplification
 
 // Session storage table (mandatory for Replit Auth)
 export const sessions = pgTable(
@@ -45,7 +45,6 @@ export const users = pgTable("users", {
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
-  tripleThreatsUsedToday: integer("triple_threats_used_today").notNull().default(0),
   streakProtectionsUsedToday: integer("streak_protections_used_today").notNull().default(0),
   lastPowerUpReset: timestamp("last_power_up_reset").defaultNow(),
   emailVerified: boolean("email_verified").notNull().default(false),
@@ -342,7 +341,6 @@ export const picks = pgTable("picks", {
   matchId: varchar("match_id").notNull().references(() => matches.id),
   userId: varchar("user_id").notNull().references(() => users.id),
   choice: varchar("choice").notNull(),
-  confidenceLevel: confidenceLevelEnum("confidence_level").notNull().default("LOW"),
   usedTripleThreat: boolean("used_triple_threat").notNull().default(false),
   usedStreakProtection: boolean("used_streak_protection").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
@@ -355,7 +353,6 @@ export type InsertPick = typeof picks.$inferInsert;
 
 export const insertPickSchema = createInsertSchema(picks, {
   choice: z.enum(["AGREE", "DISAGREE", "HOME", "AWAY", "DRAW"]),
-  confidenceLevel: z.enum(["LOW", "MEDIUM", "HIGH"]),
   usedTripleThreat: z.boolean(),
   usedStreakProtection: z.boolean(),
 }).omit({ id: true, createdAt: true, userId: true });
@@ -473,11 +470,30 @@ export const pointsLedger = pgTable("points_ledger", {
   matchId: varchar("match_id").references(() => matches.id),
   delta: integer("delta").notNull(),
   reason: varchar("reason").notNull(),
+  metadata: jsonb("metadata"), // For storing multiplier info, etc.
   createdAt: timestamp("created_at").defaultNow(),
 });
 
 export type PointsLedger = typeof pointsLedger.$inferSelect;
 export type InsertPointsLedger = typeof pointsLedger.$inferInsert;
+
+// User period multipliers table - Phase 1: Stores daily frozen multipliers
+export const userPeriodMultipliers = pgTable("user_period_multipliers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  period: varchar("period").notNull(), // "weekly" or "monthly"
+  effectiveDate: timestamp("effective_date").notNull(), // Date this multiplier applies (ET midnight)
+  multiplier: real("multiplier").notNull(), // 1.0, 1.08, 1.15, etc.
+  rank: integer("rank"), // User's rank at freeze time
+  picksCount: integer("picks_count").notNull().default(0), // Picks made in period to qualify
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_user_period_mult_lookup").on(table.userId, table.period, table.effectiveDate),
+  unique("unique_user_period_date").on(table.userId, table.period, table.effectiveDate),
+]);
+
+export type UserPeriodMultiplier = typeof userPeriodMultipliers.$inferSelect;
+export type InsertUserPeriodMultiplier = typeof userPeriodMultipliers.$inferInsert;
 
 // Achievements table
 export const achievements = pgTable("achievements", {

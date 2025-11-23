@@ -14,7 +14,7 @@ import {
 export async function updateUserStars(
   userId: string,
   isCorrect: boolean,
-  confidenceLevel: "LOW" | "MEDIUM" | "HIGH",
+  choice: "AGREE" | "DISAGREE",
   matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
   usedStreakProtection: boolean = false
 ): Promise<{
@@ -29,51 +29,51 @@ export async function updateUserStars(
   if (!user) throw new Error("User not found");
 
   const oldRank = normalizeRank(user.rank);
-  let starsDelta = 0;
+  let baseStars = 0;
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Confidence-based star rewards/penalties (BASE VALUES ONLY - NO CATCH-UP BONUSES)
-  const confidenceMultipliers = {
-    LOW: { correct: 1, incorrect: 0 },
-    MEDIUM: { correct: 2, incorrect: -1 },
-    HIGH: { correct: 3, incorrect: -2 },
-  };
-
-  const multiplier = confidenceMultipliers[confidenceLevel];
-
+  // Phase 1: Simplified scoring - AGREE = +1★, DISAGREE = +2★, wrong = 0★
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
-    newLosingStreak = 0; // Reset losing streak on win
+    newLosingStreak = 0;
     
-    // Apply UNIFORM confidence multiplier (no bonuses, no penalties)
-    starsDelta = multiplier.correct;
+    // Base star rewards (before multipliers)
+    baseStars = choice === "AGREE" ? 1 : 2;
     
-    // Streak Protection caps HIGH confidence win at +2★ (prevents abuse)
-    if (usedStreakProtection && confidenceLevel === "HIGH") {
-      starsDelta = 2; // Cap protected HIGH win at +2★ instead of +3★
+    // Streak Protection caps DISAGREE win at +1★ (prevents abuse)
+    if (usedStreakProtection && choice === "DISAGREE") {
+      baseStars = 1;
     }
   } else {
-    // Wrong pick - Streak Protection prevents BOTH star loss AND streak breaks
+    // Wrong pick - always 0 stars (no losses in Phase 1)
     if (usedStreakProtection) {
-      starsDelta = 0; // No star loss when protected
-      // Streaks stay unchanged (no reset)
+      baseStars = 0; // Streaks stay unchanged
     } else {
-      // Apply UNIFORM base penalty (no modifications based on rank or tier)
-      starsDelta = multiplier.incorrect;
-      
+      baseStars = 0;
       newStreak = 0; // Reset winning streak on loss
-      newLosingStreak = (user.losingStreak || 0) + 1; // Increment losing streak
+      newLosingStreak = (user.losingStreak || 0) + 1;
     }
   }
 
-  // Update stars (single source of truth in fair system)
+  // Phase 1: Apply rank-based catch-up multipliers (fetch frozen multiplier)
+  // Use max(weekly, monthly) to prevent stacking, apply to wins only
+  // Use Math.ceil to ensure boosts actually award extra stars (1.08x → +1★, not +0★)
+  let multiplier = 1.0;
+  if (isCorrect && baseStars > 0) {
+    const weeklyMult = await getUserMultiplier(userId, "weekly");
+    const monthlyMult = await getUserMultiplier(userId, "monthly");
+    multiplier = Math.max(weeklyMult, monthlyMult);
+  }
+  const starsDelta = multiplier > 1.0 ? Math.ceil(baseStars * multiplier) : baseStars;
+
+  // Update stars (single source of truth)
   const newStars = Math.max(0, user.stars + starsDelta);
   
-  // Recalculate actual delta after clamping (ensures ledger/notifications match visible change)
+  // Recalculate actual delta after clamping
   const actualStarsDelta = newStars - user.stars;
   
-  // Calculate rank from same stars value users see (complete transparency)
+  // Calculate rank from same stars value users see
   const newRank = calculateRank(newStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
@@ -92,16 +92,16 @@ export async function updateUserStars(
     matchId: matchDetails?.matchId || null,
     delta: actualStarsDelta,
     reason: isCorrect 
-      ? `WIN_${confidenceLevel}` 
-      : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
+      ? `${choice}_WIN` 
+      : `${choice}_LOSS${usedStreakProtection ? '_PROTECTED' : ''}`,
+    metadata: { baseStars, multiplier, choice },
   });
 
-  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${actualStarsDelta}★ (visible change)`);
+  console.log(`⭐ User ${userId}: ${choice} ${isCorrect ? 'WIN' : 'LOSS'} = ${actualStarsDelta}★ (base: ${baseStars}, mult: ${multiplier}x)`);
   if (matchDetails) {
     if (actualStarsDelta > 0) {
       await notifyStarsEarned(userId, actualStarsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
     }
-    // Star losses from MEDIUM/HIGH confidence are now possible
   }
 
   if (newRank !== oldRank) {
@@ -141,6 +141,59 @@ export async function updateUserStars(
 
 // Re-export helpers from shared module for convenience
 export { getBaseRank, getRankTier, getStarsToNextRank } from "@shared/ranks";
+
+/**
+ * Phase 1: Calculate rank-based catch-up multiplier
+ * @param rank - User's current rank in the period (1 = 1st place, 2 = 2nd place, etc.)
+ * @param period - "weekly" or "monthly"
+ * @returns Multiplier (1.0x, 1.08x, 1.15x for weekly, 1.0x, 1.10x, 1.20x for monthly)
+ */
+export function calculateRankMultiplier(rank: number, period: "weekly" | "monthly"): number {
+  if (period === "weekly") {
+    // Weekly: Top 3 = 1.0x, Ranks 4-7 = 1.08x, Ranks 8+ = 1.15x
+    if (rank <= 3) return 1.0;
+    if (rank <= 7) return 1.08;
+    return 1.15;
+  } else {
+    // Monthly: Top 3 = 1.0x, Ranks 4-7 = 1.10x, Ranks 8+ = 1.20x
+    if (rank <= 3) return 1.0;
+    if (rank <= 7) return 1.10;
+    return 1.20;
+  }
+}
+
+/**
+ * Get user's frozen multiplier for the current date
+ * Falls back to 1.0x if no frozen multiplier exists
+ */
+export async function getUserMultiplier(userId: string, period: "weekly" | "monthly"): Promise<number> {
+  const { db } = await import("./db");
+  const { userPeriodMultipliers } = await import("@shared/schema");
+  const { eq, and, desc } = await import("drizzle-orm");
+  
+  // Get today's ET date at midnight
+  const now = new Date();
+  const etMidnight = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  etMidnight.setHours(0, 0, 0, 0);
+  
+  // Find the most recent frozen multiplier for this user/period
+  const frozen = await db
+    .select()
+    .from(userPeriodMultipliers)
+    .where(and(
+      eq(userPeriodMultipliers.userId, userId),
+      eq(userPeriodMultipliers.period, period)
+    ))
+    .orderBy(desc(userPeriodMultipliers.effectiveDate))
+    .limit(1);
+  
+  if (frozen.length > 0) {
+    return frozen[0].multiplier;
+  }
+  
+  // Default to 1.0x if no frozen multiplier exists yet
+  return 1.0;
+}
 
 // Helper functions for achievement checking
 async function getUserStatsForAchievements(userId: string) {

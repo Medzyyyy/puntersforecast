@@ -728,6 +728,131 @@ async function resetMonthlyPowerUps() {
   }
 }
 
+/**
+ * Phase 1: Nightly freeze job - compute and snapshot rank-based multipliers
+ * Runs at 00:05 ET every night
+ */
+export async function nightlyMultiplierFreeze() {
+  console.log("[CRON] Starting nightly multiplier freeze at 00:05 ET");
+  
+  try {
+    const { calculateRankMultiplier } = await import("./rank-system");
+    const { userPeriodMultipliers, picks } = await import("@shared/schema");
+    const { sql, desc, and, gte } = await import("drizzle-orm");
+    
+    // Get current ET date
+    const now = new Date();
+    const etDate = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    etDate.setHours(0, 0, 0, 0);
+    
+    // Minimum picks required to qualify for multipliers
+    const MIN_WEEKLY_PICKS = 5;
+    const MIN_MONTHLY_PICKS = 15;
+    
+    // Calculate week start (Sunday at midnight ET)
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short'
+    });
+    
+    const parts = formatter.formatToParts(now);
+    const year = parseInt(parts.find(p => p.type === 'year')!.value);
+    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+    const day = parseInt(parts.find(p => p.type === 'day')!.value);
+    const weekday = parts.find(p => p.type === 'weekday')!.value;
+    
+    const weekdayMap: { [key: string]: number } = {
+      'Sun': 0, 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5, 'Sat': 6
+    };
+    const daysSinceSunday = weekdayMap[weekday];
+    
+    const weekStart = new Date(Date.UTC(year, month, day - daysSinceSunday, 0, 0, 0, 0));
+    
+    const monthStart = new Date(etDate.getFullYear(), etDate.getMonth(), 1);
+    monthStart.setHours(0, 0, 0, 0);
+    
+    // Fetch all users with their pick counts for weekly/monthly periods
+    console.log("[CRON] Computing weekly multipliers with pick count gating...");
+    const weeklyData = await db
+      .select({
+        userId: users.id,
+        stars: users.stars,
+        pickCount: sql<number>`(SELECT COUNT(*) FROM picks WHERE picks.user_id = users.id AND picks.created_at >= ${weekStart})`,
+      })
+      .from(users)
+      .orderBy(desc(users.stars))
+      .execute();
+    
+    let weeklyRank = 1;
+    for (const user of weeklyData) {
+      // Only assign multiplier if user meets minimum pick threshold
+      if (user.pickCount >= MIN_WEEKLY_PICKS) {
+        const multiplier = calculateRankMultiplier(weeklyRank, "weekly");
+        
+        await db
+          .insert(userPeriodMultipliers)
+          .values({
+            userId: user.userId,
+            period: "weekly",
+            effectiveDate: etDate,
+            multiplier,
+            rank: weeklyRank,
+            picksCount: user.pickCount,
+          })
+          .onConflictDoUpdate({
+            target: [userPeriodMultipliers.userId, userPeriodMultipliers.period, userPeriodMultipliers.effectiveDate],
+            set: { multiplier, rank: weeklyRank, picksCount: user.pickCount },
+          });
+        
+        weeklyRank++;
+      }
+    }
+    
+    console.log("[CRON] Computing monthly multipliers with pick count gating...");
+    const monthlyData = await db
+      .select({
+        userId: users.id,
+        stars: users.stars,
+        pickCount: sql<number>`(SELECT COUNT(*) FROM picks WHERE picks.user_id = users.id AND picks.created_at >= ${monthStart})`,
+      })
+      .from(users)
+      .orderBy(desc(users.stars))
+      .execute();
+    
+    let monthlyRank = 1;
+    for (const user of monthlyData) {
+      // Only assign multiplier if user meets minimum pick threshold
+      if (user.pickCount >= MIN_MONTHLY_PICKS) {
+        const multiplier = calculateRankMultiplier(monthlyRank, "monthly");
+        
+        await db
+          .insert(userPeriodMultipliers)
+          .values({
+            userId: user.userId,
+            period: "monthly",
+            effectiveDate: etDate,
+            multiplier,
+            rank: monthlyRank,
+            picksCount: user.pickCount,
+          })
+          .onConflictDoUpdate({
+            target: [userPeriodMultipliers.userId, userPeriodMultipliers.period, userPeriodMultipliers.effectiveDate],
+            set: { multiplier, rank: monthlyRank, picksCount: user.pickCount },
+          });
+        
+        monthlyRank++;
+      }
+    }
+    
+    console.log(`[CRON] ✅ Multipliers frozen: ${weeklyRank - 1} weekly, ${monthlyRank - 1} monthly qualifiers`);
+  } catch (error) {
+    console.error("[CRON] Error in nightly multiplier freeze:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -810,6 +935,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Monthly power-up reset on last day of month at 11:59 PM ET");
+
+  cron.schedule("5 0 * * *", nightlyMultiplierFreeze, {
+    timezone: "America/New_York",
+  });
+  console.log("[CRON] Scheduled: Phase 1 multiplier freeze daily at 00:05 ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }
