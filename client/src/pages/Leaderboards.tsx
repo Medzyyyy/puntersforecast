@@ -135,10 +135,10 @@ function WeeklyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-                <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
-                <p>• Wrong pick: -1★ (Elite rank+)</p>
-                <p>• Losing streak cap: Max -5★ (Elite rank+)</p>
+                <p>• AGREE: +1★/-0★ (safe) | DISAGREE: +2★/-1★ (risk)</p>
+                <p>• Rank Multipliers: Top 3=1.0x, 4-7=1.15x, 8+=1.30x</p>
+                <p>• Stars floor: 0★ minimum (never negative)</p>
+                <p>• Streak Protection: Power-up prevents losses</p>
               </div>
             </div>
           </div>
@@ -275,10 +275,10 @@ function MonthlyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
               <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-                <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
-                <p>• Wrong pick: -1★ (Elite rank+)</p>
-                <p>• Losing streak cap: Max -5★ (Elite rank+)</p>
+                <p>• AGREE: +1★/-0★ (safe) | DISAGREE: +2★/-1★ (risk)</p>
+                <p>• Rank Multipliers: Top 3=1.0x, 4-7=1.15x, 8+=1.30x</p>
+                <p>• Stars floor: 0★ minimum (never negative)</p>
+                <p>• Streak Protection: Power-up prevents losses</p>
               </div>
             </div>
           </div>
