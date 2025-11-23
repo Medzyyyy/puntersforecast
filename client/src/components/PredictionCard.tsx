@@ -130,6 +130,44 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   
   const countdown = useCountdown(data.match.startTime);
 
+  // Load saved power-up state from localStorage on mount
+  useEffect(() => {
+    const storageKey = `powerups_${data.match.id}`;
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setUseStreakProtection(parsed.useStreakProtection || false);
+        setUseSecondChance(parsed.useSecondChance || false);
+        setUseInsightPeek(parsed.useInsightPeek || false);
+        setUseConsensusPeek(parsed.useConsensusPeek || false);
+        setPowerUpsConfirmed(parsed.powerUpsConfirmed || false);
+      } catch (e) {
+        console.error('Failed to parse saved power-ups:', e);
+      }
+    }
+  }, [data.match.id]);
+
+  // Save power-up state to localStorage whenever it changes (skip if all are false)
+  useEffect(() => {
+    const storageKey = `powerups_${data.match.id}`;
+    const anyActive = useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek || powerUpsConfirmed;
+    
+    if (anyActive) {
+      const state = {
+        useStreakProtection,
+        useSecondChance,
+        useInsightPeek,
+        useConsensusPeek,
+        powerUpsConfirmed,
+      };
+      localStorage.setItem(storageKey, JSON.stringify(state));
+    } else {
+      // If everything is false, remove from localStorage
+      localStorage.removeItem(storageKey);
+    }
+  }, [data.match.id, useStreakProtection, useSecondChance, useInsightPeek, useConsensusPeek, powerUpsConfirmed]);
+
   // Track prediction view on mount
   useEffect(() => {
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
@@ -147,6 +185,37 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     queryKey: ['/api/user/rank-multiplier'],
     enabled: isAuthenticated,
   });
+
+  // Validate persisted power-up state against current inventory (runs when ANY power-up is active)
+  useEffect(() => {
+    const anyPowerUpActive = useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek;
+    
+    if (powerUps && anyPowerUpActive) {
+      const hasSecondChance = powerUps.inventory?.some(item => item.powerUpType === 'second_chance') || false;
+      const hasInsightPeek = powerUps.inventory?.some(item => item.powerUpType === 'insight_peek') || false;
+      const hasConsensusPeek = powerUps.inventory?.some(item => item.powerUpType === 'consensus_peek') || false;
+      const hasStreakProtection = (powerUps.streakProtectionsAvailable || 0) > 0;
+      
+      // Auto-clear power-ups that are no longer available in inventory
+      if (useSecondChance && !hasSecondChance) setUseSecondChance(false);
+      if (useInsightPeek && !hasInsightPeek) setUseInsightPeek(false);
+      if (useConsensusPeek && !hasConsensusPeek) setUseConsensusPeek(false);
+      if (useStreakProtection && !hasStreakProtection) setUseStreakProtection(false);
+      
+      // If no power-ups are valid anymore, clear confirmed state and localStorage
+      const anyPowerUpStillValid = 
+        (useStreakProtection && hasStreakProtection) ||
+        (useSecondChance && hasSecondChance) ||
+        (useInsightPeek && hasInsightPeek) ||
+        (useConsensusPeek && hasConsensusPeek);
+      
+      if (!anyPowerUpStillValid) {
+        setPowerUpsConfirmed(false);
+        const storageKey = `powerups_${data.match.id}`;
+        localStorage.removeItem(storageKey);
+      }
+    }
+  }, [powerUps, data.match.id, useStreakProtection, useSecondChance, useInsightPeek, useConsensusPeek]);
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
@@ -217,6 +286,10 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       setUseInsightPeek(false);
       setUseConsensusPeek(false);
       setPowerUpsConfirmed(false);
+      
+      // Clear localStorage for this match
+      const storageKey = `powerups_${data.match.id}`;
+      localStorage.removeItem(storageKey);
       
       // Invalidate both endpoints and power-ups cache
       await Promise.all([
@@ -357,11 +430,15 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         </div>
 
-        {/* Community Consensus View - Available to all */}
-        {!hasPicked && isAuthenticated && data.communityStats && data.communityStats.totalCount >= 25 && (
+        {/* Community Consensus View - Available to all when threshold met OR when Consensus Peek is locked in */}
+        {!hasPicked && isAuthenticated && data.communityStats && 
+         (data.communityStats.totalCount >= 25 || (powerUpsConfirmed && useConsensusPeek)) && (
           <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
-            <div className="font-mono text-xs text-muted-foreground mb-1">
-              COMMUNITY CONSENSUS
+            <div className="font-mono text-xs text-muted-foreground mb-1 flex items-center justify-between">
+              <span>COMMUNITY CONSENSUS</span>
+              {powerUpsConfirmed && useConsensusPeek && data.communityStats.totalCount < 25 && (
+                <Badge variant="outline" className="text-xs">👥 Consensus Peek Active</Badge>
+              )}
             </div>
             <div className="font-mono text-sm">
               Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})
@@ -625,23 +702,28 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
           </div>
         )}
         
-        {/* AI Analysis Section - Hidden by default, requires power-up activation */}
-        {showAnalysis && data.prediction.fullAnalysis && (
+        {/* AI Analysis Section - Shows when showAnalysis prop is true OR when Insight Peek is locked in */}
+        {(showAnalysis || (powerUpsConfirmed && useInsightPeek)) && data.prediction.fullAnalysis && (
           <div className="pt-4 border-t border-border">
-            <div className="font-mono text-sm font-bold mb-2">THE MACHINE'S ANALYSIS</div>
+            <div className="font-mono text-sm font-bold mb-2 flex items-center justify-between">
+              <span>THE MACHINE'S ANALYSIS</span>
+              {powerUpsConfirmed && useInsightPeek && !showAnalysis && (
+                <Badge variant="outline" className="text-xs">👁️ Insight Peek Active</Badge>
+              )}
+            </div>
             <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
               {data.prediction.fullAnalysis}
             </div>
           </div>
         )}
         
-        {/* Show peek activation option when analysis is hidden */}
-        {!showAnalysis && data.prediction.fullAnalysis && isAuthenticated && !hasPicked && (
+        {/* Show peek activation option when analysis is hidden and Insight Peek is NOT locked in */}
+        {!showAnalysis && !(powerUpsConfirmed && useInsightPeek) && data.prediction.fullAnalysis && isAuthenticated && !hasPicked && (
           <div className="pt-4 border-t border-border">
             <div className="font-mono text-sm text-muted-foreground text-center py-3">
               <Eye className="w-5 h-5 mx-auto mb-2 opacity-50" />
               <p className="mb-2">AI analysis hidden</p>
-              <p className="text-xs">Use Insight Peek or Scout Day Pass to reveal</p>
+              <p className="text-xs">Lock in Insight Peek power-up to reveal</p>
             </div>
           </div>
         )}
