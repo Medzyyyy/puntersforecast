@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { getBaseRank } from "@shared/ranks";
 
 type Rank = "Rookie" | "Challenger" | "Elite" | "Master" | "Legend" | "Oracle" | "Sage" | "Prophet" | "ADMIN";
 
@@ -45,8 +46,13 @@ const rankAbbreviations: Record<Rank, string> = {
 };
 
 function normalizeRank(rank: string): Rank {
-  // Only apply legacy mapping for uppercase rank names (old system)
-  // Current system uses properly cased rank names
+  // Handle ADMIN rank (special case)
+  if (rank === "ADMIN") return "ADMIN";
+  
+  // Extract base rank from tiered ranks (e.g., "Rookie I" -> "Rookie")
+  const baseRank = getBaseRank(rank);
+  
+  // Legacy mapping for old uppercase rank names
   const legacyMap: Record<string, Rank> = {
     ROOKIE: "Rookie",
     APPRENTICE: "Challenger",
@@ -56,13 +62,12 @@ function normalizeRank(rank: string): Rank {
     ORACLE: "Oracle",
   };
   
-  // If rank is already properly cased (current system), return as-is
-  if (rank && rank[0] === rank[0].toUpperCase() && rank.slice(1) === rank.slice(1).toLowerCase()) {
-    return rank as Rank;
+  // Check if it's a legacy uppercase rank
+  if (legacyMap[baseRank.toUpperCase()]) {
+    return legacyMap[baseRank.toUpperCase()];
   }
   
-  // Otherwise apply legacy mapping
-  return (legacyMap[rank.toUpperCase()] || rank) as Rank;
+  return baseRank as Rank;
 }
 
 export function RankTag({ rank, className, showAbbreviation }: RankTagProps) {
