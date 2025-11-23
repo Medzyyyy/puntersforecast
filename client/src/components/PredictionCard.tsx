@@ -52,9 +52,19 @@ interface PredictionData {
   };
 }
 
+interface PowerUpInventoryItem {
+  id: string;
+  powerUpType: string;
+  quantity: number;
+  name: string;
+  description: string;
+  rarity: 'common' | 'rare' | 'epic';
+}
+
 interface PowerUpsAvailable {
   tripleThreatsAvailable: number;
   streakProtectionsAvailable: number;
+  inventory: PowerUpInventoryItem[];
 }
 
 interface RankMultiplier {
@@ -109,6 +119,12 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [useStreakProtection, setUseStreakProtection] = useState(false);
+  
+  // State for tactical power-ups activation
+  const [useSecondChance, setUseSecondChance] = useState(false);
+  const [useInsightPeek, setUseInsightPeek] = useState(false);
+  const [useConsensusPeek, setUseConsensusPeek] = useState(false);
+  
   const countdown = useCountdown(data.match.startTime);
 
   // Track prediction view on mount
@@ -182,8 +198,18 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         (data.prediction.machinePick === "HOME" ? "away" : "home");
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
       
-      // Reset state
+      // Build active power-ups description
+      const activePowerUps = [];
+      if (useStreakProtection) activePowerUps.push('Streak Protection');
+      if (useSecondChance) activePowerUps.push('Second Chance');
+      if (useInsightPeek) activePowerUps.push('Insight Peek');
+      if (useConsensusPeek) activePowerUps.push('Consensus Peek');
+      
+      // Reset all power-up states
       setUseStreakProtection(false);
+      setUseSecondChance(false);
+      setUseInsightPeek(false);
+      setUseConsensusPeek(false);
       
       // Invalidate both endpoints and power-ups cache
       await Promise.all([
@@ -194,8 +220,8 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       
       toast({
         title: "Pick recorded",
-        description: useStreakProtection 
-          ? `${choice} with Streak Protection!` 
+        description: activePowerUps.length > 0
+          ? `${choice} with ${activePowerUps.join(', ')}!`
           : `${choice} locked in.`,
       });
       
@@ -377,39 +403,108 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               </div>
             </div>
 
-            {/* Streak Protection Power-Up */}
-            {powerUps && powerUps.streakProtectionsAvailable > 0 && (
-              <div className="space-y-2 p-3 border border-border" data-testid="powerups-section">
-                <div className="font-mono text-xs text-muted-foreground">
-                  🛡️ POWER-UP AVAILABLE
+            {/* Power-Ups Inventory & Activation */}
+            {powerUps && (powerUps.streakProtectionsAvailable > 0 || (powerUps.inventory && powerUps.inventory.length > 0)) && (
+              <div className="space-y-3 p-3 border border-border" data-testid="powerups-section">
+                <div className="font-mono text-xs font-bold text-muted-foreground">
+                  🎁 POWER-UPS AVAILABLE
                 </div>
                 
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useStreakProtection}
-                    onChange={(e) => setUseStreakProtection(e.target.checked)}
-                    disabled={powerUps.streakProtectionsAvailable === 0}
-                    className="mt-1"
-                    data-testid="checkbox-streak-protection"
-                  />
-                  <div className="flex-1">
-                    <div className="font-mono text-sm">
-                      Streak Protection ({powerUps.streakProtectionsAvailable}x available)
+                {/* Streak Protection (Daily Free) */}
+                {powerUps.streakProtectionsAvailable > 0 && (
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useStreakProtection}
+                      onChange={(e) => setUseStreakProtection(e.target.checked)}
+                      className="mt-1"
+                      data-testid="checkbox-streak-protection"
+                    />
+                    <div className="flex-1">
+                      <div className="font-mono text-xs">
+                        <span className="font-bold">Streak Protection</span> ({powerUps.streakProtectionsAvailable}x free today)
+                      </div>
+                      <div className="font-mono text-xs text-muted-foreground">
+                        Prevent star loss & streak break
+                      </div>
                     </div>
+                  </label>
+                )}
+                
+                {/* Earned Power-Ups from Bounties - Tactical (Activatable) */}
+                {powerUps.inventory && powerUps.inventory.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-border/50">
                     <div className="font-mono text-xs text-muted-foreground">
-                      Prevent star loss and streak break on this pick
+                      Earned from Daily Bounties:
                     </div>
+                    {powerUps.inventory.map((item) => {
+                      const isTactical = ['second_chance', 'insight_peek', 'consensus_peek'].includes(item.powerUpType);
+                      const isActivated = 
+                        (item.powerUpType === 'second_chance' && useSecondChance) ||
+                        (item.powerUpType === 'insight_peek' && useInsightPeek) ||
+                        (item.powerUpType === 'consensus_peek' && useConsensusPeek);
+                      
+                      return (
+                        <div key={item.id}>
+                          {isTactical ? (
+                            <label className="flex items-start gap-2 cursor-pointer p-2 border border-border/30 bg-card/30 hover-elevate" data-testid={`powerup-${item.powerUpType}`}>
+                              <input
+                                type="checkbox"
+                                checked={isActivated}
+                                onChange={(e) => {
+                                  if (item.powerUpType === 'second_chance') setUseSecondChance(e.target.checked);
+                                  else if (item.powerUpType === 'insight_peek') setUseInsightPeek(e.target.checked);
+                                  else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(e.target.checked);
+                                }}
+                                className="mt-1"
+                                data-testid={`checkbox-${item.powerUpType}`}
+                              />
+                              <span className={`text-lg ${item.rarity === 'epic' ? 'text-purple-500' : item.rarity === 'rare' ? 'text-blue-500' : 'text-green-500'}`}>
+                                {item.rarity === 'epic' ? '💎' : item.rarity === 'rare' ? '⭐' : '✨'}
+                              </span>
+                              <div className="flex-1">
+                                <div className="font-mono text-xs font-bold">
+                                  {item.name} <span className="text-muted-foreground">×{item.quantity}</span>
+                                </div>
+                                <div className="font-mono text-xs text-muted-foreground">
+                                  {item.description}
+                                </div>
+                              </div>
+                            </label>
+                          ) : (
+                            <div className="flex items-start gap-2 p-2 border border-border/30 bg-card/30" data-testid={`powerup-${item.powerUpType}`}>
+                              <span className={`text-lg ${item.rarity === 'epic' ? 'text-purple-500' : item.rarity === 'rare' ? 'text-blue-500' : 'text-green-500'}`}>
+                                {item.rarity === 'epic' ? '💎' : item.rarity === 'rare' ? '⭐' : '✨'}
+                              </span>
+                              <div className="flex-1">
+                                <div className="font-mono text-xs font-bold">
+                                  {item.name} <span className="text-muted-foreground">×{item.quantity}</span>
+                                </div>
+                                <div className="font-mono text-xs text-muted-foreground">
+                                  {item.description}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                </label>
+                )}
               </div>
             )}
 
-            {/* Active Protection Banner */}
-            {useStreakProtection && (
+            {/* Active Power-Ups Banner */}
+            {(useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek) && (
               <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
-                <div className="font-mono text-xs font-bold text-center">
-                  🛡️ STREAK PROTECTION ACTIVE
+                <div className="font-mono text-xs font-bold text-center mb-1">
+                  ⚡ ACTIVE POWER-UPS
+                </div>
+                <div className="font-mono text-xs text-center text-muted-foreground space-y-0.5">
+                  {useStreakProtection && <div>🛡️ Streak Protection</div>}
+                  {useSecondChance && <div>🔄 Second Chance</div>}
+                  {useInsightPeek && <div>👁️ Insight Peek</div>}
+                  {useConsensusPeek && <div>👥 Consensus Peek</div>}
                 </div>
               </div>
             )}

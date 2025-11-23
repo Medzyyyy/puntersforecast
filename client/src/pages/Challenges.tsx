@@ -12,6 +12,13 @@ interface DailyBounty {
   description: string;
   isCompleted: boolean;
   rewardInfo: string;
+  task?: {
+    title: string;
+    description: string;
+    progress: number;
+    goal: number;
+    isComplete: boolean;
+  };
 }
 
 interface BountyReward {
@@ -186,6 +193,36 @@ export default function Challenges() {
               {bounty.description}
             </p>
             
+            {/* Daily Task Progress */}
+            {bounty.task && (
+              <div className="bg-muted/50 p-4 rounded-md mb-4">
+                <div className="flex items-start gap-2 mb-3">
+                  <Zap className="w-4 h-4 mt-0.5 text-yellow-500" />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold">{bounty.task.title}</p>
+                    <p className="text-xs text-muted-foreground">{bounty.task.description}</p>
+                  </div>
+                  {bounty.task.isComplete && (
+                    <CheckCircle2 className="w-5 h-5 text-green-500" />
+                  )}
+                </div>
+                
+                {/* Progress Bar */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>Progress</span>
+                    <span className="font-mono">{bounty.task.progress} / {bounty.task.goal}</span>
+                  </div>
+                  <div className="h-2 bg-border rounded-full overflow-hidden">
+                    <div 
+                      className={`h-full transition-all ${bounty.task.isComplete ? 'bg-green-500' : 'bg-yellow-500'}`}
+                      style={{ width: `${Math.min(100, (bounty.task.progress / bounty.task.goal) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="bg-muted/50 p-4 rounded-md mb-4">
               <div className="flex items-start gap-2">
                 <Gift className="w-4 h-4 mt-0.5 text-purple-500" />
@@ -204,11 +241,11 @@ export default function Challenges() {
             ) : (
               <Button 
                 onClick={() => completeBountyMutation.mutate()}
-                disabled={completeBountyMutation.isPending}
+                disabled={completeBountyMutation.isPending || (bounty.task && !bounty.task.isComplete)}
                 className="w-full font-mono"
                 data-testid="button-complete-bounty"
               >
-                {completeBountyMutation.isPending ? "Completing..." : "Complete Bounty"}
+                {completeBountyMutation.isPending ? "Completing..." : bounty.task && !bounty.task.isComplete ? "Complete Task First" : "Claim Reward"}
               </Button>
             )}
           </CardContent>

@@ -122,7 +122,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   /**
    * GET /api/powerups/available
-   * Returns user's current power-up availability (NEW: counter-based system)
+   * Returns user's full power-up inventory with availability for tactical use
    */
   app.get("/api/powerups/available", isAuthenticated, async (req: any, res) => {
     try {
@@ -136,11 +136,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Phase 1: No power-ups that affect stars
-      // Only utility power-ups available (streakProtection kept for backwards compatibility)
+      // Get full power-up inventory from database
+      const inventory = await storage.getPowerUpInventory(userId);
+      const { getPowerUpInfo } = await import("./bounty-rewards");
+      
+      // Map inventory to include display info
+      const inventoryWithInfo = inventory.map(item => ({
+        ...item,
+        ...getPowerUpInfo(item.powerUpType),
+      }));
+
+      // Legacy fields for backwards compatibility + new inventory
       res.json({
         tripleThreatsAvailable: 0, // Removed in Phase 1
         streakProtectionsAvailable: user.streakProtectionsUsedToday < 1 ? 1 : 0,
+        inventory: inventoryWithInfo,
       });
     } catch (error: any) {
       console.error("Error fetching power-ups:", error);
@@ -1198,7 +1208,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get today's daily bounty status (single bounty per day)
+  // Get today's daily bounty status with task progress
   app.get('/api/bounty/daily', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
@@ -1207,12 +1217,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const hasCompleted = await storage.hasCompletedTodaysBounty(userId);
+      
+      // Get today's task progress
+      const { db } = await import("./db");
+      const { picks, grading, predictions } = await import("@shared/schema");
+      const { eq, and, gte } = await import("drizzle-orm");
+      
+      // Get ET date start
+      const now = new Date();
+      const etDate = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+      etDate.setHours(0, 0, 0, 0);
+      
+      // Count today's picks
+      const todaysPicks = await db
+        .select()
+        .from(picks)
+        .where(and(
+          eq(picks.userId, userId),
+          gte(picks.createdAt, etDate)
+        ));
+      
+      // Count correct picks today (optimized with batch queries)
+      let correctToday = 0;
+      if (todaysPicks.length > 0) {
+        const { inArray } = await import("drizzle-orm");
+        const matchIds = todaysPicks.map(p => p.matchId);
+        
+        // Batch fetch grading and predictions
+        const gradingData = await db.select().from(grading).where(inArray(grading.matchId, matchIds));
+        const predictionData = await db.select().from(predictions).where(inArray(predictions.matchId, matchIds));
+        
+        // Create maps for O(1) lookup
+        const gradingMap = new Map(gradingData.map(g => [g.matchId, g]));
+        const predictionMap = new Map(predictionData.map(p => [p.matchId, p]));
+        
+        // Count correct picks
+        for (const pick of todaysPicks) {
+          const matchGrading = gradingMap.get(pick.matchId);
+          const prediction = predictionMap.get(pick.matchId);
+          
+          if (matchGrading && prediction) {
+            const userMatchedMachine = pick.choice === prediction.machinePick;
+            const userWasCorrect = matchGrading.isMachineCorrect ? userMatchedMachine : !userMatchedMachine;
+            if (userWasCorrect) correctToday++;
+          }
+        }
+      }
+
+      // Simple rotating tasks (one per day)
+      const dayOfYear = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24));
+      const taskRotation = dayOfYear % 3;
+      
+      let taskTitle = "";
+      let taskDescription = "";
+      let progress = 0;
+      let goal = 0;
+      let isTaskComplete = false;
+      
+      if (taskRotation === 0) {
+        // Task: Make 3 picks today
+        taskTitle = "Make 3 Predictions";
+        taskDescription = "Submit 3 picks on any upcoming matches today";
+        progress = todaysPicks.length;
+        goal = 3;
+        isTaskComplete = progress >= goal;
+      } else if (taskRotation === 1) {
+        // Task: Get 2 correct picks
+        taskTitle = "Get 2 Correct Picks";
+        taskDescription = "Make 2 correct predictions today (graded matches only)";
+        progress = correctToday;
+        goal = 2;
+        isTaskComplete = progress >= goal;
+      } else {
+        // Task: Make 1 pick
+        taskTitle = "Make Your First Pick";
+        taskDescription = "Submit at least 1 prediction today to claim your reward";
+        progress = todaysPicks.length;
+        goal = 1;
+        isTaskComplete = progress >= goal;
+      }
 
       return res.json({
         title: "Daily Machine Bounty",
-        description: "Complete one bounty per day to earn power-ups and strategic advantages",
+        description: "Complete your daily task to earn power-up rewards",
         isCompleted: hasCompleted,
-        rewardInfo: "Random power-up reward (Common 60%, Rare 30%, Epic 10%)"
+        rewardInfo: "Random power-up reward (Common 60%, Rare 30%, Epic 10%)",
+        task: {
+          title: taskTitle,
+          description: taskDescription,
+          progress,
+          goal,
+          isComplete: isTaskComplete,
+        }
       });
     } catch (error: any) {
       console.error('Error fetching daily bounty:', error);
@@ -1228,10 +1324,101 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Unauthorized" });
       }
 
+      // First check if already completed
+      const hasCompleted = await storage.hasCompletedTodaysBounty(userId);
+      if (hasCompleted) {
+        return res.status(409).json({ message: "You've already completed today's bounty. Come back tomorrow!" });
+      }
+
+      // Get today's task progress and verify completion
+      const { db } = await import("./db");
+      const { picks, grading, predictions } = await import("@shared/schema");
+      const { eq, and, gte, inArray } = await import("drizzle-orm");
+      
+      // Get ET date start
+      const now = new Date();
+      const etDate = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+      etDate.setHours(0, 0, 0, 0);
+      
+      // Fetch all today's picks
+      const todaysPicks = await db
+        .select()
+        .from(picks)
+        .where(and(
+          eq(picks.userId, userId),
+          gte(picks.createdAt, etDate)
+        ));
+      
+      // Determine today's task
+      const dayOfYear = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24));
+      const taskRotation = dayOfYear % 3;
+      
+      let taskComplete = false;
+      let taskTitle = "";
+      let progress = 0;
+      let goal = 0;
+      
+      if (taskRotation === 0) {
+        // Task: Make 3 picks today
+        taskTitle = "Make 3 Predictions";
+        progress = todaysPicks.length;
+        goal = 3;
+        taskComplete = progress >= goal;
+      } else if (taskRotation === 1) {
+        // Task: Get 2 correct picks (optimize with batch query)
+        taskTitle = "Get 2 Correct Picks";
+        goal = 2;
+        
+        if (todaysPicks.length === 0) {
+          progress = 0;
+          taskComplete = false;
+        } else {
+          const matchIds = todaysPicks.map(p => p.matchId);
+          
+          // Batch fetch grading and predictions
+          const gradingData = await db.select().from(grading).where(inArray(grading.matchId, matchIds));
+          const predictionData = await db.select().from(predictions).where(inArray(predictions.matchId, matchIds));
+          
+          // Create maps for O(1) lookup
+          const gradingMap = new Map(gradingData.map(g => [g.matchId, g]));
+          const predictionMap = new Map(predictionData.map(p => [p.matchId, p]));
+          
+          // Count correct picks
+          let correctToday = 0;
+          for (const pick of todaysPicks) {
+            const matchGrading = gradingMap.get(pick.matchId);
+            const prediction = predictionMap.get(pick.matchId);
+            
+            if (matchGrading && prediction) {
+              const userMatchedMachine = pick.choice === prediction.machinePick;
+              const userWasCorrect = matchGrading.isMachineCorrect ? userMatchedMachine : !userMatchedMachine;
+              if (userWasCorrect) correctToday++;
+            }
+          }
+          
+          progress = correctToday;
+          taskComplete = progress >= goal;
+        }
+      } else {
+        // Task: Make 1 pick
+        taskTitle = "Make Your First Pick";
+        progress = todaysPicks.length;
+        goal = 1;
+        taskComplete = progress >= goal;
+      }
+      
+      // Enforce task completion
+      if (!taskComplete) {
+        return res.status(400).json({ 
+          message: `Task not complete. ${taskTitle}: ${progress}/${goal}`,
+          task: { title: taskTitle, progress, goal }
+        });
+      }
+
+      // Task is complete, grant reward
       const result = await storage.completeDailyBounty(userId);
 
       if (!result.success) {
-        // Return 409 Conflict for already completed
         return res.status(409).json({ message: result.message });
       }
 
