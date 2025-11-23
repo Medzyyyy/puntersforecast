@@ -154,13 +154,50 @@ export async function updateUserStars(
 export { getBaseRank, getRankTier, getStarsToNextRank } from "@shared/ranks";
 
 /**
- * Phase 1: Calculate rank-based catch-up multiplier (Option D - Balanced)
- * @param rank - User's current rank in the period (1 = 1st place, 2 = 2nd place, etc.)
- * @param period - "weekly" or "monthly"
- * @returns Multiplier (Top 3 = 1.0x, Ranks 4-7 = 1.15x, Rank 8+ = 1.30x)
+ * Phase 2: Calculate percentile from rank and total users
+ * @param rank - User's rank (1 = first place, 2 = second, etc.)
+ * @param totalUsers - Total number of users in the competition
+ * @returns Percentile (0.0 = top, 1.0 = bottom)
  */
-export function calculateRankMultiplier(rank: number, period: "weekly" | "monthly"): number {
-  // Option D: Balanced catch-up mechanics
+export function calculatePercentile(rank: number, totalUsers: number): number {
+  if (totalUsers <= 1) return 0.0;
+  // Percentile = (rank - 1) / (totalUsers - 1)
+  // Top player (rank 1) = 0.0, last player = 1.0
+  return (rank - 1) / (totalUsers - 1);
+}
+
+/**
+ * Phase 2: Linear Decay multiplier curve
+ * Smooth progression from 1.0x (top) to 1.5x (bottom)
+ * @param percentile - User's percentile (0.0 = top, 1.0 = bottom)
+ * @returns Multiplier between 1.0x and 1.5x
+ */
+export function calculateLinearMultiplier(percentile: number): number {
+  // Linear formula: multiplier = 1.0 + (percentile * 0.5)
+  // Top 10% (0.0-0.1): 1.0x - 1.05x
+  // Mid 50% (0.25-0.75): 1.125x - 1.375x
+  // Bottom 25% (0.75-1.0): 1.375x - 1.5x
+  return 1.0 + (percentile * 0.5);
+}
+
+/**
+ * Calculate rank-based catch-up multiplier
+ * Phase 1 (<25 users): Step function (1.0x/1.15x/1.30x)
+ * Phase 2 (25+ users): Linear decay curve (1.0x-1.5x)
+ * 
+ * @param rank - User's current rank in the period (1 = 1st place, 2 = 2nd place, etc.)
+ * @param totalUsers - Total number of active users in the period
+ * @param period - "weekly" or "monthly"
+ * @returns Multiplier
+ */
+export function calculateRankMultiplier(rank: number, totalUsers: number, period: "weekly" | "monthly"): number {
+  // Phase 2: Use smooth percentile-based curve for 25+ users
+  if (totalUsers >= 25) {
+    const percentile = calculatePercentile(rank, totalUsers);
+    return calculateLinearMultiplier(percentile);
+  }
+  
+  // Phase 1: Use step function for <25 users
   // Top 3 = no boost, Ranks 4-7 = 15% boost, Rank 8+ = 30% boost
   if (rank <= 3) return 1.0;
   if (rank <= 7) return 1.15;

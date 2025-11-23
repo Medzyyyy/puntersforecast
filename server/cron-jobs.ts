@@ -729,7 +729,9 @@ async function resetMonthlyPowerUps() {
 }
 
 /**
- * Phase 1: Nightly freeze job - compute and snapshot rank-based multipliers
+ * Nightly freeze job - compute and snapshot rank-based multipliers
+ * Phase 1 (<25 users): Step function (1.0x/1.15x/1.30x)
+ * Phase 2 (25+ users): Percentile-based linear decay (1.0x-1.5x)
  * Runs at 00:05 ET every night
  */
 export async function nightlyMultiplierFreeze() {
@@ -786,11 +788,17 @@ export async function nightlyMultiplierFreeze() {
       .orderBy(desc(users.stars))
       .execute();
     
+    // Phase 2: Count qualified users for percentile calculation
+    const weeklyQualified = weeklyData.filter(u => u.pickCount >= MIN_WEEKLY_PICKS);
+    const totalWeeklyUsers = weeklyQualified.length;
+    
+    console.log(`[CRON] Weekly: ${totalWeeklyUsers} qualified users (${totalWeeklyUsers >= 25 ? 'Phase 2: Percentile' : 'Phase 1: Step'} system)`);
+    
     let weeklyRank = 1;
     for (const user of weeklyData) {
       // Only assign multiplier if user meets minimum pick threshold
       if (user.pickCount >= MIN_WEEKLY_PICKS) {
-        const multiplier = calculateRankMultiplier(weeklyRank, "weekly");
+        const multiplier = calculateRankMultiplier(weeklyRank, totalWeeklyUsers, "weekly");
         
         await db
           .insert(userPeriodMultipliers)
@@ -822,11 +830,17 @@ export async function nightlyMultiplierFreeze() {
       .orderBy(desc(users.stars))
       .execute();
     
+    // Phase 2: Count qualified users for percentile calculation
+    const monthlyQualified = monthlyData.filter(u => u.pickCount >= MIN_MONTHLY_PICKS);
+    const totalMonthlyUsers = monthlyQualified.length;
+    
+    console.log(`[CRON] Monthly: ${totalMonthlyUsers} qualified users (${totalMonthlyUsers >= 25 ? 'Phase 2: Percentile' : 'Phase 1: Step'} system)`);
+    
     let monthlyRank = 1;
     for (const user of monthlyData) {
       // Only assign multiplier if user meets minimum pick threshold
       if (user.pickCount >= MIN_MONTHLY_PICKS) {
-        const multiplier = calculateRankMultiplier(monthlyRank, "monthly");
+        const multiplier = calculateRankMultiplier(monthlyRank, totalMonthlyUsers, "monthly");
         
         await db
           .insert(userPeriodMultipliers)
@@ -939,7 +953,7 @@ export function initializeCronJobs() {
   cron.schedule("5 0 * * *", nightlyMultiplierFreeze, {
     timezone: "America/New_York",
   });
-  console.log("[CRON] Scheduled: Phase 1 multiplier freeze daily at 00:05 ET");
+  console.log("[CRON] Scheduled: Phase 1/2 multiplier freeze daily at 00:05 ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
 }
