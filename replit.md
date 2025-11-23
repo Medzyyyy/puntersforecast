@@ -27,21 +27,27 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification (Phase 1):** Simple, fair star-earning system with rank-based catch-up mechanics:
+*   **Gamification (Phase 1):** Simple, fair star-earning system with aggressive rank-based catch-up mechanics:
     -   **Binary Choice System:** Users choose AGREE (with The Machine) or DISAGREE (against The Machine). No complex confidence levels.
-    -   **Base Earning:** AGREE earns +1★ on correct picks, DISAGREE earns +2★ on correct picks. Wrong picks earn 0★ (no losses).
-    -   **Rank-Based Multipliers:** Catch-up system provides higher multipliers to lower-ranked players:
-        -   Weekly: Top 3 = 1.0x, Ranks 4-7 = 1.08x, Ranks 8+ = 1.15x
-        -   Monthly: Top 3 = 1.0x, Ranks 4-7 = 1.10x, Ranks 8+ = 1.20x
-        -   Multipliers frozen nightly at 00:05 ET, applied only to winning picks
+    -   **Base Earning (All Users):**
+        -   AGREE correct: +1★, AGREE wrong: -0★ (safe choice)
+        -   DISAGREE correct: +2★, DISAGREE wrong: -1★ (risk/reward)
+    -   **Rank-Based Multipliers (Applied to Wins Only):**
+        -   Top 3: 1.0x (no boost)
+        -   Ranks 4-7: 1.3x (+30% boost)
+        -   Rank 8+: 1.6x (+60% boost)
+        -   Example: Rank 8 gets 5 correct picks = 5 base stars × 1.6 = 8 total stars
+        -   Multipliers frozen nightly at 00:05 ET using previous day's rankings
+        -   Applied per-pick for instant feedback
         -   Requires minimum 5 picks (weekly) or 15 picks (monthly) to qualify
         -   Max(weekly, monthly) used to prevent stacking
+        -   Losses never multiplied (flat penalty)
     -   **Streak Protection Power-Up:** Utility power-up that prevents star loss and streak breaks. Caps DISAGREE wins at +1★ to prevent abuse.
     -   **Single Source of Truth:** Users have one `stars` field for display, rank calculation, and leaderboard ranking.
     -   **Weekly/Monthly Competitions:** Fair competitions that reset to 0★ at period start.
-    -   **No Pay-to-Win:** Zero premium gates on gameplay. All users earn stars identically based on choice and rank multiplier only.
+    -   **No Pay-to-Win:** Zero premium gates on gameplay. All users earn stars based on choice, performance, and rank multiplier only.
     -   **Audit Trail:** Points ledger stores base stars, multiplier, choice metadata for complete transparency.
-    -   **Ledger Consistency:** Points ledger entries, notifications, and UI displays show exact star delta after clamping to zero.
+    -   **Future-Proofing:** Phase 2 will introduce percentile-based multipliers when user base reaches 25+ active players.
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis.
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions with automated winner capture.
 *   **Daily Bounty:** A single daily task offering random power-up rewards (Common 60%, Rare 30%, Epic 10%), resetting daily at midnight ET.

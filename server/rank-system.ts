@@ -70,10 +70,12 @@ export async function updateUserStars(
   const starsDelta = multiplier > 1.0 ? Math.ceil(baseStars * multiplier) : baseStars;
 
   // Update stars (single source of truth)
+  // Clamp to 0 minimum - users can't go negative
   const newStars = Math.max(0, user.stars + starsDelta);
   
-  // Recalculate actual delta after clamping
+  // Calculate actual delta after clamping for ledger transparency
   const actualStarsDelta = newStars - user.stars;
+  const preventedLoss = starsDelta < 0 && actualStarsDelta === 0 ? starsDelta : 0;
   
   // Calculate rank from same stars value users see
   const newRank = calculateRank(newStars);
@@ -96,7 +98,14 @@ export async function updateUserStars(
     reason: isCorrect 
       ? `${choice}_WIN` 
       : `${choice}_LOSS${usedStreakProtection ? '_PROTECTED' : ''}`,
-    metadata: { baseStars, multiplier, choice },
+    metadata: { 
+      baseStars, 
+      multiplier, 
+      choice, 
+      attemptedDelta: starsDelta,
+      actualDelta: actualStarsDelta,
+      preventedLoss: preventedLoss !== 0 ? preventedLoss : undefined
+    },
   });
 
   console.log(`⭐ User ${userId}: ${choice} ${isCorrect ? 'WIN' : 'LOSS'} = ${actualStarsDelta}★ (base: ${baseStars}, mult: ${multiplier}x)`);
