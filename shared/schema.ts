@@ -343,6 +343,9 @@ export const picks = pgTable("picks", {
   choice: varchar("choice").notNull(),
   usedTripleThreat: boolean("used_triple_threat").notNull().default(false),
   usedStreakProtection: boolean("used_streak_protection").notNull().default(false),
+  usedSecondChance: boolean("used_second_chance").notNull().default(false),
+  usedInsightPeek: boolean("used_insight_peek").notNull().default(false),
+  usedConsensusPeek: boolean("used_consensus_peek").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
@@ -355,6 +358,9 @@ export const insertPickSchema = createInsertSchema(picks, {
   choice: z.enum(["AGREE", "DISAGREE", "HOME", "AWAY", "DRAW"]),
   usedTripleThreat: z.boolean(),
   usedStreakProtection: z.boolean(),
+  usedSecondChance: z.boolean(),
+  usedInsightPeek: z.boolean(),
+  usedConsensusPeek: z.boolean(),
 }).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table
