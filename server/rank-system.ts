@@ -67,19 +67,15 @@ export async function updateUserStars(
     }
   }
 
-  // Update both earned stars and total stars
-  // CRITICAL: Don't recalculate from earned + purchased each time - that double-counts purchased stars!
-  // Instead, apply the delta to the existing total
-  const newEarnedStars = Math.max(0, (user.earnedStars || 0) + starsDelta);
-  const newTotalStars = Math.max(0, user.stars + starsDelta); // Apply delta to existing total
+  // Update stars (single source of truth in fair system)
+  const newStars = Math.max(0, user.stars + starsDelta);
   
-  // RANK MUST BE CALCULATED FROM EARNED STARS ONLY (for competitive integrity)
-  const newRank = calculateRank(newEarnedStars);
+  // Calculate rank from same stars value users see (complete transparency)
+  const newRank = calculateRank(newStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
 
   const updatedUser = await storage.updateUser(userId, {
-    stars: newTotalStars,
-    earnedStars: newEarnedStars,
+    stars: newStars,
     currentStreak: newStreak,
     bestStreak: newBestStreak,
     losingStreak: newLosingStreak,
