@@ -70,6 +70,9 @@ export async function updateUserStars(
   // Update stars (single source of truth in fair system)
   const newStars = Math.max(0, user.stars + starsDelta);
   
+  // Recalculate actual delta after clamping (ensures ledger/notifications match visible change)
+  const actualStarsDelta = newStars - user.stars;
+  
   // Calculate rank from same stars value users see (complete transparency)
   const newRank = calculateRank(newStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
@@ -87,16 +90,16 @@ export async function updateUserStars(
   await storage.createPointsLedger({
     userId,
     matchId: matchDetails?.matchId || null,
-    delta: starsDelta,
+    delta: actualStarsDelta,
     reason: isCorrect 
       ? `WIN_${confidenceLevel}` 
       : `LOSS_${confidenceLevel}${usedStreakProtection ? '_PROTECTED' : ''}`,
   });
 
-  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${starsDelta}★ (base rate, no bonuses)`);
+  console.log(`⭐ User ${userId}: ${confidenceLevel} ${isCorrect ? 'WIN' : 'LOSS'} = ${actualStarsDelta}★ (visible change)`);
   if (matchDetails) {
-    if (starsDelta > 0) {
-      await notifyStarsEarned(userId, starsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
+    if (actualStarsDelta > 0) {
+      await notifyStarsEarned(userId, actualStarsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
     }
     // Star losses from MEDIUM/HIGH confidence are now possible
   }
@@ -128,7 +131,7 @@ export async function updateUserStars(
 
   return {
     user: updatedUser,
-    starsDelta,
+    starsDelta: actualStarsDelta,
     oldRank,
     newRank,
     newStreak,
