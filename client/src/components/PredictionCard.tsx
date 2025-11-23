@@ -57,8 +57,6 @@ interface PowerUpsAvailable {
   streakProtectionsAvailable: number;
 }
 
-type ConfidenceLevel = 'LOW' | 'MEDIUM' | 'HIGH';
-
 function useCountdown(targetDate: string) {
   const [timeLeft, setTimeLeft] = useState("");
 
@@ -103,8 +101,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
   const { showLoginModal } = useAuthModal();
   const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel>('LOW');
-  const [useTripleThreat, setUseTripleThreat] = useState(false);
   const [useStreakProtection, setUseStreakProtection] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
@@ -113,16 +109,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
 
-  // Auto-downgrade confidence to LOW when Triple Threat is unchecked
-  useEffect(() => {
-    if (confidenceLevel === 'HIGH' && !useTripleThreat) {
-      setConfidenceLevel('LOW');
-      toast({
-        title: "Confidence Downgraded",
-        description: "HIGH confidence requires Triple Threat power-up",
-      });
-    }
-  }, [useTripleThreat, confidenceLevel, toast]);
 
   // Fetch power-ups for all authenticated users
   const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
@@ -136,29 +122,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       return;
     }
     
-    // Validate HIGH confidence requires Triple Threat
-    if (confidenceLevel === 'HIGH' && !useTripleThreat) {
-      toast({
-        title: "Triple Threat Required",
-        description: "Activate Triple Threat power-up to use HIGH confidence",
-        variant: "destructive",
-      });
-      return;
-    }
-    
     pickMutation.mutate(choice);
-  };
-
-  const handleConfidenceSelect = (level: ConfidenceLevel) => {
-    // If selecting HIGH without Triple Threat, show tooltip
-    if (level === 'HIGH' && !useTripleThreat && (!powerUps || powerUps.tripleThreatsAvailable === 0)) {
-      toast({
-        title: "Power-Up Required",
-        description: "Triple Threat power-up required for HIGH confidence (earn from daily bounty)",
-      });
-      return;
-    }
-    setConfidenceLevel(level);
   };
 
   const handleShareChat = async () => {
@@ -186,23 +150,13 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      // Capture state snapshot at mutation start to prevent race conditions
-      const tripleThreatActive = useTripleThreat;
+      // Phase 1: Binary choice system (AGREE/DISAGREE only)
       const streakProtectionActive = useStreakProtection;
-      let safeConfidence = confidenceLevel;
       
-      // SECURITY: Clamp HIGH confidence to MEDIUM if Triple Threat is not active
-      // This prevents race condition where user unchecks Triple Threat and immediately submits
-      if (safeConfidence === 'HIGH' && !tripleThreatActive) {
-        safeConfidence = 'MEDIUM';
-      }
-      
-      // Submit pick with validated confidence level and power-up flags
+      // Submit pick with choice and power-up flag
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
-        confidenceLevel: safeConfidence,
-        usedTripleThreat: tripleThreatActive,
         usedStreakProtection: streakProtectionActive,
       });
       return await response.json();
@@ -215,8 +169,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
       
       // Reset state
-      setConfidenceLevel('LOW');
-      setUseTripleThreat(false);
       setUseStreakProtection(false);
       
       // Invalidate both endpoints and power-ups cache
@@ -226,15 +178,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
         queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] }),
       ]);
       
-      const powerUpsUsed = [];
-      if (useTripleThreat) powerUpsUsed.push("Triple Threat");
-      if (useStreakProtection) powerUpsUsed.push("Streak Protection");
-      
       toast({
         title: "Pick recorded",
-        description: powerUpsUsed.length > 0 
-          ? `${confidenceLevel} confidence with ${powerUpsUsed.join(" + ")}!` 
-          : `${confidenceLevel} confidence locked.`,
+        description: useStreakProtection 
+          ? `${choice} with Streak Protection!` 
+          : `${choice} locked in.`,
       });
       
       // Load next prediction after cache is invalidated
@@ -376,76 +324,32 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         {!hasPicked && (
           <div className="space-y-4 pt-2">
-            {/* Confidence Selector */}
-            <div className="space-y-2">
-              <div className="font-mono text-xs text-muted-foreground text-center">
-                SELECT CONFIDENCE LEVEL
+            {/* Phase 1: Binary Choice Explanation */}
+            <div className="p-3 border border-border">
+              <div className="font-mono text-xs text-muted-foreground text-center mb-2">
+                SIMPLE BINARY CHOICE
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <Button
-                  variant={confidenceLevel === 'LOW' ? 'default' : 'outline'}
-                  className="font-mono text-sm flex-col h-auto py-3"
-                  onClick={() => handleConfidenceSelect('LOW')}
-                  data-testid="button-confidence-low"
-                >
-                  <div className="font-bold">LOW</div>
-                  <div className="text-xs opacity-70">+1 / 0★</div>
-                </Button>
-                <Button
-                  variant={confidenceLevel === 'MEDIUM' ? 'default' : 'outline'}
-                  className="font-mono text-sm flex-col h-auto py-3"
-                  onClick={() => handleConfidenceSelect('MEDIUM')}
-                  data-testid="button-confidence-medium"
-                >
-                  <div className="font-bold">MEDIUM</div>
-                  <div className="text-xs opacity-70">+2 / -1★</div>
-                </Button>
-                <Button
-                  variant={confidenceLevel === 'HIGH' ? 'default' : 'outline'}
-                  className={`font-mono text-sm flex-col h-auto py-3 ${
-                    !useTripleThreat && 'opacity-50'
-                  }`}
-                  onClick={() => handleConfidenceSelect('HIGH')}
-                  disabled={!useTripleThreat}
-                  data-testid="button-confidence-high"
-                >
-                  <div className="font-bold">HIGH</div>
-                  <div className="text-xs opacity-70">+3 / -2★ 🔒</div>
-                </Button>
+              <div className="grid grid-cols-2 gap-3 text-center font-mono text-xs">
+                <div>
+                  <div className="font-bold">AGREE</div>
+                  <div className="text-muted-foreground">+1★ / -0★</div>
+                  <div className="text-muted-foreground/70">Safe choice</div>
+                </div>
+                <div>
+                  <div className="font-bold">DISAGREE</div>
+                  <div className="text-muted-foreground">+2★ / -1★</div>
+                  <div className="text-muted-foreground/70">Risk/Reward</div>
+                </div>
               </div>
             </div>
 
-            {/* Power-Ups - Earned from completing daily bounties */}
-            {powerUps && (
+            {/* Streak Protection Power-Up */}
+            {powerUps && powerUps.streakProtectionsAvailable > 0 && (
               <div className="space-y-2 p-3 border border-border" data-testid="powerups-section">
                 <div className="font-mono text-xs text-muted-foreground">
-                  ⚡ EARNED POWER-UPS
-                </div>
-                <div className="font-mono text-xs text-muted-foreground/70 mb-2">
-                  Complete daily bounties to unlock strategic advantages
+                  🛡️ POWER-UP AVAILABLE
                 </div>
                 
-                {/* Triple Threat */}
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useTripleThreat}
-                    onChange={(e) => setUseTripleThreat(e.target.checked)}
-                    disabled={powerUps.tripleThreatsAvailable === 0}
-                    className="mt-1"
-                    data-testid="checkbox-triple-threat"
-                  />
-                  <div className="flex-1">
-                    <div className="font-mono text-sm">
-                      Triple Threat {powerUps.tripleThreatsAvailable > 0 ? `(${powerUps.tripleThreatsAvailable}x available)` : '(0 available)'}
-                    </div>
-                    <div className="font-mono text-xs text-muted-foreground">
-                      Unlocks HIGH confidence betting
-                    </div>
-                  </div>
-                </label>
-
-                {/* Streak Protection */}
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -457,28 +361,26 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                   />
                   <div className="flex-1">
                     <div className="font-mono text-sm">
-                      Streak Protection {powerUps.streakProtectionsAvailable > 0 ? `(${powerUps.streakProtectionsAvailable}x available)` : '(0 available)'}
+                      Streak Protection ({powerUps.streakProtectionsAvailable}x available)
                     </div>
                     <div className="font-mono text-xs text-muted-foreground">
-                      No star loss or streak break on this pick
+                      Prevent star loss and streak break on this pick
                     </div>
                   </div>
                 </label>
               </div>
             )}
 
-            {/* Active Configuration Summary */}
-            {(useTripleThreat || useStreakProtection) && (
+            {/* Active Protection Banner */}
+            {useStreakProtection && (
               <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
                 <div className="font-mono text-xs font-bold text-center">
-                  {useTripleThreat && useStreakProtection && '⚡🛡️ TRIPLE THREAT + STREAK PROTECTION ACTIVE'}
-                  {useTripleThreat && !useStreakProtection && '⚡ TRIPLE THREAT ACTIVE - HIGH confidence unlocked'}
-                  {!useTripleThreat && useStreakProtection && '🛡️ STREAK PROTECTION ACTIVE - Streak protected'}
+                  🛡️ STREAK PROTECTION ACTIVE
                 </div>
               </div>
             )}
 
-            {/* AGREE/DISAGREE Buttons with Confidence Display */}
+            {/* AGREE/DISAGREE Buttons */}
             <div className="flex gap-3">
               <Button
                 className="flex-1 font-mono text-base h-auto py-3 flex-col"
@@ -487,9 +389,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 data-testid="button-agree"
               >
                 <div>[ AGREE ]</div>
-                <div className="text-xs opacity-70">
-                  {confidenceLevel} {confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}
-                </div>
+                <div className="text-xs opacity-70">+1★ / -0★</div>
               </Button>
               <Button
                 variant="secondary"
@@ -499,9 +399,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 data-testid="button-disagree"
               >
                 <div>[ DISAGREE ]</div>
-                <div className="text-xs opacity-70">
-                  {confidenceLevel} {confidenceLevel === 'LOW' ? '+1/0★' : confidenceLevel === 'MEDIUM' ? '+2/-1★' : '+3/-2★'}
-                </div>
+                <div className="text-xs opacity-70">+2★ / -1★</div>
               </Button>
             </div>
           </div>
