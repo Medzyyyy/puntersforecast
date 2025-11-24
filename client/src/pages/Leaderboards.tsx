@@ -10,6 +10,7 @@ import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent } from "@/components/ui/card";
 import { differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
+import { RANK_THRESHOLDS, rankColors } from "@shared/ranks";
 
 interface LeaderboardEntry {
   position: number;
@@ -27,16 +28,30 @@ interface LeaderboardEntry {
 type Period = "weekly" | "monthly";
 type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
 
-const RANK_INFO = [
-  { rank: "Rookie", stars: 0, color: "text-rank-rookie" },
-  { rank: "Challenger", stars: 15, color: "text-rank-apprentice" },
-  { rank: "Elite", stars: 35, color: "text-rank-challenger" },
-  { rank: "Master", stars: 80, color: "text-rank-master" },
-  { rank: "Legend", stars: 150, color: "text-rank-slayer" },
-  { rank: "Oracle", stars: 300, color: "text-rank-oracle" },
-  { rank: "Sage", stars: 500, color: "text-rank-sage" },
-  { rank: "Prophet", stars: 1000, color: "text-rank-prophet" },
-];
+// Generate rank progression info dynamically from shared/ranks.ts
+// Group ranks by base rank and show only the tier I entry for each
+const RANK_INFO = (() => {
+  const baseRanks = ["Rookie", "Challenger", "Elite", "Master", "Legend", "Oracle", "Sage", "Prophet"];
+  const tierCounts: Record<string, string> = {
+    "Rookie": "I-III",
+    "Challenger": "I-III",
+    "Elite": "I-IV",
+    "Master": "I-IV",
+    "Legend": "I-IV",
+    "Oracle": "I-V",
+    "Sage": "I-V",
+    "Prophet": "I-∞",
+  };
+  
+  return baseRanks.map(baseRank => {
+    const tierIRank = `${baseRank} I`;
+    const stars = RANK_THRESHOLDS[tierIRank] || 0;
+    const color = rankColors[baseRank as keyof typeof rankColors];
+    const tiers = tierCounts[baseRank];
+    
+    return { rank: tierIRank, stars, color, tiers };
+  });
+})();
 
 function WeeklyCompetition() {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -320,14 +335,17 @@ function RankProgressionInfo() {
                   "flex items-center justify-between py-2 px-3 border border-border/30 bg-card/30",
                   index === RANK_INFO.length - 1 && "border-yellow-500/20 bg-yellow-500/5"
                 )}
-                data-testid={`rank-info-${rank.rank.toLowerCase()}`}
+                data-testid={`rank-info-${rank.rank.toLowerCase().replace(/ /g, '-')}`}
               >
-                <span className={cn("font-bold", rank.color)}>{rank.rank.toUpperCase()}</span>
+                <div className="flex flex-col">
+                  <span className={cn("font-bold", rank.color)}>{rank.rank.toUpperCase()}</span>
+                  <span className="text-xs text-muted-foreground">Tiers: {rank.tiers}</span>
+                </div>
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">{rank.stars}★</span>
                   {index < RANK_INFO.length - 1 && (
                     <span className="text-muted-foreground text-xs">
-                      ({RANK_INFO[index + 1].stars - rank.stars} to next)
+                      ({RANK_INFO[index + 1].stars - rank.stars} to next base rank)
                     </span>
                   )}
                 </div>
@@ -336,10 +354,10 @@ function RankProgressionInfo() {
           </div>
           
           <div className="mt-4 pt-4 border-t border-border/30 text-xs text-muted-foreground space-y-1">
-            <p>• Agree: +1★ | Disagree: +2★ | Gold: +3★</p>
-            <p>• Streak bonus: +1★ every 6 wins (Gold: +2★)</p>
-            <p>• Wrong pick: -1★ (Elite rank and above)</p>
-            <p>• Losing streak cap: Max -5★ (Elite rank and above)</p>
+            <p>• <strong>Tier Structure:</strong> Rookie/Challenger (I-III), Elite/Master/Legend (I-IV), Oracle/Sage (I-V), Prophet (I-∞)</p>
+            <p>• <strong>Earning:</strong> AGREE +1★/-0★ (safe), DISAGREE +2★/-1★ (risk/reward)</p>
+            <p>• <strong>Multipliers:</strong> Adaptive rank-based boost 1.0x-1.5x (auto-scales, top ranks get 1.0x, bottom ranks get up to 1.5x)</p>
+            <p>• <strong>Stars Floor:</strong> 0★ minimum (never negative)</p>
           </div>
         </div>
       )}

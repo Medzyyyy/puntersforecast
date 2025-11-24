@@ -71,7 +71,8 @@ function normalizeRank(rank: string): Rank {
 }
 
 export function RankTag({ rank, className, showAbbreviation }: RankTagProps) {
-  const normalizedRank = normalizeRank(rank || "Rookie");
+  const fullRank = rank || "Rookie I"; // Keep the full rank with tier
+  const normalizedRank = normalizeRank(fullRank); // Get base rank for styling
   const abbreviation = rankAbbreviations[normalizedRank] || "RKE";
   
   return (
@@ -85,14 +86,14 @@ export function RankTag({ rank, className, showAbbreviation }: RankTagProps) {
       data-testid={`rank-tag-${normalizedRank.toLowerCase()}`}
     >
       {showAbbreviation ? (
-        // Leaderboard: abbreviation on mobile, full name on desktop
+        // Leaderboard: abbreviation on mobile, full rank with tier on desktop
         <>
-          <span className="hidden md:inline">{normalizedRank}</span>
+          <span className="hidden md:inline">{fullRank}</span>
           <span className="md:hidden">[{abbreviation}]</span>
         </>
       ) : (
-        // Profile/Victory Log: always show full name on all screen sizes
-        <>{normalizedRank}</>
+        // Profile/Victory Log: always show full rank with tier on all screen sizes
+        <>{fullRank}</>
       )}
     </span>
   );
