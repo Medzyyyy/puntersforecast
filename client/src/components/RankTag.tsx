@@ -52,7 +52,8 @@ function normalizeRank(rank: string): Rank {
   // Extract base rank from tiered ranks (e.g., "Rookie I" -> "Rookie")
   const baseRank = getBaseRank(rank);
   
-  // Legacy mapping for old uppercase rank names
+  // Legacy mapping for old ALL-CAPS rank names from previous system
+  // Only apply if the rank is actually all uppercase (old data)
   const legacyMap: Record<string, Rank> = {
     ROOKIE: "Rookie",
     APPRENTICE: "Challenger",
@@ -62,9 +63,10 @@ function normalizeRank(rank: string): Rank {
     ORACLE: "Oracle",
   };
   
-  // Check if it's a legacy uppercase rank
-  if (legacyMap[baseRank.toUpperCase()]) {
-    return legacyMap[baseRank.toUpperCase()];
+  // Only apply legacy mapping if rank is already all-caps (old format)
+  // This prevents "Challenger" (new) from being treated as "CHALLENGER" (old)
+  if (baseRank === baseRank.toUpperCase() && legacyMap[baseRank]) {
+    return legacyMap[baseRank];
   }
   
   return baseRank as Rank;
