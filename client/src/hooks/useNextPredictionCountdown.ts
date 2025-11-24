@@ -12,8 +12,10 @@ interface Match {
  * Hook that returns a countdown to when the next prediction will be available
  * Predictions are available 12 hours before a match starts
  * Updates every second
+ * 
+ * @param league - Optional league filter ('NBA', 'EPL', or 'BOTH' for all sports)
  */
-export function useNextPredictionCountdown() {
+export function useNextPredictionCountdown(league: 'BOTH' | 'NBA' | 'EPL' = 'BOTH') {
   const [timeRemaining, setTimeRemaining] = useState<string>('');
 
   // Fetch all upcoming scheduled matches to find the next one with predictions not yet available
@@ -31,9 +33,20 @@ export function useNextPredictionCountdown() {
     const updateCountdown = () => {
       const now = new Date();
       
+      // Filter matches by league if specified
+      let filteredMatches = allMatches;
+      if (league !== 'BOTH') {
+        filteredMatches = allMatches.filter(match => match.league === league);
+      }
+      
+      if (filteredMatches.length === 0) {
+        setTimeRemaining('--:--');
+        return;
+      }
+      
       // Find the next match where predictions aren't available yet (more than 12 hours away)
       // Sort by start time
-      const sortedMatches = [...allMatches].sort(
+      const sortedMatches = [...filteredMatches].sort(
         (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
       );
       
@@ -89,7 +102,7 @@ export function useNextPredictionCountdown() {
     const interval = setInterval(updateCountdown, 1000);
 
     return () => clearInterval(interval);
-  }, [allMatches]);
+  }, [allMatches, league]);
 
   return timeRemaining;
 }
