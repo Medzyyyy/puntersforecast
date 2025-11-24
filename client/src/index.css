@@ -82,10 +82,10 @@
   --radius: 0rem;
   
   --rank-rookie: 200 95% 40%;
-  --rank-apprentice: 280 95% 45%;
-  --rank-challenger: 25 95% 45%;
+  --rank-challenger: 280 95% 45%;
+  --rank-elite: 25 95% 45%;
   --rank-master: 140 95% 40%;
-  --rank-slayer: 350 95% 45%;
+  --rank-legend: 350 95% 45%;
   --rank-oracle: 43 74% 40%;
   --rank-sage: 270 85% 45%;
   --rank-prophet: 50 95% 50%;
@@ -204,10 +204,10 @@
   --chart-5: 0 0% 78%;
 
   --rank-rookie: 200 95% 65%;
-  --rank-apprentice: 280 95% 70%;
-  --rank-challenger: 25 95% 65%;
+  --rank-challenger: 280 95% 70%;
+  --rank-elite: 25 95% 65%;
   --rank-master: 140 95% 60%;
-  --rank-slayer: 350 95% 65%;
+  --rank-legend: 350 95% 65%;
   --rank-oracle: 43 74% 55%;
   --rank-sage: 270 85% 70%;
   --rank-prophet: 50 95% 65%;

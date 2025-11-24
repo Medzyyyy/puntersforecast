@@ -83,10 +83,10 @@ export default {
         },
         rank: {
           rookie: "hsl(var(--rank-rookie) / <alpha-value>)",
-          apprentice: "hsl(var(--rank-apprentice) / <alpha-value>)",
           challenger: "hsl(var(--rank-challenger) / <alpha-value>)",
+          elite: "hsl(var(--rank-elite) / <alpha-value>)",
           master: "hsl(var(--rank-master) / <alpha-value>)",
-          slayer: "hsl(var(--rank-slayer) / <alpha-value>)",
+          legend: "hsl(var(--rank-legend) / <alpha-value>)",
           oracle: "hsl(var(--rank-oracle) / <alpha-value>)",
           sage: "hsl(var(--rank-sage) / <alpha-value>)",
           prophet: "hsl(var(--rank-prophet) / <alpha-value>)",

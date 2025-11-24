@@ -983,8 +983,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         winners.map(async (winner) => {
           const user = await storage.getUser(winner.userId);
           
+          // Always recalculate rank from lifetime stars to ensure consistency
+          const correctRank = user ? calculateRank(user.stars) : winner.rank;
+          
           return {
             ...winner,
+            rank: correctRank,
           };
         })
       );
@@ -1004,8 +1008,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const winnersWithPremium = await Promise.all(
         winners.map(async (winner) => {
           const user = await storage.getUser(winner.userId);
+          
+          // Always recalculate rank from lifetime stars to ensure consistency
+          const correctRank = user ? calculateRank(user.stars) : winner.rank;
+          
           return {
             ...winner,
+            rank: correctRank,
           };
         })
       );

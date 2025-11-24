@@ -321,10 +321,10 @@ export const rankStyles: Record<BaseRank, string> = {
 // Rank colors (CSS classes)
 export const rankColors: Record<BaseRank, string> = {
   Rookie: "text-rank-rookie",
-  Challenger: "text-rank-apprentice",
-  Elite: "text-rank-challenger",
+  Challenger: "text-rank-challenger",
+  Elite: "text-rank-elite",
   Master: "text-rank-master",
-  Legend: "text-rank-slayer",
+  Legend: "text-rank-legend",
   Oracle: "text-rank-oracle",
   Sage: "text-rank-sage",
   Prophet: "text-rank-prophet",
