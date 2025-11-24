@@ -74,16 +74,51 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="flex-1 flex items-center justify-center">
-          <div className="max-w-md text-center space-y-6 px-4">
-            <div className="text-2xl font-mono font-bold" data-testid="text-no-predictions-title">
-              No predictions available yet
-            </div>
-            <div className="text-muted-foreground font-mono space-y-2" data-testid="text-no-predictions-message">
-              <p>Predictions are available 12 hours before each match starts.</p>
-              <div className="flex items-center justify-center gap-2 text-lg mt-4">
-                <Clock className="h-5 w-5" />
-                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
+        <div className="flex-1 flex flex-col">
+          {/* Sport Filter Toggle - Always visible */}
+          <div className="flex justify-center pt-8 pb-4">
+            <ToggleGroup 
+              type="single" 
+              value={leagueFilter}
+              onValueChange={handleLeagueFilterChange}
+              className="border border-border"
+              data-testid="toggle-sport-filter"
+            >
+              <ToggleGroupItem 
+                value="BOTH" 
+                className="font-mono text-sm px-6"
+                data-testid="toggle-filter-both"
+              >
+                ALL SPORTS
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="NBA" 
+                className="font-mono text-sm px-6"
+                data-testid="toggle-filter-nba"
+              >
+                NBA ONLY
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="EPL" 
+                className="font-mono text-sm px-6"
+                data-testid="toggle-filter-epl"
+              >
+                EPL ONLY
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center">
+            <div className="max-w-md text-center space-y-6 px-4">
+              <div className="text-2xl font-mono font-bold" data-testid="text-no-predictions-title">
+                No predictions available yet
+              </div>
+              <div className="text-muted-foreground font-mono space-y-2" data-testid="text-no-predictions-message">
+                <p>Predictions are available 12 hours before each match starts.</p>
+                <div className="flex items-center justify-center gap-2 text-lg mt-4">
+                  <Clock className="h-5 w-5" />
+                  <span data-testid="text-countdown">Next prediction in: {countdown}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -104,16 +139,51 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="flex-1 flex items-center justify-center">
-          <div className="max-w-md text-center space-y-6 px-4">
-            <div className="text-2xl font-mono font-bold" data-testid="text-end-of-day-title">
-              That's all for today!
-            </div>
-            <div className="text-muted-foreground font-mono space-y-2" data-testid="text-end-of-day-message">
-              <p>Predictions are available 12 hours before each match.</p>
-              <div className="flex items-center justify-center gap-2 text-lg mt-4">
-                <Clock className="h-5 w-5" />
-                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
+        <div className="flex-1 flex flex-col">
+          {/* Sport Filter Toggle - Always visible */}
+          <div className="flex justify-center pt-8 pb-4">
+            <ToggleGroup 
+              type="single" 
+              value={leagueFilter}
+              onValueChange={handleLeagueFilterChange}
+              className="border border-border"
+              data-testid="toggle-sport-filter"
+            >
+              <ToggleGroupItem 
+                value="BOTH" 
+                className="font-mono text-sm px-6"
+                data-testid="toggle-filter-both"
+              >
+                ALL SPORTS
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="NBA" 
+                className="font-mono text-sm px-6"
+                data-testid="toggle-filter-nba"
+              >
+                NBA ONLY
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="EPL" 
+                className="font-mono text-sm px-6"
+                data-testid="toggle-filter-epl"
+              >
+                EPL ONLY
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center">
+            <div className="max-w-md text-center space-y-6 px-4">
+              <div className="text-2xl font-mono font-bold" data-testid="text-end-of-day-title">
+                That's all for today!
+              </div>
+              <div className="text-muted-foreground font-mono space-y-2" data-testid="text-end-of-day-message">
+                <p>Predictions are available 12 hours before each match.</p>
+                <div className="flex items-center justify-center gap-2 text-lg mt-4">
+                  <Clock className="h-5 w-5" />
+                  <span data-testid="text-countdown">Next prediction in: {countdown}</span>
+                </div>
               </div>
             </div>
           </div>
