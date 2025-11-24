@@ -184,8 +184,12 @@ export function Header({ onMenuClick }: HeaderProps) {
               >
                 Log in
               </Button>
-              <Button asChild data-testid="button-signup" className="hover-elevate active-elevate-2">
-                <Link href="/signup">Sign up</Link>
+              <Button 
+                data-testid="button-signup" 
+                className="hover-elevate active-elevate-2"
+                onClick={showLoginModal}
+              >
+                Get started
               </Button>
             </div>
           )}

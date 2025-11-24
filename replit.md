@@ -11,6 +11,12 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 - All endpoints now use `calculateRank(user.stars)` instead of trusting stale database rank values
 - Ranks are now consistent across: main leaderboard, monthly leaderboard, monthly history, victory log, profile pages, and position displays
 
+**Authentication Fix:**
+- Removed broken email/password login form that was causing "500: Failed to login" errors
+- Updated LoginModal to use proper Replit Auth (OAuth) flow via `/api/login` endpoint
+- Users now see "Continue with Replit" button which supports Google, GitHub, Apple, and email login methods
+- Authentication is handled entirely by Replit's secure OAuth system
+
 ### User Preferences
 Preferred communication style: Simple, everyday language.
 
