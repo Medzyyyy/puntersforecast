@@ -53,7 +53,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
     -   **Weekly/Monthly Competitions:** Fair competitions that reset to 0★ at period start.
     -   **No Pay-to-Win:** Zero premium gates on gameplay. All users earn stars based on choice, performance, and rank multiplier only.
     -   **Audit Trail:** Points ledger stores base stars, multiplier, choice metadata for complete transparency.
-*   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis.
+*   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis. Users can filter predictions by sport (NBA only, EPL only, or all sports) using a toggle control on the home page. The "Next Prediction" button respects the current filter and fetches random predictions from the selected sport(s).
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions with automated winner capture.
 *   **Daily Bounty:** A single daily task offering random power-up rewards (Common 60%, Rare 30%, Epic 10%), resetting daily at midnight ET.
 *   **Social Interaction:** Real-time public match chat, direct messaging, and notifications.
