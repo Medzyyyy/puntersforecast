@@ -16,6 +16,13 @@ Preferred communication style: Simple, everyday language.
 
 ### System Architecture
 
+#### Public Access Design
+**Logged-Out User Experience:** The platform is designed to allow complete browsing access without requiring login. Logged-out users can view all predictions, analysis, leaderboards, team profiles, analytics, and user profiles. Login is only required when users attempt to perform actions:
+- **Public (No Login Required):** View predictions, analysis, leaderboards, team profiles, power rankings, player stats, user profiles, achievements, victory logs, monthly leaderboards
+- **Requires Login:** Making picks (AGREE/DISAGREE), following users, sending messages, match chat, claiming daily bounties, accessing notifications, changing settings, subscribing to premium
+
+All backend APIs for public content (predictions, leaderboards, profiles) are accessible without authentication. The frontend prompts users to log in only when they attempt protected actions.
+
 #### UI/UX Decisions
 The platform utilizes a retro monochrome, terminal-inspired design with monospace fonts and zero border radius, implemented with a custom design system built with Shadcn/ui and Radix UI primitives. It includes mobile viewport optimization.
 
