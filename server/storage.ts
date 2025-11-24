@@ -108,6 +108,7 @@ import {
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
+import { calculateRank } from "@shared/ranks";
 
 // Custom error classes for domain-specific failures
 export class PowerUpLimitExceededError extends Error {
@@ -1597,7 +1598,12 @@ export class DatabaseStorage implements IStorage {
           .from(users)
           .orderBy(desc(users.stars))
           .limit(100);
-        return result;
+        
+        // Recalculate ranks from lifetime stars to ensure consistency (same as other endpoints)
+        return result.map(entry => ({
+          ...entry,
+          rank: calculateRank(entry.stars),
+        }));
       } else {
         // Build date filter conditions
         const conditions = [];
@@ -1666,12 +1672,18 @@ export class DatabaseStorage implements IStorage {
             username: users.username,
             email: users.email,
             rank: users.rank,
+            stars: users.stars,
             streak: users.bestStreak,
           })
           .from(users)
           .orderBy(desc(users.bestStreak))
           .limit(100);
-        return result;
+        
+        // Recalculate ranks from lifetime stars to ensure consistency
+        return result.map(entry => ({
+          ...entry,
+          rank: calculateRank(entry.stars),
+        }));
       } else {
         // For daily/weekly, calculate best streak within the period
         const allPicksInPeriod = await db
@@ -1744,14 +1756,20 @@ export class DatabaseStorage implements IStorage {
           username: users.username,
           email: users.email,
           rank: users.rank,
+          stars: users.stars,
           followers: sql<number>`COUNT(*)`.as("followers"),
         })
         .from(follows)
         .innerJoin(users, eq(follows.followeeId, users.id))
-        .groupBy(follows.followeeId, users.username, users.email, users.rank)
+        .groupBy(follows.followeeId, users.username, users.email, users.rank, users.stars)
         .orderBy(desc(sql`COUNT(*)`))
         .limit(100);
-      return result;
+      
+      // Recalculate ranks from lifetime stars to ensure consistency
+      return result.map(entry => ({
+        ...entry,
+        rank: calculateRank(entry.stars),
+      }));
     }
 
     return [];
