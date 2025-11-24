@@ -8,15 +8,29 @@ import { RefreshCw, Clock, TrendingUp } from "lucide-react";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+
+type LeagueFilter = 'BOTH' | 'NBA' | 'EPL';
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
+  const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('BOTH');
   const countdown = useNextPredictionCountdown();
   const { data: utilityData } = useUtilityTier();
 
+  // Build query URL with league filter
+  const buildQueryUrl = () => {
+    const params = new URLSearchParams();
+    if (leagueFilter !== 'BOTH') {
+      params.append('league', leagueFilter);
+    }
+    const queryString = params.toString();
+    return `/api/predictions/random/${refreshKey}${queryString ? `?${queryString}` : ''}`;
+  };
+
   const { data: prediction, isLoading, error } = useQuery<any>({
-    queryKey: ["/api/predictions/random", refreshKey],
+    queryKey: [buildQueryUrl()],
     enabled: true, // Always enabled, works for both auth and non-auth users
     staleTime: 0, // Override global staleTime - always fetch fresh predictions
     refetchOnMount: true, // Refetch when component mounts
@@ -24,6 +38,13 @@ export default function Home() {
 
   const handleRefresh = () => {
     setRefreshKey(prev => prev + 1);
+  };
+
+  const handleLeagueFilterChange = (value: string) => {
+    if (value && (value === 'BOTH' || value === 'NBA' || value === 'EPL')) {
+      setLeagueFilter(value as LeagueFilter);
+      setRefreshKey(prev => prev + 1);
+    }
   };
 
   if (isLoading) {
@@ -116,6 +137,39 @@ export default function Home() {
           <div className="max-w-5xl mx-auto">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-4">
+                {/* Sport Filter Toggle */}
+                <div className="flex justify-center">
+                  <ToggleGroup 
+                    type="single" 
+                    value={leagueFilter}
+                    onValueChange={handleLeagueFilterChange}
+                    className="border border-border"
+                    data-testid="toggle-sport-filter"
+                  >
+                    <ToggleGroupItem 
+                      value="BOTH" 
+                      className="font-mono text-sm px-6"
+                      data-testid="toggle-filter-both"
+                    >
+                      ALL SPORTS
+                    </ToggleGroupItem>
+                    <ToggleGroupItem 
+                      value="NBA" 
+                      className="font-mono text-sm px-6"
+                      data-testid="toggle-filter-nba"
+                    >
+                      NBA ONLY
+                    </ToggleGroupItem>
+                    <ToggleGroupItem 
+                      value="EPL" 
+                      className="font-mono text-sm px-6"
+                      data-testid="toggle-filter-epl"
+                    >
+                      EPL ONLY
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+
                 {/* Assist Mode Banner - Bottom 50% players get extra tools */}
                 {isAuthenticated && utilityData && utilityData.tier === 'assist' && (
                   <Card className="border-2 border-green-500 bg-green-500/10" data-testid="assist-mode-banner">

@@ -314,6 +314,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get user ID from custom auth session
       const userId = req.session?.userId;
       
+      // Get sport filter from query parameter (NBA, EPL, or BOTH)
+      const leagueFilter = (req.query.league as string)?.toUpperCase() || 'BOTH';
+      
       // Get today's date in Melbourne timezone for gold lottery
       const now = new Date();
       const todayUTC = getETDateKey();
@@ -326,6 +329,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const activeMatches = matches.filter(m => {
         // Only show SCHEDULED matches - once LIVE, they disappear from hero page
         if (m.status !== "SCHEDULED") return false;
+        
+        // Filter by league if specified
+        if (leagueFilter !== 'BOTH' && m.league !== leagueFilter) return false;
         
         const matchTime = new Date(m.startTime).getTime();
         const twelveHoursBefore = matchTime - (12 * 60 * 60 * 1000);
