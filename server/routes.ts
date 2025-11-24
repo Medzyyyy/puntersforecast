@@ -8,6 +8,7 @@ import { db } from "./db";
 import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
 import { updateUserStars, checkAllAchievements } from "./rank-system";
+import { calculateRank } from "@shared/ranks";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
@@ -943,11 +944,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         leaderboard.map(async (entry, index) => {
           const user = await storage.getUser(entry.userId);
           
+          // Always recalculate rank from lifetime stars to ensure consistency
+          const correctRank = user ? calculateRank(user.stars) : entry.rank;
+          
           return {
             position: index + 1,
             userId: entry.userId,
             username: entry.username,
-            rank: entry.rank,
+            rank: correctRank,
             stars: entry.stars || 0,
           };
         })
@@ -1097,11 +1101,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(500).json({ message: "Failed to calculate position" });
       }
 
+      // Always recalculate rank from lifetime stars to ensure consistency
+      const correctRank = calculateRank(user.stars);
+      
       res.json({
         position: positionData.position,
         userId: user.id,
         username: user.username || user.email,
-        rank: user.rank,
+        rank: correctRank,
         stars: positionData.stars,
         gapToFirst: positionData.gapToFirst,
         topUserStars: positionData.topUserStars,
@@ -1133,8 +1140,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             })
             .filter(title => title !== "");
           
+          // Always recalculate rank from lifetime stars to ensure consistency
+          // This prevents stale rank data from showing incorrect values
+          const correctRank = user ? calculateRank(user.stars) : entry.rank;
+          
           return {
             ...entry,
+            rank: correctRank,
             position: index + 1,
             achievements,
           };
@@ -1748,11 +1760,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const following = await storage.getFollowing(userId);
       const weeklyWinCount = await storage.getUserWeeklyWinCount(userId);
 
+      // Always recalculate rank from lifetime stars to ensure consistency
+      const correctRank = calculateRank(user.stars);
+      
       res.json({
         user: {
           id: user.id,
           username: user.username || user.email || "Unknown",
-          rank: user.rank,
+          rank: correctRank,
           stars: user.stars,
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
