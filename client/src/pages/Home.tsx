@@ -16,7 +16,7 @@ export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
   const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('BOTH');
-  const countdown = useNextPredictionCountdown();
+  const countdown = useNextPredictionCountdown(leagueFilter);
   const { data: utilityData } = useUtilityTier();
 
   // Build query URL with league filter
