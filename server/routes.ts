@@ -313,10 +313,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lockedAt: new Date().toISOString(),
       };
 
+      // Fetch consensus data immediately if consensus_peek is activated
+      let consensusData = null;
+      if (validatedPowerUps.includes('consensus_peek')) {
+        // Get user pick to ensure they haven't already picked
+        const userPick = await storage.getUserPickForMatch(userId, matchId);
+        consensusData = await getCommunityStatsWithAuth(matchId, req, userPick);
+      }
+
       res.json({
         success: true,
         matchId,
         activePowerUps: validatedPowerUps,
+        consensusData, // Return consensus immediately for instant display
       });
     } catch (error: any) {
       console.error("Error locking power-ups:", error);

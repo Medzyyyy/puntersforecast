@@ -612,14 +612,42 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                           throw new Error(error.error || 'Failed to lock power-ups');
                         }
 
+                        const result = await response.json();
+
                         // Success - update frontend state
                         setPowerUpsConfirmed(true);
                         
-                        // Invalidate all prediction queries to fetch fresh data with consensus
-                        await Promise.all([
-                          queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
-                          queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] }),
-                        ]);
+                        // If consensus data was returned, update cache immediately for instant display
+                        if (result.consensusData) {
+                          // Update spotlight query
+                          queryClient.setQueryData(["/api/predictions/spotlight"], (old: any) => {
+                            if (!old) return old;
+                            return { ...old, communityStats: result.consensusData };
+                          });
+                          
+                          // Update ALL random prediction queries (handles different refreshKeys/filters)
+                          queryClient.setQueriesData(
+                            { 
+                              predicate: (query) => {
+                                const key = query.queryKey[0];
+                                return typeof key === 'string' && key.startsWith('/api/predictions/random');
+                              }
+                            },
+                            (old: any) => {
+                              if (!old) return old;
+                              return { ...old, communityStats: result.consensusData };
+                            }
+                          );
+                        }
+                        
+                        // Background refetch to ensure consistency
+                        queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
+                        queryClient.invalidateQueries({ 
+                          predicate: (query) => {
+                            const key = query.queryKey[0];
+                            return typeof key === 'string' && key.startsWith('/api/predictions/random');
+                          }
+                        });
                         
                         toast({
                           title: "Power-Ups Locked In!",
