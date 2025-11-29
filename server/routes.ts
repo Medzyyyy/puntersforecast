@@ -263,6 +263,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * POST /api/powerups/lock
+   * Lock in tactical power-ups for a match (stores activation in session)
+   */
+  app.post("/api/powerups/lock", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { matchId, powerUps } = req.body;
+      if (!matchId || !powerUps || !Array.isArray(powerUps)) {
+        return res.status(400).json({ error: "Missing matchId or powerUps array" });
+      }
+
+      // Validate each power-up in inventory
+      const inventory = await storage.getPowerUpInventory(userId);
+      const validatedPowerUps = [];
+
+      for (const powerUpType of powerUps) {
+        // Skip streak_protection (daily free, no inventory check needed)
+        if (powerUpType === 'streak_protection') {
+          const user = await storage.getUser(userId);
+          if (user && user.streakProtectionsUsedToday < 1) {
+            validatedPowerUps.push(powerUpType);
+          }
+          continue;
+        }
+
+        // Validate inventory for tactical power-ups
+        const item = inventory.find(i => i.powerUpType === powerUpType && i.quantity > 0);
+        if (item) {
+          validatedPowerUps.push(powerUpType);
+        } else {
+          return res.status(400).json({ 
+            error: `Power-up ${powerUpType} not available in inventory` 
+          });
+        }
+      }
+
+      // Store activation in session (match-scoped)
+      if (!req.session.activePowerUps) {
+        req.session.activePowerUps = {};
+      }
+      req.session.activePowerUps[matchId] = {
+        powerUps: validatedPowerUps,
+        lockedAt: new Date().toISOString(),
+      };
+
+      res.json({
+        success: true,
+        matchId,
+        activePowerUps: validatedPowerUps,
+      });
+    } catch (error: any) {
+      console.error("Error locking power-ups:", error);
+      res.status(500).json({ error: "Failed to lock power-ups" });
+    }
+  });
+
   // Database initialization endpoint - visit this once after deployment to set up production database
   app.get('/api/admin/init-database', async (req, res) => {
     try {
@@ -490,11 +551,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const dailyGold = await storage.getDailyGold(goldDate);
       const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === scheduledMatch.id;
 
+      // Fetch community stats with authorization check
       let communityStats = null;
-      if (userPick) {
-        const counter = await storage.getCommunityCounter(scheduledMatch.id);
-        if (counter) {
-          const totalCount = counter.agreeCount + counter.disagreeCount;
+      const counter = await storage.getCommunityCounter(scheduledMatch.id);
+      if (counter) {
+        const totalCount = counter.agreeCount + counter.disagreeCount;
+        
+        // Check if user is authorized to view consensus
+        const isPublic = totalCount >= 25; // Public threshold
+        const hasConsensusPeek = req.session.activePowerUps?.[scheduledMatch.id]?.powerUps?.includes('consensus_peek');
+        
+        // Only return stats if public OR user has consensus peek active
+        if (isPublic || hasConsensusPeek) {
           communityStats = {
             agreeCount: counter.agreeCount,
             disagreeCount: counter.disagreeCount,
@@ -717,6 +785,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           achievementId: "first_pick",
           progress: 1,
         });
+      }
+
+      // Clear session power-up activation after successful pick
+      if (req.session.activePowerUps && req.session.activePowerUps[validated.matchId]) {
+        delete req.session.activePowerUps[validated.matchId];
       }
 
       res.json({ success: true });

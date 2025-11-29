@@ -593,12 +593,43 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                 {/* Lock In / Reset Button */}
                 {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek) && (
                   <Button
-                    onClick={() => {
-                      setPowerUpsConfirmed(true);
-                      toast({
-                        title: "Power-Ups Locked In!",
-                        description: "Your selected power-ups are now active. Make your pick!",
-                      });
+                    onClick={async () => {
+                      // Build array of active power-ups
+                      const activePowerUps = [];
+                      if (useStreakProtection) activePowerUps.push('streak_protection');
+                      if (useSecondChance) activePowerUps.push('second_chance');
+                      if (useInsightPeek) activePowerUps.push('insight_peek');
+                      if (useConsensusPeek) activePowerUps.push('consensus_peek');
+
+                      try {
+                        // Call backend to lock in power-ups (stores in session)
+                        const response = await apiRequest('POST', '/api/powerups/lock', {
+                          matchId: data.match.id,
+                          powerUps: activePowerUps,
+                        });
+
+                        if (!response.ok) {
+                          const error = await response.json();
+                          throw new Error(error.error || 'Failed to lock power-ups');
+                        }
+
+                        // Success - update frontend state
+                        setPowerUpsConfirmed(true);
+                        
+                        // Invalidate spotlight to fetch fresh data with consensus
+                        await queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
+                        
+                        toast({
+                          title: "Power-Ups Locked In!",
+                          description: "Your selected power-ups are now active. Make your pick!",
+                        });
+                      } catch (error: any) {
+                        toast({
+                          title: "Error",
+                          description: error.message || "Failed to lock in power-ups",
+                          variant: "destructive",
+                        });
+                      }
                     }}
                     className="w-full font-mono text-sm"
                     data-testid="button-lock-in-powerups"
