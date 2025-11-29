@@ -615,8 +615,11 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                         // Success - update frontend state
                         setPowerUpsConfirmed(true);
                         
-                        // Invalidate spotlight to fetch fresh data with consensus
-                        await queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
+                        // Invalidate all prediction queries to fetch fresh data with consensus
+                        await Promise.all([
+                          queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
+                          queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] }),
+                        ]);
                         
                         toast({
                           title: "Power-Ups Locked In!",

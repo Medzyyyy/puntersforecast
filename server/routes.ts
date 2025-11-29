@@ -364,6 +364,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Helper function to get community stats with authorization check
+  async function getCommunityStatsWithAuth(matchId: string, req: any, userPick: any) {
+    // Don't show consensus to users who already picked
+    if (userPick) {
+      return null;
+    }
+
+    const counter = await storage.getCommunityCounter(matchId);
+    if (!counter) {
+      return null;
+    }
+
+    const totalCount = counter.agreeCount + counter.disagreeCount;
+    
+    // Check if user is authorized to view consensus
+    const isPublic = totalCount >= 25; // Public threshold
+    const hasConsensusPeek = req.session?.activePowerUps?.[matchId]?.powerUps?.includes('consensus_peek');
+    
+    // Only return stats if public OR user has consensus peek active
+    if (isPublic || hasConsensusPeek) {
+      // Calculate percentages if there are any picks
+      const agreePercent = totalCount > 0 ? Math.round((counter.agreeCount / totalCount) * 100) : 0;
+      const disagreePercent = totalCount > 0 ? Math.round((counter.disagreeCount / totalCount) * 100) : 0;
+      
+      return {
+        agreeCount: counter.agreeCount,
+        disagreeCount: counter.disagreeCount,
+        totalCount,
+        agreePercent,
+        disagreePercent,
+      };
+    }
+
+    return null;
+  }
+
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
@@ -512,7 +548,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
         isGold,
         userPick: userPick ? { choice: userPick.choice } : undefined,
-        communityStats: null, // Always null on public endpoint
+        communityStats: await getCommunityStatsWithAuth(randomMatch.id, req, userPick),
       });
     } catch (error) {
       console.error("Error fetching random prediction:", error);
@@ -552,30 +588,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === scheduledMatch.id;
 
       // Fetch community stats with authorization check
-      let communityStats = null;
-      const counter = await storage.getCommunityCounter(scheduledMatch.id);
-      if (counter) {
-        const totalCount = counter.agreeCount + counter.disagreeCount;
-        
-        // Check if user is authorized to view consensus
-        const isPublic = totalCount >= 25; // Public threshold
-        const hasConsensusPeek = req.session.activePowerUps?.[scheduledMatch.id]?.powerUps?.includes('consensus_peek');
-        
-        // Only return stats if public OR user has consensus peek active
-        if (isPublic || hasConsensusPeek) {
-          // Calculate percentages if there are any picks
-          const agreePercent = totalCount > 0 ? Math.round((counter.agreeCount / totalCount) * 100) : 0;
-          const disagreePercent = totalCount > 0 ? Math.round((counter.disagreeCount / totalCount) * 100) : 0;
-          
-          communityStats = {
-            agreeCount: counter.agreeCount,
-            disagreeCount: counter.disagreeCount,
-            totalCount,
-            agreePercent,
-            disagreePercent,
-          };
-        }
-      }
+      const communityStats = await getCommunityStatsWithAuth(scheduledMatch.id, req, userPick);
 
       // Analysis is now available to everyone - focusing on community building
       const user = await storage.getUser(userId);
