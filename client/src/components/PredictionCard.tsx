@@ -652,7 +652,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                   {useConsensusPeek && <div>👥 Consensus Peek</div>}
                 </div>
                 <div className="font-mono text-xs text-center text-muted-foreground mt-2">
-                  These will be applied to your next pick
+                  These will be applied to THIS match only
                 </div>
               </div>
             )}
