@@ -4,13 +4,6 @@
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily NBA and EPL match predictions. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
 ### Recent Updates (November 24, 2025)
-**Maintenance Mode (November 24, 2025):**
-- Implemented site-wide maintenance mode blocking all access until December 1st, 2025
-- Created professional "Under Construction" page with launch date countdown
-- Automatic unlock on Monday, December 1st at midnight ET
-- Users will see maintenance message instead of normal site content
-
-
 **Rank System Fixes (November 24, 2025):**
 - Fixed rank color system: Renamed CSS variables from old rank names (apprentice, slayer) to new rank names (challenger, elite, legend)
 - Updated all color mappings to ensure Challenger displays in purple (hue 280), Elite in orange (hue 25), and Legend in pink (hue 350)
