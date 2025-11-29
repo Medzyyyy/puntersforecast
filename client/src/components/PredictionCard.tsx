@@ -324,7 +324,12 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
       // Invalidate both endpoints and power-ups cache
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
-        queryClient.invalidateQueries({ queryKey: ["/api/predictions/random"] }),
+        queryClient.invalidateQueries({ 
+          predicate: (query) => {
+            const key = query.queryKey[0];
+            return typeof key === 'string' && key.startsWith('/api/predictions/random');
+          }
+        }),
         queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] }),
       ]);
       
