@@ -38,7 +38,6 @@ import Analytics from "@/pages/Analytics";
 import BettingLab from "@/pages/BettingLab";
 import TeamDetail from "@/pages/TeamDetail";
 import Admin from "@/pages/Admin";
-import Maintenance from "@/pages/Maintenance";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -118,21 +117,6 @@ function App() {
   useEffect(() => {
     initializeAnalytics();
   }, []);
-
-  // Maintenance mode: Block access until December 1st, 2025
-  const isUnderMaintenance = () => {
-    const now = new Date();
-    const launchDate = new Date('2025-12-01T00:00:00-05:00'); // December 1st, 2025 at midnight ET
-    return now < launchDate;
-  };
-
-  if (isUnderMaintenance()) {
-    return (
-      <ThemeProvider>
-        <Maintenance />
-      </ThemeProvider>
-    );
-  }
 
   return (
     <QueryClientProvider client={queryClient}>
