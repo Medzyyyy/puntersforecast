@@ -600,27 +600,6 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                     🔒 Lock In Power-Ups
                   </Button>
                 )}
-                
-                {powerUpsConfirmed && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setPowerUpsConfirmed(false);
-                      setUseStreakProtection(false);
-                      setUseSecondChance(false);
-                      setUseInsightPeek(false);
-                      setUseConsensusPeek(false);
-                      toast({
-                        title: "Power-Ups Reset",
-                        description: "You can now select different power-ups",
-                      });
-                    }}
-                    className="w-full font-mono text-sm"
-                    data-testid="button-reset-powerups"
-                  >
-                    ↻ Reset Selection
-                  </Button>
-                )}
               </div>
             )}
 
