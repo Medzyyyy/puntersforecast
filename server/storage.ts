@@ -1652,6 +1652,8 @@ export class DatabaseStorage implements IStorage {
           rank: users.rank,
           correctDisagrees: sql<number>`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' AND ${grading.isMachineCorrect} = false THEN 1 END)`.as("correctDisagrees"),
           totalDisagrees: sql<number>`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' THEN 1 END)`.as("totalDisagrees"),
+          currentWeeklyChampion: users.currentWeeklyChampion,
+          currentMonthlyChampion: users.currentMonthlyChampion,
         })
         .from(picks)
         .innerJoin(users, eq(picks.userId, users.id))
@@ -1663,7 +1665,7 @@ export class DatabaseStorage implements IStorage {
       }
 
       const result = await query
-        .groupBy(picks.userId, users.username, users.email, users.rank)
+        .groupBy(picks.userId, users.username, users.email, users.rank, users.currentWeeklyChampion, users.currentMonthlyChampion)
         .having(sql`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' THEN 1 END) > 0`)
         .orderBy(desc(sql`COUNT(CASE WHEN ${picks.choice} = 'DISAGREE' AND ${grading.isMachineCorrect} = false THEN 1 END)`))
         .limit(100);
@@ -1678,6 +1680,8 @@ export class DatabaseStorage implements IStorage {
             rank: users.rank,
             stars: users.stars,
             streak: users.bestStreak,
+            currentWeeklyChampion: users.currentWeeklyChampion,
+            currentMonthlyChampion: users.currentMonthlyChampion,
           })
           .from(users)
           .orderBy(desc(users.bestStreak))
@@ -1762,10 +1766,12 @@ export class DatabaseStorage implements IStorage {
           rank: users.rank,
           stars: users.stars,
           followers: sql<number>`COUNT(*)`.as("followers"),
+          currentWeeklyChampion: users.currentWeeklyChampion,
+          currentMonthlyChampion: users.currentMonthlyChampion,
         })
         .from(follows)
         .innerJoin(users, eq(follows.followeeId, users.id))
-        .groupBy(follows.followeeId, users.username, users.email, users.rank, users.stars)
+        .groupBy(follows.followeeId, users.username, users.email, users.rank, users.stars, users.currentWeeklyChampion, users.currentMonthlyChampion)
         .orderBy(desc(sql`COUNT(*)`))
         .limit(100);
       
