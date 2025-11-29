@@ -430,14 +430,13 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
 
         </div>
 
-        {/* Community Consensus View - Available to all when threshold met OR when Consensus Peek is locked in */}
-        {!hasPicked && isAuthenticated && data.communityStats && 
-         (data.communityStats.totalCount >= 25 || (powerUpsConfirmed && useConsensusPeek)) && (
+        {/* Community Consensus View - Backend gates this based on authorization */}
+        {!hasPicked && isAuthenticated && data.communityStats && (
           <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
             <div className="font-mono text-xs text-muted-foreground mb-1 flex items-center justify-between">
               <span>COMMUNITY CONSENSUS</span>
-              {powerUpsConfirmed && useConsensusPeek && data.communityStats.totalCount < 25 && (
-                <Badge variant="outline" className="text-xs">👥 Consensus Peek Active</Badge>
+              {data.communityStats.totalCount < 25 && (
+                <Badge variant="outline" className="text-xs">Consensus Peek Active</Badge>
               )}
             </div>
             <div className="font-mono text-sm">

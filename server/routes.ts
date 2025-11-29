@@ -563,12 +563,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Only return stats if public OR user has consensus peek active
         if (isPublic || hasConsensusPeek) {
+          // Calculate percentages if there are any picks
+          const agreePercent = totalCount > 0 ? Math.round((counter.agreeCount / totalCount) * 100) : 0;
+          const disagreePercent = totalCount > 0 ? Math.round((counter.disagreeCount / totalCount) * 100) : 0;
+          
           communityStats = {
             agreeCount: counter.agreeCount,
             disagreeCount: counter.disagreeCount,
             totalCount,
-            agreePercent: totalCount >= 25 ? Math.round((counter.agreeCount / totalCount) * 100) : 0,
-            disagreePercent: totalCount >= 25 ? Math.round((counter.disagreeCount / totalCount) * 100) : 0,
+            agreePercent,
+            disagreePercent,
           };
         }
       }
