@@ -20,6 +20,8 @@ interface FollowerUser {
   rank: string;
   stars: number;
   isPremium: boolean;
+  currentWeeklyChampion?: boolean;
+  currentMonthlyChampion?: boolean;
 }
 
 interface ProfileData {
@@ -32,6 +34,8 @@ interface ProfileData {
     bestStreak: number;
     weeklyWinCount: number;
     isPremium?: boolean;
+    currentWeeklyChampion?: boolean;
+    currentMonthlyChampion?: boolean;
   };
   stats: {
     totalPicks: number;
@@ -175,7 +179,12 @@ export default function Profile() {
               <div className="flex items-center gap-3">
                 <RankTag rank={data.user.rank as any} />
                 <CardTitle className="text-2xl font-mono flex items-center gap-2" data-testid="text-username">
-                  <UsernameBadge username={data.user.username} isPremium={data.user.isPremium || false} />
+                  <UsernameBadge 
+                    username={data.user.username} 
+                    isPremium={data.user.isPremium || false}
+                    currentWeeklyChampion={data.user.currentWeeklyChampion}
+                    currentMonthlyChampion={data.user.currentMonthlyChampion}
+                  />
                   <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
               </div>
@@ -248,7 +257,12 @@ export default function Profile() {
                           <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`follower-${follower.id}`}>
                             <RankTag rank={follower.rank as any} />
                             <span className="font-mono font-semibold">
-                              <UsernameBadge username={follower.username} isPremium={follower.isPremium} />
+                              <UsernameBadge 
+                                username={follower.username} 
+                                isPremium={follower.isPremium}
+                                currentWeeklyChampion={follower.currentWeeklyChampion}
+                                currentMonthlyChampion={follower.currentMonthlyChampion}
+                              />
                             </span>
                           </button>
                         </Link>
@@ -295,7 +309,12 @@ export default function Profile() {
                           <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`following-${user.id}`}>
                             <RankTag rank={user.rank as any} />
                             <span className="font-mono font-semibold">
-                              <UsernameBadge username={user.username} isPremium={user.isPremium} />
+                              <UsernameBadge 
+                                username={user.username} 
+                                isPremium={user.isPremium}
+                                currentWeeklyChampion={user.currentWeeklyChampion}
+                                currentMonthlyChampion={user.currentMonthlyChampion}
+                              />
                             </span>
                           </button>
                         </Link>

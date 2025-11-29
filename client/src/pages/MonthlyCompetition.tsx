@@ -82,7 +82,7 @@ export default function MonthlyCompetition() {
           Monthly Competition
         </h1>
         <p className="text-muted-foreground font-mono text-sm">
-          $50 prize for the most stars each month
+          Crown badge for the most stars each month
         </p>
       </div>
 
@@ -116,7 +116,7 @@ export default function MonthlyCompetition() {
                       'Current Month'
                     )}
                   </div>
-                  <div className="text-2xl font-mono font-bold text-purple-500">$50.00 Prize</div>
+                  <div className="text-2xl font-mono font-bold text-purple-500">Crown Badge</div>
                 </div>
 
                 {currentLeader && (
@@ -302,8 +302,8 @@ export default function MonthlyCompetition() {
             <ul className="space-y-1">
               <li>• Monthly competition runs from 1st to last day of each month (ET timezone)</li>
               <li>• Winner is automatically captured on last day of month at 11:59 PM</li>
-              <li>• #1 player on the monthly leaderboard wins $50</li>
-              <li>• Prize is confirmed and paid by admin via PayPal</li>
+              <li>• #1 player on the monthly leaderboard earns Crown Badge</li>
+              <li>• Badge displayed on profile, chat, and leaderboards until dethroned</li>
             </ul>
           </div>
         </>

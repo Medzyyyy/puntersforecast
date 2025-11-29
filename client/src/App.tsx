@@ -9,6 +9,7 @@ import { NavigationMenu } from "@/components/NavigationMenu";
 import { CookieBanner } from "@/components/CookieBanner";
 import { LoginModal } from "@/components/LoginModal";
 import CompetitionModal from "@/components/CompetitionModal";
+import AnnouncementBanner from "@/components/AnnouncementBanner";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthModalProvider } from "@/contexts/AuthModalContext";
 import { useState, useEffect } from "react";
@@ -68,6 +69,7 @@ function Router() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <AnnouncementBanner />
       <Header onMenuClick={() => setMenuOpen(true)} />
       
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

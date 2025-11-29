@@ -23,6 +23,8 @@ interface LeaderboardEntry {
   followers?: number;
   achievements: string[];
   isPremium: boolean;
+  currentWeeklyChampion?: boolean;
+  currentMonthlyChampion?: boolean;
 }
 
 type Period = "weekly" | "monthly";
@@ -114,7 +116,7 @@ function WeeklyCompetition() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500" />
             <div className="text-left">
-              <div className="text-yellow-500 font-bold text-xs sm:text-sm">$20 USD WEEKLY COMPETITION</div>
+              <div className="text-yellow-500 font-bold text-xs sm:text-sm">WEEKLY COMPETITION</div>
               <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
             </div>
           </div>
@@ -139,11 +141,11 @@ function WeeklyCompetition() {
             </div>
             
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
-              <h3 className="text-yellow-500 font-bold mb-2">PRIZE</h3>
+              <h3 className="text-yellow-500 font-bold mb-2">REWARD</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-yellow-500 font-bold">$20 USD</span> paid via PayPal</p>
+                <p>• <span className="text-yellow-500 font-bold">Trophy Badge</span> until next champion</p>
                 <p>• Winner announced in Victory Log</p>
-                <p>• Prize paid within 48 hours of week end</p>
+                <p>• Badge displayed on profile, chat, and leaderboards</p>
               </div>
             </div>
             
@@ -254,7 +256,7 @@ function MonthlyCompetition() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-purple-500" />
             <div className="text-left">
-              <div className="text-purple-500 font-bold text-xs sm:text-sm">$50 USD MONTHLY COMPETITION</div>
+              <div className="text-purple-500 font-bold text-xs sm:text-sm">MONTHLY COMPETITION</div>
               <div className="text-muted-foreground text-xs">Month ends in: <span className="text-purple-500 font-bold">{timeLeft}</span></div>
             </div>
           </div>
@@ -279,11 +281,11 @@ function MonthlyCompetition() {
             </div>
             
             <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
-              <h3 className="text-purple-500 font-bold mb-2">PRIZE</h3>
+              <h3 className="text-purple-500 font-bold mb-2">REWARD</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-purple-500 font-bold">$50 USD</span> paid via PayPal</p>
+                <p>• <span className="text-purple-500 font-bold">Crown Badge</span> until next champion</p>
                 <p>• Winner announced in Victory Log</p>
-                <p>• Prize paid within 48 hours of month end</p>
+                <p>• Badge displayed on profile, chat, and leaderboards</p>
               </div>
             </div>
             
@@ -388,10 +390,10 @@ export default function Leaderboards() {
         <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
           <TabsList className="grid w-full max-w-2xl grid-cols-2">
             <TabsTrigger value="weekly" data-testid="tab-weekly">
-              Weekly ($20 USD)
+              Weekly
             </TabsTrigger>
             <TabsTrigger value="monthly" data-testid="tab-monthly">
-              Monthly ($50 USD)
+              Monthly
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -454,7 +456,12 @@ export default function Leaderboards() {
                   <RankTag rank={entry.rank as any} showAbbreviation={true} />
                 </div>
                 <div className="col-span-3 font-semibold truncate">
-                  <UsernameBadge username={entry.username} isPremium={entry.isPremium} />
+                  <UsernameBadge 
+                    username={entry.username} 
+                    isPremium={entry.isPremium}
+                    currentWeeklyChampion={entry.currentWeeklyChampion}
+                    currentMonthlyChampion={entry.currentMonthlyChampion}
+                  />
                 </div>
                 <div className="col-span-2">
                   {board === "stars" && `${entry.stars}★`}

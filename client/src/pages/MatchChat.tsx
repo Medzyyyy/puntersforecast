@@ -25,6 +25,8 @@ interface ChatMessage {
   rank?: string;
   weeklyWinCount?: number;
   isPremium?: boolean;
+  currentWeeklyChampion?: boolean;
+  currentMonthlyChampion?: boolean;
   isGuest?: boolean;
   guestUsername?: string;
   createdAt: string;
@@ -322,7 +324,12 @@ export default function MatchChat() {
                     </>
                   ) : (
                     <>
-                      [{msg.rank}] <UsernameBadge username={msg.username || "Unknown"} isPremium={msg.isPremium || false} />
+                      [{msg.rank}] <UsernameBadge 
+                        username={msg.username || "Unknown"} 
+                        isPremium={msg.isPremium || false}
+                        currentWeeklyChampion={msg.currentWeeklyChampion}
+                        currentMonthlyChampion={msg.currentMonthlyChampion}
+                      />
                       {msg.weeklyWinCount !== undefined && msg.weeklyWinCount > 0 && (
                         <span className="ml-1">
                           <TrophyBadge count={msg.weeklyWinCount} />

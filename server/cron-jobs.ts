@@ -375,6 +375,14 @@ async function captureWeeklyWinner() {
     
     const winner = leaderboard[0];
     
+    // Clear previous weekly champion badge (set all to false)
+    await db.update(users).set({ currentWeeklyChampion: false });
+    
+    // Set new weekly champion badge
+    await db.update(users)
+      .set({ currentWeeklyChampion: true })
+      .where(eq(users.id, winner.userId));
+    
     // Store the winner permanently
     await storage.createWeeklyWinner({
       weekStartDate: start,
@@ -383,10 +391,10 @@ async function captureWeeklyWinner() {
       username: winner.username,
       stars: winner.stars || 0,
       rank: winner.rank,
-      prizeAmount: 20,
+      prizeAmount: null, // No cash prize - trophy badge only
     });
     
-    console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.stars} stars`);
+    console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.stars} stars (Trophy badge awarded)`);
   } catch (error) {
     console.error("[CRON] Error capturing weekly winner:", error);
   }
@@ -452,7 +460,14 @@ async function captureMonthlyWinner() {
     
     const winner = leaderboard[0];
     
-    // All users are now equal in the community-first platform
+    // Clear previous monthly champion badge (set all to false)
+    await db.update(users).set({ currentMonthlyChampion: false });
+    
+    // Set new monthly champion badge
+    await db.update(users)
+      .set({ currentMonthlyChampion: true })
+      .where(eq(users.id, winner.userId));
+    
     // Store the winner permanently
     await storage.createMonthlyWinner({
       monthStartDate: start,
@@ -461,10 +476,10 @@ async function captureMonthlyWinner() {
       username: winner.username || "Unknown",
       stars: winner.stars || 0,
       rank: winner.rank,
-      prizeAmount: 50,
+      prizeAmount: null, // No cash prize - crown badge only
     });
     
-    console.log(`[CRON] Monthly winner captured: ${winner.username} with ${winner.stars} stars`);
+    console.log(`[CRON] Monthly winner captured: ${winner.username} with ${winner.stars} stars (Crown badge awarded)`);
   } catch (error) {
     console.error("[CRON] Error capturing monthly winner:", error);
   }

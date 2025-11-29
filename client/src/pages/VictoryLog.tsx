@@ -36,7 +36,7 @@ export default function VictoryLog() {
           Victory Log
         </h1>
         <p className="text-muted-foreground font-mono text-sm">
-          Weekly competition winners ($20 prizes)
+          Hall of champions - Weekly and monthly trophy winners
         </p>
       </div>
 
@@ -51,7 +51,7 @@ export default function VictoryLog() {
                   Monthly Competition
                 </div>
                 <div className="text-sm text-muted-foreground">
-                  $50 prize for the month's top performer
+                  Crown badge for the month's top performer
                 </div>
               </div>
             </div>

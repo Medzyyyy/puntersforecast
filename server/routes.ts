@@ -932,11 +932,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: users.username,
           rank: users.rank,
           stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+          currentWeeklyChampion: users.currentWeeklyChampion,
+          currentMonthlyChampion: users.currentMonthlyChampion,
         })
         .from(pointsLedger)
         .innerJoin(users, eq(pointsLedger.userId, users.id))
         .where(and(gte(pointsLedger.createdAt, start), lte(pointsLedger.createdAt, end)))
-        .groupBy(pointsLedger.userId, users.username, users.rank)
+        .groupBy(pointsLedger.userId, users.username, users.rank, users.currentWeeklyChampion, users.currentMonthlyChampion)
         .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
         .limit(100);
 
@@ -953,6 +955,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             username: entry.username,
             rank: correctRank,
             stars: entry.stars || 0,
+            currentWeeklyChampion: user?.currentWeeklyChampion || false,
+            currentMonthlyChampion: user?.currentMonthlyChampion || false,
           };
         })
       );
@@ -1122,6 +1126,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         gapToFirst: positionData.gapToFirst,
         topUserStars: positionData.topUserStars,
         totalUsers: positionData.totalUsers,
+        currentWeeklyChampion: user.currentWeeklyChampion,
+        currentMonthlyChampion: user.currentMonthlyChampion,
       });
     } catch (error) {
       console.error("Error fetching user leaderboard position:", error);
@@ -1158,6 +1164,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             rank: correctRank,
             position: index + 1,
             achievements,
+            currentWeeklyChampion: user?.currentWeeklyChampion || false,
+            currentMonthlyChampion: user?.currentMonthlyChampion || false,
           };
         })
       );
@@ -1781,6 +1789,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
           weeklyWinCount,
+          currentWeeklyChampion: user.currentWeeklyChampion,
+          currentMonthlyChampion: user.currentMonthlyChampion,
         },
         stats,
         achievements: achievementDetails.filter(a => a !== null),

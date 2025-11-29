@@ -1594,6 +1594,8 @@ export class DatabaseStorage implements IStorage {
             email: users.email,
             rank: users.rank,
             stars: users.stars,
+            currentWeeklyChampion: users.currentWeeklyChampion,
+            currentMonthlyChampion: users.currentMonthlyChampion,
           })
           .from(users)
           .orderBy(desc(users.stars))
@@ -1621,11 +1623,13 @@ export class DatabaseStorage implements IStorage {
             email: users.email,
             rank: users.rank,
             stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+            currentWeeklyChampion: users.currentWeeklyChampion,
+            currentMonthlyChampion: users.currentMonthlyChampion,
           })
           .from(pointsLedger)
           .innerJoin(users, eq(pointsLedger.userId, users.id))
           .where(conditions.length > 0 ? and(...conditions) : undefined)
-          .groupBy(pointsLedger.userId, users.username, users.email, users.rank)
+          .groupBy(pointsLedger.userId, users.username, users.email, users.rank, users.currentWeeklyChampion, users.currentMonthlyChampion)
           .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
           .limit(100);
         return result;
