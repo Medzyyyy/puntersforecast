@@ -556,7 +556,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
         isGold,
-        userPick: userPick ? { choice: userPick.choice } : undefined,
+        userPick: userPick ? { 
+          choice: userPick.choice,
+          usedSecondChance: userPick.usedSecondChance || false,
+        } : undefined,
         communityStats: await getCommunityStatsWithAuth(randomMatch.id, req, userPick),
       });
     } catch (error) {
@@ -623,7 +626,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
         isGold,
-        userPick: userPick ? { choice: userPick.choice } : undefined,
+        userPick: userPick ? { 
+          choice: userPick.choice,
+          usedSecondChance: userPick.usedSecondChance || false,
+        } : undefined,
         communityStats,
       });
     } catch (error) {
@@ -852,6 +858,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // All other errors are server failures
       res.status(500).json({ message: "Failed to create pick" });
+    }
+  });
+
+  // DELETE pick endpoint - allows changing pick if Second Chance was used
+  app.delete('/api/picks/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { matchId } = req.params;
+
+      // Get the user's pick
+      const existingPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!existingPick) {
+        return res.status(404).json({ message: "No pick found for this match" });
+      }
+
+      // Verify Second Chance was used on this pick
+      if (!existingPick.usedSecondChance) {
+        return res.status(403).json({ message: "Can only change picks when Second Chance was used" });
+      }
+
+      // Verify match hasn't started yet
+      const match = await storage.getMatch(matchId);
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+      
+      const currentTime = Date.now();
+      const matchStartTime = new Date(match.startTime).getTime();
+      if (currentTime > matchStartTime) {
+        return res.status(400).json({ message: "Cannot change pick after match has started" });
+      }
+
+      // Delete the pick
+      const { db } = await import("./db");
+      const { picks } = await import("@shared/schema");
+      const { eq } = await import("drizzle-orm");
+
+      await db.delete(picks).where(eq(picks.id, existingPick.id));
+
+      res.json({ success: true, message: "Pick deleted. You can now make a new pick." });
+    } catch (error) {
+      console.error("Error deleting pick:", error);
+      res.status(500).json({ message: "Failed to delete pick" });
     }
   });
 

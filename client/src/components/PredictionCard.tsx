@@ -249,6 +249,36 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     }
   };
 
+  const deletePickMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('DELETE', `/api/picks/${data.match.id}`, {});
+      return await response.json();
+    },
+    onSuccess: () => {
+      // Invalidate queries to refetch fresh data
+      queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
+      queryClient.invalidateQueries({ 
+        predicate: (query) => {
+          const key = query.queryKey[0];
+          return typeof key === 'string' && key.startsWith('/api/predictions/random');
+        }
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] });
+      
+      toast({
+        title: "Pick deleted",
+        description: "You can now make a new pick for this match",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete pick",
+        variant: "destructive",
+      });
+    },
+  });
+
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
       // Binary choice system (AGREE/DISAGREE only) with tactical power-ups
@@ -726,6 +756,27 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
             <div className="text-center font-mono text-muted-foreground" data-testid="text-locked">
               Your prediction is locked.
             </div>
+
+            {/* Second Chance: Allow changing pick */}
+            {data.userPick && (data.userPick as any).usedSecondChance && countdown && countdown !== "Match has started" && (
+              <div className="p-3 border border-blue-500/50 bg-blue-500/10" data-testid="second-chance-banner">
+                <div className="font-mono text-xs text-center mb-2">
+                  🔄 <span className="font-bold">SECOND CHANCE ACTIVE</span>
+                </div>
+                <div className="font-mono text-xs text-center text-muted-foreground mb-3">
+                  You can change your pick before the match starts
+                </div>
+                <Button
+                  onClick={() => deletePickMutation.mutate()}
+                  disabled={deletePickMutation.isPending}
+                  variant="outline"
+                  className="w-full font-mono text-sm"
+                  data-testid="button-change-pick"
+                >
+                  {deletePickMutation.isPending ? "Deleting..." : "Change Pick"}
+                </Button>
+              </div>
+            )}
 
             {data.communityStats && (
               <div className="p-4 border border-border">
