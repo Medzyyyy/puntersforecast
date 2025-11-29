@@ -441,7 +441,13 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
               )}
             </div>
             <div className="font-mono text-sm">
-              Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})
+              {data.communityStats.totalCount === 0 ? (
+                <div className="text-muted-foreground/70" data-testid="consensus-empty">
+                  No picks yet. You'll be the first!
+                </div>
+              ) : (
+                <>Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})</>
+              )}
             </div>
           </div>
         )}
