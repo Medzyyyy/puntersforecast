@@ -614,6 +614,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         { type: 'second_chance', flag: validated.usedSecondChance || false },
         { type: 'insight_peek', flag: validated.usedInsightPeek || false },
         { type: 'consensus_peek', flag: validated.usedConsensusPeek || false },
+        { type: 'streak_protection', flag: validated.usedStreakProtection || false },
+        { type: 'triple_threat', flag: validated.usedTripleThreat || false },
       ];
       
       const requestedPowerUps = tacticalPowerUps.filter(p => p.flag);
