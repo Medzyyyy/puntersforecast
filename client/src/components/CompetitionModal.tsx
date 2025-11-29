@@ -1,31 +1,23 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Trophy, Star, TrendingUp, Calendar, DollarSign } from "lucide-react";
+import { Trophy, Star, TrendingUp, Calendar } from "lucide-react";
 
 const STORAGE_KEY = "competition-modal-seen";
 
 export default function CompetitionModal() {
   const [isOpen, setIsOpen] = useState(false);
-  const [showFab, setShowFab] = useState(false);
 
   useEffect(() => {
     const hasSeenModal = localStorage.getItem(STORAGE_KEY);
     if (!hasSeenModal) {
       setIsOpen(true);
-    } else {
-      setShowFab(true);
     }
   }, []);
 
   const handleClose = () => {
     setIsOpen(false);
-    setShowFab(true);
     localStorage.setItem(STORAGE_KEY, "true");
-  };
-
-  const handleFabClick = () => {
-    setIsOpen(true);
   };
 
   return (
@@ -39,7 +31,7 @@ export default function CompetitionModal() {
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex items-center gap-3 text-2xl font-mono">
               <Trophy className="w-8 h-8 text-yellow-500" />
-              <span className="text-yellow-500">$20 USD COMPETITION</span>
+              <span className="text-yellow-500">WEEKLY COMPETITION</span>
             </DialogTitle>
           </DialogHeader>
 
@@ -51,8 +43,8 @@ export default function CompetitionModal() {
                 <span className="text-yellow-500 font-bold">FREQUENCY: WEEKLY</span>
               </div>
               <div className="flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-yellow-500" />
-                <span className="text-muted-foreground">Payment via PayPal to #1 ranked player</span>
+                <Trophy className="w-4 h-4 text-yellow-500" />
+                <span className="text-muted-foreground">Win the trophy badge until next champion is crowned</span>
               </div>
             </div>
 
@@ -63,7 +55,7 @@ export default function CompetitionModal() {
                 HOW TO WIN
               </h3>
               <p className="text-muted-foreground mb-4">
-                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to claim the $20 USD prize.
+                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to earn the 🏆 <span className="text-yellow-500 font-bold">WEEKLY CHAMPION</span> badge.
               </p>
             </div>
 
@@ -95,7 +87,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
-                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week wins $20 USD via PayPal. Fair, skill-based competition with zero pay-to-win.
+                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week earns the 🏆 trophy badge and eternal glory. Fair, skill-based competition with zero pay-to-win.
                   </div>
                 </div>
               </div>
@@ -121,18 +113,6 @@ export default function CompetitionModal() {
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* Floating Action Button (FAB) */}
-      {showFab && (
-        <button
-          onClick={handleFabClick}
-          className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-yellow-500 hover:bg-yellow-600 text-black shadow-lg flex items-center justify-center animate-pulse"
-          data-testid="button-competition-fab"
-          aria-label="View competition details"
-        >
-          <Trophy className="w-6 h-6" />
-        </button>
-      )}
     </>
   );
 }

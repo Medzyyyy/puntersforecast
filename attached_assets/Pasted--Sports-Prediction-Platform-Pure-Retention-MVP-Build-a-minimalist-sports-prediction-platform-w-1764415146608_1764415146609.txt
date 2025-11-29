@@ -1,0 +1,792 @@
+# Sports Prediction Platform - Pure Retention MVP
+
+Build a minimalist sports prediction platform where users engage with AI-generated predictions through a simple AGREE/DISAGREE mechanic, earning stars based on accuracy and climbing a progressive rank system.
+
+**FOCUS: Get users to return daily. No monetization, no cosmetics. Pure engagement.**
+
+---
+
+## Core Mechanics (Existing - Keep As Is)
+
+### Binary Choice System
+- **AI ("The Machine")** generates predictions for NBA and EPL matches
+  - Predictions generated 16 hours before game time
+  - Predictions **revealed to users 12 hours before game time**
+- Users choose: **AGREE** (safe, +1★ if correct) or **DISAGREE** (risky, +2★ if correct, -1★ if wrong)
+- Picks lock 30 minutes before each game starts
+- No complex confidence levels - just binary choices
+
+### Fair Progression System
+- **Single star currency** for display, ranking, and competitions
+- **Rank-based catch-up multipliers**: Lower-ranked players earn 1.15x-1.5x bonus stars (applied to wins only)
+- **Progressive rank tiers**: 
+  - Rookie I-III (0-50★)
+  - Challenger I-III (51-150★) - Purple (hue 280)
+  - Elite I-III (151-350★) - Orange (hue 25)
+  - Legend I-III (351-750★) - Pink (hue 350)
+  - Prophet I-∞ (751+★)
+
+### Competitions
+- **Weekly competition** ($20 prize, resets Sunday midnight ET)
+- **Monthly competition** ($50 prize, resets end of month)
+- All players start at 0★ each period for fair competition
+
+---
+
+## 🔥 THREE CRITICAL ADDITIONS (Pure Retention Focused)
+
+### 1. Combo System (Replaces Daily Bounty)
+**Why:** Creates organic tension. Every pick matters. No external features needed.
+
+**The Hook:** "I have a 9-pick combo. If I get this next one right, I hit 10 and unlock 2x multiplier..."
+
+**Implementation:**
+```javascript
+// Database: Add to users table
+current_combo: integer (default 0)
+best_combo: integer (default 0)
+best_combo_this_week: integer (default 0)
+best_combo_this_month: integer (default 0)
+
+// Logic: When grading a pick
+if (pick_was_correct) {
+  user.current_combo += 1;
+  
+  // Apply combo multipliers (stacks with rank multipliers)
+  let combo_multiplier = 1.0;
+  if (user.current_combo >= 10) combo_multiplier = 2.0;
+  else if (user.current_combo >= 5) combo_multiplier = 1.5;
+  else if (user.current_combo >= 3) combo_multiplier = 1.2;
+  
+  stars_earned = base_stars * rank_multiplier * combo_multiplier;
+  
+  // Track records
+  if (user.current_combo > user.best_combo) {
+    user.best_combo = user.current_combo;
+  }
+  if (user.current_combo > user.best_combo_this_week) {
+    user.best_combo_this_week = user.current_combo;
+  }
+  if (user.current_combo > user.best_combo_this_month) {
+    user.best_combo_this_month = user.current_combo;
+  }
+} else {
+  user.current_combo = 0; // RESET ON ANY LOSS - this is the tension
+}
+```
+
+**UI Display (Always Visible):**
+```
+Header/Nav Bar:
+[USERNAME] | ⭐234 | 🔥7 COMBO
+
+Profile Page:
+Current Combo: 🔥 7
+Best All-Time: 🏆 23
+Best This Week: 📅 12
+Best This Month: 📆 18
+
+When making a pick (show preview):
+"If correct: +2★ × 1.5 combo = 3★ earned"
+"If wrong: Combo resets to 0"
+```
+
+**Combo Milestones:**
+- **3 picks**: 1.2x multiplier
+- **5 picks**: 1.5x multiplier + notification "🔥 5-pick combo! Next pick worth 1.5x"
+- **10 picks**: 2.0x multiplier + notification "⚡ 10-PICK COMBO! Next pick worth 2x stars!"
+- **15 picks**: Badge on profile `[🎯 SNIPER]`
+- **20 picks**: Badge on profile `[🔥 LEGENDARY]`
+
+**Leaderboard Addition:**
+Add "Best Combos This Week" tab to leaderboards
+```
+BEST COMBOS THIS WEEK
+#1  TopPlayer       23 🔥
+#2  ProPicker       18 🔥
+#3  SharpShooter    15 🔥
+```
+
+---
+
+### 2. Morning Recap Screen
+**Why:** Makes overnight results feel like opening a gift. Creates shareability without needing social features.
+
+**The Hook:** "I wake up, check my phone, see I went 5-2 and my combo survived. Share it with friends."
+
+**Implementation:**
+
+**Route:** `/recap` 
+
+**Auto-redirect Logic:**
+```javascript
+// On any page load after 6am ET
+if (user.has_unviewed_recap && current_time > 6am_ET) {
+  redirect('/recap');
+  // Mark as viewed after they see it
+}
+
+// Has unviewed recap if:
+// - User had picks that were graded overnight (after 1am, before 6am)
+// - User hasn't visited site since grades were posted
+```
+
+**Recap Screen UI:**
+```jsx
+// Full-screen takeover with animation
+
+┌─────────────────────────────────────┐
+│                                     │
+│         GOOD MORNING                │
+│                                     │
+│      [Animated Counter]             │
+│         +12★                        │
+│                                     │
+│      YOU WENT 5-2 LAST NIGHT        │
+│                                     │
+│    🤖 Machine: 4-3                  │
+│    👤 You:     5-2                  │
+│                                     │
+│    YOU BEAT THE MACHINE! 🎉         │
+│                                     │
+│    ──────────────────               │
+│                                     │
+│    🔥 COMBO: 7 → 10 (2x active!)   │
+│    📈 RANK: #47 → #32 (+15)        │
+│                                     │
+│    [SHARE RESULT] [VIEW PICKS]      │
+│                                     │
+└─────────────────────────────────────┘
+```
+
+**Share Feature (No Social Integration Needed):**
+Generate a simple image/text users can copy:
+```
+📊 MY OVERNIGHT STATS 📊
+
++12★ Earned
+5-2 Record  
+Beat The Machine 5-3
+🔥 10-Pick Combo (2x active)
+Rank #32 (↑15)
+
+[Your App URL]
+```
+
+**Copy to clipboard** → User pastes in their group chat/Twitter/wherever
+
+**Alternative: Generate shareable URL**
+```
+yourapp.com/share/recap/user123/2024-11-29
+
+This page shows:
+- Public recap (read-only)
+- "Want your own morning recap? [Sign Up]" CTA
+```
+
+---
+
+### 3. Smart Push Notifications (Max 3/day)
+**Why:** Gets users to return at the RIGHT moments, not annoying spam.
+
+**The Hook:** Notifications feel helpful, not interruptive. Each one gives you a reason to open the app.
+
+**3 Notification Types Only:**
+
+**Type 1: Prediction Drop (9am ET, once per day)**
+```
+🤖 The Machine has 6 new predictions
+[Open App]
+```
+Send when: First set of predictions unlock for the day
+
+**Type 2: Lock Alert (1hr before game, max 3 per day)**
+```
+⏰ Lakers vs Celtics locks in 1 hour
+Current combo: 7🔥
+[Make Pick]
+```
+Send when: 
+- User hasn't picked this game yet
+- Game starts in 1 hour
+- Limit to 3 games per day (pick highest-profile games)
+
+**Type 3: Morning Recap (6am ET, once per day)**
+```
+📊 +7★ earned overnight
+You're now rank #18 (↑5)
+🔥 Your combo survived!
+[View Recap]
+```
+Send when: User had picks graded overnight
+
+**Implementation:**
+```javascript
+// Use OneSignal, Firebase Cloud Messaging, or Expo Push
+
+// User table
+push_token: string (store device token)
+notifications_enabled: boolean (default true)
+
+// Simple settings toggle
+"📲 Push Notifications: [ON/OFF]"
+
+// Notification Logic
+async function sendNotification(userId, type, data) {
+  const user = await db.users.findOne(userId);
+  
+  if (!user.notifications_enabled) return;
+  
+  let title, body, deepLink;
+  
+  switch(type) {
+    case 'PREDICTIONS_READY':
+      title = '🤖 The Machine has spoken';
+      body = `${data.count} new predictions available`;
+      deepLink = '/matches';
+      break;
+    case 'LOCK_ALERT':
+      title = '⏰ Last chance to pick';
+      body = `${data.matchup} locks in 1 hour`;
+      deepLink = `/match/${data.matchId}`;
+      break;
+    case 'MORNING_RECAP':
+      title = '📊 Your overnight results';
+      body = `+${data.stars}★ earned, rank #${data.rank}`;
+      deepLink = '/recap';
+      break;
+  }
+  
+  await pushService.send(user.push_token, { title, body, deepLink });
+}
+```
+
+**Web Push for Desktop:**
+```javascript
+// Request permission on first successful pick
+if (Notification.permission === 'default') {
+  showBanner('Get notified when predictions drop? [Allow] [Not now]');
+}
+```
+
+---
+
+## Simplified Power-Ups (Keep It Dead Simple)
+
+**Current System Issues:**
+- Too many power-ups = decision paralysis
+- Weekly resets = people forget to use them
+- Not core to retention
+
+**New Simplified System:**
+
+**3 Power-Ups Total (Weekly Resets Sunday Midnight):**
+
+1. **🛡️ Streak Shield** (2 per week)
+   - Prevents star loss on ONE pick
+   - Still breaks combo
+   - Use case: "I'm on a 12-combo but this pick feels risky. Use shield to protect my stars."
+
+2. **🔮 Oracle Vision** (2 per week)  
+   - See Machine's confidence % on ONE pick before choosing
+   - Use case: "Machine picked Lakers. Let me check confidence... 85%? I'll AGREE."
+
+3. **⚡ Lightning Round** (1 per week)
+   - Next pick worth 3x stars (win or lose)
+   - Use case: "I feel confident about this game. 3x multiplier + 2x combo = 6x stars!"
+
+**Remove:**
+- ❌ Double Down (confusing with Lightning Round)
+- ❌ Perfect Week (make it auto-achievement)
+- ❌ Any other complexity
+
+**UI Changes:**
+```
+Power-Up Inventory (in header or sidebar):
+🛡️ 2  🔮 2  ⚡ 1
+
+When making a pick:
+[Use Power-Up] dropdown
+└─ 🛡️ Streak Shield (2 left)
+└─ 🔮 Oracle Vision (2 left)  
+└─ ⚡ Lightning Round (1 left)
+└─ No power-up
+
+Resets in: 3 days
+```
+
+---
+
+## Database Schema Updates
+
+### Update `users` table:
+```sql
+-- Combo tracking
+current_combo INTEGER DEFAULT 0,
+best_combo INTEGER DEFAULT 0,
+best_combo_this_week INTEGER DEFAULT 0,
+best_combo_this_month INTEGER DEFAULT 0,
+
+-- Recap tracking
+last_recap_viewed_at TIMESTAMP,
+has_unviewed_recap BOOLEAN DEFAULT false,
+
+-- Notifications
+push_token TEXT,
+notifications_enabled BOOLEAN DEFAULT true,
+
+-- Power-ups (simplified)
+streak_shields_remaining INTEGER DEFAULT 2,
+oracle_visions_remaining INTEGER DEFAULT 2,
+lightning_rounds_remaining INTEGER DEFAULT 1,
+power_ups_reset_at TIMESTAMP -- Next Sunday midnight
+```
+
+### Update `picks` table:
+```sql
+-- Track which power-up was used
+power_up_used VARCHAR(50) -- 'STREAK_SHIELD' | 'ORACLE_VISION' | 'LIGHTNING_ROUND' | NULL
+```
+
+### Update `points_ledger` table:
+```sql
+-- Track combo bonuses
+combo_multiplier DECIMAL(3,2) -- 1.0, 1.2, 1.5, 2.0
+combo_count_at_time INTEGER -- What combo they had when this pick was made
+```
+
+### New table: `daily_recaps`
+```sql
+CREATE TABLE daily_recaps (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  recap_date DATE,
+  
+  -- Summary stats
+  picks_count INTEGER,
+  wins INTEGER,
+  losses INTEGER,
+  stars_earned INTEGER,
+  
+  -- vs Machine
+  machine_wins INTEGER,
+  machine_losses INTEGER,
+  
+  -- Combo change
+  combo_start INTEGER,
+  combo_end INTEGER,
+  
+  -- Rank change  
+  rank_start INTEGER,
+  rank_end INTEGER,
+  
+  viewed_at TIMESTAMP,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_daily_recaps_user_date ON daily_recaps(user_id, recap_date);
+```
+
+---
+
+## Cron Jobs Required
+
+### Hourly
+- Prediction generation (16hrs before game)
+- Prediction reveal (12hrs before game)
+
+### Every Minute
+- Live score updates during games
+
+### Every 5 Minutes  
+- **Auto-grade completed matches**
+- Calculate stars with combo multipliers
+- Update points ledger with combo data
+- **Check if user has ungraded picks → mark has_unviewed_recap = true**
+
+### Daily 6:00 AM ET
+- **Generate daily recaps** for users with overnight picks
+- **Send morning recap push notifications**
+
+### Daily 11:59 PM ET
+- Reset weekly combo records (Sunday night)
+- Reset monthly combo records (last day of month)
+
+### Weekly (Sunday 11:59 PM ET)
+- **Reset power-ups** (streak_shields = 2, oracle_visions = 2, lightning_rounds = 1)
+- Capture weekly competition winners
+- Reset weekly stars to 0
+
+### Monthly (Last day, 11:59 PM ET)
+- Capture monthly competition winners  
+- Reset monthly stars to 0
+
+---
+
+## Key User Flows
+
+### First-Time User Journey
+1. Land on site → See live predictions (no login required)
+2. Click AGREE/DISAGREE → Prompted to sign up
+3. Sign up → Make first pick
+4. Next morning → Morning recap shows "+2★ earned!" 
+5. Notification: "🤖 The Machine has 5 new predictions"
+6. Return → Make more picks → Build combo
+7. Hit 5-combo → "🔥 5-pick combo! Next pick worth 1.5x"
+8. Hook is set → Check every morning for recap
+
+### Daily Engaged User Flow
+1. **9am**: Push notification "🤖 New predictions available"
+2. **9:05am**: User opens app, sees 6 games
+3. **9:10am**: Makes 3-4 picks, sees "Next pick worth 1.5x (combo: 8)"
+4. **6pm**: Push notification "⏰ Lakers locks in 1 hour"
+5. **6:30pm**: User makes pick during commute
+6. **Next morning 6am**: Push notification "📊 +8★ earned overnight"
+7. **6:05am**: Opens app → Morning recap → "🔥 Combo: 8 → 11!"
+8. **Share**: Copies recap text, sends to friend → Friend signs up
+9. Repeat daily
+
+---
+
+## Leaderboard Updates
+
+### Add "Combo Leaders" Tab
+
+**Existing tabs:**
+- All-Time Stars
+- Weekly Stars  
+- Monthly Stars
+
+**New tab:**
+- **Best Combos This Week**
+
+```
+BEST COMBOS THIS WEEK
+
+#1  TopPlayer        23 🔥  [LEGENDARY]
+#2  ProPicker        18 🔥  [SNIPER]
+#3  SharpShooter     15 🔥  [SNIPER]
+#4  Underdog         12 🔥
+#5  NewUser          10 🔥
+
+Your Best: 7 🔥 (Rank #47)
+```
+
+**Why this matters:** 
+- Gives new users a way to "win" even if they don't have many stars yet
+- "I can't beat TopPlayer's 1000★, but I can try to beat their 23-combo"
+
+---
+
+## Profile Page Updates
+
+### Current profile shows:
+- Rank, stars, streak
+- Win/loss record
+- Achievements
+
+### Add to profile:
+```
+┌─────────────────────────────────────┐
+│  @USERNAME                          │
+│  [ELITE II] ⭐234                   │
+│  ──────────────────                 │
+│  🔥 CURRENT COMBO: 7                │
+│  🏆 BEST COMBO: 23                  │
+│  📅 BEST THIS WEEK: 12              │
+│  📆 BEST THIS MONTH: 18             │
+│  ──────────────────                 │
+│  Record: 127-89 (58.8%)             │
+│  vs Machine: 132-84 (61.1%)         │
+│  ──────────────────                 │
+│  Badges:                            │
+│  [🎯 SNIPER] [🔥 HOT STREAK]       │
+└─────────────────────────────────────┘
+```
+
+---
+
+## What NOT to Build
+
+**Save for Phase 2 (After seeing retention data):**
+- ❌ Premium subscriptions
+- ❌ Cosmetics (themes, badges, etc.)
+- ❌ Rivals system
+- ❌ Social features (follow, DM)
+- ❌ Advanced stats dashboard
+- ❌ Weekly recap emails
+- ❌ Lab Mode
+- ❌ Special events
+- ❌ More than 3 power-ups
+
+**Why wait:**
+These don't directly improve D1/D7 retention. Combo system + morning recaps + smart notifications are the entire focus.
+
+---
+
+## Success Metrics (ONLY Focus on These)
+
+### Primary Metric: Day 1 Retention
+**Target: 40%+**
+- % of users who return the day after signing up
+- If below 40%: Morning recap isn't compelling enough
+- If above 50%: You have strong product-market fit
+
+### Secondary Metric: Day 7 Retention  
+**Target: 25%+**
+- % of users still active after 1 week
+- If below 25%: Combo system isn't sticky enough
+- If above 30%: You have habit formation
+
+### Engagement Metrics:
+- **Average picks per active user per day** (target: 3+)
+- **Combo completion rate**: % of users who reach 5+ combo (target: 30%)
+- **Morning recap open rate**: % who click notification (target: 60%+)
+- **Power-up usage**: % who use at least 1 per week (target: 50%)
+
+### Product Quality:
+- **Machine accuracy**: 55-60% win rate
+- **User vs Machine**: Should be close to 50/50 over large samples
+
+---
+
+## Launch Strategy
+
+### Week 1: Silent Launch
+- Deploy to production
+- Invite 20 friends/beta testers
+- Watch for bugs in:
+  - Combo reset logic
+  - Morning recap generation
+  - Push notification delivery
+
+### Week 2: Soft Launch  
+- Post in small communities (Reddit, Discord)
+- Monitor D1 retention closely
+- If below 40%, iterate on morning recap format
+- If above 40%, prep for bigger launch
+
+### Week 3: Product Hunt / HN Launch
+**Hook:** "I built an AI sports prediction game where every pick builds a combo multiplier"
+
+**Demo:** 
+- Show morning recap screen
+- Show 10-pick combo earning 2x stars
+- Show live leaderboard
+
+**Call to Action:**
+"Make your first pick, beat The Machine, see your morning recap tomorrow"
+
+---
+
+## Mobile Optimization (Critical)
+
+**These MUST work perfectly on mobile:**
+- Morning recap screen (primary share surface)
+- Pick submission (users pick on phones during commute)
+- Combo counter (always visible in mobile nav)
+- Push notifications (primary return mechanism)
+
+**Test on:**
+- iPhone Safari
+- Android Chrome
+- Test push notifications on both platforms
+
+---
+
+## Implementation Timeline
+
+### Day 1-2: Combo System
+- [ ] Database schema updates
+- [ ] Grading logic with combo multipliers
+- [ ] UI: Combo display in header/nav
+- [ ] UI: Combo preview when making picks
+- [ ] UI: Combo milestones (3, 5, 10 notifications)
+- [ ] Leaderboard: "Best Combos" tab
+
+### Day 3-4: Morning Recap
+- [ ] Database: daily_recaps table
+- [ ] Cron: Generate recaps at 6am ET
+- [ ] Route: /recap with auto-redirect logic
+- [ ] UI: Full-screen recap component with animations
+- [ ] Share: Copy-to-clipboard text generation
+- [ ] Mark recap as viewed
+
+### Day 5-6: Push Notifications
+- [ ] Setup push service (OneSignal/Firebase)
+- [ ] Request permission flow
+- [ ] Notification 1: Predictions ready (9am)
+- [ ] Notification 2: Lock alerts (1hr before game)
+- [ ] Notification 3: Morning recap (6am)
+- [ ] Settings: Toggle notifications on/off
+
+### Day 7: Polish
+- [ ] Mobile responsive testing
+- [ ] Animation polish
+- [ ] Copy/messaging refinement
+- [ ] Profile page combo stats
+
+### Day 8-10: Beta Testing
+- [ ] Invite 20 beta users
+- [ ] Watch for bugs
+- [ ] Monitor notification delivery rates
+- [ ] A/B test notification copy
+
+### Day 11-14: Launch Prep
+- [ ] Product Hunt assets
+- [ ] Demo video
+- [ ] Launch post copy
+- [ ] Deploy to production
+
+---
+
+## After Launch: Data-Driven Iteration
+
+### If D1 Retention < 40%:
+**Problem:** Morning recap isn't compelling enough
+
+**Try:**
+- Add more context: "You beat 73% of players last night"
+- Better animations
+- Highlight combo survival more prominently
+- Test different notification times
+
+### If D1 Retention > 40% but D7 < 25%:
+**Problem:** Initial hook works, but not sticky enough
+
+**Try:**
+- Adjust combo multiplier thresholds (maybe 3/7/12 instead of 3/5/10)
+- Add more combo milestones (20-combo = special badge)
+- Show "friends who play" (if you add social later)
+
+### If Combo System Isn't Used:
+**Problem:** Users don't care about combos
+
+**Try:**
+- Make combo multipliers more aggressive (1.5x / 2x / 3x)
+- Show global "longest combo today" on homepage
+- Add combo leaderboard prizes
+
+### If Power-Ups Aren't Used:
+**Problem:** People forget they have them
+
+**Try:**
+- Show power-up reminder when making risky DISAGREE picks
+- Add "Recommended: Use Streak Shield" hints
+- Auto-suggest Oracle Vision on high-stakes games
+
+---
+
+## Technical Considerations
+
+### Combo Logic Edge Cases
+```javascript
+// What if user has multiple picks in same game window?
+// Answer: Grade chronologically by lock time
+
+// What if pick is voided (game cancelled)?
+// Answer: Don't break combo, but don't count it either
+
+// What if Machine's prediction is missing?
+// Answer: No pick allowed → combo unaffected
+```
+
+### Morning Recap Edge Cases
+```javascript
+// What if user had no picks yesterday?
+// Answer: No recap generated
+
+// What if user already viewed recap?
+// Answer: Don't auto-redirect, but keep it accessible at /recap
+
+// What if games are still in progress at 6am?
+// Answer: Generate partial recap, update when games finish
+```
+
+### Push Notification Limits
+```javascript
+// Max 3 per day
+// Priority order:
+// 1. Morning recap (highest value)
+// 2. Prediction drop (daily ritual)
+// 3. Lock alert (only for highest-profile games)
+
+// Never send:
+// - Multiple lock alerts for same user in <1hr
+// - Notifications between 11pm - 6am local time
+// - If user disabled notifications
+```
+
+---
+
+## The Core Insight
+
+**Most prediction games try to keep users ON the site.**
+
+**This game is designed for users to:**
+1. Make picks in 2 minutes
+2. Leave
+3. Wake up to results
+4. Feel excited
+5. Come back tomorrow
+
+**The combo system creates tension WITHOUT requiring them to stay online.**
+
+**The morning recap creates a "gift" moment that feels good to share.**
+
+**The notifications bring them back at the RIGHT times, not constantly.**
+
+---
+
+## Target User Behavior
+
+**Goal:** 2-3 minutes per session, 2-3 sessions per day, 7 days per week
+
+**Session 1 (Morning):**
+- Open app from push notification
+- View morning recap (30 seconds)
+- Maybe share with friend (15 seconds)
+- Make 2-3 picks for tonight (60 seconds)
+- Close app
+
+**Session 2 (Evening):**  
+- Open app from lock alert
+- Make final picks before games (30 seconds)
+- Check leaderboard (30 seconds)
+- Close app
+
+**Session 3 (Next Morning):**
+- Repeat
+
+**Total time: 4-5 minutes per day**  
+**Total engagement: High (checking 2-3x daily)**  
+**Feels like: Checking sports scores, not gambling**
+
+---
+
+## Success Looks Like
+
+### Week 1:
+- 100 signups
+- 40% D1 retention
+- 50+ morning recaps generated
+
+### Week 2:
+- 500 signups
+- 35% D7 retention
+- First 20-combo achieved
+
+### Month 1:
+- 2,000 signups
+- 30% D30 retention  
+- Leaderboards have real competition
+- Users sharing recaps organically
+
+### Month 2:
+- 5,000+ signups
+- Now you can add premium/cosmetics/social features
+- You have data on what users actually want
+
+---
+
+**Remember: You can't optimize what you don't measure. Ship this, watch retention metrics obsessively, then iterate. Everything else is noise. 🚀**

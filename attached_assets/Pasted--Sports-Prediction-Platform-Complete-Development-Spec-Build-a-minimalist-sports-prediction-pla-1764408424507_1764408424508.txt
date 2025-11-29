@@ -1,0 +1,658 @@
+# Sports Prediction Platform - Complete Development Spec
+
+Build a minimalist sports prediction platform where users engage with AI-generated predictions through a simple AGREE/DISAGREE mechanic, earning stars based on accuracy and climbing a progressive rank system.
+
+---
+
+## Core Mechanics
+
+### Binary Choice System
+- **AI ("The Machine")** generates predictions for NBA and EPL matches
+  - Predictions generated 16 hours before game time
+  - Predictions **revealed to users 12 hours before game time**
+- Users choose: **AGREE** (safe, +1★ if correct) or **DISAGREE** (risky, +2★ if correct, -1★ if wrong)
+- Picks lock 30 minutes before each game starts
+- No complex confidence levels - just binary choices
+
+### Fair Progression System
+- **Single star currency** for display, ranking, and competitions
+- **Rank-based catch-up multipliers**: Lower-ranked players earn 1.15x-1.5x bonus stars (applied to wins only)
+- **Progressive rank tiers**: 
+  - Rookie I-III (0-50★)
+  - Challenger I-III (51-150★) - Purple (hue 280)
+  - Elite I-III (151-350★) - Orange (hue 25)
+  - Legend I-III (351-750★) - Pink (hue 350)
+  - Prophet I-∞ (751+★)
+- **Combo system** replaces daily bounty:
+  - 3 straight correct: 1.2x star multiplier
+  - 5 straight correct: 1.5x star multiplier
+  - 10 straight correct: 2x star multiplier + special badge
+  - Resets on any loss
+  - Displays on profile: "Current Combo: 7🔥"
+- **Streak protection power-ups** (prevents star loss but caps rewards)
+
+### Competitions
+- **Weekly competition** ($20 prize, resets Sunday midnight ET)
+- **Monthly competition** ($50 prize, resets end of month)
+- All players start at 0★ each period for fair competition
+- Optional **Premium "High Roller" monthly tourney** ($10 entry, $500 prize pool, separate star currency)
+
+---
+
+## AI Prediction Engine
+
+### Data Sources
+- **ESPN Hidden API** for live scores, schedules, team stats, injuries
+- **BallDontLie API** for advanced NBA analytics
+- **Brave Search API** for news and team form analysis
+- **Optional**: Odds API for betting line context
+
+### Prediction Generation (Groq LLM - Llama-3.3-70B)
+- Generate predictions **16 hours before game time**
+- Reveal to users **12 hours before game time** (4hr buffer for QC)
+- Multi-factor analysis: Elo ratings, team stats, injuries, H2H, rest days, home advantage
+- Output: HOME/AWAY pick, confidence percentage, detailed rationale bullets
+- Calibrated confidence using isotonic regression and Bayesian reliability scoring
+
+### ML Pipeline
+- Daily cron jobs for Elo rating updates, model training, calibration
+- Track Machine accuracy and display performance stats
+- Post-mortem analysis for completed games
+
+---
+
+## Gamification Features
+
+### Combo System (Replaces Daily Bounty)
+- **Consecutive correct picks** build multipliers
+- 3 straight: 1.2x stars
+- 5 straight: 1.5x stars
+- 10 straight: 2x stars + special badge
+- **Resets on any loss** → creates nail-biting tension
+- Shows on profile: "Current Combo: 7🔥"
+
+### Power-Ups (Simplified, Fair, Limited)
+**Free Weekly Resets (Choose 1 per week):**
+- 🛡️ **Streak Shield**: Prevents 1 loss from breaking combo/streak
+- 🔮 **Oracle Vision**: See Machine confidence on 3 picks
+- ⚡ **Lightning Round**: 3x stars on next pick (win or lose)
+
+**Earned Through Achievements:**
+- 🎯 **Perfect Week Badge**: Auto-awarded if you go 20/20
+- 🔥 **Combo Breaker Insurance**: Earned at 15-pick combo, protects next combo
+
+### Rivals System
+- Auto-match users with similar rank/stars
+- Show comparison: "You're 2★ behind @SportsFan23 this week"
+- Creates personal competition without global leaderboard pressure
+
+### "The Machine's Revenge" Monthly Event
+- Special event where Machine picks 10 upset predictions
+- "Can you beat The Machine when it goes bold?"
+- Limited-time, high-stakes feel
+
+### Social Features
+- Real-time match chat rooms
+- Direct messaging between users
+- Follow system with activity notifications
+- User profiles showing rank, stars, streaks, achievements, combo meter
+- Share cards for social media (morning recap feature)
+
+---
+
+## Notification Strategy
+
+### Smart Push Notifications (1-2 per day max)
+**Prediction unlocks (staggered by game time):**
+- "🤖 5 predictions unlocked for tonight"
+
+**Individual game locks (1hr before each game):**
+- "⏰ Lakers vs Celtics locks in 1 hour. AGREE or DISAGREE?"
+- Show real-time pick percentages: "67% of players AGREE with The Machine"
+
+**Live game updates:**
+- "🔥 Warriors vs Suns is LIVE. You picked AGREE."
+
+**Morning recap (next day, 9am ET):**
+- "📊 You earned +7★ overnight. Weekly rank: #23 → #18"
+- Animated star counter reveal
+- "You beat The Machine 5-2 last night"
+- Shareable social card
+
+**Weekly recap email:**
+```
+Subject: You climbed 47 ranks this week 📈
+
+- Your record: 15-8 (65% vs Machine's 62%)
+- Stars earned: +23★
+- Current combo: 4🔥
+- Next rank: 31★ to Elite II
+
+[View Full Stats] [Make Tomorrow's Picks]
+```
+
+---
+
+## Design Aesthetic
+
+### Terminal-Inspired UI
+- **Monochrome color scheme** with high contrast
+- **Monospace fonts** (Geist Mono or similar)
+- **Zero border radius** (sharp rectangular elements)
+- Retro command-line feel with modern React components
+- Animated effects: glitch, typing, scanline, pulse
+
+### Rank Color System
+- Challenger: Purple (hue 280)
+- Elite: Orange (hue 25)
+- Legend: Pink (hue 350)
+
+---
+
+## Cosmetics & Customization
+
+### Terminal Themes (Premium Feature)
+**Free users get:**
+- Default monochrome theme
+- Daily rotating free theme (24hr access to premium themes)
+
+**Premium users unlock all:**
+1. **Classic Green** (Phosphor CRT)
+   - Background: `#0a0a0a`, Text: `#33ff33`, Accent: `#00ff00`
+
+2. **Amber Terminal** (IBM 3270)
+   - Background: `#1a1a1a`, Text: `#ffb000`, Accent: `#ff8800`
+
+3. **Blue Screen** (DOS)
+   - Background: `#0000aa`, Text: `#ffffff`, Accent: `#55ffff`
+
+4. **Cherry MX** (Mechanical keyboard)
+   - Background: `#2d1b1b`, Text: `#ff6b6b`, Accent: `#ff0000`
+
+5. **Neon Synthwave** (Premium exclusive)
+   - Background: `#0f0f23`, Text: `#ff00ff`, Accent: `#00ffff`
+   - Animated gradient borders
+
+**Unlockable via achievements:**
+- First Win: Green theme
+- 50 Picks: Amber theme
+- 100★ Milestone: Blue theme
+
+### Rank Badge Customization
+
+**Free (Default):**
+```
+[ELITE II] Username ⭐234
+```
+
+**Premium Styles:**
+```
+╔═══════════════╗
+║  ELITE II     ║  (Box style)
+╚═══════════════╝
+
+▶ ELITE II ◀         (Arrow style - unlock at 50 picks)
+
+⚡ ELITE II ⚡        (Lightning style)
+
+>>> ELITE II <<<     (Hacker style)
+
+░▒▓ ELITE II ▓▒░     (Gradient blocks - unlock at Legend)
+```
+
+**Animated Styles (Premium only):**
+- Glitch Effect: Text flickers occasionally
+- Typing Effect: Badge "types out" when profile loads
+- Pulse: Subtle glow animation on rank
+- Scanline: Old CRT scanline effect over badge
+
+### Profile ASCII Art Headers (Premium)
+Custom ASCII art banners for user profiles:
+- Sports team logos (NBA/EPL)
+- Rank tier symbols
+- Custom ASCII (moderated)
+- Animated matrix rain effect
+
+### Pick Confirmation Animations
+
+**Free users:**
+```
+✓ PICK LOCKED
+```
+
+**Premium options:**
+```
+[█████████████] LOCKED       (Progress bar fills)
+> PICK CONFIRMED_            (Typing cursor)
+▓▓▓▓▓▓▓▓ LOCKED ▓▓▓▓▓▓▓▓    (Block wave)
+⚡ LOCKED ⚡                  (Lightning flash)
+```
+
+### Chat Callsign Tags
+
+**Free:**
+```
+[ELITE II] Username: I'm taking the Lakers
+```
+
+**Premium:**
+```
+[⚡ELITE II⚡] Username: I'm taking the Lakers
+```
+
+**Achievement-based tags:**
+- `[🎯 SNIPER]` - 10+ game combo
+- `[🤖 MACHINE SLAYER]` - 70%+ win rate vs AI
+- `[💎 VETERAN]` - 1000+ picks made
+- `[📈 CLIMBER]` - Jumped 3+ ranks this week
+- `[🔥 HOT STREAK]` - Active 5+ combo
+
+### Leaderboard Flair (Premium)
+
+**Free:**
+```
+#1  TopPlayer        1247★  LEGEND III
+```
+
+**Premium:**
+```
+👑 #1  ═══ TopPlayer ═══════ 1247★ ⚡LEGEND III⚡
+🥈 #2  >>> SecondPlace >>>   980★  [LEGEND I]
+🥉 #3  ░▒▓ ThirdPlace ▓▒░   876★  「ELITE III」
+```
+
+### Star Counter Styles
+
+**Free:**
+```
+⭐234
+```
+
+**Premium:**
+```
+★ 234 ★              (Outlined stars)
+[234⭐]             (Boxed)
+⚡234 STARS          (Text label)
+✦✦✦ 234 ✦✦✦         (Sparkle)
+▓▓▓▓▓ 234 ▓▓▓▓▓     (Blocks)
+```
+
+---
+
+## Monetization Strategy
+
+### Premium Tier: "Analyst Mode" ($4.99/month)
+
+**Advanced Stats Dashboard:**
+- The Machine's historical accuracy by team/matchup
+- Personal win rate vs The Machine
+- Elo ratings, injury impact analysis
+- "Why did The Machine pick this?" deep dives
+- Historical prediction access + rationales
+- Download pick history CSV
+- Compare picks to top players
+
+**Priority Features:**
+- Get predictions at 11:55am (5 min early access)
+- Custom alerts for specific teams
+- "Your followed users just picked" notifications
+
+**Exclusive Cosmetics:**
+- All terminal themes unlocked
+- All badge styles
+- Animated profile effects
+- Custom ASCII headers
+- Chat callsign customization
+- Star counter styles
+- Leaderboard flair
+
+**Lab Mode:**
+- Simulate picks on past games (doesn't affect stars)
+- Test strategies in sandbox
+- See what-if scenarios
+
+### Alternative Revenue Streams
+
+**1. One-Time Purchases**
+- **"Second Chance" bundles** ($1.99)
+  - 3x Streak Shield power-ups
+  - Time-limited offers during critical streaks
+
+**2. Premium Competitions**
+- **"High Roller" monthly tourney** ($10 entry, $500 prize pool)
+- Separate star currency for paid tourneys
+- Keeps free game fair
+
+**3. Tip Jar / Supporter Badge**
+- Optional $5-20 donations to "support The Machine"
+- Cosmetic "Supporter" badge
+- Less transactional than subscription
+
+**4. Ethical Affiliate Partnerships**
+- Partner with sports news sites, stat providers
+- "Powered by [Sports Data Provider]" footer links
+- Full disclosure required
+
+### What NOT to Sell (Pay-to-Win Prevention)
+- ❌ Stars directly
+- ❌ Better AI predictions for premium users
+- ❌ Competitive advantages
+- ❌ Power-ups that affect star earning
+- ❌ Ads on match pages
+
+---
+
+## Technical Stack
+
+### Frontend
+- **React 18 + TypeScript + Vite**
+- **Wouter** for routing
+- **TanStack Query** for server state
+- **Shadcn/ui + Radix UI** primitives
+- **Tailwind CSS** with custom design tokens
+- **WebSocket** for real-time updates
+- **Framer Motion** for animations (optional)
+
+### Backend
+- **Node.js + Express + TypeScript**
+- **Drizzle ORM** with **PostgreSQL (Neon)**
+- **Passport.js** for email/password auth + Replit OAuth
+- **Session-based authentication**
+- **WebSocket server** for live features
+- **Node-cron** for scheduled jobs
+
+### APIs & Services
+- **Groq AI** (Llama-3.3-70B) for prediction generation
+- **ESPN Hidden API** for sports data
+- **BallDontLie GOAT Tier** for NBA stats
+- **Brave Search** for news aggregation
+- **Optional**: Odds API, Stripe for payments, Resend for emails
+
+---
+
+## Database Schema Highlights
+
+### Core Tables
+
+**users**
+- id, email, password_hash
+- rank (enum: ROOKIE_I, ROOKIE_II, etc.)
+- total_stars, weekly_stars, monthly_stars
+- current_combo, best_combo
+- current_streak, best_streak
+- subscription_tier (FREE, PREMIUM)
+- cosmetic_preferences (JSON: theme, badge_style, etc.)
+- created_at, last_active
+
+**matches**
+- id, league (NBA, EPL)
+- home_team_id, away_team_id
+- scheduled_start_time, actual_start_time
+- status (SCHEDULED, LIVE, COMPLETED)
+- home_score, away_score
+- created_at
+
+**predictions**
+- id, match_id
+- machine_pick (HOME, AWAY)
+- confidence_pct (0-100)
+- rationale (JSON array of bullet points)
+- generated_at (16hrs before game)
+- revealed_at (12hrs before game)
+- created_at
+
+**picks**
+- id, user_id, match_id
+- choice (AGREE, DISAGREE)
+- power_up_used (NONE, STREAK_SHIELD, ORACLE_VISION, LIGHTNING_ROUND)
+- locked_at (timestamp when pick was made)
+- created_at
+
+**grading**
+- id, match_id
+- actual_winner (HOME, AWAY, DRAW)
+- is_machine_correct (boolean)
+- graded_at
+- created_at
+
+**points_ledger** (for transparency)
+- id, user_id, match_id, pick_id
+- delta (stars gained/lost)
+- reason (enum: AGREE_WIN, DISAGREE_WIN, DISAGREE_LOSS, COMBO_BONUS, etc.)
+- multiplier_applied (1.0, 1.15, 1.2, 1.5, 2.0)
+- metadata (JSON: combo count, rank at time, etc.)
+- created_at
+
+**power_ups_inventory**
+- id, user_id
+- power_up_type (STREAK_SHIELD, ORACLE_VISION, LIGHTNING_ROUND)
+- quantity
+- resets_at (weekly/monthly)
+- updated_at
+
+**achievements**
+- id, user_id
+- achievement_type (FIRST_WIN, SNIPER, MACHINE_SLAYER, etc.)
+- earned_at
+- metadata (JSON: specifics like "70% win rate")
+
+**competitions**
+- id, period_type (WEEKLY, MONTHLY)
+- start_date, end_date
+- winner_user_id, winner_stars
+- prize_amount
+- paid_out (boolean)
+- created_at
+
+**rivals**
+- id, user_a_id, user_b_id
+- match_type (AUTO_MATCHED, MANUAL_CHALLENGE)
+- created_at
+
+**cosmetics_unlocked**
+- id, user_id
+- cosmetic_type (THEME, BADGE_STYLE, CHAT_TAG, etc.)
+- cosmetic_id (e.g., "amber_terminal", "arrow_badge")
+- unlocked_via (PREMIUM, ACHIEVEMENT, EVENT)
+- unlocked_at
+
+---
+
+## Cron Jobs Required
+
+### Hourly
+- Prediction generation for upcoming matches (16hrs before game)
+- Prediction reveal (12hrs before game)
+
+### Every Minute
+- Live score updates during games
+- WebSocket broadcast of score changes
+
+### Every 5 Minutes
+- Auto-grade completed matches
+- Calculate star deltas
+- Update points ledger
+- Send push notifications for graded matches
+
+### Daily 00:00 ET
+- Reset daily free theme rotation
+- Power-up weekly resets
+- Competition standings snapshot
+- Send morning recap notifications (9am ET)
+
+### Daily 03:00 UTC
+- ML metrics calculation
+- Model calibration
+- Elo rating updates
+- Clean up old data
+
+### Weekly (Sunday 23:59 ET)
+- Capture weekly competition winners
+- Reset weekly stars to 0
+- Distribute prizes
+- Power-up inventory reset
+
+### Monthly (Last day, 23:59 ET)
+- Capture monthly competition winners
+- Reset monthly stars to 0
+- Distribute prizes
+- Monthly power-up resets (Perfect Week)
+
+---
+
+## Key Differentiators
+
+1. **Ultra-simple binary choice** - No complex betting, just AGREE/DISAGREE
+2. **Fair catch-up mechanics** - Lower ranks earn more to close skill gaps
+3. **Single star currency** - No confusing separate weekly/monthly/lifetime counters
+4. **Transparent ledger** - Every star change logged with metadata
+5. **Public browsing** - Logged-out users can view everything; login only required for actions
+6. **No pay-to-win** - Premium never affects star earning
+7. **Terminal aesthetic** - Unique retro design that stands out
+8. **Combo system** - Skill-based progression with tension
+9. **Morning reveal moment** - "Did I win while sleeping?" async drama
+10. **Cosmetics that fit the theme** - Hacker customization, not cartoon skins
+
+---
+
+## MVP Feature Priority
+
+### Phase 1 (Launch)
+1. Match syncing + AI prediction generation
+2. User auth + pick submission
+3. Auto-grading + star calculation
+4. Leaderboards (all-time, weekly, monthly)
+5. Basic profile pages
+6. Combo system
+7. Power-up system (simplified 3 options)
+8. Morning recap screen
+9. Push notifications (prediction unlocks, game locks, results)
+
+### Phase 2 (Post-Launch)
+1. Match chat rooms
+2. Rivals system
+3. Achievements
+4. Terminal themes (3 free, 2 premium)
+5. Badge customization
+6. Premium subscription
+7. Weekly recap emails
+
+### Phase 3 (Growth)
+1. Social features (follow, DM)
+2. ASCII profile headers
+3. Animated cosmetic effects
+4. Lab Mode for premium users
+5. "The Machine's Revenge" events
+6. High Roller competitions
+7. Advanced stats dashboard
+8. Chat callsign tags
+
+---
+
+## Target Outcome
+
+A **fast, fair, engaging** sports prediction platform that feels like a **skill-based game**, not gambling, with:
+- Transparent progression
+- Retro terminal aesthetic
+- Multiple daily return moments (not forcing long sessions)
+- Clear monetization that respects free users
+- Social competition without toxicity
+- Morning "reveal moment" that feels like opening a gift
+
+**Core loop:** Pick → Wait → Reveal → Celebrate/Learn → Return
+
+Users should feel: "I can't wait to see how my picks did" (not "I need to check the site every hour").
+
+---
+
+## Implementation Notes
+
+- Use **environment variables** for all API keys
+- Implement **rate limiting** on all endpoints
+- Add **error tracking** (Sentry)
+- Use **Redis** for WebSocket pub/sub if scaling
+- Implement **graceful degradation** if APIs fail
+- Add **admin dashboard** for monitoring Machine accuracy
+- Log all star transactions for audit trail
+- Implement **soft deletes** for user data (GDPR compliance)
+- Add **email verification** before allowing picks
+- Implement **CAPTCHA** on signup to prevent bots
+- Use **optimistic updates** in UI for instant feedback
+- Cache prediction rationales (they don't change)
+- Pre-generate morning recap cards for fast loading
+
+---
+
+## Success Metrics
+
+**Retention:**
+- Day 1, Day 7, Day 30 retention rates
+- Average return visits per week
+- Morning recap open rate
+
+**Engagement:**
+- Average picks per user per week
+- Combo streaks maintained
+- Power-up usage rate
+- Chat message volume
+
+**Monetization:**
+- Free → Premium conversion rate
+- Premium churn rate
+- High Roller tournament participation
+
+**Product Quality:**
+- Machine prediction accuracy (target: 55-60%)
+- User win rate vs Machine
+- Time to lock in picks (should be <30 seconds)
+- Notification click-through rate
+
+---
+
+## Legal & Compliance
+
+- Add **Terms of Service** and **Privacy Policy**
+- Ensure **age verification** (18+ only for paid competitions)
+- Implement **responsible gaming** features (loss limits, cool-off periods)
+- Comply with **anti-money laundering** regulations for prizes
+- Add **GDPR** data export/deletion features
+- Disclose **affiliate relationships** clearly
+- Include **"This is not gambling"** disclaimers
+- Consult lawyer on prize structure (may vary by state/country)
+
+---
+
+## Branding Ideas
+
+**Tagline options:**
+- "You vs The Machine"
+- "Predict. Compete. Conquer."
+- "Where humans outsmart AI"
+- "The terminal for sports prediction"
+
+**Name ideas:**
+- PredictTerminal
+- ThePickMachine
+- StackPicks
+- TerminalOdds
+- MachineVsYou
+- ConsoleGames
+
+---
+
+## Future Expansion Ideas
+
+- NFL, NHL, MLB support
+- Tournament brackets (March Madness style)
+- Private leagues for friend groups
+- API access for developers
+- Mobile native apps (iOS/Android)
+- Twitch/Discord integration
+- Seasonal battle passes (non-P2W cosmetics)
+- AI opponent personalities ("Aggressive Machine" vs "Conservative Machine")
+- User-submitted predictions compete against Machine
+- Podcast/content discussing Machine's logic
+
+---
+
+**This is your complete development specification. Build it with care, test thoroughly, and launch boldly. 🚀**
