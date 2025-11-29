@@ -191,9 +191,9 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
     const anyPowerUpActive = useStreakProtection || useSecondChance || useInsightPeek || useConsensusPeek;
     
     if (powerUps && anyPowerUpActive) {
-      const hasSecondChance = powerUps.inventory?.some(item => item.powerUpType === 'second_chance') || false;
-      const hasInsightPeek = powerUps.inventory?.some(item => item.powerUpType === 'insight_peek') || false;
-      const hasConsensusPeek = powerUps.inventory?.some(item => item.powerUpType === 'consensus_peek') || false;
+      const hasSecondChance = powerUps.inventory?.some(item => item.powerUpType === 'second_chance' && item.quantity > 0) || false;
+      const hasInsightPeek = powerUps.inventory?.some(item => item.powerUpType === 'insight_peek' && item.quantity > 0) || false;
+      const hasConsensusPeek = powerUps.inventory?.some(item => item.powerUpType === 'consensus_peek' && item.quantity > 0) || false;
       const hasStreakProtection = (powerUps.streakProtectionsAvailable || 0) > 0;
       
       // Auto-clear power-ups that are no longer available in inventory
@@ -526,7 +526,7 @@ export function PredictionCard({ data, isAuthenticated, showAnalysis = false, on
                     <div className="font-mono text-xs text-muted-foreground">
                       Earned from Daily Bounties:
                     </div>
-                    {powerUps.inventory.map((item) => {
+                    {powerUps.inventory.filter(item => item.quantity > 0).map((item) => {
                       const isTactical = ['second_chance', 'insight_peek', 'consensus_peek'].includes(item.powerUpType);
                       const isActivated = 
                         (item.powerUpType === 'second_chance' && useSecondChance) ||
