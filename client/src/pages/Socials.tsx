@@ -1,0 +1,445 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowUp, ArrowDown, MessageSquare } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { RankTag } from "@/components/RankTag";
+import { UsernameBadge } from "@/components/UsernameBadge";
+import { formatDistanceToNow } from "date-fns";
+import { Link } from "wouter";
+
+interface SocialPost {
+  id: string;
+  authorId: string | null;
+  username: string;
+  content: string;
+  upvotes: number;
+  downvotes: number;
+  parentId: string | null;
+  createdAt: string;
+  userVote?: "up" | "down" | null;
+}
+
+interface LeaderboardEntry {
+  position: number;
+  userId: string;
+  username: string;
+  rank: string;
+  stars: number;
+  achievements: string[];
+  isPremium: boolean;
+  currentWeeklyChampion?: boolean;
+  currentMonthlyChampion?: boolean;
+}
+
+interface PostCardProps {
+  post: SocialPost;
+  isReply?: boolean;
+  onReplySuccess?: () => void;
+}
+
+function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
+  const { user, isAuthenticated } = useAuth();
+  const { toast } = useToast();
+  const [showReplyForm, setShowReplyForm] = useState(false);
+  const [replyContent, setReplyContent] = useState("");
+  const [showReplies, setShowReplies] = useState(false);
+
+  const { data: replies = [] } = useQuery<SocialPost[]>({
+    queryKey: [`/api/socials/posts/${post.id}/replies`],
+    enabled: !isReply && showReplies,
+  });
+
+  const voteMutation = useMutation({
+    mutationFn: async (voteType: "up" | "down") => {
+      const response = await apiRequest("POST", `/api/socials/posts/${post.id}/vote`, {
+        voteType,
+      });
+      return await response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+      if (isReply) {
+        queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.parentId}/replies`] });
+      }
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to vote on post",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const replyMutation = useMutation({
+    mutationFn: async (content: string) => {
+      const response = await apiRequest("POST", "/api/socials/posts", {
+        content,
+        parentId: post.id,
+      });
+      return await response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Reply posted successfully",
+      });
+      setReplyContent("");
+      setShowReplyForm(false);
+      setShowReplies(true);
+      queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
+      onReplySuccess?.();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to post reply",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleVote = (voteType: "up" | "down") => {
+    voteMutation.mutate(voteType);
+  };
+
+  const handleReplySubmit = () => {
+    if (!replyContent.trim()) {
+      toast({
+        title: "Error",
+        description: "Reply cannot be empty",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (replyContent.length > 2000) {
+      toast({
+        title: "Error",
+        description: "Reply must be 2000 characters or less",
+        variant: "destructive",
+      });
+      return;
+    }
+    replyMutation.mutate(replyContent);
+  };
+
+  const isAuthor = isAuthenticated && user?.id === post.authorId;
+
+  return (
+    <div className={isReply ? "ml-6 border-l-2 border-muted pl-4" : ""}>
+      <Card className="mb-3" data-testid={`post-${post.id}`}>
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                {post.authorId ? (
+                  <Link href={`/profile/${post.authorId}`}>
+                    <span className="font-mono font-bold hover-elevate cursor-pointer">
+                      {post.username}
+                    </span>
+                  </Link>
+                ) : (
+                  <span className="font-mono font-bold">{post.username}</span>
+                )}
+                {isAuthor && user && (
+                  <RankTag rank={user.rank} />
+                )}
+              </div>
+              <p className="font-mono text-sm whitespace-pre-wrap break-words">{post.content}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground">
+            <span>{formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}</span>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`h-7 px-2 ${post.userVote === "up" ? "text-green-500" : ""}`}
+                onClick={() => handleVote("up")}
+                data-testid={`button-upvote-${post.id}`}
+              >
+                <ArrowUp className="w-4 h-4" />
+                <span className="ml-1">{post.upvotes}</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`h-7 px-2 ${post.userVote === "down" ? "text-red-500" : ""}`}
+                onClick={() => handleVote("down")}
+                data-testid={`button-downvote-${post.id}`}
+              >
+                <ArrowDown className="w-4 h-4" />
+                <span className="ml-1">{post.downvotes}</span>
+              </Button>
+            </div>
+            {!isReply && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2"
+                onClick={() => setShowReplyForm(!showReplyForm)}
+                data-testid={`button-reply-${post.id}`}
+              >
+                <MessageSquare className="w-4 h-4 mr-1" />
+                Reply
+              </Button>
+            )}
+            {!isReply && replies.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2"
+                onClick={() => setShowReplies(!showReplies)}
+              >
+                {showReplies ? "Hide" : "Show"} {replies.length} {replies.length === 1 ? "reply" : "replies"}
+              </Button>
+            )}
+          </div>
+
+          {showReplyForm && (
+            <div className="space-y-2 pt-2 border-t">
+              <Textarea
+                placeholder="Write a reply..."
+                value={replyContent}
+                onChange={(e) => setReplyContent(e.target.value)}
+                maxLength={2000}
+                className="resize-none font-mono text-sm"
+                data-testid={`textarea-reply-${post.id}`}
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono text-muted-foreground">
+                  {replyContent.length}/2000
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setShowReplyForm(false);
+                      setReplyContent("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleReplySubmit}
+                    disabled={replyMutation.isPending}
+                    data-testid={`button-submit-reply-${post.id}`}
+                  >
+                    {replyMutation.isPending ? "Posting..." : "Reply"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {!isReply && showReplies && replies.length > 0 && (
+        <div className="space-y-2 mb-3">
+          {replies.map((reply) => (
+            <PostCard key={reply.id} post={reply} isReply onReplySuccess={() => {
+              queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
+            }} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PostCreationForm() {
+  const { user, isAuthenticated } = useAuth();
+  const { toast } = useToast();
+  const [content, setContent] = useState("");
+
+  const createPostMutation = useMutation({
+    mutationFn: async (content: string) => {
+      const response = await apiRequest("POST", "/api/socials/posts", {
+        content,
+        parentId: null,
+      });
+      return await response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Post created successfully",
+      });
+      setContent("");
+      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create post",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSubmit = () => {
+    if (!content.trim()) {
+      toast({
+        title: "Error",
+        description: "Post cannot be empty",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (content.length > 2000) {
+      toast({
+        title: "Error",
+        description: "Post must be 2000 characters or less",
+        variant: "destructive",
+      });
+      return;
+    }
+    createPostMutation.mutate(content);
+  };
+
+  const displayUsername = isAuthenticated && user ? user.username : "Anonymous";
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle className="font-mono text-lg">
+          Create Post
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="font-mono text-sm text-muted-foreground">
+          Posting as: <span className="font-bold">{displayUsername}</span>
+        </div>
+        <Textarea
+          placeholder="Share your thoughts..."
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          maxLength={2000}
+          rows={4}
+          className="resize-none font-mono"
+          data-testid="textarea-create-post"
+        />
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-mono text-muted-foreground">
+            {content.length}/2000
+          </span>
+          <Button
+            onClick={handleSubmit}
+            disabled={createPostMutation.isPending}
+            data-testid="button-submit-post"
+          >
+            {createPostMutation.isPending ? "Posting..." : "Post"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AllTimeLeaderboard() {
+  const { data: leaderboard = [] } = useQuery<LeaderboardEntry[]>({
+    queryKey: ["/api/leaderboards?period=all&board=stars"],
+  });
+
+  return (
+    <Card data-testid="all-time-leaderboard">
+      <CardHeader>
+        <CardTitle className="font-mono text-lg font-bold">
+          ALL-TIME LEADERS
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {leaderboard.length === 0 ? (
+          <p className="font-mono text-sm text-muted-foreground text-center py-4">
+            No leaderboard data yet
+          </p>
+        ) : (
+          leaderboard.slice(0, 10).map((entry) => (
+            <Link key={entry.userId} href={`/profile/${entry.userId}`}>
+              <div
+                className="flex items-center justify-between gap-2 p-2 hover-elevate cursor-pointer"
+                data-testid={`leaderboard-entry-${entry.position}`}
+              >
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="font-mono font-bold text-sm w-6 flex-shrink-0">
+                    #{entry.position}
+                  </span>
+                  <div className="flex flex-col min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-sm truncate">
+                        <UsernameBadge
+                          username={entry.username}
+                          isPremium={entry.isPremium}
+                          currentWeeklyChampion={entry.currentWeeklyChampion}
+                          currentMonthlyChampion={entry.currentMonthlyChampion}
+                        />
+                      </span>
+                    </div>
+                    <RankTag rank={entry.rank} className="text-xs" />
+                  </div>
+                </div>
+                <span className="font-mono font-bold text-sm flex-shrink-0">
+                  {entry.stars}★
+                </span>
+              </div>
+            </Link>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function Socials() {
+  const { data: posts = [], isLoading } = useQuery<SocialPost[]>({
+    queryKey: ["/api/socials/posts"],
+  });
+
+  const topLevelPosts = posts.filter((post) => !post.parentId);
+
+  return (
+    <div className="container mx-auto px-4 py-6 max-w-7xl">
+      <h1 className="font-mono text-2xl font-bold mb-6">SOCIAL FEED</h1>
+
+      <div className="grid grid-cols-1 lg:grid-cols-10 gap-6">
+        {/* Left Column - Social Feed (70%) */}
+        <div className="lg:col-span-7 space-y-4">
+          <PostCreationForm />
+
+          {isLoading ? (
+            <div className="text-center py-8">
+              <p className="font-mono text-muted-foreground">Loading posts...</p>
+            </div>
+          ) : topLevelPosts.length === 0 ? (
+            <Card>
+              <CardContent className="p-8 text-center">
+                <p className="font-mono text-muted-foreground">
+                  No posts yet. Be the first to share your thoughts!
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            topLevelPosts.map((post) => (
+              <PostCard key={post.id} post={post} />
+            ))
+          )}
+        </div>
+
+        {/* Right Column - All-Time Leaderboard (30%) */}
+        <div className="lg:col-span-3">
+          <div className="lg:sticky lg:top-6">
+            <AllTimeLeaderboard />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
