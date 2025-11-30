@@ -80,7 +80,9 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
     -   **Base Earning (All Users):**
         -   AGREE correct: +1★, AGREE wrong: -0★ (safe choice)
         -   DISAGREE correct: +2★, DISAGREE wrong: -1★ (risk/reward)
-    -   **Rank-Based Multipliers (Applied to Wins Only):**
+    -   **Rank-Based Multipliers (Applied to DISAGREE Wins Only):**
+        -   **AGREE picks always give flat +1★** (safe, stable choice - no multipliers)
+        -   **DISAGREE wins get multiplied** (risky choice where catch-up mechanics apply)
         -   **Phase 1 (<25 qualified users):** Step function
             -   Top 3: 1.0x (no boost)
             -   Ranks 4-7: 1.15x (+15% boost)

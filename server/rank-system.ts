@@ -59,10 +59,11 @@ export async function updateUserStars(
   }
 
   // Phase 1: Apply rank-based catch-up multipliers (fetch frozen multiplier)
-  // Use max(weekly, monthly) to prevent stacking, apply to wins only
+  // Use max(weekly, monthly) to prevent stacking, apply to DISAGREE wins only
+  // AGREE is always flat 1★ (safe choice), DISAGREE gets multipliers (risky choice)
   // Use Math.ceil to ensure boosts actually award extra stars (1.08x → +1★, not +0★)
   let multiplier = 1.0;
-  if (isCorrect && baseStars > 0) {
+  if (isCorrect && baseStars > 0 && choice === "DISAGREE") {
     const weeklyMult = await getUserMultiplier(userId, "weekly");
     const monthlyMult = await getUserMultiplier(userId, "monthly");
     multiplier = Math.max(weeklyMult, monthlyMult);
