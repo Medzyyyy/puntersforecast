@@ -13,11 +13,12 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts } from "@shared/schema";
 import { eq, sql, desc, and, inArray, lte, gte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
+import { z } from "zod";
 // Premium system removed - focusing on community building instead of monetization
 
 let wss: WebSocketServer;
@@ -4249,6 +4250,160 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("[ADMIN] Error getting backfill progress:", error);
       res.status(500).json({ message: "Failed to get backfill progress", error: error.message });
+    }
+  });
+
+  // ===== SOCIAL POSTS API ENDPOINTS =====
+
+  const createPostSchema = z.object({
+    content: z.string().min(1, "Content cannot be empty").max(2000, "Content must be 2000 characters or less"),
+    parentId: z.string().optional().nullable(),
+  });
+
+  const voteSchema = z.object({
+    voteType: z.enum(['up', 'down']),
+  });
+
+  app.post('/api/socials/posts', async (req: any, res) => {
+    try {
+      const validation = createPostSchema.safeParse(req.body);
+      
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Validation failed", 
+          details: validation.error.errors 
+        });
+      }
+
+      const { content, parentId } = validation.data;
+      
+      let authorId: string | null = null;
+      let username = "Anonymous";
+
+      if (req.session?.userId) {
+        const user = await storage.getUser(req.session.userId);
+        if (user) {
+          authorId = user.id;
+          username = user.username || "Anonymous";
+        }
+      }
+
+      const post = await storage.createSocialPost({
+        authorId,
+        username,
+        content,
+        parentId: parentId || null,
+      });
+
+      res.status(201).json(post);
+    } catch (error: any) {
+      console.error("Error creating social post:", error);
+      res.status(500).json({ error: "Failed to create post" });
+    }
+  });
+
+  app.get('/api/socials/posts', async (req: any, res) => {
+    try {
+      const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
+      const offset = parseInt(req.query.offset as string) || 0;
+      const parentId = req.query.parentId as string | undefined;
+
+      const posts = await storage.getSocialPosts({ 
+        limit, 
+        offset, 
+        parentId: parentId || null 
+      });
+
+      const userId = req.session?.userId || null;
+      const sessionId = req.sessionID || null;
+
+      const postsWithVotes = await Promise.all(
+        posts.map(async (post) => {
+          const userVote = await storage.getUserVote(post.id, userId, sessionId);
+          return {
+            ...post,
+            userVote,
+          };
+        })
+      );
+
+      res.json(postsWithVotes);
+    } catch (error: any) {
+      console.error("Error fetching social posts:", error);
+      res.status(500).json({ error: "Failed to fetch posts" });
+    }
+  });
+
+  app.post('/api/socials/posts/:id/vote', async (req: any, res) => {
+    try {
+      const postId = req.params.id;
+      
+      const validation = voteSchema.safeParse(req.body);
+      
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Validation failed", 
+          details: validation.error.errors 
+        });
+      }
+
+      const { voteType } = validation.data;
+
+      const userId = req.session?.userId || null;
+      const sessionId = req.sessionID || null;
+
+      await storage.voteSocialPost({
+        postId,
+        userId,
+        sessionId,
+        voteType,
+      });
+
+      const [updatedPost] = await db
+        .select()
+        .from(socialPosts)
+        .where(eq(socialPosts.id, postId))
+        .limit(1);
+
+      if (!updatedPost) {
+        return res.status(404).json({ error: "Post not found" });
+      }
+
+      const userVote = await storage.getUserVote(postId, userId, sessionId);
+
+      res.json({
+        ...updatedPost,
+        userVote,
+      });
+    } catch (error: any) {
+      console.error("Error voting on post:", error);
+      res.status(500).json({ error: "Failed to vote on post" });
+    }
+  });
+
+  app.get('/api/socials/posts/:id/replies', async (req: any, res) => {
+    try {
+      const postId = req.params.id;
+
+      const replies = await storage.getSocialPostReplies(postId);
+
+      const userId = req.session?.userId || null;
+      const sessionId = req.sessionID || null;
+
+      const repliesWithVotes = await Promise.all(
+        replies.map(async (reply) => {
+          const userVote = await storage.getUserVote(reply.id, userId, sessionId);
+          return {
+            ...reply,
+            userVote,
+          };
+        })
+      );
+
+      res.json(repliesWithVotes);
+    } catch (error: any) {
+      console.error("Error fetching replies:", error);
+      res.status(500).json({ error: "Failed to fetch replies" });
     }
   });
 
