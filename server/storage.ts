@@ -3165,35 +3165,19 @@ export class DatabaseStorage implements IStorage {
 
       const oldVoteType = existingVote.length > 0 ? existingVote[0].voteType : null;
 
-      if (userId) {
+      if (existingVote.length > 0) {
+        await tx
+          .update(socialPostVotes)
+          .set({ voteType })
+          .where(eq(socialPostVotes.id, existingVote[0].id));
+      } else {
         await tx
           .insert(socialPostVotes)
           .values({
             postId,
-            userId,
-            sessionId: null,
+            userId: userId || null,
+            sessionId: sessionId || null,
             voteType,
-          })
-          .onConflictDoUpdate({
-            target: [socialPostVotes.userId, socialPostVotes.postId],
-            set: {
-              voteType,
-            },
-          });
-      } else if (sessionId) {
-        await tx
-          .insert(socialPostVotes)
-          .values({
-            postId,
-            userId: null,
-            sessionId,
-            voteType,
-          })
-          .onConflictDoUpdate({
-            target: [socialPostVotes.sessionId, socialPostVotes.postId],
-            set: {
-              voteType,
-            },
           });
       }
 
