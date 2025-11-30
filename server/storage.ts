@@ -105,6 +105,12 @@ import {
   userUtilityTiers,
   type UserUtilityTier,
   type InsertUserUtilityTier,
+  socialPosts,
+  type SocialPost,
+  type InsertSocialPost,
+  socialPostVotes,
+  type SocialPostVote,
+  type InsertSocialPostVote,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -328,6 +334,13 @@ export interface IStorage {
   resetWeeklyPowerUps(userId: string, weekStart: Date): Promise<void>;
   resetMonthlyPowerUps(userId: string, monthStart: Date): Promise<void>;
   getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
+  
+  // Social Posts
+  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null }): Promise<SocialPost>;
+  getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null }): Promise<SocialPost[]>;
+  getSocialPostReplies(postId: string): Promise<SocialPost[]>;
+  voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void>;
+  getUserVote(postId: string, userId: string | null, sessionId: string | null): Promise<'up' | 'down' | null>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3077,6 +3090,175 @@ export class DatabaseStorage implements IStorage {
     await this.grantPowerUp(userId, 'second_chance', 2);
     await this.grantPowerUp(userId, 'insight_peek', 3);
     await this.grantPowerUp(userId, 'consensus_peek', 2);
+  }
+
+  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null }): Promise<SocialPost> {
+    const [post] = await db
+      .insert(socialPosts)
+      .values({
+        authorId: data.authorId,
+        username: data.username,
+        content: data.content,
+        parentId: data.parentId || null,
+      })
+      .returning();
+    return post;
+  }
+
+  async getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null }): Promise<SocialPost[]> {
+    const { limit = 50, offset = 0, parentId } = options;
+    
+    const whereCondition = parentId === undefined
+      ? isNull(socialPosts.parentId)
+      : parentId === null
+      ? isNull(socialPosts.parentId)
+      : eq(socialPosts.parentId, parentId);
+    
+    const posts = await db
+      .select()
+      .from(socialPosts)
+      .where(whereCondition)
+      .orderBy(desc(socialPosts.createdAt))
+      .limit(limit)
+      .offset(offset);
+    
+    return posts;
+  }
+
+  async getSocialPostReplies(postId: string): Promise<SocialPost[]> {
+    const replies = await db
+      .select()
+      .from(socialPosts)
+      .where(eq(socialPosts.parentId, postId))
+      .orderBy(desc(socialPosts.createdAt));
+    
+    return replies;
+  }
+
+  async voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void> {
+    const { postId, userId, sessionId, voteType } = data;
+    
+    await db.transaction(async (tx) => {
+      const existingVote = userId
+        ? await tx
+            .select()
+            .from(socialPostVotes)
+            .where(
+              and(
+                eq(socialPostVotes.postId, postId),
+                eq(socialPostVotes.userId, userId)
+              )
+            )
+            .limit(1)
+        : sessionId
+        ? await tx
+            .select()
+            .from(socialPostVotes)
+            .where(
+              and(
+                eq(socialPostVotes.postId, postId),
+                eq(socialPostVotes.sessionId, sessionId)
+              )
+            )
+            .limit(1)
+        : [];
+
+      const oldVoteType = existingVote.length > 0 ? existingVote[0].voteType : null;
+
+      if (userId) {
+        await tx
+          .insert(socialPostVotes)
+          .values({
+            postId,
+            userId,
+            sessionId: null,
+            voteType,
+          })
+          .onConflictDoUpdate({
+            target: [socialPostVotes.userId, socialPostVotes.postId],
+            set: {
+              voteType,
+            },
+          });
+      } else if (sessionId) {
+        await tx
+          .insert(socialPostVotes)
+          .values({
+            postId,
+            userId: null,
+            sessionId,
+            voteType,
+          })
+          .onConflictDoUpdate({
+            target: [socialPostVotes.sessionId, socialPostVotes.postId],
+            set: {
+              voteType,
+            },
+          });
+      }
+
+      if (oldVoteType === 'up' && voteType === 'down') {
+        await tx
+          .update(socialPosts)
+          .set({
+            upvotes: sql`${socialPosts.upvotes} - 1`,
+            downvotes: sql`${socialPosts.downvotes} + 1`,
+          })
+          .where(eq(socialPosts.id, postId));
+      } else if (oldVoteType === 'down' && voteType === 'up') {
+        await tx
+          .update(socialPosts)
+          .set({
+            upvotes: sql`${socialPosts.upvotes} + 1`,
+            downvotes: sql`${socialPosts.downvotes} - 1`,
+          })
+          .where(eq(socialPosts.id, postId));
+      } else if (oldVoteType === null && voteType === 'up') {
+        await tx
+          .update(socialPosts)
+          .set({
+            upvotes: sql`${socialPosts.upvotes} + 1`,
+          })
+          .where(eq(socialPosts.id, postId));
+      } else if (oldVoteType === null && voteType === 'down') {
+        await tx
+          .update(socialPosts)
+          .set({
+            downvotes: sql`${socialPosts.downvotes} + 1`,
+          })
+          .where(eq(socialPosts.id, postId));
+      }
+    });
+  }
+
+  async getUserVote(postId: string, userId: string | null, sessionId: string | null): Promise<'up' | 'down' | null> {
+    let vote;
+    
+    if (userId) {
+      [vote] = await db
+        .select()
+        .from(socialPostVotes)
+        .where(
+          and(
+            eq(socialPostVotes.postId, postId),
+            eq(socialPostVotes.userId, userId)
+          )
+        )
+        .limit(1);
+    } else if (sessionId) {
+      [vote] = await db
+        .select()
+        .from(socialPostVotes)
+        .where(
+          and(
+            eq(socialPostVotes.postId, postId),
+            eq(socialPostVotes.sessionId, sessionId)
+          )
+        )
+        .limit(1);
+    }
+    
+    return vote ? (vote.voteType as 'up' | 'down') : null;
   }
 }
 
