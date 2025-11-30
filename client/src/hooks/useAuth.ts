@@ -7,9 +7,12 @@ export function useAuth() {
     retry: false,
   });
 
+  const isPremium = user?.subscriptionStatus === 'active' || user?.subscriptionStatus === 'trialing';
+
   return {
     user,
     isLoading,
     isAuthenticated: !!user,
+    isPremium,
   };
 }
