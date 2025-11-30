@@ -22,6 +22,8 @@ interface SocialPost {
   parentId: string | null;
   createdAt: string;
   userVote?: "up" | "down" | null;
+  authorRank?: string;
+  replyCount?: number;
 }
 
 interface LeaderboardEntry {
@@ -93,6 +95,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       setShowReplyForm(false);
       setShowReplies(true);
       queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
       onReplySuccess?.();
     },
     onError: () => {
@@ -146,8 +149,8 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                 ) : (
                   <span className="font-mono font-bold">{post.username}</span>
                 )}
-                {isAuthor && user && (
-                  <RankTag rank={user.rank} />
+                {post.authorId && post.authorRank && (
+                  <RankTag rank={post.authorRank} />
                 )}
               </div>
               <p className="font-mono text-sm whitespace-pre-wrap break-words">{post.content}</p>
@@ -190,14 +193,14 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                 Reply
               </Button>
             )}
-            {!isReply && replies.length > 0 && (
+            {!isReply && (post.replyCount || 0) > 0 && (
               <Button
                 size="sm"
                 variant="ghost"
                 className="h-7 px-2"
                 onClick={() => setShowReplies(!showReplies)}
               >
-                {showReplies ? "Hide" : "Show"} {replies.length} {replies.length === 1 ? "reply" : "replies"}
+                {showReplies ? "Hide" : "Show"} {post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}
               </Button>
             )}
           </div>
