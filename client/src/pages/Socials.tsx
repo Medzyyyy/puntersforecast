@@ -79,7 +79,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       return await response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+      queryClient.invalidateQueries({ 
+        predicate: (query) => 
+          typeof query.queryKey[0] === 'string' && 
+          query.queryKey[0].startsWith('/api/socials/posts?sort=')
+      });
       if (isReply) {
         queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.parentId}/replies`] });
       }
@@ -112,7 +116,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       setShowReplyForm(false);
       setShowReplies(true);
       queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+      queryClient.invalidateQueries({ 
+        predicate: (query) => 
+          typeof query.queryKey[0] === 'string' && 
+          query.queryKey[0].startsWith('/api/socials/posts?sort=')
+      });
       onReplySuccess?.();
     },
     onError: () => {
@@ -134,7 +142,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
         title: "Success",
         description: "Post deleted successfully",
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+      queryClient.invalidateQueries({ 
+        predicate: (query) => 
+          typeof query.queryKey[0] === 'string' && 
+          query.queryKey[0].startsWith('/api/socials/posts?sort=')
+      });
       if (post.parentId) {
         queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.parentId}/replies`] });
       }
@@ -380,7 +392,11 @@ function PostCreationForm() {
       });
       setContent("");
       setIsAnonymous(false);
-      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+      queryClient.invalidateQueries({ 
+        predicate: (query) => 
+          typeof query.queryKey[0] === 'string' && 
+          query.queryKey[0].startsWith('/api/socials/posts?sort=')
+      });
     },
     onError: () => {
       toast({
