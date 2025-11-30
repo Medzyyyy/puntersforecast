@@ -1123,3 +1123,38 @@ export const powerUpActivations = pgTable("power_up_activations", {
 
 export type PowerUpActivation = typeof powerUpActivations.$inferSelect;
 export type InsertPowerUpActivation = typeof powerUpActivations.$inferInsert;
+
+// Social posts table (public feed for anonymous and authenticated users)
+export const socialPosts = pgTable("social_posts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  authorId: varchar("author_id").references(() => users.id), // Nullable for anonymous posts
+  username: varchar("username"), // Display name (can be "Anonymous" for guests)
+  content: text("content").notNull(),
+  upvotes: integer("upvotes").notNull().default(0),
+  downvotes: integer("downvotes").notNull().default(0),
+  parentId: varchar("parent_id").references((): any => socialPosts.id), // For threading/replies
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_social_posts_created").on(table.createdAt),
+  index("idx_social_posts_parent").on(table.parentId),
+]);
+
+export type SocialPost = typeof socialPosts.$inferSelect;
+export type InsertSocialPost = typeof socialPosts.$inferInsert;
+
+// Social post votes table (track who voted on what)
+export const socialPostVotes = pgTable("social_post_votes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  postId: varchar("post_id").notNull().references(() => socialPosts.id),
+  userId: varchar("user_id").references(() => users.id), // Nullable for anonymous votes
+  sessionId: varchar("session_id"), // Track anonymous voters by session
+  voteType: varchar("vote_type").notNull(), // "up" or "down"
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_social_votes_post").on(table.postId),
+  unique("unique_user_post_vote").on(table.userId, table.postId),
+  unique("unique_session_post_vote").on(table.sessionId, table.postId),
+]);
+
+export type SocialPostVote = typeof socialPostVotes.$inferSelect;
+export type InsertSocialPostVote = typeof socialPostVotes.$inferInsert;
