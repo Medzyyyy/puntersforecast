@@ -181,11 +181,11 @@ function MonthlyCompetition() {
   });
 
   useEffect(() => {
-    if (!currentMonth) return;
+    if (!currentMonth?.metadata?.endDate) return;
 
     const updateCountdown = () => {
       const now = new Date();
-      const end = new Date(currentMonth.endDate);
+      const end = new Date(currentMonth.metadata.endDate);
       
       const days = differenceInDays(end, now);
       const hours = differenceInHours(end, now) % 24;
