@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowUp, ArrowDown, MessageSquare, Trash2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -482,68 +483,57 @@ function PostCreationForm() {
   );
 }
 
-function AllTimeLeaderboard() {
-  const { data: leaderboard = [] } = useQuery<LeaderboardEntry[]>({
+function FullLeaderboardTab() {
+  const { data: leaderboard = [], isLoading } = useQuery<LeaderboardEntry[]>({
     queryKey: ["/api/leaderboards?period=all&board=stars"],
   });
 
   return (
-    <Card data-testid="all-time-leaderboard">
-      <CardHeader>
-        <CardTitle className="font-mono text-lg font-bold">
-          ALL-TIME LEADERS
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {leaderboard.length === 0 ? (
-          <p className="font-mono text-sm text-muted-foreground text-center py-4">
-            No leaderboard data yet
-          </p>
-        ) : (
-          <>
-            {leaderboard.slice(0, 10).map((entry) => (
-              <Link key={entry.userId} href={`/profile/${entry.userId}`}>
-                <div
-                  className="flex items-center justify-between gap-2 p-2 hover-elevate cursor-pointer"
-                  data-testid={`leaderboard-entry-${entry.position}`}
-                >
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <span className="font-mono font-bold text-sm w-6 flex-shrink-0">
-                      #{entry.position}
-                    </span>
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-sm truncate">
-                          <UsernameBadge
-                            username={entry.username}
-                            isPremium={entry.isPremium}
-                            currentWeeklyChampion={entry.currentWeeklyChampion}
-                            currentMonthlyChampion={entry.currentMonthlyChampion}
-                          />
-                        </span>
+    <div className="space-y-3">
+      {isLoading ? (
+        <div className="text-center py-8">
+          <p className="font-mono text-muted-foreground">Loading leaderboard...</p>
+        </div>
+      ) : leaderboard.length === 0 ? (
+        <p className="font-mono text-sm text-muted-foreground text-center py-4">
+          No leaderboard data yet
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {leaderboard.map((entry) => (
+            <Link key={entry.userId} href={`/profile/${entry.userId}`}>
+              <Card className="hover-elevate cursor-pointer">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className="font-mono font-bold text-lg w-12 flex-shrink-0">
+                        #{entry.position}
+                      </span>
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-base truncate">
+                            <UsernameBadge
+                              username={entry.username}
+                              isPremium={entry.isPremium}
+                              currentWeeklyChampion={entry.currentWeeklyChampion}
+                              currentMonthlyChampion={entry.currentMonthlyChampion}
+                            />
+                          </span>
+                        </div>
+                        <RankTag rank={entry.rank} className="text-sm mt-1" />
                       </div>
-                      <RankTag rank={entry.rank} className="text-xs" />
                     </div>
+                    <span className="font-mono font-bold text-lg flex-shrink-0">
+                      {entry.stars}★
+                    </span>
                   </div>
-                  <span className="font-mono font-bold text-sm flex-shrink-0">
-                    {entry.stars}★
-                  </span>
-                </div>
-              </Link>
-            ))}
-            <Link href="/leaderboards">
-              <Button 
-                variant="outline" 
-                className="w-full font-mono"
-                data-testid="button-view-full-leaderboard"
-              >
-                View Full Leaderboard
-              </Button>
+                </CardContent>
+              </Card>
             </Link>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -558,11 +548,19 @@ export default function Socials() {
 
   return (
     <div className="container mx-auto px-4 py-6 max-w-7xl">
-      <h1 className="font-mono text-2xl font-bold mb-6">SOCIAL FEED</h1>
+      <h1 className="font-mono text-2xl font-bold mb-6">SOCIALS</h1>
 
-      <div className="grid grid-cols-1 lg:grid-cols-10 gap-6">
-        {/* Left Column - Social Feed (70%) */}
-        <div className="lg:col-span-7 space-y-4">
+      <Tabs defaultValue="feed" className="w-full">
+        <TabsList className="font-mono mb-6">
+          <TabsTrigger value="feed" data-testid="tab-feed">
+            Feed
+          </TabsTrigger>
+          <TabsTrigger value="leaderboard" data-testid="tab-leaderboard">
+            All-Time Leaderboard
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="feed" className="space-y-4">
           <div className="flex items-center gap-2 mb-4">
             <span className="font-mono text-sm font-bold text-muted-foreground">SORT:</span>
             <Button
@@ -610,15 +608,12 @@ export default function Socials() {
               <PostCard key={post.id} post={post} />
             ))
           )}
-        </div>
+        </TabsContent>
 
-        {/* Right Column - All-Time Leaderboard (30%) */}
-        <div className="lg:col-span-3">
-          <div className="lg:sticky lg:top-6">
-            <AllTimeLeaderboard />
-          </div>
-        </div>
-      </div>
+        <TabsContent value="leaderboard">
+          <FullLeaderboardTab />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
