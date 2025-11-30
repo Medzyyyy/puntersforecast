@@ -521,8 +521,10 @@ function AllTimeLeaderboard() {
 }
 
 export default function Socials() {
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'most_liked'>('newest');
+
   const { data: posts = [], isLoading } = useQuery<SocialPost[]>({
-    queryKey: ["/api/socials/posts"],
+    queryKey: [`/api/socials/posts?sort=${sortBy}`],
   });
 
   const topLevelPosts = posts.filter((post) => !post.parentId);
@@ -534,6 +536,34 @@ export default function Socials() {
       <div className="grid grid-cols-1 lg:grid-cols-10 gap-6">
         {/* Left Column - Social Feed (70%) */}
         <div className="lg:col-span-7 space-y-4">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="font-mono text-sm font-bold text-muted-foreground">SORT:</span>
+            <Button
+              variant={sortBy === 'newest' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setSortBy('newest')}
+              data-testid="button-sort-newest"
+            >
+              Newest
+            </Button>
+            <Button
+              variant={sortBy === 'oldest' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setSortBy('oldest')}
+              data-testid="button-sort-oldest"
+            >
+              Oldest
+            </Button>
+            <Button
+              variant={sortBy === 'most_liked' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setSortBy('most_liked')}
+              data-testid="button-sort-most-liked"
+            >
+              Most Liked Today
+            </Button>
+          </div>
+
           <PostCreationForm />
 
           {isLoading ? (
