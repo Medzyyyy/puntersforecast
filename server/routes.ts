@@ -4430,6 +4430,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.delete('/api/socials/posts/:id', async (req: any, res) => {
+    try {
+      const postId = req.params.id;
+      const userId = req.session?.userId;
+
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user || !user.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const deleteReasonSchema = z.object({
+        reason: z.string().optional(),
+      });
+
+      const validation = deleteReasonSchema.safeParse(req.body);
+      const reason = validation.success ? validation.data.reason : undefined;
+
+      await storage.deleteSocialPost(postId, userId, reason);
+
+      res.json({ success: true, message: "Post deleted successfully" });
+    } catch (error: any) {
+      console.error("Error deleting post:", error);
+      res.status(500).json({ error: "Failed to delete post" });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
