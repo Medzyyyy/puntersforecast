@@ -4,6 +4,15 @@
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily NBA and EPL match predictions. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
 ### Recent Updates (November 30, 2025)
+**Social Feed Sorting Feature (November 30, 2025):**
+- Added three sorting options to social feed: Newest, Oldest, and Most Liked Today
+- UI includes toggle buttons above the feed to switch between sort modes
+- "Most Liked Today" filters posts to current day only (createdAt >= midnight), preventing stale content from dominating
+- Backend API accepts `?sort=newest|oldest|most_liked` query parameter with validation
+- Storage layer implements efficient sorting with proper date filtering for most_liked mode
+- TanStack Query cache properly invalidates across all sort modes after mutations (vote, reply, delete, create)
+- Sort selection persists during session but resets to "Newest" on page reload
+
 **Anonymous Posting Feature (November 30, 2025):**
 - Added optional anonymous posting for authenticated users on social feed
 - Users can check "Post anonymously" checkbox when creating posts or replies
