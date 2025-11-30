@@ -341,6 +341,7 @@ export interface IStorage {
   getSocialPostReplies(postId: string): Promise<SocialPost[]>;
   voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void>;
   getUserVote(postId: string, userId: string | null, sessionId: string | null): Promise<'up' | 'down' | null>;
+  deleteSocialPost(postId: string, adminId: string, reason?: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3108,7 +3109,7 @@ export class DatabaseStorage implements IStorage {
   async getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null }): Promise<SocialPost[]> {
     const { limit = 50, offset = 0, parentId } = options;
     
-    const whereCondition = parentId === undefined
+    const parentCondition = parentId === undefined
       ? isNull(socialPosts.parentId)
       : parentId === null
       ? isNull(socialPosts.parentId)
@@ -3117,7 +3118,7 @@ export class DatabaseStorage implements IStorage {
     const posts = await db
       .select()
       .from(socialPosts)
-      .where(whereCondition)
+      .where(and(parentCondition, isNull(socialPosts.deletedAt)))
       .orderBy(desc(socialPosts.createdAt))
       .limit(limit)
       .offset(offset);
@@ -3129,7 +3130,7 @@ export class DatabaseStorage implements IStorage {
     const replies = await db
       .select()
       .from(socialPosts)
-      .where(eq(socialPosts.parentId, postId))
+      .where(and(eq(socialPosts.parentId, postId), isNull(socialPosts.deletedAt)))
       .orderBy(desc(socialPosts.createdAt));
     
     return replies;
@@ -3243,6 +3244,17 @@ export class DatabaseStorage implements IStorage {
     }
     
     return vote ? (vote.voteType as 'up' | 'down') : null;
+  }
+
+  async deleteSocialPost(postId: string, adminId: string, reason?: string): Promise<void> {
+    await db
+      .update(socialPosts)
+      .set({
+        deletedAt: new Date(),
+        deletedBy: adminId,
+        deletionReason: reason || null,
+      })
+      .where(eq(socialPosts.id, postId));
   }
 }
 
