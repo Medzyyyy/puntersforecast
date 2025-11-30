@@ -1133,6 +1133,7 @@ export const socialPosts = pgTable("social_posts", {
   upvotes: integer("upvotes").notNull().default(0),
   downvotes: integer("downvotes").notNull().default(0),
   parentId: varchar("parent_id").references((): any => socialPosts.id), // For threading/replies
+  isAnonymous: boolean("is_anonymous").notNull().default(false), // True when authenticated user posts anonymously
   createdAt: timestamp("created_at").defaultNow(),
   deletedAt: timestamp("deleted_at"), // Soft delete timestamp
   deletedBy: varchar("deleted_by").references(() => users.id), // Admin who deleted it

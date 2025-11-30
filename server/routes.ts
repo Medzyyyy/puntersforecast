@@ -4258,6 +4258,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const createPostSchema = z.object({
     content: z.string().min(1, "Content cannot be empty").max(2000, "Content must be 2000 characters or less"),
     parentId: z.string().optional().nullable(),
+    isAnonymous: z.boolean().optional().default(false),
   });
 
   const voteSchema = z.object({
@@ -4275,7 +4276,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const { content, parentId } = validation.data;
+      const { content, parentId, isAnonymous } = validation.data;
       
       // Check if replying to a deleted post
       if (parentId) {
@@ -4301,7 +4302,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const user = await storage.getUser(req.session.userId);
         if (user) {
           authorId = user.id;
-          username = user.username || "Anonymous";
+          // If isAnonymous is true, set username to "Anonymous" even if user is logged in
+          // Still preserve the authorId so we know who actually posted it
+          username = isAnonymous ? "Anonymous" : (user.username || "Anonymous");
         }
       }
 
@@ -4310,6 +4313,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         username,
         content,
         parentId: parentId || null,
+        isAnonymous,
       });
 
       res.status(201).json(post);

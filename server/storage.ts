@@ -336,7 +336,7 @@ export interface IStorage {
   getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
   
   // Social Posts
-  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null }): Promise<SocialPost>;
+  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, isAnonymous: boolean }): Promise<SocialPost>;
   getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null }): Promise<SocialPost[]>;
   getSocialPostReplies(postId: string): Promise<SocialPost[]>;
   voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void>;
@@ -3093,14 +3093,18 @@ export class DatabaseStorage implements IStorage {
     await this.grantPowerUp(userId, 'consensus_peek', 2);
   }
 
-  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null }): Promise<SocialPost> {
+  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, isAnonymous: boolean }): Promise<SocialPost> {
+    // If isAnonymous is true, force username to "Anonymous" regardless of what was passed
+    const finalUsername = data.isAnonymous ? "Anonymous" : data.username;
+    
     const [post] = await db
       .insert(socialPosts)
       .values({
         authorId: data.authorId,
-        username: data.username,
+        username: finalUsername,
         content: data.content,
         parentId: data.parentId || null,
+        isAnonymous: data.isAnonymous,
       })
       .returning();
     return post;
