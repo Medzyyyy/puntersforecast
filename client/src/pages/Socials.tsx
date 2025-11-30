@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ArrowUp, ArrowDown, MessageSquare, Trash2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -31,6 +32,7 @@ interface SocialPost {
   upvotes: number;
   downvotes: number;
   parentId: string | null;
+  isAnonymous?: boolean;
   createdAt: string;
   deletedAt?: string | null;
   userVote?: "up" | "down" | null;
@@ -61,6 +63,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   const { toast } = useToast();
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState("");
+  const [replyAnonymous, setReplyAnonymous] = useState(false);
   const [showReplies, setShowReplies] = useState(false);
 
   const { data: replies = [] } = useQuery<SocialPost[]>({
@@ -91,10 +94,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   });
 
   const replyMutation = useMutation({
-    mutationFn: async (content: string) => {
+    mutationFn: async ({ content, isAnonymous }: { content: string; isAnonymous: boolean }) => {
       const response = await apiRequest("POST", "/api/socials/posts", {
         content,
         parentId: post.id,
+        isAnonymous,
       });
       return await response.json();
     },
@@ -104,6 +108,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
         description: "Reply posted successfully",
       });
       setReplyContent("");
+      setReplyAnonymous(false);
       setShowReplyForm(false);
       setShowReplies(true);
       queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
@@ -165,7 +170,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       });
       return;
     }
-    replyMutation.mutate(replyContent);
+    replyMutation.mutate({ content: replyContent, isAnonymous: replyAnonymous });
   };
 
   const isAuthor = isAuthenticated && user?.id === post.authorId;
@@ -293,6 +298,22 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                 className="resize-none font-mono text-sm"
                 data-testid={`textarea-reply-${post.id}`}
               />
+              {isAuthenticated && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id={`reply-anonymous-${post.id}`}
+                    checked={replyAnonymous}
+                    onCheckedChange={(checked) => setReplyAnonymous(checked === true)}
+                    data-testid={`checkbox-anonymous-reply-${post.id}`}
+                  />
+                  <label
+                    htmlFor={`reply-anonymous-${post.id}`}
+                    className="text-xs font-mono text-muted-foreground cursor-pointer"
+                  >
+                    Post anonymously
+                  </label>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono text-muted-foreground">
                   {replyContent.length}/2000
@@ -304,6 +325,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                     onClick={() => {
                       setShowReplyForm(false);
                       setReplyContent("");
+                      setReplyAnonymous(false);
                     }}
                   >
                     Cancel
@@ -340,12 +362,14 @@ function PostCreationForm() {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
   const [content, setContent] = useState("");
+  const [isAnonymous, setIsAnonymous] = useState(false);
 
   const createPostMutation = useMutation({
-    mutationFn: async (content: string) => {
+    mutationFn: async ({ content, isAnonymous }: { content: string; isAnonymous: boolean }) => {
       const response = await apiRequest("POST", "/api/socials/posts", {
         content,
         parentId: null,
+        isAnonymous,
       });
       return await response.json();
     },
@@ -355,6 +379,7 @@ function PostCreationForm() {
         description: "Post created successfully",
       });
       setContent("");
+      setIsAnonymous(false);
       queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
     },
     onError: () => {
@@ -383,10 +408,10 @@ function PostCreationForm() {
       });
       return;
     }
-    createPostMutation.mutate(content);
+    createPostMutation.mutate({ content, isAnonymous });
   };
 
-  const displayUsername = isAuthenticated && user ? user.username : "Anonymous";
+  const displayUsername = isAuthenticated && user && !isAnonymous ? user.username : "Anonymous";
 
   return (
     <Card className="mb-6">
@@ -408,6 +433,22 @@ function PostCreationForm() {
           className="resize-none font-mono"
           data-testid="textarea-create-post"
         />
+        {isAuthenticated && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="post-anonymous"
+              checked={isAnonymous}
+              onCheckedChange={(checked) => setIsAnonymous(checked === true)}
+              data-testid="checkbox-anonymous-post"
+            />
+            <label
+              htmlFor="post-anonymous"
+              className="text-xs font-mono text-muted-foreground cursor-pointer"
+            >
+              Post anonymously
+            </label>
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <span className="text-xs font-mono text-muted-foreground">
             {content.length}/2000
