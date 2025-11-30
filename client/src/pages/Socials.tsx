@@ -500,36 +500,47 @@ function AllTimeLeaderboard() {
             No leaderboard data yet
           </p>
         ) : (
-          leaderboard.slice(0, 10).map((entry) => (
-            <Link key={entry.userId} href={`/profile/${entry.userId}`}>
-              <div
-                className="flex items-center justify-between gap-2 p-2 hover-elevate cursor-pointer"
-                data-testid={`leaderboard-entry-${entry.position}`}
-              >
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="font-mono font-bold text-sm w-6 flex-shrink-0">
-                    #{entry.position}
-                  </span>
-                  <div className="flex flex-col min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-sm truncate">
-                        <UsernameBadge
-                          username={entry.username}
-                          isPremium={entry.isPremium}
-                          currentWeeklyChampion={entry.currentWeeklyChampion}
-                          currentMonthlyChampion={entry.currentMonthlyChampion}
-                        />
-                      </span>
+          <>
+            {leaderboard.slice(0, 10).map((entry) => (
+              <Link key={entry.userId} href={`/profile/${entry.userId}`}>
+                <div
+                  className="flex items-center justify-between gap-2 p-2 hover-elevate cursor-pointer"
+                  data-testid={`leaderboard-entry-${entry.position}`}
+                >
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <span className="font-mono font-bold text-sm w-6 flex-shrink-0">
+                      #{entry.position}
+                    </span>
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-sm truncate">
+                          <UsernameBadge
+                            username={entry.username}
+                            isPremium={entry.isPremium}
+                            currentWeeklyChampion={entry.currentWeeklyChampion}
+                            currentMonthlyChampion={entry.currentMonthlyChampion}
+                          />
+                        </span>
+                      </div>
+                      <RankTag rank={entry.rank} className="text-xs" />
                     </div>
-                    <RankTag rank={entry.rank} className="text-xs" />
                   </div>
+                  <span className="font-mono font-bold text-sm flex-shrink-0">
+                    {entry.stars}★
+                  </span>
                 </div>
-                <span className="font-mono font-bold text-sm flex-shrink-0">
-                  {entry.stars}★
-                </span>
-              </div>
+              </Link>
+            ))}
+            <Link href="/leaderboards">
+              <Button 
+                variant="outline" 
+                className="w-full font-mono"
+                data-testid="button-view-full-leaderboard"
+              >
+                View Full Leaderboard
+              </Button>
             </Link>
-          ))
+          </>
         )}
       </CardContent>
     </Card>
