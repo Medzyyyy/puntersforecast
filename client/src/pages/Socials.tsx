@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowUp, ArrowDown, MessageSquare } from "lucide-react";
+import { ArrowUp, ArrowDown, MessageSquare, Trash2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -11,6 +11,17 @@ import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface SocialPost {
   id: string;
@@ -21,6 +32,7 @@ interface SocialPost {
   downvotes: number;
   parentId: string | null;
   createdAt: string;
+  deletedAt?: string | null;
   userVote?: "up" | "down" | null;
   authorRank?: string;
   replyCount?: number;
@@ -107,6 +119,31 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("DELETE", `/api/socials/posts/${post.id}`);
+      return await response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Post deleted successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/socials/posts"] });
+      if (post.parentId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.parentId}/replies`] });
+      }
+      onReplySuccess?.();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete post",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleVote = (voteType: "up" | "down") => {
     voteMutation.mutate(voteType);
   };
@@ -159,39 +196,43 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
 
           <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground">
             <span>{formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}</span>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                className={`h-7 px-2 ${post.userVote === "up" ? "text-green-500" : ""}`}
-                onClick={() => handleVote("up")}
-                data-testid={`button-upvote-${post.id}`}
-              >
-                <ArrowUp className="w-4 h-4" />
-                <span className="ml-1">{post.upvotes}</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className={`h-7 px-2 ${post.userVote === "down" ? "text-red-500" : ""}`}
-                onClick={() => handleVote("down")}
-                data-testid={`button-downvote-${post.id}`}
-              >
-                <ArrowDown className="w-4 h-4" />
-                <span className="ml-1">{post.downvotes}</span>
-              </Button>
-            </div>
-            {!isReply && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2"
-                onClick={() => setShowReplyForm(!showReplyForm)}
-                data-testid={`button-reply-${post.id}`}
-              >
-                <MessageSquare className="w-4 h-4 mr-1" />
-                Reply
-              </Button>
+            {!post.deletedAt && (
+              <>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={`h-7 px-2 ${post.userVote === "up" ? "text-green-500" : ""}`}
+                    onClick={() => handleVote("up")}
+                    data-testid={`button-upvote-${post.id}`}
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                    <span className="ml-1">{post.upvotes}</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={`h-7 px-2 ${post.userVote === "down" ? "text-red-500" : ""}`}
+                    onClick={() => handleVote("down")}
+                    data-testid={`button-downvote-${post.id}`}
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                    <span className="ml-1">{post.downvotes}</span>
+                  </Button>
+                </div>
+                {!isReply && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2"
+                    onClick={() => setShowReplyForm(!showReplyForm)}
+                    data-testid={`button-reply-${post.id}`}
+                  >
+                    <MessageSquare className="w-4 h-4 mr-1" />
+                    Reply
+                  </Button>
+                )}
+              </>
             )}
             {!isReply && (post.replyCount || 0) > 0 && (
               <Button
@@ -202,6 +243,43 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
               >
                 {showReplies ? "Hide" : "Show"} {post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}
               </Button>
+            )}
+            {user?.isAdmin && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-destructive hover:text-destructive"
+                    data-testid={`button-delete-${post.id}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Post</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Are you sure you want to delete this post? This action cannot be undone.
+                      {!isReply && (post.replyCount || 0) > 0 && (
+                        <span className="block mt-2 text-destructive">
+                          Note: This post has {post.replyCount} {post.replyCount === 1 ? "reply" : "replies"} that will remain visible.
+                        </span>
+                      )}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={() => deleteMutation.mutate()}
+                      disabled={deleteMutation.isPending}
+                      className="bg-destructive hover:bg-destructive/90"
+                    >
+                      {deleteMutation.isPending ? "Deleting..." : "Delete"}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             )}
           </div>
 

@@ -4277,6 +4277,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { content, parentId } = validation.data;
       
+      // Check if replying to a deleted post
+      if (parentId) {
+        const [parentPost] = await db
+          .select()
+          .from(socialPosts)
+          .where(eq(socialPosts.id, parentId))
+          .limit(1);
+
+        if (!parentPost) {
+          return res.status(404).json({ error: "Parent post not found" });
+        }
+
+        if (parentPost.deletedAt !== null) {
+          return res.status(403).json({ error: "Cannot reply to deleted posts" });
+        }
+      }
+      
       let authorId: string | null = null;
       let username = "Anonymous";
 
@@ -4365,6 +4382,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const userId = req.session?.userId || null;
       const sessionId = req.sessionID || null;
+
+      // Check if post exists and is not deleted
+      const [post] = await db
+        .select()
+        .from(socialPosts)
+        .where(eq(socialPosts.id, postId))
+        .limit(1);
+
+      if (!post) {
+        return res.status(404).json({ error: "Post not found" });
+      }
+
+      if (post.deletedAt !== null) {
+        return res.status(403).json({ error: "Cannot vote on deleted posts" });
+      }
 
       await storage.voteSocialPost({
         postId,

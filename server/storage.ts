@@ -3118,22 +3118,44 @@ export class DatabaseStorage implements IStorage {
     const posts = await db
       .select()
       .from(socialPosts)
-      .where(and(parentCondition, isNull(socialPosts.deletedAt)))
+      .where(parentCondition)
       .orderBy(desc(socialPosts.createdAt))
       .limit(limit)
       .offset(offset);
     
-    return posts;
+    // Map deleted posts to show placeholder content
+    return posts.map(post => {
+      if (post.deletedAt) {
+        return {
+          ...post,
+          content: '[deleted]',
+          upvotes: 0,
+          downvotes: 0,
+        };
+      }
+      return post;
+    });
   }
 
   async getSocialPostReplies(postId: string): Promise<SocialPost[]> {
     const replies = await db
       .select()
       .from(socialPosts)
-      .where(and(eq(socialPosts.parentId, postId), isNull(socialPosts.deletedAt)))
+      .where(eq(socialPosts.parentId, postId))
       .orderBy(desc(socialPosts.createdAt));
     
-    return replies;
+    // Map deleted replies to show placeholder content
+    return replies.map(reply => {
+      if (reply.deletedAt) {
+        return {
+          ...reply,
+          content: '[deleted]',
+          upvotes: 0,
+          downvotes: 0,
+        };
+      }
+      return reply;
+    });
   }
 
   async voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void> {
