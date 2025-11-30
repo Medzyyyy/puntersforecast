@@ -4328,11 +4328,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
       const offset = parseInt(req.query.offset as string) || 0;
       const parentId = req.query.parentId as string | undefined;
+      
+      // Extract and validate sort parameter
+      const sortParam = req.query.sort as string | undefined;
+      const validSortOptions = ['newest', 'oldest', 'most_liked'];
+      const sort = sortParam && validSortOptions.includes(sortParam) 
+        ? (sortParam as 'newest' | 'oldest' | 'most_liked')
+        : 'newest';
 
       const posts = await storage.getSocialPosts({ 
         limit, 
         offset, 
-        parentId: parentId || null 
+        parentId: parentId || null,
+        sort
       });
 
       const userId = req.session?.userId || null;

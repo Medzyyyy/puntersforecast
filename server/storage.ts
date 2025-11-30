@@ -337,7 +337,7 @@ export interface IStorage {
   
   // Social Posts
   createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, isAnonymous: boolean }): Promise<SocialPost>;
-  getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null }): Promise<SocialPost[]>;
+  getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null, sort?: 'newest' | 'oldest' | 'most_liked' }): Promise<SocialPost[]>;
   getSocialPostReplies(postId: string): Promise<SocialPost[]>;
   voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void>;
   getUserVote(postId: string, userId: string | null, sessionId: string | null): Promise<'up' | 'down' | null>;
@@ -3110,8 +3110,8 @@ export class DatabaseStorage implements IStorage {
     return post;
   }
 
-  async getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null }): Promise<SocialPost[]> {
-    const { limit = 50, offset = 0, parentId } = options;
+  async getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null, sort?: 'newest' | 'oldest' | 'most_liked' }): Promise<SocialPost[]> {
+    const { limit = 50, offset = 0, parentId, sort = 'newest' } = options;
     
     const parentCondition = parentId === undefined
       ? isNull(socialPosts.parentId)
@@ -3119,11 +3119,29 @@ export class DatabaseStorage implements IStorage {
       ? isNull(socialPosts.parentId)
       : eq(socialPosts.parentId, parentId);
     
+    // For most_liked, filter by today only when viewing main feed (parentId is null)
+    let whereCondition = parentCondition;
+    if (sort === 'most_liked' && (parentId === null || parentId === undefined)) {
+      const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+      whereCondition = and(parentCondition, gte(socialPosts.createdAt, todayStart))!;
+    }
+    
+    // Determine sort order
+    let orderByClause;
+    if (sort === 'oldest') {
+      orderByClause = asc(socialPosts.createdAt);
+    } else if (sort === 'most_liked') {
+      orderByClause = [desc(socialPosts.upvotes), desc(socialPosts.createdAt)];
+    } else {
+      // Default to 'newest'
+      orderByClause = desc(socialPosts.createdAt);
+    }
+    
     const posts = await db
       .select()
       .from(socialPosts)
-      .where(parentCondition)
-      .orderBy(desc(socialPosts.createdAt))
+      .where(whereCondition)
+      .orderBy(...(Array.isArray(orderByClause) ? orderByClause : [orderByClause]))
       .limit(limit)
       .offset(offset);
     
