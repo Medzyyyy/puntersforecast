@@ -1134,9 +1134,13 @@ export const socialPosts = pgTable("social_posts", {
   downvotes: integer("downvotes").notNull().default(0),
   parentId: varchar("parent_id").references((): any => socialPosts.id), // For threading/replies
   createdAt: timestamp("created_at").defaultNow(),
+  deletedAt: timestamp("deleted_at"), // Soft delete timestamp
+  deletedBy: varchar("deleted_by").references(() => users.id), // Admin who deleted it
+  deletionReason: text("deletion_reason"), // Optional reason for deletion
 }, (table) => [
   index("idx_social_posts_created").on(table.createdAt),
   index("idx_social_posts_parent").on(table.parentId),
+  index("idx_social_posts_deleted").on(table.deletedAt),
 ]);
 
 export type SocialPost = typeof socialPosts.$inferSelect;
