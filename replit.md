@@ -3,7 +3,16 @@
 ### Overview
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily NBA and EPL match predictions. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
-### Recent Updates (November 24, 2025)
+### Recent Updates (November 30, 2025)
+**Anonymous Posting Feature (November 30, 2025):**
+- Added optional anonymous posting for authenticated users on social feed
+- Users can check "Post anonymously" checkbox when creating posts or replies
+- When enabled, posts display "Anonymous" username while preserving authorId for admin tracking
+- Schema includes `isAnonymous` boolean field in social_posts table
+- Backend forces username to "Anonymous" when isAnonymous=true
+- Frontend checkbox visible only for authenticated users
+- Guest users continue to always post anonymously (no checkbox needed)
+
 **Rank System Fixes (November 24, 2025):**
 - Fixed rank color system: Renamed CSS variables from old rank names (apprentice, slayer) to new rank names (challenger, elite, legend)
 - Updated all color mappings to ensure Challenger displays in purple (hue 280), Elite in orange (hue 25), and Legend in pink (hue 350)
@@ -86,7 +95,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis. Users can filter predictions by sport (NBA only, EPL only, or all sports) using a toggle control on the home page. The "Next Prediction" button respects the current filter and fetches random predictions from the selected sport(s).
 *   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions with automated winner capture.
 *   **Daily Bounty:** A single daily task offering random power-up rewards (Common 60%, Rare 30%, Epic 10%), resetting daily at midnight ET.
-*   **Social Interaction:** Real-time public match chat, direct messaging, and notifications.
+*   **Social Interaction:** Real-time public match chat, direct messaging, notifications, and a public social feed ("Socials") where users can post anonymously with threaded discussions, voting, and admin moderation capabilities. Authenticated users have the option to post anonymously via checkbox while maintaining authorId for oversight.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and system resets.
 *   **Betting Lab:** An experimental simulation system for tracking hypothetical betting performance.
 *   **GDPR Compliance:** Includes privacy policy, terms of service, cookie banner, data export, and account deletion.
