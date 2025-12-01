@@ -112,7 +112,7 @@ export default function VictoryLog() {
                 <RankTag rank={currentChampion.rank} />
               </div>
 
-              <div className="grid grid-cols-3 gap-4 pt-2">
+              <div className="grid grid-cols-2 gap-4 pt-2">
                 <div className="space-y-1">
                   <div className="text-2xl font-mono font-bold text-yellow-500" data-testid="text-champion-stars">
                     {currentChampion.stars}★
@@ -125,13 +125,6 @@ export default function VictoryLog() {
                     {format(new Date(currentChampion.weekStartDate), 'MMM d')} - {format(new Date(currentChampion.weekEndDate), 'MMM d')}
                   </div>
                   <div className="text-xs text-muted-foreground">Week</div>
-                </div>
-                
-                <div className="space-y-1">
-                  <div className="text-2xl font-mono font-bold text-green-500" data-testid="text-champion-prize">
-                    ${currentChampion.prizeAmount?.toFixed(2) || '0.00'}
-                  </div>
-                  <div className="text-xs text-muted-foreground">Prize</div>
                 </div>
               </div>
             </CardContent>
@@ -184,16 +177,6 @@ export default function VictoryLog() {
                         </div>
                       </div>
                     </div>
-                    
-                    <div className="mt-2 text-sm font-mono">
-                      Prize: {winner.prizeAmount ? (
-                        <span className="text-green-500 font-bold" data-testid={`text-prize-${index}`}>
-                          ${winner.prizeAmount.toFixed(2)}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">Pending</span>
-                      )}
-                    </div>
                   </div>
                 );
               })}
@@ -205,8 +188,8 @@ export default function VictoryLog() {
             <ul className="space-y-1">
               <li>• Weekly competition runs Monday-Sunday (ET timezone)</li>
               <li>• Winner is automatically captured every Sunday at 11:59 PM</li>
-              <li>• #1 player on the weekly leaderboard wins the prize</li>
-              <li>• Prize amount is confirmed and paid via PayPal</li>
+              <li>• #1 player on the weekly leaderboard is crowned Weekly Champion</li>
+              <li>• Badge displayed on profile, chat, and leaderboards until dethroned</li>
             </ul>
           </div>
         </>

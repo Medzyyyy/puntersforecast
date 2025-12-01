@@ -212,7 +212,7 @@ export default function MonthlyCompetition() {
                     <RankTag rank={latestWinner.rank} />
                   </div>
 
-                  <div className="grid grid-cols-3 gap-4 pt-2">
+                  <div className="grid grid-cols-2 gap-4 pt-2">
                     <div className="space-y-1">
                       <div className="text-2xl font-mono font-bold text-yellow-500" data-testid="text-winner-stars">
                         {latestWinner.stars}★
@@ -225,13 +225,6 @@ export default function MonthlyCompetition() {
                         {latestWinner.monthStartDate ? format(new Date(latestWinner.monthStartDate), 'MMM yyyy') : '-'}
                       </div>
                       <div className="text-xs text-muted-foreground">Month</div>
-                    </div>
-                    
-                    <div className="space-y-1">
-                      <div className="text-2xl font-mono font-bold text-green-500" data-testid="text-winner-prize">
-                        ${latestWinner.prizeAmount?.toFixed(2) || '0.00'}
-                      </div>
-                      <div className="text-xs text-muted-foreground">Prize</div>
                     </div>
                   </div>
                 </CardContent>
@@ -273,16 +266,6 @@ export default function MonthlyCompetition() {
                               {winner.stars}★
                             </div>
                           </div>
-                        </div>
-                        
-                        <div className="mt-2 text-sm font-mono">
-                          Prize: {winner.prizeAmount ? (
-                            <span className="text-green-500 font-bold" data-testid={`text-previous-winner-prize-${index}`}>
-                              ${winner.prizeAmount.toFixed(2)}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground">Pending</span>
-                          )}
                         </div>
                       </div>
                     ))}
