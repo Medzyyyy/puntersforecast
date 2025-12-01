@@ -22,10 +22,10 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 - Frontend checkbox visible only for authenticated users
 - Guest users continue to always post anonymously (no checkbox needed)
 
-**Rank System Fixes (November 24, 2025):**
+**Rank System Fixes (December 2, 2025):**
 - Fixed rank color system: Renamed CSS variables from old rank names (apprentice, slayer) to new rank names (challenger, elite, legend)
 - Updated all color mappings to ensure Challenger displays in purple (hue 280), Elite in orange (hue 25), and Legend in pink (hue 350)
-- Implemented dynamic rank recalculation from lifetime stars across **9 user-facing endpoints** to ensure consistency:
+- Implemented dynamic rank recalculation from lifetime stars across **11 user-facing endpoints** to ensure consistency:
   - Profile summary (`/api/users/:userId/summary`)
   - Main leaderboard (`/api/leaderboards` with period=all, board=stars)
   - Streak Kings leaderboard (`/api/leaderboards` with period=all, board=streak_kings)
@@ -34,8 +34,10 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
   - Monthly leaderboard (`/api/leaderboards/monthly`)
   - Monthly history (`/api/competition/monthly/history`)
   - Victory log (`/api/competition/weekly/winners`)
+  - Social posts (`/api/socials/posts`) - author ranks
+  - Social post replies (`/api/socials/posts/:id/replies`) - author ranks
 - All endpoints now use `calculateRank(user.stars)` instead of trusting stale database rank values
-- **Bug Fix**: All-time leaderboards were showing stale ranks from database - now recalculating consistently
+- **Bug Fix**: Social feed was showing stale ranks from database - now recalculating consistently
 
 **Authentication System:**
 - Dual authentication: Email/Password (via Passport.js) + Replit OAuth

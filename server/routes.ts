@@ -4350,11 +4350,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         posts.map(async (post) => {
           const userVote = await storage.getUserVote(post.id, userId, sessionId);
           
-          // Get author rank if post has an authorId
+          // Get author rank if post has an authorId - recalculate from stars for consistency
           let authorRank = null;
           if (post.authorId) {
             const author = await storage.getUser(post.authorId);
-            authorRank = author?.rank || null;
+            authorRank = author ? calculateRank(author.stars) : null;
           }
           
           // Get reply count
@@ -4452,11 +4452,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         replies.map(async (reply) => {
           const userVote = await storage.getUserVote(reply.id, userId, sessionId);
           
-          // Get author rank if reply has an authorId
+          // Get author rank if reply has an authorId - recalculate from stars for consistency
           let authorRank = null;
           if (reply.authorId) {
             const author = await storage.getUser(reply.authorId);
-            authorRank = author?.rank || null;
+            authorRank = author ? calculateRank(author.stars) : null;
           }
           
           return {
