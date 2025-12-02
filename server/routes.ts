@@ -1011,7 +1011,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
           (userPick.choice === "DISAGREE" && !grading.isMachineCorrect);
 
         const user = await storage.getUser(userId);
-        const starsDelta = userWasCorrect ? (isGold ? 2 : 1) : -1;
+        
+        // Calculate stars based on choice and outcome (matches rank-system.ts logic)
+        // AGREE: +1★ correct, 0★ wrong (safe choice)
+        // DISAGREE: +2★ correct, -1★ wrong (risk/reward)
+        let starsDelta;
+        if (userWasCorrect) {
+          starsDelta = userPick.choice === "AGREE" ? 1 : 2;
+        } else {
+          starsDelta = userPick.choice === "AGREE" ? 0 : -1;
+        }
+        
         userResult = {
           choice: userPick.choice,
           wasCorrect: userWasCorrect,
