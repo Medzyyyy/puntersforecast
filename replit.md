@@ -3,7 +3,16 @@
 ### Overview
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily NBA and EPL match predictions. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
-### Recent Updates (November 30, 2025)
+### Recent Updates (December 4, 2025)
+
+**Free AI Analysis for All (December 4, 2025):**
+- AI analysis is now completely free and accessible to all visitors - no login or subscription required
+- Removed premium subscription UI elements and Subscribe page from navigation
+- Removed PremiumBadge display from user profiles, leaderboards, and victory logs
+- Removed Insight Peek power-up gating from PredictionCard (analysis always visible)
+- Analytics page now accessible to all users without authentication
+- Power-up system simplified: remaining active power-ups are streak_protection, second_chance, consensus_peek
+
 **Social Feed Sorting Feature (November 30, 2025):**
 - Added three sorting options to social feed: Newest, Oldest, and Most Liked Today
 - UI includes toggle buttons above the feed to switch between sort modes
@@ -53,8 +62,8 @@ Preferred communication style: Simple, everyday language.
 
 #### Public Access Design
 **Logged-Out User Experience:** The platform is designed to allow complete browsing access without requiring login. Logged-out users can view all predictions, analysis, leaderboards, team profiles, analytics, and user profiles. Login is only required when users attempt to perform actions:
-- **Public (No Login Required):** View predictions, analysis, leaderboards, team profiles, power rankings, player stats, user profiles, achievements, victory logs, monthly leaderboards
-- **Requires Login:** Making picks (AGREE/DISAGREE), following users, sending messages, match chat, claiming daily bounties, accessing notifications, changing settings, subscribing to premium
+- **Public (No Login Required):** View predictions, AI analysis, leaderboards, team profiles, power rankings, player stats, user profiles, achievements, victory logs, monthly leaderboards, analytics page
+- **Requires Login:** Making picks (AGREE/DISAGREE), following users, sending messages, match chat, claiming daily bounties, accessing notifications, changing settings
 
 All backend APIs for public content (predictions, leaderboards, profiles) are accessible without authentication. The frontend prompts users to log in only when they attempt protected actions.
 
