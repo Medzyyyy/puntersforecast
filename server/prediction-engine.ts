@@ -32,6 +32,7 @@ import { db } from "./db";
 import { teamPerformanceMemory } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
+import { generatePropTipForMatch } from "./services/prop-selection-engine";
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -1222,6 +1223,18 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
         const thread = await storage.createThread({ isDM: false });
         await storage.updateMatch(matchId, { roomThreadId: thread.id });
         console.log(`[PREDICTION ENGINE] Created thread ${thread.id} for match ${matchId}`);
+      }
+
+      if (match && match.league === 'NBA') {
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        if (homeTeam && awayTeam) {
+          try {
+            await generatePropTipForMatch(matchId, homeTeam.name, awayTeam.name);
+          } catch (propError) {
+            console.log(`[PREDICTION ENGINE] Prop tip generation failed for ${matchId}:`, propError);
+          }
+        }
       }
 
       console.log(`[PREDICTION ENGINE] Generated prediction for ${matchId}: ${prediction.machinePick} (${prediction.confidencePct}%)`);

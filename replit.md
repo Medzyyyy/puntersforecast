@@ -5,6 +5,15 @@ PuntersForecast is a minimalist, terminal-inspired sports prediction platform th
 
 ### Recent Updates (December 4, 2025)
 
+**NBA Prop Tips Feature (December 4, 2025):**
+- Added player prop tips for NBA matchups - one prop tip per game
+- Prop tips display player name, stat type (points/rebounds/assists/threes), line, and OVER/UNDER pick
+- AI selects best prop based on odds value and player recent performance
+- Integrated with The Odds API player props endpoint (conserves free tier at 500 req/month)
+- UI displays in terminal-style card below main prediction with confidence % and rationale
+- Falls back to odds-only evaluation when historical player stats unavailable
+- Stored in prop_tips table with grading support for result tracking
+
 **Free AI Analysis for All (December 4, 2025):**
 - AI analysis is now completely free and accessible to all visitors - no login or subscription required
 - Removed premium subscription UI elements and Subscribe page from navigation

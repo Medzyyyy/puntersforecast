@@ -121,7 +121,7 @@ export function extractAllMarkets(oddsData: OddsData | null): AllMarketsOdds | n
     const overOutcome = totalsMarket.outcomes.find(o => o.name === 'Over');
     const underOutcome = totalsMarket.outcomes.find(o => o.name === 'Under');
     
-    if (overOutcome && underOutcome && overOutcome.point !== undefined) {
+    if (overOutcome && underOutcome && overOutcome.point !== undefined && underOutcome.point !== undefined) {
       result.total = {
         over: { line: overOutcome.point, odds: overOutcome.price },
         under: { line: underOutcome.point, odds: underOutcome.price }
@@ -230,4 +230,170 @@ export function analyzeLineMovement(historicalOdds: HistoricalOdds[]): string {
   }
 
   return "Line movement inconclusive";
+}
+
+// Player Props Types
+export interface PlayerPropOutcome {
+  name: string; // Player name
+  description: string; // "Over" or "Under"
+  price: number; // American odds
+  point: number; // The line (e.g., 25.5 points)
+}
+
+export interface PlayerPropMarket {
+  key: string; // e.g., "player_points", "player_rebounds", "player_assists"
+  last_update: string;
+  outcomes: PlayerPropOutcome[];
+}
+
+export interface PlayerPropBookmaker {
+  key: string;
+  title: string;
+  markets: PlayerPropMarket[];
+}
+
+export interface PlayerPropsData {
+  id: string;
+  sport_key: string;
+  sport_title: string;
+  commence_time: string;
+  home_team: string;
+  away_team: string;
+  bookmakers: PlayerPropBookmaker[];
+}
+
+export interface PlayerProp {
+  playerName: string;
+  market: string; // "points", "rebounds", "assists", "threes", "pra" (points+rebounds+assists)
+  line: number;
+  overOdds: number;
+  underOdds: number;
+  bookmaker: string;
+}
+
+// Mapping from API market keys to friendly names
+const PROP_MARKET_NAMES: Record<string, string> = {
+  'player_points': 'points',
+  'player_rebounds': 'rebounds',
+  'player_assists': 'assists',
+  'player_threes': 'threes',
+  'player_points_rebounds_assists': 'pra',
+  'player_points_rebounds': 'pts+reb',
+  'player_points_assists': 'pts+ast',
+  'player_rebounds_assists': 'reb+ast',
+  'player_steals': 'steals',
+  'player_blocks': 'blocks',
+  'player_turnovers': 'turnovers',
+  'player_double_double': 'double_double',
+};
+
+// Get event ID for a specific match
+export async function getEventId(sport: 'basketball_nba' | 'soccer_epl', homeTeam: string, awayTeam: string): Promise<string | null> {
+  if (!ODDS_API_KEY) {
+    console.error('[ODDS-API] API key not configured');
+    return null;
+  }
+
+  try {
+    const url = `${BASE_URL}/sports/${sport}/events?apiKey=${ODDS_API_KEY}`;
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      console.error(`[ODDS-API] Events error: ${response.status} ${response.statusText}`);
+      return null;
+    }
+
+    const events = await response.json() as Array<{ id: string; home_team: string; away_team: string }>;
+    
+    const match = events.find(event => 
+      (event.home_team.toLowerCase().includes(homeTeam.toLowerCase()) || homeTeam.toLowerCase().includes(event.home_team.toLowerCase())) &&
+      (event.away_team.toLowerCase().includes(awayTeam.toLowerCase()) || awayTeam.toLowerCase().includes(event.away_team.toLowerCase()))
+    );
+
+    return match?.id || null;
+  } catch (error) {
+    console.error('[ODDS-API] Get event ID error:', error);
+    return null;
+  }
+}
+
+// Fetch player props for an NBA game
+export async function getPlayerProps(eventId: string): Promise<PlayerProp[]> {
+  if (!ODDS_API_KEY) {
+    console.error('[ODDS-API] API key not configured');
+    return [];
+  }
+
+  try {
+    // Request the main prop markets - this is 1 API request
+    const markets = 'player_points,player_rebounds,player_assists,player_threes';
+    const url = `${BASE_URL}/sports/basketball_nba/events/${eventId}/odds?apiKey=${ODDS_API_KEY}&regions=us&markets=${markets}&oddsFormat=american`;
+    
+    console.log(`[ODDS-API] Fetching player props for event ${eventId}`);
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      console.error(`[ODDS-API] Player props error: ${response.status} ${response.statusText}`);
+      return [];
+    }
+
+    const data = await response.json() as PlayerPropsData;
+    
+    if (!data.bookmakers || data.bookmakers.length === 0) {
+      console.log('[ODDS-API] No bookmaker data for player props');
+      return [];
+    }
+
+    const props: PlayerProp[] = [];
+    const bookmaker = data.bookmakers[0]; // Use first available bookmaker
+
+    for (const market of bookmaker.markets) {
+      const marketName = PROP_MARKET_NAMES[market.key] || market.key;
+      
+      // Group outcomes by player name
+      const playerOutcomes: Record<string, { over?: PlayerPropOutcome; under?: PlayerPropOutcome }> = {};
+      
+      for (const outcome of market.outcomes) {
+        if (!playerOutcomes[outcome.name]) {
+          playerOutcomes[outcome.name] = {};
+        }
+        
+        if (outcome.description === 'Over') {
+          playerOutcomes[outcome.name].over = outcome;
+        } else if (outcome.description === 'Under') {
+          playerOutcomes[outcome.name].under = outcome;
+        }
+      }
+
+      // Create prop entries for each player
+      for (const [playerName, outcomes] of Object.entries(playerOutcomes)) {
+        if (outcomes.over && outcomes.under) {
+          props.push({
+            playerName,
+            market: marketName,
+            line: outcomes.over.point,
+            overOdds: outcomes.over.price,
+            underOdds: outcomes.under.price,
+            bookmaker: bookmaker.title,
+          });
+        }
+      }
+    }
+
+    console.log(`[ODDS-API] Found ${props.length} player props`);
+    return props;
+  } catch (error) {
+    console.error('[ODDS-API] Player props fetch error:', error);
+    return [];
+  }
+}
+
+// Get player props for a match by team names
+export async function getPlayerPropsForMatch(homeTeam: string, awayTeam: string): Promise<PlayerProp[]> {
+  const eventId = await getEventId('basketball_nba', homeTeam, awayTeam);
+  if (!eventId) {
+    console.log(`[ODDS-API] No event found for ${homeTeam} vs ${awayTeam}`);
+    return [];
+  }
+  return getPlayerProps(eventId);
 }

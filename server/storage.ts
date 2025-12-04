@@ -3,6 +3,7 @@ import {
   teams,
   matches,
   predictions,
+  propTips,
   picks,
   grading,
   analyticsLearnings,
@@ -32,6 +33,8 @@ import {
   type InsertMatch,
   type Prediction,
   type InsertPrediction,
+  type PropTip,
+  type InsertPropTip,
   type Pick,
   type InsertPick,
   type Grading,
@@ -166,6 +169,10 @@ export interface IStorage {
   getPredictionByMatchId(matchId: string): Promise<Prediction | undefined>;
   deletePrediction(matchId: string): Promise<void>;
   getAllPredictionsForExport(): Promise<any[]>;
+  
+  createPropTip(propTip: InsertPropTip): Promise<PropTip>;
+  getPropTipByMatchId(matchId: string): Promise<PropTip | undefined>;
+  gradePropTip(matchId: string, result: string, actualValue: number): Promise<PropTip | undefined>;
   
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
@@ -545,6 +552,25 @@ export class DatabaseStorage implements IStorage {
     );
     
     return results.filter(r => r !== null);
+  }
+
+  async createPropTip(propTip: InsertPropTip): Promise<PropTip> {
+    const [newPropTip] = await db.insert(propTips).values(propTip).returning();
+    return newPropTip;
+  }
+
+  async getPropTipByMatchId(matchId: string): Promise<PropTip | undefined> {
+    const [propTip] = await db.select().from(propTips).where(eq(propTips.matchId, matchId));
+    return propTip;
+  }
+
+  async gradePropTip(matchId: string, result: string, actualValue: number): Promise<PropTip | undefined> {
+    const [updated] = await db
+      .update(propTips)
+      .set({ result, actualValue })
+      .where(eq(propTips.matchId, matchId))
+      .returning();
+    return updated;
   }
 
   async createPick(pick: InsertPick): Promise<Pick> {

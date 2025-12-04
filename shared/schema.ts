@@ -337,6 +337,35 @@ export const predictions = pgTable("predictions", {
 export type Prediction = typeof predictions.$inferSelect;
 export type InsertPrediction = typeof predictions.$inferInsert;
 
+// Prop Tips table - one prop tip per NBA match
+export const propTips = pgTable("prop_tips", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().unique().references(() => matches.id),
+  playerName: varchar("player_name").notNull(),
+  market: varchar("market").notNull(), // "points", "rebounds", "assists", "threes"
+  line: real("line").notNull(), // e.g., 25.5
+  pick: varchar("pick").notNull(), // "OVER" or "UNDER"
+  odds: integer("odds").notNull(), // American odds for the pick
+  confidence: integer("confidence").notNull(), // AI confidence 50-100
+  rationale: text("rationale").notNull(), // Brief explanation
+  playerRecentAvg: real("player_recent_avg"), // Player's recent average for this stat
+  bookmaker: varchar("bookmaker"), // Source bookmaker
+  result: varchar("result"), // "WIN", "LOSS", "PUSH", or null if not graded
+  actualValue: real("actual_value"), // Actual stat value after game
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type PropTip = typeof propTips.$inferSelect;
+export type InsertPropTip = typeof propTips.$inferInsert;
+
+export const insertPropTipSchema = createInsertSchema(propTips).omit({
+  id: true,
+  createdAt: true,
+  result: true,
+  actualValue: true,
+});
+export type InsertPropTipType = z.infer<typeof insertPropTipSchema>;
+
 // Picks table
 export const picks = pgTable("picks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

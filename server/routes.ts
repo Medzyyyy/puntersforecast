@@ -538,6 +538,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Always show full analysis (community-first approach)
       const showFullAnalysis = true;
       
+      // Get prop tip for NBA matches
+      const propTip = randomMatch.league === 'NBA' 
+        ? await storage.getPropTipByMatchId(randomMatch.id) 
+        : null;
+      
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
         match: {
@@ -556,6 +561,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
         },
+        propTip: propTip ? {
+          playerName: propTip.playerName,
+          market: propTip.market,
+          line: propTip.line,
+          pick: propTip.pick,
+          odds: propTip.odds,
+          confidence: propTip.confidence,
+          rationale: propTip.rationale,
+          playerRecentAvg: propTip.playerRecentAvg,
+        } : null,
         isGold,
         userPick: userPick ? { 
           choice: userPick.choice,
