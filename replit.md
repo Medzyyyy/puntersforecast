@@ -82,6 +82,13 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 -   Enhanced Player-Stats Analytics (14-Feature Model) with a fallback to a 6-feature model.
 -   Monte Carlo Uncertainty Quantification for confidence intervals and risk scores.
 -   Automated ML Pipeline with daily cron jobs for model training, calibration, and updates.
+-   **Player Plus/Minus Impact System (December 4, 2025):** Enhanced injury impact calculation using individual player box score data:
+    -   Calculates rolling +/- average per player over last 15 games
+    -   Weights player impact by minutes played (per-36 normalization)
+    -   When a player is injured, uses their historical +/- to quantify expected team performance loss
+    -   Status-based multipliers: Out (100%), Doubtful (80%), Questionable (50%), Day-to-Day (25%)
+    -   Falls back to simple roster-based calculation when player stats are unavailable
+    -   Currently active for NBA; EPL uses simpler calculation
 **Data Flow:** Calibrated AI confidence is displayed and logged for daily metric computation and model retraining.
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and ML-specific tables.
 

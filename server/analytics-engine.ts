@@ -10,6 +10,7 @@ import { calculateRestAdvantage as calculateRestAdvantageML } from "./services/m
 import { calculateBayesianReliability, calculateMemorySignal } from "./services/ml/bayesian-reliability";
 import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
 import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-engine";
+import { calculateInjuryImpact as calculatePlayerBasedInjuryImpact } from "./services/ml/player-impact-calculator";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -243,8 +244,10 @@ function calculateRecentForm(recentResults: any[], teamName: string): number {
 /**
  * Calculate injury impact (100 = healthy, 0 = devastated)
  * Team memories can mitigate injury impact if team has proven resilience
+ * 
+ * This is the simple/fallback version using roster position
  */
-function calculateInjuryImpact(
+function calculateInjuryImpactSimple(
   injuries: InjuryReport[],
   teamName: string,
   roster: string,
@@ -292,6 +295,99 @@ function calculateInjuryImpact(
   }
 
   return Math.min(100, Math.max(0, impact));
+}
+
+/**
+ * Enhanced injury impact calculation using player +/- box score data
+ * 
+ * Uses each injured player's historical plus/minus and minutes played
+ * to calculate a more accurate impact on team performance.
+ * 
+ * Falls back to simple calculation if player stats aren't available.
+ */
+async function calculateInjuryImpactEnhanced(
+  injuries: InjuryReport[],
+  teamName: string,
+  teamId: string,
+  roster: string,
+  teamMemories: any[] = []
+): Promise<number> {
+  if (!injuries || injuries.length === 0) return 100;
+
+  const teamInjuries = injuries.filter(
+    (inj) => inj.teamName?.toLowerCase().includes(teamName.toLowerCase())
+  );
+
+  if (teamInjuries.length === 0) return 100;
+
+  try {
+    // Try to use player-based impact calculation
+    const playerImpact = await calculatePlayerBasedInjuryImpact(
+      teamId,
+      teamName,
+      teamInjuries.map(inj => ({
+        playerName: inj.playerName,
+        status: inj.status
+      }))
+    );
+
+    if (playerImpact && playerImpact.injuredPlayers.length > 0) {
+      // Check if we have player stats data (at least one player with impact > 0)
+      const hasPlayerStats = playerImpact.injuredPlayers.some(p => p.gamesAnalyzed > 0);
+      
+      if (hasPlayerStats) {
+        // Convert adjusted injury rating (-50 to +50) to impact scale (0 to 100)
+        // Higher impact score = worse for the team
+        // adjustedInjuryRating: positive = losing good players, negative = losing bad players
+        let impact = 100 - playerImpact.adjustedInjuryRating;
+        
+        // Log detailed player impact info
+        console.log(`[ANALYTICS-ENHANCED] ${teamName} player-based injury impact:`);
+        for (const player of playerImpact.injuredPlayers) {
+          if (player.gamesAnalyzed > 0) {
+            console.log(`  - ${player.playerName} (${player.status}): Per-36 +/-: ${player.per36PlusMinus.toFixed(1)}, Impact: ${player.impactScore.toFixed(1)}, Games: ${player.gamesAnalyzed}`);
+          }
+        }
+        console.log(`  Total Impact Score: ${playerImpact.totalImpactScore.toFixed(1)}, Adjusted Rating: ${playerImpact.adjustedInjuryRating.toFixed(1)}, Final: ${impact.toFixed(0)}/100`);
+
+        // Apply team memory resilience bonus
+        if (teamMemories && teamMemories.length > 0) {
+          const offensiveStrengths = teamMemories.filter(
+            (m: any) => m.memoryType === 'strength' && 
+                        (m.category === 'offense' || m.category === 'tactical')
+          );
+          
+          const resilienceBonus = Math.min(20, offensiveStrengths.length * 5);
+          
+          if (resilienceBonus > 0) {
+            impact += resilienceBonus;
+            console.log(`[ANALYTICS-ENHANCED] ${teamName} +${resilienceBonus}% resilience from ${offensiveStrengths.length} team memories`);
+          }
+        }
+
+        return Math.min(100, Math.max(0, impact));
+      }
+    }
+  } catch (error) {
+    console.warn(`[ANALYTICS-ENHANCED] Error calculating player-based injury impact for ${teamName}:`, error);
+  }
+
+  // Fallback to simple calculation
+  console.log(`[ANALYTICS-ENHANCED] Using simple injury calculation for ${teamName} (no player stats available)`);
+  return calculateInjuryImpactSimple(injuries, teamName, roster, teamMemories);
+}
+
+/**
+ * Wrapper for backward compatibility - uses simple calculation
+ * @deprecated Use calculateInjuryImpactEnhanced for better accuracy
+ */
+function calculateInjuryImpact(
+  injuries: InjuryReport[],
+  teamName: string,
+  roster: string,
+  teamMemories: any[] = []
+): number {
+  return calculateInjuryImpactSimple(injuries, teamName, roster, teamMemories);
 }
 
 /**
@@ -534,12 +630,23 @@ export async function calculateWinProbability(params: {
   const awayOffRating = calculateOffensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo, awayTeam.name);
   const awayDefRating = calculateDefensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo, awayTeam.name);
   
+  // Calculate injury impacts using enhanced player +/- data (NBA only for now)
+  // Use parallel async calls for better performance
+  const [homeInjuryImpact, awayInjuryImpact] = await Promise.all([
+    match.league === 'NBA' 
+      ? calculateInjuryImpactEnhanced(injuries, homeTeam.name, homeTeam.id, homeRoster, homeTeamMemories)
+      : Promise.resolve(calculateInjuryImpact(injuries, homeTeam.name, homeRoster, homeTeamMemories)),
+    match.league === 'NBA'
+      ? calculateInjuryImpactEnhanced(injuries, awayTeam.name, awayTeam.id, awayRoster, awayTeamMemories)
+      : Promise.resolve(calculateInjuryImpact(injuries, awayTeam.name, awayRoster, awayTeamMemories)),
+  ]);
+  
   const homeAnalytics: TeamAnalytics = {
     teamName: homeTeam.name,
     offensiveRating: homeOffRating,
     defensiveRating: homeDefRating,
     recentFormScore: calculateRecentForm(homeRecentResults, homeTeam.name),
-    injuryImpact: calculateInjuryImpact(injuries, homeTeam.name, homeRoster, homeTeamMemories),
+    injuryImpact: homeInjuryImpact,
     homeAdvantage: weights.home, // Learned weight for home advantage
     restAdvantage: homeRestAdv, // -10 to +10 based on rest differential
     h2hRecord: 0, // Will be calculated
@@ -582,7 +689,7 @@ export async function calculateWinProbability(params: {
     offensiveRating: awayOffRating,
     defensiveRating: awayDefRating,
     recentFormScore: calculateRecentForm(awayRecentResults, awayTeam.name),
-    injuryImpact: calculateInjuryImpact(injuries, awayTeam.name, awayRoster, awayTeamMemories),
+    injuryImpact: awayInjuryImpact,
     homeAdvantage: 0,
     restAdvantage: -homeRestAdv, // Opposite of home team's advantage
     h2hRecord: 0,
