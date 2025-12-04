@@ -555,9 +555,7 @@ export class DatabaseStorage implements IStorage {
   async createPickWithTransaction(params: {
     pick: InsertPick;
     powerUpValidation: {
-      usedTripleThreat: boolean;
       usedStreakProtection: boolean;
-      tripleThreatLimit: number;
       streakProtectionLimit: number;
       lastResetDate: Date | null;
     };
@@ -591,16 +589,13 @@ export class DatabaseStorage implements IStorage {
         needsReset = etNowDay > etLastResetDay;
       }
 
-      let currentTripleThreatsUsed = userLocked.tripleThreatsUsedToday || 0;
       let currentStreakProtectionsUsed = userLocked.streakProtectionsUsedToday || 0;
 
       if (needsReset) {
-        currentTripleThreatsUsed = 0;
         currentStreakProtectionsUsed = 0;
         await tx
           .update(users)
           .set({
-            tripleThreatsUsedToday: 0,
             streakProtectionsUsedToday: 0,
             lastPowerUpReset: now,
           })
@@ -608,11 +603,6 @@ export class DatabaseStorage implements IStorage {
       }
 
       // Validate power-up availability after lock (prevents exceeding limits)
-      if (params.powerUpValidation.usedTripleThreat) {
-        if (currentTripleThreatsUsed >= params.powerUpValidation.tripleThreatLimit) {
-          throw new PowerUpLimitExceededError("Triple Threats");
-        }
-      }
       if (params.powerUpValidation.usedStreakProtection) {
         if (currentStreakProtectionsUsed >= params.powerUpValidation.streakProtectionLimit) {
           throw new PowerUpLimitExceededError("Streak Protections");
@@ -623,17 +613,12 @@ export class DatabaseStorage implements IStorage {
       const [newPick] = await tx.insert(picks).values(params.pick).returning();
 
       // 3. Atomically increment power-up counters
-      const updates: any = {};
-      if (params.powerUpValidation.usedTripleThreat) {
-        updates.tripleThreatsUsedToday = sql`COALESCE(${users.tripleThreatsUsedToday}, 0) + 1`;
-      }
       if (params.powerUpValidation.usedStreakProtection) {
-        updates.streakProtectionsUsedToday = sql`COALESCE(${users.streakProtectionsUsedToday}, 0) + 1`;
-      }
-      if (Object.keys(updates).length > 0) {
         await tx
           .update(users)
-          .set(updates)
+          .set({
+            streakProtectionsUsedToday: sql`COALESCE(${users.streakProtectionsUsedToday}, 0) + 1`,
+          })
           .where(eq(users.id, params.pick.userId));
       }
 
