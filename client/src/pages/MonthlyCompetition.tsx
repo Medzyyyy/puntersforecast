@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Trophy, Calendar, Sparkles, Clock } from "lucide-react";
 import { RankTag } from "@/components/RankTag";
-import { PremiumBadge } from "@/components/PremiumBadge";
 import { format, differenceInDays, differenceInHours, differenceInMinutes, endOfMonth } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { useState, useEffect } from "react";
@@ -137,9 +136,6 @@ export default function MonthlyCompetition() {
                           <span className="font-mono font-bold text-lg" data-testid="text-leader-username">
                             {currentLeader.username}
                           </span>
-                          {currentLeader.isPremium && (
-                            <PremiumBadge dataTestId="icon-leader-premium" />
-                          )}
                         </div>
                         <div className="text-xs">•</div>
                         <RankTag rank={currentLeader.rank} />
@@ -169,9 +165,6 @@ export default function MonthlyCompetition() {
                               <span className="font-mono font-bold" data-testid={`text-contender-username-${index}`}>
                                 {entry.username}
                               </span>
-                              {entry.isPremium && (
-                                <PremiumBadge dataTestId={`icon-contender-premium-${index}`} />
-                              )}
                             </div>
                             <div className="text-xs">•</div>
                             <RankTag rank={entry.rank} />
@@ -205,9 +198,6 @@ export default function MonthlyCompetition() {
                       <span className="text-2xl font-mono font-bold" data-testid="text-winner-username">
                         {latestWinner.username}
                       </span>
-                      {latestWinner.isPremium && (
-                        <PremiumBadge size="xl" dataTestId="icon-winner-premium" />
-                      )}
                     </div>
                     <RankTag rank={latestWinner.rank} />
                   </div>
@@ -255,9 +245,6 @@ export default function MonthlyCompetition() {
                               <span className="font-mono font-bold" data-testid={`text-previous-winner-username-${index}`}>
                                 {winner.username}
                               </span>
-                              {winner.isPremium && (
-                                <PremiumBadge dataTestId={`icon-previous-winner-premium-${index}`} />
-                              )}
                             </div>
                             <div className="text-xs">•</div>
                             <RankTag rank={winner.rank} />

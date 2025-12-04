@@ -1,10 +1,9 @@
 import { cn } from "@/lib/utils";
-import { PremiumBadge } from "./PremiumBadge";
 import { Trophy, Crown } from "lucide-react";
 
 interface UsernameBadgeProps {
   username: string;
-  isPremium?: boolean;
+  isPremium?: boolean; // Kept for API compatibility but not displayed (premium not available)
   currentWeeklyChampion?: boolean;
   currentMonthlyChampion?: boolean;
   className?: string;
@@ -14,11 +13,9 @@ interface UsernameBadgeProps {
 
 export function UsernameBadge({ 
   username, 
-  isPremium = false,
   currentWeeklyChampion = false,
   currentMonthlyChampion = false,
   className = "",
-  badgeClassName = "",
   showBadge = true
 }: UsernameBadgeProps) {
   return (
@@ -33,9 +30,6 @@ export function UsernameBadge({
         <span title="Weekly Champion">
           <Trophy className="w-4 h-4 text-yellow-500" />
         </span>
-      )}
-      {showBadge && isPremium && (
-        <PremiumBadge className={badgeClassName} />
       )}
     </span>
   );

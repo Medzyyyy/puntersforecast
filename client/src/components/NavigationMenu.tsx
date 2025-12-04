@@ -24,7 +24,7 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
-  const { isAuthenticated, isPremium } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   
   const { data: matchChats = [] } = useQuery<any[]>({
@@ -90,22 +90,20 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         );
       })}
       
-      {isPremium && (
-        <Link href="/analytics">
-          <Button
-            variant="ghost"
-            className={cn(
-              "w-full justify-start gap-3 hover-elevate active-elevate-2",
-              location === "/analytics" && "bg-accent"
-            )}
-            onClick={onNavigate}
-            data-testid="link-analytics"
-          >
-            <BarChart3 className="h-5 w-5" />
-            <span>Analytics</span>
-          </Button>
-        </Link>
-      )}
+      <Link href="/analytics">
+        <Button
+          variant="ghost"
+          className={cn(
+            "w-full justify-start gap-3 hover-elevate active-elevate-2",
+            location === "/analytics" && "bg-accent"
+          )}
+          onClick={onNavigate}
+          data-testid="link-analytics"
+        >
+          <BarChart3 className="h-5 w-5" />
+          <span>Analytics</span>
+        </Button>
+      </Link>
       
       {isAuthenticated && <Separator className="my-2" />}
       
