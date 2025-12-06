@@ -1366,29 +1366,23 @@ function TournamentStandings() {
   const daysRemaining = Math.max(0, Math.floor(timeRemaining / (1000 * 60 * 60 * 24)));
   const hoursRemaining = Math.max(0, Math.floor((timeRemaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)));
 
-  // Show loading state
-  if (!weeklyLeaderboard || !weekInfo) {
-    return (
-      <div>
-        <div className="flex items-center gap-3 mb-4">
-          <Trophy className="w-6 h-6 text-yellow-500" />
-          <h2 className="text-2xl font-mono font-bold">$20 WEEKLY TOURNAMENT STANDINGS</h2>
-        </div>
+  return (
+    <div>
+      {/* Shared header - renders once regardless of loading state */}
+      <div className="flex items-center gap-3 mb-4">
+        <Trophy className="w-6 h-6 text-yellow-500" />
+        <h2 className="text-2xl font-mono font-bold">$20 WEEKLY TOURNAMENT STANDINGS</h2>
+      </div>
+
+      {/* Conditional body content */}
+      {!weeklyLeaderboard || !weekInfo ? (
         <Card className="border-2 border-foreground">
           <CardContent className="p-8 text-center">
             <p className="font-mono text-muted-foreground">Loading tournament data...</p>
           </CardContent>
         </Card>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <div className="flex items-center gap-3 mb-4">
-        <Trophy className="w-6 h-6 text-yellow-500" />
-        <h2 className="text-2xl font-mono font-bold">$20 WEEKLY TOURNAMENT STANDINGS</h2>
-      </div>
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
         {/* Your Position */}
@@ -1504,6 +1498,8 @@ function TournamentStandings() {
           </div>
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }
