@@ -110,6 +110,221 @@ interface UncertaintyData {
   category?: string;
 }
 
+interface BettingTip {
+  matchId: string;
+  league: string;
+  homeTeam: string;
+  awayTeam: string;
+  startTime: string;
+  machinePick: string;
+  pickedTeam: string;
+  confidence: number;
+  bestBetType: string;
+  odds: number;
+  line: number | null;
+  riskTier: 'SAFE' | 'MEDIUM' | 'HIGH';
+  expectedValue: string;
+  impliedProbability: string;
+  potentialPayout: string;
+  lineMovement: string;
+  propTip: {
+    playerName: string;
+    statType: string;
+    line: number;
+    pick: string;
+    confidence: number;
+    rationale: string;
+  } | null;
+}
+
+function BettingTipsSection() {
+  const { data: bettingTipsData, isLoading } = useQuery<{ count: number; tips: BettingTip[] }>({
+    queryKey: ['/api/betting-tips'],
+  });
+
+  const tips = bettingTipsData?.tips || [];
+  
+  // Separate tips by risk tier
+  const highRiskTips = tips.filter(t => t.riskTier === 'HIGH');
+  const mediumRiskTips = tips.filter(t => t.riskTier === 'MEDIUM');
+  const safeTips = tips.filter(t => t.riskTier === 'SAFE');
+
+  const getRiskColor = (tier: string) => {
+    switch (tier) {
+      case 'HIGH': return 'border-red-500 bg-red-500/10';
+      case 'MEDIUM': return 'border-orange-500 bg-orange-500/10';
+      case 'SAFE': return 'border-green-500 bg-green-500/10';
+      default: return 'border-foreground';
+    }
+  };
+
+  const getRiskBadgeColor = (tier: string) => {
+    switch (tier) {
+      case 'HIGH': return 'text-red-500';
+      case 'MEDIUM': return 'text-orange-500';
+      case 'SAFE': return 'text-green-500';
+      default: return '';
+    }
+  };
+
+  const formatOdds = (odds: number) => {
+    return odds > 0 ? `+${odds}` : `${odds}`;
+  };
+
+  const formatTime = (startTime: string) => {
+    const date = new Date(startTime);
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  };
+
+  if (isLoading) {
+    return (
+      <div>
+        <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">HIGH RISK / HIGH REWARD BETTING TIPS</h2>
+        </div>
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6">
+            <div className="text-center text-muted-foreground font-mono">Loading betting tips...</div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (tips.length === 0) {
+    return (
+      <div>
+        <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">HIGH RISK / HIGH REWARD BETTING TIPS</h2>
+        </div>
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6">
+            <div className="text-center text-muted-foreground font-mono">No betting tips available for today</div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const renderTipCard = (tip: BettingTip) => (
+    <div 
+      key={tip.matchId} 
+      className={`border-2 rounded-none p-3 sm:p-4 ${getRiskColor(tip.riskTier)}`}
+      data-testid={`card-betting-tip-${tip.matchId}`}
+    >
+      <div className="flex items-start justify-between mb-2">
+        <div className="flex-1">
+          <div className="font-mono text-xs text-muted-foreground">{tip.league} • {formatTime(tip.startTime)}</div>
+          <div className="font-mono font-bold text-sm sm:text-base mt-1">
+            {tip.homeTeam} vs {tip.awayTeam}
+          </div>
+          <div className="font-mono text-xs mt-1">
+            <span className="text-muted-foreground">Pick:</span> {tip.pickedTeam}
+          </div>
+        </div>
+        <div className={`font-mono font-bold text-xs px-2 py-1 border-2 rounded-none ${getRiskColor(tip.riskTier)} ${getRiskBadgeColor(tip.riskTier)}`}>
+          {tip.riskTier}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-current/20">
+        <div>
+          <div className="text-xs text-muted-foreground font-mono">BET TYPE</div>
+          <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">
+            {tip.bestBetType.toUpperCase()}
+            {tip.line !== null && <span className="text-muted-foreground ml-1">({tip.line > 0 ? '+' : ''}{tip.line})</span>}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground font-mono">ODDS</div>
+          <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">{formatOdds(tip.odds)}</div>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground font-mono">EV</div>
+          <div className={`font-mono font-bold text-xs sm:text-sm mt-0.5 ${parseFloat(tip.expectedValue) > 0 ? 'text-green-500' : 'text-red-500'}`}>
+            {parseFloat(tip.expectedValue) > 0 ? '+' : ''}{tip.expectedValue}%
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground font-mono">PAYOUT</div>
+          <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">${tip.potentialPayout}</div>
+        </div>
+      </div>
+
+      <div className="mt-2 pt-2 border-t border-current/20">
+        <div className="text-xs font-mono text-muted-foreground">
+          Confidence: <span className="text-foreground font-bold">{tip.confidence}%</span> • 
+          Market: <span className="text-foreground">{tip.impliedProbability}%</span>
+        </div>
+        <div className="text-xs font-mono text-muted-foreground mt-1">
+          {tip.lineMovement}
+        </div>
+      </div>
+
+      {tip.propTip && (
+        <div className="mt-3 pt-3 border-t border-current/20">
+          <div className="text-xs font-mono text-muted-foreground mb-1">🎯 PROP TIP</div>
+          <div className="font-mono text-xs sm:text-sm">
+            <span className="font-bold">{tip.propTip.playerName}</span> {tip.propTip.statType} {tip.propTip.pick} {tip.propTip.line}
+          </div>
+          <div className="text-xs font-mono text-muted-foreground mt-1">
+            {tip.propTip.rationale}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+        <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">HIGH RISK / HIGH REWARD BETTING TIPS</h2>
+      </div>
+
+      <div className="space-y-4">
+        {/* High Risk Section */}
+        {highRiskTips.length > 0 && (
+          <div>
+            <h3 className="text-sm font-mono font-bold text-red-500 mb-2 flex items-center gap-2">
+              🔥 HIGH RISK - BIG UNDERDOGS ({highRiskTips.length})
+            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {highRiskTips.map(renderTipCard)}
+            </div>
+          </div>
+        )}
+
+        {/* Medium Risk Section */}
+        {mediumRiskTips.length > 0 && (
+          <div>
+            <h3 className="text-sm font-mono font-bold text-orange-500 mb-2 flex items-center gap-2">
+              ⚡ MEDIUM RISK - BALANCED VALUE ({mediumRiskTips.length})
+            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {mediumRiskTips.map(renderTipCard)}
+            </div>
+          </div>
+        )}
+
+        {/* Safe Bets Section */}
+        {safeTips.length > 0 && (
+          <div>
+            <h3 className="text-sm font-mono font-bold text-green-500 mb-2 flex items-center gap-2">
+              ✅ SAFE BETS - HIGH CONFIDENCE ({safeTips.length})
+            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {safeTips.map(renderTipCard)}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Analytics() {
   return <AnalyticsContent />;
 }
@@ -236,6 +451,14 @@ function AnalyticsContent() {
 
         {/* TOURNAMENT STANDINGS */}
         <TournamentStandings />
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* BETTING TIPS SECTION */}
+        <BettingTipsSection />
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">

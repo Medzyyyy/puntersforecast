@@ -19,6 +19,7 @@ import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
 import { z } from "zod";
+import { getOddsForMatch, extractAllMarkets, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 // Premium system removed - focusing on community building instead of monetization
 
 let wss: WebSocketServer;
@@ -2542,6 +2543,172 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching betting lab data:", error);
       res.status(500).json({ message: "Failed to fetch betting lab data" });
+    }
+  });
+
+  // Betting Tips endpoint - Real-time value analysis with risk tiers
+  app.get('/api/betting-tips', async (_req, res) => {
+    try {
+      const now = new Date();
+      const tomorrow = new Date(now);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      // Get today's scheduled matches
+      const allMatches = await storage.getMatches();
+      const upcomingMatches = allMatches.filter(
+        m => m.status === 'SCHEDULED' && new Date(m.startTime) >= now && new Date(m.startTime) < tomorrow
+      );
+
+      const bettingTips = [];
+
+      for (const match of upcomingMatches) {
+        const prediction = await storage.getPredictionByMatchId(match.id);
+        
+        if (!prediction || !prediction.machinePick || prediction.machinePick === 'DRAW') {
+          continue;
+        }
+
+        const homeTeam = await storage.getTeamById(match.homeTeamId);
+        const awayTeam = await storage.getTeamById(match.awayTeamId);
+
+        if (!homeTeam || !awayTeam) {
+          continue;
+        }
+
+        // Get odds data
+        const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
+        const oddsData = await getOddsForMatch(sport, homeTeam.name, awayTeam.name);
+        
+        if (!oddsData) {
+          continue;
+        }
+
+        const allMarkets = extractAllMarkets(oddsData);
+        if (!allMarkets || !allMarkets.moneyline) {
+          continue;
+        }
+
+        // Get the moneyline odds for The Machine's pick
+        const moneylineOdds = prediction.machinePick === 'HOME' 
+          ? allMarkets.moneyline.home 
+          : allMarkets.moneyline.away;
+
+        // Helper function to calculate EV for American odds
+        const calculateEV = (americanOdds: number, confidence: number, stake: number) => {
+          const potentialProfit = americanOdds > 0 
+            ? stake * (americanOdds / 100)
+            : stake * (100 / Math.abs(americanOdds));
+          return (confidence * potentialProfit) - ((1 - confidence) * stake);
+        };
+
+        // Helper function to calculate total payout (stake + profit)
+        const calculateTotalPayout = (americanOdds: number, stake: number) => {
+          const profit = americanOdds > 0 
+            ? stake * (americanOdds / 100)
+            : stake * (100 / Math.abs(americanOdds));
+          return stake + profit;
+        };
+
+        const machineConfidence = prediction.confidencePct / 100;
+        const stake = 100; // $1.00 base unit
+
+        // Calculate EV for moneyline
+        const moneylineEV = calculateEV(moneylineOdds, machineConfidence, stake);
+
+        // Determine best bet type by comparing EVs
+        let bestBetType = 'moneyline';
+        let bestBetOdds = moneylineOdds;
+        let bestBetLine = null;
+        let bestEV = moneylineEV;
+
+        // Compare with spread if available
+        if (allMarkets.spread) {
+          const spreadData = prediction.machinePick === 'HOME' 
+            ? allMarkets.spread.home 
+            : allMarkets.spread.away;
+          
+          if (spreadData && spreadData.odds !== 0) {
+            const spreadEV = calculateEV(spreadData.odds, machineConfidence, stake);
+            
+            // Use spread if it offers higher EV
+            if (spreadEV > bestEV) {
+              bestBetType = 'spread';
+              bestBetOdds = spreadData.odds;
+              bestBetLine = spreadData.line;
+              bestEV = spreadEV;
+            }
+          }
+        }
+
+        // Get line movement
+        const historicalOdds = await getHistoricalOdds(sport, homeTeam.name, awayTeam.name);
+        const lineMovement = analyzeLineMovement(historicalOdds);
+
+        // Get prop tip for NBA matches
+        let propTip = null;
+        if (match.league === 'NBA') {
+          const tip = await storage.getPropTipByMatchId(match.id);
+          if (tip) {
+            propTip = {
+              playerName: tip.playerName,
+              statType: tip.market,
+              line: tip.line,
+              pick: tip.pick,
+              confidence: tip.confidence,
+              rationale: tip.rationale,
+            };
+          }
+        }
+
+        // NOW calculate all display metrics using the BEST bet type's odds
+        const impliedProb = bestBetOdds > 0 
+          ? 100 / (bestBetOdds + 100)
+          : Math.abs(bestBetOdds) / (Math.abs(bestBetOdds) + 100);
+
+        const evPercent = (bestEV / stake) * 100;
+        const payoutOn100 = calculateTotalPayout(bestBetOdds, 100);
+
+        // Determine risk tier based on BEST bet odds
+        let riskTier: 'SAFE' | 'MEDIUM' | 'HIGH';
+        if (bestBetOdds <= -150) {
+          riskTier = 'SAFE'; // Heavy favorite
+        } else if (bestBetOdds >= 150) {
+          riskTier = 'HIGH'; // Underdog
+        } else {
+          riskTier = 'MEDIUM'; // Balanced
+        }
+
+        bettingTips.push({
+          matchId: match.id,
+          league: match.league,
+          homeTeam: homeTeam.name,
+          awayTeam: awayTeam.name,
+          startTime: match.startTime,
+          machinePick: prediction.machinePick,
+          pickedTeam: prediction.machinePick === 'HOME' ? homeTeam.name : awayTeam.name,
+          confidence: prediction.confidencePct,
+          bestBetType,
+          odds: bestBetOdds,
+          line: bestBetLine,
+          riskTier,
+          expectedValue: evPercent.toFixed(1),
+          impliedProbability: (impliedProb * 100).toFixed(1),
+          potentialPayout: payoutOn100.toFixed(2),
+          lineMovement,
+          propTip,
+        });
+      }
+
+      // Sort by expected value (highest first)
+      bettingTips.sort((a, b) => parseFloat(b.expectedValue) - parseFloat(a.expectedValue));
+
+      res.json({
+        count: bettingTips.length,
+        tips: bettingTips,
+      });
+    } catch (error) {
+      console.error("Error fetching betting tips:", error);
+      res.status(500).json({ message: "Failed to fetch betting tips" });
     }
   });
 
