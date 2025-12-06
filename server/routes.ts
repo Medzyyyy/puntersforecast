@@ -2700,15 +2700,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Reverse to show oldest to newest for charts
       const sortedMetrics = metricsData.reverse();
       
-      res.json({
-        metrics: sortedMetrics.map(m => ({
-          date: m.metricDate,
-          season: m.season,
-          brierScore: m.brier,
-          logLoss: m.logloss,
-          sampleSize: m.n,
-        })),
-      });
+      // Return array directly (frontend expects MetricsTrend[])
+      res.json(sortedMetrics.map(m => ({
+        date: m.metricDate,
+        season: m.season,
+        brierScore: m.brier,
+        logLoss: m.logloss,
+        sampleSize: m.n,
+      })));
     } catch (error) {
       console.error("Error fetching ML metrics trends:", error);
       res.status(500).json({ message: "Failed to fetch metrics trends" });
@@ -2733,21 +2732,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .orderBy(calibrationIsotonic.pIn);
       
       if (calibrationData.length === 0) {
-        return res.json({
-          hasData: false,
-          message: "No calibration data available yet",
-        });
+        return res.json([]);
       }
       
-      res.json({
-        hasData: true,
-        season: calibrationData[0].season,
-        mappings: calibrationData.map(row => ({
-          predicted: row.pIn,
-          calibrated: row.pOut,
-        })),
-        createdAt: calibrationData[0].createdAt,
-      });
+      // Return array directly (frontend expects CalibrationPoint[] with predicted/calibrated keys)
+      res.json(calibrationData.map(row => ({
+        predicted: row.pIn,
+        calibrated: row.pOut,
+        pIn: row.pIn,    // Keep for compatibility
+        pOut: row.pOut,  // Keep for compatibility
+      })));
     } catch (error) {
       console.error("Error fetching calibration curve data:", error);
       res.status(500).json({ message: "Failed to fetch calibration data" });
@@ -2763,20 +2757,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .from(modelCoeffs)
         .orderBy(modelCoeffs.updatedAt);
       
-      res.json({
-        evolution: weightsData.map(w => {
-          const coef = w.coef as any;
-          // Extract normalized weights from coefficients object
-          const normalizedWeights = coef.normalizedWeights || coef;
-          
-          return {
-            season: w.season,
-            weights: normalizedWeights,
-            sampleSize: w.trainedOn,
-            updatedAt: w.updatedAt,
-          };
-        }),
-      });
+      // Return array directly (frontend expects WeightEvolution[])
+      res.json(weightsData.map(w => {
+        const coef = w.coef as any;
+        // Extract normalized weights from coefficients object
+        const normalizedWeights = coef.normalizedWeights || coef;
+        
+        return {
+          season: w.season,
+          elo: normalizedWeights.elo || 0,
+          teamStats: normalizedWeights.teamStats || 0,
+          injuries: normalizedWeights.injuries || 0,
+          h2h: normalizedWeights.h2h || 0,
+          rest: normalizedWeights.rest || 0,
+          home: normalizedWeights.home || 0,
+        };
+      }));
     } catch (error) {
       console.error("Error fetching weight evolution:", error);
       res.status(500).json({ message: "Failed to fetch weight evolution" });
@@ -2787,7 +2783,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/ml/elo-trends', async (req, res) => {
     try {
       const { league, days, teamIds } = req.query;
-      const dayLimit = days ? parseInt(days as string) : 30;
+      const dayLimit = days ? parseInt(days as string) : 90;
       
       // Calculate date range
       const endDate = new Date();
@@ -2823,30 +2819,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         filteredData = filteredData.filter(e => teamIdArray.includes(e.teamId));
       }
       
-      // Group by team
-      const teamMap = new Map<string, any[]>();
+      // Group by team NAME (frontend expects Record<teamName, EloDataPoint[]>)
+      const teamMap: Record<string, Array<{date: string, eloRating: number}>> = {};
       filteredData.forEach(row => {
-        if (!teamMap.has(row.teamId)) {
-          teamMap.set(row.teamId, []);
+        if (!teamMap[row.teamName]) {
+          teamMap[row.teamName] = [];
         }
-        teamMap.get(row.teamId)!.push({
+        teamMap[row.teamName].push({
           date: row.date,
-          rating: row.eloPost,
+          eloRating: row.eloPost,
         });
       });
       
-      // Convert to array format
-      const trends = Array.from(teamMap.entries()).map(([teamId, data]) => {
-        const firstEntry = filteredData.find(e => e.teamId === teamId);
-        return {
-          teamId,
-          teamName: firstEntry?.teamName,
-          league: firstEntry?.league,
-          data: data.sort((a, b) => a.date.localeCompare(b.date)),
-        };
-      });
-      
-      res.json({ trends });
+      // Return object directly (frontend expects Record<string, EloDataPoint[]>)
+      res.json(teamMap);
     } catch (error) {
       console.error("Error fetching Elo trends:", error);
       res.status(500).json({ message: "Failed to fetch Elo trends" });
