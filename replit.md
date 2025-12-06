@@ -3,7 +3,13 @@
 ### Overview
 PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily NBA and EPL match predictions. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
-### Recent Updates (December 4, 2025)
+### Recent Updates (December 6, 2025)
+
+**Analytics Page Streamlining (December 6, 2025):**
+- Removed Tournament Standings section from Analytics page (redundant with Leaderboards page)
+- Updated page description from "Deep Analytics to Dominate the $20 Weekly Competition" to "Deep Analytics for Maximum Betting Edge"
+- Removed all references to prize money ($20 weekly, $50 monthly) - competitions remain active for leaderboard ranking only
+- Simplified Analytics page layout: now starts directly with Betting Tips section after page header
 
 **NBA Prop Tips Feature (December 4, 2025):**
 - Added player prop tips for NBA matchups - one prop tip per game
@@ -131,7 +137,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
     -   **No Pay-to-Win:** Zero premium gates on gameplay. All users earn stars based on choice, performance, and rank multiplier only.
     -   **Audit Trail:** Points ledger stores base stars, multiplier, choice metadata for complete transparency.
 *   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis. Users can filter predictions by sport (NBA only, EPL only, or all sports) using a toggle control on the home page. The "Next Prediction" button respects the current filter and fetches random predictions from the selected sport(s).
-*   **Competitions:** Weekly ($20 prize) and Monthly ($50 prize) competitions with automated winner capture.
+*   **Competitions:** Weekly and Monthly competitions with automated winner capture and leaderboard tracking.
 *   **Daily Bounty:** A single daily task offering random power-up rewards (Common 60%, Rare 30%, Epic 10%), resetting daily at midnight ET.
 *   **Social Interaction:** Real-time public match chat, direct messaging, notifications, and a public social feed ("Socials") where users can post anonymously with threaded discussions, voting, and admin moderation capabilities. Authenticated users have the option to post anonymously via checkbox while maintaining authorId for oversight.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and system resets.
