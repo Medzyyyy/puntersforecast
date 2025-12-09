@@ -29,8 +29,8 @@ import {
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
 import { db } from "./db";
-import { teamPerformanceMemory, playerGameStats, teams } from "@shared/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { teamPerformanceMemory, playerGameStats, teams, matches } from "@shared/schema";
+import { eq, and, desc, sql, or } from "drizzle-orm";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
 
@@ -40,6 +40,79 @@ interface ProjectedScores {
   homeTeamName: string;
   awayTeamName: string;
   dataQuality: 'high' | 'medium' | 'low';
+  headToHeadAdjusted?: boolean;
+}
+
+interface HeadToHeadResult {
+  homeTeamScore: number;
+  awayTeamScore: number;
+  matchCount: number;
+}
+
+/**
+ * Get head-to-head matchup history between two teams from completed matches
+ * Returns average scores from previous matchups this season
+ */
+async function getHeadToHeadScores(
+  homeTeamId: string, 
+  awayTeamId: string
+): Promise<HeadToHeadResult | null> {
+  try {
+    // Find previous matchups between these two teams (either direction)
+    const previousMatchups = await db
+      .select({
+        homeTeamId: matches.homeTeamId,
+        awayTeamId: matches.awayTeamId,
+        scoreHome: matches.scoreHome,
+        scoreAway: matches.scoreAway,
+      })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.status, 'FINAL'),
+          or(
+            and(eq(matches.homeTeamId, homeTeamId), eq(matches.awayTeamId, awayTeamId)),
+            and(eq(matches.homeTeamId, awayTeamId), eq(matches.awayTeamId, homeTeamId))
+          )
+        )
+      )
+      .orderBy(desc(matches.startTime))
+      .limit(5); // Last 5 head-to-head matchups
+    
+    if (previousMatchups.length === 0) {
+      return null;
+    }
+    
+    // Calculate average scores for each team in the current matchup context
+    let homeTeamTotalScore = 0;
+    let awayTeamTotalScore = 0;
+    
+    for (const match of previousMatchups) {
+      if (match.scoreHome === null || match.scoreAway === null) continue;
+      
+      if (match.homeTeamId === homeTeamId) {
+        // Same direction as current matchup
+        homeTeamTotalScore += match.scoreHome;
+        awayTeamTotalScore += match.scoreAway;
+      } else {
+        // Reverse direction - swap the scores
+        homeTeamTotalScore += match.scoreAway;
+        awayTeamTotalScore += match.scoreHome;
+      }
+    }
+    
+    const matchCount = previousMatchups.filter(m => m.scoreHome !== null).length;
+    if (matchCount === 0) return null;
+    
+    return {
+      homeTeamScore: homeTeamTotalScore / matchCount,
+      awayTeamScore: awayTeamTotalScore / matchCount,
+      matchCount,
+    };
+  } catch (error) {
+    console.error('[H2H] Error fetching head-to-head data:', error);
+    return null;
+  }
 }
 
 /**
@@ -108,8 +181,11 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
 }
 
 /**
- * Calculate projected scores for a match based on player point averages
- * Adjusts for injuries if injury data is available
+ * Calculate projected scores for a match based on:
+ * 1. Player point/goal averages from last 10 games
+ * 2. Head-to-head matchup history (weighted blend if available)
+ * 3. Home court/field advantage
+ * 4. Injury adjustments
  */
 async function calculateProjectedScores(
   homeTeam: Team,
@@ -118,13 +194,28 @@ async function calculateProjectedScores(
   homeInjuries?: InjuryReport[],
   awayInjuries?: InjuryReport[]
 ): Promise<ProjectedScores> {
-  const [homeData, awayData] = await Promise.all([
+  // Fetch team averages AND head-to-head data in parallel
+  const [homeData, awayData, h2hData] = await Promise.all([
     calculateTeamProjectedScore(homeTeam.id, league),
     calculateTeamProjectedScore(awayTeam.id, league),
+    getHeadToHeadScores(homeTeam.id, awayTeam.id),
   ]);
   
   let homeScore = homeData.projectedScore;
   let awayScore = awayData.projectedScore;
+  let headToHeadAdjusted = false;
+  
+  // Blend with head-to-head data if available (30% weight for H2H, 70% team average)
+  if (h2hData && h2hData.matchCount > 0) {
+    const h2hWeight = Math.min(0.3, h2hData.matchCount * 0.1); // Up to 30% for 3+ H2H games
+    const teamWeight = 1 - h2hWeight;
+    
+    homeScore = (homeScore * teamWeight) + (h2hData.homeTeamScore * h2hWeight);
+    awayScore = (awayScore * teamWeight) + (h2hData.awayTeamScore * h2hWeight);
+    headToHeadAdjusted = true;
+    
+    console.log(`[SCORE PROJECTION] H2H blend: ${h2hData.matchCount} past matchups (${(h2hWeight * 100).toFixed(0)}% weight) - ${homeTeam.name}: ${h2hData.homeTeamScore.toFixed(1)} avg, ${awayTeam.name}: ${h2hData.awayTeamScore.toFixed(1)} avg`);
+  }
   
   // Apply home court/field advantage
   if (league === 'NBA') {
@@ -199,6 +290,7 @@ async function calculateProjectedScores(
     homeTeamName: homeTeam.name,
     awayTeamName: awayTeam.name,
     dataQuality,
+    headToHeadAdjusted,
   };
 }
 
@@ -818,7 +910,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const awayInjuries = injuryData.filter(inj => inj.teamName === awayTeam.name);
   const projectedScores = await calculateProjectedScores(homeTeam, awayTeam, match.league, homeInjuries, awayInjuries);
   
-  console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (data quality: ${projectedScores.dataQuality})`);
+  console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
 
   const oddsInfo = hasOdds
     ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
