@@ -29,10 +29,178 @@ import {
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
 import { db } from "./db";
-import { teamPerformanceMemory } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { teamPerformanceMemory, playerGameStats, teams } from "@shared/schema";
+import { eq, and, desc, sql } from "drizzle-orm";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
+
+interface ProjectedScores {
+  homeScore: number;
+  awayScore: number;
+  homeTeamName: string;
+  awayTeamName: string;
+  dataQuality: 'high' | 'medium' | 'low';
+}
+
+/**
+ * Calculate projected team score based on player stats
+ * NBA: Uses player points from last 10 games
+ * EPL: Uses player goals from last 10 games
+ */
+async function calculateTeamProjectedScore(teamId: string, league: string): Promise<{ projectedScore: number; gamesAnalyzed: number }> {
+  try {
+    // Get all player stats for this team from recent games (last 10 games)
+    // Select the appropriate stat field based on league
+    const recentStats = await db
+      .select({
+        points: playerGameStats.points, // NBA scoring stat
+        goals: playerGameStats.goals, // EPL scoring stat
+        matchId: playerGameStats.matchId,
+      })
+      .from(playerGameStats)
+      .where(eq(playerGameStats.teamId, teamId))
+      .orderBy(desc(playerGameStats.id))
+      .limit(150); // ~15 players * 10 games
+    
+    if (recentStats.length === 0) {
+      // Fallback: Use league average
+      console.log(`[SCORE PROJECTION] No stats found for team ${teamId}, using league average`);
+      return { projectedScore: league === 'NBA' ? 112 : 1.5, gamesAnalyzed: 0 };
+    }
+    
+    // Group stats by match to get team totals per game
+    // Use appropriate stat based on league
+    // IMPORTANT: Include ALL matches, even 0-0 results (don't skip zero-stat matches)
+    const matchTotals = new Map<string, number>();
+    for (const stat of recentStats) {
+      if (!stat.matchId) continue;
+      
+      // Initialize match if we haven't seen it (ensures 0-0 games are counted)
+      if (!matchTotals.has(stat.matchId)) {
+        matchTotals.set(stat.matchId, 0);
+      }
+      
+      // For NBA: sum points, For EPL: sum goals
+      const statValue = league === 'NBA' ? (stat.points || 0) : (stat.goals || 0);
+      const current = matchTotals.get(stat.matchId) || 0;
+      matchTotals.set(stat.matchId, current + statValue);
+    }
+    
+    if (matchTotals.size === 0) {
+      console.log(`[SCORE PROJECTION] No valid ${league === 'NBA' ? 'points' : 'goals'} data for team ${teamId}, using fallback`);
+      return { projectedScore: league === 'NBA' ? 112 : 1.5, gamesAnalyzed: 0 };
+    }
+    
+    // Calculate average team score - DON'T round here to preserve decimals for EPL
+    const teamScores = Array.from(matchTotals.values());
+    const avgScore = teamScores.reduce((sum, s) => sum + s, 0) / teamScores.length;
+    
+    console.log(`[SCORE PROJECTION] Team ${teamId} (${league}): ${avgScore.toFixed(2)} avg from ${teamScores.length} games`);
+    
+    return { 
+      projectedScore: avgScore, // Don't round - let formatScore handle precision 
+      gamesAnalyzed: teamScores.length 
+    };
+  } catch (error) {
+    console.error(`[SCORE PROJECTION] Error calculating score for team ${teamId}:`, error);
+    return { projectedScore: league === 'NBA' ? 112 : 1.5, gamesAnalyzed: 0 };
+  }
+}
+
+/**
+ * Calculate projected scores for a match based on player point averages
+ * Adjusts for injuries if injury data is available
+ */
+async function calculateProjectedScores(
+  homeTeam: Team,
+  awayTeam: Team,
+  league: string,
+  homeInjuries?: InjuryReport[],
+  awayInjuries?: InjuryReport[]
+): Promise<ProjectedScores> {
+  const [homeData, awayData] = await Promise.all([
+    calculateTeamProjectedScore(homeTeam.id, league),
+    calculateTeamProjectedScore(awayTeam.id, league),
+  ]);
+  
+  let homeScore = homeData.projectedScore;
+  let awayScore = awayData.projectedScore;
+  
+  // Apply home court/field advantage
+  if (league === 'NBA') {
+    homeScore += 3; // NBA home court advantage ~3 points
+  } else {
+    homeScore += 0.3; // EPL home advantage ~0.3 goals
+  }
+  
+  // Adjust for significant injuries (OUT players)
+  // NBA: Estimate ~8 PPG impact for average player being out
+  // EPL: Estimate ~0.15 goals impact for key players (lower scoring sport)
+  const adjustForInjuries = (injuries: InjuryReport[] | undefined, isNBA: boolean): number => {
+    if (!injuries || injuries.length === 0) return 0;
+    
+    const multiplier = isNBA ? 1 : 0.02; // Scale for goals vs points
+    const cap = isNBA ? 25 : 0.5; // Max impact: 25 pts NBA, 0.5 goals EPL
+    
+    // Normalize injury status strings (NBA uses "Out", EPL uses various terms)
+    const normalizeStatus = (status: string): 'out' | 'doubtful' | 'questionable' | 'active' => {
+      const lower = status.toLowerCase();
+      // OUT equivalents (definitely not playing)
+      if (lower === 'out' || lower === 'injured' || lower === 'missing fixture' || 
+          lower === 'suspended' || lower === 'illness' || lower === 'day-to-day') {
+        return 'out';
+      }
+      // DOUBTFUL equivalents (likely not playing)
+      if (lower === 'doubtful' || lower === 'doubt' || lower.includes('uncertain')) {
+        return 'doubtful';
+      }
+      // QUESTIONABLE equivalents (may play)
+      if (lower === 'questionable' || lower === 'probable' || lower.includes('minor')) {
+        return 'questionable';
+      }
+      return 'active';
+    };
+    
+    let totalImpact = 0;
+    for (const injury of injuries) {
+      const normalizedStatus = normalizeStatus(injury.status || '');
+      if (normalizedStatus === 'out') {
+        totalImpact += 8 * multiplier; // NBA ~8 PPG, EPL ~0.16 goals
+      } else if (normalizedStatus === 'doubtful') {
+        totalImpact += 5 * multiplier; // Partial impact
+      } else if (normalizedStatus === 'questionable') {
+        totalImpact += 2 * multiplier; // Small impact
+      }
+    }
+    return Math.min(totalImpact, cap);
+  };
+  
+  const isNBA = league === 'NBA';
+  homeScore -= adjustForInjuries(homeInjuries, isNBA);
+  awayScore -= adjustForInjuries(awayInjuries, isNBA);
+  
+  // Determine data quality
+  const totalGames = homeData.gamesAnalyzed + awayData.gamesAnalyzed;
+  let dataQuality: 'high' | 'medium' | 'low' = 'low';
+  if (totalGames >= 16) dataQuality = 'high';
+  else if (totalGames >= 8) dataQuality = 'medium';
+  
+  // For NBA, round to whole numbers. For EPL (goals), keep one decimal
+  const formatScore = (score: number, league: string) => {
+    if (league === 'EPL') {
+      return Math.round(score * 10) / 10; // One decimal place for goals
+    }
+    return Math.round(score);
+  };
+
+  return {
+    homeScore: formatScore(homeScore, league),
+    awayScore: formatScore(awayScore, league),
+    homeTeamName: homeTeam.name,
+    awayTeamName: awayTeam.name,
+    dataQuality,
+  };
+}
 
 if (!process.env.GROQ_API_KEY) {
   console.warn("[PREDICTION ENGINE] WARNING: GROQ_API_KEY not set - predictions will use fallback logic");
@@ -645,6 +813,13 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] 📊 Team rankings: ${homeTeam.name} ${homeRanking ? `#${homeRanking.rank} (${homeRanking.signal})` : 'unranked'} vs ${awayTeam.name} ${awayRanking ? `#${awayRanking.rank} (${awayRanking.signal})` : 'unranked'}`);
   }
 
+  // PROJECTED SCORES - Calculate based on player point averages from box scores
+  const homeInjuries = injuryData.filter(inj => inj.teamName === homeTeam.name);
+  const awayInjuries = injuryData.filter(inj => inj.teamName === awayTeam.name);
+  const projectedScores = await calculateProjectedScores(homeTeam, awayTeam, match.league, homeInjuries, awayInjuries);
+  
+  console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (data quality: ${projectedScores.dataQuality})`);
+
   const oddsInfo = hasOdds
     ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
         .filter(m => m.key === 'h2h')
@@ -865,14 +1040,14 @@ TASK: Generate a prediction with the following structure:
 
    💡 Analysis:
    [2-3 punchy sentences explaining why your pick wins. Focus on the decisive factor.]
-   Projected Score: [Winner] [Score] – [Loser] [Score]
+   Projected Score: ${projectedScores.homeTeamName} ${projectedScores.homeScore} – ${projectedScores.awayTeamName} ${projectedScores.awayScore}
 
    CRITICAL RULES:
    - Key Metrics: 3-5 bullet points with REAL numbers from analytics (ORtg, DRtg, injury impact, home advantage, form scores)
    - Metrics must include context in parentheses: "(Top 5)", "(League worst)", "(−12.5 PPG)", "(92/100 health)"
    - Injuries: List ONLY injured players with status. If no injuries, omit this section entirely
    - Analysis: PUNCHY 2-3 sentences max. No fluff. Lead with the decisive factor
-   - Projected Score: Use analytics to estimate final score
+   - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.homeTeamName} ${projectedScores.homeScore} – ${projectedScores.awayTeamName} ${projectedScores.awayScore} (based on player point averages)
    
    ANTI-HALLUCINATION RULES (MANDATORY):
    - Use ONLY metrics from the ANALYTICS BREAKDOWN above (ORtg, DRtg, Injury Impact scores, Home Advantage points)
@@ -895,7 +1070,7 @@ Grizzlies: Vince Williams Jr., Ty Jerome, Scotty Pippen Jr., Brandon Clarke, Zac
 
 💡 Analysis:
 Memphis' lineup is gutted beyond recovery. Golden State's ball movement punishes short rotations. The Warriors' defensive discipline against undermanned opponents creates a decisive edge.
-Projected Score: Warriors 118 – Grizzlies 102
+Projected Score: [Use the calculated scores provided above - based on player point averages]
 
 Respond in this exact JSON format:
 {
