@@ -2559,12 +2559,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         m => m.status === 'SCHEDULED' && new Date(m.startTime) >= now && new Date(m.startTime) < tomorrow
       );
 
+      console.log(`[BETTING TIPS] Found ${upcomingMatches.length} upcoming matches for today`);
+
       const bettingTips = [];
 
       for (const match of upcomingMatches) {
         const prediction = await storage.getPredictionByMatchId(match.id);
         
         if (!prediction || !prediction.machinePick || prediction.machinePick === 'DRAW') {
+          console.log(`[BETTING TIPS] Match ${match.id}: No valid prediction (pick: ${prediction?.machinePick || 'none'})`);
           continue;
         }
 
@@ -2572,6 +2575,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const awayTeam = await storage.getTeamById(match.awayTeamId);
 
         if (!homeTeam || !awayTeam) {
+          console.log(`[BETTING TIPS] Match ${match.id}: Missing team data`);
           continue;
         }
 
@@ -2580,11 +2584,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const oddsData = await getOddsForMatch(sport, homeTeam.name, awayTeam.name);
         
         if (!oddsData) {
+          console.log(`[BETTING TIPS] Match ${match.id} (${homeTeam.name} vs ${awayTeam.name}): No odds data available`);
           continue;
         }
 
         const allMarkets = extractAllMarkets(oddsData);
         if (!allMarkets || !allMarkets.moneyline) {
+          console.log(`[BETTING TIPS] Match ${match.id}: No moneyline market available`);
           continue;
         }
 
