@@ -387,11 +387,11 @@ export type InsertPick = typeof picks.$inferInsert;
 
 export const insertPickSchema = createInsertSchema(picks, {
   choice: z.enum(["AGREE", "DISAGREE", "HOME", "AWAY", "DRAW"]),
-  usedTripleThreat: z.boolean(),
-  usedStreakProtection: z.boolean(),
-  usedSecondChance: z.boolean(),
-  usedInsightPeek: z.boolean(),
-  usedConsensusPeek: z.boolean(),
+  usedTripleThreat: z.boolean().optional().default(false),
+  usedStreakProtection: z.boolean().optional().default(false),
+  usedSecondChance: z.boolean().optional().default(false),
+  usedInsightPeek: z.boolean().optional().default(false),
+  usedConsensusPeek: z.boolean().optional().default(false),
 }).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table
