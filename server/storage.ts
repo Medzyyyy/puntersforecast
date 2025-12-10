@@ -343,8 +343,9 @@ export interface IStorage {
   getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
   
   // Social Posts
-  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, isAnonymous: boolean }): Promise<SocialPost>;
+  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, matchId?: string | null, isAnonymous: boolean }): Promise<SocialPost>;
   getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null, sort?: 'newest' | 'oldest' | 'most_liked' }): Promise<SocialPost[]>;
+  getMatchComments(matchId: string, options?: { limit?: number, offset?: number }): Promise<SocialPost[]>;
   getSocialPostReplies(postId: string): Promise<SocialPost[]>;
   voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void>;
   getUserVote(postId: string, userId: string | null, sessionId: string | null): Promise<'up' | 'down' | null>;
@@ -3116,7 +3117,7 @@ export class DatabaseStorage implements IStorage {
     await this.grantPowerUp(userId, 'consensus_peek', 2);
   }
 
-  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, isAnonymous: boolean }): Promise<SocialPost> {
+  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, matchId?: string | null, isAnonymous: boolean }): Promise<SocialPost> {
     // If isAnonymous is true, force username to "Anonymous" regardless of what was passed
     const finalUsername = data.isAnonymous ? "Anonymous" : data.username;
     
@@ -3127,10 +3128,40 @@ export class DatabaseStorage implements IStorage {
         username: finalUsername,
         content: data.content,
         parentId: data.parentId || null,
+        matchId: data.matchId || null,
         isAnonymous: data.isAnonymous,
       })
       .returning();
     return post;
+  }
+  
+  async getMatchComments(matchId: string, options?: { limit?: number, offset?: number }): Promise<SocialPost[]> {
+    const limit = options?.limit || 50;
+    const offset = options?.offset || 0;
+    
+    const comments = await db
+      .select()
+      .from(socialPosts)
+      .where(and(
+        eq(socialPosts.matchId, matchId),
+        isNull(socialPosts.parentId) // Only top-level comments
+      ))
+      .orderBy(desc(socialPosts.createdAt))
+      .limit(limit)
+      .offset(offset);
+    
+    // Map deleted comments to show placeholder content
+    return comments.map(comment => {
+      if (comment.deletedAt) {
+        return {
+          ...comment,
+          content: '[deleted]',
+          upvotes: 0,
+          downvotes: 0,
+        };
+      }
+      return comment;
+    });
   }
 
   async getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null, sort?: 'newest' | 'oldest' | 'most_liked' }): Promise<SocialPost[]> {
@@ -3142,11 +3173,14 @@ export class DatabaseStorage implements IStorage {
       ? isNull(socialPosts.parentId)
       : eq(socialPosts.parentId, parentId);
     
+    // Exclude match-specific comments from general social feed (matchId must be null)
+    const noMatchCondition = isNull(socialPosts.matchId);
+    
     // For most_liked, filter by today only when viewing main feed (parentId is null)
-    let whereCondition = parentCondition;
+    let whereCondition = and(parentCondition, noMatchCondition)!;
     if (sort === 'most_liked' && (parentId === null || parentId === undefined)) {
       const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
-      whereCondition = and(parentCondition, gte(socialPosts.createdAt, todayStart))!;
+      whereCondition = and(parentCondition, noMatchCondition, gte(socialPosts.createdAt, todayStart))!;
     }
     
     // Determine sort order

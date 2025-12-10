@@ -4656,6 +4656,113 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Match Comments - get comments for a specific match
+  app.get('/api/matches/:matchId/comments', async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+      const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
+      const offset = parseInt(req.query.offset as string) || 0;
+
+      const match = await storage.getMatch(matchId);
+      if (!match) {
+        return res.status(404).json({ error: "Match not found" });
+      }
+
+      const comments = await storage.getMatchComments(matchId, { limit, offset });
+      
+      const userId = req.session?.userId || null;
+      const sessionId = req.sessionID || null;
+
+      const commentsWithVotes = await Promise.all(
+        comments.map(async (comment) => {
+          const userVote = await storage.getUserVote(comment.id, userId, sessionId);
+          
+          let authorRank = null;
+          if (comment.authorId) {
+            const author = await storage.getUser(comment.authorId);
+            authorRank = author ? calculateRank(author.stars) : null;
+          }
+          
+          const replies = await storage.getSocialPostReplies(comment.id);
+          const replyCount = replies.length;
+          
+          return {
+            ...comment,
+            userVote,
+            authorRank,
+            replyCount,
+          };
+        })
+      );
+
+      res.json(commentsWithVotes);
+    } catch (error: any) {
+      console.error("Error fetching match comments:", error);
+      res.status(500).json({ error: "Failed to fetch comments" });
+    }
+  });
+
+  // Match Comments - create a comment for a specific match
+  app.post('/api/matches/:matchId/comments', async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+      
+      const match = await storage.getMatch(matchId);
+      if (!match) {
+        return res.status(404).json({ error: "Match not found" });
+      }
+
+      const createCommentSchema = z.object({
+        content: z.string().min(1, "Content cannot be empty").max(500, "Content must be 500 characters or less"),
+        isAnonymous: z.boolean().optional().default(false),
+      });
+
+      const validation = createCommentSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Validation failed", 
+          details: validation.error.errors 
+        });
+      }
+
+      const { content, isAnonymous } = validation.data;
+      const userId = req.session?.userId || null;
+      
+      let username = "Anonymous";
+      if (userId) {
+        const user = await storage.getUser(userId);
+        if (user) {
+          username = isAnonymous ? "Anonymous" : user.username;
+        }
+      }
+
+      const comment = await storage.createSocialPost({
+        authorId: userId,
+        username,
+        content,
+        parentId: null,
+        matchId,
+        isAnonymous,
+      });
+
+      let authorRank = null;
+      if (comment.authorId) {
+        const author = await storage.getUser(comment.authorId);
+        authorRank = author ? calculateRank(author.stars) : null;
+      }
+
+      res.status(201).json({
+        ...comment,
+        userVote: null,
+        authorRank,
+        replyCount: 0,
+      });
+    } catch (error: any) {
+      console.error("Error creating match comment:", error);
+      res.status(500).json({ error: "Failed to create comment" });
+    }
+  });
+
   app.delete('/api/socials/posts/:id', async (req: any, res) => {
     try {
       const postId = req.params.id;
