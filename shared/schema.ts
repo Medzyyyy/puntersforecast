@@ -1162,6 +1162,7 @@ export const socialPosts = pgTable("social_posts", {
   upvotes: integer("upvotes").notNull().default(0),
   downvotes: integer("downvotes").notNull().default(0),
   parentId: varchar("parent_id").references((): any => socialPosts.id), // For threading/replies
+  matchId: varchar("match_id").references(() => matches.id), // Nullable - when set, this is a match-specific comment
   isAnonymous: boolean("is_anonymous").notNull().default(false), // True when authenticated user posts anonymously
   createdAt: timestamp("created_at").defaultNow(),
   deletedAt: timestamp("deleted_at"), // Soft delete timestamp
@@ -1171,6 +1172,7 @@ export const socialPosts = pgTable("social_posts", {
   index("idx_social_posts_created").on(table.createdAt),
   index("idx_social_posts_parent").on(table.parentId),
   index("idx_social_posts_deleted").on(table.deletedAt),
+  index("idx_social_posts_match").on(table.matchId),
 ]);
 
 export type SocialPost = typeof socialPosts.$inferSelect;
