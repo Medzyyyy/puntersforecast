@@ -195,6 +195,12 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
     enabled: isAuthenticated,
   });
 
+  // Fetch comment count for this match
+  const { data: comments = [] } = useQuery<Array<{ id: string }>>({
+    queryKey: ["/api/matches", data.match.id, "comments"],
+  });
+  const commentCount = comments.length;
+
   // Validate persisted power-up state against current inventory (runs when ANY power-up is active)
   useEffect(() => {
     const anyPowerUpActive = useStreakProtection || useSecondChance || useConsensusPeek;
@@ -400,12 +406,13 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
             <Sheet open={chatOpen} onOpenChange={setChatOpen}>
               <SheetTrigger asChild>
                 <Button
-                  variant="ghost"
-                  size="icon"
+                  variant="outline"
+                  size="sm"
                   data-testid="button-open-comments"
-                  className="hover-elevate active-elevate-2 text-blue-500 hover:text-blue-600"
+                  className="gap-1.5 font-mono text-xs border-blue-500/50 text-blue-500 hover:text-blue-600 hover:bg-blue-500/10 hover:border-blue-500"
                 >
-                  <MessageSquare className="h-5 w-5" />
+                  <MessageSquare className="h-4 w-4" />
+                  <span>{commentCount > 0 ? commentCount : "Chat"}</span>
                 </Button>
               </SheetTrigger>
               <SheetContent side="right" className="w-full sm:max-w-md p-0">
