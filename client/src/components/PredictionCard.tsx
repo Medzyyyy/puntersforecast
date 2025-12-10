@@ -348,6 +348,52 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
           : `${choice} locked in.`,
       });
       
+      // Check bounty progress and auto-claim if complete
+      try {
+        // Invalidate bounty cache first
+        await queryClient.invalidateQueries({ queryKey: ['/api/bounty/daily'] });
+        
+        // Fetch fresh bounty status
+        const bountyResponse = await fetch('/api/bounty/daily', { credentials: 'include' });
+        if (bountyResponse.ok) {
+          const bountyData = await bountyResponse.json();
+          
+          if (bountyData.task && !bountyData.isCompleted) {
+            const newProgress = bountyData.task.progress;
+            const goal = bountyData.task.goal;
+            
+            // Show bounty progress toast
+            if (newProgress >= goal) {
+              // Task complete - auto-claim!
+              const claimResponse = await fetch('/api/bounty/complete', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+              });
+              
+              if (claimResponse.ok) {
+                const claimData = await claimResponse.json();
+                await queryClient.invalidateQueries({ queryKey: ['/api/bounty/daily'] });
+                await queryClient.invalidateQueries({ queryKey: ['/api/powerups/available'] });
+                
+                toast({
+                  title: "Daily Bounty Complete!",
+                  description: `You earned: ${claimData.reward?.name || 'a power-up'}!`,
+                });
+              }
+            } else {
+              // Show progress update
+              toast({
+                title: "Bounty Progress",
+                description: `${bountyData.task.title}: ${newProgress}/${goal}`,
+              });
+            }
+          }
+        }
+      } catch (bountyError) {
+        console.error('Bounty check failed:', bountyError);
+      }
+      
       // Load next prediction after cache is invalidated
       if (onPickSuccess) {
         onPickSuccess();
