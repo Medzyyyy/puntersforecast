@@ -188,17 +188,17 @@ export function MatchComments({ matchId, matchTitle }: MatchCommentsProps) {
       
       <div className="p-4 border-t bg-background">
         <Textarea
-          placeholder={isAuthenticated ? "Share your thoughts on this match..." : "Sign in to comment"}
+          placeholder="Share your thoughts on this match..."
           value={content}
           onChange={(e) => setContent(e.target.value)}
           className="resize-none mb-3 font-mono text-sm"
           rows={3}
-          disabled={!isAuthenticated || createMutation.isPending}
+          disabled={createMutation.isPending}
           data-testid="input-comment"
         />
         
-        {isAuthenticated && (
-          <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
+          {isAuthenticated && (
             <label className="flex items-center gap-2 cursor-pointer">
               <Checkbox
                 checked={isAnonymous}
@@ -207,27 +207,24 @@ export function MatchComments({ matchId, matchTitle }: MatchCommentsProps) {
               />
               <span className="text-xs font-mono text-muted-foreground">Post anonymously</span>
             </label>
-            
-            <Button
-              onClick={handleSubmit}
-              disabled={!content.trim() || createMutation.isPending}
-              size="sm"
-              className="gap-2 font-mono"
-              data-testid="button-post-comment"
-            >
-              <Send className="h-4 w-4" />
-              {createMutation.isPending ? "Posting..." : "Post"}
-            </Button>
-          </div>
-        )}
-        
-        {!isAuthenticated && (
-          <div className="text-center">
+          )}
+          {!isAuthenticated && (
             <span className="text-xs font-mono text-muted-foreground">
-              Sign in to join the discussion
+              Posting as Anonymous
             </span>
-          </div>
-        )}
+          )}
+          
+          <Button
+            onClick={handleSubmit}
+            disabled={!content.trim() || createMutation.isPending}
+            size="sm"
+            className="gap-2 font-mono"
+            data-testid="button-post-comment"
+          >
+            <Send className="h-4 w-4" />
+            {createMutation.isPending ? "Posting..." : "Post"}
+          </Button>
+        </div>
       </div>
     </div>
   );
