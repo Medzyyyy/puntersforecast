@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChatDrawer } from "./ChatDrawer";
+import { MatchComments } from "./MatchComments";
 import { MessageSquare, AlertCircle, Share2, Check, Zap, Shield, Eye, ChevronDown } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
@@ -402,18 +402,16 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                 <Button
                   variant="ghost"
                   size="icon"
-                  data-testid="button-open-chat"
-                  className="hover-elevate active-elevate-2"
+                  data-testid="button-open-comments"
+                  className="hover-elevate active-elevate-2 text-blue-500 hover:text-blue-600"
                 >
                   <MessageSquare className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
               <SheetContent side="right" className="w-full sm:max-w-md p-0">
-                <ChatDrawer
+                <MatchComments
                   matchId={data.match.id}
                   matchTitle={`${data.match.awayTeam} @ ${data.match.homeTeam}`}
-                  status={data.match.status}
-                  userHasPicked={hasPicked}
                 />
               </SheetContent>
             </Sheet>

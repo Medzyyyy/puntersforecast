@@ -4732,7 +4732,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userId) {
         const user = await storage.getUser(userId);
         if (user) {
-          username = isAnonymous ? "Anonymous" : user.username;
+          username = isAnonymous ? "Anonymous" : (user.username || "Anonymous");
         }
       }
 

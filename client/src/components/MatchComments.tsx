@@ -100,7 +100,7 @@ function CommentCard({ comment, matchId }: { comment: MatchComment; matchId: str
               <span className="font-mono text-sm text-muted-foreground">Anonymous</span>
             )}
             {comment.authorRank && !comment.isAnonymous && (
-              <RankTag rank={comment.authorRank} size="sm" />
+              <RankTag rank={comment.authorRank} />
             )}
             <span className="text-xs text-muted-foreground font-mono">
               {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
