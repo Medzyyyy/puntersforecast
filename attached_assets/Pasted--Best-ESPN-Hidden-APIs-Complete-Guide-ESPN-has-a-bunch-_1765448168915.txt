@@ -1,0 +1,435 @@
+# 🔥 Best ESPN Hidden APIs (Complete Guide)
+
+ESPN has a bunch of **unofficial public APIs** that don't require authentication. Here are the best ones:
+
+---
+
+## 🏀 **NBA API Endpoints**
+
+### **1. Scoreboard (Live Scores & Schedules)**
+```
+https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard
+```
+**Returns:** Today's games, scores, status (scheduled/in-progress/final)
+
+**Query Parameters:**
+- `?dates=20241215` - Specific date (YYYYMMDD)
+- `?limit=100` - Number of games
+
+**Response Structure:**
+```json
+{
+  "events": [
+    {
+      "id": "401585184",
+      "name": "Los Angeles Lakers at Boston Celtics",
+      "date": "2024-12-15T00:00Z",
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "team": {
+                "displayName": "Boston Celtics",
+                "abbreviation": "BOS",
+                "logo": "https://..."
+              },
+              "score": "112",
+              "homeAway": "home"
+            },
+            {
+              "team": {
+                "displayName": "Los Angeles Lakers",
+                "abbreviation": "LAL"
+              },
+              "score": "105",
+              "homeAway": "away"
+            }
+          ],
+          "status": {
+            "type": {
+              "name": "STATUS_FINAL",
+              "completed": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+### **2. Team Information**
+```
+https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams
+```
+**Returns:** All NBA teams with logos, records, rosters
+
+**Specific Team:**
+```
+https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/13
+```
+(13 = Lakers team ID)
+
+---
+
+### **3. Team Schedule**
+```
+https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/13/schedule
+```
+**Returns:** Full season schedule for a team
+
+---
+
+### **4. Standings**
+```
+https://site.api.espn.com/apis/site/v2/sports/basketball/nba/standings
+```
+**Returns:** Conference standings, win-loss records
+
+---
+
+### **5. News & Articles**
+```
+https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news
+```
+**Returns:** Latest NBA news articles
+
+---
+
+## ⚽ **Soccer/EPL API Endpoints**
+
+### **1. EPL Scoreboard**
+```
+https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard
+```
+**Returns:** Premier League matches
+
+**Other leagues:**
+- La Liga: `esp.1`
+- Bundesliga: `ger.1`
+- Serie A: `ita.1`
+- Ligue 1: `fra.1`
+- Champions League: `uefa.champions`
+
+---
+
+### **2. EPL Teams**
+```
+https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams
+```
+
+---
+
+### **3. EPL Standings**
+```
+https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/standings
+```
+
+---
+
+## 🏈 **NFL API Endpoints**
+
+### **Scoreboard**
+```
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard
+```
+
+### **Teams**
+```
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams
+```
+
+---
+
+## 🏒 **NHL API Endpoints**
+
+### **Scoreboard**
+```
+https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard
+```
+
+### **Teams**
+```
+https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams
+```
+
+---
+
+## ⚾ **MLB API Endpoints**
+
+### **Scoreboard**
+```
+https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard
+```
+
+---
+
+## 🔥 **Most Useful for PuntersForecast**
+
+Here's a **ready-to-use Node.js module**:
+
+```javascript
+// espnAPI.js
+const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports';
+
+export class ESPNApi {
+  
+  // Get today's NBA games
+  async getNBAGames(date = null) {
+    const dateParam = date ? `?dates=${date}` : '';
+    const url = `${ESPN_BASE}/basketball/nba/scoreboard${dateParam}`;
+    
+    const response = await fetch(url);
+    const data = await response.json();
+    
+    return data.events.map(event => ({
+      id: event.id,
+      homeTeam: event.competitions[0].competitors.find(t => t.homeAway === 'home').team.displayName,
+      awayTeam: event.competitions[0].competitors.find(t => t.homeAway === 'away').team.displayName,
+      homeScore: event.competitions[0].competitors.find(t => t.homeAway === 'home').score,
+      awayScore: event.competitions[0].competitors.find(t => t.homeAway === 'away').score,
+      status: event.competitions[0].status.type.name,
+      startTime: event.date,
+      completed: event.competitions[0].status.type.completed
+    }));
+  }
+  
+  // Get today's EPL games
+  async getEPLGames(date = null) {
+    const dateParam = date ? `?dates=${date}` : '';
+    const url = `${ESPN_BASE}/soccer/eng.1/scoreboard${dateParam}`;
+    
+    const response = await fetch(url);
+    const data = await response.json();
+    
+    return data.events.map(event => ({
+      id: event.id,
+      homeTeam: event.competitions[0].competitors.find(t => t.homeAway === 'home').team.displayName,
+      awayTeam: event.competitions[0].competitors.find(t => t.homeAway === 'away').team.displayName,
+      homeScore: event.competitions[0].competitors.find(t => t.homeAway === 'home').score,
+      awayScore: event.competitions[0].competitors.find(t => t.homeAway === 'away').score,
+      status: event.competitions[0].status.type.name,
+      startTime: event.date,
+      completed: event.competitions[0].status.type.completed
+    }));
+  }
+  
+  // Get NBA team info
+  async getNBATeam(teamId) {
+    const url = `${ESPN_BASE}/basketball/nba/teams/${teamId}`;
+    const response = await fetch(url);
+    return response.json();
+  }
+  
+  // Get NBA standings
+  async getNBAStandings() {
+    const url = `${ESPN_BASE}/basketball/nba/standings`;
+    const response = await fetch(url);
+    return response.json();
+  }
+  
+  // Get EPL standings
+  async getEPLStandings() {
+    const url = `${ESPN_BASE}/soccer/eng.1/standings`;
+    const response = await fetch(url);
+    return response.json();
+  }
+}
+
+// Usage example
+const espn = new ESPNApi();
+
+// Get today's games
+const nbaGames = await espn.getNBAGames();
+const eplGames = await espn.getEPLGames();
+
+// Get specific date (format: YYYYMMDD)
+const christmasGames = await espn.getNBAGames('20241225');
+```
+
+---
+
+## 🛡️ **Important Notes & Best Practices**
+
+### **1. Rate Limiting**
+ESPN doesn't publicly document rate limits, but be respectful:
+```javascript
+// ✅ Good: Cache for 5 minutes
+const CACHE_TTL = 5 * 60 * 1000;
+let cache = { data: null, timestamp: 0 };
+
+async function getCachedGames() {
+  if (Date.now() - cache.timestamp < CACHE_TTL) {
+    return cache.data;
+  }
+  cache.data = await espn.getNBAGames();
+  cache.timestamp = Date.now();
+  return cache.data;
+}
+
+// ❌ Bad: Fetching every page load
+app.get('/games', async (req, res) => {
+  const games = await espn.getNBAGames(); // Don't do this!
+  res.json(games);
+});
+```
+
+### **2. Error Handling**
+```javascript
+async function getSafeGames() {
+  try {
+    return await espn.getNBAGames();
+  } catch (error) {
+    console.error('ESPN API error:', error);
+    // Return cached data or empty array
+    return [];
+  }
+}
+```
+
+### **3. These APIs Can Break**
+Since they're unofficial:
+- No SLA or uptime guarantee
+- Response format could change
+- Endpoints could be removed
+
+**Mitigation:**
+```javascript
+// Always have a fallback
+const PRIMARY_API = 'ESPN';
+const FALLBACK_API = 'TheSportsDB';
+
+async function getGames() {
+  try {
+    return await espn.getNBAGames();
+  } catch (error) {
+    console.warn('ESPN failed, using fallback');
+    return await sportsDB.getNBAGames();
+  }
+}
+```
+
+---
+
+## 🔍 **How to Discover More Endpoints**
+
+### **Method 1: Inspect ESPN.com**
+1. Go to https://www.espn.com/nba/scoreboard
+2. Open DevTools (F12) → Network tab
+3. Filter by "api.espn.com"
+4. Refresh page
+5. Look at XHR requests
+
+### **Method 2: GitHub Search**
+Search GitHub for "site.api.espn.com" to find community-maintained lists:
+- https://gist.github.com/akeaswaran/b48b02f1c94f873c6655e7129910fc3b (comprehensive list)
+
+### **Method 3: Try Different Sports**
+Pattern: `https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard`
+
+```
+basketball/nba
+football/nfl
+hockey/nhl
+baseball/mlb
+soccer/eng.1 (EPL)
+soccer/usa.1 (MLS)
+soccer/esp.1 (La Liga)
+```
+
+---
+
+## 📊 **Response Status Types**
+
+```javascript
+STATUS_TYPES = {
+  'STATUS_SCHEDULED': 'Game not started',
+  'STATUS_IN_PROGRESS': 'Game is live',
+  'STATUS_HALFTIME': 'Halftime',
+  'STATUS_END_PERIOD': 'End of quarter/period',
+  'STATUS_FINAL': 'Game finished',
+  'STATUS_POSTPONED': 'Game postponed'
+};
+```
+
+---
+
+## 🚀 **Production-Ready Integration**
+
+```javascript
+// services/espn.service.js
+import NodeCache from 'node-cache';
+
+const cache = new NodeCache({ stdTTL: 300 }); // 5 min cache
+
+export class ESPNService {
+  constructor() {
+    this.baseUrl = 'https://site.api.espn.com/apis/site/v2/sports';
+  }
+  
+  async fetchWithCache(key, fetchFn) {
+    const cached = cache.get(key);
+    if (cached) return cached;
+    
+    const data = await fetchFn();
+    cache.set(key, data);
+    return data;
+  }
+  
+  async getTodaysGames(sport, league) {
+    const key = `${sport}-${league}-today`;
+    return this.fetchWithCache(key, async () => {
+      const url = `${this.baseUrl}/${sport}/${league}/scoreboard`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
+      return response.json();
+    });
+  }
+  
+  async getNBAGamesToday() {
+    return this.getTodaysGames('basketball', 'nba');
+  }
+  
+  async getEPLGamesToday() {
+    return this.getTodaysGames('soccer', 'eng.1');
+  }
+}
+
+// Usage in your API routes
+import { ESPNService } from './services/espn.service.js';
+const espnService = new ESPNService();
+
+app.get('/api/matches/today', async (req, res) => {
+  try {
+    const [nba, epl] = await Promise.all([
+      espnService.getNBAGamesToday(),
+      espnService.getEPLGamesToday()
+    ]);
+    
+    res.json({
+      nba: nba.events || [],
+      epl: epl.events || []
+    });
+  } catch (error) {
+    console.error('Error fetching games:', error);
+    res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+```
+
+---
+
+## ✅ **Summary: Best ESPN APIs for You**
+
+| Sport | Endpoint | What It Does |
+|-------|----------|--------------|
+| **NBA** | `/basketball/nba/scoreboard` | Live scores & schedules |
+| **EPL** | `/soccer/eng.1/scoreboard` | Premier League matches |
+| **NBA** | `/basketball/nba/teams/{id}` | Team info & rosters |
+| **EPL** | `/soccer/eng.1/standings` | League table |
+
+**These are the only 4 endpoints you need** for PuntersForecast! 🎯
+
+Want me to build the complete ESPN integration with caching, error handling, and type safety? Let me know! 🚀
