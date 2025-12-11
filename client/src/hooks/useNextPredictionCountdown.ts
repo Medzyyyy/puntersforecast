@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 interface Match {
@@ -17,6 +17,7 @@ interface Match {
  */
 export function useNextPredictionCountdown(league: 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' = 'ALL') {
   const [timeRemaining, setTimeRemaining] = useState<string>('');
+  const prevLeagueRef = useRef(league);
 
   // Fetch all upcoming scheduled matches to find the next one with predictions not yet available
   const { data: allMatches } = useQuery<Match[]>({
@@ -24,9 +25,17 @@ export function useNextPredictionCountdown(league: 'ALL' | 'NBA' | 'EPL' | 'NFL'
     refetchInterval: 60000, // Refetch every minute
   });
 
+  // Reset state immediately when league changes
+  useEffect(() => {
+    if (prevLeagueRef.current !== league) {
+      setTimeRemaining('');
+      prevLeagueRef.current = league;
+    }
+  }, [league]);
+
   useEffect(() => {
     if (!allMatches || allMatches.length === 0) {
-      setTimeRemaining('--:--');
+      setTimeRemaining('No games scheduled');
       return;
     }
 
@@ -40,7 +49,7 @@ export function useNextPredictionCountdown(league: 'ALL' | 'NBA' | 'EPL' | 'NFL'
       }
       
       if (filteredMatches.length === 0) {
-        setTimeRemaining('--:--');
+        setTimeRemaining(`No ${league} games scheduled`);
         return;
       }
       
