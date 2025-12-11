@@ -546,10 +546,27 @@ export async function updateLiveScores(): Promise<void> {
     // Update each live match from ESPN play-by-play
     for (const match of liveMatches) {
       try {
+        // Skip MLB matches - they use a different API
+        if (match.league === "MLB") {
+          await syncMLBMatches();
+          continue;
+        }
+        
         // Fetch ESPN summary data directly
-        const url = match.league === "NBA" 
-          ? `${ESPN_BASE_URL}/basketball/nba/summary?event=${match.externalId}`
-          : `${ESPN_BASE_URL}/soccer/eng.1/summary?event=${match.externalId}`;
+        let url: string;
+        switch (match.league) {
+          case "NBA":
+            url = `${ESPN_BASE_URL}/basketball/nba/summary?event=${match.externalId}`;
+            break;
+          case "EPL":
+            url = `${ESPN_BASE_URL}/soccer/eng.1/summary?event=${match.externalId}`;
+            break;
+          case "NFL":
+            url = `${ESPN_BASE_URL}/football/nfl/summary?event=${match.externalId}`;
+            break;
+          default:
+            continue;
+        }
         
         const response = await fetch(url);
         if (!response.ok) continue;
@@ -986,11 +1003,10 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           (pick.choice === "DISAGREE" && !isMachineCorrect);
       }
 
-      // Use confidence level from pick (defaults to LOW if not set)
-      const confidenceLevel = pick.confidenceLevel || "LOW";
       const usedStreakProtection = pick.usedStreakProtection || false;
+      const choice = (pick.choice === "AGREE" || pick.choice === "DISAGREE") ? pick.choice : "AGREE";
       
-      await updateUserStars(pick.userId, userWasCorrect, confidenceLevel, {
+      await updateUserStars(pick.userId, userWasCorrect, choice as "AGREE" | "DISAGREE", {
         matchId,
         homeTeam: homeTeam?.name || "",
         awayTeam: awayTeam?.name || "",

@@ -10,19 +10,19 @@ import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-type LeagueFilter = 'BOTH' | 'NBA' | 'EPL';
+type LeagueFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
-  const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('BOTH');
-  const countdown = useNextPredictionCountdown(leagueFilter);
+  const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('ALL');
+  const countdown = useNextPredictionCountdown(leagueFilter === 'ALL' ? 'BOTH' : leagueFilter);
   const { data: utilityData } = useUtilityTier();
 
   // Build query URL with league filter
   const buildQueryUrl = () => {
     const params = new URLSearchParams();
-    if (leagueFilter !== 'BOTH') {
+    if (leagueFilter !== 'ALL') {
       params.append('league', leagueFilter);
     }
     const queryString = params.toString();
@@ -41,7 +41,7 @@ export default function Home() {
   };
 
   const handleLeagueFilterChange = (value: string) => {
-    if (value && (value === 'BOTH' || value === 'NBA' || value === 'EPL')) {
+    if (value && ['ALL', 'NBA', 'EPL', 'NFL', 'MLB'].includes(value)) {
       setLeagueFilter(value as LeagueFilter);
       setRefreshKey(prev => prev + 1);
     }
@@ -81,29 +81,43 @@ export default function Home() {
               type="single" 
               value={leagueFilter}
               onValueChange={handleLeagueFilterChange}
-              className="border border-border"
+              className="border border-border flex-wrap"
               data-testid="toggle-sport-filter"
             >
               <ToggleGroupItem 
-                value="BOTH" 
-                className="font-mono text-sm px-6"
-                data-testid="toggle-filter-both"
+                value="ALL" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-all"
               >
-                ALL SPORTS
+                ALL
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="NBA" 
-                className="font-mono text-sm px-6"
+                className="font-mono text-sm px-4"
                 data-testid="toggle-filter-nba"
               >
-                NBA ONLY
+                NBA
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="EPL" 
-                className="font-mono text-sm px-6"
+                className="font-mono text-sm px-4"
                 data-testid="toggle-filter-epl"
               >
-                EPL ONLY
+                EPL
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="NFL" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-nfl"
+              >
+                NFL
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="MLB" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-mlb"
+              >
+                MLB
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
@@ -146,29 +160,43 @@ export default function Home() {
               type="single" 
               value={leagueFilter}
               onValueChange={handleLeagueFilterChange}
-              className="border border-border"
+              className="border border-border flex-wrap"
               data-testid="toggle-sport-filter"
             >
               <ToggleGroupItem 
-                value="BOTH" 
-                className="font-mono text-sm px-6"
-                data-testid="toggle-filter-both"
+                value="ALL" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-all"
               >
-                ALL SPORTS
+                ALL
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="NBA" 
-                className="font-mono text-sm px-6"
+                className="font-mono text-sm px-4"
                 data-testid="toggle-filter-nba"
               >
-                NBA ONLY
+                NBA
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="EPL" 
-                className="font-mono text-sm px-6"
+                className="font-mono text-sm px-4"
                 data-testid="toggle-filter-epl"
               >
-                EPL ONLY
+                EPL
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="NFL" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-nfl"
+              >
+                NFL
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="MLB" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-mlb"
+              >
+                MLB
               </ToggleGroupItem>
             </ToggleGroup>
           </div>

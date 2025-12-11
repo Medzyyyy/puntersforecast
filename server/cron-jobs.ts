@@ -4,7 +4,7 @@ import { db } from "./db";
 import { users, messages, matches } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
-import { syncNBAMatches, syncEPLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
+import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
@@ -83,9 +83,11 @@ export async function hourlyPredictionGeneration() {
     const todayStr = today.toISOString().split('T')[0].replace(/-/g, '');
     const tomorrowStr = tomorrow.toISOString().split('T')[0].replace(/-/g, '');
 
-    console.log("[CRON] Syncing match data from ESPN API for 3-day range...");
+    console.log("[CRON] Syncing match data from APIs for 3-day range...");
     await syncNBAMatches([yesterdayStr, todayStr, tomorrowStr]);
     await syncEPLMatches([yesterdayStr, todayStr, tomorrowStr]);
+    await syncNFLMatches([yesterdayStr, todayStr, tomorrowStr]);
+    await syncMLBMatches([yesterdayStr, todayStr, tomorrowStr]);
 
     // Find scheduled games within 16-hour prediction window
     // Predictions are only generated 16 hours before game time for fresher analysis
