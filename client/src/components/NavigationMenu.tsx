@@ -12,7 +12,7 @@ const navItems = [
   { href: "/leaderboards", label: "Leaderboards", icon: Trophy, testId: "link-leaderboards" },
   { href: "/socials", label: "Socials", icon: Users, testId: "link-socials" },
   { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
-  { href: "/completed", label: "Completed", icon: CheckSquare, testId: "link-completed" },
+  { href: "/completed", label: "Live/Completed", icon: CheckSquare, testId: "link-completed" },
   { href: "/achievements", label: "Achievements", icon: Award, testId: "link-achievements" },
 ];
 
