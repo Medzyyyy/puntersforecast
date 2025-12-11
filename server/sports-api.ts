@@ -293,6 +293,237 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
   return synced;
 }
 
+export async function fetchNFLScoreboard(date?: string): Promise<ESPNEvent[]> {
+  try {
+    const url = date
+      ? `${ESPN_BASE_URL}/football/nfl/scoreboard?dates=${date}`
+      : `${ESPN_BASE_URL}/football/nfl/scoreboard`;
+
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`ESPN API error: ${response.status}`);
+    }
+
+    const data: ESPNScoreboardResponse = await response.json();
+    return data.events || [];
+  } catch (error) {
+    console.error("[ESPN API] Error fetching NFL scoreboard:", error);
+    return [];
+  }
+}
+
+export async function syncNFLMatches(dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing NFL matches for ${dates ? dates.join(', ') : "today"}...`);
+
+  const allEvents: ESPNEvent[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) {
+      const events = await fetchNFLScoreboard(date);
+      allEvents.push(...events);
+    }
+  } else {
+    allEvents.push(...await fetchNFLScoreboard());
+  }
+  
+  const events = allEvents;
+  let synced = 0;
+
+  for (const event of events) {
+    try {
+      const competition = event.competitions[0];
+      if (!competition) continue;
+
+      const homeCompetitor = competition.competitors.find((c) => c.homeAway === "home");
+      const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
+
+      if (!homeCompetitor || !awayCompetitor) continue;
+
+      let homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      if (!homeTeam) {
+        const teamData: InsertTeam = {
+          name: homeCompetitor.team.displayName,
+          shortCode: homeCompetitor.team.abbreviation,
+          abbreviation: homeCompetitor.team.abbreviation,
+          logo: homeCompetitor.team.logo || "",
+          league: "NFL",
+        };
+        await storage.createTeam(teamData);
+        homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      }
+
+      let awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      if (!awayTeam) {
+        const teamData: InsertTeam = {
+          name: awayCompetitor.team.displayName,
+          shortCode: awayCompetitor.team.abbreviation,
+          abbreviation: awayCompetitor.team.abbreviation,
+          logo: awayCompetitor.team.logo || "",
+          league: "NFL",
+        };
+        await storage.createTeam(teamData);
+        awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      }
+
+      if (!homeTeam || !awayTeam) continue;
+
+      const existingMatch = await storage.getMatchByExternalId(event.id);
+      
+      const matchStatus = competition.status.type.completed
+        ? "FINAL"
+        : competition.status.type.state === "in"
+        ? "LIVE"
+        : "SCHEDULED";
+
+      const matchData: InsertMatch = {
+        externalId: event.id,
+        sport: "FOOTBALL",
+        league: "NFL",
+        homeTeamId: homeTeam.id,
+        awayTeamId: awayTeam.id,
+        startTime: new Date(event.date),
+        status: matchStatus,
+        scoreHome: homeCompetitor.score ? parseInt(homeCompetitor.score) : 0,
+        scoreAway: awayCompetitor.score ? parseInt(awayCompetitor.score) : 0,
+      };
+
+      if (existingMatch) {
+        await storage.updateMatch(existingMatch.id, matchData);
+        
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            console.log(`[SYNC] Found ungraded FINAL NFL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+            await autoGradeMatch(existingMatch.id);
+          }
+        }
+      } else {
+        await storage.createMatch(matchData);
+      }
+
+      synced++;
+    } catch (error) {
+      console.error(`[SYNC] Error syncing NFL match ${event.id}:`, error);
+    }
+  }
+
+  console.log(`[SYNC] Successfully synced ${synced} NFL matches`);
+  return synced;
+}
+
+export async function fetchMLBScoreboard(date?: string): Promise<any[]> {
+  try {
+    const dateStr = date || new Date().toISOString().split('T')[0];
+    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${dateStr}&hydrate=team,linescore`;
+    
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`MLB API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.dates?.[0]?.games || [];
+  } catch (error) {
+    console.error("[MLB API] Error fetching MLB scoreboard:", error);
+    return [];
+  }
+}
+
+export async function syncMLBMatches(dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing MLB matches for ${dates ? dates.join(', ') : "today"}...`);
+
+  const allGames: any[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) {
+      const games = await fetchMLBScoreboard(date);
+      allGames.push(...games);
+    }
+  } else {
+    allGames.push(...await fetchMLBScoreboard());
+  }
+  
+  let synced = 0;
+
+  for (const game of allGames) {
+    try {
+      const homeTeamName = game.teams?.home?.team?.name;
+      const awayTeamName = game.teams?.away?.team?.name;
+      
+      if (!homeTeamName || !awayTeamName) continue;
+
+      let homeTeam = await storage.getTeamByName(homeTeamName);
+      if (!homeTeam) {
+        const teamData: InsertTeam = {
+          name: homeTeamName,
+          shortCode: game.teams.home.team.abbreviation || homeTeamName.substring(0, 3).toUpperCase(),
+          abbreviation: game.teams.home.team.abbreviation,
+          logo: "",
+          league: "MLB",
+        };
+        await storage.createTeam(teamData);
+        homeTeam = await storage.getTeamByName(homeTeamName);
+      }
+
+      let awayTeam = await storage.getTeamByName(awayTeamName);
+      if (!awayTeam) {
+        const teamData: InsertTeam = {
+          name: awayTeamName,
+          shortCode: game.teams.away.team.abbreviation || awayTeamName.substring(0, 3).toUpperCase(),
+          abbreviation: game.teams.away.team.abbreviation,
+          logo: "",
+          league: "MLB",
+        };
+        await storage.createTeam(teamData);
+        awayTeam = await storage.getTeamByName(awayTeamName);
+      }
+
+      if (!homeTeam || !awayTeam) continue;
+
+      const gameId = `mlb-${game.gamePk}`;
+      const existingMatch = await storage.getMatchByExternalId(gameId);
+      
+      const status = game.status?.detailedState || game.status?.abstractGameState;
+      const matchStatus = status === "Final" 
+        ? "FINAL"
+        : status === "In Progress" || status === "Live"
+        ? "LIVE"
+        : "SCHEDULED";
+
+      const matchData: InsertMatch = {
+        externalId: gameId,
+        sport: "BASEBALL",
+        league: "MLB",
+        homeTeamId: homeTeam.id,
+        awayTeamId: awayTeam.id,
+        startTime: new Date(game.gameDate),
+        status: matchStatus,
+        scoreHome: game.teams?.home?.score || 0,
+        scoreAway: game.teams?.away?.score || 0,
+      };
+
+      if (existingMatch) {
+        await storage.updateMatch(existingMatch.id, matchData);
+        
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            console.log(`[SYNC] Found ungraded FINAL MLB match: ${awayTeamName} @ ${homeTeamName} - Triggering auto-grade`);
+            await autoGradeMatch(existingMatch.id);
+          }
+        }
+      } else {
+        await storage.createMatch(matchData);
+      }
+
+      synced++;
+    } catch (error) {
+      console.error(`[SYNC] Error syncing MLB match:`, error);
+    }
+  }
+
+  console.log(`[SYNC] Successfully synced ${synced} MLB matches`);
+  return synced;
+}
+
 export async function updateLiveScores(): Promise<void> {
   console.log("[SYNC] Updating live scores from ESPN play-by-play...");
 
