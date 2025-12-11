@@ -13,11 +13,12 @@ const navItems = [
   { href: "/leaderboards", label: "Leaderboards", icon: Trophy, testId: "link-leaderboards" },
   { href: "/socials", label: "Socials", icon: Users, testId: "link-socials" },
   { 
-    href: "/victory-log", 
-    label: "Victory Log", 
+    href: "/competitions", 
+    label: "Competitions", 
     icon: Medal, 
-    testId: "link-victory-log",
+    testId: "link-competitions",
     subItems: [
+      { href: "/victory-log", label: "Weekly", icon: Trophy, testId: "link-victory-log" },
       { href: "/monthly-competition", label: "Monthly", icon: Calendar, testId: "link-monthly-competition" },
     ]
   },
@@ -77,25 +78,40 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
       
       {navItems.map((item) => {
         const Icon = item.icon;
-        const isActive = location === item.href;
         const hasSubItems = 'subItems' in item && item.subItems;
+        // Parent is active if current location matches OR any sub-item matches
+        const isActive = location === item.href || 
+          (hasSubItems && item.subItems.some((sub: any) => location === sub.href));
 
         return (
           <div key={item.href}>
-            <Link href={item.href}>
-              <Button
-                variant="ghost"
+            {hasSubItems ? (
+              // For items with sub-items, the parent is just a label (not clickable)
+              <div
                 className={cn(
-                  "w-full justify-start gap-3 hover-elevate active-elevate-2",
-                  isActive && "bg-accent"
+                  "flex items-center gap-3 px-4 py-2 text-sm font-medium",
+                  isActive && "text-foreground"
                 )}
-                onClick={onNavigate}
-                data-testid={item.testId}
               >
                 <Icon className="h-5 w-5" />
                 <span>{item.label}</span>
-              </Button>
-            </Link>
+              </div>
+            ) : (
+              <Link href={item.href}>
+                <Button
+                  variant="ghost"
+                  className={cn(
+                    "w-full justify-start gap-3 hover-elevate active-elevate-2",
+                    isActive && "bg-accent"
+                  )}
+                  onClick={onNavigate}
+                  data-testid={item.testId}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span>{item.label}</span>
+                </Button>
+              </Link>
+            )}
             {hasSubItems && item.subItems.map((subItem: any) => {
               const SubIcon = subItem.icon;
               const isSubActive = location === subItem.href;
