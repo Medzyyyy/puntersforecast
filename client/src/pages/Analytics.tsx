@@ -332,7 +332,7 @@ export default function Analytics() {
 function AnalyticsContent() {
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
-  const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL'>('ALL');
+  const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const { toast } = useToast();
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
@@ -538,7 +538,7 @@ function AnalyticsContent() {
                 </div>
                 
                 {/* Sport Filter */}
-                <div className="flex gap-1 sm:gap-2">
+                <div className="flex flex-wrap gap-1 sm:gap-2">
                   <Button
                     size="sm"
                     variant={sportFilter === 'ALL' ? 'default' : 'outline'}
@@ -565,6 +565,24 @@ function AnalyticsContent() {
                     data-testid="button-filter-epl"
                   >
                     EPL
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={sportFilter === 'NFL' ? 'default' : 'outline'}
+                    onClick={() => setSportFilter('NFL')}
+                    className="font-mono text-xs"
+                    data-testid="button-filter-nfl"
+                  >
+                    NFL
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={sportFilter === 'MLB' ? 'default' : 'outline'}
+                    onClick={() => setSportFilter('MLB')}
+                    className="font-mono text-xs"
+                    data-testid="button-filter-mlb"
+                  >
+                    MLB
                   </Button>
                 </div>
               </div>
