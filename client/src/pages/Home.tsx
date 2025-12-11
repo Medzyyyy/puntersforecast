@@ -16,7 +16,9 @@ export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
   const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('ALL');
-  const countdown = useNextPredictionCountdown(leagueFilter === 'ALL' ? 'BOTH' : leagueFilter);
+  // Countdown hook only supports NBA/EPL for now - use BOTH for ALL/NFL/MLB
+  const countdownLeague = leagueFilter === 'NBA' || leagueFilter === 'EPL' ? leagueFilter : 'BOTH';
+  const countdown = useNextPredictionCountdown(countdownLeague);
   const { data: utilityData } = useUtilityTier();
 
   // Build query URL with league filter
@@ -241,29 +243,43 @@ export default function Home() {
                     type="single" 
                     value={leagueFilter}
                     onValueChange={handleLeagueFilterChange}
-                    className="border border-border"
+                    className="border border-border flex-wrap"
                     data-testid="toggle-sport-filter"
                   >
                     <ToggleGroupItem 
-                      value="BOTH" 
-                      className="font-mono text-sm px-6"
-                      data-testid="toggle-filter-both"
+                      value="ALL" 
+                      className="font-mono text-sm px-4"
+                      data-testid="toggle-filter-all"
                     >
-                      ALL SPORTS
+                      ALL
                     </ToggleGroupItem>
                     <ToggleGroupItem 
                       value="NBA" 
-                      className="font-mono text-sm px-6"
+                      className="font-mono text-sm px-4"
                       data-testid="toggle-filter-nba"
                     >
-                      NBA ONLY
+                      NBA
                     </ToggleGroupItem>
                     <ToggleGroupItem 
                       value="EPL" 
-                      className="font-mono text-sm px-6"
+                      className="font-mono text-sm px-4"
                       data-testid="toggle-filter-epl"
                     >
-                      EPL ONLY
+                      EPL
+                    </ToggleGroupItem>
+                    <ToggleGroupItem 
+                      value="NFL" 
+                      className="font-mono text-sm px-4"
+                      data-testid="toggle-filter-nfl"
+                    >
+                      NFL
+                    </ToggleGroupItem>
+                    <ToggleGroupItem 
+                      value="MLB" 
+                      className="font-mono text-sm px-4"
+                      data-testid="toggle-filter-mlb"
+                    >
+                      MLB
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </div>
