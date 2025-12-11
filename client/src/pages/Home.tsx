@@ -16,9 +16,7 @@ export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
   const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('ALL');
-  // Countdown hook only supports NBA/EPL for now - use BOTH for ALL/NFL/MLB
-  const countdownLeague = leagueFilter === 'NBA' || leagueFilter === 'EPL' ? leagueFilter : 'BOTH';
-  const countdown = useNextPredictionCountdown(countdownLeague);
+  const countdown = useNextPredictionCountdown(leagueFilter);
   const { data: utilityData } = useUtilityTier();
 
   // Build query URL with league filter

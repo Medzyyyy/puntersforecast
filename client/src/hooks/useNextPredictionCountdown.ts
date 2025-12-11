@@ -13,9 +13,9 @@ interface Match {
  * Predictions are available 12 hours before a match starts
  * Updates every second
  * 
- * @param league - Optional league filter ('NBA', 'EPL', or 'BOTH' for all sports)
+ * @param league - Optional league filter ('NBA', 'EPL', 'NFL', 'MLB', or 'ALL' for all sports)
  */
-export function useNextPredictionCountdown(league: 'BOTH' | 'NBA' | 'EPL' = 'BOTH') {
+export function useNextPredictionCountdown(league: 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' = 'ALL') {
   const [timeRemaining, setTimeRemaining] = useState<string>('');
 
   // Fetch all upcoming scheduled matches to find the next one with predictions not yet available
@@ -35,7 +35,7 @@ export function useNextPredictionCountdown(league: 'BOTH' | 'NBA' | 'EPL' = 'BOT
       
       // Filter matches by league if specified
       let filteredMatches = allMatches;
-      if (league !== 'BOTH') {
+      if (league !== 'ALL') {
         filteredMatches = allMatches.filter(match => match.league === league);
       }
       
