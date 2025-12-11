@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Calendar, Users } from "lucide-react";
+import { Home, Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueries } from "@tanstack/react-query";
@@ -12,16 +12,7 @@ const navItems = [
   { href: "/", label: "Home", icon: Home, testId: "link-home" },
   { href: "/leaderboards", label: "Leaderboards", icon: Trophy, testId: "link-leaderboards" },
   { href: "/socials", label: "Socials", icon: Users, testId: "link-socials" },
-  { 
-    href: "/competitions", 
-    label: "Competitions", 
-    icon: Medal, 
-    testId: "link-competitions",
-    subItems: [
-      { href: "/victory-log", label: "Weekly", icon: Trophy, testId: "link-victory-log" },
-      { href: "/monthly-competition", label: "Monthly", icon: Calendar, testId: "link-monthly-competition" },
-    ]
-  },
+  { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
   { href: "/completed", label: "Completed", icon: CheckSquare, testId: "link-completed" },
   { href: "/achievements", label: "Achievements", icon: Award, testId: "link-achievements" },
 ];
@@ -78,61 +69,23 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
       
       {navItems.map((item) => {
         const Icon = item.icon;
-        const hasSubItems = 'subItems' in item && item.subItems;
-        // Parent is active if current location matches OR any sub-item matches
-        const isActive = location === item.href || 
-          (hasSubItems && item.subItems.some((sub: any) => location === sub.href));
+        const isActive = location === item.href;
 
         return (
-          <div key={item.href}>
-            {hasSubItems ? (
-              // For items with sub-items, the parent is just a label (not clickable)
-              <div
-                className={cn(
-                  "flex items-center gap-3 px-4 py-2 text-sm font-medium",
-                  isActive && "text-foreground"
-                )}
-              >
-                <Icon className="h-5 w-5" />
-                <span>{item.label}</span>
-              </div>
-            ) : (
-              <Link href={item.href}>
-                <Button
-                  variant="ghost"
-                  className={cn(
-                    "w-full justify-start gap-3 hover-elevate active-elevate-2",
-                    isActive && "bg-accent"
-                  )}
-                  onClick={onNavigate}
-                  data-testid={item.testId}
-                >
-                  <Icon className="h-5 w-5" />
-                  <span>{item.label}</span>
-                </Button>
-              </Link>
-            )}
-            {hasSubItems && item.subItems.map((subItem: any) => {
-              const SubIcon = subItem.icon;
-              const isSubActive = location === subItem.href;
-              return (
-                <Link key={subItem.href} href={subItem.href}>
-                  <Button
-                    variant="ghost"
-                    className={cn(
-                      "w-full justify-start gap-3 hover-elevate active-elevate-2 pl-10",
-                      isSubActive && "bg-accent"
-                    )}
-                    onClick={onNavigate}
-                    data-testid={subItem.testId}
-                  >
-                    <SubIcon className="h-4 w-4" />
-                    <span className="text-sm">{subItem.label}</span>
-                  </Button>
-                </Link>
-              );
-            })}
-          </div>
+          <Link key={item.href} href={item.href}>
+            <Button
+              variant="ghost"
+              className={cn(
+                "w-full justify-start gap-3 hover-elevate active-elevate-2",
+                isActive && "bg-accent"
+              )}
+              onClick={onNavigate}
+              data-testid={item.testId}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{item.label}</span>
+            </Button>
+          </Link>
         );
       })}
       

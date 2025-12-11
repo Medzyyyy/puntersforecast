@@ -89,7 +89,7 @@ function Router() {
           <Route path="/reset-password/:token" component={ResetPassword} />
           <Route path="/leaderboards" component={Leaderboards} />
           <Route path="/victory-log" component={VictoryLog} />
-          <Route path="/monthly-competition" component={MonthlyCompetition} />
+          <Route path="/monthly-competition" component={VictoryLog} />
           <Route path="/challenges" component={Challenges} />
           <Route path="/completed" component={Completed} />
           <Route path="/completed/:id" component={CompletedDetail} />
