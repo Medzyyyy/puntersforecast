@@ -614,7 +614,7 @@ function AnalyticsContent() {
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const { toast } = useToast();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin' || user?.role === 'moderator';
+  const isAdmin = user?.isAdmin || user?.isModerator;
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics'],

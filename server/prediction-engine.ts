@@ -1685,12 +1685,60 @@ Respond in this exact JSON format:
       }
     }
 
+    // Post-process fullAnalysis to ensure projected score matches the predicted winner
+    let finalAnalysis = parsed.fullAnalysis || "Analysis unavailable.";
+    const machinePick = parsed.pick === "HOME" ? "HOME" : "AWAY";
+    
+    // Check if projected score contradicts the pick and fix it
+    const projectedScoreMatch = finalAnalysis.match(/Projected Score:\s*([^–-]+)\s*[–-]\s*([^–-]+)\s*(\d+)\s*[–-]\s*(\d+)/i) ||
+                                finalAnalysis.match(/Projected Score:\s*(.+?)\s+(\d+)\s*[–-]\s*(.+?)\s+(\d+)/i);
+    
+    if (projectedScoreMatch) {
+      // Parse the projected scores from the analysis
+      const scoreRegex = /Projected Score:\s*(.+?)\s+(\d+)\s*[–-]\s*(.+?)\s+(\d+)/i;
+      const scoreMatch = finalAnalysis.match(scoreRegex);
+      
+      if (scoreMatch) {
+        const team1Name = scoreMatch[1].trim();
+        const team1Score = parseInt(scoreMatch[2]);
+        const team2Name = scoreMatch[3].trim();
+        const team2Score = parseInt(scoreMatch[4]);
+        
+        // Determine which team is home and which is away
+        const isTeam1Home = team1Name.toLowerCase().includes(homeTeam.name.toLowerCase()) || 
+                           homeTeam.name.toLowerCase().includes(team1Name.toLowerCase());
+        
+        const homeScore = isTeam1Home ? team1Score : team2Score;
+        const awayScore = isTeam1Home ? team2Score : team1Score;
+        const homeTeamInScore = isTeam1Home ? team1Name : team2Name;
+        const awayTeamInScore = isTeam1Home ? team2Name : team1Name;
+        
+        // Check if score contradicts the pick
+        const scorePicksHome = homeScore > awayScore;
+        const machinePicksHome = machinePick === "HOME";
+        
+        if (scorePicksHome !== machinePicksHome) {
+          // Swap the scores to match the pick
+          const margin = Math.abs(homeScore - awayScore);
+          const avgScore = Math.round((homeScore + awayScore) / 2);
+          const newHomeScore = machinePicksHome ? avgScore + Math.ceil(margin / 2) : avgScore - Math.ceil(margin / 2);
+          const newAwayScore = machinePicksHome ? avgScore - Math.ceil(margin / 2) : avgScore + Math.ceil(margin / 2);
+          
+          const originalScoreLine = scoreMatch[0];
+          const newScoreLine = `Projected Score: ${homeTeamInScore} ${newHomeScore} – ${awayTeamInScore} ${newAwayScore}`;
+          finalAnalysis = finalAnalysis.replace(originalScoreLine, newScoreLine);
+          
+          console.log(`[PREDICTION ENGINE] ⚠️ Fixed projected score to match pick: ${originalScoreLine} → ${newScoreLine}`);
+        }
+      }
+    }
+
     return {
-      machinePick: parsed.pick === "HOME" ? "HOME" : "AWAY",
+      machinePick,
       confidencePct: calibratedConfidencePct, // Calibrated confidence shown to users
       rawConfidencePct, // Raw confidence preserved for ML training
       rationaleBullets: parsed.rationale.slice(0, 4),
-      fullAnalysis: parsed.fullAnalysis || "Analysis unavailable.",
+      fullAnalysis: finalAnalysis,
       sources,
       leagueInjuries: criticalInjuries,
     };
