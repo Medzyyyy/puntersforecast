@@ -41,7 +41,7 @@ function setCachedNews(cacheKey: string, data: NewsArticle[], ttlMs: number): vo
   });
 }
 
-export async function searchMatchNews(homeTeam: string, awayTeam: string, sport: 'NBA' | 'EPL'): Promise<NewsArticle[]> {
+export async function searchMatchNews(homeTeam: string, awayTeam: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB'): Promise<NewsArticle[]> {
   if (!BRAVE_SEARCH_API_KEY) {
     console.error('[BRAVE-SEARCH] API key not configured');
     return [];
@@ -102,7 +102,7 @@ export async function searchMatchNews(homeTeam: string, awayTeam: string, sport:
   }
 }
 
-export async function getInjuryNews(teamName: string, sport: 'NBA' | 'EPL'): Promise<NewsArticle[]> {
+export async function getInjuryNews(teamName: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB'): Promise<NewsArticle[]> {
   if (!BRAVE_SEARCH_API_KEY) {
     console.error('[BRAVE-SEARCH] API key not configured');
     return [];
@@ -163,7 +163,7 @@ export async function getInjuryNews(teamName: string, sport: 'NBA' | 'EPL'): Pro
 }
 
 // Search for news about a specific player (injury, form, performance)
-export async function searchPlayerNews(playerName: string, teamName: string, sport: 'NBA' | 'EPL'): Promise<NewsArticle[]> {
+export async function searchPlayerNews(playerName: string, teamName: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB'): Promise<NewsArticle[]> {
   if (!BRAVE_SEARCH_API_KEY) {
     console.error('[BRAVE-SEARCH] API key not configured');
     return [];
@@ -224,7 +224,7 @@ export async function searchPlayerNews(playerName: string, teamName: string, spo
 }
 
 // Search for recent team form and performance
-export async function searchTeamForm(teamName: string, sport: 'NBA' | 'EPL'): Promise<NewsArticle[]> {
+export async function searchTeamForm(teamName: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB'): Promise<NewsArticle[]> {
   if (!BRAVE_SEARCH_API_KEY) {
     console.error('[BRAVE-SEARCH] API key not configured');
     return [];
@@ -285,7 +285,7 @@ export async function searchTeamForm(teamName: string, sport: 'NBA' | 'EPL'): Pr
 }
 
 // Search for breaking news within the last hour (for pre-game updates)
-export async function searchBreakingNews(homeTeam: string, awayTeam: string, sport: 'NBA' | 'EPL'): Promise<NewsArticle[]> {
+export async function searchBreakingNews(homeTeam: string, awayTeam: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB'): Promise<NewsArticle[]> {
   if (!BRAVE_SEARCH_API_KEY) {
     console.error('[BRAVE-SEARCH] API key not configured');
     return [];

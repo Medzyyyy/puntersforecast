@@ -16,6 +16,8 @@ import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryR
 import { getNBAInjuries as getBallDontLieInjuries } from "./services/balldontlie-api";
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
+import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
+import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB } from "./services/mlb-stats";
 import { 
   fetchNBANews, 
   fetchEPLNews, 
@@ -116,9 +118,24 @@ async function getHeadToHeadScores(
 }
 
 /**
+ * Get league-specific default average score
+ */
+function getLeagueDefaultScore(league: string): number {
+  switch (league) {
+    case 'NBA': return 112;
+    case 'EPL': return 1.5;
+    case 'NFL': return 23;
+    case 'MLB': return 4.5;
+    default: return 100;
+  }
+}
+
+/**
  * Calculate projected team score based on player stats
- * NBA: Uses player points from last 10 games
- * EPL: Uses player goals from last 10 games
+ * NBA: Uses player points from last 10 games (~112 avg)
+ * EPL: Uses player goals from last 10 games (~1.5 avg)
+ * NFL: Uses team points (~23 avg)
+ * MLB: Uses team runs (~4.5 avg)
  */
 async function calculateTeamProjectedScore(teamId: string, league: string): Promise<{ projectedScore: number; gamesAnalyzed: number }> {
   try {
@@ -126,8 +143,8 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
     // Select the appropriate stat field based on league
     const recentStats = await db
       .select({
-        points: playerGameStats.points, // NBA scoring stat
-        goals: playerGameStats.goals, // EPL scoring stat
+        points: playerGameStats.points, // NBA/NFL scoring stat
+        goals: playerGameStats.goals, // EPL/MLB scoring stat
         matchId: playerGameStats.matchId,
       })
       .from(playerGameStats)
@@ -138,7 +155,7 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
     if (recentStats.length === 0) {
       // Fallback: Use league average
       console.log(`[SCORE PROJECTION] No stats found for team ${teamId}, using league average`);
-      return { projectedScore: league === 'NBA' ? 112 : 1.5, gamesAnalyzed: 0 };
+      return { projectedScore: getLeagueDefaultScore(league), gamesAnalyzed: 0 };
     }
     
     // Group stats by match to get team totals per game
@@ -153,18 +170,21 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
         matchTotals.set(stat.matchId, 0);
       }
       
-      // For NBA: sum points, For EPL: sum goals
-      const statValue = league === 'NBA' ? (stat.points || 0) : (stat.goals || 0);
+      // NBA/NFL: sum points, EPL: sum goals, MLB: sum runs (stored as goals)
+      const statValue = (league === 'NBA' || league === 'NFL') 
+        ? (stat.points || 0) 
+        : (stat.goals || 0);
       const current = matchTotals.get(stat.matchId) || 0;
       matchTotals.set(stat.matchId, current + statValue);
     }
     
     if (matchTotals.size === 0) {
-      console.log(`[SCORE PROJECTION] No valid ${league === 'NBA' ? 'points' : 'goals'} data for team ${teamId}, using fallback`);
-      return { projectedScore: league === 'NBA' ? 112 : 1.5, gamesAnalyzed: 0 };
+      const statType = (league === 'NBA' || league === 'NFL') ? 'points' : (league === 'MLB' ? 'runs' : 'goals');
+      console.log(`[SCORE PROJECTION] No valid ${statType} data for team ${teamId}, using fallback`);
+      return { projectedScore: getLeagueDefaultScore(league), gamesAnalyzed: 0 };
     }
     
-    // Calculate average team score - DON'T round here to preserve decimals for EPL
+    // Calculate average team score - DON'T round here to preserve decimals for EPL/MLB
     const teamScores = Array.from(matchTotals.values());
     const avgScore = teamScores.reduce((sum, s) => sum + s, 0) / teamScores.length;
     
@@ -176,7 +196,7 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
     };
   } catch (error) {
     console.error(`[SCORE PROJECTION] Error calculating score for team ${teamId}:`, error);
-    return { projectedScore: league === 'NBA' ? 112 : 1.5, gamesAnalyzed: 0 };
+    return { projectedScore: getLeagueDefaultScore(league), gamesAnalyzed: 0 };
   }
 }
 
@@ -217,28 +237,46 @@ async function calculateProjectedScores(
     console.log(`[SCORE PROJECTION] H2H blend: ${h2hData.matchCount} past matchups (${(h2hWeight * 100).toFixed(0)}% weight) - ${homeTeam.name}: ${h2hData.homeTeamScore.toFixed(1)} avg, ${awayTeam.name}: ${h2hData.awayTeamScore.toFixed(1)} avg`);
   }
   
-  // Apply home court/field advantage
-  if (league === 'NBA') {
-    homeScore += 3; // NBA home court advantage ~3 points
-  } else {
-    homeScore += 0.3; // EPL home advantage ~0.3 goals
+  // Apply home court/field advantage by sport
+  switch (league) {
+    case 'NBA':
+      homeScore += 3; // NBA home court advantage ~3 points
+      break;
+    case 'EPL':
+      homeScore += 0.3; // EPL home advantage ~0.3 goals
+      break;
+    case 'NFL':
+      homeScore += 2.5; // NFL home field advantage ~2.5 points
+      break;
+    case 'MLB':
+      homeScore += 0.2; // MLB home field advantage ~0.2 runs
+      break;
   }
   
   // Adjust for significant injuries (OUT players)
-  // NBA: Estimate ~8 PPG impact for average player being out
-  // EPL: Estimate ~0.15 goals impact for key players (lower scoring sport)
-  const adjustForInjuries = (injuries: InjuryReport[] | undefined, isNBA: boolean): number => {
+  // NBA: ~8 PPG, NFL: ~4 PPG, EPL: ~0.15 goals, MLB: ~0.1 runs
+  const getInjuryParams = (lg: string): { multiplier: number; cap: number } => {
+    switch (lg) {
+      case 'NBA': return { multiplier: 1, cap: 25 };
+      case 'NFL': return { multiplier: 0.5, cap: 14 };
+      case 'EPL': return { multiplier: 0.02, cap: 0.5 };
+      case 'MLB': return { multiplier: 0.015, cap: 0.4 };
+      default: return { multiplier: 1, cap: 25 };
+    }
+  };
+  
+  const adjustForInjuries = (injuries: InjuryReport[] | undefined, lg: string): number => {
     if (!injuries || injuries.length === 0) return 0;
     
-    const multiplier = isNBA ? 1 : 0.02; // Scale for goals vs points
-    const cap = isNBA ? 25 : 0.5; // Max impact: 25 pts NBA, 0.5 goals EPL
+    const { multiplier, cap } = getInjuryParams(lg);
     
-    // Normalize injury status strings (NBA uses "Out", EPL uses various terms)
+    // Normalize injury status strings (works across all sports)
     const normalizeStatus = (status: string): 'out' | 'doubtful' | 'questionable' | 'active' => {
       const lower = status.toLowerCase();
       // OUT equivalents (definitely not playing)
       if (lower === 'out' || lower === 'injured' || lower === 'missing fixture' || 
-          lower === 'suspended' || lower === 'illness' || lower === 'day-to-day') {
+          lower === 'suspended' || lower === 'illness' || lower === 'day-to-day' ||
+          lower === 'ir' || lower === 'injured reserve' || lower === '60-day il' || lower === '10-day il') {
         return 'out';
       }
       // DOUBTFUL equivalents (likely not playing)
@@ -256,19 +294,18 @@ async function calculateProjectedScores(
     for (const injury of injuries) {
       const normalizedStatus = normalizeStatus(injury.status || '');
       if (normalizedStatus === 'out') {
-        totalImpact += 8 * multiplier; // NBA ~8 PPG, EPL ~0.16 goals
+        totalImpact += 8 * multiplier;
       } else if (normalizedStatus === 'doubtful') {
-        totalImpact += 5 * multiplier; // Partial impact
+        totalImpact += 5 * multiplier;
       } else if (normalizedStatus === 'questionable') {
-        totalImpact += 2 * multiplier; // Small impact
+        totalImpact += 2 * multiplier;
       }
     }
     return Math.min(totalImpact, cap);
   };
   
-  const isNBA = league === 'NBA';
-  homeScore -= adjustForInjuries(homeInjuries, isNBA);
-  awayScore -= adjustForInjuries(awayInjuries, isNBA);
+  homeScore -= adjustForInjuries(homeInjuries, league);
+  awayScore -= adjustForInjuries(awayInjuries, league);
   
   // Determine data quality
   const totalGames = homeData.gamesAnalyzed + awayData.gamesAnalyzed;
@@ -276,10 +313,10 @@ async function calculateProjectedScores(
   if (totalGames >= 16) dataQuality = 'high';
   else if (totalGames >= 8) dataQuality = 'medium';
   
-  // For NBA, round to whole numbers. For EPL (goals), keep one decimal
-  const formatScore = (score: number, league: string) => {
-    if (league === 'EPL') {
-      return Math.round(score * 10) / 10; // One decimal place for goals
+  // Format scores: round appropriately by sport
+  const formatScore = (score: number, lg: string) => {
+    if (lg === 'EPL' || lg === 'MLB') {
+      return Math.round(score * 10) / 10; // One decimal place for goals/runs
     }
     return Math.round(score);
   };
@@ -678,16 +715,188 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
+function buildNFLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+  const rankingsSection = (homeRanking || awayRanking) ? `
+
+📊 TEAM POWER RANKINGS (Memory-Validated Performance):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeRanking ? `${homeTeam.name}: Rank #${homeRanking.rank} | Net Strength: ${homeRanking.netStrength > 0 ? '+' : ''}${homeRanking.netStrength} | Edge: ${homeRanking.edgeScore}% | Signal: ${homeRanking.signal} (${homeRanking.totalValidations} validations)` : `${homeTeam.name}: Not yet ranked (insufficient validation data)`}
+${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${awayRanking.netStrength > 0 ? '+' : ''}${awayRanking.netStrength} | Edge: ${awayRanking.edgeScore}% | Signal: ${awayRanking.signal} (${awayRanking.totalValidations} validations)` : `${awayTeam.name}: Not yet ranked (insufficient validation data)`}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : '';
+
+  return `
+=================================================================
+🏈 THE MACHINE'S ANALYTICS-FIRST NFL PREDICTION:
+=================================================================
+The Machine uses INDEPENDENT multi-factor statistical analysis to make predictions.
+Betting odds are NOT a decision factor - they're reference data for VALUE detection.
+
+PREDICTION METHODOLOGY - Analytics weights (100% total):
+• 40% Elo Rating System (team strength, momentum, historical performance)
+• 25% Offensive/Defensive Efficiency (points scored/allowed, yards per play)
+• 20% Injury Impact (key players, depth chart disruptions)
+• 5% Head-to-Head History (divisional matchups, recent results)
+• 5% Rest Advantage (short weeks, bye weeks, travel)
+• 5% Home Field Advantage
+• 0% Betting Odds (reference only - NOT a prediction factor)
+${rankingsSection}
+⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
+
+INDEPENDENT WIN PROBABILITIES (analytics-calculated):
+- ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
+- ${awayTeam.name}: ${analyticsResult.awayWinProbability}%
+- Tie: ${analyticsResult.drawProbability}%
+
+CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
+
+KEY ANALYTICAL FACTORS (what drove this pick):
+${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
+
+TEAM ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (scoring efficiency)
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (points allowed)
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
+
+${awayTeam.name} (AWAY):
+- Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (scoring efficiency)
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (points allowed)
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+
+NFL-SPECIFIC ANALYSIS:
+  • Elo Differential: ${(analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)).toFixed(0)} Elo advantage
+  • Offensive Efficiency: Points per drive, red zone scoring, third-down conversion
+  • Defensive Strength: Points allowed, sacks, turnovers forced
+  • Special Teams: Field goal accuracy, punt/kick return averages
+  • Turnover Margin: Ball security vs takeaways
+  • Time of Possession: Ball control and tempo
+
+${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏈 VALUE OPPORTUNITY ALERT! 🏈
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The Machine's analytics DISAGREE with the betting market!
+
+${analyticsResult.marketComparison.reason}
+
+This is a VALUE opportunity where analytics identify an edge the market missed.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
+⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+The analytics decision above is FINAL. This is what you're predicting.
+Your job: EXPLAIN the analytical reasoning behind this pick using AMERICAN FOOTBALL terminology.
+DO NOT use basketball or soccer terms.
+USE NFL-specific language: touchdowns, field goals, turnovers, red zone efficiency, etc.
+${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
+=================================================================
+`;
+}
+
+function buildMLBAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+  const rankingsSection = (homeRanking || awayRanking) ? `
+
+📊 TEAM POWER RANKINGS (Memory-Validated Performance):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeRanking ? `${homeTeam.name}: Rank #${homeRanking.rank} | Net Strength: ${homeRanking.netStrength > 0 ? '+' : ''}${homeRanking.netStrength} | Edge: ${homeRanking.edgeScore}% | Signal: ${homeRanking.signal} (${homeRanking.totalValidations} validations)` : `${homeTeam.name}: Not yet ranked (insufficient validation data)`}
+${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${awayRanking.netStrength > 0 ? '+' : ''}${awayRanking.netStrength} | Edge: ${awayRanking.edgeScore}% | Signal: ${awayRanking.signal} (${awayRanking.totalValidations} validations)` : `${awayTeam.name}: Not yet ranked (insufficient validation data)`}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : '';
+
+  return `
+=================================================================
+⚾ THE MACHINE'S ANALYTICS-FIRST MLB PREDICTION:
+=================================================================
+The Machine uses INDEPENDENT multi-factor statistical analysis to make predictions.
+Betting odds are NOT a decision factor - they're reference data for VALUE detection.
+
+PREDICTION METHODOLOGY - Analytics weights (100% total):
+• 40% Elo Rating System (team strength, historical performance)
+• 25% Run Differential (runs scored vs runs allowed)
+• 20% Pitching Matchup (starting pitcher quality, bullpen depth)
+• 5% Head-to-Head History (recent series results)
+• 5% Rest/Travel (day games after night games, road trip length)
+• 5% Home Field Advantage
+• 0% Betting Odds (reference only - NOT a prediction factor)
+${rankingsSection}
+⚡ THE MACHINE'S FINAL DECISION: ${analyticsResult.recommendation}
+
+INDEPENDENT WIN PROBABILITIES (analytics-calculated):
+- ${homeTeam.name}: ${analyticsResult.homeWinProbability}%
+- ${awayTeam.name}: ${analyticsResult.awayWinProbability}%
+
+CONFIDENCE LEVEL: ${analyticsResult.confidence.toUpperCase()}
+
+KEY ANALYTICAL FACTORS (what drove this pick):
+${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
+
+TEAM ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1550+)
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (run production)
+- Pitching Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (run prevention)
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} runs
+
+${awayTeam.name} (AWAY):
+- Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1550+)
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (run production)
+- Pitching Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (run prevention)
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
+
+BASEBALL-SPECIFIC ANALYSIS:
+  • Elo Differential: ${(analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500) > 0 ? homeTeam.name : awayTeam.name} has +${Math.abs((analyticsResult.homeAnalytics.eloRating || 1500) - (analyticsResult.awayAnalytics.eloRating || 1500)).toFixed(0)} Elo advantage
+  • Batting: Team OPS, runs per game, clutch hitting
+  • Pitching: ERA, WHIP, strikeout rate, bullpen quality
+  • Defense: Fielding percentage, errors, defensive runs saved
+  • Run Differential: Season run margin trends
+  • Recent Form: Hot/cold streaks, series momentum
+
+${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚾ VALUE OPPORTUNITY ALERT! ⚾
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The Machine's analytics DISAGREE with the betting market!
+
+${analyticsResult.marketComparison.reason}
+
+This is a VALUE opportunity where analytics identify an edge the market missed.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
+⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+The analytics decision above is FINAL. This is what you're predicting.
+Your job: EXPLAIN the analytical reasoning behind this pick using BASEBALL terminology.
+DO NOT use basketball, soccer, or football terms.
+USE MLB-specific language: runs, ERA, batting average, bullpen, innings, etc.
+${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
+=================================================================
+`;
+}
+
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
   const { match, homeTeam, awayTeam } = context;
 
   console.log(`[PREDICTION ENGINE] Gathering data for ${homeTeam.name} vs ${awayTeam.name}`);
   console.log(`[PREDICTION ENGINE] Match: ${match.id}, League: ${match.league}, Time: ${match.startTime.toISOString()}`);
 
-  const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
-  const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
+  // Map league to odds API sport key and display name
+  const getSportConfig = (league: string) => {
+    switch (league) {
+      case 'NBA': return { oddsKey: 'basketball_nba' as const, displayName: 'NBA' };
+      case 'EPL': return { oddsKey: 'soccer_epl' as const, displayName: 'EPL' };
+      case 'NFL': return { oddsKey: 'americanfootball_nfl' as const, displayName: 'NFL' };
+      case 'MLB': return { oddsKey: 'baseball_mlb' as const, displayName: 'MLB' };
+      default: return { oddsKey: 'basketball_nba' as const, displayName: league };
+    }
+  };
+  
+  const sportConfig = getSportConfig(match.league);
+  const sportName = sportConfig.displayName;
 
-  // Fetch injury data - NBA from BallDontLie (GOAT tier) with ESPN fallback, EPL from API-Sports
+  // Fetch injury data by sport
   let injuryData: InjuryReport[] = [];
   
   if (match.league === 'NBA') {
@@ -701,8 +910,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     } else {
       console.log(`[PREDICTION ENGINE] Using BallDontLie GOAT tier injury data (${injuryData.length} injuries)`);
     }
-  } else {
-    // EPL uses API-Sports
+  } else if (match.league === 'EPL') {
+    // EPL uses ESPN EPL injuries
     const eplInjuries = await getEPLInjuries(homeTeam.name, awayTeam.name);
     injuryData = eplInjuries.map(inj => ({
       playerName: inj.player,
@@ -711,33 +920,73 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       date: new Date().toISOString(),
       teamName: inj.team,
     }));
+  } else if (match.league === 'NFL') {
+    // NFL uses ESPN NFL injuries
+    const nflInjuries = await getNFLInjuries(homeTeam.name, awayTeam.name);
+    injuryData = nflInjuries.map(inj => ({
+      playerName: inj.playerName,
+      status: inj.status,
+      description: inj.description,
+      date: inj.date || new Date().toISOString(),
+      teamName: inj.teamName,
+    }));
+  } else if (match.league === 'MLB') {
+    // MLB uses official MLB Stats API
+    const mlbInjuries = await getMLBInjuries(homeTeam.name, awayTeam.name);
+    injuryData = mlbInjuries.map(inj => ({
+      playerName: inj.playerName,
+      status: inj.status,
+      description: inj.description,
+      date: inj.date || new Date().toISOString(),
+      teamName: inj.teamName,
+    }));
   }
+  
+  console.log(`[PREDICTION ENGINE] Found ${injuryData.length} injuries for ${match.league} match`);
   
   // Check if game is within 2 hours - fetch breaking news if so
   const timeUntilGame = match.startTime.getTime() - Date.now();
   const hoursUntilGame = timeUntilGame / (1000 * 60 * 60);
   const isGameSoon = hoursUntilGame > 0 && hoursUntilGame <= 2;
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories] = await Promise.all([
-    getOddsForMatch(sport, homeTeam.name, awayTeam.name),
-    // NBA uses BallDontLie GOAT tier, EPL gets null (ESPN team info used instead)
+  // Helper to get roster by sport
+  const getRosterForSport = async (teamName: string, league: string, limit: number = 5): Promise<string> => {
+    switch (league) {
+      case 'NBA': return getTeamTopPlayersBasketball(teamName, limit);
+      case 'EPL': return getTeamTopPlayersFootball(teamName, limit);
+      case 'NFL': return getTeamTopPlayersNFL(teamName, limit);
+      case 'MLB': return getTeamTopPlayersMLB(teamName, limit);
+      default: return Promise.resolve('');
+    }
+  };
+  
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories] = await Promise.all([
+    // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
+    (match.league === 'NBA' || match.league === 'EPL') 
+      ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
+      : Promise.resolve(null),
+    // Team info - NBA uses BallDontLie, others use database matches
     match.league === 'NBA' ? getBallDontLieTeamInfo(homeTeam.name, 'NBA') : Promise.resolve(null),
     match.league === 'NBA' ? getBallDontLieTeamInfo(awayTeam.name, 'NBA') : Promise.resolve(null),
-    searchMatchNews(homeTeam.name, awayTeam.name, sportName),
+    // News search for all sports
+    searchMatchNews(homeTeam.name, awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
-    match.league === 'NBA' ? getTeamTopPlayersBasketball(homeTeam.name, 5) : getTeamTopPlayersFootball(homeTeam.name, 5),
-    match.league === 'NBA' ? getTeamTopPlayersBasketball(awayTeam.name, 5) : getTeamTopPlayersFootball(awayTeam.name, 5),
-    searchTeamForm(homeTeam.name, sportName),
-    searchTeamForm(awayTeam.name, sportName),
-    isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName) : Promise.resolve([]),
-    match.league === 'NBA' ? fetchNBANews() : fetchEPLNews(),
+    // Rosters by sport
+    getRosterForSport(homeTeam.name, match.league, 5),
+    getRosterForSport(awayTeam.name, match.league, 5),
+    searchTeamForm(homeTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
+    searchTeamForm(awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
+    isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB') : Promise.resolve([]),
+    // ESPN team info for applicable sports
     match.league === 'NBA' 
       ? fetchNBATeamInfo(homeTeam.abbreviation || homeTeam.shortCode) 
-      : (homeTeam.espnTeamId ? fetchEPLTeamInfo(homeTeam.espnTeamId) : Promise.resolve(null)),
+      : (match.league === 'EPL' && homeTeam.espnTeamId ? fetchEPLTeamInfo(homeTeam.espnTeamId) : Promise.resolve(null)),
     match.league === 'NBA' 
       ? fetchNBATeamInfo(awayTeam.abbreviation || awayTeam.shortCode) 
-      : (awayTeam.espnTeamId ? fetchEPLTeamInfo(awayTeam.espnTeamId) : Promise.resolve(null)),
-    match.externalId ? (match.league === 'NBA' ? fetchNBAGameSummary(match.externalId) : fetchEPLGameSummary(match.externalId)) : Promise.resolve(null),
+      : (match.league === 'EPL' && awayTeam.espnTeamId ? fetchEPLTeamInfo(awayTeam.espnTeamId) : Promise.resolve(null)),
+    match.externalId && (match.league === 'NBA' || match.league === 'EPL')
+      ? (match.league === 'NBA' ? fetchNBAGameSummary(match.externalId) : fetchEPLGameSummary(match.externalId)) 
+      : Promise.resolve(null),
     storage.getTeamMemories(homeTeam.id, 10),
     storage.getTeamMemories(awayTeam.id, 10),
   ]);
@@ -753,10 +1002,20 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] No team-specific memories available yet for this matchup`);
   }
 
-  // Get team recent results - NBA uses BallDontLie GOAT tier, EPL calculates from database matches
+  // Get team recent results - NBA uses BallDontLie, other sports use database matches
+  const getRecentResultsForSport = async (league: string, teamId: string, teamName: string, limit: number = 5) => {
+    switch (league) {
+      case 'NBA':
+        return getNBARecentMatches(teamName, limit);
+      default:
+        // EPL, NFL, MLB all use database matches  
+        return getEPLRecentMatches(storage, teamId, teamName, limit);
+    }
+  };
+  
   const [homeRecentResults, awayRecentResults] = await Promise.all([
-    match.league === 'NBA' ? getNBARecentMatches(homeTeam.name, 5) : getEPLRecentMatches(storage, homeTeam.id, homeTeam.name, 5),
-    match.league === 'NBA' ? getNBARecentMatches(awayTeam.name, 5) : getEPLRecentMatches(storage, awayTeam.id, awayTeam.name, 5),
+    getRecentResultsForSport(match.league, homeTeam.id, homeTeam.name, 5),
+    getRecentResultsForSport(match.league, awayTeam.id, awayTeam.name, 5),
   ]);
   
   // Extract player names from roster for player-specific news searches
@@ -781,12 +1040,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const homePlayerNames = extractPlayerNames(homeRoster as string, 3);
   const awayPlayerNames = extractPlayerNames(awayRoster as string, 3);
   
-  // Fetch player-specific news for key players (top 3 per team)
+  // Fetch player-specific news for key players (top 3 per team) - NBA only for now
   let playerNews: any[] = [];
   if (match.league === 'NBA') {
     const playerNewsPromises = [
-      ...homePlayerNames.map(name => searchPlayerNews(name, homeTeam.name, sportName)),
-      ...awayPlayerNames.map(name => searchPlayerNews(name, awayTeam.name, sportName)),
+      ...homePlayerNames.map(name => searchPlayerNews(name, homeTeam.name, 'NBA' as const)),
+      ...awayPlayerNames.map(name => searchPlayerNews(name, awayTeam.name, 'NBA' as const)),
     ];
     
     const allPlayerNews = await Promise.all(playerNewsPromises);
@@ -797,7 +1056,10 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   }
 
-  const historicalOdds = oddsData ? await getHistoricalOdds(sport, homeTeam.name, awayTeam.name) : [];
+  // Historical odds - only for NBA/EPL
+  const historicalOdds = oddsData && (match.league === 'NBA' || match.league === 'EPL')
+    ? await getHistoricalOdds(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
+    : [];
   const lineMovement = analyzeLineMovement(historicalOdds);
   const newsSummary = summarizeNews(newsArticles);
   
@@ -825,15 +1087,15 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
 
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
   // NBA: Requires BallDontLie team info + recent results
-  // EPL: Requires recent results from database (team info optional, ESPN provides stats)
+  // EPL/NFL/MLB: Requires recent results from database (team info optional)
   // Odds are optional (0% weight in analytics) but shown for transparency when available
   const hasOdds = !!(oddsData && oddsData.bookmakers.length > 0);
   const hasHomeStats = match.league === 'NBA' 
     ? !!(homeTeamInfo && homeRecentResults.length > 0)
-    : homeRecentResults.length > 0;
+    : homeRecentResults.length > 0; // EPL, NFL, MLB only need recent results
   const hasAwayStats = match.league === 'NBA'
     ? !!(awayTeamInfo && awayRecentResults.length > 0)
-    : awayRecentResults.length > 0;
+    : awayRecentResults.length > 0; // EPL, NFL, MLB only need recent results
   const hasBothTeamStats = hasHomeStats && hasAwayStats;
   
   if (!hasBothTeamStats) {
@@ -1034,9 +1296,21 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
 `;
 
   // Build sport-specific analytics guidance
-  const analyticsGuidance = match.league === 'NBA' 
-    ? buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking)
-    : buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+  const getAnalyticsGuidance = () => {
+    switch (match.league) {
+      case 'NBA':
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+      case 'EPL':
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+      case 'NFL':
+        return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+      case 'MLB':
+        return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+      default:
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+    }
+  };
+  const analyticsGuidance = getAnalyticsGuidance();
 
   const oddsContextEducation = hasOdds ? `
 

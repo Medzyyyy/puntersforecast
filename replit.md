@@ -1,7 +1,7 @@
 # PuntersForecast
 
 ### Overview
-PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily NBA and EPL match predictions. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
+PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily predictions for NBA, EPL, NFL, and MLB matches. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
 ### User Preferences
 Preferred communication style: Simple, everyday language.
@@ -23,7 +23,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 
 #### Feature Specifications
 *   **Gamification:** A simple, fair star-earning system with adaptive rank-based catch-up mechanics, offering base earning for AGREE/DISAGREE choices and rank-based multipliers for DISAGREE wins. It includes a Streak Protection Power-Up and ensures no pay-to-win elements.
-*   **Prediction System:** AI-driven daily NBA and EPL match predictions with detailed analysis. Users can filter predictions by sport and project scores are calculated from real player box score data with injury adjustments.
+*   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, and MLB with sport-specific analysis. Users can filter predictions by sport. Projected scores are calculated using sport-specific defaults and injury adjustments. Each sport has tailored AI prompts with appropriate terminology.
 *   **Competitions:** Weekly and Monthly competitions with automated winner capture and leaderboard tracking.
 *   **Daily Bounty:** A single daily task offering random power-up rewards.
 *   **Social Interaction:** Real-time public match chat, direct messaging, notifications, and a public social feed ("Socials") with anonymous posting, threaded discussions, voting, and admin moderation. The social feed supports sorting by Newest, Oldest, and Most Liked Today.
@@ -47,10 +47,11 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **WebSocket Protocol:** Bidirectional messaging between client and server.
 
 #### External Data Providers
-*   **ESPN Hidden API:** Real-time NBA/EPL live scores, schedules, match data, team standings, rosters, and EPL play-by-play events.
+*   **ESPN Hidden API:** Real-time NBA/EPL/NFL live scores, schedules, match data, team standings, rosters, and play-by-play events.
 *   **BallDontLie GOAT Tier API:** NBA injuries, team statistics, and historical game data.
+*   **MLB Stats API:** Official MLB data including injuries, rosters, and game data.
 *   **Groq LLM API:** Automated prediction generation and AI post-mortem analysis (Llama-3.3-70B-Versatile).
-*   **Odds API:** Betting odds and line movement analysis.
-*   **Brave Search API:** Web search and news aggregation.
-*   **ESPN Injury API:** Fallback for NBA injury data.
+*   **Odds API:** Betting odds and line movement analysis for NBA and EPL.
+*   **Brave Search API:** Web search and news aggregation for all four sports.
+*   **ESPN Injury API:** Fallback for NBA injury data, primary for NFL injuries.
 *   **Stripe:** Payment processing for subscriptions.
