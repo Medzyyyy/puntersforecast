@@ -99,7 +99,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           data-testid="link-analytics"
         >
           <BarChart3 className="h-5 w-5" />
-          <span>Analytics</span>
+          <span>Punters Forecast</span>
         </Button>
       </Link>
       
