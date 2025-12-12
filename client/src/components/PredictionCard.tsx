@@ -553,33 +553,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
               </div>
             )}
 
-            {/* Phase 1: Binary Choice Explanation */}
-            <div className="p-3 border border-border">
-              <div className="font-mono text-xs text-muted-foreground text-center mb-2">
-                SIMPLE BINARY CHOICE
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-center font-mono text-xs">
-                <div>
-                  <div className="font-bold">AGREE</div>
-                  <div className="text-muted-foreground">
-                    {multiplier?.boostActive 
-                      ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ / -0★` 
-                      : '+1★ / -0★'}
-                  </div>
-                  <div className="text-muted-foreground/70">Safe choice</div>
-                </div>
-                <div>
-                  <div className="font-bold">DISAGREE</div>
-                  <div className="text-muted-foreground">
-                    {multiplier?.boostActive 
-                      ? `+${Math.ceil(2 * multiplier.effectiveMultiplier)}★ / -1★` 
-                      : '+2★ / -1★'}
-                  </div>
-                  <div className="text-muted-foreground/70">Risk/Reward</div>
-                </div>
-              </div>
-            </div>
-
             {/* Power-Ups Inventory & Activation */}
             {powerUps && (powerUps.streakProtectionsAvailable > 0 || (powerUps.inventory && powerUps.inventory.length > 0)) && (
               <div className="space-y-3 p-3 border border-border" data-testid="powerups-section">
