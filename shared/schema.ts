@@ -57,6 +57,7 @@ export const users = pgTable("users", {
   lastBountyCompletionDate: timestamp("last_bounty_completion_date"), // Track when user last completed daily bounty
   lastBountyDateKey: varchar("last_bounty_date_key"), // ET date key (YYYY-MM-DD) for atomic completion check
   isAdmin: boolean("is_admin").notNull().default(false),
+  isModerator: boolean("is_moderator").notNull().default(false),
   subscriptionStatus: varchar("subscription_status").notNull().default("free"),
   subscriptionTier: varchar("subscription_tier"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
@@ -1194,3 +1195,37 @@ export const socialPostVotes = pgTable("social_post_votes", {
 
 export type SocialPostVote = typeof socialPostVotes.$inferSelect;
 export type InsertSocialPostVote = typeof socialPostVotes.$inferInsert;
+
+// Moderator Tips table (manual betting tips with performance tracking)
+export const moderatorTips = pgTable("moderator_tips", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  moderatorId: varchar("moderator_id").notNull().references(() => users.id),
+  tipType: varchar("tip_type").notNull(), // "prop", "moneyline", "spread", "total", "parlay"
+  league: varchar("league"), // "NBA", "EPL", "NFL", "MLB" or null for parlays
+  matchId: varchar("match_id").references(() => matches.id), // Optional - for game-specific tips
+  description: text("description").notNull(), // e.g., "LeBron James OVER 25.5 Points"
+  odds: integer("odds").notNull(), // American odds format (e.g., -110, +150)
+  stake: real("stake").notNull().default(1), // Units wagered (default 1 unit)
+  status: varchar("status").notNull().default("pending"), // "pending", "won", "lost", "push", "void"
+  profitLoss: real("profit_loss"), // Calculated after grading
+  notes: text("notes"), // Optional moderator notes/reasoning
+  eventDate: timestamp("event_date").notNull(), // When the bet settles
+  gradedAt: timestamp("graded_at"), // When the tip was graded
+  gradedBy: varchar("graded_by").references(() => users.id), // Who graded it
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_mod_tips_status").on(table.status),
+  index("idx_mod_tips_event_date").on(table.eventDate),
+  index("idx_mod_tips_moderator").on(table.moderatorId),
+]);
+
+export type ModeratorTip = typeof moderatorTips.$inferSelect;
+export type InsertModeratorTip = typeof moderatorTips.$inferInsert;
+export const insertModeratorTipSchema = createInsertSchema(moderatorTips).omit({ 
+  id: true, 
+  createdAt: true,
+  gradedAt: true,
+  gradedBy: true,
+  profitLoss: true 
+});
+export type InsertModeratorTipInput = z.infer<typeof insertModeratorTipSchema>;

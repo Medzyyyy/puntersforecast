@@ -114,6 +114,9 @@ import {
   socialPostVotes,
   type SocialPostVote,
   type InsertSocialPostVote,
+  moderatorTips,
+  type ModeratorTip,
+  type InsertModeratorTip,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -350,6 +353,15 @@ export interface IStorage {
   voteSocialPost(data: { postId: string, userId: string | null, sessionId: string | null, voteType: 'up' | 'down' }): Promise<void>;
   getUserVote(postId: string, userId: string | null, sessionId: string | null): Promise<'up' | 'down' | null>;
   deleteSocialPost(postId: string, adminId: string, reason?: string): Promise<void>;
+  
+  // Moderator Tips
+  createModeratorTip(tip: InsertModeratorTip): Promise<ModeratorTip>;
+  getModeratorTips(options?: { status?: string; limit?: number; offset?: number }): Promise<ModeratorTip[]>;
+  getModeratorTipById(id: string): Promise<ModeratorTip | undefined>;
+  updateModeratorTip(id: string, data: Partial<ModeratorTip>): Promise<ModeratorTip | undefined>;
+  gradeModeratorTip(id: string, status: 'won' | 'lost' | 'push' | 'void', gradedBy: string): Promise<ModeratorTip | undefined>;
+  getModeratorTipStats(): Promise<{ totalTips: number; won: number; lost: number; push: number; pending: number; winRate: number; unitsProfitLoss: number }>;
+  deleteModeratorTip(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3356,6 +3368,102 @@ export class DatabaseStorage implements IStorage {
         deletionReason: reason || null,
       })
       .where(eq(socialPosts.id, postId));
+  }
+
+  // Moderator Tips
+  async createModeratorTip(tip: InsertModeratorTip): Promise<ModeratorTip> {
+    const [created] = await db.insert(moderatorTips).values(tip).returning();
+    return created;
+  }
+
+  async getModeratorTips(options?: { status?: string; limit?: number; offset?: number }): Promise<ModeratorTip[]> {
+    const { status, limit = 50, offset = 0 } = options || {};
+    
+    let query = db.select().from(moderatorTips);
+    
+    if (status) {
+      query = query.where(eq(moderatorTips.status, status)) as typeof query;
+    }
+    
+    return await query.orderBy(desc(moderatorTips.createdAt)).limit(limit).offset(offset);
+  }
+
+  async getModeratorTipById(id: string): Promise<ModeratorTip | undefined> {
+    const [tip] = await db.select().from(moderatorTips).where(eq(moderatorTips.id, id));
+    return tip;
+  }
+
+  async updateModeratorTip(id: string, data: Partial<ModeratorTip>): Promise<ModeratorTip | undefined> {
+    const [updated] = await db.update(moderatorTips).set(data).where(eq(moderatorTips.id, id)).returning();
+    return updated;
+  }
+
+  async gradeModeratorTip(id: string, status: 'won' | 'lost' | 'push' | 'void', gradedBy: string): Promise<ModeratorTip | undefined> {
+    const tip = await this.getModeratorTipById(id);
+    if (!tip) return undefined;
+    
+    // Calculate profit/loss based on American odds
+    let profitLoss = 0;
+    const stake = tip.stake;
+    const odds = tip.odds;
+    
+    if (status === 'won') {
+      // For positive odds: profit = stake * (odds / 100)
+      // For negative odds: profit = stake * (100 / Math.abs(odds))
+      profitLoss = odds > 0 
+        ? stake * (odds / 100) 
+        : stake * (100 / Math.abs(odds));
+    } else if (status === 'lost') {
+      profitLoss = -stake;
+    }
+    // push and void = 0 profit/loss
+    
+    const [updated] = await db
+      .update(moderatorTips)
+      .set({ 
+        status, 
+        profitLoss, 
+        gradedAt: new Date(), 
+        gradedBy 
+      })
+      .where(eq(moderatorTips.id, id))
+      .returning();
+    
+    return updated;
+  }
+
+  async getModeratorTipStats(): Promise<{ totalTips: number; won: number; lost: number; push: number; pending: number; winRate: number; unitsProfitLoss: number }> {
+    const allTips = await db.select().from(moderatorTips);
+    
+    const stats = {
+      totalTips: allTips.length,
+      won: 0,
+      lost: 0,
+      push: 0,
+      pending: 0,
+      winRate: 0,
+      unitsProfitLoss: 0,
+    };
+    
+    for (const tip of allTips) {
+      if (tip.status === 'won') stats.won++;
+      else if (tip.status === 'lost') stats.lost++;
+      else if (tip.status === 'push') stats.push++;
+      else if (tip.status === 'pending') stats.pending++;
+      
+      if (tip.profitLoss) {
+        stats.unitsProfitLoss += tip.profitLoss;
+      }
+    }
+    
+    const graded = stats.won + stats.lost;
+    stats.winRate = graded > 0 ? (stats.won / graded) * 100 : 0;
+    
+    return stats;
+  }
+
+  async deleteModeratorTip(id: string): Promise<void> {
+    await db.delete(moderatorTips).where(eq(moderatorTips.id, id));
   }
 }
 
