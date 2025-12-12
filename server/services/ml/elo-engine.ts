@@ -1,7 +1,7 @@
 /**
  * Elo Rating System Engine (Phase 2)
  * 
- * Implements a robust Elo rating system for NBA and EPL teams.
+ * Implements a robust Elo rating system for NBA, EPL, NFL, and MLB teams.
  * 
  * Key Features:
  * - Standard Elo formula with sport-specific K-factors
@@ -16,6 +16,8 @@
  * K-factors:
  * - NBA: 32 (more volatile, higher scoring variance)
  * - EPL: 20 (more stable, lower scoring variance)
+ * - NFL: 28 (medium volatility, 17-game season)
+ * - MLB: 24 (lower volatility, 162-game season)
  */
 
 import { db } from "../../db";
@@ -29,6 +31,8 @@ const LEAGUE_AVERAGE_ELO = 1500;
 // K-factors (determines rating volatility)
 const K_FACTOR_NBA = 32;
 const K_FACTOR_EPL = 20;
+const K_FACTOR_NFL = 28; // Medium volatility (16-game season)
+const K_FACTOR_MLB = 24; // Lower volatility (162-game season)
 
 // Home advantage in Elo points
 const HOME_ADVANTAGE = 100;
@@ -54,11 +58,17 @@ export function calculateExpectedScore(
 
 /**
  * Get K-factor for a league
- * @param league - League identifier (NBA or EPL)
+ * @param league - League identifier (NBA, EPL, NFL, or MLB)
  * @returns K-factor for Elo updates
  */
 export function getKFactor(league: string): number {
-  return league === "NBA" ? K_FACTOR_NBA : K_FACTOR_EPL;
+  switch (league) {
+    case "NBA": return K_FACTOR_NBA;
+    case "EPL": return K_FACTOR_EPL;
+    case "NFL": return K_FACTOR_NFL;
+    case "MLB": return K_FACTOR_MLB;
+    default: return K_FACTOR_NBA;
+  }
 }
 
 /**

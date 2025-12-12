@@ -27,10 +27,16 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
   
   console.log(`[POST-MORTEM] Analyzing ${isMachineCorrect ? 'CORRECT' : 'INCORRECT'} prediction for team-specific learnings: ${homeTeamName} vs ${awayTeamName}`);
 
-  const sport = match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl';
-  const sportName = match.league === 'NBA' ? 'NBA' : 'EPL';
+  const sportMap: Record<string, string> = {
+    'NBA': 'basketball_nba',
+    'EPL': 'soccer_epl',
+    'NFL': 'americanfootball_nfl',
+    'MLB': 'baseball_mlb'
+  };
+  const sport = sportMap[match.league] || 'basketball_nba';
+  const sportName = match.league as 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
-  // Fetch injury data for NBA matches
+  // Fetch injury data for NBA matches (other sports use different injury sources)
   const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
 
   // Format game date for more targeted recap search

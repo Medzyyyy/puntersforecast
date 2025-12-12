@@ -4338,8 +4338,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { league, limitPerTeam } = req.body;
       
-      if (!league || (league !== 'NBA' && league !== 'EPL')) {
-        return res.status(400).json({ message: "Invalid league. Must be 'NBA' or 'EPL'" });
+      if (!league || !['NBA', 'EPL', 'NFL', 'MLB'].includes(league)) {
+        return res.status(400).json({ message: "Invalid league. Must be 'NBA', 'EPL', 'NFL', or 'MLB'" });
       }
       
       const limit = limitPerTeam || 5;

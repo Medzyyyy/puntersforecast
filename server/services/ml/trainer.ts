@@ -10,7 +10,7 @@
  * Requirements:
  * - Minimum 100 completed matches with predictions
  * - Only trains on decisive outcomes (excludes draws for binary classification)
- * - Separate models per league (NBA vs EPL have different dynamics)
+ * - Separate models per league (NBA, EPL, NFL, MLB have different dynamics)
  */
 
 import { db } from "../../db";
@@ -202,8 +202,8 @@ export async function trainAllModels(): Promise<void> {
   // Determine current season
   const currentSeason = getSeasonFromDate(new Date());
   
-  // Train for both leagues
-  const leagues = ["NBA", "EPL"];
+  // Train for all four leagues
+  const leagues = ["NBA", "EPL", "NFL", "MLB"];
   
   for (const league of leagues) {
     await trainModelForSeason(league, currentSeason);
