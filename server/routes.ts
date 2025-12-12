@@ -3556,7 +3556,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? allMatches.filter(m => m.status === status)
         : allMatches;
       
-      res.json(matches);
+      // Add team names for each match
+      const matchesWithTeamNames = await Promise.all(
+        matches.map(async (match) => {
+          const homeTeam = await storage.getTeam(match.homeTeamId);
+          const awayTeam = await storage.getTeam(match.awayTeamId);
+          return {
+            ...match,
+            homeTeamName: homeTeam?.name || homeTeam?.abbreviation || match.homeTeamId,
+            awayTeamName: awayTeam?.name || awayTeam?.abbreviation || match.awayTeamId,
+            homeTeamAbbr: homeTeam?.abbreviation || match.homeTeamId,
+            awayTeamAbbr: awayTeam?.abbreviation || match.awayTeamId,
+          };
+        })
+      );
+      
+      res.json(matchesWithTeamNames);
     } catch (error) {
       console.error("Error fetching matches:", error);
       res.status(500).json({ message: "Failed to fetch matches" });

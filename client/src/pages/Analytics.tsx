@@ -141,6 +141,8 @@ interface UpcomingMatch {
   id: string;
   homeTeamId: string;
   awayTeamId: string;
+  homeTeamName: string;
+  awayTeamName: string;
   league: string;
   startTime: string;
   status: string;
@@ -346,7 +348,7 @@ function ModeratorTipsSection() {
                       setNewTip(prev => ({ 
                         ...prev, 
                         matchId: e.target.value,
-                        description: `${selectedMatch.awayTeamId} @ ${selectedMatch.homeTeamId}`,
+                        description: `${selectedMatch.awayTeamName} @ ${selectedMatch.homeTeamName}`,
                         eventDate: matchDate.toISOString().split('T')[0]
                       }));
                     } else {
@@ -363,7 +365,7 @@ function ModeratorTipsSection() {
                     const timeStr = matchDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
                     return (
                       <option key={match.id} value={match.id}>
-                        {match.awayTeamId} @ {match.homeTeamId} - {dateStr} {timeStr}
+                        {match.awayTeamName} @ {match.homeTeamName} - {dateStr} {timeStr}
                       </option>
                     );
                   })}
