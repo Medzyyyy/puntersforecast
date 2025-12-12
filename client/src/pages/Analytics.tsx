@@ -138,8 +138,61 @@ interface ModeratorTipStats {
 }
 
 function ModeratorTipsSection() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newTip, setNewTip] = useState({
+    tipType: 'moneyline',
+    league: 'NBA',
+    description: '',
+    odds: 0,
+    stake: 1,
+    eventDate: new Date().toISOString().split('T')[0],
+    notes: ''
+  });
+  
+  const isModerator = user?.isModerator || user?.isAdmin;
+  
   const { data, isLoading } = useQuery<{ tips: ModeratorTip[]; stats: ModeratorTipStats }>({
     queryKey: ['/api/moderator-tips'],
+  });
+
+  const createTipMutation = useMutation({
+    mutationFn: async (tipData: typeof newTip) => {
+      const response = await apiRequest('POST', '/api/moderator-tips', tipData);
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Tip created successfully" });
+      queryClient.invalidateQueries({ queryKey: ['/api/moderator-tips'] });
+      setShowAddForm(false);
+      setNewTip({
+        tipType: 'moneyline',
+        league: 'NBA',
+        description: '',
+        odds: 0,
+        stake: 1,
+        eventDate: new Date().toISOString().split('T')[0],
+        notes: ''
+      });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to create tip", description: error?.message, variant: "destructive" });
+    }
+  });
+
+  const gradeTipMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      const response = await apiRequest('PATCH', `/api/moderator-tips/${id}/grade`, { status });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Tip graded successfully" });
+      queryClient.invalidateQueries({ queryKey: ['/api/moderator-tips'] });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to grade tip", description: error?.message, variant: "destructive" });
+    }
   });
 
   const tips = data?.tips || [];
@@ -196,10 +249,126 @@ function ModeratorTipsSection() {
 
   return (
     <div>
-      <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-        <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MODERATOR TIPS</h2>
+      <div className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MODERATOR TIPS</h2>
+        </div>
+        {isModerator && (
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={() => setShowAddForm(!showAddForm)}
+            data-testid="button-add-tip"
+          >
+            {showAddForm ? 'CANCEL' : '+ ADD TIP'}
+          </Button>
+        )}
       </div>
+
+      {/* Add Tip Form (Moderator Only) */}
+      {isModerator && showAddForm && (
+        <Card className="border-2 border-foreground rounded-none mb-4">
+          <CardContent className="p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">TIP TYPE</label>
+                <select 
+                  value={newTip.tipType}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, tipType: e.target.value }))}
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="select-tip-type"
+                >
+                  <option value="moneyline">Moneyline</option>
+                  <option value="spread">Spread</option>
+                  <option value="total">Total (O/U)</option>
+                  <option value="prop">Player Prop</option>
+                  <option value="parlay">Parlay</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">LEAGUE</label>
+                <select 
+                  value={newTip.league}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, league: e.target.value }))}
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="select-league"
+                >
+                  <option value="NBA">NBA</option>
+                  <option value="EPL">EPL</option>
+                  <option value="NFL">NFL</option>
+                  <option value="MLB">MLB</option>
+                  <option value="">Multi-Sport</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">EVENT DATE</label>
+                <input 
+                  type="date"
+                  value={newTip.eventDate}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, eventDate: e.target.value }))}
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="input-event-date"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="text-xs font-mono text-muted-foreground">DESCRIPTION</label>
+                <input 
+                  type="text"
+                  value={newTip.description}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, description: e.target.value }))}
+                  placeholder="e.g., Lakers -5.5 vs Celtics"
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="input-description"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">ODDS (American)</label>
+                <input 
+                  type="number"
+                  value={newTip.odds}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, odds: parseInt(e.target.value) || 0 }))}
+                  placeholder="-110"
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="input-odds"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">STAKE (Units)</label>
+                <input 
+                  type="number"
+                  value={newTip.stake}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, stake: parseFloat(e.target.value) || 1 }))}
+                  min="0.5"
+                  step="0.5"
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="input-stake"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">NOTES (Optional)</label>
+                <input 
+                  type="text"
+                  value={newTip.notes}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Brief reasoning..."
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="input-notes"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end mt-4">
+              <Button 
+                onClick={() => createTipMutation.mutate(newTip)}
+                disabled={!newTip.description || createTipMutation.isPending}
+                data-testid="button-submit-tip"
+              >
+                {createTipMutation.isPending ? 'CREATING...' : 'CREATE TIP'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Performance Stats Banner */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-4">
@@ -275,6 +444,55 @@ function ModeratorTipsSection() {
                 {tip.notes && (
                   <div className="mt-2 pt-2 border-t border-current/20">
                     <div className="text-xs font-mono text-muted-foreground">{tip.notes}</div>
+                  </div>
+                )}
+                
+                {/* Moderator Grading Buttons */}
+                {isModerator && (
+                  <div className="mt-3 pt-3 border-t border-current/20">
+                    <div className="text-xs font-mono text-muted-foreground mb-2">GRADE TIP:</div>
+                    <div className="flex gap-2 flex-wrap">
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="text-green-500 border-green-500 hover:bg-green-500/20"
+                        onClick={() => gradeTipMutation.mutate({ id: tip.id, status: 'won' })}
+                        disabled={gradeTipMutation.isPending}
+                        data-testid={`button-grade-won-${tip.id}`}
+                      >
+                        WON
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="text-red-500 border-red-500 hover:bg-red-500/20"
+                        onClick={() => gradeTipMutation.mutate({ id: tip.id, status: 'lost' })}
+                        disabled={gradeTipMutation.isPending}
+                        data-testid={`button-grade-lost-${tip.id}`}
+                      >
+                        LOST
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="text-yellow-500 border-yellow-500 hover:bg-yellow-500/20"
+                        onClick={() => gradeTipMutation.mutate({ id: tip.id, status: 'push' })}
+                        disabled={gradeTipMutation.isPending}
+                        data-testid={`button-grade-push-${tip.id}`}
+                      >
+                        PUSH
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="text-muted-foreground border-muted-foreground hover:bg-muted/20"
+                        onClick={() => gradeTipMutation.mutate({ id: tip.id, status: 'void' })}
+                        disabled={gradeTipMutation.isPending}
+                        data-testid={`button-grade-void-${tip.id}`}
+                      >
+                        VOID
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
