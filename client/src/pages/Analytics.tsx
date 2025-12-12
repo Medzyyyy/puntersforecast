@@ -613,6 +613,8 @@ function AnalyticsContent() {
   const [teamB, setTeamB] = useState<string>("");
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin' || user?.role === 'moderator';
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics'],
@@ -698,30 +700,32 @@ function AnalyticsContent() {
                 WINNING EDGE ANALYTICS
               </h1>
             </div>
-            <div className="hidden sm:flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => batchValidateMutation.mutate()}
-                disabled={batchValidateMutation.isPending}
-                data-testid="button-batch-validate"
-                className="font-mono"
-              >
-                <RefreshCw className={`w-4 h-4 mr-2 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
-                {batchValidateMutation.isPending ? 'VALIDATING...' : 'VALIDATE MEMORIES'}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => recalculateEloMutation.mutate()}
-                disabled={recalculateEloMutation.isPending}
-                data-testid="button-recalculate-elo"
-                className="font-mono"
-              >
-                <Gauge className={`w-4 h-4 mr-2 ${recalculateEloMutation.isPending ? 'animate-spin' : ''}`} />
-                {recalculateEloMutation.isPending ? 'RECALCULATING...' : 'VALIDATE ELO'}
-              </Button>
-            </div>
+            {isAdmin && (
+              <div className="hidden sm:flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => batchValidateMutation.mutate()}
+                  disabled={batchValidateMutation.isPending}
+                  data-testid="button-batch-validate"
+                  className="font-mono"
+                >
+                  <RefreshCw className={`w-4 h-4 mr-2 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
+                  {batchValidateMutation.isPending ? 'VALIDATING...' : 'VALIDATE MEMORIES'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => recalculateEloMutation.mutate()}
+                  disabled={recalculateEloMutation.isPending}
+                  data-testid="button-recalculate-elo"
+                  className="font-mono"
+                >
+                  <Gauge className={`w-4 h-4 mr-2 ${recalculateEloMutation.isPending ? 'animate-spin' : ''}`} />
+                  {recalculateEloMutation.isPending ? 'RECALCULATING...' : 'VALIDATE ELO'}
+                </Button>
+              </div>
+            )}
           </div>
           <p className="font-mono text-xs sm:text-sm text-muted-foreground ml-7 sm:ml-9 lg:ml-12">
             Pro Punter Competitive Intelligence • Deep Analytics for Maximum Betting Edge
