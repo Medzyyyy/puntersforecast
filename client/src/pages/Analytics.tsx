@@ -137,6 +137,15 @@ interface ModeratorTipStats {
   unitsProfitLoss: number;
 }
 
+interface UpcomingMatch {
+  id: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  league: string;
+  startTime: string;
+  status: string;
+}
+
 function ModeratorTipsSection() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -144,6 +153,7 @@ function ModeratorTipsSection() {
   const [newTip, setNewTip] = useState({
     tipType: 'moneyline',
     league: 'NBA',
+    matchId: '',
     description: '',
     odds: 0,
     stake: 1,
@@ -157,6 +167,19 @@ function ModeratorTipsSection() {
     queryKey: ['/api/moderator-tips'],
   });
 
+  const { data: allMatches } = useQuery<UpcomingMatch[]>({
+    queryKey: ['/api/matches', 'SCHEDULED'],
+    queryFn: async () => {
+      const response = await fetch('/api/matches?status=SCHEDULED');
+      return response.json();
+    },
+    enabled: showAddForm,
+  });
+
+  const upcomingMatches = (allMatches || [])
+    .filter(m => newTip.league === '' || m.league === newTip.league)
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+
   const createTipMutation = useMutation({
     mutationFn: async (tipData: typeof newTip) => {
       const response = await apiRequest('POST', '/api/moderator-tips', tipData);
@@ -169,6 +192,7 @@ function ModeratorTipsSection() {
       setNewTip({
         tipType: 'moneyline',
         league: 'NBA',
+        matchId: '',
         description: '',
         odds: 0,
         stake: 1,
@@ -290,7 +314,7 @@ function ModeratorTipsSection() {
                 <label className="text-xs font-mono text-muted-foreground">LEAGUE</label>
                 <select 
                   value={newTip.league}
-                  onChange={(e) => setNewTip(prev => ({ ...prev, league: e.target.value }))}
+                  onChange={(e) => setNewTip(prev => ({ ...prev, league: e.target.value, matchId: '', description: '' }))}
                   className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
                   data-testid="select-league"
                 >
@@ -312,15 +336,41 @@ function ModeratorTipsSection() {
                 />
               </div>
               <div className="sm:col-span-2 lg:col-span-3">
-                <label className="text-xs font-mono text-muted-foreground">DESCRIPTION</label>
-                <input 
-                  type="text"
-                  value={newTip.description}
-                  onChange={(e) => setNewTip(prev => ({ ...prev, description: e.target.value }))}
-                  placeholder="e.g., Lakers -5.5 vs Celtics"
+                <label className="text-xs font-mono text-muted-foreground">MATCHUP</label>
+                <select 
+                  value={newTip.matchId}
+                  onChange={(e) => {
+                    const selectedMatch = upcomingMatches.find(m => m.id === e.target.value);
+                    if (selectedMatch) {
+                      const matchDate = new Date(selectedMatch.startTime);
+                      setNewTip(prev => ({ 
+                        ...prev, 
+                        matchId: e.target.value,
+                        description: `${selectedMatch.awayTeamId} @ ${selectedMatch.homeTeamId}`,
+                        eventDate: matchDate.toISOString().split('T')[0]
+                      }));
+                    } else {
+                      setNewTip(prev => ({ ...prev, matchId: '', description: '' }));
+                    }
+                  }}
                   className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
-                  data-testid="input-description"
-                />
+                  data-testid="select-matchup"
+                >
+                  <option value="">-- Select Upcoming Match --</option>
+                  {upcomingMatches.map(match => {
+                    const matchDate = new Date(match.startTime);
+                    const dateStr = matchDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                    const timeStr = matchDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+                    return (
+                      <option key={match.id} value={match.id}>
+                        {match.awayTeamId} @ {match.homeTeamId} - {dateStr} {timeStr}
+                      </option>
+                    );
+                  })}
+                </select>
+                {upcomingMatches.length === 0 && newTip.league && (
+                  <p className="text-xs text-muted-foreground mt-1 font-mono">No upcoming {newTip.league} matches found</p>
+                )}
               </div>
               <div>
                 <label className="text-xs font-mono text-muted-foreground">ODDS (American)</label>
@@ -360,7 +410,7 @@ function ModeratorTipsSection() {
             <div className="flex justify-end mt-4">
               <Button 
                 onClick={() => createTipMutation.mutate(newTip)}
-                disabled={!newTip.description || createTipMutation.isPending}
+                disabled={!newTip.matchId || createTipMutation.isPending}
                 data-testid="button-submit-tip"
               >
                 {createTipMutation.isPending ? 'CREATING...' : 'CREATE TIP'}
