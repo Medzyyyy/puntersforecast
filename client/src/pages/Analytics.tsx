@@ -278,7 +278,7 @@ function ModeratorTipsSection() {
       <div className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4">
         <div className="flex items-center gap-2 sm:gap-3">
           <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MODERATOR TIPS</h2>
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">Daily Forecast</h2>
         </div>
         {isModerator && (
           <Button 
@@ -291,7 +291,6 @@ function ModeratorTipsSection() {
           </Button>
         )}
       </div>
-
       {/* Add Tip Form (Moderator Only) */}
       {isModerator && showAddForm && (
         <Card className="border-2 border-foreground rounded-none mb-4">
@@ -421,7 +420,6 @@ function ModeratorTipsSection() {
           </CardContent>
         </Card>
       )}
-
       {/* Performance Stats Banner */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-4">
         <div className="border-2 border-foreground rounded-none p-2 sm:p-3 text-center" data-testid="stat-record">
@@ -452,7 +450,6 @@ function ModeratorTipsSection() {
           </div>
         </div>
       </div>
-
       {/* Active Tips */}
       {pendingTips.length > 0 && (
         <div className="mb-4">
@@ -552,7 +549,6 @@ function ModeratorTipsSection() {
           </div>
         </div>
       )}
-
       {/* Recent Results */}
       {gradedTips.length > 0 && (
         <div>
@@ -592,7 +588,6 @@ function ModeratorTipsSection() {
           </div>
         </div>
       )}
-
       {tips.length === 0 && (
         <Card className="border-2 border-foreground rounded-none">
           <CardContent className="p-6">
