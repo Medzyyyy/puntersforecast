@@ -141,6 +141,8 @@ function ModeratorTipsSection() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [showAddForm, setShowAddForm] = useState(false);
+  const [teamA, setTeamA] = useState('');
+  const [teamB, setTeamB] = useState('');
   const [newTip, setNewTip] = useState({
     tipType: 'moneyline',
     league: 'NBA',
@@ -157,6 +159,16 @@ function ModeratorTipsSection() {
     queryKey: ['/api/moderator-tips'],
   });
 
+  // Fetch teams for dropdown
+  const { data: analytics } = useQuery<AnalyticsData>({
+    queryKey: ['/api/analytics'],
+  });
+
+  // Get teams filtered by selected league
+  const availableTeams = (analytics?.teamRankings || [])
+    .filter(team => !newTip.league || team.league === newTip.league)
+    .sort((a, b) => a.teamName.localeCompare(b.teamName));
+
   const createTipMutation = useMutation({
     mutationFn: async (tipData: typeof newTip) => {
       const response = await apiRequest('POST', '/api/moderator-tips', tipData);
@@ -166,6 +178,8 @@ function ModeratorTipsSection() {
       toast({ title: "Tip created successfully" });
       queryClient.invalidateQueries({ queryKey: ['/api/moderator-tips'] });
       setShowAddForm(false);
+      setTeamA('');
+      setTeamB('');
       setNewTip({
         tipType: 'moneyline',
         league: 'NBA',
@@ -290,7 +304,11 @@ function ModeratorTipsSection() {
                 <label className="text-xs font-mono text-muted-foreground">LEAGUE</label>
                 <select 
                   value={newTip.league}
-                  onChange={(e) => setNewTip(prev => ({ ...prev, league: e.target.value }))}
+                  onChange={(e) => {
+                    setTeamA('');
+                    setTeamB('');
+                    setNewTip(prev => ({ ...prev, league: e.target.value, description: '' }));
+                  }}
                   className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
                   data-testid="select-league"
                 >
@@ -311,16 +329,63 @@ function ModeratorTipsSection() {
                   data-testid="input-event-date"
                 />
               </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">TEAM A (Your Pick)</label>
+                <select 
+                  value={teamA}
+                  onChange={(e) => {
+                    setTeamA(e.target.value);
+                    if (e.target.value && teamB) {
+                      setNewTip(prev => ({ ...prev, description: `${e.target.value} vs ${teamB}` }));
+                    } else if (e.target.value) {
+                      setNewTip(prev => ({ ...prev, description: e.target.value }));
+                    }
+                  }}
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="select-team-a"
+                >
+                  <option value="">Select team...</option>
+                  {availableTeams.map(team => (
+                    <option key={team.teamName} value={team.teamName} disabled={team.teamName === teamB}>
+                      {team.teamName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-mono text-muted-foreground">TEAM B (Opponent)</label>
+                <select 
+                  value={teamB}
+                  onChange={(e) => {
+                    setTeamB(e.target.value);
+                    if (teamA && e.target.value) {
+                      setNewTip(prev => ({ ...prev, description: `${teamA} vs ${e.target.value}` }));
+                    }
+                  }}
+                  className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
+                  data-testid="select-team-b"
+                >
+                  <option value="">Select opponent...</option>
+                  {availableTeams.map(team => (
+                    <option key={team.teamName} value={team.teamName} disabled={team.teamName === teamA}>
+                      {team.teamName}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="sm:col-span-2 lg:col-span-3">
-                <label className="text-xs font-mono text-muted-foreground">DESCRIPTION</label>
+                <label className="text-xs font-mono text-muted-foreground">BET DETAILS (Optional)</label>
                 <input 
                   type="text"
                   value={newTip.description}
                   onChange={(e) => setNewTip(prev => ({ ...prev, description: e.target.value }))}
-                  placeholder="e.g., Lakers -5.5 vs Celtics"
+                  placeholder="e.g., Lakers -5.5 or Over 220.5"
                   className="w-full mt-1 p-2 bg-background border-2 border-foreground rounded-none font-mono text-sm"
                   data-testid="input-description"
                 />
+                <div className="text-xs text-muted-foreground mt-1 font-mono">
+                  {teamA && teamB ? `Preview: ${newTip.description}` : 'Select both teams to auto-fill, then add spread/line if needed'}
+                </div>
               </div>
               <div>
                 <label className="text-xs font-mono text-muted-foreground">ODDS (American)</label>
@@ -360,7 +425,7 @@ function ModeratorTipsSection() {
             <div className="flex justify-end mt-4">
               <Button 
                 onClick={() => createTipMutation.mutate(newTip)}
-                disabled={!newTip.description || createTipMutation.isPending}
+                disabled={!teamA || createTipMutation.isPending}
                 data-testid="button-submit-tip"
               >
                 {createTipMutation.isPending ? 'CREATING...' : 'CREATE TIP'}
