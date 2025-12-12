@@ -110,70 +110,72 @@ interface UncertaintyData {
   category?: string;
 }
 
-interface BettingTip {
-  matchId: string;
-  league: string;
-  homeTeam: string;
-  awayTeam: string;
-  startTime: string;
-  machinePick: string;
-  pickedTeam: string;
-  confidence: number;
-  bestBetType: string;
+interface ModeratorTip {
+  id: string;
+  moderatorId: string;
+  tipType: string;
+  league: string | null;
+  matchId: string | null;
+  description: string;
   odds: number;
-  line: number | null;
-  riskTier: 'SAFE' | 'MEDIUM' | 'HIGH';
-  expectedValue: string;
-  impliedProbability: string;
-  potentialPayout: string;
-  lineMovement: string;
-  propTip: {
-    playerName: string;
-    statType: string;
-    line: number;
-    pick: string;
-    confidence: number;
-    rationale: string;
-  } | null;
+  stake: number;
+  status: 'pending' | 'won' | 'lost' | 'push' | 'void';
+  profitLoss: number | null;
+  notes: string | null;
+  eventDate: string;
+  gradedAt: string | null;
+  createdAt: string;
 }
 
-function BettingTipsSection() {
-  const { data: bettingTipsData, isLoading } = useQuery<{ count: number; tips: BettingTip[] }>({
-    queryKey: ['/api/betting-tips'],
+interface ModeratorTipStats {
+  totalTips: number;
+  won: number;
+  lost: number;
+  push: number;
+  pending: number;
+  winRate: number;
+  unitsProfitLoss: number;
+}
+
+function ModeratorTipsSection() {
+  const { data, isLoading } = useQuery<{ tips: ModeratorTip[]; stats: ModeratorTipStats }>({
+    queryKey: ['/api/moderator-tips'],
   });
 
-  const tips = bettingTipsData?.tips || [];
+  const tips = data?.tips || [];
+  const stats = data?.stats || { totalTips: 0, won: 0, lost: 0, push: 0, pending: 0, winRate: 0, unitsProfitLoss: 0 };
   
-  // Separate tips by risk tier
-  const highRiskTips = tips.filter(t => t.riskTier === 'HIGH');
-  const mediumRiskTips = tips.filter(t => t.riskTier === 'MEDIUM');
-  const safeTips = tips.filter(t => t.riskTier === 'SAFE');
-
-  const getRiskColor = (tier: string) => {
-    switch (tier) {
-      case 'HIGH': return 'border-red-500 bg-red-500/10';
-      case 'MEDIUM': return 'border-orange-500 bg-orange-500/10';
-      case 'SAFE': return 'border-green-500 bg-green-500/10';
-      default: return 'border-foreground';
-    }
-  };
-
-  const getRiskBadgeColor = (tier: string) => {
-    switch (tier) {
-      case 'HIGH': return 'text-red-500';
-      case 'MEDIUM': return 'text-orange-500';
-      case 'SAFE': return 'text-green-500';
-      default: return '';
-    }
-  };
+  const pendingTips = tips.filter(t => t.status === 'pending');
+  const gradedTips = tips.filter(t => t.status !== 'pending');
 
   const formatOdds = (odds: number) => {
     return odds > 0 ? `+${odds}` : `${odds}`;
   };
 
-  const formatTime = (startTime: string) => {
-    const date = new Date(startTime);
-    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'won': return 'text-green-500 border-green-500';
+      case 'lost': return 'text-red-500 border-red-500';
+      case 'push': return 'text-yellow-500 border-yellow-500';
+      case 'void': return 'text-muted-foreground border-muted-foreground';
+      default: return 'text-blue-500 border-blue-500';
+    }
+  };
+
+  const getTipTypeLabel = (type: string) => {
+    switch (type) {
+      case 'prop': return 'PROP';
+      case 'moneyline': return 'ML';
+      case 'spread': return 'SPREAD';
+      case 'total': return 'O/U';
+      case 'parlay': return 'PARLAY';
+      default: return type.toUpperCase();
+    }
   };
 
   if (isLoading) {
@@ -181,146 +183,153 @@ function BettingTipsSection() {
       <div>
         <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
           <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">HIGH RISK / HIGH REWARD BETTING TIPS</h2>
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MODERATOR TIPS</h2>
         </div>
         <Card className="border-2 border-foreground rounded-none">
           <CardContent className="p-6">
-            <div className="text-center text-muted-foreground font-mono">Loading betting tips...</div>
+            <div className="text-center text-muted-foreground font-mono">Loading tips...</div>
           </CardContent>
         </Card>
       </div>
     );
   }
-
-  if (tips.length === 0) {
-    return (
-      <div>
-        <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-          <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">HIGH RISK / HIGH REWARD BETTING TIPS</h2>
-        </div>
-        <Card className="border-2 border-foreground rounded-none">
-          <CardContent className="p-6">
-            <div className="text-center text-muted-foreground font-mono">No betting tips available for today</div>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  const renderTipCard = (tip: BettingTip) => (
-    <div 
-      key={tip.matchId} 
-      className={`border-2 rounded-none p-3 sm:p-4 ${getRiskColor(tip.riskTier)}`}
-      data-testid={`card-betting-tip-${tip.matchId}`}
-    >
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex-1">
-          <div className="font-mono text-xs text-muted-foreground">{tip.league} • {formatTime(tip.startTime)}</div>
-          <div className="font-mono font-bold text-sm sm:text-base mt-1">
-            {tip.homeTeam} vs {tip.awayTeam}
-          </div>
-          <div className="font-mono text-xs mt-1">
-            <span className="text-muted-foreground">Pick:</span> {tip.pickedTeam}
-          </div>
-        </div>
-        <div className={`font-mono font-bold text-xs px-2 py-1 border-2 rounded-none ${getRiskColor(tip.riskTier)} ${getRiskBadgeColor(tip.riskTier)}`}>
-          {tip.riskTier}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-current/20">
-        <div>
-          <div className="text-xs text-muted-foreground font-mono">BET TYPE</div>
-          <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">
-            {tip.bestBetType.toUpperCase()}
-            {tip.line !== null && <span className="text-muted-foreground ml-1">({tip.line > 0 ? '+' : ''}{tip.line})</span>}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground font-mono">ODDS</div>
-          <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">{formatOdds(tip.odds)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground font-mono">EV</div>
-          <div className={`font-mono font-bold text-xs sm:text-sm mt-0.5 ${parseFloat(tip.expectedValue) > 0 ? 'text-green-500' : 'text-red-500'}`}>
-            {parseFloat(tip.expectedValue) > 0 ? '+' : ''}{tip.expectedValue}%
-          </div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground font-mono">PAYOUT</div>
-          <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">${tip.potentialPayout}</div>
-        </div>
-      </div>
-
-      <div className="mt-2 pt-2 border-t border-current/20">
-        <div className="text-xs font-mono text-muted-foreground">
-          Confidence: <span className="text-foreground font-bold">{tip.confidence}%</span> • 
-          Market: <span className="text-foreground">{tip.impliedProbability}%</span>
-        </div>
-        <div className="text-xs font-mono text-muted-foreground mt-1">
-          {tip.lineMovement}
-        </div>
-      </div>
-
-      {tip.propTip && (
-        <div className="mt-3 pt-3 border-t border-current/20">
-          <div className="text-xs font-mono text-muted-foreground mb-1">🎯 PROP TIP</div>
-          <div className="font-mono text-xs sm:text-sm">
-            <span className="font-bold">{tip.propTip.playerName}</span> {tip.propTip.statType} {tip.propTip.pick} {tip.propTip.line}
-          </div>
-          <div className="text-xs font-mono text-muted-foreground mt-1">
-            {tip.propTip.rationale}
-          </div>
-        </div>
-      )}
-    </div>
-  );
 
   return (
     <div>
       <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
         <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">HIGH RISK / HIGH REWARD BETTING TIPS</h2>
+        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MODERATOR TIPS</h2>
       </div>
 
-      <div className="space-y-4">
-        {/* High Risk Section */}
-        {highRiskTips.length > 0 && (
-          <div>
-            <h3 className="text-sm font-mono font-bold text-red-500 mb-2 flex items-center gap-2">
-              🔥 HIGH RISK - BIG UNDERDOGS ({highRiskTips.length})
-            </h3>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {highRiskTips.map(renderTipCard)}
-            </div>
+      {/* Performance Stats Banner */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-4">
+        <div className="border-2 border-foreground rounded-none p-2 sm:p-3 text-center" data-testid="stat-record">
+          <div className="text-xs text-muted-foreground font-mono">RECORD</div>
+          <div className="font-mono font-bold text-sm sm:text-lg mt-1">
+            <span className="text-green-500">{stats.won}</span>
+            <span className="text-muted-foreground">-</span>
+            <span className="text-red-500">{stats.lost}</span>
+            {stats.push > 0 && <span className="text-yellow-500">-{stats.push}</span>}
           </div>
-        )}
-
-        {/* Medium Risk Section */}
-        {mediumRiskTips.length > 0 && (
-          <div>
-            <h3 className="text-sm font-mono font-bold text-orange-500 mb-2 flex items-center gap-2">
-              ⚡ MEDIUM RISK - BALANCED VALUE ({mediumRiskTips.length})
-            </h3>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {mediumRiskTips.map(renderTipCard)}
-            </div>
+        </div>
+        <div className="border-2 border-foreground rounded-none p-2 sm:p-3 text-center" data-testid="stat-winrate">
+          <div className="text-xs text-muted-foreground font-mono">WIN RATE</div>
+          <div className={`font-mono font-bold text-sm sm:text-lg mt-1 ${stats.winRate >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+            {stats.winRate.toFixed(1)}%
           </div>
-        )}
-
-        {/* Safe Bets Section */}
-        {safeTips.length > 0 && (
-          <div>
-            <h3 className="text-sm font-mono font-bold text-green-500 mb-2 flex items-center gap-2">
-              ✅ SAFE BETS - HIGH CONFIDENCE ({safeTips.length})
-            </h3>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {safeTips.map(renderTipCard)}
-            </div>
+        </div>
+        <div className="border-2 border-foreground rounded-none p-2 sm:p-3 text-center" data-testid="stat-units">
+          <div className="text-xs text-muted-foreground font-mono">UNITS P/L</div>
+          <div className={`font-mono font-bold text-sm sm:text-lg mt-1 ${stats.unitsProfitLoss >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+            {stats.unitsProfitLoss >= 0 ? '+' : ''}{stats.unitsProfitLoss.toFixed(2)}u
           </div>
-        )}
+        </div>
+        <div className="border-2 border-foreground rounded-none p-2 sm:p-3 text-center" data-testid="stat-pending">
+          <div className="text-xs text-muted-foreground font-mono">PENDING</div>
+          <div className="font-mono font-bold text-sm sm:text-lg mt-1 text-blue-500">
+            {stats.pending}
+          </div>
+        </div>
       </div>
+
+      {/* Active Tips */}
+      {pendingTips.length > 0 && (
+        <div className="mb-4">
+          <h3 className="text-sm font-mono font-bold text-blue-500 mb-2">ACTIVE TIPS ({pendingTips.length})</h3>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {pendingTips.map(tip => (
+              <div 
+                key={tip.id} 
+                className="border-2 border-blue-500 bg-blue-500/10 rounded-none p-3 sm:p-4"
+                data-testid={`card-tip-${tip.id}`}
+              >
+                <div className="flex items-start justify-between mb-2">
+                  <div className="flex-1">
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {tip.league || 'MULTI'} | {getTipTypeLabel(tip.tipType)} | {formatDate(tip.eventDate)}
+                    </div>
+                    <div className="font-mono font-bold text-sm sm:text-base mt-1">
+                      {tip.description}
+                    </div>
+                  </div>
+                  <div className="font-mono font-bold text-xs px-2 py-1 border-2 border-blue-500 text-blue-500 rounded-none">
+                    PENDING
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-current/20">
+                  <div>
+                    <div className="text-xs text-muted-foreground font-mono">ODDS</div>
+                    <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">{formatOdds(tip.odds)}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground font-mono">STAKE</div>
+                    <div className="font-mono font-bold text-xs sm:text-sm mt-0.5">{tip.stake}u</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground font-mono">TO WIN</div>
+                    <div className="font-mono font-bold text-xs sm:text-sm mt-0.5 text-green-500">
+                      +{(tip.odds > 0 ? tip.stake * (tip.odds / 100) : tip.stake * (100 / Math.abs(tip.odds))).toFixed(2)}u
+                    </div>
+                  </div>
+                </div>
+                {tip.notes && (
+                  <div className="mt-2 pt-2 border-t border-current/20">
+                    <div className="text-xs font-mono text-muted-foreground">{tip.notes}</div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent Results */}
+      {gradedTips.length > 0 && (
+        <div>
+          <h3 className="text-sm font-mono font-bold text-muted-foreground mb-2">RECENT RESULTS ({gradedTips.length})</h3>
+          <div className="border-2 border-foreground rounded-none max-h-[300px] overflow-y-auto">
+            <table className="w-full font-mono text-xs">
+              <thead>
+                <tr className="border-b-2 border-foreground bg-muted/50">
+                  <th className="p-2 text-left">TIP</th>
+                  <th className="p-2 text-center hidden sm:table-cell">TYPE</th>
+                  <th className="p-2 text-center">ODDS</th>
+                  <th className="p-2 text-center">P/L</th>
+                  <th className="p-2 text-center">RESULT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {gradedTips.slice(0, 20).map(tip => (
+                  <tr key={tip.id} className="border-b border-border last:border-b-0">
+                    <td className="p-2">
+                      <div className="font-bold text-xs truncate max-w-[150px] sm:max-w-[200px]">{tip.description}</div>
+                      <div className="text-muted-foreground text-xs">{formatDate(tip.eventDate)}</div>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">{getTipTypeLabel(tip.tipType)}</td>
+                    <td className="p-2 text-center">{formatOdds(tip.odds)}</td>
+                    <td className={`p-2 text-center font-bold ${(tip.profitLoss || 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                      {(tip.profitLoss || 0) >= 0 ? '+' : ''}{(tip.profitLoss || 0).toFixed(2)}u
+                    </td>
+                    <td className="p-2 text-center">
+                      <span className={`px-2 py-0.5 border rounded-none font-bold ${getStatusColor(tip.status)}`}>
+                        {tip.status.toUpperCase()}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tips.length === 0 && (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6">
+            <div className="text-center text-muted-foreground font-mono">No moderator tips yet</div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -450,7 +459,7 @@ function AnalyticsContent() {
         </div>
 
         {/* BETTING TIPS SECTION */}
-        <BettingTipsSection />
+        <ModeratorTipsSection />
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
