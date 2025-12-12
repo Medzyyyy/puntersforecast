@@ -56,7 +56,7 @@ export default function SubscribeSuccess() {
               className="w-full font-mono"
               data-testid="button-analytics"
             >
-              EXPLORE ANALYTICS
+              EXPLORE PUNTERS FORECAST
             </Button>
           </div>
         </CardContent>

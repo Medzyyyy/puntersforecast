@@ -65,7 +65,7 @@ export function PremiumGuard({ children }: PremiumGuardProps) {
                 <div className="flex items-start gap-3">
                   <TrendingUp className="w-5 h-5 text-blue-500 mt-1 flex-shrink-0" />
                   <div>
-                    <div className="font-mono font-semibold">Full Analytics Dashboard</div>
+                    <div className="font-mono font-semibold">Full Punters Forecast Dashboard</div>
                     <div className="text-sm text-muted-foreground">
                       Access ML metrics, Elo ratings, and team analytics
                     </div>

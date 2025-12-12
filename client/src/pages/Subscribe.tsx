@@ -236,7 +236,7 @@ export default function Subscribe() {
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Full Analytics Dashboard</p>
+                    <p className="font-mono font-semibold">Full Punters Forecast Dashboard</p>
                     <p className="text-sm text-muted-foreground font-mono">
                       ML metrics, power rankings, Elo trends
                     </p>
@@ -297,7 +297,7 @@ export default function Subscribe() {
                 <Link href="/analytics" className="w-full">
                   <Button className="w-full font-mono" data-testid="button-analytics-dashboard">
                     <BarChart3 className="w-4 h-4 mr-2" />
-                    ANALYTICS DASHBOARD
+                    PUNTERS FORECAST
                   </Button>
                 </Link>
                 <Link href="/settings" className="w-full">
