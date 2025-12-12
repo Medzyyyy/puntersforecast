@@ -2183,9 +2183,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       // TEAM POWER RANKINGS - ELO-BASED SYSTEM (SIMPLIFIED)
-      // Get all teams
+      // Get all teams (all four sports)
       const allTeams = await db.query.teams.findMany({
-        where: (teams, { inArray }) => inArray(teams.league, ['NBA', 'EPL']),
+        where: (teams, { inArray }) => inArray(teams.league, ['NBA', 'EPL', 'NFL', 'MLB']),
       });
       
       // Get all Elo ratings for all teams (latest)
