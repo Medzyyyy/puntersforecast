@@ -141,13 +141,19 @@ async function generateMemoriesFromMatch(
   else outcome = "draw";
 
   // Fetch game summary for context (if available)
+  // Currently only NBA has ESPN game summary support
+  // NFL/MLB/EPL will proceed without recap - AI can still generate memories from score
   let gameSummary = "";
-  if (match.league === "NBA" && match.externalId) {
+  if (match.externalId) {
     try {
-      const summary = await fetchNBAGameSummary(match.externalId);
-      if (summary?.article?.headline) {
-        gameSummary = `Recap: ${summary.article.headline}. ${summary.article.description || ""}`;
+      if (match.league === "NBA") {
+        const summary = await fetchNBAGameSummary(match.externalId);
+        if (summary?.article?.headline) {
+          gameSummary = `Recap: ${summary.article.headline}. ${summary.article.description || ""}`;
+        }
       }
+      // NFL, MLB, EPL - no game summary fetch available yet
+      // Memories will be generated based on match result and AI analysis
     } catch (error) {
       console.error(`[MEMORY-BACKFILL] Error fetching game summary:`, error);
     }
