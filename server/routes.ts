@@ -13,7 +13,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema } from "@shared/schema";
 import { eq, sql, desc, and, inArray, lte, gte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -2715,6 +2715,128 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching betting tips:", error);
       res.status(500).json({ message: "Failed to fetch betting tips" });
+    }
+  });
+
+  // ============ MODERATOR TIPS ============
+  
+  // Get all moderator tips (public)
+  app.get('/api/moderator-tips', async (req, res) => {
+    try {
+      const { status } = req.query;
+      const tips = await storage.getModeratorTips({ 
+        status: status as string | undefined 
+      });
+      const stats = await storage.getModeratorTipStats();
+      
+      res.json({ tips, stats });
+    } catch (error) {
+      console.error("Error fetching moderator tips:", error);
+      res.status(500).json({ message: "Failed to fetch moderator tips" });
+    }
+  });
+
+  // Create moderator tip (moderator only)
+  app.post('/api/moderator-tips', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const validatedData = insertModeratorTipSchema.parse({
+        ...req.body,
+        moderatorId: req.user.id,
+      });
+      
+      const tip = await storage.createModeratorTip(validatedData);
+      res.status(201).json(tip);
+    } catch (error: any) {
+      console.error("Error creating moderator tip:", error);
+      res.status(400).json({ message: error.message || "Failed to create tip" });
+    }
+  });
+
+  // Grade moderator tip (moderator only)
+  app.patch('/api/moderator-tips/:id/grade', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const { id } = req.params;
+      const { status } = req.body;
+      
+      if (!['won', 'lost', 'push', 'void'].includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+      
+      const tip = await storage.gradeModeratorTip(id, status, req.user.id);
+      if (!tip) {
+        return res.status(404).json({ message: "Tip not found" });
+      }
+      
+      res.json(tip);
+    } catch (error) {
+      console.error("Error grading moderator tip:", error);
+      res.status(500).json({ message: "Failed to grade tip" });
+    }
+  });
+
+  // Update moderator tip (moderator only)
+  app.patch('/api/moderator-tips/:id', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const { id } = req.params;
+      const tip = await storage.updateModeratorTip(id, req.body);
+      
+      if (!tip) {
+        return res.status(404).json({ message: "Tip not found" });
+      }
+      
+      res.json(tip);
+    } catch (error) {
+      console.error("Error updating moderator tip:", error);
+      res.status(500).json({ message: "Failed to update tip" });
+    }
+  });
+
+  // Delete moderator tip (moderator only)
+  app.delete('/api/moderator-tips/:id', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const { id } = req.params;
+      await storage.deleteModeratorTip(id);
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting moderator tip:", error);
+      res.status(500).json({ message: "Failed to delete tip" });
     }
   });
 
