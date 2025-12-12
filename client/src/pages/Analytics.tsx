@@ -459,133 +459,143 @@ function AnalyticsContent() {
 
         {/* TEAM POWER RANKINGS */}
         <div>
-          <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-            <Brain className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-            <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
+          <div className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 mb-3 sm:mb-4">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Brain className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
+            </div>
+            
+            {/* Sport Filter - moved here to apply to both movers and rankings */}
+            <div className="flex flex-wrap gap-1 sm:gap-2">
+              <Button
+                size="sm"
+                variant={sportFilter === 'ALL' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('ALL')}
+                className="font-mono text-xs"
+                data-testid="button-filter-all"
+              >
+                ALL
+              </Button>
+              <Button
+                size="sm"
+                variant={sportFilter === 'NBA' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('NBA')}
+                className="font-mono text-xs"
+                data-testid="button-filter-nba"
+              >
+                NBA
+              </Button>
+              <Button
+                size="sm"
+                variant={sportFilter === 'EPL' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('EPL')}
+                className="font-mono text-xs"
+                data-testid="button-filter-epl"
+              >
+                EPL
+              </Button>
+              <Button
+                size="sm"
+                variant={sportFilter === 'NFL' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('NFL')}
+                className="font-mono text-xs"
+                data-testid="button-filter-nfl"
+              >
+                NFL
+              </Button>
+              <Button
+                size="sm"
+                variant={sportFilter === 'MLB' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('MLB')}
+                className="font-mono text-xs"
+                data-testid="button-filter-mlb"
+              >
+                MLB
+              </Button>
+            </div>
           </div>
 
-          {/* BIGGEST MOVERS BANNER */}
-          {analytics.biggestMovers && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 lg:gap-4 mb-3 sm:mb-4">
-              {/* Biggest Riser */}
-              <div className="border-2 border-green-500 bg-green-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-up">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1 sm:gap-2">
-                    <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-green-500" />
-                    <div className="text-xs font-mono text-green-500 font-bold">BIGGEST RISER</div>
+          {/* BIGGEST MOVERS BANNER - now filtered by sport */}
+          {(() => {
+            const filteredTeams = analytics.teamRankings.filter(
+              team => sportFilter === 'ALL' || team.league === sportFilter
+            );
+            const biggestRiser = filteredTeams.reduce((max, team) => 
+              team.eloChange > (max?.eloChange || -Infinity) ? team : max, filteredTeams[0]);
+            const biggestFaller = filteredTeams.reduce((min, team) => 
+              team.eloChange < (min?.eloChange || Infinity) ? team : min, filteredTeams[0]);
+            
+            if (!biggestRiser || !biggestFaller) return null;
+            
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 lg:gap-4 mb-3 sm:mb-4">
+                {/* Biggest Riser */}
+                <div className="border-2 border-green-500 bg-green-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-up">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-green-500" />
+                      <div className="text-xs font-mono text-green-500 font-bold">BIGGEST RISER</div>
+                    </div>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-green-500" />
+                      <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-green-500" data-testid="text-biggest-mover-up-change">
+                        {biggestRiser.eloChange > 0 ? '+' : ''}{biggestRiser.eloChange}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 sm:gap-2">
-                    <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-green-500" />
-                    <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-green-500" data-testid="text-biggest-mover-up-change">
-                      +{analytics.biggestMovers.up.eloChange}
-                    </span>
+                  <div className="mt-1 sm:mt-2">
+                    <Link 
+                      href={`/analytics/team/${encodeURIComponent(biggestRiser.teamName)}`}
+                      className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-green-400 transition-colors"
+                      data-testid="link-biggest-mover-up"
+                    >
+                      {biggestRiser.teamName}
+                    </Link>
+                    <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
+                      {biggestRiser.league}
+                    </div>
                   </div>
                 </div>
-                <div className="mt-1 sm:mt-2">
-                  <Link 
-                    href={`/analytics/team/${encodeURIComponent(analytics.biggestMovers.up.teamName)}`}
-                    className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-green-400 transition-colors"
-                    data-testid="link-biggest-mover-up"
-                  >
-                    {analytics.biggestMovers.up.teamName}
-                  </Link>
-                  <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
-                    {analytics.biggestMovers.up.league}
-                  </div>
-                </div>
-              </div>
 
-              {/* Biggest Faller */}
-              <div className="border-2 border-red-500 bg-red-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-down">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1 sm:gap-2">
-                    <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
-                    <div className="text-xs font-mono text-red-500 font-bold">BIGGEST FALLER</div>
+                {/* Biggest Faller */}
+                <div className="border-2 border-red-500 bg-red-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-down">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
+                      <div className="text-xs font-mono text-red-500 font-bold">BIGGEST FALLER</div>
+                    </div>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-500" />
+                      <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-red-500" data-testid="text-biggest-mover-down-change">
+                        {biggestFaller.eloChange}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 sm:gap-2">
-                    <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-500" />
-                    <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-red-500" data-testid="text-biggest-mover-down-change">
-                      {analytics.biggestMovers.down.eloChange}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-1 sm:mt-2">
-                  <Link 
-                    href={`/analytics/team/${encodeURIComponent(analytics.biggestMovers.down.teamName)}`}
-                    className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-red-400 transition-colors"
-                    data-testid="link-biggest-mover-down"
-                  >
-                    {analytics.biggestMovers.down.teamName}
-                  </Link>
-                  <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
-                    {analytics.biggestMovers.down.league}
+                  <div className="mt-1 sm:mt-2">
+                    <Link 
+                      href={`/analytics/team/${encodeURIComponent(biggestFaller.teamName)}`}
+                      className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-red-400 transition-colors"
+                      data-testid="link-biggest-mover-down"
+                    >
+                      {biggestFaller.teamName}
+                    </Link>
+                    <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
+                      {biggestFaller.league}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader className="p-3 sm:p-4 lg:p-6">
-              <div className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 lg:gap-4">
-                <div>
-                  <CardTitle className="text-xs sm:text-sm font-mono">
-                    Teams Ranked by Elo Power Rating
-                  </CardTitle>
-                  <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
-                    Dynamic rating system adjusting with every game. CHG shows 7-day movement.
-                  </p>
-                </div>
-                
-                {/* Sport Filter */}
-                <div className="flex flex-wrap gap-1 sm:gap-2">
-                  <Button
-                    size="sm"
-                    variant={sportFilter === 'ALL' ? 'default' : 'outline'}
-                    onClick={() => setSportFilter('ALL')}
-                    className="font-mono text-xs"
-                    data-testid="button-filter-all"
-                  >
-                    ALL
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={sportFilter === 'NBA' ? 'default' : 'outline'}
-                    onClick={() => setSportFilter('NBA')}
-                    className="font-mono text-xs"
-                    data-testid="button-filter-nba"
-                  >
-                    NBA
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={sportFilter === 'EPL' ? 'default' : 'outline'}
-                    onClick={() => setSportFilter('EPL')}
-                    className="font-mono text-xs"
-                    data-testid="button-filter-epl"
-                  >
-                    EPL
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={sportFilter === 'NFL' ? 'default' : 'outline'}
-                    onClick={() => setSportFilter('NFL')}
-                    className="font-mono text-xs"
-                    data-testid="button-filter-nfl"
-                  >
-                    NFL
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={sportFilter === 'MLB' ? 'default' : 'outline'}
-                    onClick={() => setSportFilter('MLB')}
-                    className="font-mono text-xs"
-                    data-testid="button-filter-mlb"
-                  >
-                    MLB
-                  </Button>
-                </div>
-              </div>
+              <CardTitle className="text-xs sm:text-sm font-mono">
+                Teams Ranked by Elo Power Rating
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
+                Dynamic rating system adjusting with every game. CHG shows 7-day movement.
+              </p>
             </CardHeader>
             <CardContent className="p-2 sm:p-4 lg:p-6">
               {analytics.teamRankings.length === 0 ? (
