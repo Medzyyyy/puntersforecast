@@ -37,6 +37,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **Utility Assistance System:** Fair, dynamic assistance for struggling players, providing extra information tools to the bottom 50% of users.
 *   **NBA Prop Tips Feature:** Player prop tips for NBA matchups, displaying player name, stat type, line, and OVER/UNDER pick, with confidence % and rationale.
 *   **Free AI Analysis:** AI analysis is completely free and accessible to all visitors without login or subscription.
+*   **Moderator Tips System:** Manual betting tips created and tracked by moderators with units profit/loss tracking. Supports multiple tip types (moneyline, spread, totals, props, parlays) across all leagues. Features include performance stats banner (W-L-P record, win rate, units P/L), pending tips display, recent results table, and moderator controls for creating and grading tips (won/lost/push/void).
 
 ### External Dependencies
 
