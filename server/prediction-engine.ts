@@ -1223,10 +1223,11 @@ ${hasHomeStats ? `- Recent Form (last 5): ${homeFormDisplay.join('-')}` : '- ⚠
 AWAY TEAM (${awayTeam.name}):
 ${hasAwayStats ? `- Recent Form (last 5): ${awayFormDisplay.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}${espnTeamStatsInfo}${espnGameStats}`;
 
-  // ESPN News headlines (free, high-quality source)
+  // ESPN News headlines (free, high-quality source) - disabled for now
+  const espnNews: any[] = []; // ESPN news not currently fetched
   const espnNewsHeadlines = espnNews && espnNews.length > 0
     ? `\nESPN ${sportName} HEADLINES (Latest):
-${espnNews.slice(0, 5).filter(a => !a.premium).map(a => `- ${a.headline}`).join('\n')}`
+${espnNews.slice(0, 5).filter((a: any) => !a.premium).map((a: any) => `- ${a.headline}`).join('\n')}`
     : '';
 
   // Combine all news sources
