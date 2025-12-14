@@ -4,7 +4,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RankTag } from "@/components/RankTag";
-import { TrophyBadge } from "@/components/TrophyBadge";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
@@ -185,7 +184,6 @@ export default function Profile() {
                     currentWeeklyChampion={data.user.currentWeeklyChampion}
                     currentMonthlyChampion={data.user.currentMonthlyChampion}
                   />
-                  <TrophyBadge count={data.user.weeklyWinCount} />
                 </CardTitle>
               </div>
             </div>

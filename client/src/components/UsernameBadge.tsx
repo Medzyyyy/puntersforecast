@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { Trophy, Crown } from "lucide-react";
+import { Crown } from "lucide-react";
 
 interface UsernameBadgeProps {
   username: string;
@@ -26,9 +26,9 @@ export function UsernameBadge({
           <Crown className="w-4 h-4 text-purple-500" />
         </span>
       )}
-      {showBadge && currentWeeklyChampion && (
+      {showBadge && currentWeeklyChampion && !currentMonthlyChampion && (
         <span title="Weekly Champion">
-          <Trophy className="w-4 h-4 text-yellow-500" />
+          <Crown className="w-4 h-4 text-yellow-500" />
         </span>
       )}
     </span>
