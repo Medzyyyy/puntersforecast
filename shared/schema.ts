@@ -1115,6 +1115,7 @@ export const powerUpInventory = pgTable("power_up_inventory", {
   powerUpType: varchar("power_up_type").notNull(), // "second_chance", "insight_peek", "consensus_peek", etc.
   quantity: integer("quantity").notNull().default(0),
   grantedAt: timestamp("granted_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
   index("idx_powerup_inventory_user").on(table.userId),
   unique("unique_user_powerup_type").on(table.userId, table.powerUpType),

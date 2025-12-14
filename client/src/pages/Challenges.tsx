@@ -39,7 +39,7 @@ export default function Challenges() {
 
   const completeBountyMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest('/api/bounty/complete', 'POST');
+      const res = await apiRequest('POST', '/api/bounty/complete');
       const data = await res.json();
       
       // If 409 (already completed), show specific message
