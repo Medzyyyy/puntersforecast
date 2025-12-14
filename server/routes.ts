@@ -727,15 +727,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { powerUpInventory, powerUpActivations, picks } = await import("@shared/schema");
       const { eq, and, sql, gt } = await import("drizzle-orm");
       
-      const tacticalPowerUps: { type: string; flag: boolean }[] = [
+      // Inventory-based power-ups (from bounties) - NOT streak_protection which is daily free
+      const inventoryPowerUps: { type: string; flag: boolean }[] = [
         { type: 'second_chance', flag: validated.usedSecondChance || false },
         { type: 'insight_peek', flag: validated.usedInsightPeek || false },
         { type: 'consensus_peek', flag: validated.usedConsensusPeek || false },
-        { type: 'streak_protection', flag: validated.usedStreakProtection || false },
         { type: 'safety_net', flag: validated.usedSafetyNet || false },
+        // NOTE: streak_protection is NOT here - it's a daily free power-up, not from inventory
       ];
       
-      const requestedPowerUps = tacticalPowerUps.filter(p => p.flag);
+      const requestedPowerUps = inventoryPowerUps.filter(p => p.flag);
+      
+      // Handle streak_protection separately (daily free, uses user counter not inventory)
+      if (validated.usedStreakProtection) {
+        if (user.streakProtectionsUsedToday >= 1) {
+          return res.status(400).json({ 
+            message: "You've already used your daily streak protection. Try again tomorrow!"
+          });
+        }
+        // Increment the user's streak protection counter
+        await storage.updateUser(userId, { 
+          streakProtectionsUsedToday: user.streakProtectionsUsedToday + 1 
+        });
+      }
 
       // Use transaction to create pick and consume power-ups atomically
       try {
