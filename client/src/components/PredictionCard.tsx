@@ -140,6 +140,15 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   // State for power-up confirmation
   const [powerUpsConfirmed, setPowerUpsConfirmed] = useState(false);
   
+  // State for consensus data from Consensus Peek power-up
+  const [localConsensusData, setLocalConsensusData] = useState<{
+    agreeCount: number;
+    disagreeCount: number;
+    totalCount: number;
+    agreePercent: number;
+    disagreePercent: number;
+  } | null>(null);
+  
   const countdown = useCountdown(data.match.startTime);
 
   // Load saved power-up state from localStorage on mount
@@ -333,6 +342,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       setUseConsensusPeek(false);
       setUseSafetyNet(false);
       setPowerUpsConfirmed(false);
+      setLocalConsensusData(null);
       
       // Clear localStorage for this match
       const storageKey = `powerups_${data.match.id}`;
@@ -527,23 +537,27 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
 
         </div>
 
-        {/* Community Consensus View - Backend gates this based on authorization */}
-        {!hasPicked && isAuthenticated && data.communityStats && (
+        {/* Community Consensus View - Backend gates this based on authorization OR Consensus Peek power-up */}
+        {!hasPicked && isAuthenticated && (data.communityStats || localConsensusData) && (
           <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
             <div className="font-mono text-xs text-muted-foreground mb-1 flex items-center justify-between">
               <span>COMMUNITY CONSENSUS</span>
-              {data.communityStats.totalCount < 25 && (
+              {((data.communityStats?.totalCount ?? 0) < 25 || localConsensusData) && (
                 <Badge variant="outline" className="text-xs">Consensus Peek Active</Badge>
               )}
             </div>
             <div className="font-mono text-sm">
-              {data.communityStats.totalCount === 0 ? (
-                <div className="text-muted-foreground/70" data-testid="consensus-empty">
-                  No picks yet. You'll be the first!
-                </div>
-              ) : (
-                <>Agree {data.communityStats.agreePercent}% • Disagree {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})</>
-              )}
+              {(() => {
+                const stats = localConsensusData || data.communityStats;
+                if (!stats || stats.totalCount === 0) {
+                  return (
+                    <div className="text-muted-foreground/70" data-testid="consensus-empty">
+                      No picks yet. You'll be the first!
+                    </div>
+                  );
+                }
+                return <>Agree {stats.agreePercent}% • Disagree {stats.disagreePercent}% (n={stats.totalCount})</>;
+              })()}
             </div>
           </div>
         )}
@@ -687,8 +701,9 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                         // Success - update frontend state
                         setPowerUpsConfirmed(true);
                         
-                        // If consensus data was returned, update cache immediately for instant display
+                        // If consensus data was returned, save locally for instant display
                         if (result.consensusData) {
+                          setLocalConsensusData(result.consensusData);
                           // Update spotlight query
                           queryClient.setQueryData(["/api/predictions/spotlight"], (old: any) => {
                             if (!old) return old;
