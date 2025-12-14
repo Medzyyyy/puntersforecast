@@ -135,6 +135,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   // State for tactical power-ups activation
   const [useSecondChance, setUseSecondChance] = useState(false);
   const [useConsensusPeek, setUseConsensusPeek] = useState(false);
+  const [useSafetyNet, setUseSafetyNet] = useState(false);
   
   // State for power-up confirmation
   const [powerUpsConfirmed, setPowerUpsConfirmed] = useState(false);
@@ -151,6 +152,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         setUseStreakProtection(parsed.useStreakProtection || false);
         setUseSecondChance(parsed.useSecondChance || false);
         setUseConsensusPeek(parsed.useConsensusPeek || false);
+        setUseSafetyNet(parsed.useSafetyNet || false);
         setPowerUpsConfirmed(parsed.powerUpsConfirmed || false);
       } catch (e) {
         console.error('Failed to parse saved power-ups:', e);
@@ -161,13 +163,14 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   // Save power-up state to localStorage whenever it changes (skip if all are false)
   useEffect(() => {
     const storageKey = `powerups_${data.match.id}`;
-    const anyActive = useStreakProtection || useSecondChance || useConsensusPeek || powerUpsConfirmed;
+    const anyActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || powerUpsConfirmed;
     
     if (anyActive) {
       const state = {
         useStreakProtection,
         useSecondChance,
         useConsensusPeek,
+        useSafetyNet,
         powerUpsConfirmed,
       };
       localStorage.setItem(storageKey, JSON.stringify(state));
@@ -175,7 +178,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       // If everything is false, remove from localStorage
       localStorage.removeItem(storageKey);
     }
-  }, [data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, powerUpsConfirmed]);
+  }, [data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, powerUpsConfirmed]);
 
   // Track prediction view on mount
   useEffect(() => {
@@ -203,23 +206,26 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
 
   // Validate persisted power-up state against current inventory (runs when ANY power-up is active)
   useEffect(() => {
-    const anyPowerUpActive = useStreakProtection || useSecondChance || useConsensusPeek;
+    const anyPowerUpActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet;
     
     if (powerUps && anyPowerUpActive) {
       const hasSecondChance = powerUps.inventory?.some(item => item.powerUpType === 'second_chance' && item.quantity > 0) || false;
       const hasConsensusPeek = powerUps.inventory?.some(item => item.powerUpType === 'consensus_peek' && item.quantity > 0) || false;
+      const hasSafetyNet = powerUps.inventory?.some(item => item.powerUpType === 'safety_net' && item.quantity > 0) || false;
       const hasStreakProtection = (powerUps.streakProtectionsAvailable || 0) > 0;
       
       // Auto-clear power-ups that are no longer available in inventory
       if (useSecondChance && !hasSecondChance) setUseSecondChance(false);
       if (useConsensusPeek && !hasConsensusPeek) setUseConsensusPeek(false);
+      if (useSafetyNet && !hasSafetyNet) setUseSafetyNet(false);
       if (useStreakProtection && !hasStreakProtection) setUseStreakProtection(false);
       
       // If no power-ups are valid anymore, clear confirmed state and localStorage
       const anyPowerUpStillValid = 
         (useStreakProtection && hasStreakProtection) ||
         (useSecondChance && hasSecondChance) ||
-        (useConsensusPeek && hasConsensusPeek);
+        (useConsensusPeek && hasConsensusPeek) ||
+        (useSafetyNet && hasSafetyNet);
       
       if (!anyPowerUpStillValid) {
         setPowerUpsConfirmed(false);
@@ -227,7 +233,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         localStorage.removeItem(storageKey);
       }
     }
-  }, [powerUps, data.match.id, useStreakProtection, useSecondChance, useConsensusPeek]);
+  }, [powerUps, data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet]);
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
@@ -303,6 +309,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         usedStreakProtection: streakProtectionActive,
         usedSecondChance: useSecondChance,
         usedConsensusPeek: useConsensusPeek,
+        usedSafetyNet: useSafetyNet,
       });
       return await response.json();
     },
@@ -318,11 +325,13 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       if (useStreakProtection) activePowerUps.push('Streak Protection');
       if (useSecondChance) activePowerUps.push('Second Chance');
       if (useConsensusPeek) activePowerUps.push('Consensus Peek');
+      if (useSafetyNet) activePowerUps.push('Safety Net');
       
       // Reset all power-up states
       setUseStreakProtection(false);
       setUseSecondChance(false);
       setUseConsensusPeek(false);
+      setUseSafetyNet(false);
       setPowerUpsConfirmed(false);
       
       // Clear localStorage for this match
@@ -593,10 +602,11 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                       Earned from Daily Bounties:
                     </div>
                     {powerUps.inventory.filter(item => item.quantity > 0 && item.powerUpType !== 'insight_peek').map((item) => {
-                      const isTactical = ['second_chance', 'consensus_peek'].includes(item.powerUpType);
+                      const isTactical = ['second_chance', 'consensus_peek', 'safety_net'].includes(item.powerUpType);
                       const isActivated = 
                         (item.powerUpType === 'second_chance' && useSecondChance) ||
-                        (item.powerUpType === 'consensus_peek' && useConsensusPeek);
+                        (item.powerUpType === 'consensus_peek' && useConsensusPeek) ||
+                        (item.powerUpType === 'safety_net' && useSafetyNet);
                       
                       return (
                         <div key={item.id}>
@@ -609,6 +619,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                                   if (!powerUpsConfirmed) {
                                     if (item.powerUpType === 'second_chance') setUseSecondChance(e.target.checked);
                                     else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(e.target.checked);
+                                    else if (item.powerUpType === 'safety_net') setUseSafetyNet(e.target.checked);
                                   }
                                 }}
                                 disabled={powerUpsConfirmed}
@@ -649,7 +660,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                 )}
                 
                 {/* Lock In / Reset Button */}
-                {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek) && (
+                {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet) && (
                   <Button
                     onClick={async () => {
                       // Build array of active power-ups
@@ -657,6 +668,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                       if (useStreakProtection) activePowerUps.push('streak_protection');
                       if (useSecondChance) activePowerUps.push('second_chance');
                       if (useConsensusPeek) activePowerUps.push('consensus_peek');
+                      if (useSafetyNet) activePowerUps.push('safety_net');
 
                       try {
                         // Call backend to lock in power-ups (stores in session)

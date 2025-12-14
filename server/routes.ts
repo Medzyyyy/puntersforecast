@@ -732,6 +732,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         { type: 'insight_peek', flag: validated.usedInsightPeek || false },
         { type: 'consensus_peek', flag: validated.usedConsensusPeek || false },
         { type: 'streak_protection', flag: validated.usedStreakProtection || false },
+        { type: 'safety_net', flag: validated.usedSafetyNet || false },
       ];
       
       const requestedPowerUps = tacticalPowerUps.filter(p => p.flag);
@@ -768,6 +769,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             usedSecondChance: validated.usedSecondChance || false,
             usedInsightPeek: validated.usedInsightPeek || false,
             usedConsensusPeek: validated.usedConsensusPeek || false,
+            usedSafetyNet: validated.usedSafetyNet || false,
           }).returning();
           
           const pickId = pickResult[0].id;

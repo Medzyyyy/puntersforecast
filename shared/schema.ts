@@ -378,6 +378,7 @@ export const picks = pgTable("picks", {
   usedSecondChance: boolean("used_second_chance").notNull().default(false),
   usedInsightPeek: boolean("used_insight_peek").notNull().default(false),
   usedConsensusPeek: boolean("used_consensus_peek").notNull().default(false),
+  usedSafetyNet: boolean("used_safety_net").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
@@ -393,6 +394,7 @@ export const insertPickSchema = createInsertSchema(picks, {
   usedSecondChance: z.boolean().optional().default(false),
   usedInsightPeek: z.boolean().optional().default(false),
   usedConsensusPeek: z.boolean().optional().default(false),
+  usedSafetyNet: z.boolean().optional().default(false),
 }).omit({ id: true, createdAt: true, userId: true });
 
 // Grading table
