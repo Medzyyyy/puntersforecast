@@ -2,6 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState } from "react";
 import { Link } from "wouter";
@@ -146,6 +147,268 @@ interface UpcomingMatch {
   league: string;
   startTime: string;
   status: string;
+}
+
+interface SpreadPrediction {
+  id: string;
+  matchId: string;
+  league: string;
+  predictedHomeScore: number;
+  predictedAwayScore: number;
+  predictedSpread: number;
+  predictedTotal: number;
+  spreadConfidence: number;
+  totalConfidence: number;
+  spreadResult: string | null;
+  totalResult: string | null;
+  homeTeamName: string;
+  awayTeamName: string;
+  matchStartTime: string;
+  matchStatus: string;
+  actualHomeScore?: number;
+  actualAwayScore?: number;
+}
+
+interface SpreadPredictionStats {
+  totalPredictions: number;
+  gradedPredictions: number;
+  spreadWins: number;
+  spreadLosses: number;
+  totalWins: number;
+  totalLosses: number;
+  avgSpreadError: number | null;
+  avgTotalError: number | null;
+}
+
+function AILinesSection() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const isModerator = user?.isModerator || user?.isAdmin;
+  
+  const { data, isLoading } = useQuery<{ pending: SpreadPrediction[]; graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
+    queryKey: ['/api/spread-predictions'],
+  });
+
+  const gradeMutation = useMutation({
+    mutationFn: async ({ id, spreadResult, totalResult, actualHomeScore, actualAwayScore }: {
+      id: string;
+      spreadResult: string;
+      totalResult: string;
+      actualHomeScore?: number;
+      actualAwayScore?: number;
+    }) => {
+      const response = await apiRequest('PATCH', `/api/spread-predictions/${id}/grade`, {
+        spreadResult,
+        totalResult,
+        actualHomeScore,
+        actualAwayScore,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Prediction graded successfully" });
+      queryClient.invalidateQueries({ queryKey: ['/api/spread-predictions'] });
+    },
+    onError: () => {
+      toast({ title: "Failed to grade prediction", variant: "destructive" });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div>
+        <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">AI LINES</h2>
+        </div>
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6">
+            <div className="text-center text-muted-foreground font-mono">Loading AI Lines...</div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const pending = data?.pending || [];
+  const graded = data?.graded || [];
+  const stats = data?.stats;
+
+  const formatSpread = (spread: number) => {
+    if (spread === 0) return "PK";
+    return spread > 0 ? `+${spread.toFixed(1)}` : spread.toFixed(1);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold" data-testid="text-ai-lines-title">AI LINES</h2>
+        </div>
+      </div>
+
+      {stats && stats.gradedPredictions > 0 && (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-3 sm:p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs sm:text-sm">
+              <div className="text-center">
+                <div className="text-muted-foreground">SPREAD RECORD</div>
+                <div className="font-bold text-lg">
+                  <span className="text-green-500">{stats.spreadWins}W</span>
+                  <span className="text-muted-foreground"> - </span>
+                  <span className="text-red-500">{stats.spreadLosses}L</span>
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-muted-foreground">TOTALS RECORD</div>
+                <div className="font-bold text-lg">
+                  <span className="text-green-500">{stats.totalWins}W</span>
+                  <span className="text-muted-foreground"> - </span>
+                  <span className="text-red-500">{stats.totalLosses}L</span>
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-muted-foreground">AVG SPREAD ERROR</div>
+                <div className="font-bold text-lg">
+                  {stats.avgSpreadError !== null ? `${stats.avgSpreadError.toFixed(1)} pts` : '-'}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-muted-foreground">AVG TOTAL ERROR</div>
+                <div className="font-bold text-lg">
+                  {stats.avgTotalError !== null ? `${stats.avgTotalError.toFixed(1)} pts` : '-'}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {pending.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">PENDING ({pending.length})</h3>
+          <div className="space-y-2">
+            {pending.map(pred => (
+              <Card key={pred.id} className="border-2 border-foreground rounded-none">
+                <CardContent className="p-3 sm:p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Badge className="bg-muted text-muted-foreground rounded-none">{pred.league}</Badge>
+                        <span className="font-mono font-bold text-sm">{pred.awayTeamName} @ {pred.homeTeamName}</span>
+                      </div>
+                      <div className="flex items-center gap-4 font-mono text-xs sm:text-sm">
+                        <div>
+                          <span className="text-muted-foreground">SPREAD: </span>
+                          <span className="font-bold">{pred.homeTeamName} {formatSpread(-pred.predictedSpread)}</span>
+                          <span className="text-muted-foreground ml-1">({pred.spreadConfidence}%)</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">TOTAL: </span>
+                          <span className="font-bold">{pred.predictedTotal.toFixed(1)}</span>
+                          <span className="text-muted-foreground ml-1">({pred.totalConfidence}%)</span>
+                        </div>
+                      </div>
+                      <div className="font-mono text-xs text-muted-foreground">
+                        Projected: {pred.awayTeamName} {pred.predictedAwayScore.toFixed(0)} - {pred.predictedHomeScore.toFixed(0)} {pred.homeTeamName}
+                      </div>
+                    </div>
+                    
+                    {isModerator && pred.matchStatus === 'FINAL' && (
+                      <div className="flex flex-col gap-2">
+                        <div className="text-xs font-mono text-muted-foreground">
+                          Final: {pred.actualAwayScore} - {pred.actualHomeScore}
+                        </div>
+                        <div className="flex gap-1 flex-wrap">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-green-500 border-green-500 hover:bg-green-500/20"
+                            onClick={() => gradeMutation.mutate({
+                              id: pred.id,
+                              spreadResult: 'WON',
+                              totalResult: 'OVER_WON',
+                              actualHomeScore: pred.actualHomeScore,
+                              actualAwayScore: pred.actualAwayScore,
+                            })}
+                            disabled={gradeMutation.isPending}
+                            data-testid={`button-grade-spread-won-${pred.id}`}
+                          >
+                            SPREAD W
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-red-500 border-red-500 hover:bg-red-500/20"
+                            onClick={() => gradeMutation.mutate({
+                              id: pred.id,
+                              spreadResult: 'LOST',
+                              totalResult: 'UNDER_WON',
+                              actualHomeScore: pred.actualHomeScore,
+                              actualAwayScore: pred.actualAwayScore,
+                            })}
+                            disabled={gradeMutation.isPending}
+                            data-testid={`button-grade-spread-lost-${pred.id}`}
+                          >
+                            SPREAD L
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {graded.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">RECENT RESULTS ({graded.length})</h3>
+          <div className="border-2 border-foreground rounded-none max-h-[200px] overflow-y-auto">
+            <table className="w-full font-mono text-xs">
+              <thead>
+                <tr className="border-b-2 border-foreground bg-muted/50">
+                  <th className="p-2 text-left">MATCHUP</th>
+                  <th className="p-2 text-center">SPREAD</th>
+                  <th className="p-2 text-center">TOTAL</th>
+                  <th className="p-2 text-center">RESULT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {graded.map(pred => (
+                  <tr key={pred.id} className="border-b border-border last:border-b-0">
+                    <td className="p-2">
+                      <div className="font-bold">{pred.awayTeamName} @ {pred.homeTeamName}</div>
+                    </td>
+                    <td className="p-2 text-center">{formatSpread(-pred.predictedSpread)}</td>
+                    <td className="p-2 text-center">{pred.predictedTotal.toFixed(1)}</td>
+                    <td className="p-2 text-center">
+                      <span className={`px-2 py-0.5 ${pred.spreadResult === 'WON' ? 'text-green-500' : pred.spreadResult === 'LOST' ? 'text-red-500' : 'text-yellow-500'}`}>
+                        {pred.spreadResult}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {pending.length === 0 && graded.length === 0 && (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6">
+            <div className="text-center text-muted-foreground font-mono">
+              No AI Lines yet. Generate predictions for NBA matches to see spread and total projections.
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
 }
 
 function ModeratorTipsSection() {
@@ -729,6 +992,9 @@ function AnalyticsContent() {
 
         {/* BETTING TIPS SECTION */}
         <ModeratorTipsSection />
+
+        {/* AI LINES SECTION */}
+        <AILinesSection />
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">

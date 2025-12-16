@@ -1954,6 +1954,13 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
           } catch (propError) {
             console.log(`[PREDICTION ENGINE] Prop tip generation failed for ${matchId}:`, propError);
           }
+          
+          try {
+            const { createSpreadPrediction } = await import('./services/spread-prediction-service');
+            await createSpreadPrediction(matchId, match.league, match.homeTeamId, match.awayTeamId, homeTeam.name, awayTeam.name);
+          } catch (spreadError) {
+            console.log(`[PREDICTION ENGINE] Spread prediction failed for ${matchId}:`, spreadError);
+          }
         }
       }
 

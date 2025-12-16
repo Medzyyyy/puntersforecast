@@ -2861,6 +2861,112 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========== SPREAD PREDICTIONS (AI LINES) ==========
+
+  // Get all spread predictions with stats
+  app.get('/api/spread-predictions', async (req, res) => {
+    try {
+      const { getPendingSpreadPredictions, getGradedSpreadPredictions, getSpreadPredictionStats } = await import('./services/spread-prediction-service');
+      
+      const [pending, graded, stats] = await Promise.all([
+        getPendingSpreadPredictions(),
+        getGradedSpreadPredictions(10),
+        getSpreadPredictionStats(),
+      ]);
+      
+      res.json({ pending, graded, stats });
+    } catch (error) {
+      console.error("Error fetching spread predictions:", error);
+      res.status(500).json({ message: "Failed to fetch spread predictions" });
+    }
+  });
+
+  // Generate spread prediction for a match (moderator only)
+  app.post('/api/spread-predictions/generate/:matchId', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const { matchId } = req.params;
+      const match = await storage.getMatch(matchId);
+      
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+      
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      
+      if (!homeTeam || !awayTeam) {
+        return res.status(404).json({ message: "Teams not found" });
+      }
+      
+      const { createSpreadPrediction } = await import('./services/spread-prediction-service');
+      const prediction = await createSpreadPrediction(
+        matchId,
+        match.league,
+        match.homeTeamId,
+        match.awayTeamId,
+        homeTeam.name,
+        awayTeam.name
+      );
+      
+      if (!prediction) {
+        return res.status(400).json({ message: "Failed to generate prediction (only NBA supported currently)" });
+      }
+      
+      res.json(prediction);
+    } catch (error) {
+      console.error("Error generating spread prediction:", error);
+      res.status(500).json({ message: "Failed to generate spread prediction" });
+    }
+  });
+
+  // Grade a spread prediction (moderator only)
+  app.patch('/api/spread-predictions/:id/grade', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const { id } = req.params;
+      const { spreadResult, totalResult, actualHomeScore, actualAwayScore } = req.body;
+      
+      if (!spreadResult || !totalResult) {
+        return res.status(400).json({ message: "spreadResult and totalResult are required" });
+      }
+      
+      const { gradeSpreadPrediction } = await import('./services/spread-prediction-service');
+      const prediction = await gradeSpreadPrediction(
+        id,
+        spreadResult,
+        totalResult,
+        actualHomeScore,
+        actualAwayScore
+      );
+      
+      if (!prediction) {
+        return res.status(404).json({ message: "Prediction not found" });
+      }
+      
+      res.json(prediction);
+    } catch (error) {
+      console.error("Error grading spread prediction:", error);
+      res.status(500).json({ message: "Failed to grade spread prediction" });
+    }
+  });
+
   // Batch validate all team memories against historical graded matches (premium only)
   app.post('/api/analytics/batch-validate', async (req: any, res) => {
     try {

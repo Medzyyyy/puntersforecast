@@ -1,6 +1,6 @@
 import { db } from "../db";
 import { spreadPredictions, matches, teams, type SpreadPrediction } from "@shared/schema";
-import { eq, desc, isNull } from "drizzle-orm";
+import { eq, desc, isNull, sql } from "drizzle-orm";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 
 const MODEL_VERSION = "1.0";
@@ -168,39 +168,43 @@ export async function getSpreadPredictions(league?: string): Promise<SpreadPredi
 
 export async function getPendingSpreadPredictions(): Promise<any[]> {
   try {
+    const homeTeams = db.$with('home_teams').as(
+      db.select({ id: teams.id, name: teams.name }).from(teams)
+    );
+    const awayTeams = db.$with('away_teams').as(
+      db.select({ id: teams.id, name: teams.name }).from(teams)
+    );
+
     const predictions = await db
+      .with(homeTeams, awayTeams)
       .select({
-        prediction: spreadPredictions,
-        match: matches,
-        homeTeam: teams,
+        id: spreadPredictions.id,
+        matchId: spreadPredictions.matchId,
+        league: spreadPredictions.league,
+        predictedHomeScore: spreadPredictions.predictedHomeScore,
+        predictedAwayScore: spreadPredictions.predictedAwayScore,
+        predictedSpread: spreadPredictions.predictedSpread,
+        predictedTotal: spreadPredictions.predictedTotal,
+        spreadConfidence: spreadPredictions.spreadConfidence,
+        totalConfidence: spreadPredictions.totalConfidence,
+        spreadResult: spreadPredictions.spreadResult,
+        totalResult: spreadPredictions.totalResult,
+        createdAt: spreadPredictions.createdAt,
+        homeTeamName: homeTeams.name,
+        awayTeamName: awayTeams.name,
+        matchStartTime: matches.startTime,
+        matchStatus: matches.status,
+        actualHomeScore: matches.scoreHome,
+        actualAwayScore: matches.scoreAway,
       })
       .from(spreadPredictions)
       .innerJoin(matches, eq(spreadPredictions.matchId, matches.id))
-      .innerJoin(teams, eq(matches.homeTeamId, teams.id))
+      .innerJoin(homeTeams, eq(matches.homeTeamId, homeTeams.id))
+      .innerJoin(awayTeams, eq(matches.awayTeamId, awayTeams.id))
       .where(isNull(spreadPredictions.spreadResult))
       .orderBy(desc(spreadPredictions.createdAt));
 
-    const results = await Promise.all(
-      predictions.map(async (row) => {
-        const awayTeam = await db
-          .select()
-          .from(teams)
-          .where(eq(teams.id, row.match.awayTeamId))
-          .limit(1);
-
-        return {
-          ...row.prediction,
-          homeTeamName: row.homeTeam.name,
-          awayTeamName: awayTeam[0]?.name || "Unknown",
-          matchStartTime: row.match.startTime,
-          matchStatus: row.match.status,
-          actualHomeScore: row.match.scoreHome,
-          actualAwayScore: row.match.scoreAway,
-        };
-      })
-    );
-
-    return results;
+    return predictions;
   } catch (error) {
     console.error(`[SPREAD-PREDICT] Error fetching pending predictions:`, error);
     return [];
@@ -209,39 +213,46 @@ export async function getPendingSpreadPredictions(): Promise<any[]> {
 
 export async function getGradedSpreadPredictions(limit: number = 20): Promise<any[]> {
   try {
+    const homeTeams = db.$with('home_teams').as(
+      db.select({ id: teams.id, name: teams.name }).from(teams)
+    );
+    const awayTeams = db.$with('away_teams').as(
+      db.select({ id: teams.id, name: teams.name }).from(teams)
+    );
+
     const predictions = await db
+      .with(homeTeams, awayTeams)
       .select({
-        prediction: spreadPredictions,
-        match: matches,
-        homeTeam: teams,
+        id: spreadPredictions.id,
+        matchId: spreadPredictions.matchId,
+        league: spreadPredictions.league,
+        predictedHomeScore: spreadPredictions.predictedHomeScore,
+        predictedAwayScore: spreadPredictions.predictedAwayScore,
+        predictedSpread: spreadPredictions.predictedSpread,
+        predictedTotal: spreadPredictions.predictedTotal,
+        spreadConfidence: spreadPredictions.spreadConfidence,
+        totalConfidence: spreadPredictions.totalConfidence,
+        spreadResult: spreadPredictions.spreadResult,
+        totalResult: spreadPredictions.totalResult,
+        spreadError: spreadPredictions.spreadError,
+        totalError: spreadPredictions.totalError,
+        actualHomeScore: spreadPredictions.actualHomeScore,
+        actualAwayScore: spreadPredictions.actualAwayScore,
+        createdAt: spreadPredictions.createdAt,
+        gradedAt: spreadPredictions.gradedAt,
+        homeTeamName: homeTeams.name,
+        awayTeamName: awayTeams.name,
+        matchStartTime: matches.startTime,
       })
       .from(spreadPredictions)
       .innerJoin(matches, eq(spreadPredictions.matchId, matches.id))
-      .innerJoin(teams, eq(matches.homeTeamId, teams.id))
-      .where(eq(spreadPredictions.spreadResult, spreadPredictions.spreadResult))
+      .innerJoin(homeTeams, eq(matches.homeTeamId, homeTeams.id))
+      .innerJoin(awayTeams, eq(matches.awayTeamId, awayTeams.id))
+      .where(sql`${spreadPredictions.spreadResult} IS NOT NULL`)
       .orderBy(desc(spreadPredictions.gradedAt))
       .limit(limit);
 
-    const results = await Promise.all(
-      predictions.map(async (row) => {
-        if (!row.prediction.spreadResult) return null;
-        
-        const awayTeam = await db
-          .select()
-          .from(teams)
-          .where(eq(teams.id, row.match.awayTeamId))
-          .limit(1);
-
-        return {
-          ...row.prediction,
-          homeTeamName: row.homeTeam.name,
-          awayTeamName: awayTeam[0]?.name || "Unknown",
-          matchStartTime: row.match.startTime,
-        };
-      })
-    );
-
-    return results.filter(r => r !== null);
+    return predictions;
   } catch (error) {
     console.error(`[SPREAD-PREDICT] Error fetching graded predictions:`, error);
     return [];
