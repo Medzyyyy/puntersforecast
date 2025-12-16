@@ -1087,21 +1087,42 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
 
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
   // NBA: Requires BallDontLie team info + recent results
-  // EPL/NFL/MLB: Requires recent results from database (team info optional)
+  // EPL: Can use ESPN team info (standings) as fallback when no recent results stored
+  // NFL/MLB: Requires recent results from database
   // Odds are optional (0% weight in analytics) but shown for transparency when available
   const hasOdds = !!(oddsData && oddsData.bookmakers.length > 0);
+  
+  // EPL can use ESPN team info as fallback since it includes standings/record
+  const hasEspnHomeData = !!(espnHomeTeamInfo?.team?.standingSummary || espnHomeTeamInfo?.team?.record);
+  const hasEspnAwayData = !!(espnAwayTeamInfo?.team?.standingSummary || espnAwayTeamInfo?.team?.record);
+  
   const hasHomeStats = match.league === 'NBA' 
     ? !!(homeTeamInfo && homeRecentResults.length > 0)
-    : homeRecentResults.length > 0; // EPL, NFL, MLB only need recent results
+    : match.league === 'EPL'
+      ? homeRecentResults.length > 0 || hasEspnHomeData
+      : homeRecentResults.length > 0; // NFL, MLB need recent results
   const hasAwayStats = match.league === 'NBA'
     ? !!(awayTeamInfo && awayRecentResults.length > 0)
-    : awayRecentResults.length > 0; // EPL, NFL, MLB only need recent results
+    : match.league === 'EPL'
+      ? awayRecentResults.length > 0 || hasEspnAwayData
+      : awayRecentResults.length > 0; // NFL, MLB need recent results
   const hasBothTeamStats = hasHomeStats && hasAwayStats;
   
   if (!hasBothTeamStats) {
     console.log(`[PREDICTION ENGINE] ⚠️ INSUFFICIENT DATA for ${homeTeam.name} vs ${awayTeam.name}`);
     console.log(`[PREDICTION ENGINE] - Home Stats: ${hasHomeStats ? '✓' : '✗'}, Away Stats: ${hasAwayStats ? '✓' : '✗'}`);
+    console.log(`[PREDICTION ENGINE] - ESPN Home Data: ${hasEspnHomeData ? '✓' : '✗'}, ESPN Away Data: ${hasEspnAwayData ? '✓' : '✗'}`);
     throw new Error("INSUFFICIENT_DATA: Require both teams' stats for balanced analytics. Will retry when data is available.");
+  }
+  
+  // Log when using ESPN fallback for EPL
+  if (match.league === 'EPL' && (hasEspnHomeData || hasEspnAwayData)) {
+    const usingFallback = [];
+    if (homeRecentResults.length === 0 && hasEspnHomeData) usingFallback.push(homeTeam.name);
+    if (awayRecentResults.length === 0 && hasEspnAwayData) usingFallback.push(awayTeam.name);
+    if (usingFallback.length > 0) {
+      console.log(`[PREDICTION ENGINE] ℹ️ Using ESPN standings fallback for: ${usingFallback.join(', ')}`);
+    }
   }
   
   if (!hasOdds) {

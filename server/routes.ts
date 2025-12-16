@@ -3562,9 +3562,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get all matches (with optional status filter)
-  app.get('/api/matches', async (req, res) => {
+  app.get('/api/matches', async (req: any, res) => {
     try {
       const { status } = req.query;
+      const userId = req.session?.userId;
       const allMatches = await storage.getMatches();
       
       // Filter by status if provided
@@ -3572,22 +3573,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? allMatches.filter(m => m.status === status)
         : allMatches;
       
-      // Add team names for each match
-      const matchesWithTeamNames = await Promise.all(
+      // Add team names and predictions for each match
+      const matchesWithData = await Promise.all(
         matches.map(async (match) => {
           const homeTeam = await storage.getTeam(match.homeTeamId);
           const awayTeam = await storage.getTeam(match.awayTeamId);
+          const prediction = await storage.getPredictionByMatchId(match.id);
+          const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
+          const grading = await storage.getGradingByMatchId(match.id);
+          
           return {
             ...match,
+            homeTeam: homeTeam ? {
+              id: homeTeam.id,
+              name: homeTeam.name,
+              abbreviation: homeTeam.abbreviation,
+              logo: homeTeam.logo,
+            } : null,
+            awayTeam: awayTeam ? {
+              id: awayTeam.id,
+              name: awayTeam.name,
+              abbreviation: awayTeam.abbreviation,
+              logo: awayTeam.logo,
+            } : null,
             homeTeamName: homeTeam?.name || homeTeam?.abbreviation || match.homeTeamId,
             awayTeamName: awayTeam?.name || awayTeam?.abbreviation || match.awayTeamId,
             homeTeamAbbr: homeTeam?.abbreviation || match.homeTeamId,
             awayTeamAbbr: awayTeam?.abbreviation || match.awayTeamId,
+            prediction: prediction ? {
+              machinePick: prediction.machinePick,
+              confidencePct: prediction.confidencePct,
+              analysisMarkdown: prediction.analysisMarkdown,
+              headToHead: prediction.headToHead,
+              injuryReport: prediction.injuryReport,
+              keyFactors: prediction.keyFactors,
+              projectedScore: prediction.projectedScore,
+            } : null,
+            userPick: userPick ? {
+              choice: userPick.choice,
+              createdAt: userPick.createdAt,
+            } : null,
+            grading: grading ? {
+              isMachineCorrect: grading.isMachineCorrect,
+            } : null,
           };
         })
       );
       
-      res.json(matchesWithTeamNames);
+      res.json(matchesWithData);
     } catch (error) {
       console.error("Error fetching matches:", error);
       res.status(500).json({ message: "Failed to fetch matches" });
@@ -4585,6 +4618,113 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("[ADMIN] Error getting backfill progress:", error);
       res.status(500).json({ message: "Failed to get backfill progress", error: error.message });
+    }
+  });
+
+  // Admin endpoint to sync upcoming matches for the next 2 weeks
+  app.post('/api/admin/sync-upcoming', async (req: any, res) => {
+    try {
+      console.log("[ADMIN] Syncing upcoming matches for next 2 weeks...");
+      
+      const { syncEPLMatches, syncNBAMatches, syncNFLMatches } = await import('./sports-api');
+      
+      // Generate dates for the next 14 days
+      const dates: string[] = [];
+      for (let i = 0; i <= 14; i++) {
+        const date = new Date();
+        date.setDate(date.getDate() + i);
+        const dateStr = date.toISOString().split('T')[0].replace(/-/g, '');
+        dates.push(dateStr);
+      }
+      
+      console.log(`[ADMIN] Syncing dates: ${dates.join(', ')}`);
+      
+      const results = {
+        epl: 0,
+        nba: 0,
+        nfl: 0
+      };
+      
+      // Sync each league
+      results.epl = await syncEPLMatches(dates);
+      results.nba = await syncNBAMatches(dates);
+      results.nfl = await syncNFLMatches(dates);
+      
+      console.log(`[ADMIN] Sync complete - EPL: ${results.epl}, NBA: ${results.nba}, NFL: ${results.nfl}`);
+      
+      res.json({
+        success: true,
+        message: "Synced upcoming matches for 2 weeks",
+        matches: results,
+        dateRange: `${dates[0]} to ${dates[dates.length - 1]}`
+      });
+    } catch (error: any) {
+      console.error("[ADMIN] Error syncing upcoming matches:", error);
+      res.status(500).json({ message: "Failed to sync upcoming matches", error: error.message });
+    }
+  });
+
+  // Admin endpoint to force generate predictions for all scheduled matches
+  app.post('/api/admin/generate-all-predictions', async (req: any, res) => {
+    try {
+      console.log("[ADMIN] Force generating predictions for all scheduled matches...");
+      
+      // Get all scheduled matches
+      const allMatches = await storage.getMatches();
+      const scheduledMatches = allMatches.filter(m => 
+        m.status === 'SCHEDULED' && new Date(m.startTime).getTime() > Date.now()
+      );
+      
+      console.log(`[ADMIN] Found ${scheduledMatches.length} scheduled matches`);
+      
+      // Filter matches that don't have predictions yet
+      const matchesNeedingPredictions = [];
+      for (const match of scheduledMatches) {
+        const existingPrediction = await storage.getPredictionByMatchId(match.id);
+        if (!existingPrediction) {
+          matchesNeedingPredictions.push(match);
+        }
+      }
+      
+      console.log(`[ADMIN] ${matchesNeedingPredictions.length} matches need predictions`);
+      
+      if (matchesNeedingPredictions.length === 0) {
+        return res.json({ 
+          success: true, 
+          message: "All scheduled matches already have predictions",
+          count: 0
+        });
+      }
+      
+      // Generate predictions asynchronously
+      (async () => {
+        let generated = 0;
+        for (const match of matchesNeedingPredictions) {
+          try {
+            const homeTeam = await storage.getTeam(match.homeTeamId);
+            const awayTeam = await storage.getTeam(match.awayTeamId);
+            console.log(`[ADMIN] Generating prediction for ${match.league}: ${homeTeam?.name} vs ${awayTeam?.name}`);
+            
+            const prediction = await generatePrediction(match.id);
+            await storage.createPrediction(prediction);
+            generated++;
+            
+            console.log(`[ADMIN] ✓ Generated: ${homeTeam?.name} vs ${awayTeam?.name} - ${prediction.machinePick}`);
+          } catch (err: any) {
+            console.error(`[ADMIN] ✗ Failed to generate prediction for match ${match.id}:`, err.message);
+          }
+        }
+        console.log(`[ADMIN] Force prediction generation complete: ${generated}/${matchesNeedingPredictions.length}`);
+      })();
+      
+      res.json({
+        success: true,
+        message: `Started generating predictions for ${matchesNeedingPredictions.length} matches. Check logs for progress.`,
+        count: matchesNeedingPredictions.length
+      });
+    } catch (error: any) {
+      console.error("[ADMIN] Error generating predictions:", error);
+      res.status(500).json({ message: "Failed to generate predictions", error: error.message });
     }
   });
 
