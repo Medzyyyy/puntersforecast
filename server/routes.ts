@@ -2928,6 +2928,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Batch generate spread predictions for all NBA matches (admin only)
+  app.post('/api/spread-predictions/generate-all', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(req.user.id);
+      if (!user?.isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const { createSpreadPrediction } = await import('./services/spread-prediction-service');
+      
+      // Get all NBA matches without spread predictions
+      const allMatches = await db.select({
+        id: matches.id,
+        league: matches.league,
+        homeTeamId: matches.homeTeamId,
+        awayTeamId: matches.awayTeamId,
+      }).from(matches).where(eq(matches.league, 'NBA'));
+      
+      const { spreadPredictions } = await import('@shared/schema');
+      const existingPredictions = await db.select({ matchId: spreadPredictions.matchId }).from(spreadPredictions);
+      const existingMatchIds = new Set(existingPredictions.map(p => p.matchId));
+      
+      const matchesToProcess = allMatches.filter(m => !existingMatchIds.has(m.id));
+      let created = 0;
+      let failed = 0;
+      
+      for (const match of matchesToProcess.slice(0, 50)) {
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        
+        if (homeTeam && awayTeam) {
+          const prediction = await createSpreadPrediction(
+            match.id,
+            match.league,
+            match.homeTeamId,
+            match.awayTeamId,
+            homeTeam.name,
+            awayTeam.name
+          );
+          if (prediction) created++;
+          else failed++;
+        }
+      }
+      
+      res.json({ 
+        message: `Generated ${created} spread predictions`, 
+        created, 
+        failed,
+        remaining: matchesToProcess.length - 50 
+      });
+    } catch (error) {
+      console.error("Error batch generating spread predictions:", error);
+      res.status(500).json({ message: "Failed to generate spread predictions" });
+    }
+  });
+
   // Grade a spread prediction (moderator only)
   app.patch('/api/spread-predictions/:id/grade', async (req: any, res) => {
     try {

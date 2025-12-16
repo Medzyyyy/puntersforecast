@@ -189,6 +189,20 @@ function AILinesSection() {
     queryKey: ['/api/spread-predictions'],
   });
 
+  const generateAllMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/spread-predictions/generate-all');
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: `Generated ${data.created} AI Lines`, description: data.remaining > 0 ? `${data.remaining} more matches remaining` : undefined });
+      queryClient.invalidateQueries({ queryKey: ['/api/spread-predictions'] });
+    },
+    onError: () => {
+      toast({ title: "Failed to generate AI Lines", variant: "destructive" });
+    },
+  });
+
   const gradeMutation = useMutation({
     mutationFn: async ({ id, spreadResult, totalResult, actualHomeScore, actualAwayScore }: {
       id: string;
@@ -246,6 +260,17 @@ function AILinesSection() {
           <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
           <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold" data-testid="text-ai-lines-title">AI LINES</h2>
         </div>
+        {user?.isAdmin && (
+          <Button 
+            variant="outline" 
+            size="sm"
+            onClick={() => generateAllMutation.mutate()}
+            disabled={generateAllMutation.isPending}
+            data-testid="button-generate-all-lines"
+          >
+            {generateAllMutation.isPending ? 'GENERATING...' : 'GENERATE ALL'}
+          </Button>
+        )}
       </div>
 
       {stats && stats.gradedPredictions > 0 && (
