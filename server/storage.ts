@@ -117,6 +117,9 @@ import {
   moderatorTips,
   type ModeratorTip,
   type InsertModeratorTip,
+  historicalMatches,
+  type HistoricalMatch,
+  type InsertHistoricalMatch,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -362,6 +365,12 @@ export interface IStorage {
   gradeModeratorTip(id: string, status: 'won' | 'lost' | 'push' | 'void', gradedBy: string): Promise<ModeratorTip | undefined>;
   getModeratorTipStats(): Promise<{ totalTips: number; won: number; lost: number; push: number; pending: number; winRate: number; unitsProfitLoss: number }>;
   deleteModeratorTip(id: string): Promise<void>;
+  
+  // Historical Matches (football.json)
+  upsertHistoricalMatch(match: InsertHistoricalMatch): Promise<HistoricalMatch>;
+  getHistoricalHeadToHead(team1: string, team2: string, limit?: number): Promise<HistoricalMatch[]>;
+  getTeamHistoricalMatches(teamName: string, limit?: number): Promise<HistoricalMatch[]>;
+  getHistoricalMatchCount(): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3464,6 +3473,69 @@ export class DatabaseStorage implements IStorage {
 
   async deleteModeratorTip(id: string): Promise<void> {
     await db.delete(moderatorTips).where(eq(moderatorTips.id, id));
+  }
+
+  // Historical Matches (football.json)
+  async upsertHistoricalMatch(match: InsertHistoricalMatch): Promise<HistoricalMatch> {
+    const [result] = await db
+      .insert(historicalMatches)
+      .values(match)
+      .onConflictDoUpdate({
+        target: [historicalMatches.season, historicalMatches.matchDate, historicalMatches.homeTeam, historicalMatches.awayTeam],
+        set: {
+          homeScore: match.homeScore,
+          awayScore: match.awayScore,
+          homeScoreHT: match.homeScoreHT,
+          awayScoreHT: match.awayScoreHT,
+          round: match.round,
+        },
+      })
+      .returning();
+    return result;
+  }
+
+  async getHistoricalHeadToHead(team1: string, team2: string, limit: number = 10): Promise<HistoricalMatch[]> {
+    const team1Lower = team1.toLowerCase();
+    const team2Lower = team2.toLowerCase();
+    
+    return await db
+      .select()
+      .from(historicalMatches)
+      .where(
+        or(
+          and(
+            sql`lower(${historicalMatches.homeTeam}) LIKE ${'%' + team1Lower + '%'}`,
+            sql`lower(${historicalMatches.awayTeam}) LIKE ${'%' + team2Lower + '%'}`
+          ),
+          and(
+            sql`lower(${historicalMatches.homeTeam}) LIKE ${'%' + team2Lower + '%'}`,
+            sql`lower(${historicalMatches.awayTeam}) LIKE ${'%' + team1Lower + '%'}`
+          )
+        )
+      )
+      .orderBy(desc(historicalMatches.matchDate))
+      .limit(limit);
+  }
+
+  async getTeamHistoricalMatches(teamName: string, limit: number = 10): Promise<HistoricalMatch[]> {
+    const teamLower = teamName.toLowerCase();
+    
+    return await db
+      .select()
+      .from(historicalMatches)
+      .where(
+        or(
+          sql`lower(${historicalMatches.homeTeam}) LIKE ${'%' + teamLower + '%'}`,
+          sql`lower(${historicalMatches.awayTeam}) LIKE ${'%' + teamLower + '%'}`
+        )
+      )
+      .orderBy(desc(historicalMatches.matchDate))
+      .limit(limit);
+  }
+
+  async getHistoricalMatchCount(): Promise<number> {
+    const [result] = await db.select({ count: sql<number>`count(*)` }).from(historicalMatches);
+    return Number(result?.count || 0);
   }
 }
 

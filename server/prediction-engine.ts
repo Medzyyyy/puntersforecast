@@ -49,18 +49,23 @@ interface HeadToHeadResult {
   homeTeamScore: number;
   awayTeamScore: number;
   matchCount: number;
+  source?: 'current_season' | 'historical' | 'combined';
 }
 
 /**
  * Get head-to-head matchup history between two teams from completed matches
- * Returns average scores from previous matchups this season
+ * For EPL: Also uses historical data from football.json (openfootball)
+ * Returns average scores from previous matchups
  */
 async function getHeadToHeadScores(
   homeTeamId: string, 
-  awayTeamId: string
+  awayTeamId: string,
+  homeTeamName?: string,
+  awayTeamName?: string,
+  league?: string
 ): Promise<HeadToHeadResult | null> {
   try {
-    // Find previous matchups between these two teams (either direction)
+    // Find previous matchups between these two teams from current season (either direction)
     const previousMatchups = await db
       .select({
         homeTeamId: matches.homeTeamId,
@@ -81,35 +86,92 @@ async function getHeadToHeadScores(
       .orderBy(desc(matches.startTime))
       .limit(5); // Last 5 head-to-head matchups
     
-    if (previousMatchups.length === 0) {
-      return null;
-    }
-    
-    // Calculate average scores for each team in the current matchup context
+    // Calculate current season H2H
     let homeTeamTotalScore = 0;
     let awayTeamTotalScore = 0;
+    let currentSeasonCount = 0;
     
     for (const match of previousMatchups) {
       if (match.scoreHome === null || match.scoreAway === null) continue;
       
       if (match.homeTeamId === homeTeamId) {
-        // Same direction as current matchup
         homeTeamTotalScore += match.scoreHome;
         awayTeamTotalScore += match.scoreAway;
       } else {
-        // Reverse direction - swap the scores
         homeTeamTotalScore += match.scoreAway;
         awayTeamTotalScore += match.scoreHome;
       }
+      currentSeasonCount++;
     }
     
-    const matchCount = previousMatchups.filter(m => m.scoreHome !== null).length;
-    if (matchCount === 0) return null;
+    // For EPL: Also fetch historical data from football.json
+    if (league === 'EPL' && homeTeamName && awayTeamName) {
+      try {
+        const { getHeadToHead } = await import('./football-json-service');
+        const historicalH2H = await getHeadToHead(homeTeamName, awayTeamName, 10);
+        
+        if (historicalH2H.matches.length > 0) {
+          let histHomeTotal = 0;
+          let histAwayTotal = 0;
+          
+          for (const match of historicalH2H.matches) {
+            const isHomeTeamHome = match.homeTeam.toLowerCase().includes(homeTeamName.toLowerCase()) ||
+                                   homeTeamName.toLowerCase().includes(match.homeTeam.toLowerCase());
+            
+            if (isHomeTeamHome) {
+              histHomeTotal += match.homeScore;
+              histAwayTotal += match.awayScore;
+            } else {
+              histHomeTotal += match.awayScore;
+              histAwayTotal += match.homeScore;
+            }
+          }
+          
+          const histCount = historicalH2H.matches.length;
+          
+          // Combine current season (weight 60%) with historical (weight 40%)
+          if (currentSeasonCount > 0) {
+            const currentWeight = 0.6;
+            const histWeight = 0.4;
+            
+            const combinedHome = ((homeTeamTotalScore / currentSeasonCount) * currentWeight) + 
+                                 ((histHomeTotal / histCount) * histWeight);
+            const combinedAway = ((awayTeamTotalScore / currentSeasonCount) * currentWeight) + 
+                                 ((histAwayTotal / histCount) * histWeight);
+            
+            console.log(`[H2H] EPL Combined: ${currentSeasonCount} current + ${histCount} historical matches`);
+            
+            return {
+              homeTeamScore: combinedHome,
+              awayTeamScore: combinedAway,
+              matchCount: currentSeasonCount + histCount,
+              source: 'combined',
+            };
+          } else {
+            // Only historical data available
+            console.log(`[H2H] EPL Historical only: ${histCount} matches from football.json`);
+            
+            return {
+              homeTeamScore: histHomeTotal / histCount,
+              awayTeamScore: histAwayTotal / histCount,
+              matchCount: histCount,
+              source: 'historical',
+            };
+          }
+        }
+      } catch (histError) {
+        console.log('[H2H] Historical data not available, using current season only');
+      }
+    }
+    
+    // Return current season data only (for non-EPL or if historical lookup failed)
+    if (currentSeasonCount === 0) return null;
     
     return {
-      homeTeamScore: homeTeamTotalScore / matchCount,
-      awayTeamScore: awayTeamTotalScore / matchCount,
-      matchCount,
+      homeTeamScore: homeTeamTotalScore / currentSeasonCount,
+      awayTeamScore: awayTeamTotalScore / currentSeasonCount,
+      matchCount: currentSeasonCount,
+      source: 'current_season',
     };
   } catch (error) {
     console.error('[H2H] Error fetching head-to-head data:', error);
@@ -218,7 +280,7 @@ async function calculateProjectedScores(
   const [homeData, awayData, h2hData] = await Promise.all([
     calculateTeamProjectedScore(homeTeam.id, league),
     calculateTeamProjectedScore(awayTeam.id, league),
-    getHeadToHeadScores(homeTeam.id, awayTeam.id),
+    getHeadToHeadScores(homeTeam.id, awayTeam.id, homeTeam.name, awayTeam.name, league),
   ]);
   
   let homeScore = homeData.projectedScore;

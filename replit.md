@@ -56,3 +56,4 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **Brave Search API:** Web search and news aggregation for all four sports.
 *   **ESPN Injury API:** Fallback for NBA injury data, primary for NFL injuries.
 *   **Stripe:** Payment processing for subscriptions.
+*   **OpenFootball football.json:** Historical EPL match data from openfootball/football.json GitHub repo. Provides 15 seasons (2010-2025) of EPL results for enhanced head-to-head analysis. Data synced via admin endpoint and stored in `historical_matches` table. Prediction engine blends current season (60%) with historical data (40%) for EPL score projections.

@@ -3603,11 +3603,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             prediction: prediction ? {
               machinePick: prediction.machinePick,
               confidencePct: prediction.confidencePct,
-              analysisMarkdown: prediction.analysisMarkdown,
-              headToHead: prediction.headToHead,
-              injuryReport: prediction.injuryReport,
-              keyFactors: prediction.keyFactors,
-              projectedScore: prediction.projectedScore,
+              fullAnalysis: prediction.fullAnalysis,
+              rationaleBullets: prediction.rationaleBullets,
+              sources: prediction.sources,
+              leagueInjuries: prediction.leagueInjuries,
             } : null,
             userPick: userPick ? {
               choice: userPick.choice,
@@ -4725,6 +4724,113 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("[ADMIN] Error generating predictions:", error);
       res.status(500).json({ message: "Failed to generate predictions", error: error.message });
+    }
+  });
+
+  // Admin endpoint to sync historical EPL data from football.json
+  app.post('/api/admin/sync-historical-epl', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      
+      if (!user?.isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const { seasons } = req.body; // Optional: specific seasons to sync
+      
+      const { syncAllSeasons, syncSeason } = await import('./football-json-service');
+      
+      if (seasons && Array.isArray(seasons) && seasons.length > 0) {
+        // Sync specific seasons
+        console.log(`[ADMIN] Syncing historical EPL data for seasons: ${seasons.join(', ')}`);
+        
+        const results = [];
+        for (const season of seasons) {
+          const result = await syncSeason(season);
+          results.push({ season, ...result });
+        }
+        
+        const totalInserted = results.reduce((sum, r) => sum + r.inserted, 0);
+        const totalSkipped = results.reduce((sum, r) => sum + r.skipped, 0);
+        
+        res.json({
+          success: true,
+          message: `Synced ${seasons.length} seasons`,
+          totalInserted,
+          totalSkipped,
+          details: results
+        });
+      } else {
+        // Sync all available seasons (runs asynchronously)
+        console.log("[ADMIN] Starting full historical EPL sync...");
+        
+        // Run sync asynchronously
+        syncAllSeasons().then(result => {
+          console.log(`[ADMIN] Full historical sync complete: ${result.totalInserted} inserted, ${result.totalSkipped} skipped`);
+        }).catch(err => {
+          console.error("[ADMIN] Error in historical sync:", err);
+        });
+        
+        res.json({
+          success: true,
+          message: "Started syncing all historical EPL seasons. Check logs for progress."
+        });
+      }
+    } catch (error: any) {
+      console.error("[ADMIN] Error syncing historical data:", error);
+      res.status(500).json({ message: "Failed to sync historical data", error: error.message });
+    }
+  });
+
+  // Admin endpoint to check historical data status
+  app.get('/api/admin/historical-stats', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      
+      if (!user?.isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const count = await storage.getHistoricalMatchCount();
+      
+      res.json({
+        totalHistoricalMatches: count,
+        source: "openfootball/football.json",
+        leagues: ["EPL"],
+        seasonsAvailable: [
+          "2024-25", "2023-24", "2022-23", "2021-22", "2020-21",
+          "2019-20", "2018-19", "2017-18", "2016-17", "2015-16",
+          "2014-15", "2013-14", "2012-13", "2011-12", "2010-11"
+        ]
+      });
+    } catch (error: any) {
+      console.error("[ADMIN] Error fetching historical stats:", error);
+      res.status(500).json({ message: "Failed to fetch stats", error: error.message });
+    }
+  });
+
+  // Public endpoint to get head-to-head history between two teams
+  app.get('/api/head-to-head', async (req, res) => {
+    try {
+      const { team1, team2, limit } = req.query;
+      
+      if (!team1 || !team2) {
+        return res.status(400).json({ message: "team1 and team2 are required" });
+      }
+      
+      const { getHeadToHead } = await import('./football-json-service');
+      const result = await getHeadToHead(
+        team1 as string, 
+        team2 as string, 
+        limit ? parseInt(limit as string) : 10
+      );
+      
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error fetching head-to-head:", error);
+      res.status(500).json({ message: "Failed to fetch head-to-head", error: error.message });
     }
   });
 

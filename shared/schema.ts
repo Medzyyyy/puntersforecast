@@ -1232,3 +1232,27 @@ export const insertModeratorTipSchema = createInsertSchema(moderatorTips).omit({
   profitLoss: true 
 });
 export type InsertModeratorTipInput = z.infer<typeof insertModeratorTipSchema>;
+
+// Historical EPL matches from football.json (openfootball)
+export const historicalMatches = pgTable("historical_matches", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  season: varchar("season").notNull(), // e.g., "2024-25"
+  league: varchar("league").notNull().default("EPL"),
+  round: varchar("round"), // e.g., "Matchday 1"
+  matchDate: timestamp("match_date").notNull(),
+  homeTeam: varchar("home_team").notNull(), // Team name as stored in football.json
+  awayTeam: varchar("away_team").notNull(),
+  homeScore: integer("home_score"),
+  awayScore: integer("away_score"),
+  homeScoreHT: integer("home_score_ht"), // Half-time score
+  awayScoreHT: integer("away_score_ht"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_hist_matches_season").on(table.season),
+  index("idx_hist_matches_teams").on(table.homeTeam, table.awayTeam),
+  index("idx_hist_matches_date").on(table.matchDate),
+  unique("unique_hist_match").on(table.season, table.matchDate, table.homeTeam, table.awayTeam),
+]);
+
+export type HistoricalMatch = typeof historicalMatches.$inferSelect;
+export type InsertHistoricalMatch = typeof historicalMatches.$inferInsert;
