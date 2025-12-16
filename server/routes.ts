@@ -2861,6 +2861,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========== MY PICKS (USER PICK HISTORY) ==========
+
+  // Get current user's pick history with stats
+  app.get('/api/my-picks', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      
+      // Get user's picks with full details
+      const picks = await storage.getUserRecentPicks(userId, 50, userId);
+      
+      // Calculate stats
+      let agreeWins = 0, agreeLosses = 0;
+      let disagreeWins = 0, disagreeLosses = 0;
+      let totalStars = 0;
+      
+      const gradedPicks = picks.filter((p: any) => p.wasCorrect !== null);
+      
+      for (const pick of gradedPicks) {
+        const stars = pick.starsDelta || 0;
+        totalStars += stars;
+        
+        if (pick.pickChoice === 'AGREE') {
+          if (pick.wasCorrect) agreeWins++;
+          else agreeLosses++;
+        } else {
+          if (pick.wasCorrect) disagreeWins++;
+          else disagreeLosses++;
+        }
+      }
+      
+      const totalPicks = gradedPicks.length;
+      const correctPicks = agreeWins + disagreeWins;
+      const winRate = totalPicks > 0 ? (correctPicks / totalPicks) * 100 : 0;
+      
+      res.json({
+        picks: picks.map((p: any) => ({
+          pickId: p.pickId,
+          pickChoice: p.pickChoice,
+          pickCreatedAt: p.pickCreatedAt,
+          matchId: p.matchId,
+          homeTeamName: p.homeTeamName,
+          awayTeamName: p.awayTeamName,
+          machinePick: p.machinePick,
+          wasCorrect: p.wasCorrect,
+          starsDelta: p.starsDelta || 0,
+          isGold: p.isGold,
+          matchStatus: p.matchStatus,
+        })),
+        stats: {
+          totalPicks,
+          correctPicks,
+          winRate,
+          agreeWins,
+          agreeLosses,
+          disagreeWins,
+          disagreeLosses,
+          totalStars,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching user picks:", error);
+      res.status(500).json({ message: "Failed to fetch picks" });
+    }
+  });
+
   // ========== SPREAD PREDICTIONS (AI LINES) ==========
 
   // Get all spread predictions with stats

@@ -461,6 +461,203 @@ function AILinesSection() {
   );
 }
 
+interface UserPick {
+  pickId: string;
+  pickChoice: string;
+  pickCreatedAt: string;
+  matchId: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  machinePick: string | null;
+  wasCorrect: boolean | null;
+  starsDelta: number;
+  isGold: boolean;
+  matchStatus: string;
+}
+
+interface UserPicksData {
+  picks: UserPick[];
+  stats: {
+    totalPicks: number;
+    correctPicks: number;
+    winRate: number;
+    agreeWins: number;
+    agreeLosses: number;
+    disagreeWins: number;
+    disagreeLosses: number;
+    totalStars: number;
+  };
+}
+
+function MyPicksSection() {
+  const { user } = useAuth();
+  
+  const { data, isLoading } = useQuery<UserPicksData>({
+    queryKey: ['/api/my-picks'],
+    enabled: !!user,
+  });
+
+  if (!user) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <Target className="w-5 h-5 sm:w-6 sm:h-6" />
+          <h2 className="text-lg sm:text-2xl font-mono font-bold">MY PICKS</h2>
+        </div>
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6 text-center font-mono text-muted-foreground">
+            <Lock className="w-8 h-8 mx-auto mb-2" />
+            Log in to see your pick history and win rate.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <Target className="w-5 h-5 sm:w-6 sm:h-6" />
+          <h2 className="text-lg sm:text-2xl font-mono font-bold">MY PICKS</h2>
+        </div>
+        <Card className="border-2 border-foreground rounded-none animate-pulse">
+          <CardContent className="p-6">
+            <div className="h-24 bg-muted" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const stats = data?.stats;
+  const picks = data?.picks || [];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <Target className="w-5 h-5 sm:w-6 sm:h-6" />
+        <h2 className="text-lg sm:text-2xl font-mono font-bold">MY PICKS</h2>
+      </div>
+
+      {stats && (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-3 sm:p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs sm:text-sm">
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">RECORD</div>
+                <div className="font-bold text-lg mt-1">
+                  <span className="text-green-500">{stats.correctPicks}W</span>
+                  <span className="text-muted-foreground"> - </span>
+                  <span className="text-red-500">{stats.totalPicks - stats.correctPicks}L</span>
+                </div>
+                {stats.totalPicks > 0 && (
+                  <div className={`text-xs mt-1 font-bold ${stats.winRate >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                    {stats.winRate.toFixed(1)}% WIN RATE
+                  </div>
+                )}
+              </div>
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">AGREE PICKS</div>
+                <div className="font-bold text-lg mt-1">
+                  <span className="text-green-500">{stats.agreeWins}W</span>
+                  <span className="text-muted-foreground"> - </span>
+                  <span className="text-red-500">{stats.agreeLosses}L</span>
+                </div>
+                {(stats.agreeWins + stats.agreeLosses) > 0 && (
+                  <div className={`text-xs mt-1 font-bold ${(stats.agreeWins / (stats.agreeWins + stats.agreeLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                    {((stats.agreeWins / (stats.agreeWins + stats.agreeLosses)) * 100).toFixed(1)}%
+                  </div>
+                )}
+              </div>
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">DISAGREE PICKS</div>
+                <div className="font-bold text-lg mt-1">
+                  <span className="text-green-500">{stats.disagreeWins}W</span>
+                  <span className="text-muted-foreground"> - </span>
+                  <span className="text-red-500">{stats.disagreeLosses}L</span>
+                </div>
+                {(stats.disagreeWins + stats.disagreeLosses) > 0 && (
+                  <div className={`text-xs mt-1 font-bold ${(stats.disagreeWins / (stats.disagreeWins + stats.disagreeLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                    {((stats.disagreeWins / (stats.disagreeWins + stats.disagreeLosses)) * 100).toFixed(1)}%
+                  </div>
+                )}
+              </div>
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">TOTAL STARS</div>
+                <div className={`font-bold text-lg mt-1 ${stats.totalStars >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                  {stats.totalStars >= 0 ? '+' : ''}{stats.totalStars}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">earned</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {picks.length > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">PICK HISTORY ({picks.length})</h3>
+          <div className="border-2 border-foreground rounded-none max-h-[300px] overflow-y-auto">
+            <table className="w-full font-mono text-xs">
+              <thead className="sticky top-0 bg-background">
+                <tr className="border-b-2 border-foreground bg-muted/50">
+                  <th className="p-2 text-left">MATCHUP</th>
+                  <th className="p-2 text-center">CHOICE</th>
+                  <th className="p-2 text-center">RESULT</th>
+                  <th className="p-2 text-center">STARS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {picks.map(pick => (
+                  <tr key={pick.pickId} className="border-b border-border last:border-b-0" data-testid={`row-mypick-${pick.pickId}`}>
+                    <td className="p-2">
+                      <div className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">
+                        {pick.awayTeamName} @ {pick.homeTeamName}
+                        {pick.isGold && <span className="text-yellow-500 ml-1">★</span>}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {new Date(pick.pickCreatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      </div>
+                    </td>
+                    <td className="p-2 text-center">
+                      <Badge variant={pick.pickChoice === 'AGREE' ? 'default' : 'outline'} className="font-mono text-xs">
+                        {pick.pickChoice}
+                      </Badge>
+                    </td>
+                    <td className="p-2 text-center">
+                      {pick.wasCorrect === null ? (
+                        <span className="text-muted-foreground">PENDING</span>
+                      ) : pick.wasCorrect ? (
+                        <span className="text-green-500 font-bold">WON</span>
+                      ) : (
+                        <span className="text-red-500 font-bold">LOST</span>
+                      )}
+                    </td>
+                    <td className="p-2 text-center">
+                      {pick.wasCorrect !== null && (
+                        <span className={`font-bold ${pick.starsDelta >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                          {pick.starsDelta >= 0 ? '+' : ''}{pick.starsDelta}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6 text-center font-mono text-muted-foreground">
+            No picks yet. Head to the predictions page to start making picks!
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function ModeratorTipsSection() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -1039,6 +1236,9 @@ function AnalyticsContent() {
             Pro Punter Competitive Intelligence • Deep Analytics for Maximum Betting Edge
           </p>
         </div>
+
+        {/* MY PICKS SECTION */}
+        <MyPicksSection />
 
         {/* BETTING TIPS SECTION */}
         <ModeratorTipsSection />
