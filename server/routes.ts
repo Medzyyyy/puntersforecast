@@ -2861,6 +2861,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========== AI FORECAST HISTORY ==========
+
+  // Get AI's daily forecast prediction history with stats
+  app.get('/api/ai-forecast-history', async (req, res) => {
+    try {
+      const { db } = await import('./db');
+      const { predictions, grading, matches, teams } = await import('@shared/schema');
+      const { desc, eq, isNotNull, sql } = await import('drizzle-orm');
+      
+      // Get recent predictions with grading results
+      const recentPredictions = await db
+        .select({
+          predictionId: predictions.id,
+          matchId: predictions.matchId,
+          machinePick: predictions.machinePick,
+          confidencePct: predictions.confidencePct,
+          matchStartTime: matches.startTime,
+          matchStatus: matches.status,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          scoreHome: matches.scoreHome,
+          scoreAway: matches.scoreAway,
+          league: matches.league,
+          isMachineCorrect: grading.isMachineCorrect,
+        })
+        .from(predictions)
+        .innerJoin(matches, eq(predictions.matchId, matches.id))
+        .leftJoin(grading, eq(predictions.matchId, grading.matchId))
+        .orderBy(desc(matches.startTime))
+        .limit(50);
+      
+      // Get team names
+      const predictionsWithTeams = await Promise.all(
+        recentPredictions.map(async (pred) => {
+          const homeTeam = await storage.getTeam(pred.homeTeamId);
+          const awayTeam = await storage.getTeam(pred.awayTeamId);
+          return {
+            ...pred,
+            homeTeamName: homeTeam?.name || 'Unknown',
+            awayTeamName: awayTeam?.name || 'Unknown',
+          };
+        })
+      );
+      
+      // Calculate stats
+      const graded = predictionsWithTeams.filter(p => p.isMachineCorrect !== null);
+      const wins = graded.filter(p => p.isMachineCorrect === true).length;
+      const losses = graded.filter(p => p.isMachineCorrect === false).length;
+      const winRate = graded.length > 0 ? (wins / graded.length) * 100 : 0;
+      
+      // Get machine stats for streak info
+      const machineStats = await storage.getMachineStats();
+      
+      res.json({
+        predictions: predictionsWithTeams,
+        stats: {
+          totalPredictions: predictionsWithTeams.length,
+          gradedPredictions: graded.length,
+          wins,
+          losses,
+          winRate,
+          currentStreak: machineStats.currentStreak,
+          bestStreak: machineStats.bestStreak,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching AI forecast history:", error);
+      res.status(500).json({ message: "Failed to fetch AI forecast history" });
+    }
+  });
+
   // ========== MY PICKS (USER PICK HISTORY) ==========
 
   // Get current user's pick history with stats

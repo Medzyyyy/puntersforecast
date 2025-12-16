@@ -461,65 +461,45 @@ function AILinesSection() {
   );
 }
 
-interface UserPick {
-  pickId: string;
-  pickChoice: string;
-  pickCreatedAt: string;
+interface AIForecast {
+  predictionId: string;
   matchId: string;
+  machinePick: string;
+  confidencePct: number;
+  matchStartTime: string;
+  matchStatus: string;
   homeTeamName: string;
   awayTeamName: string;
-  machinePick: string | null;
-  wasCorrect: boolean | null;
-  starsDelta: number;
-  isGold: boolean;
-  matchStatus: string;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  league: string;
+  isMachineCorrect: boolean | null;
 }
 
-interface UserPicksData {
-  picks: UserPick[];
+interface AIForecastData {
+  predictions: AIForecast[];
   stats: {
-    totalPicks: number;
-    correctPicks: number;
+    totalPredictions: number;
+    gradedPredictions: number;
+    wins: number;
+    losses: number;
     winRate: number;
-    agreeWins: number;
-    agreeLosses: number;
-    disagreeWins: number;
-    disagreeLosses: number;
-    totalStars: number;
+    currentStreak: number;
+    bestStreak: number;
   };
 }
 
-function MyPicksSection() {
-  const { user } = useAuth();
-  
-  const { data, isLoading } = useQuery<UserPicksData>({
-    queryKey: ['/api/my-picks'],
-    enabled: !!user,
+function AIForecastHistorySection() {
+  const { data, isLoading } = useQuery<AIForecastData>({
+    queryKey: ['/api/ai-forecast-history'],
   });
-
-  if (!user) {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center gap-3">
-          <Target className="w-5 h-5 sm:w-6 sm:h-6" />
-          <h2 className="text-lg sm:text-2xl font-mono font-bold">MY PICKS</h2>
-        </div>
-        <Card className="border-2 border-foreground rounded-none">
-          <CardContent className="p-6 text-center font-mono text-muted-foreground">
-            <Lock className="w-8 h-8 mx-auto mb-2" />
-            Log in to see your pick history and win rate.
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   if (isLoading) {
     return (
       <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <Target className="w-5 h-5 sm:w-6 sm:h-6" />
-          <h2 className="text-lg sm:text-2xl font-mono font-bold">MY PICKS</h2>
+          <Brain className="w-5 h-5 sm:w-6 sm:h-6" />
+          <h2 className="text-lg sm:text-2xl font-mono font-bold">THE MACHINE'S FORECAST HISTORY</h2>
         </div>
         <Card className="border-2 border-foreground rounded-none animate-pulse">
           <CardContent className="p-6">
@@ -531,13 +511,15 @@ function MyPicksSection() {
   }
 
   const stats = data?.stats;
-  const picks = data?.picks || [];
+  const predictions = data?.predictions || [];
+  const graded = predictions.filter(p => p.isMachineCorrect !== null);
+  const pending = predictions.filter(p => p.isMachineCorrect === null);
 
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
-        <Target className="w-5 h-5 sm:w-6 sm:h-6" />
-        <h2 className="text-lg sm:text-2xl font-mono font-bold">MY PICKS</h2>
+        <Brain className="w-5 h-5 sm:w-6 sm:h-6" />
+        <h2 className="text-lg sm:text-2xl font-mono font-bold">THE MACHINE'S FORECAST HISTORY</h2>
       </div>
 
       {stats && (
@@ -547,98 +529,88 @@ function MyPicksSection() {
               <div className="text-center border-2 border-foreground rounded-none p-2">
                 <div className="text-muted-foreground text-xs">RECORD</div>
                 <div className="font-bold text-lg mt-1">
-                  <span className="text-green-500">{stats.correctPicks}W</span>
+                  <span className="text-green-500">{stats.wins}W</span>
                   <span className="text-muted-foreground"> - </span>
-                  <span className="text-red-500">{stats.totalPicks - stats.correctPicks}L</span>
+                  <span className="text-red-500">{stats.losses}L</span>
                 </div>
-                {stats.totalPicks > 0 && (
+                {stats.gradedPredictions > 0 && (
                   <div className={`text-xs mt-1 font-bold ${stats.winRate >= 50 ? 'text-green-500' : 'text-red-500'}`}>
                     {stats.winRate.toFixed(1)}% WIN RATE
                   </div>
                 )}
               </div>
               <div className="text-center border-2 border-foreground rounded-none p-2">
-                <div className="text-muted-foreground text-xs">AGREE PICKS</div>
-                <div className="font-bold text-lg mt-1">
-                  <span className="text-green-500">{stats.agreeWins}W</span>
-                  <span className="text-muted-foreground"> - </span>
-                  <span className="text-red-500">{stats.agreeLosses}L</span>
+                <div className="text-muted-foreground text-xs">CURRENT STREAK</div>
+                <div className={`font-bold text-lg mt-1 ${stats.currentStreak > 0 ? 'text-green-500' : stats.currentStreak < 0 ? 'text-red-500' : ''}`}>
+                  {stats.currentStreak > 0 ? `${stats.currentStreak}W` : stats.currentStreak < 0 ? `${Math.abs(stats.currentStreak)}L` : '0'}
                 </div>
-                {(stats.agreeWins + stats.agreeLosses) > 0 && (
-                  <div className={`text-xs mt-1 font-bold ${(stats.agreeWins / (stats.agreeWins + stats.agreeLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
-                    {((stats.agreeWins / (stats.agreeWins + stats.agreeLosses)) * 100).toFixed(1)}%
-                  </div>
-                )}
+                <div className="text-xs text-muted-foreground mt-1">in a row</div>
               </div>
               <div className="text-center border-2 border-foreground rounded-none p-2">
-                <div className="text-muted-foreground text-xs">DISAGREE PICKS</div>
-                <div className="font-bold text-lg mt-1">
-                  <span className="text-green-500">{stats.disagreeWins}W</span>
-                  <span className="text-muted-foreground"> - </span>
-                  <span className="text-red-500">{stats.disagreeLosses}L</span>
+                <div className="text-muted-foreground text-xs">BEST STREAK</div>
+                <div className="font-bold text-lg mt-1 text-green-500">
+                  {stats.bestStreak}W
                 </div>
-                {(stats.disagreeWins + stats.disagreeLosses) > 0 && (
-                  <div className={`text-xs mt-1 font-bold ${(stats.disagreeWins / (stats.disagreeWins + stats.disagreeLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
-                    {((stats.disagreeWins / (stats.disagreeWins + stats.disagreeLosses)) * 100).toFixed(1)}%
-                  </div>
-                )}
+                <div className="text-xs text-muted-foreground mt-1">all-time</div>
               </div>
               <div className="text-center border-2 border-foreground rounded-none p-2">
-                <div className="text-muted-foreground text-xs">TOTAL STARS</div>
-                <div className={`font-bold text-lg mt-1 ${stats.totalStars >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                  {stats.totalStars >= 0 ? '+' : ''}{stats.totalStars}
+                <div className="text-muted-foreground text-xs">TOTAL PICKS</div>
+                <div className="font-bold text-lg mt-1">
+                  {stats.totalPredictions}
                 </div>
-                <div className="text-xs text-muted-foreground mt-1">earned</div>
+                <div className="text-xs text-muted-foreground mt-1">{pending.length} pending</div>
               </div>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {picks.length > 0 ? (
+      {graded.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-sm font-mono font-bold text-muted-foreground">PICK HISTORY ({picks.length})</h3>
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">FORECAST HISTORY ({graded.length})</h3>
           <div className="border-2 border-foreground rounded-none max-h-[300px] overflow-y-auto">
             <table className="w-full font-mono text-xs">
               <thead className="sticky top-0 bg-background">
                 <tr className="border-b-2 border-foreground bg-muted/50">
                   <th className="p-2 text-left">MATCHUP</th>
-                  <th className="p-2 text-center">CHOICE</th>
+                  <th className="p-2 text-center">PICK</th>
+                  <th className="p-2 text-center hidden sm:table-cell">CONF</th>
+                  <th className="p-2 text-center hidden sm:table-cell">SCORE</th>
                   <th className="p-2 text-center">RESULT</th>
-                  <th className="p-2 text-center">STARS</th>
                 </tr>
               </thead>
               <tbody>
-                {picks.map(pick => (
-                  <tr key={pick.pickId} className="border-b border-border last:border-b-0" data-testid={`row-mypick-${pick.pickId}`}>
+                {graded.map(pred => (
+                  <tr key={pred.predictionId} className="border-b border-border last:border-b-0" data-testid={`row-forecast-${pred.predictionId}`}>
                     <td className="p-2">
                       <div className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">
-                        {pick.awayTeamName} @ {pick.homeTeamName}
-                        {pick.isGold && <span className="text-yellow-500 ml-1">★</span>}
+                        {pred.awayTeamName} @ {pred.homeTeamName}
                       </div>
                       <div className="text-muted-foreground text-xs">
-                        {new Date(pick.pickCreatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        {new Date(pred.matchStartTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        <Badge variant="outline" className="ml-1 text-xs px-1 py-0">{pred.league}</Badge>
                       </div>
                     </td>
                     <td className="p-2 text-center">
-                      <Badge variant={pick.pickChoice === 'AGREE' ? 'default' : 'outline'} className="font-mono text-xs">
-                        {pick.pickChoice}
+                      <Badge variant="default" className="font-mono text-xs">
+                        {pred.machinePick}
                       </Badge>
                     </td>
-                    <td className="p-2 text-center">
-                      {pick.wasCorrect === null ? (
-                        <span className="text-muted-foreground">PENDING</span>
-                      ) : pick.wasCorrect ? (
-                        <span className="text-green-500 font-bold">WON</span>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      <span className="text-muted-foreground">{pred.confidencePct}%</span>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      {pred.scoreAway !== null && pred.scoreHome !== null ? (
+                        <span>{pred.scoreAway} - {pred.scoreHome}</span>
                       ) : (
-                        <span className="text-red-500 font-bold">LOST</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </td>
                     <td className="p-2 text-center">
-                      {pick.wasCorrect !== null && (
-                        <span className={`font-bold ${pick.starsDelta >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                          {pick.starsDelta >= 0 ? '+' : ''}{pick.starsDelta}
-                        </span>
+                      {pred.isMachineCorrect ? (
+                        <span className="text-green-500 font-bold">WON</span>
+                      ) : (
+                        <span className="text-red-500 font-bold">LOST</span>
                       )}
                     </td>
                   </tr>
@@ -647,10 +619,12 @@ function MyPicksSection() {
             </table>
           </div>
         </div>
-      ) : (
+      )}
+
+      {predictions.length === 0 && (
         <Card className="border-2 border-foreground rounded-none">
           <CardContent className="p-6 text-center font-mono text-muted-foreground">
-            No picks yet. Head to the predictions page to start making picks!
+            No forecast history yet. The Machine will generate predictions for upcoming matches.
           </CardContent>
         </Card>
       )}
@@ -1237,8 +1211,8 @@ function AnalyticsContent() {
           </p>
         </div>
 
-        {/* MY PICKS SECTION */}
-        <MyPicksSection />
+        {/* AI FORECAST HISTORY SECTION */}
+        <AIForecastHistorySection />
 
         {/* BETTING TIPS SECTION */}
         <ModeratorTipsSection />
