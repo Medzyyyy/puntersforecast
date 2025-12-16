@@ -1006,6 +1006,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           })
       );
 
+      // Sort by start time descending (newest first)
+      completedMatches.sort((a, b) => 
+        new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+      );
+
       res.json(completedMatches);
     } catch (error) {
       console.error("Error fetching completed matches:", error);
