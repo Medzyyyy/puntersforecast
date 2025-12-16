@@ -499,7 +499,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getMatches(filters?: any): Promise<Match[]> {
-    return await db.select().from(matches).orderBy(desc(matches.startTime)).limit(50);
+    // Return all matches sorted by start time ascending (soonest first)
+    // The API layer handles status filtering
+    return await db.select().from(matches).orderBy(asc(matches.startTime));
   }
 
   async getMatchesByTeams(homeTeamId: string, awayTeamId: string, sport: string, league: string): Promise<Match[]> {
