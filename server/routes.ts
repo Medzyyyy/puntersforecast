@@ -2870,7 +2870,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const [pending, graded, stats] = await Promise.all([
         getPendingSpreadPredictions(),
-        getGradedSpreadPredictions(10),
+        getGradedSpreadPredictions(25),
         getSpreadPredictionStats(),
       ]);
       

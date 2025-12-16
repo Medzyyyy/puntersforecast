@@ -273,37 +273,49 @@ function AILinesSection() {
         )}
       </div>
 
-      {stats && stats.gradedPredictions > 0 && (
+      {stats && (
         <Card className="border-2 border-foreground rounded-none">
           <CardContent className="p-3 sm:p-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs sm:text-sm">
-              <div className="text-center">
-                <div className="text-muted-foreground">SPREAD RECORD</div>
-                <div className="font-bold text-lg">
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">SPREAD RECORD</div>
+                <div className="font-bold text-lg mt-1">
                   <span className="text-green-500">{stats.spreadWins}W</span>
                   <span className="text-muted-foreground"> - </span>
                   <span className="text-red-500">{stats.spreadLosses}L</span>
                 </div>
+                {(stats.spreadWins + stats.spreadLosses) > 0 && (
+                  <div className={`text-xs mt-1 font-bold ${(stats.spreadWins / (stats.spreadWins + stats.spreadLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                    {((stats.spreadWins / (stats.spreadWins + stats.spreadLosses)) * 100).toFixed(1)}% WIN RATE
+                  </div>
+                )}
               </div>
-              <div className="text-center">
-                <div className="text-muted-foreground">TOTALS RECORD</div>
-                <div className="font-bold text-lg">
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">TOTALS RECORD</div>
+                <div className="font-bold text-lg mt-1">
                   <span className="text-green-500">{stats.totalWins}W</span>
                   <span className="text-muted-foreground"> - </span>
                   <span className="text-red-500">{stats.totalLosses}L</span>
                 </div>
+                {(stats.totalWins + stats.totalLosses) > 0 && (
+                  <div className={`text-xs mt-1 font-bold ${(stats.totalWins / (stats.totalWins + stats.totalLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                    {((stats.totalWins / (stats.totalWins + stats.totalLosses)) * 100).toFixed(1)}% WIN RATE
+                  </div>
+                )}
               </div>
-              <div className="text-center">
-                <div className="text-muted-foreground">AVG SPREAD ERROR</div>
-                <div className="font-bold text-lg">
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">AVG SPREAD ERROR</div>
+                <div className="font-bold text-lg mt-1">
                   {stats.avgSpreadError !== null ? `${stats.avgSpreadError.toFixed(1)} pts` : '-'}
                 </div>
+                <div className="text-xs text-muted-foreground mt-1">points off</div>
               </div>
-              <div className="text-center">
-                <div className="text-muted-foreground">AVG TOTAL ERROR</div>
-                <div className="font-bold text-lg">
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">AVG TOTAL ERROR</div>
+                <div className="font-bold text-lg mt-1">
                   {stats.avgTotalError !== null ? `${stats.avgTotalError.toFixed(1)} pts` : '-'}
                 </div>
+                <div className="text-xs text-muted-foreground mt-1">points off</div>
               </div>
             </div>
           </CardContent>
@@ -391,28 +403,41 @@ function AILinesSection() {
 
       {graded.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-sm font-mono font-bold text-muted-foreground">RECENT RESULTS ({graded.length})</h3>
-          <div className="border-2 border-foreground rounded-none max-h-[200px] overflow-y-auto">
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">PICK HISTORY ({graded.length})</h3>
+          <div className="border-2 border-foreground rounded-none max-h-[300px] overflow-y-auto">
             <table className="w-full font-mono text-xs">
-              <thead>
+              <thead className="sticky top-0 bg-background">
                 <tr className="border-b-2 border-foreground bg-muted/50">
                   <th className="p-2 text-left">MATCHUP</th>
+                  <th className="p-2 text-center hidden sm:table-cell">PRED</th>
+                  <th className="p-2 text-center hidden sm:table-cell">ACTUAL</th>
                   <th className="p-2 text-center">SPREAD</th>
                   <th className="p-2 text-center">TOTAL</th>
-                  <th className="p-2 text-center">RESULT</th>
                 </tr>
               </thead>
               <tbody>
                 {graded.map(pred => (
-                  <tr key={pred.id} className="border-b border-border last:border-b-0">
+                  <tr key={pred.id} className="border-b border-border last:border-b-0" data-testid={`row-history-${pred.id}`}>
                     <td className="p-2">
-                      <div className="font-bold">{pred.awayTeamName} @ {pred.homeTeamName}</div>
+                      <div className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">{pred.awayTeamName} @ {pred.homeTeamName}</div>
+                      <div className="text-muted-foreground text-xs">{new Date(pred.matchStartTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
                     </td>
-                    <td className="p-2 text-center">{formatSpread(-pred.predictedSpread)}</td>
-                    <td className="p-2 text-center">{pred.predictedTotal.toFixed(1)}</td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      <div className="text-xs">{pred.predictedAwayScore}-{pred.predictedHomeScore}</div>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      <div className="text-xs">{pred.actualAwayScore ?? '-'}-{pred.actualHomeScore ?? '-'}</div>
+                    </td>
                     <td className="p-2 text-center">
-                      <span className={`px-2 py-0.5 ${pred.spreadResult === 'WON' ? 'text-green-500' : pred.spreadResult === 'LOST' ? 'text-red-500' : 'text-yellow-500'}`}>
-                        {pred.spreadResult}
+                      <div className="text-xs text-muted-foreground">{formatSpread(-pred.predictedSpread)}</div>
+                      <span className={`font-bold ${pred.spreadResult === 'WON' ? 'text-green-500' : pred.spreadResult === 'LOST' ? 'text-red-500' : 'text-yellow-500'}`}>
+                        {pred.spreadResult === 'WON' ? 'W' : pred.spreadResult === 'LOST' ? 'L' : 'P'}
+                      </span>
+                    </td>
+                    <td className="p-2 text-center">
+                      <div className="text-xs text-muted-foreground">{pred.predictedTotal.toFixed(1)}</div>
+                      <span className={`font-bold ${pred.totalResult?.includes('WON') ? 'text-green-500' : pred.totalResult === 'PUSH' ? 'text-yellow-500' : 'text-red-500'}`}>
+                        {pred.totalResult?.includes('OVER') ? 'O' : pred.totalResult?.includes('UNDER') ? 'U' : 'P'}
                       </span>
                     </td>
                   </tr>
