@@ -89,11 +89,14 @@ export async function hourlyPredictionGeneration() {
     await syncNFLMatches([yesterdayStr, todayStr, tomorrowStr]);
     await syncMLBMatches([yesterdayStr, todayStr, tomorrowStr]);
 
-    // Find scheduled games within 16-hour prediction window
-    // Predictions are only generated 16 hours before game time for fresher analysis
+    // Find scheduled games within prediction window
+    // Different windows per sport: NFL gets 72h (sparse schedule), others get 16h
     const currentTime = now.getTime();
-    const PREDICTION_WINDOW_HOURS = 16;
-    const predictionWindowMs = PREDICTION_WINDOW_HOURS * 60 * 60 * 1000;
+    const DEFAULT_WINDOW_HOURS = 16;
+    const NFL_WINDOW_HOURS = 72; // NFL games are sparse (Thu/Sun/Mon only)
+    
+    const defaultWindowMs = DEFAULT_WINDOW_HOURS * 60 * 60 * 1000;
+    const nflWindowMs = NFL_WINDOW_HOURS * 60 * 60 * 1000;
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
@@ -102,14 +105,17 @@ export async function hourlyPredictionGeneration() {
         const matchTime = new Date(match.startTime).getTime();
         const timeUntilMatch = matchTime - currentTime;
         
+        // Use longer window for NFL since games are less frequent
+        const windowMs = match.league === 'NFL' ? nflWindowMs : defaultWindowMs;
+        
         // Only predict matches that:
         // 1. Haven't started yet (matchTime >= currentTime)
-        // 2. Are within the 16-hour prediction window
-        return matchTime >= currentTime && timeUntilMatch <= predictionWindowMs;
+        // 2. Are within the prediction window for that sport
+        return matchTime >= currentTime && timeUntilMatch <= windowMs;
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within ${PREDICTION_WINDOW_HOURS}h prediction window`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (NFL: ${NFL_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
 
     const matchIdsNeedingPredictions = [];
     
@@ -125,11 +131,12 @@ export async function hourlyPredictionGeneration() {
     const outsideWindow = allScheduled.filter(match => {
       const matchTime = new Date(match.startTime).getTime();
       const timeUntilMatch = matchTime - currentTime;
-      return matchTime >= currentTime && timeUntilMatch > predictionWindowMs;
+      const windowMs = match.league === 'NFL' ? nflWindowMs : defaultWindowMs;
+      return matchTime >= currentTime && timeUntilMatch > windowMs;
     });
     
     if (outsideWindow.length > 0) {
-      console.log(`[CRON] ⏳ ${outsideWindow.length} matches beyond ${PREDICTION_WINDOW_HOURS}h window (predictions will generate closer to game time)`);
+      console.log(`[CRON] ⏳ ${outsideWindow.length} matches beyond their prediction windows`);
     }
 
     if (matchIdsNeedingPredictions.length > 0) {

@@ -1149,25 +1149,28 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
 
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
   // NBA: Requires BallDontLie team info + recent results
-  // EPL: Can use ESPN team info (standings) as fallback when no recent results stored
-  // NFL/MLB: Requires recent results from database
+  // EPL/NFL: Can use ESPN team info (standings) as fallback when no recent results stored
+  // MLB: Requires recent results from database
   // Odds are optional (0% weight in analytics) but shown for transparency when available
   const hasOdds = !!(oddsData && oddsData.bookmakers.length > 0);
   
-  // EPL can use ESPN team info as fallback since it includes standings/record
+  // EPL and NFL can use ESPN team info as fallback since it includes standings/record
   const hasEspnHomeData = !!(espnHomeTeamInfo?.team?.standingSummary || espnHomeTeamInfo?.team?.record);
   const hasEspnAwayData = !!(espnAwayTeamInfo?.team?.standingSummary || espnAwayTeamInfo?.team?.record);
   
+  // NFL also has injuries data which is valuable for predictions
+  const hasNflInjuryData = match.league === 'NFL' && injuryData && injuryData.length > 0;
+  
   const hasHomeStats = match.league === 'NBA' 
     ? !!(homeTeamInfo && homeRecentResults.length > 0)
-    : match.league === 'EPL'
-      ? homeRecentResults.length > 0 || hasEspnHomeData
-      : homeRecentResults.length > 0; // NFL, MLB need recent results
+    : (match.league === 'EPL' || match.league === 'NFL')
+      ? homeRecentResults.length > 0 || hasEspnHomeData || hasNflInjuryData
+      : homeRecentResults.length > 0; // MLB needs recent results
   const hasAwayStats = match.league === 'NBA'
     ? !!(awayTeamInfo && awayRecentResults.length > 0)
-    : match.league === 'EPL'
-      ? awayRecentResults.length > 0 || hasEspnAwayData
-      : awayRecentResults.length > 0; // NFL, MLB need recent results
+    : (match.league === 'EPL' || match.league === 'NFL')
+      ? awayRecentResults.length > 0 || hasEspnAwayData || hasNflInjuryData
+      : awayRecentResults.length > 0; // MLB needs recent results
   const hasBothTeamStats = hasHomeStats && hasAwayStats;
   
   if (!hasBothTeamStats) {
