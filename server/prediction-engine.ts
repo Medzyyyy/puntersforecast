@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { storage } from "./storage";
 import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
-import { getTeamInfo as getBallDontLieTeamInfo, getNBARecentMatches } from "./services/balldontlie-api";
+import { getTeamInfo as getBallDontLieTeamInfo, getNBARecentMatches, getNFLTeamInfo, getNFLRecentMatches, getNFLHeadToHead } from "./services/balldontlie-api";
 import { getEPLRecentMatches } from "./services/epl-form-calculator";
 import { 
   searchMatchNews, 
@@ -1022,7 +1022,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1051,10 +1051,28 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       : Promise.resolve(null),
     storage.getTeamMemories(homeTeam.id, 10),
     storage.getTeamMemories(awayTeam.id, 10),
+    // NFL-specific data from BallDontLie
+    match.league === 'NFL' ? getNFLTeamInfo(homeTeam.name) : Promise.resolve(null),
+    match.league === 'NFL' ? getNFLTeamInfo(awayTeam.name) : Promise.resolve(null),
+    match.league === 'NFL' ? getNFLHeadToHead(homeTeam.name, awayTeam.name, 3) : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
     console.log(`[PREDICTION ENGINE] Game is within 2 hours - fetched ${breakingNews.length} breaking news articles`);
+  }
+  
+  // Log NFL-specific data if available
+  if (match.league === 'NFL' && (nflHomeStats || nflAwayStats)) {
+    console.log(`[PREDICTION ENGINE] NFL team stats loaded from BallDontLie`);
+    if (nflHomeStats) {
+      console.log(`[PREDICTION ENGINE] ${nflHomeStats.teamName}: ${nflHomeStats.wins}-${nflHomeStats.losses}-${nflHomeStats.ties} (${(nflHomeStats.winPct * 100).toFixed(1)}%), PF/PA: ${nflHomeStats.pointsFor}/${nflHomeStats.pointsAgainst} (${nflHomeStats.pointDifferential >= 0 ? '+' : ''}${nflHomeStats.pointDifferential})`);
+    }
+    if (nflAwayStats) {
+      console.log(`[PREDICTION ENGINE] ${nflAwayStats.teamName}: ${nflAwayStats.wins}-${nflAwayStats.losses}-${nflAwayStats.ties} (${(nflAwayStats.winPct * 100).toFixed(1)}%), PF/PA: ${nflAwayStats.pointsFor}/${nflAwayStats.pointsAgainst} (${nflAwayStats.pointDifferential >= 0 ? '+' : ''}${nflAwayStats.pointDifferential})`);
+    }
+    if (nflH2H && (nflH2H.homeWins > 0 || nflH2H.awayWins > 0 || nflH2H.ties > 0)) {
+      console.log(`[PREDICTION ENGINE] NFL H2H (last 3 seasons): ${homeTeam.name} ${nflH2H.homeWins}-${nflH2H.awayWins}-${nflH2H.ties} ${awayTeam.name}`);
+    }
   }
   
   // Log team memories
@@ -1064,13 +1082,15 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] No team-specific memories available yet for this matchup`);
   }
 
-  // Get team recent results - NBA uses BallDontLie, other sports use database matches
+  // Get team recent results - NBA and NFL use BallDontLie, EPL/MLB use database matches
   const getRecentResultsForSport = async (league: string, teamId: string, teamName: string, limit: number = 5) => {
     switch (league) {
       case 'NBA':
         return getNBARecentMatches(teamName, limit);
+      case 'NFL':
+        return getNFLRecentMatches(teamName, limit);
       default:
-        // EPL, NFL, MLB all use database matches  
+        // EPL, MLB use database matches  
         return getEPLRecentMatches(storage, teamId, teamName, limit);
     }
   };
@@ -1301,13 +1321,33 @@ ${espnGameSummary.boxscore.teams.map((team: any) => {
   }).join('\n')}
 ${espnGameSummary.article?.headline ? `\nRecap: ${espnGameSummary.article.headline}` : ''}
 ` : '';
+
+  // Format NFL-specific stats from BallDontLie
+  const nflStatsSection = (nflHomeStats || nflAwayStats) ? `
+
+NFL SEASON STATISTICS (BallDontLie):
+${nflHomeStats ? `${nflHomeStats.teamName}:
+  - Record: ${nflHomeStats.wins}-${nflHomeStats.losses}${nflHomeStats.ties > 0 ? `-${nflHomeStats.ties}` : ''} (${(nflHomeStats.winPct * 100).toFixed(1)}% win rate)
+  - Points: ${nflHomeStats.pointsFor} PF / ${nflHomeStats.pointsAgainst} PA (${nflHomeStats.pointDifferential >= 0 ? '+' : ''}${nflHomeStats.pointDifferential} differential)
+  - Division: ${nflHomeStats.division}, ${nflHomeStats.conference}
+  - Recent Form: ${nflHomeStats.recentForm.length > 0 ? nflHomeStats.recentForm.join('-') : 'N/A'}` : ''}
+${nflAwayStats ? `${nflAwayStats.teamName}:
+  - Record: ${nflAwayStats.wins}-${nflAwayStats.losses}${nflAwayStats.ties > 0 ? `-${nflAwayStats.ties}` : ''} (${(nflAwayStats.winPct * 100).toFixed(1)}% win rate)
+  - Points: ${nflAwayStats.pointsFor} PF / ${nflAwayStats.pointsAgainst} PA (${nflAwayStats.pointDifferential >= 0 ? '+' : ''}${nflAwayStats.pointDifferential} differential)
+  - Division: ${nflAwayStats.division}, ${nflAwayStats.conference}
+  - Recent Form: ${nflAwayStats.recentForm.length > 0 ? nflAwayStats.recentForm.join('-') : 'N/A'}` : ''}
+${nflH2H && (nflH2H.homeWins > 0 || nflH2H.awayWins > 0 || nflH2H.ties > 0) ? `
+Head-to-Head (Last 3 Seasons):
+  - ${homeTeam.name}: ${nflH2H.homeWins} wins
+  - ${awayTeam.name}: ${nflH2H.awayWins} wins${nflH2H.ties > 0 ? `\n  - Ties: ${nflH2H.ties}` : ''}` : ''}
+` : '';
   
   const teamStatsInfo = `
 HOME TEAM (${homeTeam.name}):
 ${hasHomeStats ? `- Recent Form (last 5): ${homeFormDisplay.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}
 
 AWAY TEAM (${awayTeam.name}):
-${hasAwayStats ? `- Recent Form (last 5): ${awayFormDisplay.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}${espnTeamStatsInfo}${espnGameStats}`;
+${hasAwayStats ? `- Recent Form (last 5): ${awayFormDisplay.join('-')}` : '- ⚠️ Recent form data NOT AVAILABLE'}${espnTeamStatsInfo}${espnGameStats}${nflStatsSection}`;
 
   // ESPN News headlines (free, high-quality source) - disabled for now
   const espnNews: any[] = []; // ESPN news not currently fetched
@@ -1354,16 +1394,20 @@ ${breakingNews.map(a => `- ${a.title} (${a.source})`).join('\n')}` : ''}`
   const hasESPNNews = espnNews && espnNews.length > 0;
   const hasESPNTeamInfo = espnHomeTeamInfo || espnAwayTeamInfo;
   const hasESPNGameStats = espnGameSummary?.boxscore?.teams;
+  const hasNFLStats = !!(nflHomeStats || nflAwayStats);
+  const hasNFLH2H = !!(nflH2H && (nflH2H.homeWins > 0 || nflH2H.awayWins > 0 || nflH2H.ties > 0));
   
   // Log data availability for debugging
-  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}, TeamFormNews=${hasTeamFormNews}, PlayerNews=${hasPlayerNews}, BreakingNews=${hasBreakingNews}, ESPNNews=${hasESPNNews}, ESPNTeamInfo=${hasESPNTeamInfo}, ESPNGameStats=${hasESPNGameStats}`);
+  console.log(`[PREDICTION ENGINE] Data availability: Odds=${hasOdds}, HomeStats=${hasHomeStats}, AwayStats=${hasAwayStats}, Injuries=${hasInjuryData}, Roster=${hasRoster}, News=${hasNews}, TeamFormNews=${hasTeamFormNews}, PlayerNews=${hasPlayerNews}, BreakingNews=${hasBreakingNews}, ESPNNews=${hasESPNNews}, ESPNTeamInfo=${hasESPNTeamInfo}, ESPNGameStats=${hasESPNGameStats}${match.league === 'NFL' ? `, NFLStats=${hasNFLStats}, NFLH2H=${hasNFLH2H}` : ''}`);
   
   const dataAvailability = `
 =================================================================
 DATA AVAILABILITY SUMMARY - READ THIS FIRST:
 =================================================================
 Betting Odds: ${hasOdds ? 'AVAILABLE' : 'NOT AVAILABLE'}
-Team Form Stats: HOME ${hasHomeStats ? 'AVAILABLE' : 'NOT AVAILABLE'} | AWAY ${hasAwayStats ? 'AVAILABLE' : 'NOT AVAILABLE'}
+Team Form Stats: HOME ${hasHomeStats ? 'AVAILABLE' : 'NOT AVAILABLE'} | AWAY ${hasAwayStats ? 'AVAILABLE' : 'NOT AVAILABLE'}${match.league === 'NFL' ? `
+NFL Season Stats: ${hasNFLStats ? 'AVAILABLE' : 'NOT AVAILABLE'}
+NFL Head-to-Head: ${hasNFLH2H ? 'AVAILABLE' : 'NOT AVAILABLE'}` : ''}
 Injury Reports: ${hasInjuryData ? 'AVAILABLE' : 'NOT AVAILABLE'}
 Current Rosters: ${hasRoster ? 'AVAILABLE' : 'NOT AVAILABLE'}
 Match Preview News: ${hasNews ? 'AVAILABLE' : 'NOT AVAILABLE'}

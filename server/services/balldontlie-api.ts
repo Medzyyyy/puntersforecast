@@ -47,6 +47,48 @@ const ID_TO_TEAM_MAP: Record<number, string> = Object.entries(TEAM_ID_MAP).reduc
   {} as Record<number, string>
 );
 
+// NFL Team name to BallDontLie ID mapping
+const NFL_TEAM_ID_MAP: Record<string, number> = {
+  'Arizona Cardinals': 1,
+  'Atlanta Falcons': 2,
+  'Baltimore Ravens': 3,
+  'Buffalo Bills': 4,
+  'Carolina Panthers': 5,
+  'Chicago Bears': 6,
+  'Cincinnati Bengals': 7,
+  'Cleveland Browns': 8,
+  'Dallas Cowboys': 9,
+  'Denver Broncos': 10,
+  'Detroit Lions': 11,
+  'Green Bay Packers': 12,
+  'Houston Texans': 13,
+  'Indianapolis Colts': 14,
+  'Jacksonville Jaguars': 15,
+  'Kansas City Chiefs': 16,
+  'Las Vegas Raiders': 17,
+  'Los Angeles Chargers': 18,
+  'Los Angeles Rams': 19,
+  'Miami Dolphins': 20,
+  'Minnesota Vikings': 21,
+  'New England Patriots': 22,
+  'New Orleans Saints': 23,
+  'New York Giants': 24,
+  'New York Jets': 25,
+  'Philadelphia Eagles': 26,
+  'Pittsburgh Steelers': 27,
+  'San Francisco 49ers': 28,
+  'Seattle Seahawks': 29,
+  'Tampa Bay Buccaneers': 30,
+  'Tennessee Titans': 31,
+  'Washington Commanders': 32,
+};
+
+// NFL Reverse map
+const NFL_ID_TO_TEAM_MAP: Record<number, string> = Object.entries(NFL_TEAM_ID_MAP).reduce(
+  (acc, [name, id]) => ({ ...acc, [id]: name }),
+  {} as Record<number, string>
+);
+
 export interface InjuryReport {
   playerName: string;
   status: string;
@@ -158,6 +200,39 @@ function getTeamId(teamName: string): number | null {
   // Partial match (e.g., "Lakers" -> "Los Angeles Lakers")
   const normalizedSearch = normalized.toLowerCase();
   for (const [fullName, id] of Object.entries(TEAM_ID_MAP)) {
+    const fullNameLower = fullName.toLowerCase();
+    if (fullNameLower.includes(normalizedSearch) || normalizedSearch.includes(fullNameLower)) {
+      return id;
+    }
+    // Check if just the team nickname matches
+    const teamNickname = fullName.split(' ').pop()?.toLowerCase();
+    if (teamNickname && normalizedSearch.includes(teamNickname)) {
+      return id;
+    }
+  }
+  
+  return null;
+}
+
+function getNFLTeamId(teamName: string): number | null {
+  // Direct match
+  if (NFL_TEAM_ID_MAP[teamName]) {
+    return NFL_TEAM_ID_MAP[teamName];
+  }
+  
+  // Normalize team name (handle variations)
+  const normalized = teamName
+    .replace(/^LA\s+/i, 'Los Angeles ')
+    .replace(/^L\.A\.\s+/i, 'Los Angeles ')
+    .trim();
+  
+  if (NFL_TEAM_ID_MAP[normalized]) {
+    return NFL_TEAM_ID_MAP[normalized];
+  }
+  
+  // Partial match (e.g., "Seahawks" -> "Seattle Seahawks")
+  const normalizedSearch = normalized.toLowerCase();
+  for (const [fullName, id] of Object.entries(NFL_TEAM_ID_MAP)) {
     const fullNameLower = fullName.toLowerCase();
     if (fullNameLower.includes(normalizedSearch) || normalizedSearch.includes(fullNameLower)) {
       return id;
@@ -366,4 +441,277 @@ export async function getNBARecentMatches(teamName: string, count: number = 5): 
 export async function getTeamPlayers(teamName: string): Promise<PlayerInfo[]> {
   console.warn(`[BALLDONTLIE-API] Player roster endpoint not prioritized - use API-Sports for detailed rosters`);
   return [];
+}
+
+// ============= NFL-SPECIFIC FUNCTIONS =============
+
+interface NFLGame {
+  id: number;
+  date: string;
+  season: number;
+  week: number;
+  status: string;
+  home_team_score: number;
+  visitor_team_score: number;
+  home_team: {
+    id: number;
+    full_name: string;
+    abbreviation: string;
+  };
+  visitor_team: {
+    id: number;
+    full_name: string;
+    abbreviation: string;
+  };
+  venue?: string;
+  summary?: string;
+}
+
+interface NFLTeamSeasonStats {
+  team_id: number;
+  season: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  points_for: number;
+  points_against: number;
+  yards_for?: number;
+  yards_against?: number;
+  turnovers?: number;
+  takeaways?: number;
+}
+
+export interface NFLTeamStats {
+  teamId: number;
+  teamName: string;
+  conference: string;
+  division: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  pointDifferential: number;
+  winPct: number;
+  recentForm: string[];
+}
+
+/**
+ * Get NFL team info and season stats from BallDontLie
+ */
+export async function getNFLTeamInfo(teamName: string): Promise<NFLTeamStats | null> {
+  const teamId = getNFLTeamId(teamName);
+  if (!teamId) {
+    console.warn(`[BALLDONTLIE-NFL] Could not find team ID for ${teamName}`);
+    return null;
+  }
+  
+  try {
+    console.log(`[BALLDONTLIE-NFL] Fetching team info for ${teamName} (ID: ${teamId})`);
+    
+    // Get team details
+    const teamData = await makeRequest(`/nfl/v1/teams/${teamId}`);
+    if (!teamData || !teamData.data) {
+      console.warn(`[BALLDONTLIE-NFL] No team data returned for ${teamName}`);
+      return null;
+    }
+    
+    const team = teamData.data;
+    
+    // Get season stats (current season is 2024)
+    const seasonStatsData = await makeRequest(`/nfl/v1/teams/${teamId}/season_stats?season=2024`);
+    
+    // Get recent games for form
+    const recentForm = await getNFLTeamRecentResults(teamName, 5);
+    
+    // Calculate stats from season data if available
+    let wins = 0, losses = 0, ties = 0, pointsFor = 0, pointsAgainst = 0;
+    
+    if (seasonStatsData && seasonStatsData.data) {
+      const stats = seasonStatsData.data;
+      wins = stats.wins || 0;
+      losses = stats.losses || 0;
+      ties = stats.ties || 0;
+      pointsFor = stats.points_for || 0;
+      pointsAgainst = stats.points_against || 0;
+    }
+    
+    const gamesPlayed = wins + losses + ties;
+    const winPct = gamesPlayed > 0 ? wins / gamesPlayed : 0;
+    
+    console.log(`[BALLDONTLIE-NFL] ${teamName}: ${wins}-${losses}-${ties}, PF: ${pointsFor}, PA: ${pointsAgainst}`);
+    
+    return {
+      teamId: team.id,
+      teamName: team.full_name || teamName,
+      conference: team.conference || 'Unknown',
+      division: team.division || 'Unknown',
+      wins,
+      losses,
+      ties,
+      pointsFor,
+      pointsAgainst,
+      pointDifferential: pointsFor - pointsAgainst,
+      winPct,
+      recentForm,
+    };
+  } catch (error) {
+    console.error(`[BALLDONTLIE-NFL] Error fetching team info for ${teamName}:`, error);
+    return null;
+  }
+}
+
+/**
+ * Get NFL team's recent game results (W/L form)
+ */
+export async function getNFLTeamRecentResults(teamName: string, count: number = 5): Promise<string[]> {
+  const teamId = getNFLTeamId(teamName);
+  if (!teamId) {
+    return [];
+  }
+  
+  try {
+    // Get games for current season
+    const data = await makeRequest(`/nfl/v1/games?seasons[]=2024&team_ids[]=${teamId}&per_page=50`);
+    
+    if (!data || !data.data) {
+      return [];
+    }
+    
+    const games = data.data as NFLGame[];
+    
+    // Filter completed games and sort by date (most recent first)
+    const completedGames = games
+      .filter((g: NFLGame) => g.status === 'Final' || g.status === 'final')
+      .sort((a: NFLGame, b: NFLGame) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, count);
+    
+    return completedGames.map((game: NFLGame) => {
+      const isHome = game.home_team.id === teamId;
+      const teamScore = isHome ? game.home_team_score : game.visitor_team_score;
+      const opponentScore = isHome ? game.visitor_team_score : game.home_team_score;
+      
+      if (teamScore > opponentScore) return 'W';
+      if (teamScore < opponentScore) return 'L';
+      return 'T'; // Tie
+    });
+  } catch (error) {
+    console.error(`[BALLDONTLIE-NFL] Error fetching recent results for ${teamName}:`, error);
+    return [];
+  }
+}
+
+/**
+ * Get NFL recent games with full details for analytics
+ */
+export async function getNFLRecentGames(teamName: string, count: number = 5): Promise<NFLGame[]> {
+  const teamId = getNFLTeamId(teamName);
+  if (!teamId) {
+    return [];
+  }
+  
+  try {
+    const data = await makeRequest(`/nfl/v1/games?seasons[]=2024&team_ids[]=${teamId}&per_page=50`);
+    
+    if (!data || !data.data) {
+      return [];
+    }
+    
+    const games = data.data as NFLGame[];
+    
+    return games
+      .filter((g: NFLGame) => g.status === 'Final' || g.status === 'final')
+      .sort((a: NFLGame, b: NFLGame) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, count);
+  } catch (error) {
+    console.error(`[BALLDONTLIE-NFL] Error fetching recent games for ${teamName}:`, error);
+    return [];
+  }
+}
+
+/**
+ * Get NFL recent matches in analytics engine format
+ */
+export async function getNFLRecentMatches(teamName: string, count: number = 5): Promise<RecentMatch[]> {
+  const games = await getNFLRecentGames(teamName, count);
+  
+  return games.map(game => ({
+    homeScore: String(game.home_team_score),
+    awayScore: String(game.visitor_team_score),
+    homeTeam: game.home_team.full_name,
+    awayTeam: game.visitor_team.full_name,
+    dateEvent: game.date,
+  }));
+}
+
+/**
+ * Get head-to-head records between two NFL teams
+ */
+export async function getNFLHeadToHead(homeTeam: string, awayTeam: string, seasons: number = 3): Promise<{
+  homeWins: number;
+  awayWins: number;
+  ties: number;
+  recentGames: NFLGame[];
+}> {
+  const homeTeamId = getNFLTeamId(homeTeam);
+  const awayTeamId = getNFLTeamId(awayTeam);
+  
+  if (!homeTeamId || !awayTeamId) {
+    return { homeWins: 0, awayWins: 0, ties: 0, recentGames: [] };
+  }
+  
+  try {
+    // Get games for both teams over multiple seasons
+    const seasonYears = Array.from({ length: seasons }, (_, i) => 2024 - i);
+    const seasonParams = seasonYears.map(s => `seasons[]=${s}`).join('&');
+    
+    const data = await makeRequest(`/nfl/v1/games?${seasonParams}&team_ids[]=${homeTeamId}&per_page=100`);
+    
+    if (!data || !data.data) {
+      return { homeWins: 0, awayWins: 0, ties: 0, recentGames: [] };
+    }
+    
+    const games = data.data as NFLGame[];
+    
+    // Filter to only head-to-head matchups
+    const h2hGames = games.filter((g: NFLGame) => {
+      const homeMatch = g.home_team.id === homeTeamId && g.visitor_team.id === awayTeamId;
+      const awayMatch = g.home_team.id === awayTeamId && g.visitor_team.id === homeTeamId;
+      return (homeMatch || awayMatch) && (g.status === 'Final' || g.status === 'final');
+    });
+    
+    let homeWins = 0, awayWins = 0, ties = 0;
+    
+    for (const game of h2hGames) {
+      if (game.home_team_score === game.visitor_team_score) {
+        ties++;
+      } else if (game.home_team.id === homeTeamId) {
+        // Home team was home in this game
+        if (game.home_team_score > game.visitor_team_score) {
+          homeWins++;
+        } else {
+          awayWins++;
+        }
+      } else {
+        // Home team was visitor in this game
+        if (game.visitor_team_score > game.home_team_score) {
+          homeWins++;
+        } else {
+          awayWins++;
+        }
+      }
+    }
+    
+    console.log(`[BALLDONTLIE-NFL] H2H ${homeTeam} vs ${awayTeam}: ${homeWins}-${awayWins}-${ties} (${h2hGames.length} games)`);
+    
+    return {
+      homeWins,
+      awayWins,
+      ties,
+      recentGames: h2hGames.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    };
+  } catch (error) {
+    console.error(`[BALLDONTLIE-NFL] Error fetching H2H for ${homeTeam} vs ${awayTeam}:`, error);
+    return { homeWins: 0, awayWins: 0, ties: 0, recentGames: [] };
+  }
 }
