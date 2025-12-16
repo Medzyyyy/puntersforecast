@@ -367,6 +367,44 @@ export const insertPropTipSchema = createInsertSchema(propTips).omit({
 });
 export type InsertPropTipType = z.infer<typeof insertPropTipSchema>;
 
+// Spread Predictions table - AI-generated spread and totals predictions
+export const spreadPredictions = pgTable("spread_predictions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().unique().references(() => matches.id),
+  league: varchar("league").notNull(),
+  predictedHomeScore: real("predicted_home_score").notNull(),
+  predictedAwayScore: real("predicted_away_score").notNull(),
+  predictedSpread: real("predicted_spread").notNull(), // Negative = home favored (e.g., -5.5)
+  predictedTotal: real("predicted_total").notNull(), // Combined score prediction
+  spreadConfidence: integer("spread_confidence").notNull(), // 50-100
+  totalConfidence: integer("total_confidence").notNull(), // 50-100
+  actualHomeScore: integer("actual_home_score"),
+  actualAwayScore: integer("actual_away_score"),
+  spreadResult: varchar("spread_result"), // "WON", "LOST", "PUSH", null = pending
+  totalResult: varchar("total_result"), // "OVER_WON", "UNDER_WON", "PUSH", null = pending
+  spreadError: real("spread_error"), // Difference between predicted and actual margin
+  totalError: real("total_error"), // Difference between predicted and actual total
+  modelVersion: varchar("model_version").notNull().default("1.0"),
+  createdAt: timestamp("created_at").defaultNow(),
+  gradedAt: timestamp("graded_at"),
+});
+
+export type SpreadPrediction = typeof spreadPredictions.$inferSelect;
+export type InsertSpreadPrediction = typeof spreadPredictions.$inferInsert;
+
+export const insertSpreadPredictionSchema = createInsertSchema(spreadPredictions).omit({
+  id: true,
+  createdAt: true,
+  actualHomeScore: true,
+  actualAwayScore: true,
+  spreadResult: true,
+  totalResult: true,
+  spreadError: true,
+  totalError: true,
+  gradedAt: true,
+});
+export type InsertSpreadPredictionType = z.infer<typeof insertSpreadPredictionSchema>;
+
 // Picks table
 export const picks = pgTable("picks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
