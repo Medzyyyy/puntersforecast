@@ -1,9 +1,10 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown } from "lucide-react";
+import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown, History, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useState } from "react";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -183,10 +184,16 @@ interface SpreadPredictionStats {
 function AILinesSection() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
   const isModerator = user?.isModerator || user?.isAdmin;
   
   const { data, isLoading } = useQuery<{ pending: SpreadPrediction[]; graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
     queryKey: ['/api/spread-predictions'],
+  });
+
+  const { data: historyData, isLoading: isLoadingHistory } = useQuery<{ graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
+    queryKey: ['/api/spread-predictions/history'],
+    enabled: showHistoryModal,
   });
 
   const generateAllMutation = useMutation({
@@ -253,6 +260,11 @@ function AILinesSection() {
     return spread > 0 ? `+${spread.toFixed(1)}` : spread.toFixed(1);
   };
 
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 sm:gap-3">
@@ -260,17 +272,147 @@ function AILinesSection() {
           <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
           <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold" data-testid="text-ai-lines-title">AI LINES</h2>
         </div>
-        {user?.isAdmin && (
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => generateAllMutation.mutate()}
-            disabled={generateAllMutation.isPending}
-            data-testid="button-generate-all-lines"
-          >
-            {generateAllMutation.isPending ? 'GENERATING...' : 'GENERATE ALL'}
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {graded.length > 0 && (
+            <Dialog open={showHistoryModal} onOpenChange={setShowHistoryModal}>
+              <DialogTrigger asChild>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  data-testid="button-view-lines-history"
+                >
+                  <History className="w-4 h-4 mr-1" />
+                  VIEW HISTORY
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto border-2 border-foreground rounded-none">
+                <DialogHeader>
+                  <DialogTitle className="font-mono text-xl">AI LINES HISTORY</DialogTitle>
+                </DialogHeader>
+                {isLoadingHistory ? (
+                  <div className="text-center text-muted-foreground font-mono py-8">Loading history...</div>
+                ) : (
+                  <div className="space-y-4">
+                    {historyData?.stats && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">SPREAD RECORD</div>
+                          <div className="font-bold text-lg">
+                            <span className="text-green-500">{historyData.stats.spreadWins}</span>
+                            <span className="text-muted-foreground">-</span>
+                            <span className="text-red-500">{historyData.stats.spreadLosses}</span>
+                          </div>
+                          {(historyData.stats.spreadWins + historyData.stats.spreadLosses) > 0 && (
+                            <div className={`text-xs font-bold ${(historyData.stats.spreadWins / (historyData.stats.spreadWins + historyData.stats.spreadLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                              {((historyData.stats.spreadWins / (historyData.stats.spreadWins + historyData.stats.spreadLosses)) * 100).toFixed(1)}%
+                            </div>
+                          )}
+                        </div>
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">TOTALS RECORD</div>
+                          <div className="font-bold text-lg">
+                            <span className="text-green-500">{historyData.stats.totalWins}</span>
+                            <span className="text-muted-foreground">-</span>
+                            <span className="text-red-500">{historyData.stats.totalLosses}</span>
+                          </div>
+                          {(historyData.stats.totalWins + historyData.stats.totalLosses) > 0 && (
+                            <div className={`text-xs font-bold ${(historyData.stats.totalWins / (historyData.stats.totalWins + historyData.stats.totalLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                              {((historyData.stats.totalWins / (historyData.stats.totalWins + historyData.stats.totalLosses)) * 100).toFixed(1)}%
+                            </div>
+                          )}
+                        </div>
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">AVG SPREAD ERR</div>
+                          <div className="font-bold text-lg">
+                            {historyData.stats.avgSpreadError !== null ? `${historyData.stats.avgSpreadError.toFixed(1)}` : '-'}
+                          </div>
+                          <div className="text-xs text-muted-foreground">points off</div>
+                        </div>
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">AVG TOTAL ERR</div>
+                          <div className="font-bold text-lg">
+                            {historyData.stats.avgTotalError !== null ? `${historyData.stats.avgTotalError.toFixed(1)}` : '-'}
+                          </div>
+                          <div className="text-xs text-muted-foreground">points off</div>
+                        </div>
+                      </div>
+                    )}
+                    
+                    <div className="border-2 border-foreground rounded-none max-h-[400px] overflow-y-auto">
+                      <table className="w-full font-mono text-xs">
+                        <thead className="sticky top-0 bg-background">
+                          <tr className="border-b-2 border-foreground bg-muted/50">
+                            <th className="p-2 text-left">MATCHUP</th>
+                            <th className="p-2 text-center">SPREAD</th>
+                            <th className="p-2 text-center">TOTAL</th>
+                            <th className="p-2 text-center hidden sm:table-cell">PROJ</th>
+                            <th className="p-2 text-center hidden sm:table-cell">ACTUAL</th>
+                            <th className="p-2 text-center">RESULT</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(historyData?.graded || []).map(pred => (
+                            <tr key={pred.id} className="border-b border-border last:border-b-0">
+                              <td className="p-2">
+                                <div className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">
+                                  {pred.awayTeamName} @ {pred.homeTeamName}
+                                </div>
+                                <div className="text-muted-foreground text-xs">
+                                  {formatDate(pred.matchStartTime)} | {pred.league}
+                                </div>
+                              </td>
+                              <td className="p-2 text-center">
+                                <div className="font-bold">{pred.homeTeamName.split(' ').pop()} {formatSpread(-pred.predictedSpread)}</div>
+                              </td>
+                              <td className="p-2 text-center">
+                                <div className="font-bold">{pred.predictedTotal.toFixed(1)}</div>
+                              </td>
+                              <td className="p-2 text-center hidden sm:table-cell text-muted-foreground">
+                                {pred.predictedAwayScore.toFixed(0)}-{pred.predictedHomeScore.toFixed(0)}
+                              </td>
+                              <td className="p-2 text-center hidden sm:table-cell">
+                                {pred.actualAwayScore !== undefined && pred.actualHomeScore !== undefined 
+                                  ? `${pred.actualAwayScore}-${pred.actualHomeScore}`
+                                  : '-'}
+                              </td>
+                              <td className="p-2 text-center">
+                                <div className="space-y-0.5">
+                                  {pred.spreadResult && (
+                                    <Badge variant={pred.spreadResult === 'WON' ? 'default' : 'outline'} 
+                                           className={`text-xs ${pred.spreadResult === 'WON' ? 'bg-green-500' : 'text-red-500 border-red-500'}`}>
+                                      S:{pred.spreadResult === 'WON' ? 'W' : 'L'}
+                                    </Badge>
+                                  )}
+                                  {pred.totalResult && (
+                                    <Badge variant={pred.totalResult?.includes('WON') ? 'default' : 'outline'} 
+                                           className={`text-xs ml-1 ${pred.totalResult?.includes('WON') ? 'bg-green-500' : 'text-red-500 border-red-500'}`}>
+                                      T:{pred.totalResult?.includes('WON') ? 'W' : 'L'}
+                                    </Badge>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </DialogContent>
+            </Dialog>
+          )}
+          {user?.isAdmin && (
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => generateAllMutation.mutate()}
+              disabled={generateAllMutation.isPending}
+              data-testid="button-generate-all-lines"
+            >
+              {generateAllMutation.isPending ? 'GENERATING...' : 'GENERATE ALL'}
+            </Button>
+          )}
+        </div>
       </div>
 
       {stats && (
@@ -636,6 +778,7 @@ function ModeratorTipsSection() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [newTip, setNewTip] = useState({
     tipType: 'moneyline',
     league: 'NBA',
@@ -651,6 +794,11 @@ function ModeratorTipsSection() {
   
   const { data, isLoading } = useQuery<{ tips: ModeratorTip[]; stats: ModeratorTipStats }>({
     queryKey: ['/api/moderator-tips'],
+  });
+
+  const { data: historyData, isLoading: isLoadingHistory } = useQuery<{ tips: ModeratorTip[]; stats: ModeratorTipStats }>({
+    queryKey: ['/api/moderator-tips/history'],
+    enabled: showHistoryModal,
   });
 
   const { data: allMatches } = useQuery<UpcomingMatch[]>({
@@ -710,6 +858,7 @@ function ModeratorTipsSection() {
   
   const pendingTips = tips.filter(t => t.status === 'pending');
   const gradedTips = tips.filter(t => t.status !== 'pending');
+  const latestTips = [...pendingTips, ...gradedTips.slice(0, 3)];
 
   const formatOdds = (odds: number) => {
     return odds > 0 ? `+${odds}` : `${odds}`;
@@ -746,7 +895,7 @@ function ModeratorTipsSection() {
       <div>
         <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
           <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MODERATOR TIPS</h2>
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">Daily Forecast</h2>
         </div>
         <Card className="border-2 border-foreground rounded-none">
           <CardContent className="p-6">
@@ -764,16 +913,106 @@ function ModeratorTipsSection() {
           <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
           <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">Daily Forecast</h2>
         </div>
-        {isModerator && (
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => setShowAddForm(!showAddForm)}
-            data-testid="button-add-tip"
-          >
-            {showAddForm ? 'CANCEL' : '+ ADD TIP'}
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {gradedTips.length > 0 && (
+            <Dialog open={showHistoryModal} onOpenChange={setShowHistoryModal}>
+              <DialogTrigger asChild>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  data-testid="button-view-tips-history"
+                >
+                  <History className="w-4 h-4 mr-1" />
+                  VIEW HISTORY
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto border-2 border-foreground rounded-none">
+                <DialogHeader>
+                  <DialogTitle className="font-mono text-xl">DAILY FORECAST HISTORY</DialogTitle>
+                </DialogHeader>
+                {isLoadingHistory ? (
+                  <div className="text-center text-muted-foreground font-mono py-8">Loading history...</div>
+                ) : (
+                  <div className="space-y-4">
+                    {historyData?.stats && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">RECORD</div>
+                          <div className="font-bold text-lg">
+                            <span className="text-green-500">{historyData.stats.won}</span>
+                            <span className="text-muted-foreground">-</span>
+                            <span className="text-red-500">{historyData.stats.lost}</span>
+                            {historyData.stats.push > 0 && <span className="text-yellow-500">-{historyData.stats.push}</span>}
+                          </div>
+                        </div>
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">WIN RATE</div>
+                          <div className={`font-bold text-lg ${historyData.stats.winRate >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                            {historyData.stats.winRate.toFixed(1)}%
+                          </div>
+                        </div>
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">UNITS P/L</div>
+                          <div className={`font-bold text-lg ${historyData.stats.unitsProfitLoss >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            {historyData.stats.unitsProfitLoss >= 0 ? '+' : ''}{historyData.stats.unitsProfitLoss.toFixed(2)}u
+                          </div>
+                        </div>
+                        <div className="border-2 border-foreground rounded-none p-2 text-center">
+                          <div className="text-muted-foreground">TOTAL TIPS</div>
+                          <div className="font-bold text-lg">{historyData.stats.totalTips}</div>
+                        </div>
+                      </div>
+                    )}
+                    
+                    <div className="border-2 border-foreground rounded-none max-h-[400px] overflow-y-auto">
+                      <table className="w-full font-mono text-xs">
+                        <thead className="sticky top-0 bg-background">
+                          <tr className="border-b-2 border-foreground bg-muted/50">
+                            <th className="p-2 text-left">TIP</th>
+                            <th className="p-2 text-center">TYPE</th>
+                            <th className="p-2 text-center">ODDS</th>
+                            <th className="p-2 text-center">P/L</th>
+                            <th className="p-2 text-center">RESULT</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(historyData?.tips?.filter(t => t.status !== 'pending') || []).map(tip => (
+                            <tr key={tip.id} className="border-b border-border last:border-b-0">
+                              <td className="p-2">
+                                <div className="font-bold text-xs truncate max-w-[150px] sm:max-w-[200px]">{tip.description}</div>
+                                <div className="text-muted-foreground text-xs">{formatDate(tip.eventDate)} | {tip.league}</div>
+                              </td>
+                              <td className="p-2 text-center">{getTipTypeLabel(tip.tipType)}</td>
+                              <td className="p-2 text-center">{formatOdds(tip.odds)}</td>
+                              <td className={`p-2 text-center font-bold ${(tip.profitLoss || 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                {(tip.profitLoss || 0) >= 0 ? '+' : ''}{(tip.profitLoss || 0).toFixed(2)}u
+                              </td>
+                              <td className="p-2 text-center">
+                                <span className={`px-2 py-0.5 border rounded-none font-bold ${getStatusColor(tip.status)}`}>
+                                  {tip.status.toUpperCase()}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </DialogContent>
+            </Dialog>
+          )}
+          {isModerator && (
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => setShowAddForm(!showAddForm)}
+              data-testid="button-add-tip"
+            >
+              {showAddForm ? 'CANCEL' : '+ ADD TIP'}
+            </Button>
+          )}
+        </div>
       </div>
       {/* Add Tip Form (Moderator Only) */}
       {isModerator && showAddForm && (
@@ -1211,10 +1450,7 @@ function AnalyticsContent() {
           </p>
         </div>
 
-        {/* AI FORECAST HISTORY SECTION */}
-        <AIForecastHistorySection />
-
-        {/* BETTING TIPS SECTION */}
+        {/* DAILY FORECAST (MODERATOR TIPS) SECTION */}
         <ModeratorTipsSection />
 
         {/* AI LINES SECTION */}

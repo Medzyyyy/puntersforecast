@@ -2757,6 +2757,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get full moderator tips history (for modal)
+  app.get('/api/moderator-tips/history', async (req, res) => {
+    try {
+      const tips = await storage.getModeratorTips({ limit: 500 });
+      const stats = await storage.getModeratorTipStats();
+      
+      res.json({ tips, stats });
+    } catch (error) {
+      console.error("Error fetching moderator tips history:", error);
+      res.status(500).json({ message: "Failed to fetch moderator tips history" });
+    }
+  });
+
   // Create moderator tip (moderator only)
   app.post('/api/moderator-tips', async (req: any, res) => {
     try {
@@ -3014,6 +3027,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching spread predictions:", error);
       res.status(500).json({ message: "Failed to fetch spread predictions" });
+    }
+  });
+
+  // Get full spread predictions history (for modal)
+  app.get('/api/spread-predictions/history', async (req, res) => {
+    try {
+      const { getGradedSpreadPredictions, getSpreadPredictionStats } = await import('./services/spread-prediction-service');
+      
+      const [graded, stats] = await Promise.all([
+        getGradedSpreadPredictions(500),
+        getSpreadPredictionStats(),
+      ]);
+      
+      res.json({ graded, stats });
+    } catch (error) {
+      console.error("Error fetching spread predictions history:", error);
+      res.status(500).json({ message: "Failed to fetch spread predictions history" });
     }
   });
 
