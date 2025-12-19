@@ -191,6 +191,7 @@ function AILinesSection() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [leagueFilter, setLeagueFilter] = useState<string>('ALL');
   const isModerator = user?.isModerator || user?.isAdmin;
   
   const { data, isLoading } = useQuery<{ pending: SpreadPrediction[]; graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
@@ -257,9 +258,20 @@ function AILinesSection() {
     );
   }
 
-  const pending = data?.pending || [];
-  const graded = data?.graded || [];
+  const allPending = data?.pending || [];
+  const allGraded = data?.graded || [];
   const stats = data?.stats;
+  
+  // Filter by league
+  const pending = leagueFilter === 'ALL' 
+    ? allPending 
+    : allPending.filter(p => p.league === leagueFilter);
+  const graded = leagueFilter === 'ALL' 
+    ? allGraded 
+    : allGraded.filter(p => p.league === leagueFilter);
+  
+  // Get unique leagues for filter buttons
+  const availableLeagues = Array.from(new Set([...allPending, ...allGraded].map(p => p.league))).sort();
 
   const formatSpread = (spread: number) => {
     if (spread === 0) return "PK";
@@ -273,12 +285,13 @@ function AILinesSection() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 sm:gap-3">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold" data-testid="text-ai-lines-title">AI LINES</h2>
-        </div>
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+            <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold" data-testid="text-ai-lines-title">AI LINES</h2>
+          </div>
+          <div className="flex items-center gap-2">
           {graded.length > 0 && (
             <Dialog open={showHistoryModal} onOpenChange={setShowHistoryModal}>
               <DialogTrigger asChild>
@@ -418,6 +431,36 @@ function AILinesSection() {
               {generateAllMutation.isPending ? 'GENERATING...' : 'GENERATE ALL'}
             </Button>
           )}
+        </div>
+        </div>
+        
+        {/* League filter buttons */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant={leagueFilter === 'ALL' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setLeagueFilter('ALL')}
+            className="font-mono text-xs rounded-none"
+            data-testid="button-filter-all"
+          >
+            ALL ({allPending.length + allGraded.length})
+          </Button>
+          {['NBA', 'EPL', 'NFL', 'MLB'].map(league => {
+            const count = [...allPending, ...allGraded].filter(p => p.league === league).length;
+            if (count === 0 && !availableLeagues.includes(league)) return null;
+            return (
+              <Button
+                key={league}
+                variant={leagueFilter === league ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setLeagueFilter(league)}
+                className="font-mono text-xs rounded-none"
+                data-testid={`button-filter-${league.toLowerCase()}`}
+              >
+                {league} ({count})
+              </Button>
+            );
+          })}
         </div>
       </div>
 
