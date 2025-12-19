@@ -14,7 +14,7 @@ import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-job
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema } from "@shared/schema";
-import { eq, sql, desc, and, inArray, lte, gte } from "drizzle-orm";
+import { eq, sql, desc, and, or, inArray, lte, gte } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
@@ -3108,13 +3108,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const { createSpreadPrediction } = await import('./services/spread-prediction-service');
       
-      // Get all NBA matches without spread predictions
+      // Get matches from all supported leagues without spread predictions
       const allMatches = await db.select({
         id: matches.id,
         league: matches.league,
         homeTeamId: matches.homeTeamId,
         awayTeamId: matches.awayTeamId,
-      }).from(matches).where(eq(matches.league, 'NBA'));
+      }).from(matches).where(
+        or(
+          eq(matches.league, 'NBA'),
+          eq(matches.league, 'EPL'),
+          eq(matches.league, 'NFL'),
+          eq(matches.league, 'MLB')
+        )
+      );
       
       const { spreadPredictions } = await import('@shared/schema');
       const existingPredictions = await db.select({ matchId: spreadPredictions.matchId }).from(spreadPredictions);
