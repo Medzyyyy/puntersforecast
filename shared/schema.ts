@@ -384,6 +384,12 @@ export const spreadPredictions = pgTable("spread_predictions", {
   totalResult: varchar("total_result"), // "OVER_WON", "UNDER_WON", "PUSH", null = pending
   spreadError: real("spread_error"), // Difference between predicted and actual margin
   totalError: real("total_error"), // Difference between predicted and actual total
+  analysis: text("analysis"), // AI-generated analysis explaining key factors
+  homeTeamForm: varchar("home_team_form"), // Recent form e.g. "W-W-L-W-W"
+  awayTeamForm: varchar("away_team_form"), // Recent form e.g. "L-W-L-W-L"
+  keyFactors: text("key_factors"), // JSON array of key factors
+  injuries: text("injuries"), // JSON array of injury impacts
+  h2hSummary: varchar("h2h_summary"), // Head-to-head summary
   modelVersion: varchar("model_version").notNull().default("1.0"),
   createdAt: timestamp("created_at").defaultNow(),
   gradedAt: timestamp("graded_at"),

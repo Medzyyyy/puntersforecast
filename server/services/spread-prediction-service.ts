@@ -2,8 +2,9 @@ import { db } from "../db";
 import { spreadPredictions, matches, teams, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql } from "drizzle-orm";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
+import { getTeamLastResults, getNBAInjuries, getTeamRecentGames } from "./balldontlie-api";
 
-const MODEL_VERSION = "1.0";
+const MODEL_VERSION = "1.1";
 
 const NBA_DEFAULTS = {
   offensiveRating: 112,
@@ -14,20 +15,28 @@ const NBA_DEFAULTS = {
 const HOME_COURT_ADVANTAGE = 2.5;
 const PACE_FACTOR = 0.48;
 
-export async function calculateProjectedScores(
-  homeTeamId: string,
-  awayTeamId: string,
-  homeTeamName: string,
-  awayTeamName: string,
-  league: string
-): Promise<{
+interface SpreadAnalysis {
   homeScore: number;
   awayScore: number;
   spread: number;
   total: number;
   spreadConfidence: number;
   totalConfidence: number;
-} | null> {
+  homeTeamForm: string;
+  awayTeamForm: string;
+  keyFactors: string[];
+  injuries: { player: string; team: string; status: string }[];
+  h2hSummary: string;
+  analysis: string;
+}
+
+export async function calculateProjectedScores(
+  homeTeamId: string,
+  awayTeamId: string,
+  homeTeamName: string,
+  awayTeamName: string,
+  league: string
+): Promise<SpreadAnalysis | null> {
   try {
     if (league !== "NBA") {
       console.log(`[SPREAD-PREDICT] Only NBA supported for now, got ${league}`);
@@ -37,7 +46,9 @@ export async function calculateProjectedScores(
     let homeMetrics = { ...NBA_DEFAULTS };
     let awayMetrics = { ...NBA_DEFAULTS };
     let dataQuality = 0;
+    const keyFactors: string[] = [];
 
+    // Fetch team stats
     try {
       const homeStats = await calculateTeamMetrics(homeTeamId, 10);
       if (homeStats) {
@@ -68,6 +79,84 @@ export async function calculateProjectedScores(
       console.log(`[SPREAD-PREDICT] Using defaults for ${awayTeamName}`);
     }
 
+    // Fetch team form (last 5 results)
+    let homeTeamForm = "";
+    let awayTeamForm = "";
+    try {
+      const [homeResults, awayResults] = await Promise.all([
+        getTeamLastResults(homeTeamName, 5),
+        getTeamLastResults(awayTeamName, 5),
+      ]);
+      homeTeamForm = homeResults.join("-") || "N/A";
+      awayTeamForm = awayResults.join("-") || "N/A";
+      
+      const homeWins = homeResults.filter(r => r === 'W').length;
+      const awayWins = awayResults.filter(r => r === 'W').length;
+      
+      if (homeWins >= 4) keyFactors.push(`${homeTeamName} on hot streak (${homeWins}-${5-homeWins} last 5)`);
+      if (awayWins >= 4) keyFactors.push(`${awayTeamName} on hot streak (${awayWins}-${5-awayWins} last 5)`);
+      if (homeWins <= 1) keyFactors.push(`${homeTeamName} struggling (${homeWins}-${5-homeWins} last 5)`);
+      if (awayWins <= 1) keyFactors.push(`${awayTeamName} struggling (${awayWins}-${5-awayWins} last 5)`);
+      
+      console.log(`[SPREAD-PREDICT] Form: ${homeTeamName} ${homeTeamForm} | ${awayTeamName} ${awayTeamForm}`);
+    } catch (err) {
+      console.log(`[SPREAD-PREDICT] Could not fetch team form`);
+    }
+
+    // Fetch injuries
+    const injuries: { player: string; team: string; status: string }[] = [];
+    try {
+      const injuryData = await getNBAInjuries(homeTeamName, awayTeamName);
+      for (const inj of injuryData) {
+        injuries.push({
+          player: inj.playerName,
+          team: inj.teamName,
+          status: inj.status,
+        });
+        if (inj.status === 'Out' || inj.status === 'Doubtful') {
+          keyFactors.push(`${inj.playerName} (${inj.teamName}) ${inj.status.toLowerCase()}`);
+        }
+      }
+      console.log(`[SPREAD-PREDICT] Injuries: ${injuries.length} players listed`);
+    } catch (err) {
+      console.log(`[SPREAD-PREDICT] Could not fetch injuries`);
+    }
+
+    // Build H2H summary from recent games
+    let h2hSummary = "No recent H2H data";
+    try {
+      const homeGames = await getTeamRecentGames(homeTeamName, 20);
+      const h2hGames = homeGames.filter(g => 
+        g.home_team.full_name.includes(awayTeamName.split(' ').pop() || '') ||
+        g.visitor_team.full_name.includes(awayTeamName.split(' ').pop() || '')
+      ).slice(0, 3);
+      
+      if (h2hGames.length > 0) {
+        let homeWins = 0;
+        let awayWins = 0;
+        for (const g of h2hGames) {
+          const isHomeTeamHome = g.home_team.full_name.includes(homeTeamName.split(' ').pop() || '');
+          const homeTeamScore = isHomeTeamHome ? g.home_team_score : g.visitor_team_score;
+          const awayTeamScore = isHomeTeamHome ? g.visitor_team_score : g.home_team_score;
+          if (homeTeamScore > awayTeamScore) homeWins++;
+          else awayWins++;
+        }
+        h2hSummary = `Last ${h2hGames.length}: ${homeTeamName} ${homeWins}-${awayWins}`;
+        if (homeWins > awayWins) keyFactors.push(`${homeTeamName} leads recent H2H ${homeWins}-${awayWins}`);
+        if (awayWins > homeWins) keyFactors.push(`${awayTeamName} leads recent H2H ${awayWins}-${homeWins}`);
+      }
+      console.log(`[SPREAD-PREDICT] H2H: ${h2hSummary}`);
+    } catch (err) {
+      console.log(`[SPREAD-PREDICT] Could not fetch H2H data`);
+    }
+
+    // Add offensive/defensive rating factors
+    if (homeMetrics.offensiveRating > 115) keyFactors.push(`${homeTeamName} elite offense (${homeMetrics.offensiveRating.toFixed(1)} ORtg)`);
+    if (awayMetrics.offensiveRating > 115) keyFactors.push(`${awayTeamName} elite offense (${awayMetrics.offensiveRating.toFixed(1)} ORtg)`);
+    if (homeMetrics.defensiveRating < 108) keyFactors.push(`${homeTeamName} strong defense (${homeMetrics.defensiveRating.toFixed(1)} DRtg)`);
+    if (awayMetrics.defensiveRating < 108) keyFactors.push(`${awayTeamName} strong defense (${awayMetrics.defensiveRating.toFixed(1)} DRtg)`);
+
+    // Calculate scores
     const avgPace = (homeMetrics.pace + awayMetrics.pace) / 2;
     const possessions = avgPace * PACE_FACTOR;
 
@@ -88,8 +177,21 @@ export async function calculateProjectedScores(
     const spreadConfidence = Math.round(baseConfidence + dataBonus);
     const totalConfidence = Math.round(baseConfidence + dataBonus - 5);
 
+    // Generate analysis text
+    const spreadFavorite = spread < 0 ? awayTeamName : homeTeamName;
+    const spreadAmount = Math.abs(spread);
+    const totalType = total > 220 ? "high-scoring" : total < 210 ? "defensive" : "moderate-paced";
+    
+    let analysis = `${spreadFavorite} favored by ${spreadAmount} points. `;
+    analysis += `Expecting a ${totalType} game with projected total of ${total}. `;
+    
+    if (keyFactors.length > 0) {
+      analysis += `Key factors: ${keyFactors.slice(0, 3).join("; ")}.`;
+    }
+
     console.log(`[SPREAD-PREDICT] ${awayTeamName} @ ${homeTeamName}: Home ${homeScore} - Away ${awayScore}`);
     console.log(`[SPREAD-PREDICT] Spread: ${spread > 0 ? '+' : ''}${spread}, Total: ${total}, Confidence: ${spreadConfidence}%`);
+    console.log(`[SPREAD-PREDICT] Analysis: ${analysis}`);
 
     return {
       homeScore,
@@ -98,6 +200,12 @@ export async function calculateProjectedScores(
       total,
       spreadConfidence: Math.min(Math.max(spreadConfidence, 50), 85),
       totalConfidence: Math.min(Math.max(totalConfidence, 50), 80),
+      homeTeamForm,
+      awayTeamForm,
+      keyFactors,
+      injuries,
+      h2hSummary,
+      analysis,
     };
   } catch (error) {
     console.error(`[SPREAD-PREDICT] Error calculating scores:`, error);
@@ -141,11 +249,17 @@ export async function createSpreadPrediction(
         predictedTotal: scores.total,
         spreadConfidence: scores.spreadConfidence,
         totalConfidence: scores.totalConfidence,
+        analysis: scores.analysis,
+        homeTeamForm: scores.homeTeamForm,
+        awayTeamForm: scores.awayTeamForm,
+        keyFactors: JSON.stringify(scores.keyFactors),
+        injuries: JSON.stringify(scores.injuries),
+        h2hSummary: scores.h2hSummary,
         modelVersion: MODEL_VERSION,
       })
       .returning();
 
-    console.log(`[SPREAD-PREDICT] Created prediction for ${matchId}: Spread ${scores.spread}, Total ${scores.total}`);
+    console.log(`[SPREAD-PREDICT] Created prediction for ${matchId}: Spread ${scores.spread}, Total ${scores.total}, Analysis: ${scores.analysis}`);
     return prediction;
   } catch (error) {
     console.error(`[SPREAD-PREDICT] Error creating prediction:`, error);
@@ -189,6 +303,12 @@ export async function getPendingSpreadPredictions(): Promise<any[]> {
         totalConfidence: spreadPredictions.totalConfidence,
         spreadResult: spreadPredictions.spreadResult,
         totalResult: spreadPredictions.totalResult,
+        analysis: spreadPredictions.analysis,
+        homeTeamForm: spreadPredictions.homeTeamForm,
+        awayTeamForm: spreadPredictions.awayTeamForm,
+        keyFactors: spreadPredictions.keyFactors,
+        injuries: spreadPredictions.injuries,
+        h2hSummary: spreadPredictions.h2hSummary,
         createdAt: spreadPredictions.createdAt,
         homeTeamName: homeTeams.name,
         awayTeamName: awayTeams.name,
@@ -238,6 +358,12 @@ export async function getGradedSpreadPredictions(limit: number = 20): Promise<an
         totalError: spreadPredictions.totalError,
         actualHomeScore: spreadPredictions.actualHomeScore,
         actualAwayScore: spreadPredictions.actualAwayScore,
+        analysis: spreadPredictions.analysis,
+        homeTeamForm: spreadPredictions.homeTeamForm,
+        awayTeamForm: spreadPredictions.awayTeamForm,
+        keyFactors: spreadPredictions.keyFactors,
+        injuries: spreadPredictions.injuries,
+        h2hSummary: spreadPredictions.h2hSummary,
         createdAt: spreadPredictions.createdAt,
         gradedAt: spreadPredictions.gradedAt,
         homeTeamName: homeTeams.name,

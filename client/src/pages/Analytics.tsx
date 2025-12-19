@@ -161,6 +161,12 @@ interface SpreadPrediction {
   spreadConfidence: number;
   totalConfidence: number;
   spreadResult: string | null;
+  analysis?: string | null;
+  homeTeamForm?: string | null;
+  awayTeamForm?: string | null;
+  keyFactors?: string | null;
+  injuries?: string | null;
+  h2hSummary?: string | null;
   totalResult: string | null;
   homeTeamName: string;
   awayTeamName: string;
@@ -468,77 +474,127 @@ function AILinesSection() {
         <div className="space-y-2">
           <h3 className="text-sm font-mono font-bold text-muted-foreground">PENDING ({pending.length})</h3>
           <div className="space-y-2">
-            {pending.map(pred => (
+            {pending.map(pred => {
+              let keyFactors: string[] = [];
+              try {
+                keyFactors = pred.keyFactors ? JSON.parse(pred.keyFactors) : [];
+              } catch (e) {
+                keyFactors = [];
+              }
+              return (
               <Card key={pred.id} className="border-2 border-foreground rounded-none">
                 <CardContent className="p-3 sm:p-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge className="bg-muted text-muted-foreground rounded-none">{pred.league}</Badge>
-                        <span className="font-mono font-bold text-sm">{pred.awayTeamName} @ {pred.homeTeamName}</span>
-                      </div>
-                      <div className="flex items-center gap-4 font-mono text-xs sm:text-sm">
-                        <div>
-                          <span className="text-muted-foreground">SPREAD: </span>
-                          <span className="font-bold">{pred.homeTeamName} {formatSpread(-pred.predictedSpread)}</span>
-                          <span className="text-muted-foreground ml-1">({pred.spreadConfidence}%)</span>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="space-y-1 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Badge className="bg-muted text-muted-foreground rounded-none">{pred.league}</Badge>
+                          <span className="font-mono font-bold text-sm">{pred.awayTeamName} @ {pred.homeTeamName}</span>
                         </div>
-                        <div>
-                          <span className="text-muted-foreground">TOTAL: </span>
-                          <span className="font-bold">{pred.predictedTotal.toFixed(1)}</span>
-                          <span className="text-muted-foreground ml-1">({pred.totalConfidence}%)</span>
+                        <div className="flex items-center gap-4 font-mono text-xs sm:text-sm">
+                          <div>
+                            <span className="text-muted-foreground">SPREAD: </span>
+                            <span className="font-bold">{pred.homeTeamName} {formatSpread(-pred.predictedSpread)}</span>
+                            <span className="text-muted-foreground ml-1">({pred.spreadConfidence}%)</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">TOTAL: </span>
+                            <span className="font-bold">{pred.predictedTotal.toFixed(1)}</span>
+                            <span className="text-muted-foreground ml-1">({pred.totalConfidence}%)</span>
+                          </div>
                         </div>
+                        <div className="font-mono text-xs text-muted-foreground">
+                          Projected: {pred.awayTeamName} {pred.predictedAwayScore.toFixed(0)} - {pred.predictedHomeScore.toFixed(0)} {pred.homeTeamName}
+                        </div>
+                        
+                        {(pred.homeTeamForm || pred.awayTeamForm) && (
+                          <div className="flex items-center gap-4 font-mono text-xs mt-2 pt-2 border-t border-border">
+                            {pred.homeTeamForm && (
+                              <div>
+                                <span className="text-muted-foreground">{pred.homeTeamName.split(' ').pop()}: </span>
+                                <span className="font-bold">{pred.homeTeamForm}</span>
+                              </div>
+                            )}
+                            {pred.awayTeamForm && (
+                              <div>
+                                <span className="text-muted-foreground">{pred.awayTeamName.split(' ').pop()}: </span>
+                                <span className="font-bold">{pred.awayTeamForm}</span>
+                              </div>
+                            )}
+                            {pred.h2hSummary && pred.h2hSummary !== "No recent H2H data" && (
+                              <div>
+                                <span className="text-muted-foreground">H2H: </span>
+                                <span className="font-bold">{pred.h2hSummary}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <div className="font-mono text-xs text-muted-foreground">
-                        Projected: {pred.awayTeamName} {pred.predictedAwayScore.toFixed(0)} - {pred.predictedHomeScore.toFixed(0)} {pred.homeTeamName}
-                      </div>
+                    
+                      {isModerator && pred.matchStatus === 'FINAL' && (
+                        <div className="flex flex-col gap-2">
+                          <div className="text-xs font-mono text-muted-foreground">
+                            Final: {pred.actualAwayScore} - {pred.actualHomeScore}
+                          </div>
+                          <div className="flex gap-1 flex-wrap">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-green-500 border-green-500 hover:bg-green-500/20"
+                              onClick={() => gradeMutation.mutate({
+                                id: pred.id,
+                                spreadResult: 'WON',
+                                totalResult: 'OVER_WON',
+                                actualHomeScore: pred.actualHomeScore,
+                                actualAwayScore: pred.actualAwayScore,
+                              })}
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-spread-won-${pred.id}`}
+                            >
+                              SPREAD W
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-red-500 border-red-500 hover:bg-red-500/20"
+                              onClick={() => gradeMutation.mutate({
+                                id: pred.id,
+                                spreadResult: 'LOST',
+                                totalResult: 'UNDER_WON',
+                                actualHomeScore: pred.actualHomeScore,
+                                actualAwayScore: pred.actualAwayScore,
+                              })}
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-spread-lost-${pred.id}`}
+                            >
+                              SPREAD L
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                     
-                    {isModerator && pred.matchStatus === 'FINAL' && (
-                      <div className="flex flex-col gap-2">
-                        <div className="text-xs font-mono text-muted-foreground">
-                          Final: {pred.actualAwayScore} - {pred.actualHomeScore}
-                        </div>
-                        <div className="flex gap-1 flex-wrap">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-green-500 border-green-500 hover:bg-green-500/20"
-                            onClick={() => gradeMutation.mutate({
-                              id: pred.id,
-                              spreadResult: 'WON',
-                              totalResult: 'OVER_WON',
-                              actualHomeScore: pred.actualHomeScore,
-                              actualAwayScore: pred.actualAwayScore,
-                            })}
-                            disabled={gradeMutation.isPending}
-                            data-testid={`button-grade-spread-won-${pred.id}`}
-                          >
-                            SPREAD W
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-red-500 border-red-500 hover:bg-red-500/20"
-                            onClick={() => gradeMutation.mutate({
-                              id: pred.id,
-                              spreadResult: 'LOST',
-                              totalResult: 'UNDER_WON',
-                              actualHomeScore: pred.actualHomeScore,
-                              actualAwayScore: pred.actualAwayScore,
-                            })}
-                            disabled={gradeMutation.isPending}
-                            data-testid={`button-grade-spread-lost-${pred.id}`}
-                          >
-                            SPREAD L
-                          </Button>
-                        </div>
+                    {pred.analysis && (
+                      <div className="font-mono text-xs bg-muted/50 p-2 border-t border-border">
+                        <span className="text-muted-foreground">ANALYSIS: </span>
+                        <span>{pred.analysis}</span>
+                      </div>
+                    )}
+                    
+                    {keyFactors.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {keyFactors.slice(0, 4).map((factor: string, idx: number) => (
+                          <Badge key={idx} variant="outline" className="text-xs font-mono rounded-none">
+                            {factor}
+                          </Badge>
+                        ))}
                       </div>
                     )}
                   </div>
                 </CardContent>
               </Card>
-            ))}
+            );
+            })}
           </div>
         </div>
       )}
