@@ -18,6 +18,18 @@ interface TeamEloData {
   lastUpdated?: string;
 }
 
+interface TeamBPMData {
+  hasData: boolean;
+  message?: string;
+  teamId?: string;
+  teamName?: string;
+  league?: string;
+  offensiveRating?: number;
+  defensiveRating?: number;
+  netRating?: number;
+  gamesPlayed?: number;
+}
+
 interface TeamDetailData {
   team: {
     id: string;
@@ -69,12 +81,17 @@ export default function TeamDetail() {
   );
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
-    queryKey: ['/api/analytics/team', teamName],
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
     enabled: !!teamName,
   });
 
   const { data: eloData } = useQuery<TeamEloData>({
-    queryKey: ['/api/analytics/team', teamName, 'elo'],
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/elo`],
+    enabled: !!teamName,
+  });
+
+  const { data: bpmData } = useQuery<TeamBPMData>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/bpm`],
     enabled: !!teamName,
   });
 
@@ -198,6 +215,74 @@ export default function TeamDetail() {
                       <strong>How Elo Ratings Work:</strong> Elo is a dynamic rating system that adjusts based on match outcomes. 
                       Teams gain points for wins and lose points for losses, with adjustments weighted by opponent strength. 
                       Higher ratings indicate stronger teams. Average rating is 1500 for most leagues.
+                    </p>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* Team BPM (Box Plus/Minus) */}
+        <div>
+          <div className="flex items-center gap-3 mb-4">
+            <Award className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">BOX PLUS/MINUS</h2>
+          </div>
+
+          <Card className="border-2 border-foreground rounded-none">
+            <CardContent className="p-4 sm:p-6">
+              {!bpmData?.hasData ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  {bpmData?.message || "Loading BPM data..."}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+                    <div className="text-center p-4 border-2 border-foreground rounded-none">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">OFFENSIVE RATING</div>
+                      <div className="text-3xl sm:text-4xl font-mono font-bold text-green-500" data-testid="text-offensive-rating">
+                        {bpmData.offensiveRating?.toFixed(1)}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        Avg Points Scored
+                      </div>
+                    </div>
+
+                    <div className="text-center p-4 border-2 border-foreground rounded-none">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">DEFENSIVE RATING</div>
+                      <div className="text-3xl sm:text-4xl font-mono font-bold text-red-500" data-testid="text-defensive-rating">
+                        {bpmData.defensiveRating?.toFixed(1)}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        Avg Points Allowed
+                      </div>
+                    </div>
+
+                    <div className="text-center p-4 border-2 border-foreground rounded-none bg-accent/10">
+                      <div className="text-xs text-muted-foreground font-mono mb-1">NET RATING</div>
+                      <div className={`text-3xl sm:text-4xl font-mono font-bold ${
+                        (bpmData.netRating ?? 0) > 0 ? 'text-green-500' : 
+                        (bpmData.netRating ?? 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
+                      }`} data-testid="text-net-rating">
+                        {(bpmData.netRating ?? 0) > 0 ? '+' : ''}{bpmData.netRating?.toFixed(1)}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono mt-1">
+                        {bpmData.gamesPlayed} Games Analyzed
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-muted/20 border-2 border-muted rounded-none">
+                    <p className="text-xs font-mono text-muted-foreground leading-relaxed">
+                      <strong>How BPM Works:</strong> Box Plus/Minus measures a team's scoring differential per game. 
+                      Positive net rating means the team outscores opponents on average. 
+                      This metric directly influences AI prediction adjustments.
                     </p>
                   </div>
                 </>

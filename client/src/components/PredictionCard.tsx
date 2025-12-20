@@ -19,6 +19,10 @@ interface InjuryReport {
   status: string;
   description: string;
   date?: string;
+  // Impact tier fields (from playerImpact analysis)
+  tier?: 'HIGH' | 'MEDIUM' | 'LOW';
+  netDelta?: number;
+  minutes?: number;
 }
 
 interface PropTip {
@@ -498,27 +502,53 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* Injury Alerts - League-wide context */}
+        {/* Injury Alerts - League-wide context with Impact Tiers */}
         {data.match.league === 'NBA' && data.prediction.leagueInjuries && data.prediction.leagueInjuries.length > 0 ? (
           <div className="border border-red-600/50 dark:border-red-500/50 bg-red-600/5 dark:bg-red-500/5 p-3" data-testid="injury-alert">
             <div className="flex items-start gap-2">
               <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-500 flex-shrink-0 mt-0.5" />
-              <div className="flex-1 space-y-1">
+              <div className="flex-1 space-y-2">
                 <div className="font-mono text-xs text-red-600 dark:text-red-500 font-bold">
-                  NBA INJURY CONTEXT
+                  INJURY IMPACT ANALYSIS
                 </div>
-                <div className="font-mono text-xs text-muted-foreground">
+                <div className="space-y-1.5">
                   {data.prediction.leagueInjuries
-                    .filter(injury => injury.status === "Out" || injury.status === "Questionable")
-                    .slice(0, 5)
+                    .filter(injury => injury.status === "Out" || injury.status === "Questionable" || injury.status === "Doubtful")
+                    .slice(0, 6)
                     .map((injury, idx) => (
-                      <div key={idx} data-testid={`injury-${idx}`}>
-                        {injury.playerName}: {injury.status} ({injury.description})
+                      <div key={idx} className="flex items-center gap-2 font-mono text-xs" data-testid={`injury-${idx}`}>
+                        {/* Impact Badge */}
+                        {injury.tier === 'HIGH' ? (
+                          <span className="px-1.5 py-0.5 bg-red-500/20 border border-red-500/50 text-red-600 dark:text-red-400 text-[10px] font-bold" data-testid={`injury-tier-${idx}`}>
+                            HIGH
+                          </span>
+                        ) : injury.tier === 'MEDIUM' ? (
+                          <span className="px-1.5 py-0.5 bg-yellow-500/20 border border-yellow-500/50 text-yellow-600 dark:text-yellow-400 text-[10px] font-bold" data-testid={`injury-tier-${idx}`}>
+                            MED
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 bg-muted border border-muted-foreground/30 text-muted-foreground text-[10px]" data-testid={`injury-tier-${idx}`}>
+                            LOW
+                          </span>
+                        )}
+                        {/* Player Name & Status */}
+                        <span className={`${injury.tier === 'HIGH' ? 'text-foreground font-semibold' : 'text-muted-foreground'}`}>
+                          {injury.playerName}
+                        </span>
+                        <span className="text-muted-foreground/70">
+                          [{injury.status}]
+                        </span>
+                        {/* Net Rating Tooltip */}
+                        {injury.netDelta !== undefined && injury.netDelta !== 0 && (
+                          <span className={`text-[10px] ${injury.netDelta > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                            ({injury.netDelta > 0 ? '+' : ''}{injury.netDelta.toFixed(1)})
+                          </span>
+                        )}
                       </div>
                     ))}
-                  {data.prediction.leagueInjuries.length > 5 && (
-                    <div className="text-muted-foreground/70 mt-1">
-                      + {data.prediction.leagueInjuries.length - 5} more injuries league-wide
+                  {data.prediction.leagueInjuries.length > 6 && (
+                    <div className="text-muted-foreground/70 text-xs mt-1 font-mono">
+                      + {data.prediction.leagueInjuries.length - 6} more
                     </div>
                   )}
                 </div>

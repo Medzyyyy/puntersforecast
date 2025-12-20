@@ -1,10 +1,252 @@
 import { db } from "../db";
-import { spreadPredictions, matches, teams, type SpreadPrediction } from "@shared/schema";
-import { eq, desc, isNull, sql, or, and } from "drizzle-orm";
+import { spreadPredictions, matches, teams, playerImpact, type SpreadPrediction } from "@shared/schema";
+import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getTeamLastResults, getNBAInjuries, getTeamRecentGames } from "./balldontlie-api";
 
-const MODEL_VERSION = "1.2"; // Updated to use real team averages
+const MODEL_VERSION = "1.3"; // Updated with BPM and injury impact analysis
+
+// ============================================================================
+// INTERFACES
+// ============================================================================
+
+export interface TeamBPM {
+  offensiveRating: number;  // Average points scored per game
+  defensiveRating: number;  // Average points allowed per game
+  netRating: number;        // Offensive - Defensive (box plus/minus)
+  gamesPlayed: number;
+}
+
+export interface InjuryImpact {
+  playerName: string;
+  tier: "HIGH" | "MEDIUM" | "LOW";
+  netDelta: number;         // Player's net impact per 100
+  minutes: number;          // Projected/average minutes
+  roleTag?: string;
+  status: string;           // OUT, DOUBTFUL, QUESTIONABLE
+}
+
+// Type for enriched injury report that matches frontend expectations
+export interface EnrichedInjuryReport {
+  playerName: string;
+  status: string;
+  description: string;
+  teamName: string;
+  returnDate?: string;
+  tier?: "HIGH" | "MEDIUM" | "LOW";
+  netDelta?: number;
+}
+
+// ============================================================================
+// TEAM BPM CALCULATION
+// ============================================================================
+
+/**
+ * Calculate team Box Plus/Minus (net rating) from match history
+ * Returns offensive rating, defensive rating, and net rating
+ */
+export async function calculateTeamBPM(
+  teamId: string,
+  league: string,
+  lastNGames: number = 10
+): Promise<TeamBPM> {
+  try {
+    // Get completed matches with valid scores, ordered by game time (not creation time)
+    const completedMatches = await db
+      .select({
+        homeTeamId: matches.homeTeamId,
+        awayTeamId: matches.awayTeamId,
+        scoreHome: matches.scoreHome,
+        scoreAway: matches.scoreAway,
+      })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.status, "FINAL"),
+          eq(matches.league, league),
+          sql`${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`,
+          or(
+            eq(matches.homeTeamId, teamId),
+            eq(matches.awayTeamId, teamId)
+          )
+        )
+      )
+      .orderBy(desc(matches.startTime))
+      .limit(lastNGames);
+
+    if (completedMatches.length === 0) {
+      return {
+        offensiveRating: 0,
+        defensiveRating: 0,
+        netRating: 0,
+        gamesPlayed: 0,
+      };
+    }
+
+    let totalScored = 0;
+    let totalAllowed = 0;
+
+    for (const match of completedMatches) {
+      const isHome = match.homeTeamId === teamId;
+      totalScored += isHome ? (match.scoreHome || 0) : (match.scoreAway || 0);
+      totalAllowed += isHome ? (match.scoreAway || 0) : (match.scoreHome || 0);
+    }
+
+    const offensiveRating = totalScored / completedMatches.length;
+    const defensiveRating = totalAllowed / completedMatches.length;
+    const netRating = offensiveRating - defensiveRating;
+
+    return {
+      offensiveRating: Math.round(offensiveRating * 10) / 10,
+      defensiveRating: Math.round(defensiveRating * 10) / 10,
+      netRating: Math.round(netRating * 10) / 10,
+      gamesPlayed: completedMatches.length,
+    };
+  } catch (error) {
+    console.error(`[BPM] Error calculating team BPM for ${teamId}:`, error);
+    return {
+      offensiveRating: 0,
+      defensiveRating: 0,
+      netRating: 0,
+      gamesPlayed: 0,
+    };
+  }
+}
+
+// ============================================================================
+// INJURY IMPACT ANALYSIS
+// ============================================================================
+
+/**
+ * Analyze injury impact for a list of injured players
+ * Looks up each player in playerImpact table and assigns HIGH/MEDIUM/LOW tier
+ */
+export async function analyzeInjuryImpact(
+  injuries: { player: string; team: string; status: string }[],
+  teamId: string
+): Promise<InjuryImpact[]> {
+  const impactAnalysis: InjuryImpact[] = [];
+
+  for (const injury of injuries) {
+    try {
+      // Look up player in playerImpact table by name and team
+      const playerData = await db
+        .select()
+        .from(playerImpact)
+        .where(
+          and(
+            ilike(playerImpact.playerName, `%${injury.player}%`),
+            eq(playerImpact.teamId, teamId)
+          )
+        )
+        .orderBy(desc(playerImpact.gameDate))
+        .limit(1);
+
+      if (playerData.length > 0) {
+        const player = playerData[0];
+        const netDelta = player.impactNetPer100 || 0;
+        const minutes = player.projectedMinutes || player.avgMinutesL5 || 0;
+        const roleTag = player.roleTag;
+
+        // Determine tier based on impact and minutes
+        let tier: "HIGH" | "MEDIUM" | "LOW";
+        const absNetDelta = Math.abs(netDelta);
+
+        if (absNetDelta >= 1.5 && minutes >= 28) {
+          tier = "HIGH";
+        } else if (absNetDelta >= 0.75 && minutes >= 18) {
+          tier = "MEDIUM";
+        } else {
+          tier = "LOW";
+        }
+
+        // Starter role bumps up one tier
+        if (roleTag && (roleTag.toLowerCase().includes('primary') || roleTag.toLowerCase().includes('starter'))) {
+          if (tier === "LOW") tier = "MEDIUM";
+          else if (tier === "MEDIUM") tier = "HIGH";
+        }
+
+        impactAnalysis.push({
+          playerName: injury.player,
+          tier,
+          netDelta,
+          minutes,
+          roleTag: roleTag || undefined,
+          status: injury.status,
+        });
+      } else {
+        // Player not found - default to LOW impact
+        impactAnalysis.push({
+          playerName: injury.player,
+          tier: "LOW",
+          netDelta: 0,
+          minutes: 0,
+          status: injury.status,
+        });
+      }
+    } catch (error) {
+      // On error, add with LOW impact
+      impactAnalysis.push({
+        playerName: injury.player,
+        tier: "LOW",
+        netDelta: 0,
+        minutes: 0,
+        status: injury.status,
+      });
+    }
+  }
+
+  return impactAnalysis;
+}
+
+/**
+ * Calculate confidence reduction based on injury impacts
+ * HIGH = -6, MEDIUM = -3, LOW = -1, floor at 40
+ */
+function calculateInjuryConfidenceReduction(
+  homeInjuries: InjuryImpact[],
+  awayInjuries: InjuryImpact[]
+): number {
+  let reduction = 0;
+  
+  for (const impact of [...homeInjuries, ...awayInjuries]) {
+    // Only count OUT and DOUBTFUL for confidence reduction
+    if (impact.status === 'Out' || impact.status === 'Doubtful') {
+      if (impact.tier === "HIGH") reduction += 6;
+      else if (impact.tier === "MEDIUM") reduction += 3;
+      else reduction += 1;
+    }
+  }
+  
+  return reduction;
+}
+
+// Sport-specific total team minutes per game
+const LEAGUE_TEAM_MINUTES: Record<string, number> = {
+  NBA: 240,   // 48 min * 5 players
+  NFL: 60,    // 60 min game
+  EPL: 90,    // 90 min game
+  MLB: 27,    // 9 innings * 3 outs (simplified)
+};
+
+/**
+ * Calculate score adjustment based on injury impacts
+ * Positive netDelta helps team, so subtract when player is out
+ */
+function calculateInjuryScoreAdjustment(injuries: InjuryImpact[], league: string = 'NBA'): number {
+  let adjustment = 0;
+  const teamMinutes = LEAGUE_TEAM_MINUTES[league] || 240;
+  
+  for (const impact of injuries) {
+    if (impact.status === 'Out' || impact.status === 'Doubtful') {
+      // Cap per-player adjustment at 6 points, scale by sport
+      const playerAdjustment = Math.min(Math.max(impact.netDelta * (impact.minutes / teamMinutes), -6), 6);
+      adjustment += playerAdjustment;
+    }
+  }
+  
+  return adjustment;
+}
 
 const LEAGUE_DEFAULTS: Record<string, { avgScore: number; minGames: number }> = {
   NBA: { avgScore: 112, minGames: 3 },
@@ -113,8 +355,11 @@ interface SpreadAnalysis {
   awayTeamForm: string;
   keyFactors: string[];
   injuries: { player: string; team: string; status: string }[];
+  injuryImpacts: InjuryImpact[];  // Enhanced injury data with tiers
   h2hSummary: string;
   analysis: string;
+  homeBPM?: TeamBPM;  // Team box plus/minus
+  awayBPM?: TeamBPM;
 }
 
 export async function calculateProjectedScores(
@@ -194,8 +439,13 @@ export async function calculateProjectedScores(
 
     // Try to get injuries from external API (optional enhancement)
     const injuries: { player: string; team: string; status: string }[] = [];
+    let injuryImpacts: InjuryImpact[] = [];
+    let homeBPM: TeamBPM | undefined;
+    let awayBPM: TeamBPM | undefined;
+    
     if (league === "NBA") {
       try {
+        // Get injury data
         const injuryData = await getNBAInjuries(homeTeamName, awayTeamName);
         for (const inj of injuryData) {
           injuries.push({
@@ -203,13 +453,55 @@ export async function calculateProjectedScores(
             team: inj.teamName,
             status: inj.status,
           });
-          if (inj.status === 'Out' || inj.status === 'Doubtful') {
-            keyFactors.push(`${inj.playerName} (${inj.teamName}) ${inj.status.toLowerCase()}`);
+        }
+        
+        // Analyze injury impacts using playerImpact table
+        const homeInjuries = injuries.filter(i => i.team === homeTeamName);
+        const awayInjuries = injuries.filter(i => i.team === awayTeamName);
+        
+        const [homeImpacts, awayImpacts] = await Promise.all([
+          analyzeInjuryImpact(homeInjuries, homeTeamId),
+          analyzeInjuryImpact(awayInjuries, awayTeamId),
+        ]);
+        
+        injuryImpacts = [...homeImpacts, ...awayImpacts];
+        
+        // Add high/medium impact injuries to key factors
+        for (const impact of injuryImpacts) {
+          if ((impact.status === 'Out' || impact.status === 'Doubtful') && 
+              (impact.tier === 'HIGH' || impact.tier === 'MEDIUM')) {
+            const tierLabel = impact.tier === 'HIGH' ? 'KEY' : 'NOTABLE';
+            keyFactors.push(`${impact.playerName} out [${tierLabel} IMPACT]`);
           }
         }
+        
+        // Calculate injury score adjustments (sport-specific)
+        const homeScoreAdj = calculateInjuryScoreAdjustment(homeImpacts, league);
+        const awayScoreAdj = calculateInjuryScoreAdjustment(awayImpacts, league);
+        
+        // Apply adjustments to projected scores
+        homeScore -= homeScoreAdj;
+        awayScore -= awayScoreAdj;
+        
+        console.log(`[SPREAD-PREDICT] Injury adjustments: Home ${homeScoreAdj > 0 ? '-' : '+'}${Math.abs(homeScoreAdj).toFixed(1)}, Away ${awayScoreAdj > 0 ? '-' : '+'}${Math.abs(awayScoreAdj).toFixed(1)}`);
+        
       } catch (err) {
         // Injuries are optional enhancement
       }
+    }
+    
+    // Calculate team BPM data
+    try {
+      [homeBPM, awayBPM] = await Promise.all([
+        calculateTeamBPM(homeTeamId, league),
+        calculateTeamBPM(awayTeamId, league),
+      ]);
+      
+      if (homeBPM.gamesPlayed > 0 && awayBPM.gamesPlayed > 0) {
+        console.log(`[SPREAD-PREDICT] BPM: ${homeTeamName} ${homeBPM.netRating > 0 ? '+' : ''}${homeBPM.netRating}, ${awayTeamName} ${awayBPM.netRating > 0 ? '+' : ''}${awayBPM.netRating}`);
+      }
+    } catch (err) {
+      // BPM is optional enhancement
     }
 
     // Build H2H summary from our own database
@@ -257,15 +549,34 @@ export async function calculateProjectedScores(
       // H2H is optional enhancement
     }
 
+    // Recalculate spread and total after injury adjustments
+    // Round to nearest 0.5
+    homeScore = Math.round(homeScore * 2) / 2;
+    awayScore = Math.round(awayScore * 2) / 2;
+    const finalSpread = awayScore - homeScore;
+    const finalTotal = homeScore + awayScore;
+
+    // Apply injury confidence reduction
+    const homeImpacts = injuryImpacts.filter(i => 
+      injuries.find(inj => inj.player === i.playerName && inj.team === homeTeamName)
+    );
+    const awayImpacts = injuryImpacts.filter(i => 
+      injuries.find(inj => inj.player === i.playerName && inj.team === awayTeamName)
+    );
+    const injuryConfReduction = calculateInjuryConfidenceReduction(homeImpacts, awayImpacts);
+    
+    const finalSpreadConfidence = Math.min(Math.max(spreadConfidence - injuryConfReduction, 40), 85);
+    const finalTotalConfidence = Math.min(Math.max(totalConfidence - injuryConfReduction, 40), 80);
+
     // Generate analysis text with real data
-    const spreadFavorite = spread < 0 ? awayTeamName : homeTeamName;
-    const spreadUnderdog = spread < 0 ? homeTeamName : awayTeamName;
-    const spreadAmount = Math.abs(spread).toFixed(1);
+    const spreadFavorite = finalSpread < 0 ? awayTeamName : homeTeamName;
+    const spreadUnderdog = finalSpread < 0 ? homeTeamName : awayTeamName;
+    const spreadAmount = Math.abs(finalSpread).toFixed(1);
     
     let analysis = "";
     if (hasEnoughData) {
-      analysis = `${spreadFavorite} (${spread < 0 ? awayStats.avgScored.toFixed(1) : homeStats.avgScored.toFixed(1)} PPG) favored by ${spreadAmount} over ${spreadUnderdog} (${spread < 0 ? homeStats.avgScored.toFixed(1) : awayStats.avgScored.toFixed(1)} PPG). `;
-      analysis += `Projected total: ${total.toFixed(1)} based on ${homeStats.gamesFound + awayStats.gamesFound} games of data. `;
+      analysis = `${spreadFavorite} (${finalSpread < 0 ? awayStats.avgScored.toFixed(1) : homeStats.avgScored.toFixed(1)} PPG) favored by ${spreadAmount} over ${spreadUnderdog} (${finalSpread < 0 ? homeStats.avgScored.toFixed(1) : awayStats.avgScored.toFixed(1)} PPG). `;
+      analysis += `Projected total: ${finalTotal.toFixed(1)} based on ${homeStats.gamesFound + awayStats.gamesFound} games of data. `;
     } else {
       analysis = `Limited data available (${totalGamesFound} games). ${spreadFavorite} projected favorite by ${spreadAmount}. `;
     }
@@ -273,23 +584,35 @@ export async function calculateProjectedScores(
     if (keyFactors.length > 0) {
       analysis += keyFactors.slice(0, 2).join("; ") + ".";
     }
+    
+    // Add injury impact info to analysis if high impact
+    const highImpactInjuries = injuryImpacts.filter(i => i.tier === 'HIGH' && (i.status === 'Out' || i.status === 'Doubtful'));
+    if (highImpactInjuries.length > 0) {
+      analysis += ` Key injuries: ${highImpactInjuries.map(i => i.playerName).join(', ')}.`;
+    }
 
     console.log(`[SPREAD-PREDICT] RESULT: ${awayTeamName} ${awayScore} @ ${homeTeamName} ${homeScore}`);
-    console.log(`[SPREAD-PREDICT] Spread: ${spread > 0 ? '+' : ''}${spread.toFixed(1)}, Total: ${total.toFixed(1)}, Confidence: ${spreadConfidence}%`);
+    console.log(`[SPREAD-PREDICT] Spread: ${finalSpread > 0 ? '+' : ''}${finalSpread.toFixed(1)}, Total: ${finalTotal.toFixed(1)}, Confidence: ${finalSpreadConfidence}%`);
+    if (injuryImpacts.length > 0) {
+      console.log(`[SPREAD-PREDICT] Injury impacts analyzed: ${injuryImpacts.length} (${highImpactInjuries.length} HIGH)`);
+    }
 
     return {
       homeScore,
       awayScore,
-      spread,
-      total,
-      spreadConfidence: Math.min(Math.max(spreadConfidence, 50), 85),
-      totalConfidence: Math.min(Math.max(totalConfidence, 50), 80),
+      spread: finalSpread,
+      total: finalTotal,
+      spreadConfidence: finalSpreadConfidence,
+      totalConfidence: finalTotalConfidence,
       homeTeamForm,
       awayTeamForm,
       keyFactors,
       injuries,
+      injuryImpacts,
       h2hSummary,
       analysis,
+      homeBPM,
+      awayBPM,
     };
   } catch (error) {
     console.error(`[SPREAD-PREDICT] Error calculating scores:`, error);
@@ -322,6 +645,17 @@ export async function createSpreadPrediction(
       return null;
     }
 
+    // Serialize injury data with impact tiers
+    const injuriesWithImpact = scores.injuries.map(inj => {
+      const impact = scores.injuryImpacts.find(i => i.playerName === inj.player);
+      return {
+        ...inj,
+        tier: impact?.tier || 'LOW',
+        netDelta: impact?.netDelta || 0,
+        minutes: impact?.minutes || 0,
+      };
+    });
+
     const [prediction] = await db
       .insert(spreadPredictions)
       .values({
@@ -337,7 +671,7 @@ export async function createSpreadPrediction(
         homeTeamForm: scores.homeTeamForm,
         awayTeamForm: scores.awayTeamForm,
         keyFactors: JSON.stringify(scores.keyFactors),
-        injuries: JSON.stringify(scores.injuries),
+        injuries: JSON.stringify(injuriesWithImpact),
         h2hSummary: scores.h2hSummary,
         modelVersion: MODEL_VERSION,
       })
@@ -579,4 +913,116 @@ export async function getSpreadPredictionStats(): Promise<{
       avgTotalError: null,
     };
   }
+}
+
+// ============================================================================
+// INJURY ENRICHMENT FOR API RESPONSES
+// ============================================================================
+
+/**
+ * Enrich InjuryReport objects with tier and impact data from playerImpact table
+ * This is used by API routes to add tier/netDelta to leagueInjuries before sending to frontend
+ */
+export async function enrichInjuriesWithTiers(
+  injuries: Array<{ playerName: string; status: string; description: string; teamName: string; returnDate?: string }>,
+  homeTeamId?: string,
+  awayTeamId?: string
+): Promise<EnrichedInjuryReport[]> {
+  if (!injuries || injuries.length === 0) {
+    return [];
+  }
+  
+  // Build team name to ID map for lookups
+  const teamIds = [homeTeamId, awayTeamId].filter(Boolean) as string[];
+  let teamNameToId: Record<string, string> = {};
+  
+  if (teamIds.length > 0) {
+    const teamRecords = await db
+      .select({ id: teams.id, name: teams.name })
+      .from(teams)
+      .where(inArray(teams.id, teamIds));
+    
+    for (const team of teamRecords) {
+      teamNameToId[team.name.toLowerCase()] = team.id;
+    }
+  }
+  
+  const enriched: EnrichedInjuryReport[] = [];
+  
+  for (const injury of injuries) {
+    try {
+      // Guard against missing teamName
+      const teamNameLower = injury.teamName?.toLowerCase?.() || '';
+      const injuryTeamId = teamNameLower ? teamNameToId[teamNameLower] : undefined;
+      
+      // Build query conditions - filter by player name and optionally by team
+      const conditions = [ilike(playerImpact.playerName, `%${injury.playerName}%`)];
+      if (injuryTeamId) {
+        conditions.push(eq(playerImpact.teamId, injuryTeamId));
+      }
+      
+      // Try to find player in playerImpact table with team filter
+      const playerData = await db
+        .select()
+        .from(playerImpact)
+        .where(and(...conditions))
+        .orderBy(desc(playerImpact.gameDate))
+        .limit(1);
+      
+      if (playerData.length > 0) {
+        const player = playerData[0];
+        const netDelta = player.impactNetPer100 || 0;
+        const minutes = player.projectedMinutes || player.avgMinutesL5 || 0;
+        const roleTag = player.roleTag;
+        
+        // Determine tier based on impact and minutes
+        let tier: "HIGH" | "MEDIUM" | "LOW";
+        const absNetDelta = Math.abs(netDelta);
+        
+        if (absNetDelta >= 1.5 && minutes >= 28) {
+          tier = "HIGH";
+        } else if (absNetDelta >= 0.75 && minutes >= 18) {
+          tier = "MEDIUM";
+        } else {
+          tier = "LOW";
+        }
+        
+        // Starter role bumps up one tier
+        if (roleTag && (roleTag.toLowerCase().includes('primary') || roleTag.toLowerCase().includes('starter'))) {
+          if (tier === "LOW") tier = "MEDIUM";
+          else if (tier === "MEDIUM") tier = "HIGH";
+        }
+        
+        enriched.push({
+          ...injury,
+          tier,
+          netDelta,
+        });
+      } else {
+        // Player not found in impact table - default to LOW
+        enriched.push({
+          ...injury,
+          tier: "LOW",
+          netDelta: 0,
+        });
+      }
+    } catch (error) {
+      // On error, preserve original injury without tier data
+      enriched.push({
+        ...injury,
+        tier: "LOW",
+        netDelta: 0,
+      });
+    }
+  }
+  
+  // Sort by tier (HIGH first, then MEDIUM, then LOW)
+  const tierOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+  enriched.sort((a, b) => {
+    const tierA = a.tier ? tierOrder[a.tier] : 2;
+    const tierB = b.tier ? tierOrder[b.tier] : 2;
+    return tierA - tierB;
+  });
+  
+  return enriched;
 }

@@ -20,6 +20,7 @@ import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
 import { z } from "zod";
 import { getOddsForMatch, extractAllMarkets, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
+import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-prediction-service";
 // Premium system removed - focusing on community building instead of monetization
 
 let wss: WebSocketServer;
@@ -3590,6 +3591,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Team Box Plus/Minus (BPM) - Net rating from match history
+  app.get('/api/analytics/team/:teamName/bpm', async (req, res) => {
+    try {
+      const { teamName } = req.params;
+      
+      // Find the team
+      const team = await db
+        .select()
+        .from(teams)
+        .where(eq(teams.name, teamName))
+        .limit(1);
+      
+      if (team.length === 0) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      const teamData = team[0];
+      
+      // Calculate BPM using the spread prediction service
+      const bpm = await calculateTeamBPM(teamData.id, teamData.league);
+      
+      if (bpm.gamesPlayed === 0) {
+        return res.json({
+          hasData: false,
+          message: "No completed games found for this team",
+        });
+      }
+      
+      res.json({
+        hasData: true,
+        teamId: teamData.id,
+        teamName: teamData.name,
+        league: teamData.league,
+        offensiveRating: bpm.offensiveRating,
+        defensiveRating: bpm.defensiveRating,
+        netRating: bpm.netRating,
+        gamesPlayed: bpm.gamesPlayed,
+      });
+    } catch (error) {
+      console.error("Error fetching team BPM data:", error);
+      res.status(500).json({ message: "Failed to fetch team BPM data" });
+    }
+  });
+
   // Monte Carlo Uncertainty - Get overall model uncertainty (Phase 5)
   app.get('/api/ml/uncertainty/:season', async (req, res) => {
     try {
@@ -3950,7 +3995,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
               fullAnalysis: prediction.fullAnalysis,
               rationaleBullets: prediction.rationaleBullets,
               sources: prediction.sources,
-              leagueInjuries: prediction.leagueInjuries,
+              leagueInjuries: await enrichInjuriesWithTiers(
+                prediction.leagueInjuries || [],
+                match.homeTeamId,
+                match.awayTeamId
+              ),
             } : null,
             userPick: userPick ? {
               choice: userPick.choice,
