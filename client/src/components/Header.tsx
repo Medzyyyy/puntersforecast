@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { Menu, Search, User, Bell } from "lucide-react";
+import { Menu, Search, User, Bell, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchPanel } from "./SearchPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
+import { WeeklyProgressModal } from "./WeeklyProgressModal";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -104,6 +105,19 @@ export function Header({ onMenuClick }: HeaderProps) {
                   <SearchPanel />
                 </SheetContent>
               </Sheet>
+
+              <WeeklyProgressModal 
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    data-testid="button-weekly-progress"
+                    className="hover-elevate active-elevate-2"
+                  >
+                    <Calendar className="h-5 w-5" />
+                  </Button>
+                }
+              />
 
               <Sheet open={notificationsOpen} onOpenChange={setNotificationsOpen}>
                 <SheetTrigger asChild>
