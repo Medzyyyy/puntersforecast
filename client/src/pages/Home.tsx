@@ -9,6 +9,7 @@ import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { motion, AnimatePresence } from "framer-motion";
 
 type LeagueFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
@@ -317,11 +318,21 @@ export default function Home() {
                   </Card>
                 )}
                 
-                <PredictionCard 
-                  data={prediction} 
-                  isAuthenticated={isAuthenticated}
-                  onPickSuccess={handleRefresh}
-                />
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={prediction?.prediction?.id || refreshKey}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    transition={{ duration: 0.3, ease: "easeInOut" }}
+                  >
+                    <PredictionCard 
+                      data={prediction} 
+                      isAuthenticated={isAuthenticated}
+                      onPickSuccess={handleRefresh}
+                    />
+                  </motion.div>
+                </AnimatePresence>
                 
                 <div className="flex justify-center">
                   <Button
