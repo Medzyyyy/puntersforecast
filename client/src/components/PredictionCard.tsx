@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -615,17 +616,24 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                 
                 {/* Streak Protection (Daily Free) */}
                 {powerUps.streakProtectionsAvailable > 0 && (
-                  <label className={`flex items-start gap-2 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-                    <input
-                      type="checkbox"
+                  <div 
+                    className={`flex items-start gap-3 p-2 border border-border/30 bg-card/30 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover-elevate'}`}
+                    onClick={() => {
+                      if (!powerUpsConfirmed) {
+                        setUseStreakProtection(!useStreakProtection);
+                      }
+                    }}
+                    data-testid="powerup-streak-protection"
+                  >
+                    <Checkbox
                       checked={useStreakProtection}
-                      onChange={(e) => {
+                      onCheckedChange={(checked) => {
                         if (!powerUpsConfirmed) {
-                          setUseStreakProtection(e.target.checked);
+                          setUseStreakProtection(checked === true);
                         }
                       }}
                       disabled={powerUpsConfirmed}
-                      className="mt-1"
+                      className="mt-0.5"
                       data-testid="checkbox-streak-protection"
                     />
                     <div className="flex-1">
@@ -636,7 +644,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                         Prevent star loss & streak break
                       </div>
                     </div>
-                  </label>
+                  </div>
                 )}
                 
                 {/* Earned Power-Ups from Bounties - Tactical (Activatable) */}
@@ -655,19 +663,28 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                       return (
                         <div key={item.id}>
                           {isTactical ? (
-                            <label className={`flex items-start gap-2 p-2 border border-border/30 bg-card/30 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover-elevate'}`} data-testid={`powerup-${item.powerUpType}`}>
-                              <input
-                                type="checkbox"
+                            <div 
+                              className={`flex items-start gap-3 p-2 border border-border/30 bg-card/30 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover-elevate'}`} 
+                              onClick={() => {
+                                if (!powerUpsConfirmed) {
+                                  if (item.powerUpType === 'second_chance') setUseSecondChance(!useSecondChance);
+                                  else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(!useConsensusPeek);
+                                  else if (item.powerUpType === 'safety_net') setUseSafetyNet(!useSafetyNet);
+                                }
+                              }}
+                              data-testid={`powerup-${item.powerUpType}`}
+                            >
+                              <Checkbox
                                 checked={isActivated}
-                                onChange={(e) => {
+                                onCheckedChange={(checked) => {
                                   if (!powerUpsConfirmed) {
-                                    if (item.powerUpType === 'second_chance') setUseSecondChance(e.target.checked);
-                                    else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(e.target.checked);
-                                    else if (item.powerUpType === 'safety_net') setUseSafetyNet(e.target.checked);
+                                    if (item.powerUpType === 'second_chance') setUseSecondChance(checked === true);
+                                    else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(checked === true);
+                                    else if (item.powerUpType === 'safety_net') setUseSafetyNet(checked === true);
                                   }
                                 }}
                                 disabled={powerUpsConfirmed}
-                                className="mt-1"
+                                className="mt-0.5"
                                 data-testid={`checkbox-${item.powerUpType}`}
                               />
                               <span className={`text-lg ${item.rarity === 'epic' ? 'text-purple-500' : item.rarity === 'rare' ? 'text-blue-500' : 'text-green-500'}`}>
@@ -681,7 +698,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                                   {item.description}
                                 </div>
                               </div>
-                            </label>
+                            </div>
                           ) : (
                             <div className="flex items-start gap-2 p-2 border border-border/30 bg-card/30" data-testid={`powerup-${item.powerUpType}`}>
                               <span className={`text-lg ${item.rarity === 'epic' ? 'text-purple-500' : item.rarity === 'rare' ? 'text-blue-500' : 'text-green-500'}`}>
