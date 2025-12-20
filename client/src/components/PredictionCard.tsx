@@ -141,6 +141,8 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   const [useSecondChance, setUseSecondChance] = useState(false);
   const [useConsensusPeek, setUseConsensusPeek] = useState(false);
   const [useSafetyNet, setUseSafetyNet] = useState(false);
+  const [useRankDecayShield, setUseRankDecayShield] = useState(false);
+  const [useStreakShield, setUseStreakShield] = useState(false);
   
   // State for power-up confirmation
   const [powerUpsConfirmed, setPowerUpsConfirmed] = useState(false);
