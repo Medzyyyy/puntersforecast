@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar } from "lucide-react";
+import { ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -28,6 +29,23 @@ interface TeamBPMData {
   defensiveRating?: number;
   netRating?: number;
   gamesPlayed?: number;
+}
+
+interface PlayerImpactData {
+  hasData: boolean;
+  message?: string;
+  teamId?: string;
+  teamName?: string;
+  league?: string;
+  players: Array<{
+    playerName: string;
+    tier: 'HIGH' | 'MEDIUM' | 'LOW';
+    netRating: number;
+    projectedMinutes: number;
+    roleTag: string;
+    status: string;
+    injuryDescription?: string | null;
+  }>;
 }
 
 interface TeamDetailData {
@@ -92,6 +110,11 @@ export default function TeamDetail() {
 
   const { data: bpmData } = useQuery<TeamBPMData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/bpm`],
+    enabled: !!teamName,
+  });
+
+  const { data: playerData } = useQuery<PlayerImpactData>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/players`],
     enabled: !!teamName,
   });
 
@@ -283,6 +306,99 @@ export default function TeamDetail() {
                       <strong>How BPM Works:</strong> Box Plus/Minus measures a team's scoring differential per game. 
                       Positive net rating means the team outscores opponents on average. 
                       This metric directly influences AI prediction adjustments.
+                    </p>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* Player Impact */}
+        <div>
+          <div className="flex items-center gap-3 mb-4">
+            <Users className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">PLAYER IMPACT</h2>
+          </div>
+
+          <Card className="border-2 border-foreground rounded-none">
+            <CardContent className="p-4 sm:p-6">
+              {!playerData?.hasData ? (
+                <div className="text-center p-8 text-muted-foreground font-mono">
+                  {playerData?.message || "Loading player data..."}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    {playerData.players.map((player, idx) => (
+                      <div 
+                        key={`${player.playerName}-${idx}`}
+                        className="flex items-center justify-between p-3 border-2 border-foreground rounded-none hover-elevate"
+                        data-testid={`player-impact-${idx}`}
+                      >
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <Badge 
+                            variant={player.tier === 'HIGH' ? 'destructive' : player.tier === 'MEDIUM' ? 'default' : 'secondary'}
+                            className={`font-mono text-xs px-2 py-0.5 rounded-none shrink-0 ${
+                              player.tier === 'HIGH' ? 'bg-red-500 text-white' :
+                              player.tier === 'MEDIUM' ? 'bg-yellow-500 text-black' :
+                              'bg-muted text-muted-foreground'
+                            }`}
+                          >
+                            {player.tier}
+                          </Badge>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-mono font-bold text-sm truncate block" data-testid={`player-name-${idx}`}>
+                              {player.playerName}
+                            </span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {player.roleTag}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 shrink-0">
+                          <div className="text-right">
+                            <div className={`font-mono font-bold text-sm ${
+                              player.netRating > 0 ? 'text-green-500' : 
+                              player.netRating < 0 ? 'text-red-500' : 'text-muted-foreground'
+                            }`} data-testid={`player-net-${idx}`}>
+                              {player.netRating > 0 ? '+' : ''}{player.netRating.toFixed(1)}
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              NET
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-mono text-sm" data-testid={`player-mins-${idx}`}>
+                              {player.projectedMinutes.toFixed(0)}
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              MIN
+                            </div>
+                          </div>
+                          {player.status !== 'ACTIVE' && (
+                            <Badge 
+                              variant="outline" 
+                              className="font-mono text-xs rounded-none border-red-500 text-red-500"
+                            >
+                              {player.status}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-muted/20 border-2 border-muted rounded-none">
+                    <p className="text-xs font-mono text-muted-foreground leading-relaxed">
+                      <strong>Impact Tiers:</strong> HIGH = Key players (net rating &gt;+5 or heavy minutes). 
+                      MEDIUM = Important contributors. LOW = Role players. 
+                      When HIGH impact players are injured, predictions are adjusted significantly.
                     </p>
                   </div>
                 </>
