@@ -93,7 +93,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== POWER-UPS API ENDPOINTS =====
 
   /**
-   * Helper function to get current week start date (Sunday at midnight ET)
+   * Helper function to get current week start date (Monday at midnight ET)
    */
   function getCurrentWeekStart(): Date {
     const now = new Date();
@@ -113,14 +113,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const day = parseInt(parts.find(p => p.type === 'day')!.value);
     const weekday = parts.find(p => p.type === 'weekday')!.value;
     
-    // Map weekday to Sunday = 0
+    // Map weekday to Monday = 0 (ISO week starts on Monday)
     const weekdayMap: { [key: string]: number } = {
-      'Sun': 0, 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5, 'Sat': 6
+      'Mon': 0, 'Tue': 1, 'Wed': 2, 'Thu': 3, 'Fri': 4, 'Sat': 5, 'Sun': 6
     };
-    const daysSinceSunday = weekdayMap[weekday];
+    const daysSinceMonday = weekdayMap[weekday];
     
-    // Create date for this Sunday at midnight ET
-    const weekStart = new Date(Date.UTC(year, month, day - daysSinceSunday, 0, 0, 0, 0));
+    // Create date for this Monday at midnight ET
+    const weekStart = new Date(Date.UTC(year, month, day - daysSinceMonday, 0, 0, 0, 0));
     return weekStart;
   }
 

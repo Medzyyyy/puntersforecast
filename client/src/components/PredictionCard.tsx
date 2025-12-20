@@ -352,12 +352,16 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       if (useSecondChance) activePowerUps.push('Second Chance');
       if (useConsensusPeek) activePowerUps.push('Consensus Peek');
       if (useSafetyNet) activePowerUps.push('Safety Net');
+      if (useRankDecayShield) activePowerUps.push('Rank Decay Shield');
+      if (useStreakShield) activePowerUps.push('Streak Shield');
       
       // Reset all power-up states
       setUseStreakProtection(false);
       setUseSecondChance(false);
       setUseConsensusPeek(false);
       setUseSafetyNet(false);
+      setUseRankDecayShield(false);
+      setUseStreakShield(false);
       setPowerUpsConfirmed(false);
       setLocalConsensusData(null);
       
