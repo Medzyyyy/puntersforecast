@@ -1288,6 +1288,107 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * GET /api/user/weekly-activity
+   * Get user's daily activity for the current week (Monday-Sunday)
+   * Returns which days the user made predictions and bonus stars earned
+   */
+  app.get('/api/user/weekly-activity', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
+      // Get current week boundaries (Monday 00:00 to Sunday 23:59 in ET)
+      const now = new Date();
+      const etOffset = -5; // ET is UTC-5 (simplified, ignoring DST)
+      const etNow = new Date(now.getTime() + (etOffset * 60 * 60 * 1000));
+      
+      // Find this Monday
+      const dayOfWeek = etNow.getUTCDay(); // 0 = Sunday, 1 = Monday, etc.
+      const daysFromMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      
+      const mondayStart = new Date(etNow);
+      mondayStart.setUTCDate(etNow.getUTCDate() - daysFromMonday);
+      mondayStart.setUTCHours(0, 0, 0, 0);
+      
+      const sundayEnd = new Date(mondayStart);
+      sundayEnd.setUTCDate(mondayStart.getUTCDate() + 6);
+      sundayEnd.setUTCHours(23, 59, 59, 999);
+
+      // Convert back to UTC for database query
+      const mondayStartUTC = new Date(mondayStart.getTime() - (etOffset * 60 * 60 * 1000));
+      const sundayEndUTC = new Date(sundayEnd.getTime() - (etOffset * 60 * 60 * 1000));
+
+      // Query picks made this week
+      const weeklyPicks = await db
+        .select({
+          createdAt: picks.createdAt,
+        })
+        .from(picks)
+        .where(
+          and(
+            eq(picks.userId, userId),
+            gte(picks.createdAt, mondayStartUTC),
+            lte(picks.createdAt, sundayEndUTC)
+          )
+        );
+
+      // Group picks by day of week (Monday = 0, Sunday = 6)
+      const daysWithActivity: Set<number> = new Set();
+      weeklyPicks.forEach(pick => {
+        if (pick.createdAt) {
+          const pickDate = new Date(pick.createdAt);
+          const pickET = new Date(pickDate.getTime() + (etOffset * 60 * 60 * 1000));
+          const dayOfWeek = pickET.getUTCDay();
+          // Convert Sunday (0) to 6, Monday (1) to 0, etc.
+          const dayIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+          daysWithActivity.add(dayIndex);
+        }
+      });
+
+      // Build array of daily activity (Mon-Sun)
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const today = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      
+      const dailyActivity = days.map((name, index) => ({
+        day: name,
+        dayIndex: index,
+        isActive: daysWithActivity.has(index),
+        isToday: index === today,
+        isFuture: index > today,
+      }));
+
+      // Calculate streak (consecutive days from Monday)
+      let currentStreak = 0;
+      for (let i = 0; i <= today; i++) {
+        if (daysWithActivity.has(i)) {
+          currentStreak++;
+        } else {
+          currentStreak = 0;
+        }
+      }
+
+      // Total active days this week
+      const totalActiveDays = daysWithActivity.size;
+      const bonusStarsEarned = totalActiveDays; // 1 star per active day
+
+      res.json({
+        weekStart: mondayStart.toISOString(),
+        weekEnd: sundayEnd.toISOString(),
+        dailyActivity,
+        currentStreak,
+        totalActiveDays,
+        bonusStarsEarned,
+        maxPossibleStars: 7,
+      });
+    } catch (error) {
+      console.error('Error fetching weekly activity:', error);
+      return res.status(500).json({ error: 'Failed to fetch weekly activity' });
+    }
+  });
+
   app.get('/api/leaderboards/my-position', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.session?.userId;
