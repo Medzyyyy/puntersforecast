@@ -1,0 +1,247 @@
+// server/services/spread-prediction-service.ts
+import Anthropic from "@anthropic-ai/sdk";
+import type { Database } from "@db";
+
+const anthropic = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY,
+});
+
+interface InjuryImpact {
+  playerName: string;
+  tier: "HIGH" | "MEDIUM" | "LOW";
+  netDelta: number;
+  minutes: number;
+  roleTag?: string;
+}
+
+interface TeamBPM {
+  offensiveRating: number;
+  defensiveRating: number;
+  netRating: number;
+  gamesPlayed: number;
+}
+
+export async function calculateTeamBPM(
+  db: Database,
+  teamName: string
+): Promise<TeamBPM> {
+  // Get all completed matches for this team
+  const matches = await db
+    .select({
+      homeScore: db.matches.homeScore,
+      awayScore: db.matches.awayScore,
+      homeTeam: db.matches.homeTeam,
+      awayTeam: db.matches.awayTeam,
+    })
+    .from(db.matches)
+    .where(
+      db.sql`(${db.matches.homeTeam} = ${teamName} OR ${db.matches.awayTeam} = ${teamName}) 
+             AND ${db.matches.homeScore} IS NOT NULL 
+             AND ${db.matches.awayScore} IS NOT NULL`
+    );
+
+  if (matches.length === 0) {
+    return {
+      offensiveRating: 0,
+      defensiveRating: 0,
+      netRating: 0,
+      gamesPlayed: 0,
+    };
+  }
+
+  let totalPointsScored = 0;
+  let totalPointsAllowed = 0;
+
+  matches.forEach((match) => {
+    if (match.homeTeam === teamName) {
+      totalPointsScored += match.homeScore || 0;
+      totalPointsAllowed += match.awayScore || 0;
+    } else {
+      totalPointsScored += match.awayScore || 0;
+      totalPointsAllowed += match.homeScore || 0;
+    }
+  });
+
+  const offensiveRating = totalPointsScored / matches.length;
+  const defensiveRating = totalPointsAllowed / matches.length;
+  const netRating = offensiveRating - defensiveRating;
+
+  return {
+    offensiveRating: Math.round(offensiveRating * 10) / 10,
+    defensiveRating: Math.round(defensiveRating * 10) / 10,
+    netRating: Math.round(netRating * 10) / 10,
+    gamesPlayed: matches.length,
+  };
+}
+
+export async function analyzeInjuryImpact(
+  db: Database,
+  injuries: string[],
+  teamName: string
+): Promise<InjuryImpact[]> {
+  const impactAnalysis: InjuryImpact[] = [];
+
+  for (const playerName of injuries) {
+    // Look up player in playerImpact table
+    const playerData = await db
+      .select()
+      .from(db.playerImpact)
+      .where(
+        db.sql`LOWER(${db.playerImpact.playerName}) = LOWER(${playerName}) 
+               AND ${db.playerImpact.team} = ${teamName}`
+      )
+      .limit(1);
+
+    if (playerData.length > 0) {
+      const player = playerData[0];
+      const netDelta = player.impactNetPer100 || 0;
+      const minutes = player.projectedMinutes || 0;
+      const roleTag = player.roleTag;
+
+      // Calculate impact score
+      const impactScore = Math.abs(netDelta) * (minutes / 240);
+
+      // Determine tier
+      let tier: "HIGH" | "MEDIUM" | "LOW";
+      const absNetDelta = Math.abs(netDelta);
+
+      if (absNetDelta >= 1.5 && minutes >= 28) {
+        tier = "HIGH";
+      } else if (absNetDelta >= 0.75 && minutes >= 18) {
+        tier = "MEDIUM";
+      } else {
+        tier = "LOW";
+      }
+
+      // Override: starter role bumps up one tier
+      if (roleTag?.toLowerCase() === "starter") {
+        if (tier === "LOW") tier = "MEDIUM";
+        else if (tier === "MEDIUM") tier = "HIGH";
+      }
+
+      impactAnalysis.push({
+        playerName,
+        tier,
+        netDelta,
+        minutes,
+        roleTag: roleTag || undefined,
+      });
+    } else {
+      // Player not found in database, default to LOW impact
+      impactAnalysis.push({
+        playerName,
+        tier: "LOW",
+        netDelta: 0,
+        minutes: 0,
+      });
+    }
+  }
+
+  return impactAnalysis;
+}
+
+export async function generatePredictionWithInjuries(
+  db: Database,
+  matchData: {
+    homeTeam: string;
+    awayTeam: string;
+    homeInjuries: string[];
+    awayInjuries: string[];
+    line?: number;
+  }
+): Promise<{
+  predictedSpread: number;
+  confidence: number;
+  reasoning: string;
+  homeInjuryImpacts: InjuryImpact[];
+  awayInjuryImpacts: InjuryImpact[];
+  adjustedHomeScore: number;
+  adjustedAwayScore: number;
+}> {
+  // Analyze injury impacts
+  const homeInjuryImpacts = await analyzeInjuryImpact(
+    db,
+    matchData.homeInjuries,
+    matchData.homeTeam
+  );
+  const awayInjuryImpacts = await analyzeInjuryImpact(
+    db,
+    matchData.awayInjuries,
+    matchData.awayTeam
+  );
+
+  // Calculate team BPMs
+  const homeBPM = await calculateTeamBPM(db, matchData.homeTeam);
+  const awayBPM = await calculateTeamBPM(db, matchData.awayTeam);
+
+  // Sum injury impact deltas
+  const homeInjuryDelta = homeInjuryImpacts.reduce(
+    (sum, impact) => sum + impact.netDelta,
+    0
+  );
+  const awayInjuryDelta = awayInjuryImpacts.reduce(
+    (sum, impact) => sum + impact.netDelta,
+    0
+  );
+
+  // Adjust projected scores (positive netDelta helps team, so subtract when injured)
+  const baseHomeScore = homeBPM.offensiveRating || 110;
+  const baseAwayScore = awayBPM.offensiveRating || 110;
+
+  const adjustedHomeScore = baseHomeScore - homeInjuryDelta;
+  const adjustedAwayScore = baseAwayScore - awayInjuryDelta;
+
+  // Calculate confidence reduction
+  let confidenceReduction = 0;
+  [...homeInjuryImpacts, ...awayInjuryImpacts].forEach((impact) => {
+    if (impact.tier === "HIGH") confidenceReduction += 6;
+    else if (impact.tier === "MEDIUM") confidenceReduction += 3;
+    else if (impact.tier === "LOW") confidenceReduction += 1;
+  });
+
+  // Base confidence starts at 75%
+  const confidence = Math.max(40, 75 - confidenceReduction);
+
+  // Generate AI reasoning
+  const prompt = `Analyze this NBA matchup:
+
+Home: ${matchData.homeTeam}
+- Offensive Rating: ${homeBPM.offensiveRating}
+- Defensive Rating: ${homeBPM.defensiveRating}
+- Net Rating: ${homeBPM.netRating}
+- Injuries: ${matchData.homeInjuries.length > 0 ? matchData.homeInjuries.join(", ") : "None"}
+
+Away: ${matchData.awayTeam}
+- Offensive Rating: ${awayBPM.offensiveRating}
+- Defensive Rating: ${awayBPM.defensiveRating}
+- Net Rating: ${awayBPM.netRating}
+- Injuries: ${matchData.awayInjuries.length > 0 ? matchData.awayInjuries.join(", ") : "None"}
+
+${matchData.line ? `Current Line: ${matchData.line}` : ""}
+
+Provide a concise prediction with reasoning (2-3 sentences).`;
+
+  const response = await anthropic.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 1000,
+    messages: [{ role: "user", content: prompt }],
+  });
+
+  const reasoning =
+    response.content
+      .filter((block) => block.type === "text")
+      .map((block) => (block as { type: "text"; text: string }).text)
+      .join("\n") || "Analysis unavailable";
+
+  const predictedSpread = adjustedHomeScore - adjustedAwayScore;
+
+  return {
+    predictedSpread: Math.round(predictedSpread * 10) / 10,
+    confidence,
+    reasoning,
+    homeInjuryImpacts,
+    awayInjuryImpacts,
+    adjustedHomeScore: Math.round(adjustedHomeScore * 10) / 10,
+    adjustedAwayScore: Math.round(adjustedAwayScore * 10) / 10,
+  };
+}

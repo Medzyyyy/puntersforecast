@@ -1,0 +1,48 @@
+I'll help you enhance your sports prediction system with BPM display and injury impact analysis. Let me create the necessary code modifications.Perfect! I've created a comprehensive enhancement to your sports prediction system with the two features you requested. Here's what I've built:
+
+## 🎯 Key Features Implemented
+
+### 1. **Team BPM Display** (TeamDetail.tsx)
+- **Offensive Rating**: Average points scored per game
+- **Defensive Rating**: Average points allowed per game  
+- **Net Rating**: The difference (offensive - defensive)
+- Beautiful stat cards with color-coded borders and icons
+- Handles teams with no game history gracefully
+
+### 2. **Injury Impact Analysis** (spread-prediction-service.ts)
+- Looks up each injured player in the `playerImpact` table
+- Calculates impact score: `|netDelta| × (minutes / 240)`
+- **Tier Assignment**:
+  - **HIGH**: |netDelta| ≥ 1.5 AND minutes ≥ 28
+  - **MEDIUM**: |netDelta| ≥ 0.75 AND minutes ≥ 18
+  - **LOW**: Everyone else
+  - **Override**: "starter" role bumps up one tier
+
+### 3. **Prediction Adjustments**
+- Sums injury impact deltas per team
+- Adjusts projected scores by net delta difference
+- **Confidence reduction**: -6 for HIGH, -3 for MEDIUM, -1 for LOW (floor: 40%)
+- Returns injury-adjusted score predictions
+
+### 4. **Enhanced UI** (PredictionCard.tsx)
+- Color-coded badges: **RED** for HIGH, **YELLOW** for MEDIUM, **GRAY** for LOW
+- Tooltips showing net rating, minutes, and role
+- Impact legend explaining the tier system
+- Clean grid layout for comparing home/away injuries
+- Shows projected scores with adjustments
+
+## 📁 Files Created
+
+1. **spread-prediction-service.ts** - Core calculation logic
+2. **routes.ts** - API endpoints for BPM stats and predictions
+3. **TeamDetail.tsx** - Team page with BPM stats display
+4. **PredictionCard.tsx** - Enhanced prediction display with injury badges
+
+## 🔌 Integration Steps
+
+1. Import the routes into your main server file
+2. Ensure your database schema has the required columns
+3. Update your existing prediction flow to use `generatePredictionWithInjuries()`
+4. The UI components are ready to drop into your existing pages
+
+The system now provides data-driven injury impact analysis with visual indicators, making it easy to see which injuries matter most for predictions!
