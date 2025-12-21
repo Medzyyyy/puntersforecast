@@ -994,6 +994,33 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
             <div className="font-mono text-sm font-bold mb-2 flex items-center justify-between">
               <span>THE MACHINE'S ANALYSIS</span>
             </div>
+
+            {/* Factor Contribution Breakdown - Visual methodology display */}
+            <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="factor-breakdown">
+              <div className="font-mono text-xs text-muted-foreground mb-2">ANALYTICS METHODOLOGY</div>
+              <div className="space-y-1">
+                {[
+                  { name: 'ELO RATING', weight: 40 },
+                  { name: 'TEAM STATS', weight: 25 },
+                  { name: 'INJURIES', weight: 20 },
+                  { name: 'H2H / REST / HOME', weight: 15 },
+                ].map(factor => (
+                  <div key={factor.name} className="flex items-center gap-2" data-testid={`factor-${factor.name.toLowerCase().replace(/[^a-z]/g, '-')}`}>
+                    <div className="font-mono text-xs w-28 text-muted-foreground truncate">{factor.name}</div>
+                    <div className="flex-1 h-2 bg-muted overflow-hidden">
+                      <div 
+                        className="h-full bg-primary/70" 
+                        style={{ width: `${factor.weight}%` }}
+                      />
+                    </div>
+                    <div className="font-mono text-xs w-8 text-right text-muted-foreground">{factor.weight}%</div>
+                  </div>
+                ))}
+              </div>
+              <div className="font-mono text-xs text-muted-foreground mt-2 opacity-60">
+                Base weights - adjusted dynamically per match
+              </div>
+            </div>
             
             {/* Projected Score from AI Lines */}
             {spreadPrediction && (
