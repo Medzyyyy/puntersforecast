@@ -143,7 +143,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   const [useSafetyNet, setUseSafetyNet] = useState(false);
   const [useRankDecayShield, setUseRankDecayShield] = useState(false);
   const [useStreakShield, setUseStreakShield] = useState(false);
-  const [useScoutDayPass, setUseScoutDayPass] = useState(false);
   
   // State for power-ups section collapsible (collapsed by default)
   const [powerUpsExpanded, setPowerUpsExpanded] = useState(false);
@@ -175,7 +174,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         setUseSafetyNet(parsed.useSafetyNet || false);
         setUseRankDecayShield(parsed.useRankDecayShield || false);
         setUseStreakShield(parsed.useStreakShield || false);
-        setUseScoutDayPass(parsed.useScoutDayPass || false);
         setPowerUpsConfirmed(parsed.powerUpsConfirmed || false);
       } catch (e) {
         console.error('Failed to parse saved power-ups:', e);
@@ -186,7 +184,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   // Save power-up state to localStorage whenever it changes (skip if all are false)
   useEffect(() => {
     const storageKey = `powerups_${data.match.id}`;
-    const anyActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield || useScoutDayPass || powerUpsConfirmed;
+    const anyActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield || powerUpsConfirmed;
     
     if (anyActive) {
       const state = {
@@ -196,7 +194,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         useSafetyNet,
         useRankDecayShield,
         useStreakShield,
-        useScoutDayPass,
         powerUpsConfirmed,
       };
       localStorage.setItem(storageKey, JSON.stringify(state));
@@ -204,7 +201,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       // If everything is false, remove from localStorage
       localStorage.removeItem(storageKey);
     }
-  }, [data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, useRankDecayShield, useStreakShield, useScoutDayPass, powerUpsConfirmed]);
+  }, [data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, useRankDecayShield, useStreakShield, powerUpsConfirmed]);
 
   // Track prediction view on mount
   useEffect(() => {
@@ -242,7 +239,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
 
   // Validate persisted power-up state against current inventory (runs when ANY power-up is active)
   useEffect(() => {
-    const anyPowerUpActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield || useScoutDayPass;
+    const anyPowerUpActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield;
     
     if (powerUps && anyPowerUpActive) {
       const hasSecondChance = powerUps.inventory?.some(item => item.powerUpType === 'second_chance' && item.quantity > 0) || false;
@@ -250,7 +247,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       const hasSafetyNet = powerUps.inventory?.some(item => item.powerUpType === 'safety_net' && item.quantity > 0) || false;
       const hasRankDecayShield = powerUps.inventory?.some(item => item.powerUpType === 'rank_decay_shield' && item.quantity > 0) || false;
       const hasStreakShield = powerUps.inventory?.some(item => item.powerUpType === 'streak_shield' && item.quantity > 0) || false;
-      const hasScoutDayPass = powerUps.inventory?.some(item => item.powerUpType === 'scout_day_pass' && item.quantity > 0) || false;
       const hasStreakProtection = (powerUps.streakProtectionsAvailable || 0) > 0;
       
       // Auto-clear power-ups that are no longer available in inventory
@@ -259,7 +255,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       if (useSafetyNet && !hasSafetyNet) setUseSafetyNet(false);
       if (useRankDecayShield && !hasRankDecayShield) setUseRankDecayShield(false);
       if (useStreakShield && !hasStreakShield) setUseStreakShield(false);
-      if (useScoutDayPass && !hasScoutDayPass) setUseScoutDayPass(false);
       if (useStreakProtection && !hasStreakProtection) setUseStreakProtection(false);
       
       // If no power-ups are valid anymore, clear confirmed state and localStorage
@@ -269,8 +264,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         (useConsensusPeek && hasConsensusPeek) ||
         (useSafetyNet && hasSafetyNet) ||
         (useRankDecayShield && hasRankDecayShield) ||
-        (useStreakShield && hasStreakShield) ||
-        (useScoutDayPass && hasScoutDayPass);
+        (useStreakShield && hasStreakShield);
       
       if (!anyPowerUpStillValid) {
         setPowerUpsConfirmed(false);
@@ -278,7 +272,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
         localStorage.removeItem(storageKey);
       }
     }
-  }, [powerUps, data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, useRankDecayShield, useStreakShield, useScoutDayPass]);
+  }, [powerUps, data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, useRankDecayShield, useStreakShield]);
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
@@ -373,7 +367,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       if (useSafetyNet) activePowerUps.push('Safety Net');
       if (useRankDecayShield) activePowerUps.push('Rank Decay Shield');
       if (useStreakShield) activePowerUps.push('Streak Shield');
-      if (useScoutDayPass) activePowerUps.push('Scout Day Pass');
       
       // Reset all power-up states
       setUseStreakProtection(false);
@@ -382,7 +375,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       setUseSafetyNet(false);
       setUseRankDecayShield(false);
       setUseStreakShield(false);
-      setUseScoutDayPass(false);
       setPowerUpsConfirmed(false);
       setLocalConsensusData(null);
       
@@ -703,14 +695,13 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                       Earned from Daily Bounties:
                     </div>
                     {powerUps.inventory.filter(item => item.quantity > 0 && item.powerUpType !== 'insight_peek').map((item) => {
-                      const isTactical = ['second_chance', 'consensus_peek', 'safety_net', 'rank_decay_shield', 'streak_shield', 'scout_day_pass'].includes(item.powerUpType);
+                      const isTactical = ['second_chance', 'consensus_peek', 'safety_net', 'rank_decay_shield', 'streak_shield'].includes(item.powerUpType);
                       const isActivated = 
                         (item.powerUpType === 'second_chance' && useSecondChance) ||
                         (item.powerUpType === 'consensus_peek' && useConsensusPeek) ||
                         (item.powerUpType === 'safety_net' && useSafetyNet) ||
                         (item.powerUpType === 'rank_decay_shield' && useRankDecayShield) ||
-                        (item.powerUpType === 'streak_shield' && useStreakShield) ||
-                        (item.powerUpType === 'scout_day_pass' && useScoutDayPass);
+                        (item.powerUpType === 'streak_shield' && useStreakShield);
                       
                       return (
                         <div key={item.id}>
@@ -724,7 +715,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                                   else if (item.powerUpType === 'safety_net') setUseSafetyNet(!useSafetyNet);
                                   else if (item.powerUpType === 'rank_decay_shield') setUseRankDecayShield(!useRankDecayShield);
                                   else if (item.powerUpType === 'streak_shield') setUseStreakShield(!useStreakShield);
-                                  else if (item.powerUpType === 'scout_day_pass') setUseScoutDayPass(!useScoutDayPass);
                                 }
                               }}
                               data-testid={`powerup-${item.powerUpType}`}
@@ -738,7 +728,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                                     else if (item.powerUpType === 'safety_net') setUseSafetyNet(checked === true);
                                     else if (item.powerUpType === 'rank_decay_shield') setUseRankDecayShield(checked === true);
                                     else if (item.powerUpType === 'streak_shield') setUseStreakShield(checked === true);
-                                    else if (item.powerUpType === 'scout_day_pass') setUseScoutDayPass(checked === true);
                                   }
                                 }}
                                 disabled={powerUpsConfirmed}
@@ -779,7 +768,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                 )}
                 
                 {/* Lock In / Reset Button */}
-                {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield || useScoutDayPass) && (
+                {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield) && (
                   <Button
                     onClick={async () => {
                       // Build array of active power-ups
@@ -790,7 +779,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                       if (useSafetyNet) activePowerUps.push('safety_net');
                       if (useRankDecayShield) activePowerUps.push('rank_decay_shield');
                       if (useStreakShield) activePowerUps.push('streak_shield');
-                      if (useScoutDayPass) activePowerUps.push('scout_day_pass');
 
                       try {
                         // Call backend to lock in power-ups (stores in session)
@@ -865,7 +853,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
             )}
 
             {/* Active Power-Ups Banner - Only show when confirmed */}
-            {powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield || useScoutDayPass) && (
+            {powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield) && (
               <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
                 <div className="font-mono text-xs font-bold text-center mb-1">
                   LOCKED IN POWER-UPS
@@ -877,7 +865,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                   {useSafetyNet && <div>Safety Net</div>}
                   {useRankDecayShield && <div>Rank Decay Shield (14 days)</div>}
                   {useStreakShield && <div>Streak Shield (7 days)</div>}
-                  {useScoutDayPass && <div>Scout Day Pass (24 hours)</div>}
                 </div>
                 <div className="font-mono text-xs text-center text-muted-foreground mt-2">
                   These will be applied to THIS match only
@@ -1014,7 +1001,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                 <div className="flex items-center justify-between">
                   <div className="font-mono text-xs text-muted-foreground">PROJECTED SCORE</div>
                   <div className="font-mono text-sm font-bold">
-                    {data.awayTeam.abbreviation || data.awayTeam.name.slice(0, 3).toUpperCase()} {Math.round(spreadPrediction.predictedAwayScore)} - {Math.round(spreadPrediction.predictedHomeScore)} {data.homeTeam.abbreviation || data.homeTeam.name.slice(0, 3).toUpperCase()}
+                    {data.match.awayTeam.slice(0, 3).toUpperCase()} {Math.round(spreadPrediction.predictedAwayScore)} - {Math.round(spreadPrediction.predictedHomeScore)} {data.match.homeTeam.slice(0, 3).toUpperCase()}
                   </div>
                 </div>
                 <div className="flex items-center justify-between mt-1">

@@ -3,7 +3,7 @@ import { storage } from "./storage";
 // Bounty reward configuration
 export const REWARD_TABLE = {
   common: ['second_chance', 'consensus_peek', 'insight_peek'],
-  rare: ['safety_net', 'scout_day_pass', 'hint_token'],
+  rare: ['safety_net', 'hint_token'],
   epic: ['streak_shield', 'rank_decay_shield', 'upset_radar'],
 } as const;
 
@@ -95,7 +95,6 @@ export function getPowerUpInfo(powerUpType: string): {
     consensus_peek: 'Consensus Peek',
     insight_peek: 'Insight Peek',
     safety_net: 'Safety Net',
-    scout_day_pass: 'Scout Day Pass',
     hint_token: 'Hint Token',
     streak_shield: 'Streak Shield',
     rank_decay_shield: 'Rank Decay Shield',
@@ -107,7 +106,6 @@ export function getPowerUpInfo(powerUpType: string): {
     consensus_peek: 'See community opinion snapshot',
     insight_peek: 'View AI reasoning for 1 match',
     safety_net: 'Prevents 1 wrong-pick loss (still records loss)',
-    scout_day_pass: 'All analyses visible today',
     hint_token: 'Reveals key stat for a match',
     streak_shield: 'Protect login streak for 7 days',
     rank_decay_shield: 'Freeze rank for 14 days',
