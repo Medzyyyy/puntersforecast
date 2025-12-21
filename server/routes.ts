@@ -2233,8 +2233,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/analytics', async (_req, res) => {
+  app.get('/api/analytics', async (req, res) => {
     try {
+      // Get optional league filter from query params
+      const leagueFilter = req.query.league as string | undefined;
+      
       // Get all graded matches with full details for analytics
       const allGradedWithDetails = await db
         .select({
@@ -2249,9 +2252,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .innerJoin(matches, eq(grading.matchId, matches.id))
         .innerJoin(predictions, eq(predictions.matchId, matches.id));
       
-      // Daily performance breakdown
+      // Filter by league if specified
+      const filteredForDaily = leagueFilter && leagueFilter !== 'ALL'
+        ? allGradedWithDetails.filter(m => m.league === leagueFilter)
+        : allGradedWithDetails;
+      
+      // Daily performance breakdown (filtered by league)
       const dailyBreakdown: Record<string, { wins: number; total: number; units: number }> = {};
-      allGradedWithDetails.forEach(match => {
+      filteredForDaily.forEach(match => {
         const dateKey = match.startTime.toISOString().substring(0, 10); // YYYY-MM-DD
         if (!dailyBreakdown[dateKey]) {
           dailyBreakdown[dateKey] = { wins: 0, total: 0, units: 0 };
@@ -3129,6 +3137,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching spread predictions:", error);
       res.status(500).json({ message: "Failed to fetch spread predictions" });
+    }
+  });
+
+  // Get spread prediction for a specific match
+  app.get('/api/spread-predictions/match/:matchId', async (req, res) => {
+    try {
+      const { matchId } = req.params;
+      const { getSpreadPredictionByMatchId } = await import('./services/spread-prediction-service');
+      
+      const prediction = await getSpreadPredictionByMatchId(matchId);
+      
+      if (!prediction) {
+        return res.status(404).json({ message: "No spread prediction found for this match" });
+      }
+      
+      res.json(prediction);
+    } catch (error) {
+      console.error("Error fetching spread prediction by matchId:", error);
+      res.status(500).json({ message: "Failed to fetch spread prediction" });
     }
   });
 

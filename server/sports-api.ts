@@ -1020,6 +1020,10 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     const { gradeBettingLabBets } = await import("./services/betting-lab-grader");
     await gradeBettingLabBets(matchId);
 
+    // Auto-grade spread predictions (AI Lines)
+    const { autoGradeSpreadPrediction } = await import("./services/spread-prediction-service");
+    await autoGradeSpreadPrediction(matchId);
+
     console.log(`[AUTO-GRADE] Successfully graded match ${matchId}: ${officialResult} (Machine: ${isMachineCorrect ? "✓" : "✗"})`);
   } catch (error) {
     console.error(`[AUTO-GRADE] Error grading match ${matchId}:`, error);

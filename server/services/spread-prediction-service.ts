@@ -698,6 +698,22 @@ export async function getSpreadPredictions(league?: string): Promise<SpreadPredi
   }
 }
 
+// Get spread prediction by matchId
+export async function getSpreadPredictionByMatchId(matchId: string): Promise<SpreadPrediction | null> {
+  try {
+    const result = await db
+      .select()
+      .from(spreadPredictions)
+      .where(eq(spreadPredictions.matchId, matchId))
+      .limit(1);
+
+    return result.length > 0 ? result[0] : null;
+  } catch (error) {
+    console.error(`[SPREAD-PREDICT] Error fetching prediction for match ${matchId}:`, error);
+    return null;
+  }
+}
+
 export async function getPendingSpreadPredictions(): Promise<any[]> {
   try {
     const homeTeams = db.$with('home_teams').as(
@@ -1025,4 +1041,93 @@ export async function enrichInjuriesWithTiers(
   });
   
   return enriched;
+}
+
+// ============================================================================
+// AUTO-GRADE SPREAD PREDICTIONS
+// ============================================================================
+
+/**
+ * Auto-grade spread predictions when a match completes
+ * Calculates if the spread covered and if the total went over/under
+ */
+export async function autoGradeSpreadPrediction(matchId: string): Promise<void> {
+  try {
+    // Get the spread prediction for this match
+    const prediction = await db.query.spreadPredictions.findFirst({
+      where: eq(spreadPredictions.matchId, matchId),
+    });
+
+    if (!prediction) {
+      console.log(`[SPREAD-GRADE] No spread prediction found for match ${matchId}`);
+      return;
+    }
+
+    // Skip if already graded
+    if (prediction.spreadResult !== null) {
+      console.log(`[SPREAD-GRADE] Spread prediction for match ${matchId} already graded`);
+      return;
+    }
+
+    // Get the match with final scores
+    const match = await db.query.matches.findFirst({
+      where: eq(matches.id, matchId),
+    });
+
+    if (!match || match.status !== 'FINAL') {
+      console.log(`[SPREAD-GRADE] Match ${matchId} not found or not FINAL`);
+      return;
+    }
+
+    const homeScore = match.scoreHome || 0;
+    const awayScore = match.scoreAway || 0;
+    const actualTotal = homeScore + awayScore;
+
+    // Calculate spread result
+    // predictedSpread is stored as awayScore - homeScore perspective
+    // Positive spread = away team favored, negative = home team favored
+    // To check if home team covered: (awayScore - homeScore) < spread means home covered
+    const actualSpread = awayScore - homeScore;
+    
+    let spreadResult: 'WON' | 'LOST' | 'PUSH';
+    // If the prediction was for the home team (negative spread means home favored)
+    // The spread prediction is for the home team covering at -predictedSpread
+    // Home covers if: homeScore + predictedSpread > awayScore
+    // Or equivalently: (awayScore - homeScore) < predictedSpread
+    
+    if (actualSpread < prediction.predictedSpread) {
+      // Home team beat the spread
+      spreadResult = 'WON';
+    } else if (actualSpread === prediction.predictedSpread) {
+      spreadResult = 'PUSH';
+    } else {
+      spreadResult = 'LOST';
+    }
+
+    // Calculate total result
+    let totalResult: 'OVER_WON' | 'UNDER_WON' | 'PUSH';
+    if (actualTotal > prediction.predictedTotal) {
+      totalResult = 'OVER_WON';
+    } else if (actualTotal < prediction.predictedTotal) {
+      totalResult = 'UNDER_WON';
+    } else {
+      totalResult = 'PUSH';
+    }
+
+    // Update the spread prediction with results and actual scores
+    await db
+      .update(spreadPredictions)
+      .set({
+        spreadResult,
+        totalResult,
+        actualHomeScore: homeScore,
+        actualAwayScore: awayScore,
+        gradedAt: new Date(),
+      })
+      .where(eq(spreadPredictions.id, prediction.id));
+
+    console.log(`[SPREAD-GRADE] Auto-graded spread prediction for match ${matchId}: Spread=${spreadResult}, Total=${totalResult} (Actual: ${awayScore}-${homeScore}, Pred: ${prediction.predictedAwayScore.toFixed(0)}-${prediction.predictedHomeScore.toFixed(0)})`);
+  } catch (error) {
+    console.error(`[SPREAD-GRADE] Error auto-grading spread prediction for match ${matchId}:`, error);
+  }
 }

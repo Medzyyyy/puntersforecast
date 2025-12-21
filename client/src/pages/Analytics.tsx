@@ -1429,12 +1429,21 @@ function AnalyticsContent() {
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
+  const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const { toast } = useToast();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin || user?.isModerator;
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
-    queryKey: ['/api/analytics'],
+    queryKey: ['/api/analytics', trackRecordLeague],
+    queryFn: async () => {
+      const url = trackRecordLeague === 'ALL' 
+        ? '/api/analytics'
+        : `/api/analytics?league=${trackRecordLeague}`;
+      const res = await fetch(url, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch analytics');
+      return res.json();
+    },
   });
 
   const batchValidateMutation = useMutation({
@@ -1905,16 +1914,36 @@ function AnalyticsContent() {
 
         {/* TRACK RECORD - DAILY PERFORMANCE */}
         <div>
-          <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-            <Calendar className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-            <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TRACK RECORD</h2>
+          <div className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Calendar className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TRACK RECORD</h2>
+            </div>
+            <div className="flex gap-1 flex-wrap">
+              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB'] as const).map((league) => (
+                <Button
+                  key={league}
+                  size="sm"
+                  variant={trackRecordLeague === league ? 'default' : 'outline'}
+                  onClick={() => setTrackRecordLeague(league)}
+                  className="font-mono text-xs px-2 py-1 h-7"
+                  data-testid={`button-track-record-${league.toLowerCase()}`}
+                >
+                  {league}
+                </Button>
+              ))}
+            </div>
           </div>
 
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader className="p-3 sm:p-4 lg:p-6">
-              <CardTitle className="text-xs sm:text-sm font-mono">How The Machine Performs Each Day</CardTitle>
+              <CardTitle className="text-xs sm:text-sm font-mono">
+                How The Machine Performs Each Day {trackRecordLeague !== 'ALL' && `(${trackRecordLeague})`}
+              </CardTitle>
               <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
-                Recent daily prediction performance showing win rate, units, and ROI per day
+                {trackRecordLeague === 'ALL' 
+                  ? 'Recent daily prediction performance showing win rate, units, and ROI per day'
+                  : `${trackRecordLeague} predictions only - win rate, units, and ROI per day`}
               </p>
             </CardHeader>
             <CardContent className="p-2 sm:p-4 lg:p-6">
