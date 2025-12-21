@@ -2233,6 +2233,136 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Public accuracy dashboard - shows Machine's prediction accuracy by league
+  app.get('/api/accuracy', async (_req, res) => {
+    try {
+      // Get accuracy stats by league
+      const leagueStats = await db
+        .select({
+          league: matches.league,
+          totalGraded: sql<number>`COUNT(*)::int`,
+          machineCorrect: sql<number>`SUM(CASE WHEN ${grading.isMachineCorrect} THEN 1 ELSE 0 END)::int`,
+        })
+        .from(grading)
+        .innerJoin(matches, eq(grading.matchId, matches.id))
+        .groupBy(matches.league);
+
+      // Calculate overall stats
+      const totalGraded = leagueStats.reduce((sum, l) => sum + l.totalGraded, 0);
+      const totalCorrect = leagueStats.reduce((sum, l) => sum + l.machineCorrect, 0);
+
+      // Get spread prediction stats
+      const spreadStats = await db
+        .select({
+          league: spreadPredictions.league,
+          totalGraded: sql<number>`COUNT(*)::int`,
+          spreadWins: sql<number>`SUM(CASE WHEN ${spreadPredictions.spreadResult} = 'WON' THEN 1 ELSE 0 END)::int`,
+          totalWins: sql<number>`SUM(CASE WHEN ${spreadPredictions.totalResult} LIKE '%WON' THEN 1 ELSE 0 END)::int`,
+        })
+        .from(spreadPredictions)
+        .where(sql`${spreadPredictions.spreadResult} IS NOT NULL`)
+        .groupBy(spreadPredictions.league);
+
+      // Get recent performance (last 7 days)
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      
+      const recentStats = await db
+        .select({
+          totalGraded: sql<number>`COUNT(*)::int`,
+          machineCorrect: sql<number>`SUM(CASE WHEN ${grading.isMachineCorrect} THEN 1 ELSE 0 END)::int`,
+        })
+        .from(grading)
+        .innerJoin(matches, eq(grading.matchId, matches.id))
+        .where(gte(matches.startTime, sevenDaysAgo));
+
+      const recent = recentStats[0] || { totalGraded: 0, machineCorrect: 0 };
+
+      // Get current streak
+      const machineStats = await storage.getMachineStats();
+
+      // Get calibration data (Brier score + accuracy by confidence bucket)
+      const calibrationData = await db
+        .select({
+          confidence: predictions.confidencePct,
+          isCorrect: grading.isMachineCorrect,
+        })
+        .from(predictions)
+        .innerJoin(grading, eq(predictions.matchId, grading.matchId))
+        .where(sql`${predictions.confidencePct} IS NOT NULL`);
+
+      // Calculate Brier score: average of (confidence - outcome)^2
+      let brierSum = 0;
+      const buckets: Record<string, { total: number; correct: number }> = {
+        '50-59': { total: 0, correct: 0 },
+        '60-69': { total: 0, correct: 0 },
+        '70-79': { total: 0, correct: 0 },
+        '80+': { total: 0, correct: 0 },
+      };
+
+      calibrationData.forEach(p => {
+        const conf = (p.confidence || 50) / 100;
+        const outcome = p.isCorrect ? 1 : 0;
+        brierSum += Math.pow(conf - outcome, 2);
+
+        const confPct = p.confidence || 50;
+        if (confPct >= 80) {
+          buckets['80+'].total++;
+          if (p.isCorrect) buckets['80+'].correct++;
+        } else if (confPct >= 70) {
+          buckets['70-79'].total++;
+          if (p.isCorrect) buckets['70-79'].correct++;
+        } else if (confPct >= 60) {
+          buckets['60-69'].total++;
+          if (p.isCorrect) buckets['60-69'].correct++;
+        } else {
+          buckets['50-59'].total++;
+          if (p.isCorrect) buckets['50-59'].correct++;
+        }
+      });
+
+      const brierScore = calibrationData.length > 0 ? brierSum / calibrationData.length : null;
+
+      res.json({
+        overall: {
+          totalGraded,
+          totalCorrect,
+          accuracy: totalGraded > 0 ? Math.round((totalCorrect / totalGraded) * 1000) / 10 : 0,
+        },
+        byLeague: leagueStats.map(l => ({
+          league: l.league,
+          totalGraded: l.totalGraded,
+          totalCorrect: l.machineCorrect,
+          accuracy: l.totalGraded > 0 ? Math.round((l.machineCorrect / l.totalGraded) * 1000) / 10 : 0,
+        })),
+        spreadPredictions: {
+          total: spreadStats.reduce((sum, s) => sum + s.totalGraded, 0),
+          spreadWins: spreadStats.reduce((sum, s) => sum + s.spreadWins, 0),
+          totalWins: spreadStats.reduce((sum, s) => sum + s.totalWins, 0),
+        },
+        recent7Days: {
+          totalGraded: recent.totalGraded,
+          totalCorrect: recent.machineCorrect,
+          accuracy: recent.totalGraded > 0 ? Math.round((recent.machineCorrect / recent.totalGraded) * 1000) / 10 : 0,
+        },
+        currentStreak: machineStats.currentStreak,
+        bestStreak: machineStats.bestStreak,
+        calibration: {
+          brierScore: brierScore !== null ? Math.round(brierScore * 1000) / 1000 : null,
+          buckets: Object.entries(buckets).map(([range, data]) => ({
+            range,
+            total: data.total,
+            correct: data.correct,
+            accuracy: data.total > 0 ? Math.round((data.correct / data.total) * 1000) / 10 : 0,
+          })),
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching accuracy stats:", error);
+      res.status(500).json({ message: "Failed to fetch accuracy stats" });
+    }
+  });
+
   app.get('/api/analytics', async (req, res) => {
     try {
       // Get optional league filter from query params

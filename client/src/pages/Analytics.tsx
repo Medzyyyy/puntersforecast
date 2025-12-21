@@ -187,6 +187,177 @@ interface SpreadPredictionStats {
   avgTotalError: number | null;
 }
 
+interface AccuracyData {
+  overall: {
+    totalGraded: number;
+    totalCorrect: number;
+    accuracy: number;
+  };
+  byLeague: Array<{
+    league: string;
+    totalGraded: number;
+    totalCorrect: number;
+    accuracy: number;
+  }>;
+  spreadPredictions: {
+    total: number;
+    spreadWins: number;
+    totalWins: number;
+  };
+  recent7Days: {
+    totalGraded: number;
+    totalCorrect: number;
+    accuracy: number;
+  };
+  currentStreak: number;
+  bestStreak: number;
+  calibration?: {
+    brierScore: number | null;
+    buckets: Array<{
+      range: string;
+      total: number;
+      correct: number;
+      accuracy: number;
+    }>;
+  };
+}
+
+function AccuracyDashboard() {
+  const { data, isLoading } = useQuery<AccuracyData>({
+    queryKey: ['/api/accuracy'],
+  });
+
+  if (isLoading) {
+    return (
+      <Card className="border-2 border-foreground rounded-none mb-6">
+        <CardContent className="p-6">
+          <div className="text-center text-muted-foreground font-mono">Loading accuracy stats...</div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!data) return null;
+
+  const spreadTotal = data.spreadPredictions.total;
+  const spreadAccuracy = spreadTotal > 0 ? Math.round((data.spreadPredictions.spreadWins / spreadTotal) * 1000) / 10 : 0;
+  const totalsAccuracy = spreadTotal > 0 ? Math.round((data.spreadPredictions.totalWins / spreadTotal) * 1000) / 10 : 0;
+
+  return (
+    <div className="mb-6" data-testid="accuracy-dashboard">
+      <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+        <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">PREDICTION ACCURACY</h2>
+        <Badge variant="outline" className="text-xs font-mono">LIVE STATS</Badge>
+      </div>
+
+      <Card className="border-2 border-foreground rounded-none">
+        <CardContent className="p-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            <div className="text-center p-3 border border-border">
+              <div className="font-mono text-2xl sm:text-3xl font-bold text-primary" data-testid="overall-accuracy">
+                {data.overall.accuracy}%
+              </div>
+              <div className="font-mono text-xs text-muted-foreground">OVERALL ACCURACY</div>
+              <div className="font-mono text-xs text-muted-foreground mt-1">
+                {data.overall.totalCorrect}/{data.overall.totalGraded} picks
+              </div>
+            </div>
+            <div className="text-center p-3 border border-border">
+              <div className="font-mono text-2xl sm:text-3xl font-bold text-green-500" data-testid="recent-accuracy">
+                {data.recent7Days.accuracy}%
+              </div>
+              <div className="font-mono text-xs text-muted-foreground">LAST 7 DAYS</div>
+              <div className="font-mono text-xs text-muted-foreground mt-1">
+                {data.recent7Days.totalCorrect}/{data.recent7Days.totalGraded} picks
+              </div>
+            </div>
+            <div className="text-center p-3 border border-border">
+              <div className="font-mono text-2xl sm:text-3xl font-bold" data-testid="current-streak">
+                {data.currentStreak}
+              </div>
+              <div className="font-mono text-xs text-muted-foreground">CURRENT STREAK</div>
+              <div className="font-mono text-xs text-muted-foreground mt-1">
+                Best: {data.bestStreak}
+              </div>
+            </div>
+            <div className="text-center p-3 border border-border">
+              <div className="font-mono text-2xl sm:text-3xl font-bold text-blue-500" data-testid="spread-accuracy">
+                {spreadAccuracy}%
+              </div>
+              <div className="font-mono text-xs text-muted-foreground">SPREAD ATS</div>
+              <div className="font-mono text-xs text-muted-foreground mt-1">
+                {data.spreadPredictions.spreadWins}/{spreadTotal} covers
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-4">
+            <div className="font-mono text-xs text-muted-foreground mb-2">ACCURACY BY LEAGUE</div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {data.byLeague.map(league => (
+                <div key={league.league} className="flex items-center justify-between p-2 bg-muted/30" data-testid={`accuracy-${league.league.toLowerCase()}`}>
+                  <Badge variant="outline" className="font-mono text-xs">{league.league}</Badge>
+                  <div className="font-mono text-sm">
+                    <span className={league.accuracy >= 55 ? 'text-green-500' : league.accuracy >= 50 ? 'text-yellow-500' : 'text-red-500'}>
+                      {league.accuracy}%
+                    </span>
+                    <span className="text-xs text-muted-foreground ml-1">({league.totalGraded})</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {data.calibration && (
+            <div className="border-t border-border pt-4 mt-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="font-mono text-xs text-muted-foreground">CONFIDENCE CALIBRATION</div>
+                {data.calibration.brierScore !== null && (
+                  <div className="font-mono text-xs">
+                    Brier Score: <span className={data.calibration.brierScore < 0.25 ? 'text-green-500' : data.calibration.brierScore < 0.35 ? 'text-yellow-500' : 'text-red-500'}>
+                      {data.calibration.brierScore.toFixed(3)}
+                    </span>
+                    <span className="text-muted-foreground ml-1">(lower is better)</span>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {data.calibration.buckets.map((bucket, idx) => (
+                  <div key={bucket.range} className="text-center p-2 bg-muted/30" data-testid={`calibration-${bucket.range}`}>
+                    <div className="font-mono text-xs text-muted-foreground mb-1">{bucket.range}%</div>
+                    <div className={`font-mono text-sm font-bold ${bucket.accuracy >= parseInt(bucket.range.split('-')[0]) ? 'text-green-500' : 'text-yellow-500'}`}>
+                      {bucket.accuracy}%
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {bucket.correct}/{bucket.total}
+                    </div>
+                    <div className="w-full bg-muted h-1 mt-1 rounded-full overflow-hidden">
+                      <div 
+                        className="h-full bg-primary" 
+                        style={{ width: `${Math.min(100, bucket.accuracy)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="font-mono text-xs text-muted-foreground text-center mt-2">
+                Well-calibrated predictions show higher accuracy at higher confidence levels
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-border pt-4 mt-4">
+            <div className="font-mono text-xs text-muted-foreground text-center">
+              Predictions are generated by The Machine using multi-factor analysis including Elo ratings, team statistics, injury reports, and historical performance data.
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function AILinesSection() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -1585,6 +1756,9 @@ function AnalyticsContent() {
             Pro Punter Competitive Intelligence • Deep Analytics for Maximum Betting Edge
           </p>
         </div>
+
+        {/* PREDICTION ACCURACY DASHBOARD - Public stats for marketing */}
+        <AccuracyDashboard />
 
         {/* DAILY FORECAST (MODERATOR TIPS) SECTION */}
         <ModeratorTipsSection />
