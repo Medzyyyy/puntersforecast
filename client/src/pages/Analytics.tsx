@@ -242,6 +242,23 @@ function AILinesSection() {
     },
   });
 
+  const autoGradeAllMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', '/api/spread-predictions/auto-grade-all');
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ 
+        title: `Auto-graded ${data.gradedCount} AI Lines`, 
+        description: data.errorCount > 0 ? `${data.errorCount} errors` : undefined 
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/spread-predictions'] });
+    },
+    onError: () => {
+      toast({ title: "Failed to auto-grade AI Lines", variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div>
@@ -429,6 +446,17 @@ function AILinesSection() {
               data-testid="button-generate-all-lines"
             >
               {generateAllMutation.isPending ? 'GENERATING...' : 'GENERATE ALL'}
+            </Button>
+          )}
+          {isModerator && (
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => autoGradeAllMutation.mutate()}
+              disabled={autoGradeAllMutation.isPending}
+              data-testid="button-auto-grade-all-lines"
+            >
+              {autoGradeAllMutation.isPending ? 'GRADING...' : 'AUTO-GRADE ALL'}
             </Button>
           )}
         </div>

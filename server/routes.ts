@@ -13,8 +13,8 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact } from "@shared/schema";
-import { eq, sql, desc, and, or, inArray, lte, gte } from "drizzle-orm";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions } from "@shared/schema";
+import { eq, sql, desc, and, or, inArray, lte, gte, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
@@ -3327,6 +3327,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error grading spread prediction:", error);
       res.status(500).json({ message: "Failed to grade spread prediction" });
+    }
+  });
+
+  // Auto-grade all ungraded spread predictions for FINAL matches (moderator only)
+  app.post('/api/spread-predictions/auto-grade-all', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      
+      const user = await storage.getUser(userId);
+      if (!user?.isModerator && !user?.isAdmin) {
+        return res.status(403).json({ message: "Moderator access required" });
+      }
+      
+      const { autoGradeSpreadPrediction } = await import('./services/spread-prediction-service');
+      
+      // Get all ungraded spread predictions for FINAL matches
+      const allSpreadPreds = await db
+        .select({
+          id: spreadPredictions.id,
+          matchId: spreadPredictions.matchId,
+          spreadResult: spreadPredictions.spreadResult,
+        })
+        .from(spreadPredictions)
+        .innerJoin(matches, eq(spreadPredictions.matchId, matches.id))
+        .where(
+          and(
+            eq(matches.status, 'FINAL'),
+            isNull(spreadPredictions.spreadResult)
+          )
+        );
+      
+      console.log(`[ADMIN] Found ${allSpreadPreds.length} ungraded spread predictions for FINAL matches`);
+      
+      let gradedCount = 0;
+      let errorCount = 0;
+      
+      for (const pred of allSpreadPreds) {
+        try {
+          await autoGradeSpreadPrediction(pred.matchId);
+          gradedCount++;
+          console.log(`[ADMIN] Auto-graded spread prediction for match ${pred.matchId}`);
+        } catch (error) {
+          errorCount++;
+          console.error(`[ADMIN] Error auto-grading spread prediction for match ${pred.matchId}:`, error);
+        }
+      }
+      
+      res.json({ 
+        success: true, 
+        gradedCount,
+        errorCount,
+        total: allSpreadPreds.length
+      });
+    } catch (error) {
+      console.error("Error auto-grading spread predictions:", error);
+      res.status(500).json({ message: "Failed to auto-grade spread predictions" });
     }
   });
 
