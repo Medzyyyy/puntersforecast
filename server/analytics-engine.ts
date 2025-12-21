@@ -458,6 +458,63 @@ function calculateRestAdvantage(
 }
 
 /**
+ * Calculate travel fatigue factor based on consecutive away games
+ * Teams on long road trips (multiple consecutive away games) face accumulated fatigue
+ * 
+ * Impact: -3 to +3 points (negative = fatigued, positive = fresh home stretch)
+ * - 3+ consecutive away games: -3 points (severe road fatigue)
+ * - 2 consecutive away games: -1.5 points (moderate road fatigue)
+ * - Playing at home after road trip: +1 point (fresh legs boost)
+ * - Normal schedule: 0 points (neutral)
+ */
+function calculateTravelFatigue(
+  recentResults: any[],
+  teamName: string,
+  isHomeGame: boolean
+): number {
+  if (!recentResults?.length || !teamName) return 0;
+  
+  // Count consecutive away games (most recent first)
+  // Use the first 8 characters of team name for matching (handles variations)
+  const teamPrefix = teamName.substring(0, 8);
+  let consecutiveAwayGames = 0;
+  
+  for (const result of recentResults) {
+    // Check if this game was an away game (team was the away team in the result)
+    const homeTeam = result.homeTeam || '';
+    const awayTeam = result.awayTeam || '';
+    
+    const wasHomeTeam = homeTeam.includes(teamPrefix);
+    const wasAwayTeam = awayTeam.includes(teamPrefix);
+    
+    if (wasAwayTeam && !wasHomeTeam) {
+      consecutiveAwayGames++;
+    } else {
+      break; // Stop counting when we hit a home game
+    }
+  }
+  
+  // Log for debugging
+  if (consecutiveAwayGames > 0) {
+    console.log(`[ANALYTICS] Travel fatigue: ${teamName} has ${consecutiveAwayGames} consecutive away games`);
+  }
+  
+  // Calculate fatigue penalty/bonus
+  if (isHomeGame && consecutiveAwayGames >= 2) {
+    // Coming home after road trip - slight boost
+    return 1;
+  }
+  
+  if (!isHomeGame) {
+    // Playing away - check road trip length
+    if (consecutiveAwayGames >= 3) return -3; // Severe fatigue
+    if (consecutiveAwayGames >= 2) return -1.5; // Moderate fatigue
+  }
+  
+  return 0; // Normal schedule
+}
+
+/**
  * Query and apply learned weight adjustments based on historical post-mortems
  * Returns adjusted weights and logs what was learned
  */
@@ -736,6 +793,10 @@ export async function calculateWinProbability(params: {
   homeAnalytics.restAdvantage = (homeRestAdv / 10) * weights.rest;
   awayAnalytics.restAdvantage = (-homeRestAdv / 10) * weights.rest;
 
+  // Calculate travel fatigue for both teams
+  const homeTravelFatigue = calculateTravelFatigue(homeRecentResults, homeTeam.name, true); // Playing at home
+  const awayTravelFatigue = calculateTravelFatigue(awayRecentResults, awayTeam.name, false); // Playing away
+
   // Calculate win probability using differential scoring (home minus away)
   // This ensures away teams can win when they're significantly better
   // Phase 2 Weights: 40% Elo, 25% team stats, 20% injuries, 5% H2H, 5% rest, 5% home
@@ -754,14 +815,17 @@ export async function calculateWinProbability(params: {
   const h2hDiff = homeAnalytics.h2hRecord - awayAnalytics.h2hRecord; // Already scaled
   const restDiff = homeAnalytics.restAdvantage - awayAnalytics.restAdvantage; // Already scaled
   
+  // Travel fatigue differential (positive favors home when away team is fatigued)
+  const travelFatigueDiff = homeTravelFatigue - awayTravelFatigue;
+  
   // Home advantage: bounded contextual score (0-2 points for home team, reduced from 4 due to Elo)
   // This gives home teams a modest edge without guaranteeing wins
   const homeAdvantageDiff = Math.min(2, weights.home * 0.4);
   
-  // Net rating differential (sum of all weighted factors)
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff;
+  // Net rating differential (sum of all weighted factors including travel fatigue)
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);

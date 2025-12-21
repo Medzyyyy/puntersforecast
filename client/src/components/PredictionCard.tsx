@@ -54,6 +54,13 @@ interface PredictionData {
     rationaleBullets: string[];
     fullAnalysis?: string | null;
     leagueInjuries?: InjuryReport[];
+    factorWeights?: {
+      elo: number;
+      teamStats: number;
+      injuries: number;
+      h2hRestHome: number;
+      isLive?: boolean;
+    };
   };
   propTip?: PropTip | null;
   isGold: boolean;
@@ -995,15 +1002,20 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
               <span>THE MACHINE'S ANALYSIS</span>
             </div>
 
-            {/* Factor Contribution Breakdown - Visual methodology display */}
+            {/* Factor Contribution Breakdown - Uses live weights from analytics engine */}
             <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="factor-breakdown">
-              <div className="font-mono text-xs text-muted-foreground mb-2">ANALYTICS METHODOLOGY</div>
+              <div className="font-mono text-xs text-muted-foreground mb-2 flex items-center gap-2">
+                <span>{data.prediction.factorWeights?.isLive ? 'ML-TRAINED WEIGHTS' : 'ANALYTICS METHODOLOGY'}</span>
+                {data.prediction.factorWeights?.isLive && (
+                  <span className="text-primary font-bold text-[10px] px-1 border border-primary/50">LIVE</span>
+                )}
+              </div>
               <div className="space-y-1">
                 {[
-                  { name: 'ELO RATING', weight: 40 },
-                  { name: 'TEAM STATS', weight: 25 },
-                  { name: 'INJURIES', weight: 20 },
-                  { name: 'H2H / REST / HOME', weight: 15 },
+                  { name: 'ELO RATING', weight: data.prediction.factorWeights?.elo ?? 40 },
+                  { name: 'TEAM STATS', weight: data.prediction.factorWeights?.teamStats ?? 25 },
+                  { name: 'INJURIES', weight: data.prediction.factorWeights?.injuries ?? 20 },
+                  { name: 'H2H / REST / HOME', weight: data.prediction.factorWeights?.h2hRestHome ?? 15 },
                 ].map(factor => (
                   <div key={factor.name} className="flex items-center gap-2" data-testid={`factor-${factor.name.toLowerCase().replace(/[^a-z]/g, '-')}`}>
                     <div className="font-mono text-xs w-28 text-muted-foreground truncate">{factor.name}</div>
@@ -1017,9 +1029,11 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                   </div>
                 ))}
               </div>
-              <div className="font-mono text-xs text-muted-foreground mt-2 opacity-60">
-                Base weights - adjusted dynamically per match
-              </div>
+              {!data.prediction.factorWeights?.isLive && (
+                <div className="font-mono text-xs text-muted-foreground mt-2 opacity-60">
+                  Base weights - adjusted dynamically per match via ML training
+                </div>
+              )}
             </div>
             
             {/* Projected Score from AI Lines */}

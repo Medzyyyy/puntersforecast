@@ -21,7 +21,43 @@ import { registerAdminRoutes } from "./admin-routes";
 import { z } from "zod";
 import { getOddsForMatch, extractAllMarkets, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-prediction-service";
+import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
 // Premium system removed - focusing on community building instead of monetization
+
+// Helper to compute live factor weights for a match
+// Uses learned weights from ML training pipeline when available
+async function getFactorWeightsForMatch(matchDate: Date): Promise<{
+  elo: number;
+  teamStats: number;
+  injuries: number;
+  h2hRestHome: number;
+  isLive: boolean; // Indicates if weights are from ML training vs defaults
+}> {
+  try {
+    const season = getSeasonFromDate(matchDate);
+    const weights = await getActiveWeights(season);
+    
+    // Check if we have trained weights (non-default values indicate training)
+    const hasTrainedWeights = weights.elo !== 0.40 || weights.teamStats !== 0.25 || weights.injuries !== 0.20;
+    
+    // Compute percentages from learned weights
+    const eloWeight = Math.round((weights.elo || 0.40) * 100);
+    const teamStatsWeight = Math.round((weights.teamStats || 0.25) * 100);
+    const injuriesWeight = Math.round((weights.injuries || 0.20) * 100);
+    const h2hRestHomeWeight = Math.max(0, 100 - eloWeight - teamStatsWeight - injuriesWeight);
+    
+    return {
+      elo: eloWeight,
+      teamStats: teamStatsWeight,
+      injuries: injuriesWeight,
+      h2hRestHome: h2hRestHomeWeight,
+      isLive: hasTrainedWeights,
+    };
+  } catch (error) {
+    // Return base weights on error
+    return { elo: 40, teamStats: 25, injuries: 20, h2hRestHome: 15, isLive: false };
+  }
+}
 
 let wss: WebSocketServer;
 
@@ -545,6 +581,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? await storage.getPropTipByMatchId(randomMatch.id) 
         : null;
       
+      // Compute live factor weights for this match
+      const factorWeights = await getFactorWeightsForMatch(randomMatch.startTime);
+      
       // Never expose community stats on public endpoint to prevent data leakage
       res.json({
         match: {
@@ -562,6 +601,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
+          factorWeights, // Live factor weights for this match
         },
         propTip: propTip ? {
           playerName: propTip.playerName,
