@@ -2301,11 +2301,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       calibrationData.forEach(p => {
-        const conf = (p.confidence || 50) / 100;
+        const conf = (p.confidence ?? 50) / 100;
         const outcome = p.isCorrect ? 1 : 0;
         brierSum += Math.pow(conf - outcome, 2);
 
-        const confPct = p.confidence || 50;
+        const confPct = p.confidence ?? 50;
         if (confPct >= 80) {
           buckets['80+'].total++;
           if (p.isCorrect) buckets['80+'].correct++;
