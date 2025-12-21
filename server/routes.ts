@@ -3266,11 +3266,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Grade a spread prediction (moderator only)
   app.patch('/api/spread-predictions/:id/grade', async (req: any, res) => {
     try {
-      if (!req.isAuthenticated() || !req.user) {
+      const userId = req.session?.userId;
+      if (!userId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
       
-      const user = await storage.getUser(req.user.id);
+      const user = await storage.getUser(userId);
       if (!user?.isModerator && !user?.isAdmin) {
         return res.status(403).json({ message: "Moderator access required" });
       }
