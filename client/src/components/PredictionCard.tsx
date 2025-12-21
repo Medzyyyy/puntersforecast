@@ -694,7 +694,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                     <div className="font-mono text-xs text-muted-foreground">
                       Earned from Daily Bounties:
                     </div>
-                    {powerUps.inventory.filter(item => item.quantity > 0 && item.powerUpType !== 'insight_peek').map((item) => {
+                    {powerUps.inventory.filter(item => item.quantity > 0 && item.powerUpType !== 'insight_peek' && item.powerUpType !== 'scout_day_pass').map((item) => {
                       const isTactical = ['second_chance', 'consensus_peek', 'safety_net', 'rank_decay_shield', 'streak_shield'].includes(item.powerUpType);
                       const isActivated = 
                         (item.powerUpType === 'second_chance' && useSecondChance) ||
