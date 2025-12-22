@@ -35,6 +35,7 @@ import { teamPerformanceMemory, playerGameStats, teams, matches } from "@shared/
 import { eq, and, desc, sql, or } from "drizzle-orm";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
+import { calculateProjectedScores as calculateSpreadPredictionScores } from "./services/spread-prediction-service";
 
 interface ProjectedScores {
   homeScore: number;
@@ -1273,10 +1274,32 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] 📊 Team rankings: ${homeTeam.name} ${homeRanking ? `#${homeRanking.rank} (${homeRanking.signal})` : 'unranked'} vs ${awayTeam.name} ${awayRanking ? `#${awayRanking.rank} (${awayRanking.signal})` : 'unranked'}`);
   }
 
-  // PROJECTED SCORES - Calculate based on player point averages from box scores
-  const homeInjuries = injuryData.filter(inj => inj.teamName === homeTeam.name);
-  const awayInjuries = injuryData.filter(inj => inj.teamName === awayTeam.name);
-  const projectedScores = await calculateProjectedScores(homeTeam, awayTeam, match.league, homeInjuries, awayInjuries);
+  // PROJECTED SCORES - Use canonical spread prediction service for consistency with UI
+  // This ensures the AI analysis references the SAME scores displayed to users
+  const spreadAnalysis = await calculateSpreadPredictionScores(
+    homeTeam.id,
+    awayTeam.id,
+    homeTeam.name,
+    awayTeam.name,
+    match.league
+  );
+  
+  // Map SpreadAnalysis to ProjectedScores interface for backward compatibility
+  const projectedScores: ProjectedScores = spreadAnalysis ? {
+    homeScore: spreadAnalysis.homeScore,
+    awayScore: spreadAnalysis.awayScore,
+    homeTeamName: homeTeam.name,
+    awayTeamName: awayTeam.name,
+    dataQuality: spreadAnalysis.spreadConfidence >= 70 ? 'high' : spreadAnalysis.spreadConfidence >= 55 ? 'medium' : 'low',
+    headToHeadAdjusted: spreadAnalysis.h2hSummary !== "No recent H2H data",
+  } : {
+    homeScore: 100,
+    awayScore: 100,
+    homeTeamName: homeTeam.name,
+    awayTeamName: awayTeam.name,
+    dataQuality: 'low',
+    headToHeadAdjusted: false,
+  };
   
   console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
 
