@@ -1,0 +1,139 @@
+# Prompt for Replit AI - Sports Betting Analytics Engine Analysis
+
+Hi Replit AI! I need your help understanding the complete architecture of this sports prediction/betting analytics application so I can make it more punter-friendly (bettor-focused). Please provide a comprehensive analysis covering:
+
+---
+
+## 1. **Core Architecture Overview**
+
+- What is the tech stack? (Frontend framework, backend, database, hosting)
+- How is the project structured? (folders, key directories, separation of concerns)
+- What's the data flow from database → server → frontend?
+- Are there any external APIs being used? (sports data, odds, injuries, etc.)
+
+---
+
+## 2. **Database Schema Deep Dive**
+
+Please map out ALL tables and their relationships:
+
+- **matches table**: What columns exist? (homeTeam, awayTeam, homeScore, awayScore, date, etc.)
+- **playerImpact table**: What columns? (playerName, team, impactNetPer100, impactOffPer100, impactDefPer100, projectedMinutes, roleTag)
+- **Any other tables**: Teams, players, injuries, predictions, odds history?
+- What are the primary/foreign key relationships?
+- How is historical data stored vs current game data?
+
+---
+
+## 3. **Prediction Engine Logic**
+
+Walk me through how predictions are generated:
+
+- Where is the main prediction logic? (which files/functions?)
+- What factors are currently calculated?
+  - Elo ratings
+  - Recent form scores
+  - Home advantage
+  - Injury impact
+  - Offensive/Defensive ratings
+  - Any machine learning models?
+- How are these factors weighted?
+- Where does the final spread/score prediction get calculated?
+- Is there any AI/LLM integration? (Claude API, OpenAI, etc.)
+
+---
+
+## 4. **Data Sources & Updates**
+
+- Where does game data come from? (manual entry, API, scraping?)
+- Where do injury reports come from?
+- How often is data updated?
+- Is there any real-time data fetching during game day?
+- Are Vegas odds/lines being pulled from anywhere?
+
+---
+
+## 5. **Frontend User Journey**
+
+Map out the current user experience:
+
+- What pages exist? (Home, Team Detail, Game Predictions, etc.)
+- How does a user navigate to see a game prediction?
+- What information is displayed on each page?
+- Are there any interactive features? (filters, date pickers, team comparisons)
+- Is there any user authentication or account system?
+
+---
+
+## 6. **Current Prediction Display**
+
+Analyze the existing prediction presentation:
+
+- Which component(s) render the game predictions?
+- What data points are shown to users?
+- How is confidence/certainty communicated?
+- Are betting recommendations explicitly given, or just predictions?
+- Is there comparison to Vegas lines?
+
+---
+
+## 7. **Missing Bettor-Friendly Features**
+
+Based on your analysis, what's currently MISSING that bettors would want:
+
+- Clear betting recommendations (spread, ML, total plays)?
+- Edge calculation vs market lines?
+- Multiple bet type options with reasoning?
+- Risk assessment or unit sizing suggestions?
+- Historical win rate tracking?
+- Bankroll management tools?
+- Real-time line movement alerts?
+
+---
+
+## 8. **Code Quality & Extensibility**
+
+- Is the codebase modular and easy to extend?
+- Are there any obvious technical debt issues?
+- Is error handling robust?
+- Are there tests?
+- How easy would it be to add new features?
+
+---
+
+## 9. **Performance Considerations**
+
+- How fast do predictions load?
+- Are there any database query optimization opportunities?
+- Is data being cached appropriately?
+- Could the app handle increased traffic?
+
+---
+
+## 10. **Recommended Improvements Roadmap**
+
+Based on your complete understanding, please prioritize improvements to make this truly punter-friendly:
+
+**High Priority (Must Have):**
+- [List features bettors absolutely need]
+
+**Medium Priority (Should Have):**
+- [List features that enhance UX significantly]
+
+**Low Priority (Nice to Have):**
+- [List polish items]
+
+---
+
+## Output Format:
+
+Please structure your response as:
+
+1. **Executive Summary** (3-4 paragraphs on current state)
+2. **Detailed Analysis** (each section above)
+3. **Visual Diagram** (if possible, show data flow architecture)
+4. **Action Plan** (specific file changes needed with priority)
+
+Be as detailed as possible - assume I want to understand every component so I can help the developer make data-driven improvements that bettors will actually use.
+
+Thank you!
