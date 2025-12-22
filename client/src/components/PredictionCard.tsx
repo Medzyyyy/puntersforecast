@@ -1002,40 +1002,6 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
               <span>THE MACHINE'S ANALYSIS</span>
             </div>
 
-            {/* Factor Contribution Breakdown - Uses live weights from analytics engine */}
-            <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="factor-breakdown">
-              <div className="font-mono text-xs text-muted-foreground mb-2 flex items-center gap-2">
-                <span>{data.prediction.factorWeights?.isLive ? 'ML-TRAINED WEIGHTS' : 'ANALYTICS METHODOLOGY'}</span>
-                {data.prediction.factorWeights?.isLive && (
-                  <span className="text-primary font-bold text-[10px] px-1 border border-primary/50">LIVE</span>
-                )}
-              </div>
-              <div className="space-y-1">
-                {[
-                  { name: 'ELO RATING', weight: data.prediction.factorWeights?.elo ?? 40 },
-                  { name: 'TEAM STATS', weight: data.prediction.factorWeights?.teamStats ?? 25 },
-                  { name: 'INJURIES', weight: data.prediction.factorWeights?.injuries ?? 20 },
-                  { name: 'H2H / REST / HOME', weight: data.prediction.factorWeights?.h2hRestHome ?? 15 },
-                ].map(factor => (
-                  <div key={factor.name} className="flex items-center gap-2" data-testid={`factor-${factor.name.toLowerCase().replace(/[^a-z]/g, '-')}`}>
-                    <div className="font-mono text-xs w-28 text-muted-foreground truncate">{factor.name}</div>
-                    <div className="flex-1 h-2 bg-muted overflow-hidden">
-                      <div 
-                        className="h-full bg-primary/70" 
-                        style={{ width: `${factor.weight}%` }}
-                      />
-                    </div>
-                    <div className="font-mono text-xs w-8 text-right text-muted-foreground">{factor.weight}%</div>
-                  </div>
-                ))}
-              </div>
-              {!data.prediction.factorWeights?.isLive && (
-                <div className="font-mono text-xs text-muted-foreground mt-2 opacity-60">
-                  Base weights - adjusted dynamically per match via ML training
-                </div>
-              )}
-            </div>
-            
             {/* Projected Score from AI Lines */}
             {spreadPrediction && (
               <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="projected-score">
