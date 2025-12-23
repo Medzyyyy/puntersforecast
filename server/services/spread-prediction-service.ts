@@ -3,8 +3,9 @@ import { spreadPredictions, matches, teams, playerImpact, type SpreadPrediction 
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getTeamLastResults, getNBAInjuries, getTeamRecentGames } from "./balldontlie-api";
+import { getOddsForMatch } from "./odds-api";
 
-const MODEL_VERSION = "1.3"; // Updated with BPM and injury impact analysis
+const MODEL_VERSION = "1.4"; // Added market total line tracking for proper O/U grading
 
 // ============================================================================
 // INTERFACES
@@ -656,6 +657,38 @@ export async function createSpreadPrediction(
       };
     });
 
+    // Fetch market odds to get the total line for proper O/U grading
+    let marketTotalLine: number | null = null;
+    let aiTotalPick: string | null = null;
+    
+    try {
+      const sport = league === 'NBA' ? 'basketball_nba' : league === 'EPL' ? 'soccer_epl' : null;
+      if (sport) {
+        const odds = await getOddsForMatch(sport, homeTeamName, awayTeamName);
+        if (odds && odds.bookmakers.length > 0) {
+          const bookmaker = odds.bookmakers[0];
+          const totalsMarket = bookmaker.markets.find(m => m.key === 'totals');
+          if (totalsMarket && totalsMarket.outcomes.length >= 2) {
+            const overOutcome = totalsMarket.outcomes.find(o => o.name === 'Over');
+            if (overOutcome && overOutcome.point !== undefined) {
+              marketTotalLine = overOutcome.point;
+              // Determine AI's pick: OVER if AI total > market line, UNDER if less
+              if (scores.total > marketTotalLine) {
+                aiTotalPick = 'OVER';
+              } else if (scores.total < marketTotalLine) {
+                aiTotalPick = 'UNDER';
+              } else {
+                aiTotalPick = null; // Exactly on the line - no pick
+              }
+              console.log(`[SPREAD-PREDICT] Market total line: ${marketTotalLine}, AI predicted: ${scores.total}, AI pick: ${aiTotalPick}`);
+            }
+          }
+        }
+      }
+    } catch (oddsError) {
+      console.log(`[SPREAD-PREDICT] Could not fetch market odds for O/U comparison:`, oddsError);
+    }
+
     const [prediction] = await db
       .insert(spreadPredictions)
       .values({
@@ -667,6 +700,8 @@ export async function createSpreadPrediction(
         predictedTotal: scores.total,
         spreadConfidence: scores.spreadConfidence,
         totalConfidence: scores.totalConfidence,
+        marketTotalLine,
+        aiTotalPick,
         analysis: scores.analysis,
         homeTeamForm: scores.homeTeamForm,
         awayTeamForm: scores.awayTeamForm,
@@ -677,7 +712,7 @@ export async function createSpreadPrediction(
       })
       .returning();
 
-    console.log(`[SPREAD-PREDICT] Created prediction for ${matchId}: Spread ${scores.spread}, Total ${scores.total}, Analysis: ${scores.analysis}`);
+    console.log(`[SPREAD-PREDICT] Created prediction for ${matchId}: Spread ${scores.spread}, Total ${scores.total}${marketTotalLine ? `, Market O/U: ${marketTotalLine}, AI Pick: ${aiTotalPick}` : ''}`);
     return prediction;
   } catch (error) {
     console.error(`[SPREAD-PREDICT] Error creating prediction:`, error);
@@ -1050,6 +1085,7 @@ export async function enrichInjuriesWithTiers(
 /**
  * Auto-grade spread predictions when a match completes
  * Calculates if the spread covered and if the total went over/under
+ * For totals: compares actual total vs market line, grades based on AI's pick
  */
 export async function autoGradeSpreadPrediction(matchId: string): Promise<void> {
   try {
@@ -1104,15 +1140,42 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
       spreadResult = 'LOST';
     }
 
-    // Calculate total result
-    let totalResult: 'OVER_WON' | 'UNDER_WON' | 'PUSH';
-    if (actualTotal > prediction.predictedTotal) {
-      totalResult = 'OVER_WON';
-    } else if (actualTotal < prediction.predictedTotal) {
-      totalResult = 'UNDER_WON';
+    // Calculate total result - PROPER grading against market line
+    let totalResult: 'OVER_WON' | 'OVER_LOST' | 'UNDER_WON' | 'UNDER_LOST' | 'PUSH' | null = null;
+    
+    if (prediction.marketTotalLine && prediction.aiTotalPick) {
+      // We have market data - grade properly against the market line
+      const marketLine = prediction.marketTotalLine;
+      const aiPick = prediction.aiTotalPick; // 'OVER' or 'UNDER'
+      
+      if (actualTotal > marketLine) {
+        // Game went OVER the market line
+        totalResult = aiPick === 'OVER' ? 'OVER_WON' : 'UNDER_LOST';
+      } else if (actualTotal < marketLine) {
+        // Game went UNDER the market line
+        totalResult = aiPick === 'UNDER' ? 'UNDER_WON' : 'OVER_LOST';
+      } else {
+        // Exactly on the line - push
+        totalResult = 'PUSH';
+      }
+      
+      console.log(`[SPREAD-GRADE] Totals: Market=${marketLine}, Actual=${actualTotal}, AI Pick=${aiPick}, Result=${totalResult}`);
     } else {
-      totalResult = 'PUSH';
+      // No market data - just record direction without win/loss (legacy behavior)
+      // Mark as direction only, not as win/loss
+      if (actualTotal > prediction.predictedTotal) {
+        totalResult = 'OVER_WON'; // Game went over AI's prediction (not a real "win")
+      } else if (actualTotal < prediction.predictedTotal) {
+        totalResult = 'UNDER_WON'; // Game went under AI's prediction (not a real "win")
+      } else {
+        totalResult = 'PUSH';
+      }
+      console.log(`[SPREAD-GRADE] Totals (no market line): Actual=${actualTotal}, Pred=${prediction.predictedTotal}, Direction=${totalResult}`);
     }
+
+    // Calculate errors for ML learning
+    const spreadError = Math.abs(actualSpread - prediction.predictedSpread);
+    const totalError = Math.abs(actualTotal - prediction.predictedTotal);
 
     // Update the spread prediction with results and actual scores
     await db
@@ -1122,6 +1185,8 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
         totalResult,
         actualHomeScore: homeScore,
         actualAwayScore: awayScore,
+        spreadError,
+        totalError,
         gradedAt: new Date(),
       })
       .where(eq(spreadPredictions.id, prediction.id));

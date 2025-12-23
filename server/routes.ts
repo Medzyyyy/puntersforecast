@@ -2291,13 +2291,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const totalGraded = leagueStats.reduce((sum, l) => sum + l.totalGraded, 0);
       const totalCorrect = leagueStats.reduce((sum, l) => sum + l.machineCorrect, 0);
 
-      // Get spread prediction stats
+      // Get spread prediction stats - properly count wins/losses for totals
       const spreadStats = await db
         .select({
           league: spreadPredictions.league,
           totalGraded: sql<number>`COUNT(*)::int`,
           spreadWins: sql<number>`SUM(CASE WHEN ${spreadPredictions.spreadResult} = 'WON' THEN 1 ELSE 0 END)::int`,
-          totalWins: sql<number>`SUM(CASE WHEN ${spreadPredictions.totalResult} LIKE '%WON' THEN 1 ELSE 0 END)::int`,
+          spreadLosses: sql<number>`SUM(CASE WHEN ${spreadPredictions.spreadResult} = 'LOST' THEN 1 ELSE 0 END)::int`,
+          // Only count totals with market data (ai_total_pick IS NOT NULL) for accurate W-L
+          totalWins: sql<number>`SUM(CASE WHEN ${spreadPredictions.aiTotalPick} IS NOT NULL AND ${spreadPredictions.totalResult} LIKE '%WON' THEN 1 ELSE 0 END)::int`,
+          totalLosses: sql<number>`SUM(CASE WHEN ${spreadPredictions.aiTotalPick} IS NOT NULL AND ${spreadPredictions.totalResult} LIKE '%LOST' THEN 1 ELSE 0 END)::int`,
+          // For predictions without market data, track avg error instead
+          avgTotalError: sql<number>`AVG(${spreadPredictions.totalError})`,
+          avgSpreadError: sql<number>`AVG(${spreadPredictions.spreadError})`,
         })
         .from(spreadPredictions)
         .where(sql`${spreadPredictions.spreadResult} IS NOT NULL`)
@@ -2378,7 +2384,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         spreadPredictions: {
           total: spreadStats.reduce((sum, s) => sum + s.totalGraded, 0),
           spreadWins: spreadStats.reduce((sum, s) => sum + s.spreadWins, 0),
+          spreadLosses: spreadStats.reduce((sum, s) => sum + s.spreadLosses, 0),
           totalWins: spreadStats.reduce((sum, s) => sum + s.totalWins, 0),
+          totalLosses: spreadStats.reduce((sum, s) => sum + s.totalLosses, 0),
+          avgSpreadError: spreadStats.length > 0 ? spreadStats.reduce((sum, s) => sum + (s.avgSpreadError || 0), 0) / spreadStats.length : null,
+          avgTotalError: spreadStats.length > 0 ? spreadStats.reduce((sum, s) => sum + (s.avgTotalError || 0), 0) / spreadStats.length : null,
         },
         recent7Days: {
           totalGraded: recent.totalGraded,

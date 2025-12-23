@@ -378,10 +378,12 @@ export const spreadPredictions = pgTable("spread_predictions", {
   predictedTotal: real("predicted_total").notNull(), // Combined score prediction
   spreadConfidence: integer("spread_confidence").notNull(), // 50-100
   totalConfidence: integer("total_confidence").notNull(), // 50-100
+  marketTotalLine: real("market_total_line"), // Market O/U line from odds API (e.g., 230.5)
+  aiTotalPick: varchar("ai_total_pick"), // AI's prediction: "OVER" or "UNDER" vs market line
   actualHomeScore: integer("actual_home_score"),
   actualAwayScore: integer("actual_away_score"),
   spreadResult: varchar("spread_result"), // "WON", "LOST", "PUSH", null = pending
-  totalResult: varchar("total_result"), // "OVER_WON", "UNDER_WON", "PUSH", null = pending
+  totalResult: varchar("total_result"), // "OVER_WON", "OVER_LOST", "UNDER_WON", "UNDER_LOST", "PUSH", null = pending
   spreadError: real("spread_error"), // Difference between predicted and actual margin
   totalError: real("total_error"), // Difference between predicted and actual total
   analysis: text("analysis"), // AI-generated analysis explaining key factors

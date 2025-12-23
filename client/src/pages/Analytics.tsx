@@ -202,7 +202,11 @@ interface AccuracyData {
   spreadPredictions: {
     total: number;
     spreadWins: number;
+    spreadLosses: number;
     totalWins: number;
+    totalLosses: number;
+    avgSpreadError: number | null;
+    avgTotalError: number | null;
   };
   recent7Days: {
     totalGraded: number;
@@ -682,15 +686,22 @@ function AILinesSection() {
               </div>
               <div className="text-center border-2 border-foreground rounded-none p-2">
                 <div className="text-muted-foreground text-xs">TOTALS RECORD</div>
-                <div className="font-bold text-lg mt-1">
-                  <span className="text-green-500">{stats.totalWins}W</span>
-                  <span className="text-muted-foreground"> - </span>
-                  <span className="text-red-500">{stats.totalLosses}L</span>
-                </div>
-                {(stats.totalWins + stats.totalLosses) > 0 && (
-                  <div className={`text-xs mt-1 font-bold ${(stats.totalWins / (stats.totalWins + stats.totalLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
-                    {((stats.totalWins / (stats.totalWins + stats.totalLosses)) * 100).toFixed(1)}% WIN RATE
-                  </div>
+                {(stats.totalWins + stats.totalLosses) > 0 ? (
+                  <>
+                    <div className="font-bold text-lg mt-1">
+                      <span className="text-green-500">{stats.totalWins}W</span>
+                      <span className="text-muted-foreground"> - </span>
+                      <span className="text-red-500">{stats.totalLosses}L</span>
+                    </div>
+                    <div className={`text-xs mt-1 font-bold ${(stats.totalWins / (stats.totalWins + stats.totalLosses) * 100) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                      {((stats.totalWins / (stats.totalWins + stats.totalLosses)) * 100).toFixed(1)}% WIN RATE
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-bold text-lg mt-1 text-muted-foreground">-</div>
+                    <div className="text-xs mt-1 text-muted-foreground">Tracking soon</div>
+                  </>
                 )}
               </div>
               <div className="text-center border-2 border-foreground rounded-none p-2">
