@@ -1152,9 +1152,15 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
                   </div>
                 </div>
                 <div className="flex items-center justify-between mt-1">
-                  <div className="font-mono text-xs text-muted-foreground">SPREAD / TOTAL</div>
+                  <div className="font-mono text-xs text-muted-foreground">SPREAD</div>
                   <div className="font-mono text-xs">
-                    {spreadPrediction.predictedSpread > 0 ? '+' : ''}{spreadPrediction.predictedSpread.toFixed(1)} | O/U {spreadPrediction.predictedTotal.toFixed(1)}
+                    {spreadPrediction.predictedSpread > 0 ? '+' : ''}{spreadPrediction.predictedSpread.toFixed(1)}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between mt-1">
+                  <div className="font-mono text-xs text-muted-foreground">PREDICTED TOTAL</div>
+                  <div className="font-mono text-xs">
+                    {spreadPrediction.predictedTotal.toFixed(1)} pts
                   </div>
                 </div>
               </div>
