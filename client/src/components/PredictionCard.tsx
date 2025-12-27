@@ -431,6 +431,13 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       return;
     }
     
+    // Optimistic UI: Load next prediction IMMEDIATELY on click
+    // Don't wait for server response - makes the UI feel instant
+    if (onPickSuccess) {
+      onPickSuccess();
+    }
+    
+    // Run mutation in background - will show error toast if it fails
     pickMutation.mutate(choice);
   };
 
@@ -540,12 +547,8 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           : `${choice} locked in.`,
       });
       
-      // Load next prediction IMMEDIATELY - don't wait for cache invalidation
-      if (onPickSuccess) {
-        onPickSuccess();
-      }
-      
       // Background tasks - invalidate caches and check bounties without blocking
+      // Note: onPickSuccess already called immediately on click for instant UI
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
         queryClient.invalidateQueries({ 
