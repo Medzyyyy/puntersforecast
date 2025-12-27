@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, memo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -277,7 +277,7 @@ function useCountdown(targetDate: string) {
   return timeLeft;
 }
 
-export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; onPickSuccess?: () => void }) {
+export const PredictionCard = memo(function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; onPickSuccess?: () => void }) {
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
   const [chatOpen, setChatOpen] = useState(false);
@@ -356,25 +356,28 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
   }, [data.match.id, data.match.league]);
 
 
-  // Fetch power-ups for all authenticated users
+  // Fetch power-ups with caching to reduce network churn during transitions
   const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
     queryKey: ['/api/powerups/available'],
     enabled: isAuthenticated,
+    staleTime: 60000, // Cache for 1 minute to reduce refetches
   });
 
-  // Fetch user's current rank multiplier
+  // Fetch user's current rank multiplier with caching
   const { data: multiplier } = useQuery<RankMultiplier>({
     queryKey: ['/api/user/rank-multiplier'],
     enabled: isAuthenticated,
+    staleTime: 60000, // Cache for 1 minute
   });
 
-  // Fetch comment count for this match
+  // Fetch comment count for badge display (cached to reduce refetches)
   const { data: comments = [] } = useQuery<Array<{ id: string }>>({
     queryKey: ["/api/matches", data.match.id, "comments"],
+    staleTime: 60000, // Cache for 1 minute to reduce network churn during transitions
   });
   const commentCount = comments.length;
 
-  // Fetch spread prediction (AI Lines) for this match - shows projected scores
+  // Fetch spread prediction with caching to reduce refetches
   const { data: spreadPrediction } = useQuery<{
     predictedHomeScore: number;
     predictedAwayScore: number;
@@ -382,6 +385,7 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
     predictedTotal: number;
   }>({
     queryKey: ['/api/spread-predictions/match', data.match.id],
+    staleTime: 300000, // Cache for 5 minutes - spread predictions rarely change
   });
 
   // Validate persisted power-up state against current inventory (runs when ANY power-up is active)
@@ -1174,4 +1178,4 @@ export function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data:
       </CardContent>
     </Card>
   );
-}
+});
