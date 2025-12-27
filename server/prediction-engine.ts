@@ -407,6 +407,15 @@ interface PredictionContext {
   match: Match;
   homeTeam: Team;
   awayTeam: Team;
+  // Pre-calculated spread prediction scores to ensure consistency with UI
+  spreadPredictionScores?: {
+    predictedHomeScore: number;
+    predictedAwayScore: number;
+    predictedSpread: number;
+    predictedTotal: number;
+    spreadConfidence: number;
+    h2hSummary: string | null;
+  };
 }
 
 interface PredictionResult {
@@ -940,7 +949,7 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 }
 
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
-  const { match, homeTeam, awayTeam } = context;
+  const { match, homeTeam, awayTeam, spreadPredictionScores } = context;
 
   console.log(`[PREDICTION ENGINE] Gathering data for ${homeTeam.name} vs ${awayTeam.name}`);
   console.log(`[PREDICTION ENGINE] Match: ${match.id}, League: ${match.league}, Time: ${match.startTime.toISOString()}`);
@@ -1274,34 +1283,54 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] 📊 Team rankings: ${homeTeam.name} ${homeRanking ? `#${homeRanking.rank} (${homeRanking.signal})` : 'unranked'} vs ${awayTeam.name} ${awayRanking ? `#${awayRanking.rank} (${awayRanking.signal})` : 'unranked'}`);
   }
 
-  // PROJECTED SCORES - Use canonical spread prediction service for consistency with UI
-  // This ensures the AI analysis references the SAME scores displayed to users
-  const spreadAnalysis = await calculateSpreadPredictionScores(
-    homeTeam.id,
-    awayTeam.id,
-    homeTeam.name,
-    awayTeam.name,
-    match.league
-  );
+  // PROJECTED SCORES - Use pre-calculated spread prediction scores if provided
+  // This ensures the AI analysis references the SAME scores displayed in the UI
+  let projectedScores: ProjectedScores;
   
-  // Map SpreadAnalysis to ProjectedScores interface for backward compatibility
-  const projectedScores: ProjectedScores = spreadAnalysis ? {
-    homeScore: spreadAnalysis.homeScore,
-    awayScore: spreadAnalysis.awayScore,
-    homeTeamName: homeTeam.name,
-    awayTeamName: awayTeam.name,
-    dataQuality: spreadAnalysis.spreadConfidence >= 70 ? 'high' : spreadAnalysis.spreadConfidence >= 55 ? 'medium' : 'low',
-    headToHeadAdjusted: spreadAnalysis.h2hSummary !== "No recent H2H data",
-  } : {
-    homeScore: 100,
-    awayScore: 100,
-    homeTeamName: homeTeam.name,
-    awayTeamName: awayTeam.name,
-    dataQuality: 'low',
-    headToHeadAdjusted: false,
-  };
-  
-  console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
+  if (spreadPredictionScores) {
+    // Use the pre-calculated scores from spread prediction (ensures consistency with UI)
+    // Use actual confidence and H2H data from the saved spread prediction
+    const confidence = spreadPredictionScores.spreadConfidence;
+    const dataQuality: 'high' | 'medium' | 'low' = confidence >= 70 ? 'high' : confidence >= 55 ? 'medium' : 'low';
+    const headToHeadAdjusted = spreadPredictionScores.h2hSummary !== null && spreadPredictionScores.h2hSummary !== "No recent H2H data";
+    
+    projectedScores = {
+      homeScore: spreadPredictionScores.predictedHomeScore,
+      awayScore: spreadPredictionScores.predictedAwayScore,
+      homeTeamName: homeTeam.name,
+      awayTeamName: awayTeam.name,
+      dataQuality,
+      headToHeadAdjusted,
+    };
+    console.log(`[PREDICTION ENGINE] 📊 Using pre-calculated spread scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${dataQuality}, H2H: ${headToHeadAdjusted})`);
+  } else {
+    // Fallback: Calculate scores on-the-fly (for backwards compatibility)
+    const spreadAnalysis = await calculateSpreadPredictionScores(
+      homeTeam.id,
+      awayTeam.id,
+      homeTeam.name,
+      awayTeam.name,
+      match.league
+    );
+    
+    projectedScores = spreadAnalysis ? {
+      homeScore: spreadAnalysis.homeScore,
+      awayScore: spreadAnalysis.awayScore,
+      homeTeamName: homeTeam.name,
+      awayTeamName: awayTeam.name,
+      dataQuality: spreadAnalysis.spreadConfidence >= 70 ? 'high' : spreadAnalysis.spreadConfidence >= 55 ? 'medium' : 'low',
+      headToHeadAdjusted: spreadAnalysis.h2hSummary !== "No recent H2H data",
+    } : {
+      homeScore: 100,
+      awayScore: 100,
+      homeTeamName: homeTeam.name,
+      awayTeamName: awayTeam.name,
+      dataQuality: 'low',
+      headToHeadAdjusted: false,
+    };
+    
+    console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
+  }
 
   const oddsInfo = hasOdds
     ? `BETTING ODDS (${oddsData.bookmakers[0].title}):\n${oddsData.bookmakers[0].markets
@@ -1918,10 +1947,48 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     throw new Error(`Teams not found for match: ${matchId}`);
   }
 
+  // Create spread prediction FIRST and SAVE IT to ensure UI and AI analysis use the SAME values
+  // This is the single source of truth for projected scores
+  let spreadPredictionScores: {
+    predictedHomeScore: number;
+    predictedAwayScore: number;
+    predictedSpread: number;
+    predictedTotal: number;
+    spreadConfidence: number;
+    h2hSummary: string | null;
+  } | undefined;
+
+  try {
+    const { createSpreadPrediction } = await import('./services/spread-prediction-service');
+    const savedSpreadPrediction = await createSpreadPrediction(
+      matchId,
+      match.league,
+      homeTeam.id,
+      awayTeam.id,
+      homeTeam.name,
+      awayTeam.name
+    );
+    
+    if (savedSpreadPrediction) {
+      spreadPredictionScores = {
+        predictedHomeScore: savedSpreadPrediction.predictedHomeScore,
+        predictedAwayScore: savedSpreadPrediction.predictedAwayScore,
+        predictedSpread: savedSpreadPrediction.predictedSpread,
+        predictedTotal: savedSpreadPrediction.predictedTotal,
+        spreadConfidence: savedSpreadPrediction.spreadConfidence,
+        h2hSummary: savedSpreadPrediction.h2hSummary,
+      };
+      console.log(`[PREDICTION ENGINE] Using SAVED spread prediction for AI: ${homeTeam.name} ${savedSpreadPrediction.predictedHomeScore} - ${awayTeam.name} ${savedSpreadPrediction.predictedAwayScore} (confidence: ${savedSpreadPrediction.spreadConfidence}%)`);
+    }
+  } catch (err) {
+    console.log(`[PREDICTION ENGINE] Could not create spread prediction, will calculate in AI prompt:`, err);
+  }
+
   const result = await generatePredictionWithGroq({
     match,
     homeTeam,
     awayTeam,
+    spreadPredictionScores,
   });
 
   const contentHash = `groq-${Date.now()}-${match.id}`;
@@ -1968,6 +2035,7 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
         console.log(`[PREDICTION ENGINE] Created thread ${thread.id} for match ${matchId}`);
       }
 
+      // Generate prop tips for NBA matches (spread prediction is already created in generatePrediction)
       if (match && match.league === 'NBA') {
         const homeTeam = await storage.getTeam(match.homeTeamId);
         const awayTeam = await storage.getTeam(match.awayTeamId);
@@ -1976,13 +2044,6 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
             await generatePropTipForMatch(matchId, homeTeam.name, awayTeam.name);
           } catch (propError) {
             console.log(`[PREDICTION ENGINE] Prop tip generation failed for ${matchId}:`, propError);
-          }
-          
-          try {
-            const { createSpreadPrediction } = await import('./services/spread-prediction-service');
-            await createSpreadPrediction(matchId, match.league, match.homeTeamId, match.awayTeamId, homeTeam.name, awayTeam.name);
-          } catch (spreadError) {
-            console.log(`[PREDICTION ENGINE] Spread prediction failed for ${matchId}:`, spreadError);
           }
         }
       }
