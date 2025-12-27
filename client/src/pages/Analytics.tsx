@@ -2226,13 +2226,22 @@ function AnalyticsContent() {
 function MLMonitoringDashboard() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const [mlLeagueFilter, setMlLeagueFilter] = useState<string>('ALL');
   
   const { data: metricsTrends } = useQuery<MetricsTrend[]>({
-    queryKey: ['/api/ml/metrics-trends'],
+    queryKey: ['/api/ml/metrics-trends', mlLeagueFilter],
+    queryFn: async () => {
+      const response = await fetch(`/api/ml/metrics-trends?league=${mlLeagueFilter}`);
+      return response.json();
+    },
   });
 
   const { data: calibrationCurve } = useQuery<CalibrationPoint[]>({
-    queryKey: ['/api/ml/calibration-curve'],
+    queryKey: ['/api/ml/calibration-curve', mlLeagueFilter],
+    queryFn: async () => {
+      const response = await fetch(`/api/ml/calibration-curve?league=${mlLeagueFilter}`);
+      return response.json();
+    },
   });
 
   const { data: weightEvolution } = useQuery<WeightEvolution[]>({
@@ -2240,7 +2249,11 @@ function MLMonitoringDashboard() {
   });
 
   const { data: eloTrends } = useQuery<Record<string, EloDataPoint[]>>({
-    queryKey: ['/api/ml/elo-trends'],
+    queryKey: ['/api/ml/elo-trends', mlLeagueFilter],
+    queryFn: async () => {
+      const response = await fetch(`/api/ml/elo-trends?league=${mlLeagueFilter}`);
+      return response.json();
+    },
   });
 
   const { data: uncertainty } = useQuery<UncertaintyData>({
@@ -2275,24 +2288,42 @@ function MLMonitoringDashboard() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-3">
-          <TrendingUp className="w-6 h-6" />
-          <h2 className="text-2xl font-mono font-bold">ML PERFORMANCE MONITORING</h2>
+      <div className="flex flex-col gap-3 mb-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <TrendingUp className="w-6 h-6" />
+            <h2 className="text-2xl font-mono font-bold">ML PERFORMANCE MONITORING</h2>
+          </div>
+          {user?.isAdmin && (
+            <Button
+              onClick={() => validateMLMutation.mutate()}
+              disabled={validateMLMutation.isPending}
+              size="sm"
+              variant="outline"
+              className="font-mono"
+              data-testid="button-validate-ml"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${validateMLMutation.isPending ? 'animate-spin' : ''}`} />
+              {validateMLMutation.isPending ? 'VALIDATING...' : 'VALIDATE ML'}
+            </Button>
+          )}
         </div>
-        {user?.isAdmin && (
-          <Button
-            onClick={() => validateMLMutation.mutate()}
-            disabled={validateMLMutation.isPending}
-            size="sm"
-            variant="outline"
-            className="font-mono"
-            data-testid="button-validate-ml"
-          >
-            <RefreshCw className={`w-4 h-4 mr-2 ${validateMLMutation.isPending ? 'animate-spin' : ''}`} />
-            {validateMLMutation.isPending ? 'VALIDATING...' : 'VALIDATE ML'}
-          </Button>
-        )}
+        
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-mono text-muted-foreground mr-2">FILTER BY SPORT:</span>
+          {['ALL', 'NBA', 'EPL', 'NFL', 'MLB'].map((sport) => (
+            <Button
+              key={sport}
+              size="sm"
+              variant={mlLeagueFilter === sport ? 'default' : 'outline'}
+              onClick={() => setMlLeagueFilter(sport)}
+              className="font-mono text-xs h-7 px-3"
+              data-testid={`button-ml-filter-${sport.toLowerCase()}`}
+            >
+              {sport}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <Tabs defaultValue="metrics" className="w-full">

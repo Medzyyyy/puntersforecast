@@ -3711,10 +3711,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ML Metrics Trends - Get Brier Score and Log Loss over time (Phase 4)
   app.get('/api/ml/metrics-trends', async (req, res) => {
     try {
-      const { days } = req.query;
+      const { days, league } = req.query;
       const dayLimit = days ? parseInt(days as string) : 30;
       
-      // Fetch daily metrics
+      // If league filter is specified, calculate metrics on-the-fly
+      if (league && league !== 'ALL') {
+        // Get graded predictions for this league with their outcomes
+        const gradedData = await db
+          .select({
+            confidencePct: predictions.confidencePct,
+            isMachineCorrect: grading.isMachineCorrect,
+            finalizedAt: grading.finalizedAt,
+          })
+          .from(predictions)
+          .innerJoin(matches, eq(predictions.matchId, matches.id))
+          .innerJoin(grading, eq(predictions.matchId, grading.matchId))
+          .where(eq(matches.league, league as string))
+          .orderBy(grading.finalizedAt);
+        
+        if (gradedData.length === 0) {
+          return res.json([]);
+        }
+        
+        // Group by date and calculate metrics per day
+        const metricsMap = new Map<string, { brier: number[], logLoss: number[] }>();
+        
+        gradedData.forEach(row => {
+          if (row.finalizedAt && row.isMachineCorrect !== null) {
+            const date = new Date(row.finalizedAt).toISOString().split('T')[0];
+            if (!metricsMap.has(date)) {
+              metricsMap.set(date, { brier: [], logLoss: [] });
+            }
+            
+            const p = (row.confidencePct || 50) / 100;
+            const outcome = row.isMachineCorrect ? 1 : 0;
+            
+            // Brier score: (p - outcome)^2
+            const brierScore = Math.pow(p - outcome, 2);
+            
+            // Log loss: -[outcome*log(p) + (1-outcome)*log(1-p)]
+            const pClamped = Math.max(0.001, Math.min(0.999, p));
+            const logLoss = -1 * (outcome * Math.log(pClamped) + (1 - outcome) * Math.log(1 - pClamped));
+            
+            metricsMap.get(date)!.brier.push(brierScore);
+            metricsMap.get(date)!.logLoss.push(logLoss);
+          }
+        });
+        
+        // Convert to array and calculate averages
+        const results = Array.from(metricsMap.entries())
+          .map(([date, metrics]) => ({
+            date,
+            season: '2024-25',
+            brierScore: metrics.brier.reduce((a, b) => a + b, 0) / metrics.brier.length,
+            logLoss: metrics.logLoss.reduce((a, b) => a + b, 0) / metrics.logLoss.length,
+            sampleSize: metrics.brier.length,
+          }))
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .slice(-dayLimit);
+        
+        return res.json(results);
+      }
+      
+      // No league filter - use pre-computed daily metrics
       const metricsData = await db
         .select()
         .from(modelMetricsDaily)
@@ -3741,9 +3800,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Calibration Data - Get data for calibration curve (Phase 4)
   app.get('/api/ml/calibration-curve', async (req, res) => {
     try {
-      const { season } = req.query;
+      const { season, league } = req.query;
       
-      // Get calibration isotonic mappings (multiple rows with pIn/pOut pairs)
+      // If league filter is specified, calculate calibration on-the-fly
+      if (league && league !== 'ALL') {
+        // Get graded predictions for this league
+        const gradedData = await db
+          .select({
+            confidencePct: predictions.confidencePct,
+            isMachineCorrect: grading.isMachineCorrect,
+          })
+          .from(predictions)
+          .innerJoin(matches, eq(predictions.matchId, matches.id))
+          .innerJoin(grading, eq(predictions.matchId, grading.matchId))
+          .where(eq(matches.league, league as string));
+        
+        if (gradedData.length < 10) {
+          return res.json([]);
+        }
+        
+        // Group predictions into confidence buckets and calculate actual win rate
+        const buckets: { [key: number]: { count: number; wins: number } } = {};
+        const bucketSize = 0.1; // 10% buckets
+        
+        gradedData.forEach(row => {
+          const p = (row.confidencePct || 50) / 100;
+          const bucketKey = Math.floor(p / bucketSize) * bucketSize;
+          if (!buckets[bucketKey]) {
+            buckets[bucketKey] = { count: 0, wins: 0 };
+          }
+          buckets[bucketKey].count++;
+          if (row.isMachineCorrect) {
+            buckets[bucketKey].wins++;
+          }
+        });
+        
+        // Convert to calibration points
+        const calibrationPoints = Object.entries(buckets)
+          .filter(([_, data]) => data.count >= 5) // Require minimum samples per bucket
+          .map(([bucket, data]) => ({
+            predicted: parseFloat(bucket) + bucketSize / 2, // Center of bucket
+            calibrated: data.wins / data.count,
+            pIn: parseFloat(bucket) + bucketSize / 2,
+            pOut: data.wins / data.count,
+          }))
+          .sort((a, b) => a.pIn - b.pIn);
+        
+        return res.json(calibrationPoints);
+      }
+      
+      // No league filter - use pre-computed isotonic mappings
       const calibrationData = season
         ? await db
             .select()
@@ -4462,7 +4568,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               rationaleBullets: prediction.rationaleBullets,
               sources: prediction.sources,
               leagueInjuries: await enrichInjuriesWithTiers(
-                prediction.leagueInjuries || [],
+                Array.isArray(prediction.leagueInjuries) ? prediction.leagueInjuries : [],
                 match.homeTeamId,
                 match.awayTeamId
               ),
