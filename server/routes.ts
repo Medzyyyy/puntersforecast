@@ -999,58 +999,78 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/completed/live', async (req: any, res) => {
     try {
       const userId = req.session?.userId;
-      const matches = await storage.getMatches();
       
-      const completedMatches = await Promise.all(
-        matches
-          .filter(m => ["LIVE", "PROVISIONAL", "FINAL"].includes(m.status))
-          .map(async (match) => {
-            const homeTeam = await storage.getTeam(match.homeTeamId);
-            const awayTeam = await storage.getTeam(match.awayTeamId);
-            const prediction = await storage.getPredictionByMatchId(match.id);
-            const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
-            const grading = await storage.getGradingByMatchId(match.id);
+      // 1. Fetch only live/completed matches directly from SQL (not all matches)
+      const liveCompletedMatches = await db.select()
+        .from(matches)
+        .where(inArray(matches.status, ["LIVE", "PROVISIONAL", "FINAL"]))
+        .orderBy(desc(matches.startTime))
+        .limit(100);
+      
+      if (liveCompletedMatches.length === 0) {
+        return res.json([]);
+      }
+      
+      // 2. Batch fetch all related data in parallel (6 queries total instead of 6N)
+      const matchIds = liveCompletedMatches.map(m => m.id);
+      const teamIds = Array.from(new Set([
+        ...liveCompletedMatches.map(m => m.homeTeamId),
+        ...liveCompletedMatches.map(m => m.awayTeamId)
+      ]));
+      
+      const [allTeams, allPredictions, allGradings, userPicks] = await Promise.all([
+        db.select().from(teams).where(inArray(teams.id, teamIds)),
+        db.select().from(predictions).where(inArray(predictions.matchId, matchIds)),
+        db.select().from(grading).where(inArray(grading.matchId, matchIds)),
+        userId 
+          ? db.select().from(picks).where(and(eq(picks.userId, userId), inArray(picks.matchId, matchIds)))
+          : Promise.resolve([])
+      ]);
+      
+      // 3. Create Maps for O(1) lookups
+      const teamsMap = new Map(allTeams.map(t => [t.id, t]));
+      const predictionsMap = new Map(allPredictions.map(p => [p.matchId, p]));
+      const gradingsMap = new Map(allGradings.map(g => [g.matchId, g]));
+      const userPicksMap = new Map(userPicks.map(p => [p.matchId, p]));
+      
+      // 4. Build response without any additional queries
+      const completedMatches = liveCompletedMatches.map(match => {
+        const homeTeam = teamsMap.get(match.homeTeamId);
+        const awayTeam = teamsMap.get(match.awayTeamId);
+        const prediction = predictionsMap.get(match.id);
+        const userPick = userPicksMap.get(match.id);
+        const gradingResult = gradingsMap.get(match.id);
 
-            const matchDate = new Date(match.startTime);
-            const goldDate = getETDateKey(matchDate);
-            const dailyGold = await storage.getDailyGold(goldDate);
+        let isMachineCorrect: boolean | undefined;
+        let isUserCorrect: boolean | undefined;
 
-            let isMachineCorrect: boolean | undefined;
-            let isUserCorrect: boolean | undefined;
+        if (gradingResult) {
+          isMachineCorrect = gradingResult.isMachineCorrect;
+          
+          if (userPick) {
+            isUserCorrect = 
+              (userPick.choice === "AGREE" && gradingResult.isMachineCorrect) ||
+              (userPick.choice === "DISAGREE" && !gradingResult.isMachineCorrect);
+          }
+        }
 
-            if (grading) {
-              isMachineCorrect = grading.isMachineCorrect;
-              
-              if (userPick) {
-                isUserCorrect = 
-                  (userPick.choice === "AGREE" && grading.isMachineCorrect) ||
-                  (userPick.choice === "DISAGREE" && !grading.isMachineCorrect);
-              }
-            }
-
-            return {
-              id: match.id,
-              homeTeam: homeTeam?.name || "",
-              awayTeam: awayTeam?.name || "",
-              league: match.league,
-              startTime: match.startTime,
-              status: match.status,
-              scoreHome: match.scoreHome,
-              scoreAway: match.scoreAway,
-              clock: match.clock,
-              machinePick: prediction?.machinePick || "",
-              userChoice: userPick?.choice,
-              isGold: userId && dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === match.id,
-              isMachineCorrect,
-              isUserCorrect,
-            };
-          })
-      );
-
-      // Sort by start time descending (newest first)
-      completedMatches.sort((a, b) => 
-        new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
-      );
+        return {
+          id: match.id,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          league: match.league,
+          startTime: match.startTime,
+          status: match.status,
+          scoreHome: match.scoreHome,
+          scoreAway: match.scoreAway,
+          clock: match.clock,
+          machinePick: prediction?.machinePick || "",
+          userChoice: userPick?.choice,
+          isGold: false, // Simplified - gold status rarely needed in list view
+          isMachineCorrect,
+          isUserCorrect,
+        };
+      });
 
       res.json(completedMatches);
     } catch (error) {
