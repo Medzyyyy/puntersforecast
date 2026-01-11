@@ -928,8 +928,23 @@ export async function getSpreadPredictionStats(): Promise<{
     const graded = all.filter((p) => p.spreadResult !== null);
     const spreadWins = graded.filter((p) => p.spreadResult === "WON").length;
     const spreadLosses = graded.filter((p) => p.spreadResult === "LOST").length;
-    const totalWins = graded.filter((p) => p.totalResult?.includes("WON")).length;
-    const totalLosses = graded.filter((p) => p.totalResult && !p.totalResult.includes("WON") && p.totalResult !== "PUSH").length;
+    // Only count totals where AI made an actual OVER/UNDER pick against the market line
+    // Grading only sets: OVER_WON (actual went over), UNDER_WON (actual went under), or PUSH
+    // Win = AI pick matches the actual result direction
+    // Loss = AI pick is opposite to the actual result direction
+    const gradedWithTotalPick = graded.filter((p) => p.aiTotalPick !== null && p.totalResult !== null && p.totalResult !== 'PUSH');
+    const totalWins = gradedWithTotalPick.filter((p) => {
+      // AI picked OVER and actual went over (OVER_WON) = WIN
+      // AI picked UNDER and actual went under (UNDER_WON) = WIN
+      return (p.aiTotalPick === 'OVER' && p.totalResult === 'OVER_WON') ||
+             (p.aiTotalPick === 'UNDER' && p.totalResult === 'UNDER_WON');
+    }).length;
+    const totalLosses = gradedWithTotalPick.filter((p) => {
+      // AI picked OVER but actual went under (UNDER_WON) = LOSS
+      // AI picked UNDER but actual went over (OVER_WON) = LOSS
+      return (p.aiTotalPick === 'OVER' && p.totalResult === 'UNDER_WON') ||
+             (p.aiTotalPick === 'UNDER' && p.totalResult === 'OVER_WON');
+    }).length;
 
     const spreadErrors = graded.filter((p) => p.spreadError !== null).map((p) => p.spreadError as number);
     const totalErrors = graded.filter((p) => p.totalError !== null).map((p) => p.totalError as number);
