@@ -1872,48 +1872,26 @@ Respond in this exact JSON format:
     let finalAnalysis = parsed.fullAnalysis || "Analysis unavailable.";
     const machinePick = parsed.pick === "HOME" ? "HOME" : "AWAY";
     
-    // Check if projected score contradicts the pick and fix it
-    const projectedScoreMatch = finalAnalysis.match(/Projected Score:\s*([^–-]+)\s*[–-]\s*([^–-]+)\s*(\d+)\s*[–-]\s*(\d+)/i) ||
-                                finalAnalysis.match(/Projected Score:\s*(.+?)\s+(\d+)\s*[–-]\s*(.+?)\s+(\d+)/i);
+    // ALWAYS replace AI-generated projected score with the calculated spread prediction scores
+    // This ensures consistency between the UI display and the analysis text
+    // Match various formats: "Team1 Score - Score Team2", "Team1 Score – Team2 Score", etc.
+    const scoreRegex = /Projected Score:\s*[^\n]+/i;
+    const scoreMatch = finalAnalysis.match(scoreRegex);
     
-    if (projectedScoreMatch) {
-      // Parse the projected scores from the analysis
-      const scoreRegex = /Projected Score:\s*(.+?)\s+(\d+)\s*[–-]\s*(.+?)\s+(\d+)/i;
-      const scoreMatch = finalAnalysis.match(scoreRegex);
+    if (scoreMatch) {
+      const originalScoreLine = scoreMatch[0];
+      // Use the calculated projectedScores (Away @ Home format to match UI)
+      const correctScoreLine = `Projected Score: ${projectedScores.awayTeamName} ${Math.round(projectedScores.awayScore)} - ${Math.round(projectedScores.homeScore)} ${projectedScores.homeTeamName}`;
       
-      if (scoreMatch) {
-        const team1Name = scoreMatch[1].trim();
-        const team1Score = parseInt(scoreMatch[2]);
-        const team2Name = scoreMatch[3].trim();
-        const team2Score = parseInt(scoreMatch[4]);
-        
-        // Determine which team is home and which is away
-        const isTeam1Home = team1Name.toLowerCase().includes(homeTeam.name.toLowerCase()) || 
-                           homeTeam.name.toLowerCase().includes(team1Name.toLowerCase());
-        
-        const homeScore = isTeam1Home ? team1Score : team2Score;
-        const awayScore = isTeam1Home ? team2Score : team1Score;
-        const homeTeamInScore = isTeam1Home ? team1Name : team2Name;
-        const awayTeamInScore = isTeam1Home ? team2Name : team1Name;
-        
-        // Check if score contradicts the pick
-        const scorePicksHome = homeScore > awayScore;
-        const machinePicksHome = machinePick === "HOME";
-        
-        if (scorePicksHome !== machinePicksHome) {
-          // Swap the scores to match the pick
-          const margin = Math.abs(homeScore - awayScore);
-          const avgScore = Math.round((homeScore + awayScore) / 2);
-          const newHomeScore = machinePicksHome ? avgScore + Math.ceil(margin / 2) : avgScore - Math.ceil(margin / 2);
-          const newAwayScore = machinePicksHome ? avgScore - Math.ceil(margin / 2) : avgScore + Math.ceil(margin / 2);
-          
-          const originalScoreLine = scoreMatch[0];
-          const newScoreLine = `Projected Score: ${awayTeamInScore} ${newAwayScore} - ${newHomeScore} ${homeTeamInScore}`;
-          finalAnalysis = finalAnalysis.replace(originalScoreLine, newScoreLine);
-          
-          console.log(`[PREDICTION ENGINE] ⚠️ Fixed projected score to match pick: ${originalScoreLine} → ${newScoreLine}`);
-        }
+      if (originalScoreLine !== correctScoreLine) {
+        finalAnalysis = finalAnalysis.replace(originalScoreLine, correctScoreLine);
+        console.log(`[PREDICTION ENGINE] 📊 Replaced AI score with calculated: "${originalScoreLine}" → "${correctScoreLine}"`);
       }
+    } else {
+      // No projected score line found - append one at the end of analysis (before any trailing whitespace)
+      const correctScoreLine = `Projected Score: ${projectedScores.awayTeamName} ${Math.round(projectedScores.awayScore)} - ${Math.round(projectedScores.homeScore)} ${projectedScores.homeTeamName}`;
+      finalAnalysis = finalAnalysis.trimEnd() + `\n${correctScoreLine}`;
+      console.log(`[PREDICTION ENGINE] 📊 Added missing projected score: "${correctScoreLine}"`);
     }
 
     return {
