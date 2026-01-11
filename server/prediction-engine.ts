@@ -1589,14 +1589,14 @@ TASK: Generate a prediction with the following structure:
 
    💡 Analysis:
    [2-3 punchy sentences explaining why your pick wins. Focus on the decisive factor.]
-   Projected Score: ${projectedScores.homeTeamName} ${projectedScores.homeScore} – ${projectedScores.awayTeamName} ${projectedScores.awayScore}
+   Projected Score: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
    CRITICAL RULES:
    - Key Metrics: 3-5 bullet points with REAL numbers from analytics (ORtg, DRtg, injury impact, home advantage, form scores)
    - Metrics must include context in parentheses: "(Top 5)", "(League worst)", "(−12.5 PPG)", "(92/100 health)"
    - Injuries: List ONLY injured players with status. If no injuries, omit this section entirely
    - Analysis: PUNCHY 2-3 sentences max. No fluff. Lead with the decisive factor
-   - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.homeTeamName} ${projectedScores.homeScore} – ${projectedScores.awayTeamName} ${projectedScores.awayScore} (based on player point averages)
+   - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName} (based on player point averages)
    
    ANTI-HALLUCINATION RULES (MANDATORY):
    - Use ONLY metrics from the ANALYTICS BREAKDOWN above (ORtg, DRtg, Injury Impact scores, Home Advantage points)
@@ -1908,7 +1908,7 @@ Respond in this exact JSON format:
           const newAwayScore = machinePicksHome ? avgScore - Math.ceil(margin / 2) : avgScore + Math.ceil(margin / 2);
           
           const originalScoreLine = scoreMatch[0];
-          const newScoreLine = `Projected Score: ${homeTeamInScore} ${newHomeScore} – ${awayTeamInScore} ${newAwayScore}`;
+          const newScoreLine = `Projected Score: ${awayTeamInScore} ${newAwayScore} - ${newHomeScore} ${homeTeamInScore}`;
           finalAnalysis = finalAnalysis.replace(originalScoreLine, newScoreLine);
           
           console.log(`[PREDICTION ENGINE] ⚠️ Fixed projected score to match pick: ${originalScoreLine} → ${newScoreLine}`);
