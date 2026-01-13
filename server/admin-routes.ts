@@ -261,4 +261,26 @@ export function registerAdminRoutes(app: Express) {
       res.status(500).json({ error: "Failed to validate ML metrics" });
     }
   });
+  
+  /**
+   * POST /api/admin/run-value-bet-analysis - Manually trigger value bet analysis
+   */
+  app.post("/api/admin/run-value-bet-analysis", isAuthenticated, requireAdmin, async (_req, res) => {
+    try {
+      const { analyzeValueBets } = await import('./services/betting-lab');
+      await analyzeValueBets();
+      
+      const valueBets = await storage.getAllValueBets();
+      const pendingBets = valueBets.filter(b => !b.outcome);
+      
+      res.json({
+        success: true,
+        message: `Value bet analysis complete. ${pendingBets.length} pending bets available.`,
+        pendingBets: pendingBets.length,
+      });
+    } catch (error) {
+      console.error("Error running value bet analysis:", error);
+      res.status(500).json({ error: "Failed to run value bet analysis" });
+    }
+  });
 }
