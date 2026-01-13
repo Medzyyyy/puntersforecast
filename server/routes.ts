@@ -6177,7 +6177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Pick Lab - User pick performance dashboard
+  // Pick Lab - Reaction-based prediction tracker
   app.get('/api/pick-lab', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -6227,6 +6227,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         : [];
       const teamMap = new Map(teamsData.map(t => [t.id, t]));
 
+      // Get community reaction counts for pending picks
+      const pendingMatchIds = allUserPicks
+        .filter(p => p.isMachineCorrect === null)
+        .map(p => p.matchId);
+      
+      const communityCounts: Record<string, { agree: number; disagree: number }> = {};
+      if (pendingMatchIds.length > 0) {
+        const allPicksForMatches = await db
+          .select({
+            matchId: picks.matchId,
+            choice: picks.choice,
+          })
+          .from(picks)
+          .where(inArray(picks.matchId, pendingMatchIds));
+        
+        for (const p of allPicksForMatches) {
+          if (!communityCounts[p.matchId]) {
+            communityCounts[p.matchId] = { agree: 0, disagree: 0 };
+          }
+          if (p.choice === 'AGREE') {
+            communityCounts[p.matchId].agree++;
+          } else {
+            communityCounts[p.matchId].disagree++;
+          }
+        }
+      }
+
       // Separate pending and graded picks
       const pendingPicks: any[] = [];
       const gradedPicks: any[] = [];
@@ -6254,7 +6281,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         };
 
         if (pick.isMachineCorrect === null) {
-          pendingPicks.push(pickData);
+          const community = communityCounts[pick.matchId] || { agree: 0, disagree: 0 };
+          const totalReactions = community.agree + community.disagree;
+          pendingPicks.push({
+            ...pickData,
+            communityAgree: community.agree,
+            communityDisagree: community.disagree,
+            communityAgreePercent: totalReactions > 0 ? ((community.agree / totalReactions) * 100).toFixed(1) : '0',
+          });
         } else {
           // Calculate if user was correct
           const userAgreed = pick.pickChoice === "AGREE";
@@ -6271,66 +6305,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Calculate stats
-      const totalPicks = gradedPicks.length;
+      const totalGraded = gradedPicks.length;
+      const totalPending = pendingPicks.length;
       const correctPicks = gradedPicks.filter(p => p.userWasCorrect).length;
-      const winRate = totalPicks > 0 ? ((correctPicks / totalPicks) * 100) : 0;
+      const userAccuracy = totalGraded > 0 ? ((correctPicks / totalGraded) * 100) : 0;
       
-      // Wins vs Machine (user correct + machine wrong = DISAGREE win)
+      // Wins vs Machine (user correct when machine was wrong = successful DISAGREE)
       const winsVsMachine = gradedPicks.filter(p => 
         p.userWasCorrect && !p.isMachineCorrect
       ).length;
 
-      // Calculate simulated bankroll (flat $20 stake per bet)
-      // AGREE: +$20 win, -$20 loss | DISAGREE: +$40 win (2:1 odds), -$20 loss
-      let bankroll = 1000;
-      let peakBankroll = 1000;
-      const bankrollHistory: { balance: number; change: number; pickId: string }[] = [];
-
-      // Process oldest to newest for bankroll history
-      for (const pick of [...gradedPicks].reverse()) {
-        const stake = 20;
-        let change = 0;
-        
-        if (pick.choice === "AGREE") {
-          change = pick.userWasCorrect ? stake : -stake; // AGREE: +20 win, -20 loss
-        } else {
-          change = pick.userWasCorrect ? stake * 2 : -stake; // DISAGREE: +40 win, -20 loss
-        }
-        
-        bankroll += change;
-        if (bankroll > peakBankroll) peakBankroll = bankroll;
-        
-        bankrollHistory.push({
-          balance: bankroll,
-          change,
-          pickId: pick.id,
-        });
-      }
-
       // Streak calculation - iterate newest first and break when streak type changes
       let currentStreak = 0;
-      let streakType: 'win' | 'loss' | null = null;
+      let streakType: 'correct' | 'incorrect' | null = null;
       
-      // gradedPicks is already ordered newest first (from the orderBy desc)
       for (const pick of gradedPicks) {
-        const outcome = pick.userWasCorrect ? 'win' : 'loss';
+        const outcome = pick.userWasCorrect ? 'correct' : 'incorrect';
         
         if (streakType === null) {
-          // First pick sets the streak type
           streakType = outcome;
           currentStreak = 1;
         } else if (streakType === outcome) {
-          // Same type, extend the streak
           currentStreak++;
         } else {
-          // Different type, stop counting
           break;
         }
       }
 
-      // AI performance comparison
+      // AI performance comparison (60% baseline mentioned by user)
       const aiCorrect = gradedPicks.filter(p => p.isMachineCorrect).length;
-      const aiWinRate = totalPicks > 0 ? ((aiCorrect / totalPicks) * 100) : 0;
+      const aiAccuracy = totalGraded > 0 ? ((aiCorrect / totalGraded) * 100) : 60; // Default to 60% baseline
 
       // Sport breakdown
       const sportStats: Record<string, { total: number; correct: number }> = {};
@@ -6349,39 +6353,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: user.username || user.email || 'User',
           rank: calculateRank(user.stars),
           stars: user.stars,
-          currentStreak: user.currentStreak,
-          bestStreak: user.bestStreak,
         },
         stats: {
-          totalPicks,
-          correctPicks,
-          winRate: winRate.toFixed(1),
+          totalReactions: totalGraded + totalPending,
+          graded: totalGraded,
+          pending: totalPending,
+          correct: correctPicks,
+          incorrect: totalGraded - correctPicks,
+          accuracy: userAccuracy.toFixed(1),
           winsVsMachine,
           currentStreak,
           streakType,
           bestStreak: user.bestStreak,
         },
-        bankroll: {
-          starting: 1000,
-          current: bankroll,
-          peak: peakBankroll,
-          profit: bankroll - 1000,
-          roi: (((bankroll - 1000) / 1000) * 100).toFixed(1),
-        },
         comparison: {
-          userWinRate: winRate.toFixed(1),
-          aiWinRate: aiWinRate.toFixed(1),
-          userAhead: winRate > aiWinRate,
-          difference: Math.abs(winRate - aiWinRate).toFixed(1),
+          userAccuracy: userAccuracy.toFixed(1),
+          aiAccuracy: aiAccuracy.toFixed(1),
+          userAhead: userAccuracy > aiAccuracy,
+          difference: Math.abs(userAccuracy - aiAccuracy).toFixed(1),
         },
         sportBreakdown: Object.entries(sportStats).map(([sport, data]) => ({
           sport,
           total: data.total,
           correct: data.correct,
-          winRate: ((data.correct / data.total) * 100).toFixed(1),
+          accuracy: ((data.correct / data.total) * 100).toFixed(1),
         })),
-        pendingPicks: pendingPicks.slice(0, 20),
-        recentPicks: gradedPicks.slice(0, 30),
+        pendingReactions: pendingPicks.slice(0, 20),
+        recentResults: gradedPicks.slice(0, 30),
       });
     } catch (error) {
       console.error("Error fetching pick lab data:", error);

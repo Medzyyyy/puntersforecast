@@ -1,0 +1,472 @@
+import React, { useState, useEffect } from 'react';
+import { TrendingUp, TrendingDown, Minus, Check, X, ThumbsUp, ThumbsDown, Activity, Target } from 'lucide-react';
+
+export default function BettingLab() {
+  const [predictions, setPredictions] = useState([
+    {
+      id: 1,
+      game: "Lakers vs Warriors",
+      sport: "NBA",
+      pick: "Lakers -3.5",
+      confidence: "high",
+      status: "available",
+      gameStartTime: Date.now() + 7200000, // 2 hours from now
+      createdAt: Date.now()
+    },
+    {
+      id: 2,
+      game: "Celtics vs Heat",
+      sport: "NBA",
+      pick: "Over 218.5",
+      confidence: "medium",
+      status: "available",
+      gameStartTime: Date.now() + 10800000, // 3 hours from now
+      createdAt: Date.now() - 60000
+    },
+    {
+      id: 3,
+      game: "76ers vs Knicks",
+      sport: "NBA",
+      pick: "76ers +2.5",
+      confidence: "high",
+      status: "available",
+      gameStartTime: Date.now() + 14400000, // 4 hours from now
+      createdAt: Date.now() - 120000
+    }
+  ]);
+
+  const [userReactions, setUserReactions] = useState([]);
+  const [stats, setStats] = useState({
+    totalReactions: 0,
+    correct: 0,
+    incorrect: 0,
+    pending: 0
+  });
+  const [streak, setStreak] = useState({ current: 0, type: null, best: 0 });
+  const [lastUpdate, setLastUpdate] = useState(new Date());
+  const [autoFetch, setAutoFetch] = useState(true);
+
+  // Community sentiment (simulated)
+  const [communitySentiment] = useState({
+    1: { agree: 234, disagree: 45 },
+    2: { agree: 156, disagree: 89 },
+    3: { agree: 312, disagree: 67 }
+  });
+
+  // Simulate grading predictions
+  const gradePredictions = () => {
+    setUserReactions(prevReactions => {
+      let newCorrect = 0;
+      let newIncorrect = 0;
+
+      const updatedReactions = prevReactions.map(reaction => {
+        if (reaction.status === 'pending') {
+          const timeSinceGame = Date.now() - reaction.gameStartTime;
+          
+          // Grade after game "finishes" (45 seconds after start for demo)
+          if (timeSinceGame > 45000) {
+            // Simulate AI prediction result
+            const aiWinProbability = reaction.confidence === 'high' ? 0.65 : 
+                                     reaction.confidence === 'medium' ? 0.58 : 0.52;
+            const aiPredictionWon = Math.random() < aiWinProbability;
+            
+            // Check if user was correct
+            const userAgreed = reaction.reactionType === 'agree';
+            const userCorrect = (aiPredictionWon && userAgreed) || (!aiPredictionWon && !userAgreed);
+            
+            if (userCorrect) newCorrect++;
+            else newIncorrect++;
+            
+            return { 
+              ...reaction, 
+              status: userCorrect ? 'correct' : 'incorrect',
+              aiPredictionWon,
+              gradedAt: Date.now()
+            };
+          }
+        }
+        return reaction;
+      });
+
+      // Update stats
+      if (newCorrect > 0 || newIncorrect > 0) {
+        setStats(prev => ({
+          totalReactions: prev.totalReactions,
+          correct: prev.correct + newCorrect,
+          incorrect: prev.incorrect + newIncorrect,
+          pending: prev.pending - (newCorrect + newIncorrect)
+        }));
+
+        // Update streak
+        setStreak(prev => {
+          let newCurrent = 0;
+          let newType = null;
+          
+          if (newCorrect > 0) {
+            newCurrent = prev.type === 'correct' ? prev.current + newCorrect : newCorrect;
+            newType = 'correct';
+          } else if (newIncorrect > 0) {
+            newCurrent = prev.type === 'incorrect' ? prev.current + newIncorrect : newIncorrect;
+            newType = 'incorrect';
+          }
+          
+          const newBest = Math.max(prev.best, newType === 'correct' ? newCurrent : prev.best);
+          
+          return {
+            current: newCurrent,
+            type: newType,
+            best: newBest
+          };
+        });
+      }
+
+      return updatedReactions;
+    });
+  };
+
+  // Simulate fetching new predictions
+  const fetchNewPredictions = () => {
+    setLastUpdate(new Date());
+    
+    setTimeout(() => {
+      const newPredictions = [
+        { game: "Suns vs Clippers", sport: "NBA", pick: "Under 225.5", confidence: "high" },
+        { game: "Mavs vs Grizzlies", sport: "NBA", pick: "Mavs ML", confidence: "medium" },
+        { game: "Bulls vs Nets", sport: "NBA", pick: "Over 215.5", confidence: "low" },
+        { game: "Jazz vs Kings", sport: "NBA", pick: "Kings -4", confidence: "high" }
+      ];
+      
+      const randomPred = newPredictions[Math.floor(Math.random() * newPredictions.length)];
+      
+      const newPrediction = {
+        id: Date.now(),
+        ...randomPred,
+        status: "available",
+        gameStartTime: Date.now() + Math.random() * 14400000 + 3600000, // 1-5 hours from now
+        createdAt: Date.now()
+      };
+      
+      setPredictions(prev => [newPrediction, ...prev.slice(0, 7)]);
+    }, 1000);
+  };
+
+  // React to prediction
+  const reactToPrediction = (predictionId, reactionType) => {
+    const prediction = predictions.find(p => p.id === predictionId);
+    if (!prediction) return;
+
+    // Check if already reacted
+    const existingReaction = userReactions.find(r => r.predictionId === predictionId);
+    
+    if (existingReaction) {
+      // Update reaction
+      setUserReactions(prev => 
+        prev.map(r => r.predictionId === predictionId 
+          ? { ...r, reactionType, reactedAt: Date.now() }
+          : r
+        )
+      );
+    } else {
+      // New reaction
+      const newReaction = {
+        id: Date.now(),
+        predictionId,
+        reactionType,
+        game: prediction.game,
+        sport: prediction.sport,
+        pick: prediction.pick,
+        confidence: prediction.confidence,
+        status: 'pending',
+        gameStartTime: prediction.gameStartTime,
+        reactedAt: Date.now()
+      };
+      
+      setUserReactions(prev => [newReaction, ...prev]);
+      setStats(prev => ({
+        ...prev,
+        totalReactions: prev.totalReactions + 1,
+        pending: prev.pending + 1
+      }));
+    }
+  };
+
+  // Remove reaction
+  const removeReaction = (predictionId) => {
+    const reaction = userReactions.find(r => r.predictionId === predictionId);
+    if (!reaction || reaction.status !== 'pending') return;
+
+    setUserReactions(prev => prev.filter(r => r.predictionId !== predictionId));
+    setStats(prev => ({
+      ...prev,
+      totalReactions: prev.totalReactions - 1,
+      pending: prev.pending - 1
+    }));
+  };
+
+  // Auto-fetch new predictions
+  useEffect(() => {
+    if (!autoFetch) return;
+    const interval = setInterval(() => {
+      fetchNewPredictions();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [autoFetch]);
+
+  // Grade predictions every 5 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      gradePredictions();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [userReactions]);
+
+  const getConfidenceIcon = (confidence) => {
+    if (confidence === "high") return <TrendingUp size={16} />;
+    if (confidence === "low") return <TrendingDown size={16} />;
+    return <Minus size={16} />;
+  };
+
+  const accuracy = stats.totalReactions - stats.pending > 0 
+    ? ((stats.correct / (stats.totalReactions - stats.pending)) * 100).toFixed(1)
+    : 0;
+
+  const getUserReaction = (predictionId) => {
+    return userReactions.find(r => r.predictionId === predictionId);
+  };
+
+  const getSentimentPercentage = (predictionId) => {
+    const sentiment = communitySentiment[predictionId];
+    if (!sentiment) return 0;
+    const total = sentiment.agree + sentiment.disagree;
+    return total > 0 ? ((sentiment.agree / total) * 100).toFixed(1) : 0;
+  };
+
+  return (
+    <div className="min-h-screen bg-black text-white p-6 font-mono">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <div className="border border-white p-4 mb-6">
+          <h1 className="text-2xl mb-4">BETTING LAB</h1>
+          
+          {/* Stats Grid */}
+          <div className="grid grid-cols-4 gap-4 mb-4">
+            <div>
+              <div className="text-xs opacity-70 mb-1">ACCURACY</div>
+              <div className="text-xl flex items-center gap-1">
+                <Target size={20} />
+                {accuracy}%
+              </div>
+              <div className="text-xs opacity-70">
+                {stats.correct}/{stats.totalReactions - stats.pending} correct
+              </div>
+            </div>
+            
+            <div>
+              <div className="text-xs opacity-70 mb-1">RECORD</div>
+              <div className="text-xl">{stats.correct}W - {stats.incorrect}L</div>
+              <div className="text-xs opacity-70">{stats.pending} pending</div>
+            </div>
+            
+            <div>
+              <div className="text-xs opacity-70 mb-1">VS AI</div>
+              <div className="text-xl">
+                {accuracy > 60 ? '+' : ''}{(accuracy - 60).toFixed(1)}%
+              </div>
+              <div className="text-xs opacity-70">
+                {accuracy > 60 ? "You're beating the AI!" : "AI: 60.0%"}
+              </div>
+            </div>
+            
+            <div>
+              <div className="text-xs opacity-70 mb-1">STREAK</div>
+              <div className="text-xl flex items-center gap-1">
+                <Activity size={20} />
+                {streak.current}
+              </div>
+              <div className="text-xs opacity-70">
+                {streak.type === 'correct' ? 'correct' : streak.type === 'incorrect' ? 'incorrect' : 'none'} | best: {streak.best}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-xs opacity-70 pt-3 border-t border-gray-700">
+            Last update: {lastUpdate.toLocaleTimeString()} | Available: {predictions.filter(p => p.status === 'available').length}
+          </div>
+        </div>
+
+        {/* Control Bar */}
+        <div className="flex gap-4 mb-6">
+          <button
+            onClick={fetchNewPredictions}
+            className="flex-1 border border-white p-3 hover:bg-white hover:text-black transition-colors"
+          >
+            REFRESH PREDICTIONS
+          </button>
+          <button
+            onClick={() => setAutoFetch(!autoFetch)}
+            className={`border p-3 px-6 transition-colors ${
+              autoFetch ? 'bg-white text-black' : 'border-white hover:bg-white hover:text-black'
+            }`}
+          >
+            AUTO: {autoFetch ? 'ON' : 'OFF'}
+          </button>
+          <button
+            onClick={() => {
+              setUserReactions([]);
+              setStats({ totalReactions: 0, correct: 0, incorrect: 0, pending: 0 });
+              setStreak({ current: 0, type: null, best: 0 });
+            }}
+            className="border border-gray-600 p-3 px-6 hover:border-white transition-colors"
+          >
+            RESET
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-4 mb-6 border-b border-white pb-0">
+          <button className="px-4 py-2 border-b-2 border-white">
+            AVAILABLE PICKS
+          </button>
+          <button className="px-4 py-2 opacity-50">
+            MY REACTIONS ({userReactions.length})
+          </button>
+        </div>
+
+        {/* Predictions Feed */}
+        <div className="space-y-3 mb-6">
+          {predictions.map((prediction) => {
+            const userReaction = getUserReaction(prediction.id);
+            const sentiment = communitySentiment[prediction.id];
+            const sentimentPct = getSentimentPercentage(prediction.id);
+            const gameStartsIn = Math.max(0, prediction.gameStartTime - Date.now());
+            const hoursUntilGame = Math.floor(gameStartsIn / 3600000);
+            const minutesUntilGame = Math.floor((gameStartsIn % 3600000) / 60000);
+            
+            return (
+              <div
+                key={prediction.id}
+                className="border border-white p-4"
+              >
+                {/* Game Info */}
+                <div className="flex justify-between items-start mb-3">
+                  <div className="flex-1">
+                    <div className="text-xs opacity-70 mb-1">
+                      {prediction.game} • {prediction.sport}
+                    </div>
+                    <div className="text-lg">{prediction.pick}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {getConfidenceIcon(prediction.confidence)}
+                    <span className="text-xs uppercase px-2 py-1 border border-white">
+                      {prediction.confidence}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Community Sentiment */}
+                {sentiment && (
+                  <div className="text-sm mb-3 pb-3 border-b border-gray-700">
+                    <span className="opacity-70">COMMUNITY: </span>
+                    👍 {sentiment.agree} 👎 {sentiment.disagree}
+                    <span className="opacity-70"> ({sentimentPct}% agree)</span>
+                  </div>
+                )}
+
+                {/* User Reaction Status or Buttons */}
+                {userReaction ? (
+                  <div className="flex gap-3 items-center">
+                    <div className="flex-1 text-sm">
+                      YOU {userReaction.reactionType === 'agree' ? '👍 AGREED' : '👎 DISAGREED'}
+                      {userReaction.status === 'correct' && (
+                        <span className="ml-2 text-white">✓ CORRECT</span>
+                      )}
+                      {userReaction.status === 'incorrect' && (
+                        <span className="ml-2 opacity-50">✗ INCORRECT</span>
+                      )}
+                    </div>
+                    {userReaction.status === 'pending' && (
+                      <>
+                        <button
+                          onClick={() => reactToPrediction(prediction.id, userReaction.reactionType === 'agree' ? 'disagree' : 'agree')}
+                          className="border border-gray-600 px-3 py-2 hover:border-white transition-colors text-xs"
+                        >
+                          CHANGE
+                        </button>
+                        <button
+                          onClick={() => removeReaction(prediction.id)}
+                          className="border border-gray-600 px-3 py-2 hover:border-white transition-colors text-xs"
+                        >
+                          REMOVE
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => reactToPrediction(prediction.id, 'agree')}
+                      className="flex-1 border border-white p-3 hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2"
+                    >
+                      <ThumbsUp size={18} />
+                      AGREE
+                    </button>
+                    <button
+                      onClick={() => reactToPrediction(prediction.id, 'disagree')}
+                      className="flex-1 border border-white p-3 hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2"
+                    >
+                      <ThumbsDown size={18} />
+                      DISAGREE
+                    </button>
+                  </div>
+                )}
+
+                {/* Game Start Time */}
+                <div className="text-xs opacity-50 mt-3">
+                  Starts in: {hoursUntilGame}h {minutesUntilGame}m
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Recent Results */}
+        {userReactions.filter(r => r.status !== 'pending').length > 0 && (
+          <div className="border border-white p-4">
+            <h2 className="text-sm mb-3 opacity-70">RECENT RESULTS</h2>
+            <div className="space-y-2">
+              {userReactions
+                .filter(r => r.status !== 'pending')
+                .slice(0, 5)
+                .map(reaction => (
+                  <div
+                    key={reaction.id}
+                    className={`text-sm p-2 border ${
+                      reaction.status === 'correct' 
+                        ? 'border-white bg-white bg-opacity-5' 
+                        : 'border-gray-700 opacity-50'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center">
+                      <div>
+                        {reaction.status === 'correct' ? <Check size={14} className="inline mr-2" /> : <X size={14} className="inline mr-2" />}
+                        {reaction.pick} • You {reaction.reactionType === 'agree' ? '👍' : '👎'}
+                      </div>
+                      <div className="text-xs opacity-70">
+                        {reaction.status === 'correct' ? 'CORRECT' : 'INCORRECT'}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="border border-white p-4 mt-6 text-xs opacity-70">
+          <div>Auto-refresh: 30s intervals | Grading check: 5s intervals | Settlement: 45s after game start</div>
+          <div>Track your prediction accuracy vs our AI | See what the community thinks</div>
+        </div>
+      </div>
+    </div>
+  );
+}
