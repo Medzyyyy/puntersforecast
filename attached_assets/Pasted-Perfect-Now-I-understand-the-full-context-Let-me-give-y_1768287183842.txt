@@ -1,0 +1,858 @@
+Perfect! Now I understand the full context. Let me give you a comprehensive answer based on knowing you want **simple like/dislike interactions** but within a **"Betting Lab" framing**.
+
+## **Recommended Approach: Hybrid Reaction + Performance Tracking**
+
+Instead of complex bankroll management, frame it as: **"How good are YOU at predicting compared to our AI?"**
+
+Users can:
+1. 👍 Like predictions they agree with (essentially "betting" their confidence)
+2. 👎 Dislike predictions they disagree with
+3. Track their "hit rate" vs the AI's accuracy
+4. See community consensus on each pick
+
+---
+
+## **1. Core Design Decisions**
+
+### **Q1: Real AI predictions or simulation?**
+**Answer: Use real AI predictions graded against actual results**
+
+Why:
+- Validates your AI in real-time (builds trust)
+- Users see if they can "beat" your model
+- More engaging than random outcomes
+- You get data on which picks users trust/don't trust
+
+### **Q2: Persist or session-only?**
+**Answer: Persist everything in database**
+
+Why:
+- Users want to track long-term accuracy
+- Enables leaderboards ("Who's the best predictor?")
+- Social proof ("78% of users agree with this pick")
+- Users can compete with friends
+
+### **Q3: Auto-bet vs manual selection?**
+**Answer: Manual selection with optional "Follow AI on all HIGH confidence"**
+
+Why:
+- Manual = more engaging, users feel ownership
+- Forces users to think critically about each pick
+- Optional auto-follow for convenience
+- You learn which picks users have conviction on
+
+### **Q4: Handling pending bets?**
+**Answer: Hybrid approach - cron job + on-demand check**
+
+Implementation:
+```typescript
+// Cron job runs every 30 minutes after games typically end
+cron.schedule('0,30 * * * *', async () => {
+  await settlePendingReactions();
+});
+
+// Also check when user visits
+app.use('/api/betting-lab/*', async (req, res, next) => {
+  await checkUserPendingReactions(req.user.id);
+  next();
+});
+```
+
+### **Q5: Database schema?**
+See detailed schema below ⬇️
+
+---
+
+## **2. Complete Database Schema**
+
+```typescript
+// schema/betting-lab.ts
+import { pgTable, serial, integer, text, timestamp, decimal, boolean, index, unique } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+
+// ============================================
+// USER BETTING LAB ACCOUNTS
+// ============================================
+export const bettingLabAccounts = pgTable('betting_lab_accounts', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').notNull().unique(), // Replit Auth ID
+  
+  // Simple stats (no actual bankroll)
+  totalPredictions: integer('total_predictions').notNull().default(0),
+  correctPredictions: integer('correct_predictions').notNull().default(0),
+  incorrectPredictions: integer('incorrect_predictions').notNull().default(0),
+  
+  // Streaks
+  currentStreak: integer('current_streak').notNull().default(0),
+  streakType: text('streak_type'), // 'correct' | 'incorrect' | null
+  bestStreak: integer('best_streak').notNull().default(0),
+  
+  // Metadata
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index('betting_lab_accounts_user_id_idx').on(table.userId),
+}));
+
+// ============================================
+// USER REACTIONS TO PREDICTIONS
+// ============================================
+export const predictionReactions = pgTable('prediction_reactions', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  predictionId: integer('prediction_id').notNull(), // FK to your predictions table
+  
+  // Reaction
+  reactionType: text('reaction_type').notNull(), // 'agree' | 'disagree'
+  
+  // Game context (denormalized for easy querying)
+  gameId: text('game_id').notNull(),
+  sport: text('sport').notNull(), // 'NBA' | 'NFL' | 'EPL' | 'MLB'
+  pick: text('pick').notNull(), // e.g., "Lakers -3.5"
+  confidence: text('confidence').notNull(), // 'high' | 'medium' | 'low'
+  gameStartTime: timestamp('game_start_time').notNull(),
+  
+  // Grading
+  status: text('status').notNull().default('pending'), // 'pending' | 'correct' | 'incorrect' | 'push'
+  aiPredictionWon: boolean('ai_prediction_won'), // Did the AI pick win?
+  userWasCorrect: boolean('user_was_correct'), // Did user's reaction match outcome?
+  
+  // Timestamps
+  reactedAt: timestamp('reacted_at').defaultNow().notNull(),
+  gradedAt: timestamp('graded_at'),
+}, (table) => ({
+  userIdIdx: index('prediction_reactions_user_id_idx').on(table.userId),
+  predictionIdIdx: index('prediction_reactions_prediction_id_idx').on(table.predictionId),
+  statusIdx: index('prediction_reactions_status_idx').on(table.status),
+  uniqueUserPrediction: unique('unique_user_prediction').on(table.userId, table.predictionId),
+}));
+
+// ============================================
+// USER SETTINGS
+// ============================================
+export const bettingLabSettings = pgTable('betting_lab_settings', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').notNull().unique(),
+  
+  // Auto-follow settings
+  autoFollowEnabled: boolean('auto_follow_enabled').notNull().default(false),
+  autoFollowMinConfidence: text('auto_follow_min_confidence').notNull().default('high'), // 'high' | 'medium' | 'low'
+  autoFollowSports: text('auto_follow_sports').array().default(['NBA', 'NFL', 'EPL', 'MLB']),
+  
+  // Notifications (future feature)
+  notifyOnGrade: boolean('notify_on_grade').notNull().default(true),
+  
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// ============================================
+// COMMUNITY SENTIMENT CACHE (optional optimization)
+// ============================================
+export const predictionSentiment = pgTable('prediction_sentiment', {
+  id: serial('id').primaryKey(),
+  predictionId: integer('prediction_id').notNull().unique(),
+  
+  agreeCount: integer('agree_count').notNull().default(0),
+  disagreeCount: integer('disagree_count').notNull().default(0),
+  agreePercentage: decimal('agree_percentage', { precision: 5, scale: 2 }),
+  
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  predictionIdIdx: index('prediction_sentiment_prediction_id_idx').on(table.predictionId),
+}));
+```
+
+---
+
+## **3. Backend API Structure**
+
+```typescript
+// routes/betting-lab.ts
+import { Router } from 'express';
+import { requireAuth } from '../middleware/auth';
+
+const router = Router();
+
+// ============================================
+// USER ACCOUNT & STATS
+// ============================================
+
+// Get user's betting lab stats
+router.get('/account', requireAuth, async (req, res) => {
+  const stats = await getBettingLabStats(req.user.id);
+  res.json(stats);
+});
+
+// Reset user's account (start fresh)
+router.post('/account/reset', requireAuth, async (req, res) => {
+  await resetBettingLabAccount(req.user.id);
+  res.json({ message: 'Account reset successfully' });
+});
+
+// ============================================
+// PREDICTIONS & REACTIONS
+// ============================================
+
+// Get available predictions to react to
+router.get('/predictions/available', requireAuth, async (req, res) => {
+  const { sport, confidence, limit = 20 } = req.query;
+  
+  const predictions = await getAvailablePredictions({
+    userId: req.user.id,
+    sport: sport as string,
+    confidence: confidence as string,
+    limit: Number(limit),
+  });
+  
+  res.json(predictions);
+});
+
+// React to a prediction
+router.post('/predictions/:id/react', requireAuth, async (req, res) => {
+  const { reactionType } = req.body; // 'agree' | 'disagree'
+  
+  const result = await reactToPrediction({
+    userId: req.user.id,
+    predictionId: Number(req.params.id),
+    reactionType,
+  });
+  
+  res.json(result);
+});
+
+// Update/remove reaction
+router.delete('/predictions/:id/react', requireAuth, async (req, res) => {
+  await removeReaction(req.user.id, Number(req.params.id));
+  res.json({ message: 'Reaction removed' });
+});
+
+// ============================================
+// HISTORY & ANALYTICS
+// ============================================
+
+// Get user's reaction history
+router.get('/reactions', requireAuth, async (req, res) => {
+  const { status, sport, limit = 50, offset = 0 } = req.query;
+  
+  const reactions = await getUserReactions({
+    userId: req.user.id,
+    status: status as string,
+    sport: sport as string,
+    limit: Number(limit),
+    offset: Number(offset),
+  });
+  
+  res.json(reactions);
+});
+
+// Get performance analytics
+router.get('/analytics', requireAuth, async (req, res) => {
+  const analytics = await getUserAnalytics(req.user.id);
+  res.json(analytics);
+});
+
+// Get leaderboard
+router.get('/leaderboard', async (req, res) => {
+  const { limit = 100, period = 'all_time' } = req.query;
+  
+  const leaderboard = await getLeaderboard({
+    limit: Number(limit),
+    period: period as string,
+  });
+  
+  res.json(leaderboard);
+});
+
+// ============================================
+// SETTINGS
+// ============================================
+
+router.get('/settings', requireAuth, async (req, res) => {
+  const settings = await getUserSettings(req.user.id);
+  res.json(settings);
+});
+
+router.patch('/settings', requireAuth, async (req, res) => {
+  await updateUserSettings(req.user.id, req.body);
+  res.json({ message: 'Settings updated' });
+});
+
+export default router;
+```
+
+---
+
+## **4. Core Service Logic**
+
+```typescript
+// services/betting-lab.ts
+import { db } from '../db';
+import { eq, and, sql, desc, lt } from 'drizzle-orm';
+import { 
+  bettingLabAccounts, 
+  predictionReactions, 
+  predictionSentiment,
+  bettingLabSettings 
+} from '../schema/betting-lab';
+
+// ============================================
+// REACT TO PREDICTION
+// ============================================
+export async function reactToPrediction({
+  userId,
+  predictionId,
+  reactionType,
+}: {
+  userId: string;
+  predictionId: number;
+  reactionType: 'agree' | 'disagree';
+}) {
+  // Get the prediction details
+  const prediction = await db.query.predictions.findFirst({
+    where: eq(predictions.id, predictionId),
+  });
+  
+  if (!prediction) {
+    throw new Error('Prediction not found');
+  }
+  
+  // Check if game hasn't started yet
+  if (new Date(prediction.gameStartTime) < new Date()) {
+    throw new Error('Game has already started');
+  }
+  
+  // Check if already reacted
+  const existingReaction = await db.query.predictionReactions.findFirst({
+    where: and(
+      eq(predictionReactions.userId, userId),
+      eq(predictionReactions.predictionId, predictionId)
+    ),
+  });
+  
+  if (existingReaction) {
+    // Update existing reaction
+    await db.update(predictionReactions)
+      .set({ 
+        reactionType,
+        reactedAt: new Date(),
+      })
+      .where(eq(predictionReactions.id, existingReaction.id));
+    
+    return { message: 'Reaction updated', reaction: { ...existingReaction, reactionType } };
+  }
+  
+  // Create new reaction
+  const [reaction] = await db.insert(predictionReactions)
+    .values({
+      userId,
+      predictionId,
+      reactionType,
+      gameId: prediction.gameId,
+      sport: prediction.sport,
+      pick: prediction.pick,
+      confidence: prediction.confidence,
+      gameStartTime: prediction.gameStartTime,
+      status: 'pending',
+    })
+    .returning();
+  
+  // Update user stats
+  await db.update(bettingLabAccounts)
+    .set({
+      totalPredictions: sql`${bettingLabAccounts.totalPredictions} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(eq(bettingLabAccounts.userId, userId));
+  
+  // Update community sentiment cache
+  await updateSentimentCache(predictionId);
+  
+  return { message: 'Reaction recorded', reaction };
+}
+
+// ============================================
+// GRADE PREDICTIONS (CRON JOB)
+// ============================================
+export async function gradePendingReactions() {
+  // Get all pending reactions where game should be finished
+  const pendingReactions = await db.query.predictionReactions.findMany({
+    where: and(
+      eq(predictionReactions.status, 'pending'),
+      lt(predictionReactions.gameStartTime, new Date(Date.now() - 4 * 60 * 60 * 1000)) // 4 hours ago
+    ),
+  });
+  
+  for (const reaction of pendingReactions) {
+    try {
+      // Get actual game result
+      const gameResult = await fetchGameResult(reaction.gameId, reaction.sport);
+      
+      if (gameResult.status !== 'final') continue;
+      
+      // Get the original AI prediction result
+      const prediction = await db.query.predictions.findFirst({
+        where: eq(predictions.id, reaction.predictionId),
+      });
+      
+      if (!prediction || prediction.result === null) continue;
+      
+      const aiWon = prediction.result === 'won';
+      const userAgreed = reaction.reactionType === 'agree';
+      const userWasCorrect = (aiWon && userAgreed) || (!aiWon && !userAgreed);
+      
+      // Update reaction
+      await db.transaction(async (tx) => {
+        // Update reaction status
+        await tx.update(predictionReactions)
+          .set({
+            status: userWasCorrect ? 'correct' : 'incorrect',
+            aiPredictionWon: aiWon,
+            userWasCorrect,
+            gradedAt: new Date(),
+          })
+          .where(eq(predictionReactions.id, reaction.id));
+        
+        // Update user stats
+        await tx.update(bettingLabAccounts)
+          .set({
+            correctPredictions: userWasCorrect 
+              ? sql`${bettingLabAccounts.correctPredictions} + 1`
+              : sql`${bettingLabAccounts.correctPredictions}`,
+            incorrectPredictions: !userWasCorrect
+              ? sql`${bettingLabAccounts.incorrectPredictions} + 1`
+              : sql`${bettingLabAccounts.incorrectPredictions}`,
+            updatedAt: new Date(),
+          })
+          .where(eq(bettingLabAccounts.userId, reaction.userId));
+        
+        // Update streak
+        await updateUserStreak(tx, reaction.userId, userWasCorrect);
+      });
+      
+      console.log(`✅ Graded reaction ${reaction.id} for user ${reaction.userId}`);
+    } catch (error) {
+      console.error(`❌ Error grading reaction ${reaction.id}:`, error);
+    }
+  }
+}
+
+// ============================================
+// UPDATE STREAK
+// ============================================
+async function updateUserStreak(tx: any, userId: string, wasCorrect: boolean) {
+  const account = await tx.query.bettingLabAccounts.findFirst({
+    where: eq(bettingLabAccounts.userId, userId),
+  });
+  
+  if (!account) return;
+  
+  let newStreak = 1;
+  let newType: 'correct' | 'incorrect' = wasCorrect ? 'correct' : 'incorrect';
+  
+  // Continue streak if same type
+  if (account.streakType === newType) {
+    newStreak = account.currentStreak + 1;
+  }
+  
+  // Update best streak if applicable
+  const newBest = wasCorrect 
+    ? Math.max(account.bestStreak, newStreak)
+    : account.bestStreak;
+  
+  await tx.update(bettingLabAccounts)
+    .set({
+      currentStreak: newStreak,
+      streakType: newType,
+      bestStreak: newBest,
+    })
+    .where(eq(bettingLabAccounts.userId, userId));
+}
+
+// ============================================
+// AUTO-FOLLOW NEW PREDICTIONS
+// ============================================
+export async function autoFollowNewPredictions(predictionId: number) {
+  const prediction = await db.query.predictions.findFirst({
+    where: eq(predictions.id, predictionId),
+  });
+  
+  if (!prediction) return;
+  
+  // Get users with auto-follow enabled
+  const users = await db.query.bettingLabSettings.findMany({
+    where: eq(bettingLabSettings.autoFollowEnabled, true),
+  });
+  
+  for (const userSettings of users) {
+    // Check if meets confidence threshold
+    const confidenceLevels = ['low', 'medium', 'high'];
+    const minLevel = confidenceLevels.indexOf(userSettings.autoFollowMinConfidence);
+    const predLevel = confidenceLevels.indexOf(prediction.confidence);
+    
+    if (predLevel < minLevel) continue;
+    
+    // Check if sport is enabled
+    if (!userSettings.autoFollowSports.includes(prediction.sport)) continue;
+    
+    // Auto-react as "agree"
+    try {
+      await reactToPrediction({
+        userId: userSettings.userId,
+        predictionId,
+        reactionType: 'agree',
+      });
+      
+      console.log(`🤖 Auto-followed prediction ${predictionId} for user ${userSettings.userId}`);
+    } catch (error) {
+      console.error(`❌ Auto-follow failed for user ${userSettings.userId}:`, error);
+    }
+  }
+}
+
+// ============================================
+// UPDATE SENTIMENT CACHE
+// ============================================
+async function updateSentimentCache(predictionId: number) {
+  const reactions = await db.query.predictionReactions.findMany({
+    where: eq(predictionReactions.predictionId, predictionId),
+  });
+  
+  const agreeCount = reactions.filter(r => r.reactionType === 'agree').length;
+  const disagreeCount = reactions.filter(r => r.reactionType === 'disagree').length;
+  const total = agreeCount + disagreeCount;
+  const agreePercentage = total > 0 ? (agreeCount / total) * 100 : 0;
+  
+  await db.insert(predictionSentiment)
+    .values({
+      predictionId,
+      agreeCount,
+      disagreeCount,
+      agreePercentage: agreePercentage.toFixed(2),
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: predictionSentiment.predictionId,
+      set: {
+        agreeCount,
+        disagreeCount,
+        agreePercentage: agreePercentage.toFixed(2),
+        updatedAt: new Date(),
+      },
+    });
+}
+
+// ============================================
+// GET USER ANALYTICS
+// ============================================
+export async function getUserAnalytics(userId: string) {
+  const account = await db.query.bettingLabAccounts.findFirst({
+    where: eq(bettingLabAccounts.userId, userId),
+  });
+  
+  if (!account) {
+    throw new Error('Account not found');
+  }
+  
+  const total = account.correctPredictions + account.incorrectPredictions;
+  const accuracy = total > 0 ? (account.correctPredictions / total) * 100 : 0;
+  
+  // Get accuracy by sport
+  const bySport = await db
+    .select({
+      sport: predictionReactions.sport,
+      correct: sql<number>`COUNT(*) FILTER (WHERE ${predictionReactions.userWasCorrect} = true)`,
+      total: sql<number>`COUNT(*)`,
+    })
+    .from(predictionReactions)
+    .where(
+      and(
+        eq(predictionReactions.userId, userId),
+        sql`${predictionReactions.status} != 'pending'`
+      )
+    )
+    .groupBy(predictionReactions.sport);
+  
+  // Get accuracy by confidence
+  const byConfidence = await db
+    .select({
+      confidence: predictionReactions.confidence,
+      correct: sql<number>`COUNT(*) FILTER (WHERE ${predictionReactions.userWasCorrect} = true)`,
+      total: sql<number>`COUNT(*)`,
+    })
+    .from(predictionReactions)
+    .where(
+      and(
+        eq(predictionReactions.userId, userId),
+        sql`${predictionReactions.status} != 'pending'`
+      )
+    )
+    .groupBy(predictionReactions.confidence);
+  
+  // Compare to AI accuracy
+  const aiStats = await getAIAccuracy();
+  
+  return {
+    overall: {
+      total,
+      correct: account.correctPredictions,
+      incorrect: account.incorrectPredictions,
+      accuracy: accuracy.toFixed(1),
+    },
+    streaks: {
+      current: account.currentStreak,
+      type: account.streakType,
+      best: account.bestStreak,
+    },
+    bySport,
+    byConfidence,
+    vsAI: {
+      yourAccuracy: accuracy,
+      aiAccuracy: aiStats.accuracy,
+      difference: (accuracy - aiStats.accuracy).toFixed(1),
+    },
+  };
+}
+```
+
+---
+
+## **5. Frontend Architecture**
+
+```
+src/features/betting-lab/
+├── components/
+│   ├── BettingLabDashboard.tsx       // Main container
+│   ├── StatsHeader.tsx               // User stats + AI comparison
+│   ├── PredictionFeed.tsx            // List of predictions
+│   ├── PredictionCard.tsx            // Single prediction with reaction buttons
+│   ├── ReactionHistory.tsx           // Past reactions + results
+│   ├── AnalyticsPanel.tsx            // Charts + breakdowns
+│   ├── LeaderboardWidget.tsx         // Top predictors
+│   └── SettingsPanel.tsx             // Auto-follow settings
+├── hooks/
+│   ├── useBettingLabAccount.ts       // Query user stats
+│   ├── useReactToPrediction.ts       // Mutation for reactions
+│   ├── useAvailablePredictions.ts    // Query predictions
+│   ├── useReactionHistory.ts         // Query past reactions
+│   └── useAnalytics.ts               // Query analytics
+└── types/
+    └── betting-lab.types.ts
+```
+
+---
+
+## **6. Key React Components**
+
+### **Main Dashboard**
+```typescript
+// components/BettingLabDashboard.tsx
+import { useState } from 'react';
+import { useBettingLabAccount, useAvailablePredictions } from '../hooks';
+import { StatsHeader } from './StatsHeader';
+import { PredictionFeed } from './PredictionFeed';
+import { ReactionHistory } from './ReactionHistory';
+import { AnalyticsPanel } from './AnalyticsPanel';
+
+export function BettingLabDashboard() {
+  const [activeTab, setActiveTab] = useState<'predictions' | 'history' | 'analytics'>('predictions');
+  const { data: account } = useBettingLabAccount();
+  const { data: predictions } = useAvailablePredictions();
+  
+  return (
+    <div className="min-h-screen bg-black text-white p-6 font-mono">
+      <div className="max-w-6xl mx-auto">
+        <StatsHeader account={account} />
+        
+        {/* Tabs */}
+        <div className="flex gap-4 mb-6 border-b border-white">
+          <button
+            onClick={() => setActiveTab('predictions')}
+            className={`px-4 py-2 ${activeTab === 'predictions' ? 'border-b-2 border-white' : 'opacity-50'}`}
+          >
+            PREDICTIONS
+          </button>
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`px-4 py-2 ${activeTab === 'history' ? 'border-b-2 border-white' : 'opacity-50'}`}
+          >
+            HISTORY
+          </button>
+          <button
+            onClick={() => setActiveTab('analytics')}
+            className={`px-4 py-2 ${activeTab === 'analytics' ? 'border-b-2 border-white' : 'opacity-50'}`}
+          >
+            ANALYTICS
+          </button>
+        </div>
+        
+        {/* Content */}
+        {activeTab === 'predictions' && <PredictionFeed predictions={predictions} />}
+        {activeTab === 'history' && <ReactionHistory />}
+        {activeTab === 'analytics' && <AnalyticsPanel />}
+      </div>
+    </div>
+  );
+}
+```
+
+### **Stats Header**
+```typescript
+// components/StatsHeader.tsx
+import { Activity, TrendingUp } from 'lucide-react';
+
+interface StatsHeaderProps {
+  account: BettingLabAccount;
+}
+
+export function StatsHeader({ account }: StatsHeaderProps) {
+  const total = account.correctPredictions + account.incorrectPredictions;
+  const accuracy = total > 0 ? (account.correctPredictions / total) * 100 : 0;
+  
+  return (
+    <div className="border border-white p-6 mb-6">
+      <h1 className="text-3xl mb-6">BETTING LAB</h1>
+      
+      <div className="grid grid-cols-4 gap-6">
+        <div>
+          <div className="text-xs opacity-70 mb-2">ACCURACY</div>
+          <div className="text-3xl flex items-center gap-2">
+            <TrendingUp size={28} />
+            {accuracy.toFixed(1)}%
+          </div>
+          <div className="text-sm opacity-70 mt-1">
+            {account.correctPredictions}/{total} correct
+          </div>
+        </div>
+        
+        <div>
+          <div className="text-xs opacity-70 mb-2">RECORD</div>
+          <div className="text-3xl">
+            {account.correctPredictions}W - {account.incorrectPredictions}L
+          </div>
+        </div>
+        
+        <div>
+          <div className="text-xs opacity-70 mb-2">STREAK</div>
+          <div className="text-3xl flex items-center gap-2">
+            <Activity size={28} />
+            {account.currentStreak}
+          </div>
+          <div className="text-sm opacity-70 mt-1">
+            {account.streakType === 'correct' ? 'winning' : 'losing'} | best: {account.bestStreak}
+          </div>
+        </div>
+        
+        <div>
+          <div className="text-xs opacity-70 mb-2">VS AI</div>
+          <div className="text-3xl">
+            {/* Fetch AI accuracy and compare */}
+            +2.3%
+          </div>
+          <div className="text-sm opacity-70 mt-1">
+            You're beating the AI!
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+### **Prediction Card**
+```typescript
+// components/PredictionCard.tsx
+import { ThumbsUp, ThumbsDown } from 'lucide-react';
+import { useReactToPrediction } from '../hooks';
+
+interface PredictionCardProps {
+  prediction: Prediction;
+  userReaction?: 'agree' | 'disagree';
+  sentiment: { agreeCount: number; disagreeCount: number; agreePercentage: number };
+}
+
+export function PredictionCard({ prediction, userReaction, sentiment }: PredictionCardProps) {
+  const reactMutation = useReactToPrediction();
+  
+  const handleReact = (type: 'agree' | 'disagree') => {
+    reactMutation.mutate({
+      predictionId: prediction.id,
+      reactionType: type,
+    });
+  };
+  
+  return (
+    <div className="border border-white p-4 mb-4">
+      {/* Game info */}
+      <div className="flex justify-between items-start mb-3">
+        <div>
+          <div className="text-xs opacity-70">{prediction.matchup} • {prediction.sport}</div>
+          <div className="text-xl mt-1">{prediction.pick}</div>
+        </div>
+        <div className="text-xs uppercase px-3 py-1 border border-white">
+          {prediction.confidence}
+        </div>
+      </div>
+      
+      {/* Community sentiment */}
+      <div className="text-sm mb-4 pb-4 border-b border-gray-700">
+        <span className="opacity-70">COMMUNITY: </span>
+        👍 {sentiment.agreeCount} 
+        {' '}👎 {sentiment.disagreeCount}
+        {' '}({sentiment.agreePercentage.toFixed(1)}% agree)
+      </div>
+      
+      {/* Reaction buttons */}
+      {userReaction ? (
+        <div className="flex gap-3 items-center">
+          <div className="flex-1 text-sm">
+            YOU {userReaction === 'agree' ? '👍 AGREED' : '👎 DISAGREED'}
+          </div>
+          <button
+            onClick={() => handleReact(userReaction === 'agree' ? 'disagree' : 'agree')}
+            className="border border-gray-600 px-4 py-2 hover:border-white transition-colors"
+          >
+            CHANGE
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-3">
+          <button
+            onClick={() => handleReact('agree')}
+            className="flex-1 border border-white p-3 hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2"
+            disabled={reactMutation.isPending}
+          >
+            <ThumbsUp size={20} />
+            AGREE
+          </button>
+          <button
+            onClick={() => handleReact('disagree')}
+            className="flex-1 border border-white p-3 hover:bg-white hover:text-black transition-colors flex items-center justify-center gap-2"
+            disabled={reactMutation.isPending}
+          >
+            <ThumbsDown size={20} />
+            DISAGREE
+          </button>
+        </div>
+      )}
+      
+      {/* Game start time */}
+      <div className="text-xs opacity-50 mt-3">
+        Game starts: {new Date(prediction.gameStartTime).toLocaleString()}
+      </div>
+    </div>
+  );
+}
+```
+
+---
+
+## **7. Cron Job Setup**
+
+```typescript
+// jobs/grade-reactions.ts
+import cron from 'node-cron';
+import { gradePendingReactions } from '../services/betting-lab';
+
+// Run every 30 minutes
+cron.schedule('*/30 * * * *', async () => {
+  console.log('

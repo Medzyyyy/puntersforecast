@@ -1,0 +1,333 @@
+import React, { useState, useEffect } from 'react';
+import { TrendingUp, TrendingDown, Minus, Check, X, DollarSign, Activity } from 'lucide-react';
+
+export default function BettingBot() {
+  const [bets, setBets] = useState([
+    {
+      id: 1,
+      game: "Lakers vs Warriors",
+      pick: "Lakers -3.5",
+      odds: -110,
+      edge: 5.2,
+      confidence: "high",
+      status: "pending",
+      placedAt: Date.now(),
+      stake: 20
+    },
+    {
+      id: 2,
+      game: "Celtics vs Heat",
+      pick: "Over 218.5",
+      odds: -105,
+      edge: 2.1,
+      confidence: "medium",
+      status: "pending",
+      placedAt: Date.now() - 60000,
+      stake: 20
+    }
+  ]);
+
+  const [initialBankroll] = useState(1000);
+  const [bankroll, setBankroll] = useState(1000);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [lastCheck, setLastCheck] = useState(new Date());
+  const [autoCheck, setAutoCheck] = useState(true);
+  const [record, setRecord] = useState({ wins: 0, losses: 0 });
+  const [profit, setProfit] = useState(0);
+  const [streak, setStreak] = useState({ current: 0, type: null, best: 0 });
+
+  const calculatePayout = (odds, stake) => {
+    if (odds > 0) {
+      return stake * (odds / 100);
+    } else {
+      return stake * (100 / Math.abs(odds));
+    }
+  };
+
+  const checkResults = () => {
+    setBets(prevBets => {
+      let newWins = 0;
+      let newLosses = 0;
+      let profitChange = 0;
+
+      const updatedBets = prevBets.map(bet => {
+        if (bet.status === "pending") {
+          const timeSincePlaced = Date.now() - bet.placedAt;
+          
+          if (timeSincePlaced > 45000) {
+            const winProbability = 0.52 + (bet.edge / 100);
+            const won = Math.random() < winProbability;
+            
+            if (won) {
+              newWins++;
+              const payout = calculatePayout(bet.odds, bet.stake);
+              profitChange += payout;
+            } else {
+              newLosses++;
+              profitChange -= bet.stake;
+            }
+            
+            return { ...bet, status: won ? "won" : "lost" };
+          }
+        }
+        return bet;
+      });
+
+      if (newWins > 0 || newLosses > 0) {
+        setRecord(prev => ({
+          wins: prev.wins + newWins,
+          losses: prev.losses + newLosses
+        }));
+        
+        setBankroll(prev => prev + profitChange);
+        setProfit(prev => prev + profitChange);
+
+        setStreak(prev => {
+          let newCurrent = 0;
+          let newType = null;
+          
+          if (newWins > 0) {
+            newCurrent = prev.type === 'win' ? prev.current + newWins : newWins;
+            newType = 'win';
+          } else if (newLosses > 0) {
+            newCurrent = prev.type === 'loss' ? prev.current + newLosses : newLosses;
+            newType = 'loss';
+          }
+          
+          const newBest = Math.max(prev.best, newType === 'win' ? newCurrent : prev.best);
+          
+          return {
+            current: newCurrent,
+            type: newType,
+            best: newBest
+          };
+        });
+      }
+
+      return updatedBets;
+    });
+  };
+
+  const analyzeBets = () => {
+    setAnalyzing(true);
+    setLastCheck(new Date());
+    
+    setTimeout(() => {
+      const games = [
+        { game: "76ers vs Knicks", pick: "76ers +2.5", odds: -108, edge: 3.8, confidence: "high" },
+        { game: "Suns vs Clippers", pick: "Under 225.5", odds: -112, edge: 4.1, confidence: "high" },
+        { game: "Mavs vs Grizzlies", pick: "Mavs ML", odds: -145, edge: 2.3, confidence: "medium" },
+        { game: "Bulls vs Nets", pick: "Over 215.5", odds: +105, edge: 1.8, confidence: "low" },
+        { game: "Jazz vs Kings", pick: "Kings -4", odds: -110, edge: 3.2, confidence: "high" },
+        { game: "Hawks vs Magic", pick: "Magic +3", odds: +115, edge: 4.5, confidence: "high" },
+        { game: "Pacers vs Hornets", pick: "Under 232", odds: -105, edge: 2.8, confidence: "medium" },
+      ];
+      
+      const randomBet = games[Math.floor(Math.random() * games.length)];
+      const stake = Math.round(bankroll * 0.02);
+      
+      // Only add bet if we have enough bankroll
+      if (stake >= 10) {
+        const newBets = [
+          { 
+            ...randomBet, 
+            id: Date.now(),
+            status: "pending",
+            placedAt: Date.now(),
+            stake: stake
+          },
+          ...bets.filter(b => b.status === 'pending').slice(0, 4),
+          ...bets.filter(b => b.status !== 'pending').slice(0, 3)
+        ];
+        setBets(newBets);
+      }
+      
+      setAnalyzing(false);
+    }, 1500);
+  };
+
+  useEffect(() => {
+    if (!autoCheck) return;
+    const interval = setInterval(() => {
+      analyzeBets();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [bets, autoCheck, bankroll]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      checkResults();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [bets]);
+
+  const getConfidenceIcon = (confidence) => {
+    if (confidence === "high") return <TrendingUp size={16} />;
+    if (confidence === "low") return <TrendingDown size={16} />;
+    return <Minus size={16} />;
+  };
+
+  const winRate = record.wins + record.losses > 0 
+    ? ((record.wins / (record.wins + record.losses)) * 100).toFixed(1)
+    : 0;
+
+  const roi = ((profit / initialBankroll) * 100).toFixed(1);
+
+  return (
+    <div className="min-h-screen bg-black text-white p-6 font-mono">
+      <div className="max-w-5xl mx-auto">
+        {/* Header */}
+        <div className="border border-white p-4 mb-6">
+          <h1 className="text-2xl mb-4">BETTING BOT</h1>
+          
+          {/* Stats Grid */}
+          <div className="grid grid-cols-4 gap-4 mb-4">
+            <div>
+              <div className="text-xs opacity-70 mb-1">BANKROLL</div>
+              <div className="text-xl flex items-center gap-1">
+                <DollarSign size={20} />
+                {bankroll.toFixed(0)}
+              </div>
+              <div className={`text-xs ${profit >= 0 ? 'text-white' : 'opacity-50'}`}>
+                {profit >= 0 ? '+' : ''}{profit.toFixed(0)}
+              </div>
+            </div>
+            
+            <div>
+              <div className="text-xs opacity-70 mb-1">RECORD</div>
+              <div className="text-xl">{record.wins}W - {record.losses}L</div>
+              <div className="text-xs opacity-70">{winRate}% win rate</div>
+            </div>
+            
+            <div>
+              <div className="text-xs opacity-70 mb-1">ROI</div>
+              <div className={`text-xl ${roi >= 0 ? '' : 'opacity-50'}`}>
+                {roi >= 0 ? '+' : ''}{roi}%
+              </div>
+              <div className="text-xs opacity-70">lifetime</div>
+            </div>
+            
+            <div>
+              <div className="text-xs opacity-70 mb-1">STREAK</div>
+              <div className="text-xl flex items-center gap-1">
+                <Activity size={20} />
+                {streak.current}
+              </div>
+              <div className="text-xs opacity-70">
+                {streak.type === 'win' ? 'winning' : streak.type === 'loss' ? 'losing' : 'none'} | best: {streak.best}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-xs opacity-70 pt-3 border-t border-gray-700">
+            Last scan: {lastCheck.toLocaleTimeString()} | Active bets: {bets.filter(b => b.status === 'pending').length}
+          </div>
+        </div>
+
+        {/* Control Bar */}
+        <div className="flex gap-4 mb-6">
+          <button
+            onClick={analyzeBets}
+            disabled={analyzing}
+            className="flex-1 border border-white p-3 hover:bg-white hover:text-black transition-colors disabled:opacity-50"
+          >
+            {analyzing ? "ANALYZING..." : "MANUAL SCAN"}
+          </button>
+          <button
+            onClick={() => setAutoCheck(!autoCheck)}
+            className={`border p-3 px-6 transition-colors ${
+              autoCheck ? 'bg-white text-black' : 'border-white hover:bg-white hover:text-black'
+            }`}
+          >
+            AUTO: {autoCheck ? 'ON' : 'OFF'}
+          </button>
+          <button
+            onClick={() => {
+              setBankroll(initialBankroll);
+              setProfit(0);
+              setRecord({ wins: 0, losses: 0 });
+              setStreak({ current: 0, type: null, best: 0 });
+              setBets([]);
+            }}
+            className="border border-gray-600 p-3 px-6 hover:border-white transition-colors"
+          >
+            RESET
+          </button>
+        </div>
+
+        {/* Bets List */}
+        <div className="space-y-3">
+          {bets.map((bet) => {
+            const potentialWin = calculatePayout(bet.odds, bet.stake);
+            
+            return (
+              <div
+                key={bet.id}
+                className={`border p-4 transition-all ${
+                  bet.status === 'won' ? 'border-white bg-white bg-opacity-10' :
+                  bet.status === 'lost' ? 'border-gray-700 opacity-40' :
+                  bet.edge > 3 ? 'border-white' : 'border-gray-600'
+                }`}
+              >
+                <div className="flex justify-between items-start mb-2">
+                  <div className="flex-1">
+                    <div className="text-xs opacity-70 mb-1">{bet.game}</div>
+                    <div className="text-lg">{bet.pick}</div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {bet.status === 'won' && (
+                      <div className="flex items-center gap-1 text-white">
+                        <Check size={16} />
+                        <span className="text-sm">+${potentialWin.toFixed(0)}</span>
+                      </div>
+                    )}
+                    {bet.status === 'lost' && (
+                      <div className="flex items-center gap-1 opacity-70">
+                        <X size={16} />
+                        <span className="text-sm">-${bet.stake}</span>
+                      </div>
+                    )}
+                    {bet.status === 'pending' && (
+                      <div className="flex items-center gap-2">
+                        {getConfidenceIcon(bet.confidence)}
+                        <span className="text-xs uppercase">{bet.confidence}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="flex justify-between text-sm mt-3 pt-3 border-t border-gray-700">
+                  <div>
+                    <span className="opacity-70">Odds:</span> {bet.odds > 0 ? '+' : ''}{bet.odds}
+                  </div>
+                  <div>
+                    <span className="opacity-70">Edge:</span> {bet.edge > 0 ? '+' : ''}{bet.edge}%
+                  </div>
+                  <div>
+                    <span className="opacity-70">Stake:</span> ${bet.stake}
+                  </div>
+                  <div>
+                    <span className="opacity-70">To win:</span> ${potentialWin.toFixed(0)}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {bets.length === 0 && (
+          <div className="border border-gray-700 p-8 text-center opacity-50">
+            <div className="text-sm">NO ACTIVE BETS</div>
+            <div className="text-xs mt-2">Waiting for value opportunities...</div>
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="border border-white p-4 mt-6 text-xs opacity-70">
+          <div>Auto-scan: 30s intervals | Result check: 5s intervals | Settlement time: 45s</div>
+          <div>Kelly 2% sizing | Win probability based on edge | Only HIGH edge bets recommended</div>
+        </div>
+      </div>
+    </div>
+  );
+}

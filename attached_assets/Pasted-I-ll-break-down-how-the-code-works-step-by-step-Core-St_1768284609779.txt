@@ -1,0 +1,157 @@
+I'll break down how the code works step by step:
+
+## **Core Structure**
+
+The bot is a React component with several key pieces of **state** (data that changes over time):
+
+```javascript
+const [bets, setBets] = useState([...]) // List of all bets
+const [bankroll, setBankroll] = useState(1000) // Current money
+const [record, setRecord] = useState({ wins: 0, losses: 0 }) // W-L record
+const [profit, setProfit] = useState(0) // Total profit/loss
+const [streak, setStreak] = useState({...}) // Win/loss streaks
+```
+
+## **How Automatic Checking Works**
+
+### 1. **Auto-scanning for new bets (every 30 seconds)**
+```javascript
+useEffect(() => {
+  if (!autoCheck) return; // Only run if AUTO is ON
+  
+  const interval = setInterval(() => {
+    analyzeBets(); // Find new value bets
+  }, 30000); // 30,000 milliseconds = 30 seconds
+  
+  return () => clearInterval(interval); // Cleanup
+}, [bets, autoCheck, bankroll]);
+```
+
+### 2. **Auto-checking results (every 5 seconds)**
+```javascript
+useEffect(() => {
+  const interval = setInterval(() => {
+    checkResults(); // See if any bets finished
+  }, 5000); // 5,000 milliseconds = 5 seconds
+  
+  return () => clearInterval(interval);
+}, [bets]);
+```
+
+## **Key Functions Explained**
+
+### **analyzeBets()** - Finding new bets
+```javascript
+const analyzeBets = () => {
+  setAnalyzing(true); // Show "ANALYZING..." button
+  
+  setTimeout(() => {
+    // Pick a random game from our list
+    const randomBet = games[Math.floor(Math.random() * games.length)];
+    
+    // Calculate stake (2% of bankroll)
+    const stake = Math.round(bankroll * 0.02);
+    
+    // Add new bet to the list
+    const newBets = [
+      { 
+        ...randomBet, 
+        id: Date.now(), // Unique ID
+        status: "pending", // Not settled yet
+        placedAt: Date.now(), // Timestamp
+        stake: stake // How much we're betting
+      },
+      ...bets // Keep old bets
+    ];
+    
+    setBets(newBets);
+    setAnalyzing(false);
+  }, 1500); // Wait 1.5 seconds to simulate analysis
+};
+```
+
+### **checkResults()** - Grading bets
+```javascript
+const checkResults = () => {
+  setBets(prevBets => {
+    let profitChange = 0; // Track money won/lost
+    
+    const updatedBets = prevBets.map(bet => {
+      if (bet.status === "pending") {
+        const timeSincePlaced = Date.now() - bet.placedAt;
+        
+        // Has it been 45+ seconds?
+        if (timeSincePlaced > 45000) {
+          // Calculate win probability (base 52% + edge bonus)
+          const winProbability = 0.52 + (bet.edge / 100);
+          
+          // Simulate the result
+          const won = Math.random() < winProbability;
+          
+          if (won) {
+            // Calculate payout based on odds
+            const payout = calculatePayout(bet.odds, bet.stake);
+            profitChange += payout; // Add winnings
+          } else {
+            profitChange -= bet.stake; // Lose stake
+          }
+          
+          return { ...bet, status: won ? "won" : "lost" };
+        }
+      }
+      return bet; // Keep as-is if not ready
+    });
+    
+    // Update bankroll with profit/loss
+    setBankroll(prev => prev + profitChange);
+    setProfit(prev => prev + profitChange);
+    
+    return updatedBets;
+  });
+};
+```
+
+### **calculatePayout()** - Converting odds to money
+```javascript
+const calculatePayout = (odds, stake) => {
+  if (odds > 0) {
+    // Positive odds: +150 means win $150 on $100 bet
+    return stake * (odds / 100);
+  } else {
+    // Negative odds: -110 means bet $110 to win $100
+    return stake * (100 / Math.abs(odds));
+  }
+};
+```
+
+## **How Win Probability Works**
+
+```javascript
+const winProbability = 0.52 + (bet.edge / 100);
+```
+
+- **Base rate**: 52% (slightly better than coin flip)
+- **Edge bonus**: If edge is +4%, probability becomes 52% + 4% = 56%
+- Higher edge = better chance to win
+- Then we simulate: `Math.random() < winProbability`
+
+## **The Flow**
+
+1. **Every 30 seconds**: Bot scans for new value bets → adds to list
+2. **Every 5 seconds**: Bot checks all pending bets → if 45+ seconds old, settle them
+3. **When bet settles**: Calculate payout → update bankroll → update record → update streak
+4. **UI updates**: Shows wins in white, losses fade to gray, displays profit/loss
+
+## **Why 45 seconds?**
+
+Simulates real betting where you don't know results instantly. In reality, games take hours - but 45 seconds makes the demo interactive.
+
+## **Key React Concepts Used**
+
+- **useState**: Store data that changes (bankroll, bets, etc.)
+- **useEffect**: Run code automatically on intervals
+- **map()**: Transform each bet in the list
+- **filter()**: Show only certain bets
+- **Date.now()**: Get current timestamp to track time
+
+The whole thing runs in your browser - no backend needed. It's a simulation showing how a real betting bot would track bets and manage a bankroll over time!
