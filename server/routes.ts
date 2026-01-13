@@ -6177,6 +6177,286 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Pick Lab - User pick performance dashboard
+  app.get('/api/pick-lab', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      // Get all user picks with grading info
+      const allUserPicks = await db
+        .select({
+          pickId: picks.id,
+          pickChoice: picks.choice,
+          pickCreatedAt: picks.createdAt,
+          matchId: matches.id,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          sport: matches.sport,
+          league: matches.league,
+          matchStatus: matches.status,
+          matchStartTime: matches.startTime,
+          scoreHome: matches.scoreHome,
+          scoreAway: matches.scoreAway,
+          machinePick: predictions.machinePick,
+          confidencePct: predictions.confidencePct,
+          isMachineCorrect: grading.isMachineCorrect,
+          finalizedAt: grading.finalizedAt,
+        })
+        .from(picks)
+        .innerJoin(matches, eq(picks.matchId, matches.id))
+        .leftJoin(predictions, eq(picks.matchId, predictions.matchId))
+        .leftJoin(grading, eq(picks.matchId, grading.matchId))
+        .where(eq(picks.userId, userId))
+        .orderBy(desc(picks.createdAt));
+
+      // Batch fetch team data
+      const teamIdSet = new Set<string>();
+      allUserPicks.forEach(p => {
+        teamIdSet.add(p.homeTeamId);
+        teamIdSet.add(p.awayTeamId);
+      });
+      const teamIds = Array.from(teamIdSet);
+      
+      const teamsData = teamIds.length > 0 
+        ? await db.select().from(teams).where(inArray(teams.id, teamIds))
+        : [];
+      const teamMap = new Map(teamsData.map(t => [t.id, t]));
+
+      // Separate pending and graded picks
+      const pendingPicks: any[] = [];
+      const gradedPicks: any[] = [];
+
+      for (const pick of allUserPicks) {
+        const homeTeam = teamMap.get(pick.homeTeamId);
+        const awayTeam = teamMap.get(pick.awayTeamId);
+        
+        const pickData = {
+          id: pick.pickId,
+          matchId: pick.matchId,
+          choice: pick.pickChoice,
+          sport: pick.sport,
+          league: pick.league,
+          matchup: `${awayTeam?.name || 'TBD'} @ ${homeTeam?.name || 'TBD'}`,
+          homeTeam: homeTeam?.name || 'TBD',
+          awayTeam: awayTeam?.name || 'TBD',
+          startTime: pick.matchStartTime,
+          machinePick: pick.machinePick,
+          confidence: pick.confidencePct,
+          status: pick.matchStatus,
+          scoreHome: pick.scoreHome,
+          scoreAway: pick.scoreAway,
+          createdAt: pick.pickCreatedAt,
+        };
+
+        if (pick.isMachineCorrect === null) {
+          pendingPicks.push(pickData);
+        } else {
+          // Calculate if user was correct
+          const userAgreed = pick.pickChoice === "AGREE";
+          const machineWasCorrect = pick.isMachineCorrect;
+          const userWasCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
+          
+          gradedPicks.push({
+            ...pickData,
+            isMachineCorrect: machineWasCorrect,
+            userWasCorrect,
+            gradedAt: pick.finalizedAt,
+          });
+        }
+      }
+
+      // Calculate stats
+      const totalPicks = gradedPicks.length;
+      const correctPicks = gradedPicks.filter(p => p.userWasCorrect).length;
+      const winRate = totalPicks > 0 ? ((correctPicks / totalPicks) * 100) : 0;
+      
+      // Wins vs Machine (user correct + machine wrong = DISAGREE win)
+      const winsVsMachine = gradedPicks.filter(p => 
+        p.userWasCorrect && !p.isMachineCorrect
+      ).length;
+
+      // Calculate simulated bankroll (flat $20 stake per bet)
+      // AGREE: +$20 win, -$20 loss | DISAGREE: +$40 win (2:1 odds), -$20 loss
+      let bankroll = 1000;
+      let peakBankroll = 1000;
+      const bankrollHistory: { balance: number; change: number; pickId: string }[] = [];
+
+      // Process oldest to newest for bankroll history
+      for (const pick of [...gradedPicks].reverse()) {
+        const stake = 20;
+        let change = 0;
+        
+        if (pick.choice === "AGREE") {
+          change = pick.userWasCorrect ? stake : -stake; // AGREE: +20 win, -20 loss
+        } else {
+          change = pick.userWasCorrect ? stake * 2 : -stake; // DISAGREE: +40 win, -20 loss
+        }
+        
+        bankroll += change;
+        if (bankroll > peakBankroll) peakBankroll = bankroll;
+        
+        bankrollHistory.push({
+          balance: bankroll,
+          change,
+          pickId: pick.id,
+        });
+      }
+
+      // Streak calculation - iterate newest first and break when streak type changes
+      let currentStreak = 0;
+      let streakType: 'win' | 'loss' | null = null;
+      
+      // gradedPicks is already ordered newest first (from the orderBy desc)
+      for (const pick of gradedPicks) {
+        const outcome = pick.userWasCorrect ? 'win' : 'loss';
+        
+        if (streakType === null) {
+          // First pick sets the streak type
+          streakType = outcome;
+          currentStreak = 1;
+        } else if (streakType === outcome) {
+          // Same type, extend the streak
+          currentStreak++;
+        } else {
+          // Different type, stop counting
+          break;
+        }
+      }
+
+      // AI performance comparison
+      const aiCorrect = gradedPicks.filter(p => p.isMachineCorrect).length;
+      const aiWinRate = totalPicks > 0 ? ((aiCorrect / totalPicks) * 100) : 0;
+
+      // Sport breakdown
+      const sportStats: Record<string, { total: number; correct: number }> = {};
+      for (const pick of gradedPicks) {
+        const sport = pick.sport || 'OTHER';
+        if (!sportStats[sport]) {
+          sportStats[sport] = { total: 0, correct: 0 };
+        }
+        sportStats[sport].total++;
+        if (pick.userWasCorrect) sportStats[sport].correct++;
+      }
+
+      res.json({
+        user: {
+          id: user.id,
+          username: user.username || user.email || 'User',
+          rank: calculateRank(user.stars),
+          stars: user.stars,
+          currentStreak: user.currentStreak,
+          bestStreak: user.bestStreak,
+        },
+        stats: {
+          totalPicks,
+          correctPicks,
+          winRate: winRate.toFixed(1),
+          winsVsMachine,
+          currentStreak,
+          streakType,
+          bestStreak: user.bestStreak,
+        },
+        bankroll: {
+          starting: 1000,
+          current: bankroll,
+          peak: peakBankroll,
+          profit: bankroll - 1000,
+          roi: (((bankroll - 1000) / 1000) * 100).toFixed(1),
+        },
+        comparison: {
+          userWinRate: winRate.toFixed(1),
+          aiWinRate: aiWinRate.toFixed(1),
+          userAhead: winRate > aiWinRate,
+          difference: Math.abs(winRate - aiWinRate).toFixed(1),
+        },
+        sportBreakdown: Object.entries(sportStats).map(([sport, data]) => ({
+          sport,
+          total: data.total,
+          correct: data.correct,
+          winRate: ((data.correct / data.total) * 100).toFixed(1),
+        })),
+        pendingPicks: pendingPicks.slice(0, 20),
+        recentPicks: gradedPicks.slice(0, 30),
+      });
+    } catch (error) {
+      console.error("Error fetching pick lab data:", error);
+      res.status(500).json({ message: "Failed to fetch pick lab data" });
+    }
+  });
+
+  // Pick Lab Leaderboard
+  app.get('/api/pick-lab/leaderboard', async (_req, res) => {
+    try {
+      // Get all graded picks grouped by user
+      const userPickStats = await db
+        .select({
+          userId: picks.userId,
+          pickChoice: picks.choice,
+          isMachineCorrect: grading.isMachineCorrect,
+        })
+        .from(picks)
+        .innerJoin(grading, eq(picks.matchId, grading.matchId));
+
+      // Group by user and calculate stats
+      const userStats: Record<string, { total: number; correct: number; winsVsMachine: number }> = {};
+      
+      for (const pick of userPickStats) {
+        if (!userStats[pick.userId]) {
+          userStats[pick.userId] = { total: 0, correct: 0, winsVsMachine: 0 };
+        }
+        
+        const userAgreed = pick.pickChoice === "AGREE";
+        const machineWasCorrect = pick.isMachineCorrect;
+        const userWasCorrect = (userAgreed && machineWasCorrect) || (!userAgreed && !machineWasCorrect);
+        
+        userStats[pick.userId].total++;
+        if (userWasCorrect) userStats[pick.userId].correct++;
+        if (userWasCorrect && !machineWasCorrect) userStats[pick.userId].winsVsMachine++;
+      }
+
+      // Filter users with minimum 10 picks and get user details
+      const qualifiedUserIds = Object.entries(userStats)
+        .filter(([_, stats]) => stats.total >= 10)
+        .map(([userId]) => userId);
+
+      if (qualifiedUserIds.length === 0) {
+        return res.json([]);
+      }
+
+      const usersData = await db
+        .select()
+        .from(users)
+        .where(inArray(users.id, qualifiedUserIds));
+
+      const leaderboard = usersData
+        .map(user => {
+          const stats = userStats[user.id];
+          return {
+            userId: user.id,
+            username: user.username || 'Anonymous',
+            rank: calculateRank(user.stars),
+            totalPicks: stats.total,
+            correctPicks: stats.correct,
+            winRate: ((stats.correct / stats.total) * 100).toFixed(1),
+            winsVsMachine: stats.winsVsMachine,
+          };
+        })
+        .sort((a, b) => parseFloat(b.winRate) - parseFloat(a.winRate))
+        .slice(0, 50)
+        .map((entry, index) => ({ ...entry, position: index + 1 }));
+
+      res.json(leaderboard);
+    } catch (error) {
+      console.error("Error fetching pick lab leaderboard:", error);
+      res.status(500).json({ message: "Failed to fetch leaderboard" });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });

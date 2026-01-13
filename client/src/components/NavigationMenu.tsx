@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Users } from "lucide-react";
+import { Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Users, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueries } from "@tanstack/react-query";
@@ -100,6 +100,21 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         >
           <BarChart3 className="h-5 w-5" />
           <span>Punters Forecast</span>
+        </Button>
+      </Link>
+      
+      <Link href="/pick-lab">
+        <Button
+          variant="ghost"
+          className={cn(
+            "w-full justify-start gap-3 hover-elevate active-elevate-2",
+            location === "/pick-lab" && "bg-accent"
+          )}
+          onClick={onNavigate}
+          data-testid="link-pick-lab"
+        >
+          <FlaskConical className="h-5 w-5" />
+          <span>Pick Lab</span>
         </Button>
       </Link>
       
