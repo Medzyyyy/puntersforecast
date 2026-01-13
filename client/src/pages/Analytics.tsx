@@ -1768,20 +1768,6 @@ function AnalyticsContent() {
           </p>
         </div>
 
-        {/* PREDICTION ACCURACY DASHBOARD - Public stats for marketing */}
-        <AccuracyDashboard />
-
-        {/* DAILY FORECAST (MODERATOR TIPS) SECTION */}
-        <ModeratorTipsSection />
-
-        {/* AI LINES SECTION */}
-        <AILinesSection />
-
-        {/* ASCII Divider */}
-        <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
-        </div>
-
         {/* TEAM POWER RANKINGS */}
         <div>
           <div className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 mb-3 sm:mb-4">
