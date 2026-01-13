@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { DollarSign, TrendingUp, TrendingDown, Target, Trophy, Activity, Clock, Check, X } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ThumbsUp, ThumbsDown, Target, Activity, TrendingUp, TrendingDown, Check, X, Clock } from "lucide-react";
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { RankTag } from "@/components/RankTag";
-import { format } from "date-fns";
+import { apiRequest } from "@/lib/queryClient";
+import { formatDistanceToNow, differenceInMinutes, differenceInHours } from "date-fns";
 
 interface PickLabData {
   user: {
@@ -12,28 +12,22 @@ interface PickLabData {
     username: string;
     rank: string;
     stars: number;
-    currentStreak: number;
-    bestStreak: number;
   };
   stats: {
-    totalPicks: number;
-    correctPicks: number;
-    winRate: string;
+    totalReactions: number;
+    graded: number;
+    pending: number;
+    correct: number;
+    incorrect: number;
+    accuracy: string;
     winsVsMachine: number;
     currentStreak: number;
-    streakType: 'win' | 'loss' | null;
+    streakType: 'correct' | 'incorrect' | null;
     bestStreak: number;
   };
-  bankroll: {
-    starting: number;
-    current: number;
-    peak: number;
-    profit: number;
-    roi: string;
-  };
   comparison: {
-    userWinRate: string;
-    aiWinRate: string;
+    userAccuracy: string;
+    aiAccuracy: string;
     userAhead: boolean;
     difference: string;
   };
@@ -41,9 +35,9 @@ interface PickLabData {
     sport: string;
     total: number;
     correct: number;
-    winRate: string;
+    accuracy: string;
   }>;
-  pendingPicks: Array<{
+  pendingReactions: Array<{
     id: string;
     matchId: string;
     choice: string;
@@ -54,8 +48,11 @@ interface PickLabData {
     machinePick: string;
     confidence: number;
     status: string;
+    communityAgree: number;
+    communityDisagree: number;
+    communityAgreePercent: string;
   }>;
-  recentPicks: Array<{
+  recentResults: Array<{
     id: string;
     matchId: string;
     choice: string;
@@ -83,8 +80,40 @@ interface LeaderboardEntry {
   winsVsMachine: number;
 }
 
+interface AvailablePrediction {
+  id: string;
+  matchId: string;
+  matchup: string;
+  league: string;
+  sport: string;
+  machinePick: string;
+  confidence: number;
+  startTime: string;
+  communityAgree: number;
+  communityDisagree: number;
+}
+
+function getTimeUntilGame(startTime: string) {
+  const now = new Date();
+  const start = new Date(startTime);
+  const hours = differenceInHours(start, now);
+  const minutes = differenceInMinutes(start, now) % 60;
+  
+  if (hours < 0 || (hours === 0 && minutes < 0)) {
+    return "In Progress";
+  }
+  
+  if (hours > 24) {
+    const days = Math.floor(hours / 24);
+    return `${days}d ${hours % 24}h`;
+  }
+  
+  return `${hours}h ${minutes}m`;
+}
+
 export default function PickLab() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: pickLab, isLoading } = useQuery<PickLabData>({
     queryKey: ['/api/pick-lab'],
@@ -95,10 +124,35 @@ export default function PickLab() {
     queryKey: ['/api/pick-lab/leaderboard'],
   });
 
+  const { data: availablePredictions } = useQuery<AvailablePrediction[]>({
+    queryKey: ['/api/pick-lab/available'],
+    enabled: isAuthenticated,
+  });
+
+  const pickMutation = useMutation({
+    mutationFn: async ({ matchId, choice }: { matchId: string; choice: string }) => {
+      return apiRequest('POST', '/api/picks', { matchId, choice });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pick-lab'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/pick-lab/available'] });
+    },
+  });
+
+  const removePick = useMutation({
+    mutationFn: async (matchId: string) => {
+      return apiRequest('DELETE', `/api/picks/${matchId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/pick-lab'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/pick-lab/available'] });
+    },
+  });
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background p-6">
-        <div className="max-w-7xl mx-auto">
+        <div className="max-w-4xl mx-auto">
           <div className="p-8 text-center font-mono text-muted-foreground" data-testid="text-loading">
             LOADING...
           </div>
@@ -111,54 +165,48 @@ export default function PickLab() {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-4xl mx-auto space-y-6">
-          <div className="border-2 border-foreground p-6 rounded-none bg-background">
+          <div className="border-2 border-foreground p-6">
             <h1 className="text-2xl font-mono font-bold mb-2" data-testid="text-title">
               PICK LAB
             </h1>
             <p className="text-sm font-mono text-muted-foreground">
-              TRACK YOUR PREDICTION PERFORMANCE VS THE AI
+              REACT TO AI PREDICTIONS - TRACK YOUR ACCURACY
             </p>
           </div>
           
-          <Card className="rounded-none border-2 border-foreground">
-            <CardContent className="p-8 text-center">
-              <div className="text-muted-foreground font-mono mb-4">
-                SIGN IN TO TRACK YOUR PICKS
-              </div>
-              <p className="text-sm text-muted-foreground font-mono">
-                Make predictions on upcoming matches and see how you stack up against The Machine.
-              </p>
-            </CardContent>
-          </Card>
+          <div className="border border-foreground p-8 text-center">
+            <div className="text-muted-foreground font-mono mb-4">
+              SIGN IN TO TRACK YOUR REACTIONS
+            </div>
+            <p className="text-sm text-muted-foreground font-mono">
+              Agree or disagree with AI predictions and see if you can beat the machine.
+            </p>
+          </div>
 
           {leaderboard && leaderboard.length > 0 && (
-            <Card className="rounded-none border-2 border-foreground" data-testid="card-leaderboard">
-              <CardHeader>
-                <CardTitle className="font-mono font-bold flex items-center gap-2">
-                  <Trophy className="h-5 w-5" />
-                  TOP PREDICTORS
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2 font-mono text-sm">
-                  {leaderboard.slice(0, 10).map((entry) => (
-                    <div key={entry.userId} className="flex justify-between items-center p-2 border border-foreground/30 rounded-none" data-testid={`row-leaderboard-${entry.position}`}>
-                      <div className="flex items-center gap-3">
-                        <span className="text-muted-foreground w-6">#{entry.position}</span>
-                        <Link href={`/profile/${entry.userId}`} className="hover:underline">
-                          {entry.username}
-                        </Link>
-                        <RankTag rank={entry.rank} />
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-muted-foreground">{entry.totalPicks} picks</span>
-                        <span className="font-bold">{entry.winRate}%</span>
-                      </div>
+            <div className="border border-foreground p-4" data-testid="card-leaderboard">
+              <h2 className="font-mono font-bold mb-4 flex items-center gap-2">
+                <Target className="h-5 w-5" />
+                TOP PREDICTORS
+              </h2>
+              <div className="space-y-2 font-mono text-sm">
+                {leaderboard.slice(0, 10).map((entry) => (
+                  <div key={entry.userId} className="flex justify-between items-center p-2 border border-foreground/30" data-testid={`row-leaderboard-${entry.position}`}>
+                    <div className="flex items-center gap-3">
+                      <span className="text-muted-foreground w-6">#{entry.position}</span>
+                      <Link href={`/profile/${entry.userId}`} className="hover:underline">
+                        {entry.username}
+                      </Link>
+                      <RankTag rank={entry.rank} />
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+                    <div className="flex items-center gap-4">
+                      <span className="text-muted-foreground">{entry.totalPicks} picks</span>
+                      <span className="font-bold">{entry.winRate}%</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -168,7 +216,7 @@ export default function PickLab() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background p-6">
-        <div className="max-w-7xl mx-auto">
+        <div className="max-w-4xl mx-auto">
           <div className="p-8 text-center font-mono text-muted-foreground" data-testid="text-loading">
             LOADING PICK LAB...
           </div>
@@ -177,282 +225,300 @@ export default function PickLab() {
     );
   }
 
-  if (!pickLab) {
-    return (
-      <div className="min-h-screen bg-background p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="p-8 text-center font-mono text-muted-foreground">
-            NO PICK DATA AVAILABLE
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const accuracy = pickLab?.stats.accuracy ? parseFloat(pickLab.stats.accuracy) : 0;
+  const aiAccuracy = pickLab?.comparison.aiAccuracy ? parseFloat(pickLab.comparison.aiAccuracy) : 60;
+  const vsAiDiff = accuracy - aiAccuracy;
 
   return (
-    <div className="min-h-screen bg-background p-3 sm:p-6">
-      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
-        <div className="border-2 border-foreground p-4 sm:p-6 rounded-none bg-background">
-          <h1 className="text-xl sm:text-2xl font-mono font-bold mb-2" data-testid="text-title">
+    <div className="min-h-screen bg-background p-3 sm:p-6 font-mono">
+      <div className="max-w-4xl mx-auto space-y-4">
+        
+        {/* Header with Stats */}
+        <div className="border-2 border-foreground p-4">
+          <h1 className="text-xl sm:text-2xl font-bold mb-4" data-testid="text-title">
             PICK LAB
           </h1>
-          <p className="text-xs sm:text-sm font-mono text-muted-foreground">
-            YOUR PREDICTION PERFORMANCE VS THE MACHINE
-          </p>
-        </div>
-
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <Card className="rounded-none border-2 border-foreground" data-testid="card-bankroll">
-            <CardHeader className="flex flex-row items-center justify-between gap-1 space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-mono font-bold">BANKROLL</CardTitle>
-              <DollarSign className="h-4 w-4" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-lg sm:text-2xl font-mono font-bold" data-testid="text-bankroll">
-                ${pickLab.bankroll.current}
+          
+          {/* Stats Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+            <div data-testid="stat-accuracy">
+              <div className="text-xs text-muted-foreground mb-1">ACCURACY</div>
+              <div className="text-xl flex items-center gap-1">
+                <Target className="h-5 w-5" />
+                {accuracy}%
               </div>
-              <p className={`text-xs font-mono ${pickLab.bankroll.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                {pickLab.bankroll.profit >= 0 ? '+' : ''}{pickLab.bankroll.profit}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-none border-2 border-foreground" data-testid="card-record">
-            <CardHeader className="flex flex-row items-center justify-between gap-1 space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-mono font-bold">RECORD</CardTitle>
-              <Target className="h-4 w-4" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-lg sm:text-2xl font-mono font-bold" data-testid="text-record">
-                {pickLab.stats.correctPicks}W-{pickLab.stats.totalPicks - pickLab.stats.correctPicks}L
-              </div>
-              <p className="text-xs font-mono text-muted-foreground">
-                {pickLab.stats.winRate}% win rate
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-none border-2 border-foreground" data-testid="card-roi">
-            <CardHeader className="flex flex-row items-center justify-between gap-1 space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-mono font-bold">ROI</CardTitle>
-              <TrendingUp className="h-4 w-4" />
-            </CardHeader>
-            <CardContent>
-              <div className={`text-lg sm:text-2xl font-mono font-bold ${parseFloat(pickLab.bankroll.roi) >= 0 ? '' : 'text-red-500'}`} data-testid="text-roi">
-                {parseFloat(pickLab.bankroll.roi) >= 0 ? '+' : ''}{pickLab.bankroll.roi}%
-              </div>
-              <p className="text-xs font-mono text-muted-foreground">
-                lifetime
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-none border-2 border-foreground" data-testid="card-streak">
-            <CardHeader className="flex flex-row items-center justify-between gap-1 space-y-0 pb-2">
-              <CardTitle className="text-xs sm:text-sm font-mono font-bold">STREAK</CardTitle>
-              <Activity className="h-4 w-4" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-lg sm:text-2xl font-mono font-bold flex items-center gap-1" data-testid="text-streak">
-                {pickLab.stats.currentStreak}
-              </div>
-              <p className="text-xs font-mono text-muted-foreground">
-                {pickLab.stats.streakType === 'win' ? 'winning' : pickLab.stats.streakType === 'loss' ? 'losing' : 'none'} | best: {pickLab.stats.bestStreak}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* You vs AI Comparison */}
-        <Card className="rounded-none border-2 border-foreground" data-testid="card-comparison">
-          <CardHeader>
-            <CardTitle className="font-mono font-bold">YOU VS THE MACHINE</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between font-mono">
-              <div className="text-center flex-1">
-                <div className="text-2xl sm:text-4xl font-bold">{pickLab.comparison.userWinRate}%</div>
-                <div className="text-xs text-muted-foreground mt-1">YOUR WIN RATE</div>
-              </div>
-              <div className="text-center px-4">
-                <div className={`text-lg font-bold ${pickLab.comparison.userAhead ? 'text-green-500' : 'text-red-500'}`}>
-                  {pickLab.comparison.userAhead ? (
-                    <TrendingUp className="h-8 w-8 mx-auto" />
-                  ) : (
-                    <TrendingDown className="h-8 w-8 mx-auto" />
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground mt-1">
-                  {pickLab.comparison.difference}% {pickLab.comparison.userAhead ? 'AHEAD' : 'BEHIND'}
-                </div>
-              </div>
-              <div className="text-center flex-1">
-                <div className="text-2xl sm:text-4xl font-bold">{pickLab.comparison.aiWinRate}%</div>
-                <div className="text-xs text-muted-foreground mt-1">AI WIN RATE</div>
+              <div className="text-xs text-muted-foreground">
+                {pickLab?.stats.correct || 0}/{pickLab?.stats.graded || 0} correct
               </div>
             </div>
-            <div className="mt-4 pt-4 border-t border-foreground/20 text-center">
-              <span className="font-mono text-sm text-muted-foreground">
-                Machine Slayer Count: <span className="text-foreground font-bold">{pickLab.stats.winsVsMachine}</span>
-              </span>
+            
+            <div data-testid="stat-record">
+              <div className="text-xs text-muted-foreground mb-1">RECORD</div>
+              <div className="text-xl">
+                {pickLab?.stats.correct || 0}W - {pickLab?.stats.incorrect || 0}L
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {pickLab?.stats.pending || 0} pending
+              </div>
             </div>
-          </CardContent>
-        </Card>
+            
+            <div data-testid="stat-vs-ai">
+              <div className="text-xs text-muted-foreground mb-1">VS AI</div>
+              <div className={`text-xl ${vsAiDiff > 0 ? 'text-green-500' : vsAiDiff < 0 ? 'text-red-500' : ''}`}>
+                {vsAiDiff > 0 ? '+' : ''}{vsAiDiff.toFixed(1)}%
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {vsAiDiff > 0 ? "Beating the AI!" : `AI: ${aiAccuracy}%`}
+              </div>
+            </div>
+            
+            <div data-testid="stat-streak">
+              <div className="text-xs text-muted-foreground mb-1">STREAK</div>
+              <div className="text-xl flex items-center gap-1">
+                <Activity className="h-5 w-5" />
+                {pickLab?.stats.currentStreak || 0}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {pickLab?.stats.streakType === 'correct' ? 'correct' : pickLab?.stats.streakType === 'incorrect' ? 'incorrect' : 'none'} | best: {pickLab?.stats.bestStreak || 0}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-xs text-muted-foreground pt-3 border-t border-foreground/30">
+            Total reactions: {pickLab?.stats.totalReactions || 0} | Machine Slayer Count: {pickLab?.stats.winsVsMachine || 0}
+          </div>
+        </div>
+
+        {/* Available Picks - Predictions to react to */}
+        {availablePredictions && availablePredictions.length > 0 && (
+          <div className="border-2 border-foreground p-4" data-testid="section-available">
+            <h2 className="text-sm font-bold mb-3">AVAILABLE PICKS ({availablePredictions.length})</h2>
+            <div className="space-y-3">
+              {availablePredictions.slice(0, 8).map((pred) => {
+                const totalCommunity = pred.communityAgree + pred.communityDisagree;
+                const agreePercent = totalCommunity > 0 ? ((pred.communityAgree / totalCommunity) * 100).toFixed(1) : '0';
+                
+                return (
+                  <div key={pred.id} className="border border-foreground p-4" data-testid={`available-${pred.id}`}>
+                    <div className="flex justify-between items-start mb-3">
+                      <div className="flex-1">
+                        <div className="text-xs text-muted-foreground mb-1">
+                          {pred.matchup} | {pred.league}
+                        </div>
+                        <div className="text-lg">{pred.machinePick}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {pred.confidence >= 70 && <TrendingUp className="h-4 w-4" />}
+                        {pred.confidence < 55 && <TrendingDown className="h-4 w-4" />}
+                        <span className="text-xs uppercase px-2 py-1 border border-foreground">
+                          {pred.confidence >= 70 ? 'HIGH' : pred.confidence >= 55 ? 'MEDIUM' : 'LOW'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Community Sentiment */}
+                    {totalCommunity > 0 && (
+                      <div className="text-sm mb-3 pb-3 border-b border-foreground/30">
+                        <span className="text-muted-foreground">COMMUNITY: </span>
+                        <ThumbsUp className="h-3 w-3 inline" /> {pred.communityAgree} <ThumbsDown className="h-3 w-3 inline ml-2" /> {pred.communityDisagree}
+                        <span className="text-muted-foreground"> ({agreePercent}% agree)</span>
+                      </div>
+                    )}
+
+                    {/* Reaction Buttons */}
+                    <div className="flex gap-3">
+                      <button
+                        onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'AGREE' })}
+                        className="flex-1 border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
+                        disabled={pickMutation.isPending}
+                        data-testid={`btn-agree-${pred.id}`}
+                      >
+                        <ThumbsUp className="h-5 w-5" />
+                        AGREE
+                      </button>
+                      <button
+                        onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'DISAGREE' })}
+                        className="flex-1 border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
+                        disabled={pickMutation.isPending}
+                        data-testid={`btn-disagree-${pred.id}`}
+                      >
+                        <ThumbsDown className="h-5 w-5" />
+                        DISAGREE
+                      </button>
+                    </div>
+
+                    <div className="text-xs text-muted-foreground mt-3">
+                      Starts in: {getTimeUntilGame(pred.startTime)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Pending Reactions */}
+        {pickLab?.pendingReactions && pickLab.pendingReactions.length > 0 && (
+          <div className="border border-yellow-500/50 p-4" data-testid="section-pending">
+            <h2 className="text-sm font-bold mb-3 flex items-center gap-2">
+              <Clock className="h-4 w-4 text-yellow-500" />
+              YOUR PENDING REACTIONS ({pickLab.pendingReactions.length})
+            </h2>
+            <div className="space-y-3">
+              {pickLab.pendingReactions.map((pick) => (
+                <div key={pick.id} className="border border-foreground/50 p-3" data-testid={`pending-${pick.id}`}>
+                  <div className="flex justify-between items-start mb-2">
+                    <div className="flex-1">
+                      <div className="text-xs text-muted-foreground mb-1">
+                        {pick.matchup} | {pick.league}
+                      </div>
+                      <div className="text-sm">AI Pick: {pick.machinePick}</div>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Starts in: {getTimeUntilGame(pick.startTime)}
+                    </div>
+                  </div>
+                  
+                  {/* Community Sentiment */}
+                  <div className="text-xs text-muted-foreground mb-2 pb-2 border-b border-foreground/20">
+                    COMMUNITY: <ThumbsUp className="h-3 w-3 inline" /> {pick.communityAgree} <ThumbsDown className="h-3 w-3 inline ml-2" /> {pick.communityDisagree} ({pick.communityAgreePercent}% agree)
+                  </div>
+                  
+                  <div className="flex gap-3 items-center">
+                    <div className="flex-1 text-sm">
+                      YOU {pick.choice === 'AGREE' ? (
+                        <><ThumbsUp className="h-4 w-4 inline mx-1" /> AGREED</>
+                      ) : (
+                        <><ThumbsDown className="h-4 w-4 inline mx-1" /> DISAGREED</>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => pickMutation.mutate({ 
+                        matchId: pick.matchId, 
+                        choice: pick.choice === 'AGREE' ? 'DISAGREE' : 'AGREE' 
+                      })}
+                      className="border border-foreground/50 px-3 py-1 text-xs hover-elevate"
+                      disabled={pickMutation.isPending}
+                      data-testid={`btn-change-${pick.id}`}
+                    >
+                      CHANGE
+                    </button>
+                    <button
+                      onClick={() => removePick.mutate(pick.matchId)}
+                      className="border border-foreground/50 px-3 py-1 text-xs hover-elevate"
+                      disabled={removePick.isPending}
+                      data-testid={`btn-remove-${pick.id}`}
+                    >
+                      REMOVE
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Recent Results */}
+        {pickLab?.recentResults && pickLab.recentResults.length > 0 && (
+          <div className="border border-foreground p-4" data-testid="section-results">
+            <h2 className="text-sm font-bold mb-3">RECENT RESULTS</h2>
+            <div className="space-y-2">
+              {pickLab.recentResults.slice(0, 10).map((result) => (
+                <div
+                  key={result.id}
+                  className={`text-sm p-3 border ${
+                    result.userWasCorrect 
+                      ? 'border-green-500/50 bg-green-500/5' 
+                      : 'border-red-500/50 bg-red-500/5 opacity-70'
+                  }`}
+                  data-testid={`result-${result.id}`}
+                >
+                  <div className="flex justify-between items-center">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        {result.userWasCorrect ? (
+                          <Check className="h-4 w-4 text-green-500" />
+                        ) : (
+                          <X className="h-4 w-4 text-red-500" />
+                        )}
+                        <span>{result.machinePick}</span>
+                        <span className="text-muted-foreground">|</span>
+                        <span>You {result.choice === 'AGREE' ? <ThumbsUp className="h-3 w-3 inline" /> : <ThumbsDown className="h-3 w-3 inline" />}</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        {result.matchup} | Final: {result.scoreAway}-{result.scoreHome}
+                      </div>
+                    </div>
+                    <div className="text-xs">
+                      {result.userWasCorrect ? (
+                        <span className="text-green-500">CORRECT</span>
+                      ) : (
+                        <span className="text-red-500">INCORRECT</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Sport Breakdown */}
-        {pickLab.sportBreakdown.length > 0 && (
-          <Card className="rounded-none border-2 border-foreground" data-testid="card-sports">
-            <CardHeader>
-              <CardTitle className="font-mono font-bold">SPORT BREAKDOWN</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
-                {pickLab.sportBreakdown.map(sport => (
-                  <div key={sport.sport} className="p-3 border border-foreground rounded-none text-center" data-testid={`sport-${sport.sport}`}>
-                    <div className="text-xs text-muted-foreground mb-1">{sport.sport}</div>
-                    <div className="text-xl font-bold">{sport.winRate}%</div>
-                    <div className="text-xs text-muted-foreground">{sport.correct}/{sport.total}</div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+        {pickLab?.sportBreakdown && pickLab.sportBreakdown.length > 0 && (
+          <div className="border border-foreground p-4" data-testid="section-sports">
+            <h2 className="text-sm font-bold mb-3">ACCURACY BY SPORT</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {pickLab.sportBreakdown.map(sport => (
+                <div key={sport.sport} className="p-3 border border-foreground/50 text-center" data-testid={`sport-${sport.sport}`}>
+                  <div className="text-xs text-muted-foreground mb-1">{sport.sport}</div>
+                  <div className="text-xl font-bold">{sport.accuracy}%</div>
+                  <div className="text-xs text-muted-foreground">{sport.correct}/{sport.total}</div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
-
-        {/* Pending Picks */}
-        {pickLab.pendingPicks.length > 0 && (
-          <Card className="rounded-none border-2 border-yellow-500" data-testid="card-pending">
-            <CardHeader>
-              <CardTitle className="font-mono font-bold flex items-center gap-2">
-                <Clock className="h-5 w-5 text-yellow-500" />
-                PENDING PICKS ({pickLab.pendingPicks.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2 font-mono text-sm">
-                {pickLab.pendingPicks.map((pick) => (
-                  <div
-                    key={pick.id}
-                    className="flex justify-between items-center p-3 border border-foreground/30 rounded-none"
-                    data-testid={`row-pending-${pick.id}`}
-                  >
-                    <div className="flex-1">
-                      <div className="text-xs text-muted-foreground mb-1">{pick.league}</div>
-                      <div className="font-bold">{pick.matchup}</div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className={`px-2 py-1 text-xs ${pick.choice === 'AGREE' ? 'bg-green-500/20 text-green-500' : 'bg-red-500/20 text-red-500'}`}>
-                        {pick.choice}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(pick.startTime), 'MMM d, h:mm a')}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Recent Picks */}
-        <Card className="rounded-none border-2 border-foreground" data-testid="card-recent">
-          <CardHeader>
-            <CardTitle className="font-mono font-bold">RECENT PICKS</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {pickLab.recentPicks.length === 0 ? (
-              <div className="p-8 text-center font-mono text-muted-foreground">
-                NO GRADED PICKS YET
-              </div>
-            ) : (
-              <div className="space-y-2 font-mono text-sm">
-                {pickLab.recentPicks.map((pick) => (
-                  <div
-                    key={pick.id}
-                    className={`flex justify-between items-center p-3 border rounded-none ${
-                      pick.userWasCorrect ? 'border-green-500/50 bg-green-500/5' : 'border-red-500/50 bg-red-500/5'
-                    }`}
-                    data-testid={`row-pick-${pick.id}`}
-                  >
-                    <div className="flex-1">
-                      <div className="text-xs text-muted-foreground mb-1">{pick.league}</div>
-                      <div className="font-bold">{pick.matchup}</div>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        Final: {pick.scoreAway} - {pick.scoreHome}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className={`px-2 py-1 text-xs ${pick.choice === 'AGREE' ? 'bg-green-500/20 text-green-500' : 'bg-red-500/20 text-red-500'}`}>
-                          {pick.choice}
-                        </span>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          AI: {pick.isMachineCorrect ? 'Correct' : 'Wrong'}
-                        </div>
-                      </div>
-                      <div className={`flex items-center gap-1 ${pick.userWasCorrect ? 'text-green-500' : 'text-red-500'}`}>
-                        {pick.userWasCorrect ? <Check className="h-5 w-5" /> : <X className="h-5 w-5" />}
-                        <span className="font-bold">
-                          {pick.choice === 'AGREE' 
-                            ? (pick.userWasCorrect ? '+$20' : '-$20')
-                            : (pick.userWasCorrect ? '+$40' : '-$20')
-                          }
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
 
         {/* Leaderboard */}
         {leaderboard && leaderboard.length > 0 && (
-          <Card className="rounded-none border-2 border-foreground" data-testid="card-leaderboard">
-            <CardHeader>
-              <CardTitle className="font-mono font-bold flex items-center gap-2">
-                <Trophy className="h-5 w-5" />
-                ACCURACY LEADERBOARD
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2 font-mono text-sm">
-                {leaderboard.slice(0, 20).map((entry) => (
-                  <div 
-                    key={entry.userId} 
-                    className={`flex justify-between items-center p-2 border rounded-none ${
-                      entry.userId === pickLab.user.id ? 'border-foreground bg-foreground/10' : 'border-foreground/30'
-                    }`}
-                    data-testid={`row-leaderboard-${entry.position}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="text-muted-foreground w-6">#{entry.position}</span>
-                      <Link href={`/profile/${entry.userId}`} className="hover:underline">
-                        {entry.username}
-                      </Link>
-                      <RankTag rank={entry.rank} />
-                      {entry.userId === pickLab.user.id && (
-                        <span className="text-xs text-muted-foreground">(you)</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="text-muted-foreground">{entry.totalPicks} picks</span>
-                      <span className="font-bold">{entry.winRate}%</span>
-                    </div>
+          <div className="border border-foreground p-4" data-testid="section-leaderboard">
+            <h2 className="text-sm font-bold mb-3 flex items-center gap-2">
+              <Target className="h-4 w-4" />
+              TOP PREDICTORS
+            </h2>
+            <div className="space-y-2 text-sm">
+              {leaderboard.slice(0, 10).map((entry) => (
+                <div 
+                  key={entry.userId} 
+                  className={`flex justify-between items-center p-2 border ${
+                    entry.userId === pickLab?.user.id ? 'border-foreground bg-foreground/10' : 'border-foreground/30'
+                  }`}
+                  data-testid={`leaderboard-${entry.position}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-muted-foreground w-6">#{entry.position}</span>
+                    <Link href={`/profile/${entry.userId}`} className="hover:underline">
+                      {entry.username}
+                    </Link>
+                    <RankTag rank={entry.rank} />
+                    {entry.userId === pickLab?.user.id && (
+                      <span className="text-xs text-muted-foreground">(you)</span>
+                    )}
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+                  <div className="flex items-center gap-4">
+                    <span className="text-muted-foreground">{entry.totalPicks} picks</span>
+                    <span className="font-bold">{entry.winRate}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* Footer */}
-        <div className="border border-foreground/50 p-4 text-xs font-mono text-muted-foreground">
-          <div>Simulated $1,000 bankroll | $20 flat stake | AGREE: +$20 win/-$20 loss | DISAGREE: +$40 win/-$20 loss</div>
-          <div className="mt-1">Minimum 10 picks required for leaderboard | Win rate calculated on graded picks only</div>
+        <div className="border border-foreground/50 p-4 text-xs text-muted-foreground">
+          <div>React to AI predictions with AGREE/DISAGREE | Track your accuracy vs the machine</div>
+          <div className="mt-1">Reactions graded when games finish | Minimum 10 graded picks for leaderboard</div>
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-job
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions } from "@shared/schema";
-import { eq, sql, desc, and, or, inArray, lte, gte, isNull } from "drizzle-orm";
+import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes } from "./admin-routes";
@@ -754,7 +754,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const existingPick = await storage.getUserPickForMatch(userId, validated.matchId);
       if (existingPick) {
-        return res.status(400).json({ message: "Pick already made for this match" });
+        // Allow updating pick choice before game starts
+        const { db } = await import("./db");
+        const { picks } = await import("@shared/schema");
+        const { eq } = await import("drizzle-orm");
+        
+        await db.update(picks)
+          .set({ choice: validated.choice })
+          .where(eq(picks.id, existingPick.id));
+        
+        return res.json({ success: true, updated: true });
       }
 
       // Fetch user for username generation
@@ -933,7 +942,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // DELETE pick endpoint - allows changing pick if Second Chance was used
+  // DELETE pick endpoint - allows removing pick before game starts
   app.delete('/api/picks/:matchId', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -945,11 +954,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "No pick found for this match" });
       }
 
-      // Verify Second Chance was used on this pick
-      if (!existingPick.usedSecondChance) {
-        return res.status(403).json({ message: "Can only change picks when Second Chance was used" });
-      }
-
       // Verify match hasn't started yet
       const match = await storage.getMatch(matchId);
       if (!match) {
@@ -959,7 +963,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const currentTime = Date.now();
       const matchStartTime = new Date(match.startTime).getTime();
       if (currentTime > matchStartTime) {
-        return res.status(400).json({ message: "Cannot change pick after match has started" });
+        return res.status(400).json({ message: "Cannot remove pick after match has started" });
       }
 
       // Delete the pick
@@ -969,7 +973,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await db.delete(picks).where(eq(picks.id, existingPick.id));
 
-      res.json({ success: true, message: "Pick deleted. You can now make a new pick." });
+      res.json({ success: true, message: "Pick removed successfully." });
     } catch (error) {
       console.error("Error deleting pick:", error);
       res.status(500).json({ message: "Failed to delete pick" });
@@ -6452,6 +6456,114 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching pick lab leaderboard:", error);
       res.status(500).json({ message: "Failed to fetch leaderboard" });
+    }
+  });
+
+  // Pick Lab Available Predictions - predictions user hasn't reacted to yet
+  app.get('/api/pick-lab/available', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      
+      // Get upcoming scheduled matches with predictions that user hasn't picked yet
+      const now = new Date();
+      
+      // First, get all user's existing picks on scheduled matches
+      const userPicks = await db
+        .select({ matchId: picks.matchId })
+        .from(picks)
+        .where(eq(picks.userId, userId));
+      
+      const pickedMatchIds = new Set(userPicks.map(p => p.matchId));
+      
+      // Get upcoming predictions with match details
+      const upcomingPredictions = await db
+        .select({
+          matchId: predictions.matchId,
+          machinePick: predictions.machinePick,
+          confidencePct: predictions.confidencePct,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          sport: matches.sport,
+          league: matches.league,
+          startTime: matches.startTime,
+          status: matches.status,
+        })
+        .from(predictions)
+        .innerJoin(matches, eq(predictions.matchId, matches.id))
+        .where(
+          and(
+            eq(matches.status, 'SCHEDULED'),
+            gt(matches.startTime, now)
+          )
+        )
+        .orderBy(asc(matches.startTime))
+        .limit(20);
+      
+      // Filter out matches user already picked
+      const availablePredictions = upcomingPredictions.filter(
+        p => !pickedMatchIds.has(p.matchId)
+      );
+      
+      if (availablePredictions.length === 0) {
+        return res.json([]);
+      }
+      
+      // Get team data
+      const teamIdSet = new Set<string>();
+      availablePredictions.forEach(p => {
+        teamIdSet.add(p.homeTeamId);
+        teamIdSet.add(p.awayTeamId);
+      });
+      const teamIds = Array.from(teamIdSet);
+      
+      const teamsData = await db.select().from(teams).where(inArray(teams.id, teamIds));
+      const teamMap = new Map(teamsData.map(t => [t.id, t]));
+      
+      // Get community counts for these matches
+      const matchIds = availablePredictions.map(p => p.matchId);
+      const communityPicks = await db
+        .select({
+          matchId: picks.matchId,
+          choice: picks.choice,
+        })
+        .from(picks)
+        .where(inArray(picks.matchId, matchIds));
+      
+      const communityCounts: Record<string, { agree: number; disagree: number }> = {};
+      for (const p of communityPicks) {
+        if (!communityCounts[p.matchId]) {
+          communityCounts[p.matchId] = { agree: 0, disagree: 0 };
+        }
+        if (p.choice === 'AGREE') {
+          communityCounts[p.matchId].agree++;
+        } else {
+          communityCounts[p.matchId].disagree++;
+        }
+      }
+      
+      const result = availablePredictions.map(pred => {
+        const homeTeam = teamMap.get(pred.homeTeamId);
+        const awayTeam = teamMap.get(pred.awayTeamId);
+        const community = communityCounts[pred.matchId] || { agree: 0, disagree: 0 };
+        
+        return {
+          id: pred.matchId,
+          matchId: pred.matchId,
+          matchup: `${awayTeam?.name || 'TBD'} @ ${homeTeam?.name || 'TBD'}`,
+          league: pred.league,
+          sport: pred.sport,
+          machinePick: pred.machinePick,
+          confidence: pred.confidencePct,
+          startTime: pred.startTime,
+          communityAgree: community.agree,
+          communityDisagree: community.disagree,
+        };
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching available predictions:", error);
+      res.status(500).json({ message: "Failed to fetch available predictions" });
     }
   });
 
