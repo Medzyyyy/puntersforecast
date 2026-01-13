@@ -45,7 +45,10 @@ interface PickLabData {
     league: string;
     matchup: string;
     startTime: string;
-    machinePick: string;
+    pick: string; // Spread/over-under format: "Lakers -3.5", "Over 218.5"
+    betType?: string;
+    line?: number;
+    odds?: number;
     confidence: number;
     status: string;
     communityAgree: number;
@@ -59,7 +62,9 @@ interface PickLabData {
     sport: string;
     league: string;
     matchup: string;
-    machinePick: string;
+    pick: string; // Spread/over-under format
+    betType?: string;
+    line?: number;
     confidence: number;
     scoreHome: number;
     scoreAway: number;
@@ -86,8 +91,12 @@ interface AvailablePrediction {
   matchup: string;
   league: string;
   sport: string;
-  machinePick: string;
+  pick: string; // Spread/over-under format: "Lakers -3.5", "Over 218.5"
+  betType: string;
+  line: number | null;
+  odds: number;
   confidence: number;
+  confidenceLevel: 'high' | 'medium' | 'low';
   startTime: string;
   communityAgree: number;
   communityDisagree: number;
@@ -305,7 +314,7 @@ export default function PickLab() {
                         <div className="text-xs text-muted-foreground mb-1">
                           {pred.matchup} | {pred.league}
                         </div>
-                        <div className="text-lg">{pred.machinePick}</div>
+                        <div className="text-lg">{pred.pick}</div>
                       </div>
                       <div className="flex items-center gap-2">
                         {pred.confidence >= 70 && <TrendingUp className="h-4 w-4" />}
@@ -372,7 +381,7 @@ export default function PickLab() {
                       <div className="text-xs text-muted-foreground mb-1">
                         {pick.matchup} | {pick.league}
                       </div>
-                      <div className="text-sm">AI Pick: {pick.machinePick}</div>
+                      <div className="text-sm">AI Pick: {pick.pick}</div>
                     </div>
                     <div className="text-xs text-muted-foreground">
                       Starts in: {getTimeUntilGame(pick.startTime)}
@@ -441,7 +450,7 @@ export default function PickLab() {
                         ) : (
                           <X className="h-4 w-4 text-red-500" />
                         )}
-                        <span>{result.machinePick}</span>
+                        <span>{result.pick}</span>
                         <span className="text-muted-foreground">|</span>
                         <span>You {result.choice === 'AGREE' ? <ThumbsUp className="h-3 w-3 inline" /> : <ThumbsDown className="h-3 w-3 inline" />}</span>
                       </div>

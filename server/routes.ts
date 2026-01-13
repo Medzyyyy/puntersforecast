@@ -13,7 +13,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -6191,7 +6191,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "User not found" });
       }
 
-      // Get all user picks with grading info
+      // Get all user picks with grading info (one pick per match)
       const allUserPicks = await db
         .select({
           pickId: picks.id,
@@ -6217,6 +6217,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .leftJoin(grading, eq(picks.matchId, grading.matchId))
         .where(eq(picks.userId, userId))
         .orderBy(desc(picks.createdAt));
+      
+      // Get value bets for these matches (for spread/over-under format display)
+      // Only get ONE bet per match to avoid duplicates
+      const userMatchIds = allUserPicks.map(p => p.matchId);
+      const valueBetsData = userMatchIds.length > 0 ? await db
+        .select({
+          matchId: valueBets.matchId,
+          betType: valueBets.betType,
+          selection: valueBets.selection,
+          line: valueBets.line,
+          odds: valueBets.odds,
+          confidence: valueBets.confidence,
+        })
+        .from(valueBets)
+        .where(inArray(valueBets.matchId, userMatchIds))
+        : [];
+      
+      // Create a map with ONE value bet per match (prefer spread over moneyline)
+      const valueBetMap = new Map<string, typeof valueBetsData[0]>();
+      for (const vb of valueBetsData) {
+        const existing = valueBetMap.get(vb.matchId);
+        if (!existing || 
+            (vb.betType === 'spread' && existing.betType !== 'spread') ||
+            (vb.betType === 'total' && existing.betType === 'moneyline')) {
+          valueBetMap.set(vb.matchId, vb);
+        }
+      }
 
       // Batch fetch team data
       const teamIdSet = new Set<string>();
@@ -6265,6 +6292,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       for (const pick of allUserPicks) {
         const homeTeam = teamMap.get(pick.homeTeamId);
         const awayTeam = teamMap.get(pick.awayTeamId);
+        const valueBet = valueBetMap.get(pick.matchId);
+        
+        // Format the pick display - use value bet format when available, else prediction
+        let formattedPick = pick.machinePick || '';
+        let betType = 'winner';
+        let line: number | null = null;
+        let odds: number | null = null;
+        let confidence = pick.confidencePct || 60;
+        
+        if (valueBet) {
+          betType = valueBet.betType;
+          line = valueBet.line;
+          odds = valueBet.odds;
+          confidence = Math.round(valueBet.confidence);
+          
+          const selection = (valueBet.selection || '').toLowerCase();
+          if (valueBet.betType === 'spread') {
+            const isHome = selection.startsWith('home');
+            const teamName = isHome ? homeTeam?.name : awayTeam?.name;
+            const spreadSign = valueBet.line && valueBet.line > 0 ? '+' : '';
+            formattedPick = `${teamName || 'Team'} ${spreadSign}${valueBet.line}`;
+          } else if (valueBet.betType === 'total') {
+            const direction = selection.includes('over') ? 'Over' : 'Under';
+            formattedPick = `${direction} ${valueBet.line}`;
+          } else if (valueBet.betType === 'moneyline') {
+            const isHome = selection === 'home';
+            const teamName = isHome ? homeTeam?.name : awayTeam?.name;
+            formattedPick = `${teamName || 'Team'} ML`;
+          }
+        }
         
         const pickData = {
           id: pick.pickId,
@@ -6276,8 +6333,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           homeTeam: homeTeam?.name || 'TBD',
           awayTeam: awayTeam?.name || 'TBD',
           startTime: pick.matchStartTime,
-          machinePick: pick.machinePick,
-          confidence: pick.confidencePct,
+          pick: formattedPick, // Using formatted spread/over-under when available
+          betType,
+          line,
+          odds,
+          confidence,
           status: pick.matchStatus,
           scoreHome: pick.scoreHome,
           scoreAway: pick.scoreAway,
@@ -6459,7 +6519,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Pick Lab Available Predictions - predictions user hasn't reacted to yet
+  // Pick Lab Available Predictions - predictions with spread/over-under format when available
   app.get('/api/pick-lab/available', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -6475,7 +6535,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const pickedMatchIds = new Set(userPicks.map(p => p.matchId));
       
-      // Get upcoming predictions with match details
+      // Get upcoming predictions with match details (primary source - one per match)
       const upcomingPredictions = await db
         .select({
           matchId: predictions.matchId,
@@ -6508,6 +6568,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json([]);
       }
       
+      // Get value bets for these matches (for spread/over-under format display)
+      // Only get ONE bet per match (prefer spread, then moneyline)
+      const matchIds = availablePredictions.map(p => p.matchId);
+      const valueBetsData = await db
+        .select({
+          matchId: valueBets.matchId,
+          betType: valueBets.betType,
+          selection: valueBets.selection,
+          line: valueBets.line,
+          odds: valueBets.odds,
+          confidence: valueBets.confidence,
+        })
+        .from(valueBets)
+        .where(
+          and(
+            inArray(valueBets.matchId, matchIds),
+            isNull(valueBets.outcome)
+          )
+        );
+      
+      // Create a map with ONE value bet per match (prefer spread over moneyline)
+      const valueBetMap = new Map<string, typeof valueBetsData[0]>();
+      for (const vb of valueBetsData) {
+        const existing = valueBetMap.get(vb.matchId);
+        // Prefer spread > total > moneyline
+        if (!existing || 
+            (vb.betType === 'spread' && existing.betType !== 'spread') ||
+            (vb.betType === 'total' && existing.betType === 'moneyline')) {
+          valueBetMap.set(vb.matchId, vb);
+        }
+      }
+      
       // Get team data
       const teamIdSet = new Set<string>();
       availablePredictions.forEach(p => {
@@ -6520,7 +6612,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamMap = new Map(teamsData.map(t => [t.id, t]));
       
       // Get community counts for these matches
-      const matchIds = availablePredictions.map(p => p.matchId);
       const communityPicks = await db
         .select({
           matchId: picks.matchId,
@@ -6541,19 +6632,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
+      // Format picks: use value bet format when available, fall back to prediction
       const result = availablePredictions.map(pred => {
         const homeTeam = teamMap.get(pred.homeTeamId);
         const awayTeam = teamMap.get(pred.awayTeamId);
         const community = communityCounts[pred.matchId] || { agree: 0, disagree: 0 };
+        const valueBet = valueBetMap.get(pred.matchId);
+        
+        // Format the pick display - use value bet if available, else prediction
+        let formattedPick = pred.machinePick || '';
+        let betType = 'winner';
+        let line: number | null = null;
+        let odds: number | null = null;
+        let confidence = pred.confidencePct || 60;
+        
+        if (valueBet) {
+          betType = valueBet.betType;
+          line = valueBet.line;
+          odds = valueBet.odds;
+          confidence = Math.round(valueBet.confidence);
+          
+          const selection = (valueBet.selection || '').toLowerCase();
+          if (valueBet.betType === 'spread') {
+            const isHome = selection.startsWith('home');
+            const teamName = isHome ? homeTeam?.name : awayTeam?.name;
+            const spreadSign = valueBet.line && valueBet.line > 0 ? '+' : '';
+            formattedPick = `${teamName || 'Team'} ${spreadSign}${valueBet.line}`;
+          } else if (valueBet.betType === 'total') {
+            const direction = selection.includes('over') ? 'Over' : 'Under';
+            formattedPick = `${direction} ${valueBet.line}`;
+          } else if (valueBet.betType === 'moneyline') {
+            const isHome = selection === 'home';
+            const teamName = isHome ? homeTeam?.name : awayTeam?.name;
+            formattedPick = `${teamName || 'Team'} ML`;
+          }
+        }
+        
+        // Format confidence level
+        const confidenceLevel = confidence >= 80 ? 'high' : confidence >= 65 ? 'medium' : 'low';
         
         return {
-          id: pred.matchId,
+          id: pred.matchId, // Use matchId as ID since picks are per-match
           matchId: pred.matchId,
           matchup: `${awayTeam?.name || 'TBD'} @ ${homeTeam?.name || 'TBD'}`,
           league: pred.league,
           sport: pred.sport,
-          machinePick: pred.machinePick,
-          confidence: pred.confidencePct,
+          pick: formattedPick,
+          betType,
+          line,
+          odds,
+          confidence,
+          confidenceLevel,
           startTime: pred.startTime,
           communityAgree: community.agree,
           communityDisagree: community.disagree,
