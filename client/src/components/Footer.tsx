@@ -29,6 +29,14 @@ export function Footer() {
               Terms of Service
             </Link>
             <Separator orientation="vertical" className="h-4" />
+            <Link 
+              href="/whitepaper" 
+              className="text-muted-foreground hover:text-foreground transition-colors"
+              data-testid="link-whitepaper"
+            >
+              Whitepaper
+            </Link>
+            <Separator orientation="vertical" className="h-4" />
             <a 
               href="mailto:admin@puntersforecast.com" 
               className="text-muted-foreground hover:text-foreground transition-colors"
