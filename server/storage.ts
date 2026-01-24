@@ -268,6 +268,7 @@ export interface IStorage {
   getUnreadNotificationCount(userId: string): Promise<number>;
   
   getLeaderboard(period: string, board: string): Promise<any[]>;
+  getActiveUsers(days: number): Promise<any[]>;
   getUserLeaderboardPosition(userId: string, period: string, board: string): Promise<{
     position: number | null;
     stars: number;
@@ -1832,6 +1833,37 @@ export class DatabaseStorage implements IStorage {
     }
 
     return [];
+  }
+
+  async getActiveUsers(days: number = 7): Promise<any[]> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - days);
+
+    const result = await db
+      .select({
+        userId: picks.userId,
+        username: users.username,
+        email: users.email,
+        rank: users.rank,
+        stars: users.stars,
+        activityCount: sql<number>`COUNT(*)`.as("activity_count"),
+        lastActive: sql<Date>`MAX(${picks.createdAt})`.as("last_active"),
+        subscriptionStatus: users.subscriptionStatus,
+        currentWeeklyChampion: users.currentWeeklyChampion,
+        currentMonthlyChampion: users.currentMonthlyChampion,
+      })
+      .from(picks)
+      .innerJoin(users, eq(picks.userId, users.id))
+      .where(gte(picks.createdAt, cutoffDate))
+      .groupBy(picks.userId, users.username, users.email, users.rank, users.stars, users.subscriptionStatus, users.currentWeeklyChampion, users.currentMonthlyChampion)
+      .orderBy(desc(sql`COUNT(*)`))
+      .limit(100);
+
+    return result.map(entry => ({
+      ...entry,
+      rank: calculateRank(entry.stars),
+      isPremium: entry.subscriptionStatus !== 'free',
+    }));
   }
 
   async getUserLeaderboardPosition(userId: string, period: string, board: string): Promise<{

@@ -1539,6 +1539,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Active users endpoint - users who made picks in the last N days
+  app.get('/api/leaderboards/active', async (req: any, res) => {
+    try {
+      const { days = 7 } = req.query;
+      const parsedDays = parseInt(days as string, 10);
+      const validDays = isNaN(parsedDays) || parsedDays < 1 || parsedDays > 30 ? 7 : parsedDays;
+      const activeUsers = await storage.getActiveUsers(validDays);
+      
+      const allAchievements = await storage.getAllAchievements();
+      
+      const activeUsersWithExtras = await Promise.all(
+        activeUsers.map(async (entry, index) => {
+          const userAchievements = await storage.getUserAchievements(entry.userId);
+          
+          const achievements = userAchievements
+            .map(ua => {
+              const achievement = allAchievements.find(a => a.id === ua.achievementId);
+              return achievement?.title || "";
+            })
+            .filter(title => title !== "");
+          
+          const { email, subscriptionStatus, ...safeEntry } = entry;
+          return {
+            ...safeEntry,
+            position: index + 1,
+            achievements,
+          };
+        })
+      );
+      
+      res.json(activeUsersWithExtras);
+    } catch (error) {
+      console.error("Error fetching active users:", error);
+      res.status(500).json({ message: "Failed to fetch active users" });
+    }
+  });
+
   // Admin endpoint to export weekly winners for prize distribution
   // TODO: Replace with proper role-based authorization system
   app.get('/api/admin/weekly-winners', isAuthenticated, async (req: any, res) => {
