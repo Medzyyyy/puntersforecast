@@ -1,0 +1,54 @@
+I need you to build a referral code system for my sports prediction platform PuntersForecast with the following requirements:
+
+CORE FUNCTIONALITY:
+- Each user gets a unique referral code (generate on account creation)
+- When a new user signs up with a referral code:
+  * New user receives 1 star bonus
+  * Referrer receives 1 star bonus
+- Referral codes should be easy to share (short, memorable format)
+
+EXPLOIT PREVENTION (CRITICAL):
+- Referral bonus only triggers if the new user makes at least 5 predictions (prevents fake account farming)
+- Track IP addresses - same IP cannot claim referral bonuses multiple times
+- Track device fingerprints if possible
+- Maximum 10 successful referrals per user per month (prevents mass farming)
+- New accounts must be active for 7 days before referrer gets the star (prevents immediate abandonment)
+- Email verification required before referral bonus is awarded
+- Flag suspicious patterns (multiple accounts from same IP/device)
+
+DATABASE SCHEMA NEEDED:
+- Add referral_code field to users table (unique, indexed)
+- Create referrals table with:
+  * referrer_id
+  * referred_user_id
+  * referral_code_used
+  * status (pending/completed/rejected)
+  * created_at
+  * completed_at
+  * ip_address
+  * prediction_count (tracks if they hit 5 predictions)
+
+TECH STACK:
+- Backend: Node.js + Express.js
+- Database: PostgreSQL + Drizzle ORM
+- Authentication: OIDC (OpenID Connect)
+
+UI REQUIREMENTS:
+- Dashboard section showing "My Referral Code" with copy button
+- Share buttons for Twitter, WhatsApp, Facebook with pre-filled message: "Join me on PuntersForecast and we both get a bonus star! Use code: [CODE] - Free sports predictions with real prizes: [LINK]"
+- Referral stats: "You've referred X users (Y pending, Z active)"
+- Input field on signup page for entering referral code (optional)
+- Visual feedback when referral bonus is awarded
+
+VALIDATION RULES:
+- Referral codes: 6-8 characters, alphanumeric, case-insensitive
+- Cannot refer yourself
+- Cannot use multiple referral codes on same account
+- Referral must happen during signup, not after
+
+ADMIN FEATURES:
+- Dashboard to monitor referral activity
+- Flag suspicious accounts (multiple refs from same IP)
+- Ability to manually reject fraudulent referrals
+
+Please implement this system with clear code comments, proper error handling, and security best practices. Make it production-ready with appropriate validation and edge case handling.
