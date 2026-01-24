@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { Link } from "wouter";
-import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock, TrendingUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock, TrendingUp, Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,10 +25,12 @@ interface LeaderboardEntry {
   isPremium: boolean;
   currentWeeklyChampion?: boolean;
   currentMonthlyChampion?: boolean;
+  activityCount?: number;
+  lastActive?: string;
 }
 
 type Period = "weekly" | "monthly";
-type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed";
+type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed" | "active";
 
 // Generate rank progression info dynamically from shared/ranks.ts
 // Group ranks by base rank and show only the tier I entry for each
@@ -371,8 +373,13 @@ export default function Leaderboards() {
   const [period, setPeriod] = useState<Period>("weekly");
   const [board, setBoard] = useState<Board>("stars");
 
+  // Use different endpoint for active users
+  const queryKey = board === "active" 
+    ? '/api/leaderboards/active-users'
+    : `/api/leaderboards?period=${period}&board=${board}`;
+
   const { data: entries, isLoading } = useQuery<LeaderboardEntry[]>({
-    queryKey: [`/api/leaderboards?period=${period}&board=${board}`],
+    queryKey: [queryKey],
   });
 
   return (
@@ -399,7 +406,7 @@ export default function Leaderboards() {
         </Tabs>
 
         <Tabs value={board} onValueChange={(v) => setBoard(v as Board)}>
-          <TabsList className="grid w-full max-w-4xl grid-cols-4 gap-2">
+          <TabsList className="grid w-full max-w-5xl grid-cols-5 gap-2">
             <TabsTrigger value="stars" data-testid="tab-stars" className="text-[11px]">
               Stars
             </TabsTrigger>
@@ -411,6 +418,10 @@ export default function Leaderboards() {
             </TabsTrigger>
             <TabsTrigger value="most_followed" data-testid="tab-followed" className="text-[11px]">
               Most Followed
+            </TabsTrigger>
+            <TabsTrigger value="active" data-testid="tab-active" className="text-[11px]">
+              <Activity className="w-3 h-3 mr-1 hidden sm:inline" />
+              Active
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -425,6 +436,7 @@ export default function Leaderboards() {
               {board === "ai_slayers" && "Wins"}
               {board === "streak_kings" && "Streak"}
               {board === "most_followed" && "Flwrs"}
+              {board === "active" && "Picks"}
             </div>
             <div className="col-span-4 flex items-center">Achievements</div>
           </div>
@@ -436,11 +448,14 @@ export default function Leaderboards() {
           {!isLoading && (!entries || entries.length === 0) && (
             <div className="p-8 text-center space-y-2">
               <p className="text-muted-foreground font-mono">
-                {period === "weekly" && "No games graded this week yet"}
-                {period === "monthly" && "No games graded this month yet"}
+                {board === "active" && "No active users in the last 7 days"}
+                {board !== "active" && period === "weekly" && "No games graded this week yet"}
+                {board !== "active" && period === "monthly" && "No games graded this month yet"}
               </p>
               <p className="text-muted-foreground text-sm">
-                Check back after games finish to see the rankings!
+                {board === "active" 
+                  ? "Users who make picks will appear here!" 
+                  : "Check back after games finish to see the rankings!"}
               </p>
             </div>
           )}
@@ -468,6 +483,7 @@ export default function Leaderboards() {
                   {board === "ai_slayers" && entry.correctDisagrees}
                   {board === "streak_kings" && entry.streak}
                   {board === "most_followed" && entry.followers}
+                  {board === "active" && entry.activityCount}
                 </div>
                 <div className="col-span-4 text-muted-foreground truncate">
                   {entry.achievements.slice(0, 2).join(" ")}
