@@ -1539,64 +1539,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Active users leaderboard - users with activity in the last 7 days
-  app.get('/api/leaderboards/active-users', async (req: any, res) => {
-    try {
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-      
-      // Get users who made picks in the last 7 days
-      const activePicks = await db
-        .select({
-          userId: picks.userId,
-          pickCount: sql<number>`count(*)::int`.as('pick_count'),
-          lastActive: sql<Date>`max(${picks.createdAt})`.as('last_active'),
-        })
-        .from(picks)
-        .where(gte(picks.createdAt, sevenDaysAgo))
-        .groupBy(picks.userId)
-        .orderBy(sql`count(*) DESC`)
-        .limit(100);
-      
-      // Get user details for each active user
-      const allAchievements = await storage.getAllAchievements();
-      
-      const activeUsersWithDetails = await Promise.all(
-        activePicks.map(async (entry, index) => {
-          const user = await storage.getUser(entry.userId);
-          if (!user) return null;
-          
-          const userAchievements = await storage.getUserAchievements(entry.userId);
-          const achievements = userAchievements
-            .map(ua => {
-              const achievement = allAchievements.find(a => a.id === ua.achievementId);
-              return achievement?.title || "";
-            })
-            .filter(title => title !== "");
-          
-          return {
-            position: index + 1,
-            userId: user.id,
-            username: user.username || 'Anonymous',
-            rank: user.rank,
-            stars: user.stars,
-            isPremium: user.subscriptionStatus === 'active',
-            currentWeeklyChampion: user.currentWeeklyChampion || false,
-            currentMonthlyChampion: user.currentMonthlyChampion || false,
-            achievements,
-            activityCount: entry.pickCount,
-            lastActive: entry.lastActive,
-          };
-        })
-      );
-      
-      res.json(activeUsersWithDetails.filter(u => u !== null));
-    } catch (error) {
-      console.error("Error fetching active users:", error);
-      res.status(500).json({ message: "Failed to fetch active users" });
-    }
-  });
-
   // Admin endpoint to export weekly winners for prize distribution
   // TODO: Replace with proper role-based authorization system
   app.get('/api/admin/weekly-winners', isAuthenticated, async (req: any, res) => {
