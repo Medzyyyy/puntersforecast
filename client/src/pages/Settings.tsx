@@ -10,7 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "wouter";
-import { ExternalLink, Download, Trash2 } from "lucide-react";
+import { ExternalLink, Download, Trash2, Copy, Share2 } from "lucide-react";
+import { SiX, SiWhatsapp, SiFacebook } from "react-icons/si";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,6 +41,51 @@ export default function Settings() {
   const { data: userData } = useQuery<UserWithPreferences>({
     queryKey: ['/api/auth/user'],
   });
+
+  const { data: referralData } = useQuery<{
+    referralCode: string;
+    stats: { pending: number; completed: number; total: number };
+    shareUrl: string;
+  }>({
+    queryKey: ['/api/referrals/me'],
+    enabled: !!userData,
+  });
+
+  const copyReferralCode = () => {
+    if (referralData?.referralCode) {
+      navigator.clipboard.writeText(referralData.referralCode);
+      toast({
+        title: "Copied!",
+        description: "Referral code copied to clipboard",
+      });
+    }
+  };
+
+  const copyShareLink = () => {
+    if (referralData?.shareUrl) {
+      navigator.clipboard.writeText(referralData.shareUrl);
+      toast({
+        title: "Copied!",
+        description: "Share link copied to clipboard",
+      });
+    }
+  };
+
+  const shareMessage = referralData?.referralCode
+    ? `Join me on PuntersForecast and we both get a bonus star! Use code: ${referralData.referralCode} - Free sports predictions with real prizes: ${referralData.shareUrl}`
+    : '';
+
+  const shareToTwitter = () => {
+    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}`, '_blank');
+  };
+
+  const shareToWhatsApp = () => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareMessage)}`, '_blank');
+  };
+
+  const shareToFacebook = () => {
+    window.open(`https://www.facebook.com/sharer/sharer.php?quote=${encodeURIComponent(shareMessage)}&u=${encodeURIComponent(referralData?.shareUrl || '')}`, '_blank');
+  };
 
   const updatePreferencesMutation = useMutation({
     mutationFn: async (updates: any) => {
@@ -368,6 +414,113 @@ export default function Settings() {
                 }
                 data-testid="switch-notify-follower-pick"
               />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-mono">Referral Program</CardTitle>
+            <CardDescription>Invite friends and earn bonus stars</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label className="font-mono">Your Referral Code</Label>
+              <div className="flex gap-2">
+                <div className="flex-1 bg-muted p-3 font-mono text-lg font-bold tracking-widest text-center" data-testid="text-referral-code">
+                  {referralData?.referralCode || '------'}
+                </div>
+                <Button 
+                  size="icon" 
+                  variant="outline" 
+                  onClick={copyReferralCode}
+                  data-testid="button-copy-referral-code"
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label className="font-mono">Share Link</Label>
+              <div className="flex gap-2">
+                <Input 
+                  value={referralData?.shareUrl || ''} 
+                  readOnly 
+                  className="font-mono text-xs"
+                  data-testid="input-share-link"
+                />
+                <Button 
+                  size="icon" 
+                  variant="outline" 
+                  onClick={copyShareLink}
+                  data-testid="button-copy-share-link"
+                >
+                  <Share2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="font-mono">Share on Social</Label>
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={shareToTwitter}
+                  className="flex-1"
+                  data-testid="button-share-twitter"
+                >
+                  <SiX className="h-4 w-4 mr-2" />
+                  X/Twitter
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={shareToWhatsApp}
+                  className="flex-1"
+                  data-testid="button-share-whatsapp"
+                >
+                  <SiWhatsapp className="h-4 w-4 mr-2" />
+                  WhatsApp
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={shareToFacebook}
+                  className="flex-1"
+                  data-testid="button-share-facebook"
+                >
+                  <SiFacebook className="h-4 w-4 mr-2" />
+                  Facebook
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="grid grid-cols-3 gap-4 text-center">
+              <div>
+                <div className="text-2xl font-mono font-bold" data-testid="text-referral-total">{referralData?.stats?.total || 0}</div>
+                <div className="text-xs text-muted-foreground font-mono">Total Referrals</div>
+              </div>
+              <div>
+                <div className="text-2xl font-mono font-bold text-amber-500" data-testid="text-referral-pending">{referralData?.stats?.pending || 0}</div>
+                <div className="text-xs text-muted-foreground font-mono">Pending</div>
+              </div>
+              <div>
+                <div className="text-2xl font-mono font-bold text-green-500" data-testid="text-referral-completed">{referralData?.stats?.completed || 0}</div>
+                <div className="text-xs text-muted-foreground font-mono">Completed</div>
+              </div>
+            </div>
+
+            <div className="text-xs text-muted-foreground font-mono p-3 bg-muted/50">
+              <p className="font-semibold mb-1">How it works:</p>
+              <ul className="list-disc list-inside space-y-1">
+                <li>New user gets 1 star when they sign up with your code</li>
+                <li>You get 1 star when they make 5+ predictions (after 7 days)</li>
+                <li>Maximum 10 successful referrals per month</li>
+              </ul>
             </div>
           </CardContent>
         </Card>

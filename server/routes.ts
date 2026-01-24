@@ -920,8 +920,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
               result: validated.choice,
             });
           }
+          
+          // Track referral prediction progress with atomic completion
+          const referral = await storage.getReferralByReferredUserId(userId);
+          if (referral && referral.status === 'pending') {
+            // Increment prediction count
+            const newPredictionCount = (referral.predictionCount || 0) + 1;
+            await storage.updateReferral(referral.id, {
+              predictionCount: newPredictionCount,
+            });
+            
+            // Check if referral requirements are met (5+ predictions AND 7+ days since signup)
+            const referredUser = await storage.getUser(userId);
+            if (referredUser && referredUser.createdAt) {
+              const accountAge = Date.now() - new Date(referredUser.createdAt).getTime();
+              const minAgeDays = 7;
+              const isOldEnough = accountAge >= minAgeDays * 24 * 60 * 60 * 1000;
+              const hasFivePredictions = newPredictionCount >= 5;
+              
+              if (hasFivePredictions && isOldEnough) {
+                // Atomic completion: Use storage method that prevents race conditions
+                const completionResult = await storage.tryCompleteReferral(referral.id, referral.referrerId);
+                if (completionResult.completed) {
+                  console.log(`[REFERRAL] Completed referral: referrer earned 1 star for referring ${referredUser.username}`);
+                } else if (completionResult.reason === 'monthly_limit') {
+                  console.log(`[REFERRAL] Rejected referral: referrer monthly limit reached`);
+                } else if (completionResult.reason === 'already_completed') {
+                  console.log(`[REFERRAL] Referral already processed, skipping duplicate completion`);
+                }
+              }
+            }
+          }
         } catch (error) {
-          console.error("Error sending follower notifications:", error);
+          console.error("Error in post-pick processing:", error);
         }
       });
     } catch (error) {
@@ -1573,6 +1604,109 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching active users:", error);
       res.status(500).json({ message: "Failed to fetch active users" });
+    }
+  });
+
+  // ==========================================
+  // REFERRAL SYSTEM ENDPOINTS
+  // ==========================================
+  
+  // Get my referral code and stats
+  app.get('/api/referrals/me', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Generate referral code if user doesn't have one (backfill)
+      let referralCode = user.referralCode;
+      if (!referralCode) {
+        let attempts = 0;
+        do {
+          referralCode = storage.generateReferralCode();
+          const existing = await storage.getUserByReferralCode(referralCode);
+          if (!existing) break;
+          attempts++;
+        } while (attempts < 10);
+        
+        if (attempts < 10) {
+          await storage.updateUser(userId, { referralCode });
+        }
+      }
+      
+      const stats = await storage.getReferralStats(userId);
+      
+      res.json({
+        referralCode,
+        stats,
+        shareUrl: `https://puntersforecast.replit.app/signup?ref=${referralCode}`,
+      });
+    } catch (error) {
+      console.error("Error fetching referral info:", error);
+      res.status(500).json({ message: "Failed to fetch referral info" });
+    }
+  });
+  
+  // Validate a referral code (public endpoint for signup form)
+  app.get('/api/referrals/validate/:code', async (req: any, res) => {
+    try {
+      const { code } = req.params;
+      
+      if (!code || code.length < 4 || code.length > 10) {
+        return res.json({ valid: false });
+      }
+      
+      const referrer = await storage.getUserByReferralCode(code.toUpperCase());
+      
+      if (!referrer) {
+        return res.json({ valid: false });
+      }
+      
+      // Check if referrer account is old enough
+      const referrerAge = referrer.createdAt ? Date.now() - new Date(referrer.createdAt).getTime() : 0;
+      const minAgeDays = 14;
+      const isOldEnough = referrerAge >= minAgeDays * 24 * 60 * 60 * 1000;
+      
+      res.json({
+        valid: true,
+        referrerUsername: referrer.username,
+        warning: !isOldEnough ? "This referrer's account is relatively new" : undefined,
+      });
+    } catch (error) {
+      console.error("Error validating referral code:", error);
+      res.status(500).json({ message: "Failed to validate code" });
+    }
+  });
+  
+  // Get my referrals (people I referred)
+  app.get('/api/referrals/my-referrals', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const referrals = await storage.getReferralsByReferrerId(userId);
+      
+      // Get referred user info for display
+      const referralsWithUsers = await Promise.all(
+        referrals.map(async (ref) => {
+          const user = await storage.getUser(ref.referredUserId);
+          return {
+            id: ref.id,
+            username: user?.username || 'Unknown',
+            status: ref.status,
+            predictionCount: ref.predictionCount,
+            createdAt: ref.createdAt,
+            completedAt: ref.completedAt,
+            bonusAwarded: ref.referrerBonusAwarded,
+          };
+        })
+      );
+      
+      res.json(referralsWithUsers);
+    } catch (error) {
+      console.error("Error fetching my referrals:", error);
+      res.status(500).json({ message: "Failed to fetch referrals" });
     }
   });
 
@@ -5351,6 +5485,127 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error backfilling achievements:", error);
       res.status(500).json({ message: "Failed to backfill achievements" });
+    }
+  });
+
+  app.post('/api/admin/backfill-referral-codes', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      if (userId !== adminUserId) {
+        return res.status(403).json({ 
+          message: "Forbidden: Admin access required" 
+        });
+      }
+      
+      console.log('[ADMIN] Starting referral code backfill for all users...');
+      
+      // Use storage method which handles uniqueness properly with collision retry
+      const processedCount = await storage.backfillReferralCodes();
+
+      console.log(`[ADMIN] Referral code backfill complete. Processed: ${processedCount}`);
+      res.json({ 
+        success: true, 
+        processed: processedCount,
+      });
+    } catch (error) {
+      console.error("Error backfilling referral codes:", error);
+      res.status(500).json({ message: "Failed to backfill referral codes" });
+    }
+  });
+
+  app.get('/api/admin/referral-monitoring', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      if (userId !== adminUserId) {
+        return res.status(403).json({ 
+          message: "Forbidden: Admin access required" 
+        });
+      }
+      
+      const { db } = await import("./db");
+      const { referrals, referralFlags, users } = await import("@shared/schema");
+      const { eq, desc, sql, and, gte } = await import("drizzle-orm");
+      
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      
+      const allReferrals = await db.select({
+        id: referrals.id,
+        referrerId: referrals.referrerId,
+        referredUserId: referrals.referredUserId,
+        status: referrals.status,
+        createdAt: referrals.createdAt,
+        completedAt: referrals.completedAt,
+        signupIp: referrals.signupIp,
+        referrerUsername: users.username,
+      })
+        .from(referrals)
+        .leftJoin(users, eq(referrals.referrerId, users.id))
+        .where(gte(referrals.createdAt, thirtyDaysAgo))
+        .orderBy(desc(referrals.createdAt))
+        .limit(100);
+      
+      const allFlags = await db.select({
+        id: referralFlags.id,
+        referralId: referralFlags.referralId,
+        flagType: referralFlags.flagType,
+        details: referralFlags.details,
+        createdAt: referralFlags.createdAt,
+        resolved: referralFlags.resolved,
+      })
+        .from(referralFlags)
+        .orderBy(desc(referralFlags.createdAt))
+        .limit(50);
+      
+      const topReferrers = await db.select({
+        referrerId: referrals.referrerId,
+        username: users.username,
+        totalReferrals: sql<number>`count(*)::int`,
+        completedReferrals: sql<number>`sum(case when ${referrals.status} = 'completed' then 1 else 0 end)::int`,
+        pendingReferrals: sql<number>`sum(case when ${referrals.status} = 'pending' then 1 else 0 end)::int`,
+        rejectedReferrals: sql<number>`sum(case when ${referrals.status} = 'rejected' then 1 else 0 end)::int`,
+      })
+        .from(referrals)
+        .leftJoin(users, eq(referrals.referrerId, users.id))
+        .where(gte(referrals.createdAt, thirtyDaysAgo))
+        .groupBy(referrals.referrerId, users.username)
+        .orderBy(desc(sql`count(*)`))
+        .limit(20);
+      
+      const ipPatterns = await db.select({
+        signupIp: referrals.signupIp,
+        count: sql<number>`count(*)::int`,
+      })
+        .from(referrals)
+        .where(and(gte(referrals.createdAt, thirtyDaysAgo), sql`${referrals.signupIp} is not null`))
+        .groupBy(referrals.signupIp)
+        .having(sql`count(*) > 3`)
+        .orderBy(desc(sql`count(*)`))
+        .limit(20);
+      
+      const summary = {
+        totalReferrals30d: allReferrals.length,
+        completedReferrals: allReferrals.filter(r => r.status === 'completed').length,
+        pendingReferrals: allReferrals.filter(r => r.status === 'pending').length,
+        rejectedReferrals: allReferrals.filter(r => r.status === 'rejected').length,
+        unresolvedFlags: allFlags.filter(f => !f.resolved).length,
+        suspiciousIPs: ipPatterns.length,
+      };
+      
+      res.json({
+        summary,
+        recentReferrals: allReferrals,
+        topReferrers,
+        flags: allFlags,
+        suspiciousIPs: ipPatterns,
+      });
+    } catch (error) {
+      console.error("Error fetching referral monitoring data:", error);
+      res.status(500).json({ message: "Failed to fetch referral monitoring data" });
     }
   });
 

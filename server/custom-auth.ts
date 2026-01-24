@@ -22,6 +22,7 @@ const signupSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
   username: z.string().optional(),
+  referralCode: z.string().optional(), // Optional referral code from another user
 });
 
 const loginSchema = z.object({
@@ -82,6 +83,16 @@ router.post("/signup", async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(validated.password, 10);
     
+    // Generate unique referral code for this user
+    let referralCodeForUser: string;
+    let codeAttempts = 0;
+    do {
+      referralCodeForUser = storage.generateReferralCode();
+      const existing = await storage.getUserByReferralCode(referralCodeForUser);
+      if (!existing) break;
+      codeAttempts++;
+    } while (codeAttempts < 10);
+    
     // Create user
     const user = await storage.upsertUser({
       email: validated.email,
@@ -89,7 +100,83 @@ router.post("/signup", async (req, res) => {
       firstName: validated.firstName,
       lastName: validated.lastName,
       username,
+      referralCode: referralCodeForUser,
     });
+    
+    // Handle referral code if provided
+    let referralBonus = false;
+    if (validated.referralCode && validated.referralCode.trim()) {
+      const referralCode = validated.referralCode.trim().toUpperCase();
+      const referrer = await storage.getUserByReferralCode(referralCode);
+      
+      if (referrer && referrer.id !== user.id) {
+        // Get client IP for fraud detection
+        const clientIP = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() 
+          || req.socket?.remoteAddress 
+          || 'unknown';
+        
+        // Check if referrer account is old enough (14 days)
+        const referrerAge = referrer.createdAt ? Date.now() - new Date(referrer.createdAt).getTime() : 0;
+        const minReferrerAgeDays = 14;
+        const referrerOldEnough = referrerAge >= minReferrerAgeDays * 24 * 60 * 60 * 1000;
+        
+        // Check monthly referral limit (10 per month)
+        const monthlyCount = await storage.getReferrerMonthlyCompletedCount(referrer.id);
+        const underMonthlyLimit = monthlyCount < 10;
+        
+        // Check if IP has too many signups (3 in 24 hours = suspicious)
+        const recentIPSignups = await storage.getSignupsFromIP(clientIP, 24);
+        const ipNotSuspicious = recentIPSignups < 3;
+        
+        // Create referral record regardless (for tracking)
+        try {
+          await storage.createReferral({
+            referrerId: referrer.id,
+            referredUserId: user.id,
+            referralCodeUsed: referralCode,
+            status: 'pending',
+            ipAddress: clientIP,
+          });
+          
+          // Award immediate 1-star bonus to new user (no conditions)
+          await storage.updateUser(user.id, {
+            stars: (user.stars || 0) + 1,
+            referredBy: referrer.id,
+            referralBonusClaimed: true,
+          });
+          referralBonus = true;
+          
+          // Flag suspicious activity if needed
+          if (!ipNotSuspicious) {
+            await storage.createReferralFlag({
+              userId: user.id,
+              ipAddress: clientIP,
+              flagType: 'multiple_signups_same_ip',
+              details: JSON.stringify({ 
+                referrerId: referrer.id, 
+                signupsFromIP: recentIPSignups + 1,
+                referrerOldEnough,
+                underMonthlyLimit
+              }),
+            });
+          }
+          
+          if (!referrerOldEnough) {
+            await storage.createReferralFlag({
+              userId: referrer.id,
+              flagType: 'referrer_account_too_new',
+              details: JSON.stringify({
+                accountAgeDays: Math.floor(referrerAge / (24 * 60 * 60 * 1000)),
+                requiredDays: minReferrerAgeDays
+              }),
+            });
+          }
+        } catch (refError) {
+          console.error("[AUTH] Failed to create referral:", refError);
+          // Don't fail signup if referral creation fails
+        }
+      }
+    }
     
     // Grant onboarding power-ups (second_chance=2, insight_peek=3, consensus_peek=2)
     await storage.initializeNewUserPowerUps(user.id);
@@ -105,8 +192,11 @@ router.post("/signup", async (req, res) => {
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,
+        referralCode: referralCodeForUser,
+        stars: referralBonus ? 1 : 0,
       },
       usernameGenerated,
+      referralBonus,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

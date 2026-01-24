@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,7 @@ const signupSchema = z.object({
   }),
   password: z.string().min(8, "Password must be at least 8 characters"),
   confirmPassword: z.string(),
+  referralCode: z.string().optional(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
   path: ["confirmPassword"],
@@ -45,6 +46,9 @@ export default function Signup() {
   const { toast } = useToast();
   const [generatedUsername, setGeneratedUsername] = useState<string | null>(null);
   const [usernameWasGenerated, setUsernameWasGenerated] = useState(false);
+  const [referralCodeFromUrl, setReferralCodeFromUrl] = useState<string>("");
+  const [referralValid, setReferralValid] = useState<boolean | null>(null);
+  const [referrerName, setReferrerName] = useState<string | null>(null);
 
   const form = useForm<SignupForm>({
     resolver: zodResolver(signupSchema),
@@ -55,8 +59,41 @@ export default function Signup() {
       username: "",
       password: "",
       confirmPassword: "",
+      referralCode: "",
     },
   });
+
+  // Check for referral code in URL params
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const refCode = params.get('ref');
+    if (refCode) {
+      setReferralCodeFromUrl(refCode.toUpperCase());
+      form.setValue('referralCode', refCode.toUpperCase());
+    }
+  }, [form]);
+
+  // Validate referral code when it changes
+  const referralCode = form.watch('referralCode');
+  useEffect(() => {
+    const validateCode = async () => {
+      if (!referralCode || referralCode.length < 4) {
+        setReferralValid(null);
+        setReferrerName(null);
+        return;
+      }
+      try {
+        const response = await fetch(`/api/referrals/validate/${referralCode}`);
+        const data = await response.json();
+        setReferralValid(data.valid);
+        setReferrerName(data.referrerUsername || null);
+      } catch {
+        setReferralValid(null);
+      }
+    };
+    const timeout = setTimeout(validateCode, 500); // Debounce
+    return () => clearTimeout(timeout);
+  }, [referralCode]);
 
   const signupMutation = useMutation({
     mutationFn: async (data: SignupForm) => {
@@ -66,6 +103,7 @@ export default function Signup() {
         email: data.email,
         username: data.username,
         password: data.password,
+        referralCode: data.referralCode || undefined,
       });
       const json = await response.json();
       console.log('[SIGNUP] Response:', json);
@@ -86,6 +124,15 @@ export default function Signup() {
       
       setGeneratedUsername(data.user.username);
       setUsernameWasGenerated(data.usernameGenerated || false);
+      
+      // Show referral bonus toast if applicable
+      if (data.referralBonus) {
+        toast({
+          title: "Referral Bonus!",
+          description: "You earned 1 bonus star for using a referral code!",
+        });
+      }
+      
       toast({
         title: "Account created!",
         description: data.usernameGenerated 
@@ -258,6 +305,37 @@ export default function Signup() {
                         data-testid="input-confirm-password"
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="referralCode"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="font-mono">Referral Code (Optional)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        {...field} 
+                        value={field.value?.toUpperCase() || ''}
+                        onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                        placeholder="Enter friend's code for bonus star"
+                        className="font-mono uppercase"
+                        maxLength={8}
+                        data-testid="input-referral-code"
+                      />
+                    </FormControl>
+                    {referralCode && referralCode.length >= 4 && (
+                      <p className={`text-xs font-mono ${referralValid ? 'text-green-600' : referralValid === false ? 'text-red-500' : 'text-muted-foreground'}`}>
+                        {referralValid 
+                          ? `Valid code! Referred by ${referrerName}` 
+                          : referralValid === false 
+                            ? 'Invalid referral code' 
+                            : 'Checking...'}
+                      </p>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}

@@ -120,6 +120,12 @@ import {
   historicalMatches,
   type HistoricalMatch,
   type InsertHistoricalMatch,
+  referrals,
+  type Referral,
+  type InsertReferral,
+  referralFlags,
+  type ReferralFlag,
+  type InsertReferralFlag,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -372,6 +378,22 @@ export interface IStorage {
   getHistoricalHeadToHead(team1: string, team2: string, limit?: number): Promise<HistoricalMatch[]>;
   getTeamHistoricalMatches(teamName: string, limit?: number): Promise<HistoricalMatch[]>;
   getHistoricalMatchCount(): Promise<number>;
+  
+  // Referrals
+  generateReferralCode(): string;
+  getUserByReferralCode(code: string): Promise<User | undefined>;
+  createReferral(referral: InsertReferral): Promise<Referral>;
+  getReferralByReferredUserId(userId: string): Promise<Referral | undefined>;
+  getReferralsByReferrerId(referrerId: string): Promise<Referral[]>;
+  updateReferral(id: string, data: Partial<Referral>): Promise<Referral | undefined>;
+  getReferrerMonthlyCompletedCount(referrerId: string): Promise<number>;
+  getSignupsFromIP(ipAddress: string, hoursAgo: number): Promise<number>;
+  createReferralFlag(flag: InsertReferralFlag): Promise<ReferralFlag>;
+  getReferralFlags(options?: { isResolved?: boolean; limit?: number }): Promise<ReferralFlag[]>;
+  updateReferralFlag(id: string, data: Partial<ReferralFlag>): Promise<ReferralFlag | undefined>;
+  getReferralStats(userId: string): Promise<{ pending: number; completed: number; total: number }>;
+  backfillReferralCodes(): Promise<number>;
+  tryCompleteReferral(referralId: string, referrerId: string): Promise<{ completed: boolean; reason?: string }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3570,6 +3592,228 @@ export class DatabaseStorage implements IStorage {
   async getHistoricalMatchCount(): Promise<number> {
     const [result] = await db.select({ count: sql<number>`count(*)` }).from(historicalMatches);
     return Number(result?.count || 0);
+  }
+
+  // Referral System
+  generateReferralCode(): string {
+    // Generate a 6-char alphanumeric code (uppercase, no ambiguous chars like O/0, I/1)
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  }
+
+  async getUserByReferralCode(code: string): Promise<User | undefined> {
+    const normalizedCode = code.toUpperCase().trim();
+    const [user] = await db.select().from(users).where(eq(users.referralCode, normalizedCode));
+    return user;
+  }
+
+  async createReferral(referral: InsertReferral): Promise<Referral> {
+    const [result] = await db.insert(referrals).values(referral).returning();
+    return result;
+  }
+
+  async getReferralByReferredUserId(userId: string): Promise<Referral | undefined> {
+    const [result] = await db.select().from(referrals).where(eq(referrals.referredUserId, userId));
+    return result;
+  }
+
+  async getReferralsByReferrerId(referrerId: string): Promise<Referral[]> {
+    return await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.referrerId, referrerId))
+      .orderBy(desc(referrals.createdAt));
+  }
+
+  async updateReferral(id: string, data: Partial<Referral>): Promise<Referral | undefined> {
+    const [result] = await db.update(referrals).set(data).where(eq(referrals.id, id)).returning();
+    return result;
+  }
+
+  async getReferrerMonthlyCompletedCount(referrerId: string): Promise<number> {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [result] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(referrals)
+      .where(
+        and(
+          eq(referrals.referrerId, referrerId),
+          eq(referrals.status, 'completed'),
+          gte(referrals.completedAt, monthStart)
+        )
+      );
+    return Number(result?.count || 0);
+  }
+
+  async getSignupsFromIP(ipAddress: string, hoursAgo: number): Promise<number> {
+    const cutoff = new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
+    const [result] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(referrals)
+      .where(
+        and(
+          eq(referrals.ipAddress, ipAddress),
+          gte(referrals.createdAt, cutoff)
+        )
+      );
+    return Number(result?.count || 0);
+  }
+
+  async createReferralFlag(flag: InsertReferralFlag): Promise<ReferralFlag> {
+    const [result] = await db.insert(referralFlags).values(flag).returning();
+    return result;
+  }
+
+  async getReferralFlags(options?: { isResolved?: boolean; limit?: number }): Promise<ReferralFlag[]> {
+    let query = db.select().from(referralFlags);
+    
+    if (options?.isResolved !== undefined) {
+      query = query.where(eq(referralFlags.isResolved, options.isResolved)) as any;
+    }
+    
+    query = query.orderBy(desc(referralFlags.createdAt)) as any;
+    
+    if (options?.limit) {
+      query = query.limit(options.limit) as any;
+    }
+    
+    return await query;
+  }
+
+  async updateReferralFlag(id: string, data: Partial<ReferralFlag>): Promise<ReferralFlag | undefined> {
+    const [result] = await db.update(referralFlags).set(data).where(eq(referralFlags.id, id)).returning();
+    return result;
+  }
+
+  async getReferralStats(userId: string): Promise<{ pending: number; completed: number; total: number }> {
+    const myReferrals = await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.referrerId, userId));
+    
+    const pending = myReferrals.filter(r => r.status === 'pending').length;
+    const completed = myReferrals.filter(r => r.status === 'completed').length;
+    
+    return { pending, completed, total: myReferrals.length };
+  }
+
+  async backfillReferralCodes(): Promise<number> {
+    // Find users without referral codes
+    const usersWithoutCodes = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(isNull(users.referralCode));
+    
+    let updated = 0;
+    for (const user of usersWithoutCodes) {
+      // Generate unique code with retry
+      let code: string;
+      let attempts = 0;
+      do {
+        code = this.generateReferralCode();
+        const existing = await this.getUserByReferralCode(code);
+        if (!existing) break;
+        attempts++;
+      } while (attempts < 10);
+      
+      if (attempts < 10) {
+        await db.update(users).set({ referralCode: code }).where(eq(users.id, user.id));
+        updated++;
+      }
+    }
+    
+    return updated;
+  }
+
+  async tryCompleteReferral(referralId: string, referrerId: string): Promise<{ completed: boolean; reason?: string }> {
+    // Use a database transaction with FOR UPDATE lock to ensure atomicity and serialization
+    return await db.transaction(async (tx) => {
+      // Lock the referrer row to serialize concurrent completion attempts
+      // This prevents multiple concurrent transactions from overshooting the monthly limit
+      const referrerResult = await tx
+        .select({ id: users.id, stars: users.stars })
+        .from(users)
+        .where(eq(users.id, referrerId))
+        .for('update');
+      
+      const referrer = referrerResult[0];
+      
+      if (!referrer) {
+        // Referrer doesn't exist - reject the referral
+        await tx.update(referrals)
+          .set({
+            status: 'rejected',
+            rejectionReason: 'referrer_not_found',
+          })
+          .where(eq(referrals.id, referralId));
+        return { completed: false, reason: 'referrer_not_found' };
+      }
+      
+      // Check monthly limit inside transaction (with lock held)
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const [monthlyResult] = await tx
+        .select({ count: sql<number>`count(*)` })
+        .from(referrals)
+        .where(
+          and(
+            eq(referrals.referrerId, referrerId),
+            eq(referrals.status, 'completed'),
+            gte(referrals.completedAt, monthStart)
+          )
+        );
+      const monthlyCount = Number(monthlyResult?.count || 0);
+      
+      if (monthlyCount >= 10) {
+        // Reject due to monthly limit (lock still held)
+        await tx.update(referrals)
+          .set({
+            status: 'rejected',
+            rejectionReason: 'referrer_monthly_limit_reached',
+          })
+          .where(
+            and(
+              eq(referrals.id, referralId),
+              eq(referrals.status, 'pending')
+            )
+          );
+        return { completed: false, reason: 'monthly_limit' };
+      }
+
+      // Atomic update: Only set completed if still pending AND bonus not awarded
+      const updateResult = await tx.update(referrals)
+        .set({
+          status: 'completed',
+          completedAt: new Date(),
+          referrerBonusAwarded: true,
+          referrerBonusAt: new Date(),
+        })
+        .where(
+          and(
+            eq(referrals.id, referralId),
+            eq(referrals.status, 'pending'),
+            eq(referrals.referrerBonusAwarded, false)
+          )
+        )
+        .returning({ id: referrals.id });
+
+      if (updateResult.length === 0) {
+        // No rows updated - already completed or rejected
+        return { completed: false, reason: 'already_completed' };
+      }
+
+      // Award star to referrer inside same transaction (referrer is already validated)
+      await tx.update(users)
+        .set({ stars: (referrer.stars || 0) + 1 })
+        .where(eq(users.id, referrerId));
+
+      return { completed: true };
+    });
   }
 }
 
