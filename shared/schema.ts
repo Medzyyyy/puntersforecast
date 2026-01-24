@@ -68,6 +68,9 @@ export const users = pgTable("users", {
   bannedAt: timestamp("banned_at"),
   currentWeeklyChampion: boolean("current_weekly_champion").notNull().default(false),
   currentMonthlyChampion: boolean("current_monthly_champion").notNull().default(false),
+  referralCode: varchar("referral_code").unique(), // Unique 6-8 char code for sharing
+  referredBy: varchar("referred_by"), // User ID of who referred this user
+  referralBonusClaimed: boolean("referral_bonus_claimed").notNull().default(false), // Has user claimed their 1-star signup bonus
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1302,3 +1305,71 @@ export const historicalMatches = pgTable("historical_matches", {
 
 export type HistoricalMatch = typeof historicalMatches.$inferSelect;
 export type InsertHistoricalMatch = typeof historicalMatches.$inferInsert;
+
+// Referral status enum
+export const referralStatusEnum = pgEnum("referral_status", ["pending", "completed", "rejected"]);
+
+// Referrals table - tracks referral relationships and bonus status
+export const referrals = pgTable("referrals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  referrerId: varchar("referrer_id").notNull().references(() => users.id), // User who referred
+  referredUserId: varchar("referred_user_id").notNull().references(() => users.id), // User who signed up
+  referralCodeUsed: varchar("referral_code_used").notNull(), // The code that was used
+  status: varchar("status").notNull().default("pending"), // "pending", "completed", "rejected"
+  rejectionReason: varchar("rejection_reason"), // Why referral was rejected (if applicable)
+  
+  // Fraud prevention fields
+  ipAddress: varchar("ip_address"), // IP used during signup
+  deviceFingerprint: varchar("device_fingerprint"), // Browser fingerprint
+  predictionCount: integer("prediction_count").notNull().default(0), // Tracks predictions made by referred user
+  
+  // Bonus tracking
+  referrerBonusAwarded: boolean("referrer_bonus_awarded").notNull().default(false), // Has referrer received star
+  referredBonusAwarded: boolean("referred_bonus_awarded").notNull().default(false), // Has new user received star
+  
+  // Timestamps for fraud detection
+  createdAt: timestamp("created_at").defaultNow(), // When referral was created
+  completedAt: timestamp("completed_at"), // When referral was completed (5 predictions + 7 days)
+  referrerBonusAt: timestamp("referrer_bonus_at"), // When referrer got their star
+}, (table) => [
+  index("idx_referrals_referrer").on(table.referrerId),
+  index("idx_referrals_referred").on(table.referredUserId),
+  index("idx_referrals_status").on(table.status),
+  index("idx_referrals_ip").on(table.ipAddress),
+  unique("unique_referral_pair").on(table.referrerId, table.referredUserId),
+]);
+
+export type Referral = typeof referrals.$inferSelect;
+export type InsertReferral = typeof referrals.$inferInsert;
+
+export const insertReferralSchema = createInsertSchema(referrals).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+  referrerBonusAt: true,
+  predictionCount: true,
+  referrerBonusAwarded: true,
+  referredBonusAwarded: true,
+});
+export type InsertReferralInput = z.infer<typeof insertReferralSchema>;
+
+// Suspicious referral activity tracking
+export const referralFlags = pgTable("referral_flags", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id), // User flagged (can be null for IP-based flags)
+  ipAddress: varchar("ip_address"), // IP flagged
+  flagType: varchar("flag_type").notNull(), // "multiple_signups_same_ip", "rapid_referrals", "bot_pattern"
+  details: text("details"), // JSON details of the suspicious activity
+  isResolved: boolean("is_resolved").notNull().default(false),
+  resolvedBy: varchar("resolved_by").references(() => users.id),
+  resolvedAt: timestamp("resolved_at"),
+  resolutionNote: text("resolution_note"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_referral_flags_user").on(table.userId),
+  index("idx_referral_flags_ip").on(table.ipAddress),
+  index("idx_referral_flags_resolved").on(table.isResolved),
+]);
+
+export type ReferralFlag = typeof referralFlags.$inferSelect;
+export type InsertReferralFlag = typeof referralFlags.$inferInsert;
