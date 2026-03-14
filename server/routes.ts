@@ -5908,9 +5908,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const { syncEPLMatches, syncNBAMatches, syncNFLMatches } = await import('./sports-api');
       
-      // Generate dates for the next 14 days
+      // Generate dates: past 7 days + next 14 days to catch any recent missed games
       const dates: string[] = [];
-      for (let i = 0; i <= 14; i++) {
+      for (let i = -7; i <= 14; i++) {
         const date = new Date();
         date.setDate(date.getDate() + i);
         const dateStr = date.toISOString().split('T')[0].replace(/-/g, '');
@@ -5941,6 +5941,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("[ADMIN] Error syncing upcoming matches:", error);
       res.status(500).json({ message: "Failed to sync upcoming matches", error: error.message });
+    }
+  });
+
+  // Admin endpoint to backfill NBA data for a full date range
+  app.post('/api/admin/sync-nba-backfill', async (req: any, res) => {
+    try {
+      const { syncNBAMatches } = await import('./sports-api');
+      const { daysBack = 45, daysAhead = 14 } = req.body || {};
+      
+      const dates: string[] = [];
+      for (let i = -daysBack; i <= daysAhead; i++) {
+        const date = new Date();
+        date.setDate(date.getDate() + i);
+        dates.push(date.toISOString().split('T')[0].replace(/-/g, ''));
+      }
+      
+      console.log(`[ADMIN] NBA backfill: syncing ${dates.length} dates from ${dates[0]} to ${dates[dates.length - 1]}`);
+      
+      // Process in batches of 7 to avoid rate limiting
+      let totalSynced = 0;
+      for (let i = 0; i < dates.length; i += 7) {
+        const batch = dates.slice(i, i + 7);
+        const synced = await syncNBAMatches(batch);
+        totalSynced += synced;
+        if (i + 7 < dates.length) {
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+      
+      console.log(`[ADMIN] NBA backfill complete: ${totalSynced} matches synced`);
+      res.json({ success: true, matchesSynced: totalSynced, datesProcessed: dates.length });
+    } catch (error: any) {
+      console.error("[ADMIN] NBA backfill error:", error);
+      res.status(500).json({ message: "NBA backfill failed", error: error.message });
     }
   });
 
