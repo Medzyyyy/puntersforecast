@@ -337,34 +337,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
     }
   };
 
-  const deletePickMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest('DELETE', `/api/picks/${data.match.id}`, {});
-      return await response.json();
-    },
-    onSuccess: () => {
-      // Invalidate queries to refetch fresh data
-      queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
-      queryClient.invalidateQueries({ 
-        predicate: (query) => {
-          const key = query.queryKey[0];
-          return typeof key === 'string' && key.startsWith('/api/predictions/random');
-        }
-      });
-      toast({
-        title: "Pick deleted",
-        description: "You can now make a new pick for this match",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to delete pick",
-        variant: "destructive",
-      });
-    },
-  });
-
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
       const response = await apiRequest("POST", "/api/picks", {
