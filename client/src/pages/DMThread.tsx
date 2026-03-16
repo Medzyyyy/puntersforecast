@@ -51,7 +51,7 @@ export default function DMThread() {
     enabled: !!threadId && !!user,
   });
 
-  const { data: searchResults } = useQuery({
+  const { data: searchResults } = useQuery<any[]>({
     queryKey: ["/api/users/search", searchQuery],
     enabled: searchQuery.length > 0,
   });
@@ -91,11 +91,12 @@ export default function DMThread() {
     },
   });
 
-  useWebSocket((message) => {
-    if (message.type === "dm" && message.data.threadId === threadId) {
+  const { lastMessage } = useWebSocket();
+  useEffect(() => {
+    if (lastMessage?.type === "dm" && lastMessage.data?.threadId === threadId) {
       queryClient.invalidateQueries({ queryKey: [`/api/dm-threads/${threadId}/messages`] });
     }
-  });
+  }, [lastMessage, threadId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

@@ -5540,7 +5540,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: referrals.status,
         createdAt: referrals.createdAt,
         completedAt: referrals.completedAt,
-        signupIp: referrals.signupIp,
+        signupIp: referrals.ipAddress,
         referrerUsername: users.username,
       })
         .from(referrals)
@@ -5551,11 +5551,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const allFlags = await db.select({
         id: referralFlags.id,
-        referralId: referralFlags.referralId,
+        userId: referralFlags.userId,
         flagType: referralFlags.flagType,
         details: referralFlags.details,
         createdAt: referralFlags.createdAt,
-        resolved: referralFlags.resolved,
+        isResolved: referralFlags.isResolved,
       })
         .from(referralFlags)
         .orderBy(desc(referralFlags.createdAt))
@@ -5577,12 +5577,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .limit(20);
       
       const ipPatterns = await db.select({
-        signupIp: referrals.signupIp,
+        signupIp: referrals.ipAddress,
         count: sql<number>`count(*)::int`,
       })
         .from(referrals)
-        .where(and(gte(referrals.createdAt, thirtyDaysAgo), sql`${referrals.signupIp} is not null`))
-        .groupBy(referrals.signupIp)
+        .where(and(gte(referrals.createdAt, thirtyDaysAgo), sql`${referrals.ipAddress} is not null`))
+        .groupBy(referrals.ipAddress)
         .having(sql`count(*) > 3`)
         .orderBy(desc(sql`count(*)`))
         .limit(20);
@@ -5592,7 +5592,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         completedReferrals: allReferrals.filter(r => r.status === 'completed').length,
         pendingReferrals: allReferrals.filter(r => r.status === 'pending').length,
         rejectedReferrals: allReferrals.filter(r => r.status === 'rejected').length,
-        unresolvedFlags: allFlags.filter(f => !f.resolved).length,
+        unresolvedFlags: allFlags.filter(f => !f.isResolved).length,
         suspiciousIPs: ipPatterns.length,
       };
       
