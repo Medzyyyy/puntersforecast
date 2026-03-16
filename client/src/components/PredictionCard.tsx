@@ -3,12 +3,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MatchComments } from "./MatchComments";
-import { MessageSquare, AlertCircle, Share2, Check, Zap, Shield, Eye, ChevronDown } from "lucide-react";
+import { MessageSquare, AlertCircle, Share2, Check, Zap } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
@@ -216,21 +214,6 @@ interface PredictionData {
   };
 }
 
-interface PowerUpInventoryItem {
-  id: string;
-  powerUpType: string;
-  quantity: number;
-  name: string;
-  description: string;
-  rarity: 'common' | 'rare' | 'epic';
-}
-
-interface PowerUpsAvailable {
-  tripleThreatsAvailable: number;
-  streakProtectionsAvailable: number;
-  inventory: PowerUpInventoryItem[];
-}
-
 interface RankMultiplier {
   weeklyMultiplier: number;
   monthlyMultiplier: number;
@@ -282,86 +265,13 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const { showLoginModal } = useAuthModal();
   const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [useStreakProtection, setUseStreakProtection] = useState(false);
-  
-  // State for tactical power-ups activation
-  const [useSecondChance, setUseSecondChance] = useState(false);
-  const [useConsensusPeek, setUseConsensusPeek] = useState(false);
-  const [useSafetyNet, setUseSafetyNet] = useState(false);
-  const [useRankDecayShield, setUseRankDecayShield] = useState(false);
-  const [useStreakShield, setUseStreakShield] = useState(false);
-  
-  // State for power-ups section collapsible (collapsed by default)
-  const [powerUpsExpanded, setPowerUpsExpanded] = useState(false);
-  
-  // State for power-up confirmation
-  const [powerUpsConfirmed, setPowerUpsConfirmed] = useState(false);
-  
-  // State for consensus data from Consensus Peek power-up
-  const [localConsensusData, setLocalConsensusData] = useState<{
-    agreeCount: number;
-    disagreeCount: number;
-    totalCount: number;
-    agreePercent: number;
-    disagreePercent: number;
-  } | null>(null);
-  
   const countdown = useCountdown(data.match.startTime);
-
-  // Load saved power-up state from localStorage on mount
-  useEffect(() => {
-    const storageKey = `powerups_${data.match.id}`;
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setUseStreakProtection(parsed.useStreakProtection || false);
-        setUseSecondChance(parsed.useSecondChance || false);
-        setUseConsensusPeek(parsed.useConsensusPeek || false);
-        setUseSafetyNet(parsed.useSafetyNet || false);
-        setUseRankDecayShield(parsed.useRankDecayShield || false);
-        setUseStreakShield(parsed.useStreakShield || false);
-        setPowerUpsConfirmed(parsed.powerUpsConfirmed || false);
-      } catch (e) {
-        console.error('Failed to parse saved power-ups:', e);
-      }
-    }
-  }, [data.match.id]);
-
-  // Save power-up state to localStorage whenever it changes (skip if all are false)
-  useEffect(() => {
-    const storageKey = `powerups_${data.match.id}`;
-    const anyActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield || powerUpsConfirmed;
-    
-    if (anyActive) {
-      const state = {
-        useStreakProtection,
-        useSecondChance,
-        useConsensusPeek,
-        useSafetyNet,
-        useRankDecayShield,
-        useStreakShield,
-        powerUpsConfirmed,
-      };
-      localStorage.setItem(storageKey, JSON.stringify(state));
-    } else {
-      // If everything is false, remove from localStorage
-      localStorage.removeItem(storageKey);
-    }
-  }, [data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, useRankDecayShield, useStreakShield, powerUpsConfirmed]);
 
   // Track prediction view on mount
   useEffect(() => {
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
 
-
-  // Fetch power-ups with caching to reduce network churn during transitions
-  const { data: powerUps, isLoading: isPowerUpsLoading } = useQuery<PowerUpsAvailable>({
-    queryKey: ['/api/powerups/available'],
-    enabled: isAuthenticated,
-    staleTime: 60000, // Cache for 1 minute to reduce refetches
-  });
 
   // Fetch user's current rank multiplier with caching
   const { data: multiplier } = useQuery<RankMultiplier>({
@@ -387,43 +297,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
     queryKey: ['/api/spread-predictions/match', data.match.id],
     staleTime: 300000, // Cache for 5 minutes - spread predictions rarely change
   });
-
-  // Validate persisted power-up state against current inventory (runs when ANY power-up is active)
-  useEffect(() => {
-    const anyPowerUpActive = useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield;
-    
-    if (powerUps && anyPowerUpActive) {
-      const hasSecondChance = powerUps.inventory?.some(item => item.powerUpType === 'second_chance' && item.quantity > 0) || false;
-      const hasConsensusPeek = powerUps.inventory?.some(item => item.powerUpType === 'consensus_peek' && item.quantity > 0) || false;
-      const hasSafetyNet = powerUps.inventory?.some(item => item.powerUpType === 'safety_net' && item.quantity > 0) || false;
-      const hasRankDecayShield = powerUps.inventory?.some(item => item.powerUpType === 'rank_decay_shield' && item.quantity > 0) || false;
-      const hasStreakShield = powerUps.inventory?.some(item => item.powerUpType === 'streak_shield' && item.quantity > 0) || false;
-      const hasStreakProtection = (powerUps.streakProtectionsAvailable || 0) > 0;
-      
-      // Auto-clear power-ups that are no longer available in inventory
-      if (useSecondChance && !hasSecondChance) setUseSecondChance(false);
-      if (useConsensusPeek && !hasConsensusPeek) setUseConsensusPeek(false);
-      if (useSafetyNet && !hasSafetyNet) setUseSafetyNet(false);
-      if (useRankDecayShield && !hasRankDecayShield) setUseRankDecayShield(false);
-      if (useStreakShield && !hasStreakShield) setUseStreakShield(false);
-      if (useStreakProtection && !hasStreakProtection) setUseStreakProtection(false);
-      
-      // If no power-ups are valid anymore, clear confirmed state and localStorage
-      const anyPowerUpStillValid = 
-        (useStreakProtection && hasStreakProtection) ||
-        (useSecondChance && hasSecondChance) ||
-        (useConsensusPeek && hasConsensusPeek) ||
-        (useSafetyNet && hasSafetyNet) ||
-        (useRankDecayShield && hasRankDecayShield) ||
-        (useStreakShield && hasStreakShield);
-      
-      if (!anyPowerUpStillValid) {
-        setPowerUpsConfirmed(false);
-        const storageKey = `powerups_${data.match.id}`;
-        localStorage.removeItem(storageKey);
-      }
-    }
-  }, [powerUps, data.match.id, useStreakProtection, useSecondChance, useConsensusPeek, useSafetyNet, useRankDecayShield, useStreakShield]);
 
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
@@ -478,8 +351,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           return typeof key === 'string' && key.startsWith('/api/predictions/random');
         }
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] });
-      
       toast({
         title: "Pick deleted",
         description: "You can now make a new pick for this match",
@@ -496,59 +367,23 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
   const pickMutation = useMutation({
     mutationFn: async (choice: "AGREE" | "DISAGREE") => {
-      // Binary choice system (AGREE/DISAGREE only) with tactical power-ups
-      const streakProtectionActive = useStreakProtection;
-      
-      // Submit pick with choice and all power-up flags
       const response = await apiRequest("POST", "/api/picks", {
         matchId: data.match.id,
         choice,
-        usedStreakProtection: streakProtectionActive,
-        usedSecondChance: useSecondChance,
-        usedConsensusPeek: useConsensusPeek,
-        usedSafetyNet: useSafetyNet,
       });
       return await response.json();
     },
     onSuccess: (_, choice) => {
-      // Track pick made
       const team = choice === "AGREE" ? 
         (data.prediction.machinePick === "HOME" ? "home" : "away") :
         (data.prediction.machinePick === "HOME" ? "away" : "home");
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
-      
-      // Build active power-ups description
-      const activePowerUps = [];
-      if (useStreakProtection) activePowerUps.push('Streak Protection');
-      if (useSecondChance) activePowerUps.push('Second Chance');
-      if (useConsensusPeek) activePowerUps.push('Consensus Peek');
-      if (useSafetyNet) activePowerUps.push('Safety Net');
-      if (useRankDecayShield) activePowerUps.push('Rank Decay Shield');
-      if (useStreakShield) activePowerUps.push('Streak Shield');
-      
-      // Reset all power-up states
-      setUseStreakProtection(false);
-      setUseSecondChance(false);
-      setUseConsensusPeek(false);
-      setUseSafetyNet(false);
-      setUseRankDecayShield(false);
-      setUseStreakShield(false);
-      setPowerUpsConfirmed(false);
-      setLocalConsensusData(null);
-      
-      // Clear localStorage for this match
-      const storageKey = `powerups_${data.match.id}`;
-      localStorage.removeItem(storageKey);
-      
+
       toast({
         title: "Pick recorded",
-        description: activePowerUps.length > 0
-          ? `${choice} with ${activePowerUps.join(', ')}!`
-          : `${choice} locked in.`,
+        description: `${choice} locked in.`,
       });
-      
-      // Background tasks - invalidate caches and check bounties without blocking
-      // Note: onPickSuccess already called immediately on click for instant UI
+
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
         queryClient.invalidateQueries({ 
@@ -557,51 +392,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             return typeof key === 'string' && key.startsWith('/api/predictions/random');
           }
         }),
-        queryClient.invalidateQueries({ queryKey: ["/api/powerups/available"] }),
       ]).catch(err => console.error('Cache invalidation failed:', err));
-      
-      // Check bounty progress in background (non-blocking)
-      (async () => {
-        try {
-          await queryClient.invalidateQueries({ queryKey: ['/api/bounty/daily'] });
-          
-          const bountyResponse = await fetch('/api/bounty/daily', { credentials: 'include' });
-          if (bountyResponse.ok) {
-            const bountyData = await bountyResponse.json();
-            
-            if (bountyData.task && !bountyData.isCompleted) {
-              const newProgress = bountyData.task.progress;
-              const goal = bountyData.task.goal;
-              
-              if (newProgress >= goal) {
-                const claimResponse = await fetch('/api/bounty/complete', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-                });
-                
-                if (claimResponse.ok) {
-                  const claimData = await claimResponse.json();
-                  queryClient.invalidateQueries({ queryKey: ['/api/bounty/daily'] });
-                  queryClient.invalidateQueries({ queryKey: ['/api/powerups/available'] });
-                  
-                  toast({
-                    title: "Daily Bounty Complete!",
-                    description: `You earned: ${claimData.reward?.name || 'a power-up'}!`,
-                  });
-                }
-              } else {
-                toast({
-                  title: "Bounty Progress",
-                  description: `${bountyData.task.title}: ${newProgress}/${goal}`,
-                });
-              }
-            }
-          }
-        } catch (bountyError) {
-          console.error('Bounty check failed:', bountyError);
-        }
-      })();
     },
     onError: (error) => {
       console.error("Pick mutation error:", error);
@@ -748,30 +539,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
         </div>
 
-        {/* Community Consensus View - Backend gates this based on authorization OR Consensus Peek power-up */}
-        {!hasPicked && isAuthenticated && (data.communityStats || localConsensusData) && (
-          <div className="p-3 border border-blue-500/30 bg-blue-500/5" data-testid="consensus-view">
-            <div className="font-mono text-xs text-muted-foreground mb-1 flex items-center justify-between">
-              <span>COMMUNITY CONSENSUS</span>
-              {((data.communityStats?.totalCount ?? 0) < 25 || localConsensusData) && (
-                <Badge variant="outline" className="text-xs">Consensus Peek Active</Badge>
-              )}
-            </div>
-            <div className="font-mono text-sm">
-              {(() => {
-                const stats = localConsensusData || data.communityStats;
-                if (!stats || stats.totalCount === 0) {
-                  return (
-                    <div className="text-muted-foreground/70" data-testid="consensus-empty">
-                      No picks yet. You'll be the first!
-                    </div>
-                  );
-                }
-                return <>Agree {stats.agreePercent}% • Disagree {stats.disagreePercent}% (n={stats.totalCount})</>;
-              })()}
-            </div>
-          </div>
-        )}
+        {/* Community Consensus View - shown after picking */}
 
         {!hasPicked && (
           <div className="space-y-4 pt-2">
@@ -783,242 +551,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 </div>
                 <div className="font-mono text-xs text-center text-muted-foreground mt-1">
                   Your wins earn {multiplier.effectiveMultiplier === 1.15 ? '15%' : '30%'} more stars until tomorrow's freeze
-                </div>
-              </div>
-            )}
-
-            {/* Power-Ups Inventory & Activation - Collapsible (collapsed by default) */}
-            {powerUps && (powerUps.streakProtectionsAvailable > 0 || (powerUps.inventory && powerUps.inventory.length > 0)) && (
-              <Collapsible
-                open={powerUpsExpanded}
-                onOpenChange={setPowerUpsExpanded}
-                className="border border-border"
-                data-testid="powerups-section"
-              >
-                <CollapsibleTrigger className="w-full p-3 flex items-center justify-between hover-elevate cursor-pointer" data-testid="powerups-toggle">
-                  <div className="font-mono text-xs font-bold text-muted-foreground flex items-center gap-2">
-                    <span className={`transition-transform ${powerUpsExpanded ? 'rotate-90' : ''}`}>▶</span>
-                    POWER-UPS AVAILABLE
-                  </div>
-                  <Badge variant="outline" className="font-mono text-xs">
-                    {(powerUps.streakProtectionsAvailable || 0) + (powerUps.inventory?.filter(i => i.quantity > 0 && i.powerUpType !== 'insight_peek').length || 0)}
-                  </Badge>
-                </CollapsibleTrigger>
-                
-                <CollapsibleContent className="px-3 pb-3 space-y-3">
-                {/* Streak Protection (Daily Free) */}
-                {powerUps.streakProtectionsAvailable > 0 && (
-                  <div 
-                    className={`flex items-start gap-3 p-2 border border-border/30 bg-card/30 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover-elevate'}`}
-                    onClick={() => {
-                      if (!powerUpsConfirmed) {
-                        setUseStreakProtection(!useStreakProtection);
-                      }
-                    }}
-                    data-testid="powerup-streak-protection"
-                  >
-                    <Checkbox
-                      checked={useStreakProtection}
-                      onCheckedChange={(checked) => {
-                        if (!powerUpsConfirmed) {
-                          setUseStreakProtection(checked === true);
-                        }
-                      }}
-                      disabled={powerUpsConfirmed}
-                      className="mt-0.5"
-                      data-testid="checkbox-streak-protection"
-                    />
-                    <div className="flex-1">
-                      <div className="font-mono text-xs">
-                        <span className="font-bold">Streak Protection</span> ({powerUps.streakProtectionsAvailable}x free today)
-                      </div>
-                      <div className="font-mono text-xs text-muted-foreground">
-                        Prevent star loss & streak break
-                      </div>
-                    </div>
-                  </div>
-                )}
-                
-                {/* Earned Power-Ups from Bounties - Tactical (Activatable) */}
-                {powerUps.inventory && powerUps.inventory.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border/50">
-                    <div className="font-mono text-xs text-muted-foreground">
-                      Earned from Daily Bounties:
-                    </div>
-                    {powerUps.inventory.filter(item => item.quantity > 0 && item.powerUpType !== 'insight_peek' && item.powerUpType !== 'scout_day_pass').map((item) => {
-                      const isTactical = ['second_chance', 'consensus_peek', 'safety_net', 'rank_decay_shield', 'streak_shield'].includes(item.powerUpType);
-                      const isActivated = 
-                        (item.powerUpType === 'second_chance' && useSecondChance) ||
-                        (item.powerUpType === 'consensus_peek' && useConsensusPeek) ||
-                        (item.powerUpType === 'safety_net' && useSafetyNet) ||
-                        (item.powerUpType === 'rank_decay_shield' && useRankDecayShield) ||
-                        (item.powerUpType === 'streak_shield' && useStreakShield);
-                      
-                      return (
-                        <div key={item.id}>
-                          {isTactical ? (
-                            <div 
-                              className={`flex items-start gap-3 p-2 border border-border/30 bg-card/30 ${powerUpsConfirmed ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover-elevate'}`} 
-                              onClick={() => {
-                                if (!powerUpsConfirmed) {
-                                  if (item.powerUpType === 'second_chance') setUseSecondChance(!useSecondChance);
-                                  else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(!useConsensusPeek);
-                                  else if (item.powerUpType === 'safety_net') setUseSafetyNet(!useSafetyNet);
-                                  else if (item.powerUpType === 'rank_decay_shield') setUseRankDecayShield(!useRankDecayShield);
-                                  else if (item.powerUpType === 'streak_shield') setUseStreakShield(!useStreakShield);
-                                }
-                              }}
-                              data-testid={`powerup-${item.powerUpType}`}
-                            >
-                              <Checkbox
-                                checked={isActivated}
-                                onCheckedChange={(checked) => {
-                                  if (!powerUpsConfirmed) {
-                                    if (item.powerUpType === 'second_chance') setUseSecondChance(checked === true);
-                                    else if (item.powerUpType === 'consensus_peek') setUseConsensusPeek(checked === true);
-                                    else if (item.powerUpType === 'safety_net') setUseSafetyNet(checked === true);
-                                    else if (item.powerUpType === 'rank_decay_shield') setUseRankDecayShield(checked === true);
-                                    else if (item.powerUpType === 'streak_shield') setUseStreakShield(checked === true);
-                                  }
-                                }}
-                                disabled={powerUpsConfirmed}
-                                className="mt-0.5"
-                                data-testid={`checkbox-${item.powerUpType}`}
-                              />
-                              <span className={`text-lg ${item.rarity === 'epic' ? 'text-purple-500' : item.rarity === 'rare' ? 'text-blue-500' : 'text-green-500'}`}>
-                                {item.rarity === 'epic' ? '💎' : item.rarity === 'rare' ? '⭐' : '✨'}
-                              </span>
-                              <div className="flex-1">
-                                <div className="font-mono text-xs font-bold">
-                                  {item.name} <span className="text-muted-foreground">×{item.quantity}</span>
-                                </div>
-                                <div className="font-mono text-xs text-muted-foreground">
-                                  {item.description}
-                                </div>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-start gap-2 p-2 border border-border/30 bg-card/30" data-testid={`powerup-${item.powerUpType}`}>
-                              <span className={`text-lg ${item.rarity === 'epic' ? 'text-purple-500' : item.rarity === 'rare' ? 'text-blue-500' : 'text-green-500'}`}>
-                                {item.rarity === 'epic' ? '💎' : item.rarity === 'rare' ? '⭐' : '✨'}
-                              </span>
-                              <div className="flex-1">
-                                <div className="font-mono text-xs font-bold">
-                                  {item.name} <span className="text-muted-foreground">×{item.quantity}</span>
-                                </div>
-                                <div className="font-mono text-xs text-muted-foreground">
-                                  {item.description}
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                
-                {/* Lock In / Reset Button */}
-                {!powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield) && (
-                  <Button
-                    onClick={async () => {
-                      // Build array of active power-ups
-                      const activePowerUps = [];
-                      if (useStreakProtection) activePowerUps.push('streak_protection');
-                      if (useSecondChance) activePowerUps.push('second_chance');
-                      if (useConsensusPeek) activePowerUps.push('consensus_peek');
-                      if (useSafetyNet) activePowerUps.push('safety_net');
-                      if (useRankDecayShield) activePowerUps.push('rank_decay_shield');
-                      if (useStreakShield) activePowerUps.push('streak_shield');
-
-                      try {
-                        // Call backend to lock in power-ups (stores in session)
-                        const response = await apiRequest('POST', '/api/powerups/lock', {
-                          matchId: data.match.id,
-                          powerUps: activePowerUps,
-                        });
-
-                        if (!response.ok) {
-                          const error = await response.json();
-                          throw new Error(error.error || 'Failed to lock power-ups');
-                        }
-
-                        const result = await response.json();
-
-                        // Success - update frontend state
-                        setPowerUpsConfirmed(true);
-                        
-                        // If consensus data was returned, save locally for instant display
-                        if (result.consensusData) {
-                          setLocalConsensusData(result.consensusData);
-                          // Update spotlight query
-                          queryClient.setQueryData(["/api/predictions/spotlight"], (old: any) => {
-                            if (!old) return old;
-                            return { ...old, communityStats: result.consensusData };
-                          });
-                          
-                          // Update ALL random prediction queries (handles different refreshKeys/filters)
-                          queryClient.setQueriesData(
-                            { 
-                              predicate: (query) => {
-                                const key = query.queryKey[0];
-                                return typeof key === 'string' && key.startsWith('/api/predictions/random');
-                              }
-                            },
-                            (old: any) => {
-                              if (!old) return old;
-                              return { ...old, communityStats: result.consensusData };
-                            }
-                          );
-                        }
-                        
-                        // Background refetch to ensure consistency
-                        queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] });
-                        queryClient.invalidateQueries({ 
-                          predicate: (query) => {
-                            const key = query.queryKey[0];
-                            return typeof key === 'string' && key.startsWith('/api/predictions/random');
-                          }
-                        });
-                        
-                        toast({
-                          title: "Power-Ups Locked In!",
-                          description: "Your selected power-ups are now active. Make your pick!",
-                        });
-                      } catch (error: any) {
-                        toast({
-                          title: "Error",
-                          description: error.message || "Failed to lock in power-ups",
-                          variant: "destructive",
-                        });
-                      }
-                    }}
-                    className="w-full font-mono text-sm"
-                    data-testid="button-lock-in-powerups"
-                  >
-                    🔒 Lock In Power-Ups
-                  </Button>
-                )}
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-
-            {/* Active Power-Ups Banner - Only show when confirmed */}
-            {powerUpsConfirmed && (useStreakProtection || useSecondChance || useConsensusPeek || useSafetyNet || useRankDecayShield || useStreakShield) && (
-              <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="active-config-summary">
-                <div className="font-mono text-xs font-bold text-center mb-1">
-                  LOCKED IN POWER-UPS
-                </div>
-                <div className="font-mono text-xs text-center text-muted-foreground space-y-0.5">
-                  {useStreakProtection && <div>Streak Protection</div>}
-                  {useSecondChance && <div>Second Chance</div>}
-                  {useConsensusPeek && <div>Consensus Peek</div>}
-                  {useSafetyNet && <div>Safety Net</div>}
-                  {useRankDecayShield && <div>Rank Decay Shield (14 days)</div>}
-                  {useStreakShield && <div>Streak Shield (7 days)</div>}
-                </div>
-                <div className="font-mono text-xs text-center text-muted-foreground mt-2">
-                  These will be applied to THIS match only
                 </div>
               </div>
             )}
@@ -1061,27 +593,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             <div className="text-center font-mono text-muted-foreground" data-testid="text-locked">
               Your prediction is locked.
             </div>
-
-            {/* Second Chance: Allow changing pick */}
-            {data.userPick && (data.userPick as any).usedSecondChance && countdown && countdown !== "Match has started" && (
-              <div className="p-3 border border-blue-500/50 bg-blue-500/10" data-testid="second-chance-banner">
-                <div className="font-mono text-xs text-center mb-2">
-                  🔄 <span className="font-bold">SECOND CHANCE ACTIVE</span>
-                </div>
-                <div className="font-mono text-xs text-center text-muted-foreground mb-3">
-                  You can change your pick before the match starts
-                </div>
-                <Button
-                  onClick={() => deletePickMutation.mutate()}
-                  disabled={deletePickMutation.isPending}
-                  variant="outline"
-                  className="w-full font-mono text-sm"
-                  data-testid="button-change-pick"
-                >
-                  {deletePickMutation.isPending ? "Deleting..." : "Change Pick"}
-                </Button>
-              </div>
-            )}
 
             {data.communityStats && (
               <div className="p-4 border border-border">
