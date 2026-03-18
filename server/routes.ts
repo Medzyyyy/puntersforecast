@@ -21,6 +21,10 @@ import { registerAdminRoutes } from "./admin-routes";
 import { z } from "zod";
 import { getOddsForMatch, extractAllMarkets, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-prediction-service";
+import { getNBAInjuries } from "./services/balldontlie-api";
+import { getEPLInjuries } from "./services/espn-epl";
+import { getNFLInjuries } from "./services/espn-nfl";
+import { getMLBInjuries } from "./services/mlb-stats";
 import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
 // Premium system removed - focusing on community building instead of monetization
 
@@ -4523,11 +4527,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           tier = 'MEDIUM';
         }
         
+        // Importance rating 1-10: based on minutes load + positive impact contribution
+        // A 35-min starter with +10 net/100 scores ~9; bench at 10 min scores ~2
+        const importanceRating = Math.min(10, Math.max(1,
+          Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
+        ));
+        
         return {
           playerName: player.playerName,
           tier,
           netRating: netDelta,
           projectedMinutes: minutes,
+          importanceRating,
           roleTag: player.roleTag || 'UNKNOWN',
           status: player.status,
           injuryDescription: player.injuryDescription,
@@ -4555,6 +4566,173 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching team player impact data:", error);
       res.status(500).json({ message: "Failed to fetch player impact data" });
+    }
+  });
+
+  // Live Injury Report - aggregated injuries for upcoming games across all leagues
+  app.get('/api/analytics/injuries', async (req, res) => {
+    try {
+      const leagueFilter = (req.query.league as string | undefined)?.toUpperCase();
+      
+      // Get upcoming matches within the next 48 hours
+      const now = new Date();
+      const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+      
+      const scheduledMatches = await db
+        .select({
+          id: matches.id,
+          league: matches.league,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          startTime: matches.startTime,
+        })
+        .from(matches)
+        .where(and(
+          gte(matches.startTime, now),
+          lte(matches.startTime, windowEnd),
+        ))
+        .orderBy(asc(matches.startTime))
+        .limit(30);
+      
+      // Collect all team IDs and fetch in one query
+      const allTeamIds = [...new Set(scheduledMatches.flatMap(m => [m.homeTeamId, m.awayTeamId]))];
+      const teamsList = allTeamIds.length > 0
+        ? await db.select().from(teams).where(inArray(teams.id, allTeamIds))
+        : [];
+      const teamMap = new Map(teamsList.map(t => [t.id, t]));
+      
+      // Filter by league if requested
+      const filtered = leagueFilter && leagueFilter !== 'ALL'
+        ? scheduledMatches.filter(m => m.league === leagueFilter)
+        : scheduledMatches;
+      
+      // Group by league
+      const byLeague = new Map<string, typeof filtered>();
+      for (const match of filtered) {
+        if (!byLeague.has(match.league)) byLeague.set(match.league, []);
+        byLeague.get(match.league)!.push(match);
+      }
+      
+      // Helper: look up player importance from playerImpact table
+      async function getPlayerImportance(playerName: string, teamId: string): Promise<{ importanceRating: number; tier: string } | null> {
+        try {
+          const rows = await db
+            .select()
+            .from(playerImpact)
+            .where(and(
+              sql`lower(${playerImpact.playerName}) like ${`%${playerName.toLowerCase()}%`}`,
+              eq(playerImpact.teamId, teamId)
+            ))
+            .orderBy(desc(playerImpact.gameDate))
+            .limit(1);
+          if (rows.length === 0) return null;
+          const p = rows[0];
+          const netDelta = p.impactNetPer100 || 0;
+          const minutes = p.projectedMinutes || 0;
+          const importanceRating = Math.min(10, Math.max(1,
+            Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
+          ));
+          let tier = 'LOW';
+          if (netDelta > 5 || minutes >= 30) tier = 'HIGH';
+          else if (netDelta > 2 || minutes >= 20) tier = 'MEDIUM';
+          return { importanceRating, tier };
+        } catch { return null; }
+      }
+      
+      const results = [];
+      
+      for (const [league, leagueMatches] of byLeague.entries()) {
+        const games = [];
+        
+        for (const match of leagueMatches) {
+          const homeTeam = teamMap.get(match.homeTeamId);
+          const awayTeam = teamMap.get(match.awayTeamId);
+          if (!homeTeam || !awayTeam) continue;
+          
+          let rawInjuries: Array<{ playerName: string; teamName: string; status: string; description: string }> = [];
+          
+          try {
+            if (league === 'NBA') {
+              const data = await getNBAInjuries(homeTeam.name, awayTeam.name);
+              rawInjuries = data.map((i: any) => ({
+                playerName: i.playerName,
+                teamName: i.teamName,
+                status: i.status,
+                description: i.description || '',
+              }));
+            } else if (league === 'EPL') {
+              const data = await getEPLInjuries(homeTeam.name, awayTeam.name);
+              rawInjuries = data.map((i: any) => ({
+                playerName: i.player,
+                teamName: i.team,
+                status: i.status,
+                description: i.type || '',
+              }));
+            } else if (league === 'NFL') {
+              const data = await getNFLInjuries(homeTeam.name, awayTeam.name);
+              rawInjuries = data.map((i: any) => ({
+                playerName: i.playerName,
+                teamName: i.teamName,
+                status: i.status,
+                description: i.description || '',
+              }));
+            } else if (league === 'MLB') {
+              const data = await getMLBInjuries(homeTeam.name, awayTeam.name);
+              rawInjuries = data.map((i: any) => ({
+                playerName: i.playerName,
+                teamName: i.teamName,
+                status: i.status,
+                description: i.description || '',
+              }));
+            }
+          } catch {
+            // injuries optional - continue
+          }
+          
+          // Enrich with importance ratings
+          const enriched = await Promise.all(
+            rawInjuries.map(async (inj) => {
+              const teamId = inj.teamName === homeTeam.name ? homeTeam.id : awayTeam.id;
+              const importance = await getPlayerImportance(inj.playerName, teamId);
+              return {
+                ...inj,
+                importanceRating: importance?.importanceRating ?? null,
+                tier: importance?.tier ?? 'UNKNOWN',
+              };
+            })
+          );
+          
+          // Sort: OUT first, then by importanceRating descending
+          enriched.sort((a, b) => {
+            const statusOrder = (s: string) => s === 'Out' ? 0 : s === 'Doubtful' ? 1 : s === 'Questionable' ? 2 : 3;
+            if (statusOrder(a.status) !== statusOrder(b.status)) return statusOrder(a.status) - statusOrder(b.status);
+            return (b.importanceRating ?? 0) - (a.importanceRating ?? 0);
+          });
+          
+          games.push({
+            matchId: match.id,
+            homeTeam: homeTeam.name,
+            awayTeam: awayTeam.name,
+            startTime: match.startTime,
+            injuries: enriched,
+          });
+        }
+        
+        results.push({ league, games });
+      }
+      
+      // Sort leagues in standard order
+      const leagueOrder = ['NBA', 'NFL', 'EPL', 'MLB'];
+      results.sort((a, b) => {
+        const ai = leagueOrder.indexOf(a.league);
+        const bi = leagueOrder.indexOf(b.league);
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+      });
+      
+      res.json({ leagues: results, fetchedAt: new Date().toISOString() });
+    } catch (error) {
+      console.error("Error fetching injury report:", error);
+      res.status(500).json({ message: "Failed to fetch injury report" });
     }
   });
 

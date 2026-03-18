@@ -31,8 +31,10 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **Betting Lab:** An experimental simulation system for tracking hypothetical betting performance.
 *   **GDPR Compliance:** Includes privacy policy, terms of service, cookie banner, data export, and account deletion.
 *   **ML Monitoring Dashboard:** Full-stack dashboard for metrics trends, calibration curves, and Elo rating trends. Admin accuracy report (v1.5) shows per-league MAE, per-team bias, margin calibration, and O/U performance.
-*   **Team Profile Pages:** Individual team analytics displaying Elo-based power ratings and match history.
+*   **Team Profile Pages:** Individual team analytics displaying Elo-based power ratings, match history, and a Player Impact section with Importance Ratings (1-10 scale) per player. Injured players are highlighted with an injury alert banner showing expected impact on predictions.
 *   **CBS Sports-Inspired Power Rankings:** Displayed on the Analytics page with Elo ratings and "Biggest Movers".
+*   **Live Injury Report:** Displayed on the Analytics page, showing injuries for all upcoming games (next 48 hours) across NBA/EPL/NFL/MLB. Each injury is enriched with the player's Importance Rating from the playerImpact table. HIGH IMPACT absences (rated 7+, status Out/Doubtful) are prominently flagged. Filterable by league.
+*   **Explicit Injury Adjustments in Predictions:** When The Machine adjusts a score projection for an injured player, the key factors now explicitly state the estimated point deduction (e.g., "LeBron James out [KEY IMPACT → est. -4.8 pts applied]").
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games, including player-level stats.
 *   **Utility Assistance System:** Fair, dynamic assistance for struggling players, providing extra information tools to the bottom 50% of users.
 *   **NBA Prop Tips Feature:** Player prop tips for NBA matchups, displaying player name, stat type, line, and OVER/UNDER pick, with confidence % and rationale.

@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown, History, X } from "lucide-react";
+import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown, History, X, AlertTriangle, Shield, Activity as ActivityIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -224,6 +224,27 @@ interface AccuracyData {
       accuracy: number;
     }>;
   };
+}
+
+interface InjuryReportData {
+  fetchedAt: string;
+  leagues: Array<{
+    league: string;
+    games: Array<{
+      matchId: string;
+      homeTeam: string;
+      awayTeam: string;
+      startTime: string;
+      injuries: Array<{
+        playerName: string;
+        teamName: string;
+        status: string;
+        description: string;
+        importanceRating: number | null;
+        tier: string;
+      }>;
+    }>;
+  }>;
 }
 
 function AccuracyDashboard() {
@@ -1640,6 +1661,7 @@ function AnalyticsContent() {
   const [teamB, setTeamB] = useState<string>("");
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
+  const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const { toast } = useToast();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin || user?.isModerator;
@@ -1698,6 +1720,11 @@ function AnalyticsContent() {
         variant: "destructive",
       });
     },
+  });
+
+  const { data: injuryReport, isLoading: injuryLoading } = useQuery<InjuryReportData>({
+    queryKey: ['/api/analytics/injuries'],
+    staleTime: 1000 * 60 * 30, // cache 30 min
   });
 
   if (isLoading) {
@@ -2186,6 +2213,199 @@ function AnalyticsContent() {
                   </div>
                 </div>
               )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* LIVE INJURY REPORT */}
+        <div>
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-3 sm:mb-4">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
+              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">LIVE INJURY REPORT</h2>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB'] as const).map(l => (
+                <Button
+                  key={l}
+                  size="sm"
+                  variant={injuryLeague === l ? 'default' : 'outline'}
+                  onClick={() => setInjuryLeague(l)}
+                  className="font-mono text-xs"
+                  data-testid={`button-injury-filter-${l.toLowerCase()}`}
+                >
+                  {l}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <p className="font-mono text-xs text-muted-foreground mb-3">
+            Injury data for upcoming games (next 48 hours) · Importance rating reflects player's impact on team win probability
+          </p>
+
+          <Card className="border-2 border-foreground rounded-none">
+            <CardContent className="p-4 sm:p-6">
+              {injuryLoading ? (
+                <div className="font-mono text-muted-foreground text-center py-8">
+                  LOADING INJURY DATA...
+                </div>
+              ) : !injuryReport || injuryReport.leagues.length === 0 ? (
+                <div className="font-mono text-muted-foreground text-center py-8">
+                  NO UPCOMING GAMES FOUND IN NEXT 48 HOURS
+                </div>
+              ) : (() => {
+                const filtered = injuryLeague === 'ALL'
+                  ? injuryReport.leagues
+                  : injuryReport.leagues.filter(l => l.league === injuryLeague);
+                
+                if (filtered.length === 0) {
+                  return (
+                    <div className="font-mono text-muted-foreground text-center py-8">
+                      NO {injuryLeague} GAMES SCHEDULED IN NEXT 48 HOURS
+                    </div>
+                  );
+                }
+                
+                return (
+                  <div className="space-y-6">
+                    {filtered.map(leagueData => (
+                      <div key={leagueData.league}>
+                        <div className="flex items-center gap-2 mb-3">
+                          <Badge variant="outline" className="font-mono rounded-none font-bold">
+                            {leagueData.league}
+                          </Badge>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {leagueData.games.length} game{leagueData.games.length !== 1 ? 's' : ''}
+                          </span>
+                        </div>
+                        
+                        <div className="space-y-4">
+                          {leagueData.games.map(game => {
+                            const allInjuries = game.injuries;
+                            const keyInjuries = allInjuries.filter(
+                              i => (i.status === 'Out' || i.status === 'Doubtful') && (i.importanceRating ?? 0) >= 7
+                            );
+                            const otherInjuries = allInjuries.filter(
+                              i => !((i.status === 'Out' || i.status === 'Doubtful') && (i.importanceRating ?? 0) >= 7)
+                            );
+                            
+                            return (
+                              <div key={game.matchId} className="border-2 border-foreground rounded-none p-3 sm:p-4">
+                                {/* Game Header */}
+                                <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+                                  <div className="font-mono font-bold text-sm">
+                                    {game.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {game.awayTeam}
+                                  </div>
+                                  <div className="font-mono text-xs text-muted-foreground">
+                                    {new Date(game.startTime).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
+                                    {new Date(game.startTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                                  </div>
+                                </div>
+                                
+                                {allInjuries.length === 0 ? (
+                                  <div className="flex items-center gap-2 font-mono text-xs text-green-500">
+                                    <Shield className="w-3 h-3" />
+                                    No significant injuries reported
+                                  </div>
+                                ) : (
+                                  <div className="space-y-2">
+                                    {/* Key Impact Injuries */}
+                                    {keyInjuries.length > 0 && (
+                                      <div className="space-y-1">
+                                        <div className="font-mono text-xs text-red-500 font-bold mb-1">
+                                          HIGH IMPACT ABSENCES
+                                        </div>
+                                        {keyInjuries.map((inj, i) => (
+                                          <div
+                                            key={i}
+                                            className="flex items-center justify-between p-2 bg-red-500/10 border border-red-500/30 rounded-none"
+                                            data-testid={`injury-key-${i}`}
+                                          >
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              <AlertTriangle className="w-3 h-3 text-red-500 shrink-0" />
+                                              <div className="min-w-0">
+                                                <span className="font-mono font-bold text-xs block truncate">{inj.playerName}</span>
+                                                <span className="font-mono text-xs text-muted-foreground">{inj.teamName}{inj.description ? ` · ${inj.description}` : ''}</span>
+                                              </div>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0 ml-2">
+                                              {inj.importanceRating !== null && (
+                                                <span className="font-mono text-xs text-red-400 font-bold">{inj.importanceRating}/10</span>
+                                              )}
+                                              <Badge className="font-mono text-xs rounded-none bg-red-500 text-white">
+                                                {inj.status}
+                                              </Badge>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                    
+                                    {/* Other Injuries */}
+                                    {otherInjuries.length > 0 && (
+                                      <div className="space-y-1">
+                                        {otherInjuries.slice(0, 6).map((inj, i) => (
+                                          <div
+                                            key={i}
+                                            className="flex items-center justify-between py-1 px-2 border border-muted/40 rounded-none"
+                                            data-testid={`injury-other-${i}`}
+                                          >
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              <span className="font-mono text-xs truncate">{inj.playerName}</span>
+                                              <span className="font-mono text-xs text-muted-foreground truncate">{inj.teamName}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0 ml-2">
+                                              {inj.importanceRating !== null && inj.importanceRating >= 5 && (
+                                                <span className="font-mono text-xs text-muted-foreground">{inj.importanceRating}/10</span>
+                                              )}
+                                              <Badge
+                                                variant="outline"
+                                                className={`font-mono text-xs rounded-none ${
+                                                  inj.status === 'Out' ? 'border-red-500 text-red-500' :
+                                                  inj.status === 'Doubtful' ? 'border-orange-500 text-orange-500' :
+                                                  inj.status === 'Questionable' ? 'border-yellow-500 text-yellow-500' :
+                                                  'border-muted text-muted-foreground'
+                                                }`}
+                                              >
+                                                {inj.status}
+                                              </Badge>
+                                            </div>
+                                          </div>
+                                        ))}
+                                        {otherInjuries.length > 6 && (
+                                          <div className="font-mono text-xs text-muted-foreground text-center pt-1">
+                                            +{otherInjuries.length - 6} more
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <div className="pt-2 border-t border-muted/30">
+                      <p className="font-mono text-xs text-muted-foreground">
+                        <strong>Importance rating (1-10)</strong> is calculated from player minutes and net impact per 100 possessions. Players rated 7+ trigger automatic score adjustments in The Machine's projections.
+                        {injuryReport.fetchedAt && (
+                          <span className="ml-2 text-muted-foreground/60">
+                            Updated {new Date(injuryReport.fetchedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
         </div>

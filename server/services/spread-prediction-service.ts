@@ -652,18 +652,23 @@ export async function calculateProjectedScores(
         
         injuryImpacts = [...homeImpacts, ...awayImpacts];
         
-        // Add high/medium impact injuries to key factors
+        // Calculate injury score adjustments (sport-specific) first so we can report them
+        const homeScoreAdj = calculateInjuryScoreAdjustment(homeImpacts, league);
+        const awayScoreAdj = calculateInjuryScoreAdjustment(awayImpacts, league);
+        
+        // Add high/medium impact injuries to key factors WITH explicit point adjustment
+        const teamMinutes = LEAGUE_TEAM_MINUTES[league] || 240;
         for (const impact of injuryImpacts) {
           if ((impact.status === 'Out' || impact.status === 'Doubtful') && 
               (impact.tier === 'HIGH' || impact.tier === 'MEDIUM')) {
             const tierLabel = impact.tier === 'HIGH' ? 'KEY' : 'NOTABLE';
-            keyFactors.push(`${impact.playerName} out [${tierLabel} IMPACT]`);
+            const perPlayerAdj = Math.abs(
+              Math.min(Math.max(impact.netDelta * (impact.minutes / teamMinutes), -6), 6)
+            );
+            const adjStr = perPlayerAdj >= 0.4 ? ` → est. -${perPlayerAdj.toFixed(1)} pts applied` : '';
+            keyFactors.push(`${impact.playerName} out [${tierLabel} IMPACT${adjStr}]`);
           }
         }
-        
-        // Calculate injury score adjustments (sport-specific)
-        const homeScoreAdj = calculateInjuryScoreAdjustment(homeImpacts, league);
-        const awayScoreAdj = calculateInjuryScoreAdjustment(awayImpacts, league);
         
         // Apply adjustments to projected scores
         homeScore -= homeScoreAdj;

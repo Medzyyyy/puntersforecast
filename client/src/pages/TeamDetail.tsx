@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar, Users } from "lucide-react";
+import { ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar, Users, AlertTriangle, Shield } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ interface PlayerImpactData {
     tier: 'HIGH' | 'MEDIUM' | 'LOW';
     netRating: number;
     projectedMinutes: number;
+    importanceRating: number;
     roleTag: string;
     status: string;
     injuryDescription?: string | null;
@@ -326,6 +327,42 @@ export default function TeamDetail() {
             <h2 className="text-2xl font-mono font-bold">PLAYER IMPACT</h2>
           </div>
 
+          {/* Injury Alert Banner */}
+          {playerData?.hasData && (() => {
+            const injured = playerData.players.filter(
+              p => p.status !== 'ACTIVE' && p.status !== 'active'
+            );
+            if (injured.length === 0) return null;
+            return (
+              <div className="mb-3 border-2 border-red-500/60 rounded-none p-3 bg-red-500/5">
+                <div className="flex items-center gap-2 mb-2">
+                  <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
+                  <span className="font-mono font-bold text-sm text-red-500">CURRENT INJURY REPORT</span>
+                </div>
+                <div className="space-y-1">
+                  {injured.map((p, i) => (
+                    <div key={i} className="flex items-center justify-between font-mono text-xs">
+                      <span className="font-bold truncate">{p.playerName}</span>
+                      <div className="flex items-center gap-2 shrink-0 ml-2">
+                        {p.importanceRating >= 7 && (
+                          <span className="text-red-400">
+                            {p.importanceRating}/10 importance
+                          </span>
+                        )}
+                        <Badge className="font-mono text-xs rounded-none bg-red-500 text-white">
+                          {p.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="font-mono text-xs text-muted-foreground mt-2">
+                  The Machine adjusts win probability and projected scores for these absences.
+                </p>
+              </div>
+            );
+          })()}
+
           <Card className="border-2 border-foreground rounded-none">
             <CardContent className="p-4 sm:p-6">
               {!playerData?.hasData ? (
@@ -335,71 +372,79 @@ export default function TeamDetail() {
               ) : (
                 <>
                   <div className="space-y-2">
-                    {playerData.players.map((player, idx) => (
-                      <div 
-                        key={`${player.playerName}-${idx}`}
-                        className="flex items-center justify-between p-3 border-2 border-foreground rounded-none hover-elevate"
-                        data-testid={`player-impact-${idx}`}
-                      >
-                        <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <Badge 
-                            variant={player.tier === 'HIGH' ? 'destructive' : player.tier === 'MEDIUM' ? 'default' : 'secondary'}
-                            className={`font-mono text-xs px-2 py-0.5 rounded-none shrink-0 ${
-                              player.tier === 'HIGH' ? 'bg-red-500 text-white' :
-                              player.tier === 'MEDIUM' ? 'bg-yellow-500 text-black' :
-                              'bg-muted text-muted-foreground'
-                            }`}
-                          >
-                            {player.tier}
-                          </Badge>
-                          <div className="min-w-0 flex-1">
-                            <span className="font-mono font-bold text-sm truncate block" data-testid={`player-name-${idx}`}>
-                              {player.playerName}
-                            </span>
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {player.roleTag}
-                            </span>
+                    {playerData.players.map((player, idx) => {
+                      const isInjured = player.status !== 'ACTIVE' && player.status !== 'active';
+                      return (
+                        <div 
+                          key={`${player.playerName}-${idx}`}
+                          className={`flex items-center justify-between p-3 border-2 rounded-none hover-elevate ${
+                            isInjured ? 'border-red-500/50 bg-red-500/5' : 'border-foreground'
+                          }`}
+                          data-testid={`player-impact-${idx}`}
+                        >
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            {/* Importance Rating Badge */}
+                            <div className={`w-8 h-8 shrink-0 flex items-center justify-center border-2 rounded-none font-mono font-bold text-sm ${
+                              (player.importanceRating ?? 5) >= 8 ? 'border-red-500 text-red-500' :
+                              (player.importanceRating ?? 5) >= 6 ? 'border-yellow-500 text-yellow-500' :
+                              (player.importanceRating ?? 5) >= 4 ? 'border-blue-500 text-blue-500' :
+                              'border-muted text-muted-foreground'
+                            }`} data-testid={`player-importance-${idx}`}>
+                              {player.importanceRating ?? '?'}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-bold text-sm truncate" data-testid={`player-name-${idx}`}>
+                                  {player.playerName}
+                                </span>
+                                {isInjured && (
+                                  <Badge className="font-mono text-xs rounded-none bg-red-500 text-white shrink-0">
+                                    {player.status}
+                                  </Badge>
+                                )}
+                              </div>
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {player.roleTag} · {player.projectedMinutes.toFixed(0)} MIN
+                                {player.injuryDescription && (
+                                  <span className="text-red-400"> · {player.injuryDescription}</span>
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="text-right">
+                              <div className="font-mono text-xs text-muted-foreground">IMPORTANCE</div>
+                              <div className={`font-mono font-bold text-sm ${
+                                (player.importanceRating ?? 5) >= 8 ? 'text-red-500' :
+                                (player.importanceRating ?? 5) >= 6 ? 'text-yellow-500' :
+                                (player.importanceRating ?? 5) >= 4 ? 'text-blue-500' :
+                                'text-muted-foreground'
+                              }`}>
+                                {player.importanceRating ?? '—'}/10
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="font-mono text-xs text-muted-foreground">NET/100</div>
+                              <div className={`font-mono font-bold text-sm ${
+                                player.netRating > 0 ? 'text-green-500' : 
+                                player.netRating < 0 ? 'text-red-500' : 'text-muted-foreground'
+                              }`} data-testid={`player-net-${idx}`}>
+                                {player.netRating > 0 ? '+' : ''}{player.netRating.toFixed(1)}
+                              </div>
+                            </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-4 shrink-0">
-                          <div className="text-right">
-                            <div className={`font-mono font-bold text-sm ${
-                              player.netRating > 0 ? 'text-green-500' : 
-                              player.netRating < 0 ? 'text-red-500' : 'text-muted-foreground'
-                            }`} data-testid={`player-net-${idx}`}>
-                              {player.netRating > 0 ? '+' : ''}{player.netRating.toFixed(1)}
-                            </div>
-                            <div className="font-mono text-xs text-muted-foreground">
-                              NET
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-mono text-sm" data-testid={`player-mins-${idx}`}>
-                              {player.projectedMinutes.toFixed(0)}
-                            </div>
-                            <div className="font-mono text-xs text-muted-foreground">
-                              MIN
-                            </div>
-                          </div>
-                          {player.status !== 'ACTIVE' && (
-                            <Badge 
-                              variant="outline" 
-                              className="font-mono text-xs rounded-none border-red-500 text-red-500"
-                            >
-                              {player.status}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-muted/20 border-2 border-muted rounded-none">
-                    <p className="text-xs font-mono text-muted-foreground leading-relaxed">
-                      <strong>Impact Tiers:</strong> HIGH = Key players (net rating &gt;+5 or heavy minutes). 
-                      MEDIUM = Important contributors. LOW = Role players. 
-                      When HIGH impact players are injured, predictions are adjusted significantly.
-                    </p>
+                    <div className="flex items-start gap-2">
+                      <Shield className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                      <p className="text-xs font-mono text-muted-foreground leading-relaxed">
+                        <strong>Importance Rating (1-10)</strong> reflects a player's contribution to team outcomes — combining minutes played and net impact per 100 possessions. Rating 8+ = franchise player; 6-7 = key starter; 4-5 = rotation contributor; 1-3 = bench role. Injured players rated 7+ trigger automatic score and win probability adjustments in The Machine.
+                      </p>
+                    </div>
                   </div>
                 </>
               )}
