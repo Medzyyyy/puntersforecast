@@ -21,7 +21,7 @@ import { registerAdminRoutes } from "./admin-routes";
 import { z } from "zod";
 import { getOddsForMatch, extractAllMarkets, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-prediction-service";
-import { getNBAInjuries } from "./services/balldontlie-api";
+import { getESPNInjuries } from "./services/espn-injuries";
 import { getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries } from "./services/espn-nfl";
 import { getMLBInjuries } from "./services/mlb-stats";
@@ -4683,10 +4683,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           try {
             if (league === 'NBA') {
-              const data = await getNBAInjuries(homeTeam.name, awayTeam.name);
+              const data = await getESPNInjuries(homeTeam.name, awayTeam.name);
               rawInjuries = data.map((i: any) => ({
                 playerName: i.playerName,
-                teamName: i.teamName,
+                teamName: i.teamName || homeTeam.name,
                 status: i.status,
                 description: i.description || '',
               }));
