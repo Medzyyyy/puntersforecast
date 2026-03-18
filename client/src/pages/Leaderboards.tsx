@@ -31,20 +31,46 @@ interface LeaderboardEntry {
 type Period = "weekly" | "monthly";
 type Board = "stars" | "ai_slayers" | "streak_kings" | "most_followed" | "active";
 
-// Build a clean rank table: one row per base rank showing star range
-const RANK_TABLE = (() => {
-  const rows: { name: string; tiers: string; from: number; to: string; color: string }[] = [
-    { name: "Rookie",     tiers: "I–III", from: 0,    to: "21",    color: rankColors["Rookie"] },
-    { name: "Challenger", tiers: "I–III", from: 22,   to: "69",    color: rankColors["Challenger"] },
-    { name: "Elite",      tiers: "I–IV",  from: 70,   to: "199",   color: rankColors["Elite"] },
-    { name: "Master",     tiers: "I–IV",  from: 200,  to: "459",   color: rankColors["Master"] },
-    { name: "Legend",     tiers: "I–IV",  from: 460,  to: "929",   color: rankColors["Legend"] },
-    { name: "Oracle",     tiers: "I–V",   from: 930,  to: "1889",  color: rankColors["Oracle"] },
-    { name: "Sage",       tiers: "I–V",   from: 1890, to: "3599",  color: rankColors["Sage"] },
-    { name: "Prophet",    tiers: "I–∞",   from: 3600, to: "∞",     color: rankColors["Prophet"] },
-  ];
-  return rows;
-})();
+// Build the full tier-by-tier rank table matching RANK_THRESHOLDS exactly
+const ALL_TIERS: { rank: string; base: string; threshold: number; next: number | null; color: string }[] = [
+  // Rookie
+  { rank: "Rookie I",      base: "Rookie",     threshold: 0,    next: 5,    color: rankColors["Rookie"] },
+  { rank: "Rookie II",     base: "Rookie",     threshold: 5,    next: 12,   color: rankColors["Rookie"] },
+  { rank: "Rookie III",    base: "Rookie",     threshold: 12,   next: 22,   color: rankColors["Rookie"] },
+  // Challenger
+  { rank: "Challenger I",  base: "Challenger", threshold: 22,   next: 35,   color: rankColors["Challenger"] },
+  { rank: "Challenger II", base: "Challenger", threshold: 35,   next: 50,   color: rankColors["Challenger"] },
+  { rank: "Challenger III",base: "Challenger", threshold: 50,   next: 70,   color: rankColors["Challenger"] },
+  // Elite
+  { rank: "Elite I",       base: "Elite",      threshold: 70,   next: 95,   color: rankColors["Elite"] },
+  { rank: "Elite II",      base: "Elite",      threshold: 95,   next: 125,  color: rankColors["Elite"] },
+  { rank: "Elite III",     base: "Elite",      threshold: 125,  next: 160,  color: rankColors["Elite"] },
+  { rank: "Elite IV",      base: "Elite",      threshold: 160,  next: 200,  color: rankColors["Elite"] },
+  // Master
+  { rank: "Master I",      base: "Master",     threshold: 200,  next: 250,  color: rankColors["Master"] },
+  { rank: "Master II",     base: "Master",     threshold: 250,  next: 310,  color: rankColors["Master"] },
+  { rank: "Master III",    base: "Master",     threshold: 310,  next: 380,  color: rankColors["Master"] },
+  { rank: "Master IV",     base: "Master",     threshold: 380,  next: 460,  color: rankColors["Master"] },
+  // Legend
+  { rank: "Legend I",      base: "Legend",     threshold: 460,  next: 555,  color: rankColors["Legend"] },
+  { rank: "Legend II",     base: "Legend",     threshold: 555,  next: 665,  color: rankColors["Legend"] },
+  { rank: "Legend III",    base: "Legend",     threshold: 665,  next: 790,  color: rankColors["Legend"] },
+  { rank: "Legend IV",     base: "Legend",     threshold: 790,  next: 930,  color: rankColors["Legend"] },
+  // Oracle
+  { rank: "Oracle I",      base: "Oracle",     threshold: 930,  next: 1085, color: rankColors["Oracle"] },
+  { rank: "Oracle II",     base: "Oracle",     threshold: 1085, next: 1255, color: rankColors["Oracle"] },
+  { rank: "Oracle III",    base: "Oracle",     threshold: 1255, next: 1445, color: rankColors["Oracle"] },
+  { rank: "Oracle IV",     base: "Oracle",     threshold: 1445, next: 1655, color: rankColors["Oracle"] },
+  { rank: "Oracle V",      base: "Oracle",     threshold: 1655, next: 1890, color: rankColors["Oracle"] },
+  // Sage
+  { rank: "Sage I",        base: "Sage",       threshold: 1890, next: 2155, color: rankColors["Sage"] },
+  { rank: "Sage II",       base: "Sage",       threshold: 2155, next: 2455, color: rankColors["Sage"] },
+  { rank: "Sage III",      base: "Sage",       threshold: 2455, next: 2795, color: rankColors["Sage"] },
+  { rank: "Sage IV",       base: "Sage",       threshold: 2795, next: 3175, color: rankColors["Sage"] },
+  { rank: "Sage V",        base: "Sage",       threshold: 3175, next: 3600, color: rankColors["Sage"] },
+  // Prophet
+  { rank: "Prophet I",     base: "Prophet",    threshold: 3600, next: null, color: rankColors["Prophet"] },
+];
 
 function WeeklyCompetition() {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -323,33 +349,41 @@ function RankProgressionInfo() {
           {/* Column headers */}
           <div className="grid grid-cols-3 font-mono text-xs text-muted-foreground uppercase tracking-widest px-3">
             <span>Rank</span>
-            <span className="text-center">Tiers</span>
-            <span className="text-right">Stars Required</span>
+            <span className="text-center">Required</span>
+            <span className="text-right">Next tier at</span>
           </div>
 
-          {/* Rank rows */}
-          <div className="space-y-1.5 font-mono text-sm">
-            {RANK_TABLE.map((row) => (
-              <div
-                key={row.name}
-                className={cn(
-                  "grid grid-cols-3 items-center py-2 px-3 border border-border/30 bg-card/30",
-                  row.name === "Prophet" && "border-yellow-500/20 bg-yellow-500/5"
-                )}
-                data-testid={`rank-info-${row.name.toLowerCase()}`}
-              >
-                <span className={cn("font-bold", row.color)}>{row.name.toUpperCase()}</span>
-                <span className="text-center text-xs text-muted-foreground">{row.tiers}</span>
-                <span className="text-right text-xs text-muted-foreground">
-                  {row.from}★{row.to !== "∞" ? ` – ${row.to}★` : "+"}
-                </span>
-              </div>
-            ))}
+          {/* Tier rows — every tier, grouped by base rank with a top border */}
+          <div className="font-mono text-sm">
+            {ALL_TIERS.map((tier, index) => {
+              const isFirstOfBase = index === 0 || ALL_TIERS[index - 1].base !== tier.base;
+              const isProphet = tier.base === "Prophet";
+              return (
+                <div
+                  key={tier.rank}
+                  className={cn(
+                    "grid grid-cols-3 items-center py-1.5 px-3",
+                    isFirstOfBase && index !== 0 && "border-t border-border/40 mt-1 pt-2.5",
+                    isProphet && "border-t border-yellow-500/20 mt-1 pt-2.5"
+                  )}
+                  data-testid={`rank-info-${tier.rank.toLowerCase().replace(/ /g, '-')}`}
+                >
+                  <span className={cn("font-semibold text-xs", tier.color)}>{tier.rank}</span>
+                  <span className="text-center text-xs text-muted-foreground">{tier.threshold}★</span>
+                  <span className="text-right text-xs text-muted-foreground">
+                    {tier.next !== null ? `${tier.next}★` : "—"}
+                  </span>
+                </div>
+              );
+            })}
+            {/* Prophet note */}
+            <div className="px-3 pt-1 pb-1 text-xs text-muted-foreground italic">
+              Prophet continues infinitely — tiers keep scaling beyond I
+            </div>
           </div>
 
           {/* Legend */}
           <div className="pt-2 border-t border-border/30 text-xs text-muted-foreground space-y-1">
-            <p>• Within each rank, tiers progress automatically as you earn more stars</p>
             <p>• <strong>AGREE:</strong> +1★ if correct, no loss if wrong</p>
             <p>• <strong>DISAGREE:</strong> +2★ if correct, -1★ if wrong (higher risk, higher reward)</p>
             <p>• Stars can never go below 0★ — floor is always protected</p>
