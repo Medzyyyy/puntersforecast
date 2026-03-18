@@ -444,30 +444,39 @@ async function getTeamPaceIndex(teamId: string): Promise<number> {
  */
 async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ spreadBias: number; totalBias: number; sampleSize: number }> {
   try {
+    // Use last 20 graded games for recency (most recent bias matters most)
     const result = await db.execute(sql`
+      WITH recent AS (
+        SELECT sp.*,
+               m.home_team_id,
+               m.away_team_id
+          FROM spread_predictions sp
+          JOIN matches m ON sp.match_id = m.id
+         WHERE sp.spread_result IS NOT NULL
+           AND sp.actual_home_score IS NOT NULL
+           AND sp.actual_away_score IS NOT NULL
+           AND sp.league = ${league}
+           AND (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+         ORDER BY sp.created_at DESC
+         LIMIT 20
+      )
       SELECT
         AVG(
-          (sp.predicted_home_score + sp.predicted_away_score) -
-          (sp.actual_home_score   + sp.actual_away_score)
+          (predicted_home_score + predicted_away_score) -
+          (actual_home_score   + actual_away_score)
         )::float AS avg_total_bias,
         AVG(
           CASE
-            WHEN m.home_team_id = ${teamId} THEN
-              (sp.predicted_home_score - sp.predicted_away_score) -
-              (sp.actual_home_score   - sp.actual_away_score)
+            WHEN home_team_id = ${teamId} THEN
+              (predicted_home_score - predicted_away_score) -
+              (actual_home_score   - actual_away_score)
             ELSE
-              (sp.predicted_away_score - sp.predicted_home_score) -
-              (sp.actual_away_score   - sp.actual_home_score)
+              (predicted_away_score - predicted_home_score) -
+              (actual_away_score   - actual_home_score)
           END
         )::float AS avg_spread_bias,
         COUNT(*)::int AS n
-      FROM spread_predictions sp
-      JOIN matches m ON sp.match_id = m.id
-      WHERE sp.spread_result IS NOT NULL
-        AND sp.actual_home_score IS NOT NULL
-        AND sp.actual_away_score IS NOT NULL
-        AND sp.league = ${league}
-        AND (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+      FROM recent
     `);
 
     const row = (result.rows as any[])[0];
@@ -580,6 +589,7 @@ export async function calculateProjectedScores(
     let awayScore = ((awayStats.qualityAdjustedScored + homeStats.avgAllowed) / 2);
 
     // NBA pace adjustment: blend each team's historical pace tendency
+    let paceMetadata: { homePace: number; awayPace: number; blendedPace: number; paceAdjPct: number } | null = null;
     if (league === 'NBA') {
       try {
         const [homePace, awayPace] = await Promise.all([
@@ -592,7 +602,9 @@ export async function calculateProjectedScores(
         const paceAdj = Math.max(0.94, Math.min(1.06, blendedPace / NBA_LEAGUE_PACE_AVG));
         homeScore *= paceAdj;
         awayScore *= paceAdj;
-        console.log(`[SPREAD-PREDICT] NBA pace adj: ${(paceAdj * 100 - 100).toFixed(1)}% (home pace ${homePace.toFixed(0)}, away pace ${awayPace.toFixed(0)})`);
+        const paceAdjPct = (paceAdj - 1) * 100;
+        paceMetadata = { homePace, awayPace, blendedPace, paceAdjPct };
+        console.log(`[SPREAD-PREDICT] NBA pace adj: ${paceAdjPct.toFixed(1)}% (home pace ${homePace.toFixed(0)}, away pace ${awayPace.toFixed(0)})`);
       } catch { /* non-fatal */ }
     }
 
@@ -733,21 +745,27 @@ export async function calculateProjectedScores(
       ]);
 
       if (homeBias.sampleSize >= 3 || awayBias.sampleSize >= 3) {
-        // Total bias: if model consistently over/under-predicts totals for these teams
-        // Use average of both teams' biases; apply 50% correction (don't over-correct)
-        const avgTotalBias = ((homeBias.sampleSize >= 3 ? homeBias.totalBias : 0) +
-                              (awayBias.sampleSize >= 3 ? awayBias.totalBias : 0)) /
-                             ((homeBias.sampleSize >= 3 ? 1 : 0) + (awayBias.sampleSize >= 3 ? 1 : 0) || 1);
-        const totalCorrection = avgTotalBias * 0.5; // 50% of measured bias
+        // Total bias: average both teams' signed total errors, apply 50% correction
+        const nBothTotal = (homeBias.sampleSize >= 3 ? 1 : 0) + (awayBias.sampleSize >= 3 ? 1 : 0);
+        const avgTotalBias = nBothTotal > 0
+          ? ((homeBias.sampleSize >= 3 ? homeBias.totalBias : 0) +
+             (awayBias.sampleSize >= 3 ? awayBias.totalBias : 0)) / nBothTotal
+          : 0;
+        const totalCorrection = avgTotalBias * 0.5;
         homeScore -= totalCorrection / 2;
         awayScore -= totalCorrection / 2;
 
-        // Spread bias (from home team's perspective): if we over-predict home margin
-        const spreadBias = homeBias.sampleSize >= 3 ? homeBias.spreadBias * 0.4 : 0;
-        homeScore -= spreadBias / 2;
-        awayScore += spreadBias / 2;
+        // Spread bias from EACH TEAM's perspective (capped at ±5 pts each)
+        // Home spread bias > 0 → we over-predict home team's margin → reduce home, increase away
+        // Away spread bias > 0 → we over-predict away team's margin → reduce away, increase home
+        const homeSpreadBias = homeBias.sampleSize >= 3 ? homeBias.spreadBias * 0.4 : 0;
+        const awaySpreadBias = awayBias.sampleSize >= 3 ? awayBias.spreadBias * 0.4 : 0;
+        homeScore -= homeSpreadBias / 2;
+        awayScore += homeSpreadBias / 2;
+        homeScore += awaySpreadBias / 2;
+        awayScore -= awaySpreadBias / 2;
 
-        console.log(`[SPREAD-PREDICT] Bias corrections applied: totalBias=${avgTotalBias.toFixed(2)} (n_home=${homeBias.sampleSize}, n_away=${awayBias.sampleSize})`);
+        console.log(`[SPREAD-PREDICT] Bias: totalBias=${avgTotalBias.toFixed(2)}, homeSpread=${homeSpreadBias.toFixed(2)}, awaySpread=${awaySpreadBias.toFixed(2)} (n_home=${homeBias.sampleSize}, n_away=${awayBias.sampleSize})`);
       }
     } catch { /* non-fatal — proceed without bias correction */ }
 
@@ -791,6 +809,12 @@ export async function calculateProjectedScores(
     const highImpactInjuries = injuryImpacts.filter(i => i.tier === 'HIGH' && (i.status === 'Out' || i.status === 'Doubtful'));
     if (highImpactInjuries.length > 0) {
       analysis += ` Key injuries: ${highImpactInjuries.map(i => i.playerName).join(', ')}.`;
+    }
+
+    // Persist pace metadata into analysis text (NBA only)
+    if (paceMetadata) {
+      const paceSign = paceMetadata.paceAdjPct >= 0 ? '+' : '';
+      analysis += ` [Pace: H=${paceMetadata.homePace.toFixed(0)} A=${paceMetadata.awayPace.toFixed(0)} blended=${paceMetadata.blendedPace.toFixed(0)}, adj=${paceSign}${paceMetadata.paceAdjPct.toFixed(1)}%]`;
     }
 
     console.log(`[SPREAD-PREDICT] RESULT: ${awayTeamName} ${awayScore} @ ${homeTeamName} ${homeScore}`);

@@ -2638,52 +2638,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ORDER BY sp.league
       `);
 
-      // --- 2. Per-team signed bias (top 20 teams with most data) ---
+      // --- 2. Per-team over/under bias (both home + away appearances, top 10 by absolute bias) ---
       const teamBias = await db.execute(sql`
-        SELECT
-          m.home_team_id         AS team_id,
-          t.name                 AS team_name,
-          sp.league,
-          COUNT(*)::int          AS n,
-          AVG(
+        WITH team_appearances AS (
+          SELECT
+            m.home_team_id AS team_id,
+            t_h.name       AS team_name,
+            sp.league,
             (sp.predicted_home_score + sp.predicted_away_score) -
-            (sp.actual_home_score   + sp.actual_away_score)
-          )::float               AS avg_total_bias,
-          AVG(
+            (sp.actual_home_score   + sp.actual_away_score)          AS total_bias,
             (sp.predicted_home_score - sp.predicted_away_score) -
-            (sp.actual_home_score   - sp.actual_away_score)
-          )::float               AS avg_spread_bias_as_home
-        FROM spread_predictions sp
-        JOIN matches m ON sp.match_id = m.id
-        JOIN teams t   ON t.id = m.home_team_id
-        WHERE sp.spread_result IS NOT NULL
-          AND sp.actual_home_score IS NOT NULL
-        GROUP BY m.home_team_id, t.name, sp.league
+            (sp.actual_home_score   - sp.actual_away_score)          AS spread_from_this_perspective
+          FROM spread_predictions sp
+          JOIN matches m ON sp.match_id = m.id
+          JOIN teams t_h ON t_h.id = m.home_team_id
+          WHERE sp.spread_result IS NOT NULL AND sp.actual_home_score IS NOT NULL
+
+          UNION ALL
+
+          SELECT
+            m.away_team_id AS team_id,
+            t_a.name       AS team_name,
+            sp.league,
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)          AS total_bias,
+            (sp.predicted_away_score - sp.predicted_home_score) -
+            (sp.actual_away_score   - sp.actual_home_score)          AS spread_from_this_perspective
+          FROM spread_predictions sp
+          JOIN matches m ON sp.match_id = m.id
+          JOIN teams t_a ON t_a.id = m.away_team_id
+          WHERE sp.spread_result IS NOT NULL AND sp.actual_home_score IS NOT NULL
+        )
+        SELECT
+          team_id,
+          team_name,
+          league,
+          COUNT(*)::int          AS n,
+          AVG(total_bias)::float AS avg_total_bias,
+          AVG(spread_from_this_perspective)::float AS avg_spread_bias
+        FROM team_appearances
+        GROUP BY team_id, team_name, league
         HAVING COUNT(*) >= 3
-        ORDER BY ABS(AVG(
-          (sp.predicted_home_score + sp.predicted_away_score) -
-          (sp.actual_home_score   + sp.actual_away_score)
-        )) DESC
-        LIMIT 20
+        ORDER BY ABS(AVG(total_bias)) DESC
+        LIMIT 10
       `);
 
-      // --- 3. Confidence calibration (margin size vs correct outcome) ---
+      // --- 3. Confidence calibration (10% bins on machine win probability) ---
+      // Uses predictions.confidence_pct joined to grading.is_machine_correct
       const calibration = await db.execute(sql`
         SELECT
           CASE
-            WHEN ABS(sp.predicted_home_score - sp.predicted_away_score) < 3  THEN '0-2.9'
-            WHEN ABS(sp.predicted_home_score - sp.predicted_away_score) < 7  THEN '3-6.9'
-            WHEN ABS(sp.predicted_home_score - sp.predicted_away_score) < 12 THEN '7-11.9'
-            ELSE '12+'
-          END AS margin_bucket,
-          COUNT(*)::int AS n,
-          SUM(CASE WHEN sp.spread_result = 'WON' THEN 1 ELSE 0 END)::int AS wins,
-          AVG(ABS(sp.spread_error))::float AS mae
-        FROM spread_predictions sp
-        WHERE sp.spread_result IS NOT NULL
-          AND sp.actual_home_score IS NOT NULL
-        GROUP BY margin_bucket
-        ORDER BY margin_bucket
+            WHEN p.confidence_pct BETWEEN 50 AND 59 THEN '50-59%'
+            WHEN p.confidence_pct BETWEEN 60 AND 69 THEN '60-69%'
+            WHEN p.confidence_pct BETWEEN 70 AND 79 THEN '70-79%'
+            WHEN p.confidence_pct BETWEEN 80 AND 89 THEN '80-89%'
+            WHEN p.confidence_pct >= 90              THEN '90%+'
+            ELSE 'other'
+          END AS confidence_bucket,
+          COUNT(*)::int                                               AS n,
+          SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::int AS wins,
+          AVG(CASE WHEN g.is_machine_correct THEN 1.0 ELSE 0.0 END)::float AS win_rate
+        FROM predictions p
+        JOIN grading g ON g.match_id = p.match_id
+        WHERE p.confidence_pct IS NOT NULL
+        GROUP BY confidence_bucket
+        ORDER BY MIN(p.confidence_pct)
       `);
 
       // --- 4. O/U performance breakdown ---
@@ -2716,15 +2735,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           league: r.league,
           n: parseInt(r.n),
           avgTotalBias: r.avg_total_bias !== null ? parseFloat(r.avg_total_bias).toFixed(2) : null,
-          avgSpreadBiasAsHome: r.avg_spread_bias_as_home !== null ? parseFloat(r.avg_spread_bias_as_home).toFixed(2) : null,
+          avgSpreadBias: r.avg_spread_bias !== null ? parseFloat(r.avg_spread_bias).toFixed(2) : null,
         })),
-        marginCalibration: (calibration.rows as any[]).map(r => ({
-          marginBucket: r.margin_bucket,
-          n: parseInt(r.n),
-          wins: parseInt(r.wins),
-          winRate: parseInt(r.n) > 0 ? Math.round((parseInt(r.wins) / parseInt(r.n)) * 1000) / 10 : 0,
-          mae: r.mae !== null ? parseFloat(r.mae).toFixed(2) : null,
-        })),
+        confidenceCalibration: (calibration.rows as any[])
+          .filter(r => r.confidence_bucket !== 'other')
+          .map(r => ({
+            confidenceBucket: r.confidence_bucket,
+            n: parseInt(r.n),
+            wins: parseInt(r.wins),
+            winRate: r.win_rate !== null ? Math.round(parseFloat(r.win_rate) * 1000) / 10 : 0,
+          })),
         ouPerformance: ouStats.rows[0] ? {
           total: parseInt((ouStats.rows[0] as any).total),
           wins: parseInt((ouStats.rows[0] as any).ou_wins),

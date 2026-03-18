@@ -903,7 +903,7 @@ export async function calculateWinProbability(params: {
     const marginProb = marginToWinProbability(projectedHomeMargin, match.league);
     const marginAwayProb = 100 - marginProb; // no draw consideration here
 
-    const BLEND = 0.30; // 30% margin-based, 70% multi-factor composite
+    const BLEND = 0.50; // 50% margin-based, 50% multi-factor composite
     const existingHomeProb = homeWinProb;
     const existingAwayProb = awayWinProb;
 

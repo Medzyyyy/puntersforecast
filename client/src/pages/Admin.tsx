@@ -580,8 +580,8 @@ function BiasIndicator({ value }: { value: string | null }) {
 function AccuracyReport() {
   const { data, isLoading, error } = useQuery<{
     leagueMAE: { league: string; n: number; maeSpread: string | null; maeTotal: string | null; avgTotalBias: string | null; stddevSpread: string | null; stddevTotal: string | null }[];
-    teamBias: { teamId: string; teamName: string; league: string; n: number; avgTotalBias: string | null; avgSpreadBiasAsHome: string | null }[];
-    marginCalibration: { marginBucket: string; n: number; wins: number; winRate: number; mae: string | null }[];
+    teamBias: { teamId: string; teamName: string; league: string; n: number; avgTotalBias: string | null; avgSpreadBias: string | null }[];
+    confidenceCalibration: { confidenceBucket: string; n: number; wins: number; winRate: number }[];
     ouPerformance: { total: number; wins: number; winRate: number; maeTotal: string | null; within5: number; within10: number } | null;
   }>({ queryKey: ['/api/admin/prediction-accuracy-report'] });
 
@@ -595,7 +595,7 @@ function AccuracyReport() {
 
   if (error || !data) return null;
 
-  const hasData = data.leagueMAE.length > 0 || data.marginCalibration.length > 0;
+  const hasData = data.leagueMAE.length > 0 || data.confidenceCalibration.length > 0;
 
   return (
     <Card data-testid="card-prediction-accuracy">
@@ -645,21 +645,20 @@ function AccuracyReport() {
             </div>
           )}
 
-          {/* Margin Calibration */}
-          {data.marginCalibration.length > 0 && (
+          {/* Confidence Calibration */}
+          {data.confidenceCalibration.length > 0 && (
             <div>
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Spread Win Rate by Predicted Margin</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="grid-margin-calibration">
-                {data.marginCalibration.map((row) => (
-                  <div key={row.marginBucket} className="border border-border p-3 space-y-1" data-testid={`card-margin-${row.marginBucket}`}>
-                    <div className="text-xs text-muted-foreground">{row.marginBucket} pts margin</div>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Machine Win Rate by Confidence Bracket</p>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3" data-testid="grid-confidence-calibration">
+                {data.confidenceCalibration.map((row) => (
+                  <div key={row.confidenceBucket} className="border border-border p-3 space-y-1" data-testid={`card-confidence-${row.confidenceBucket}`}>
+                    <div className="text-xs text-muted-foreground font-mono">{row.confidenceBucket}</div>
                     <div className="text-2xl font-bold">{row.winRate}%</div>
-                    <div className="text-xs text-muted-foreground">{row.wins}/{row.n} wins</div>
-                    <div className="text-xs text-muted-foreground">MAE: {row.mae ?? "—"}</div>
+                    <div className="text-xs text-muted-foreground">{row.wins}/{row.n} correct</div>
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground mt-2">Larger margins should → higher win rates. If 12+ margin wins less than 3-6.9, the model is over-confident.</p>
+              <p className="text-xs text-muted-foreground mt-2">Well-calibrated model: 60% bucket should win ~60%. Large deviations indicate over/under-confidence.</p>
             </div>
           )}
 
@@ -695,7 +694,7 @@ function AccuracyReport() {
           {/* Team Bias */}
           {data.teamBias.length > 0 && (
             <div>
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Team-Level Prediction Bias (home games, ≥3 samples)</p>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Team Over/Under Bias — Top 10 (home + away, ≥3 samples)</p>
               <div className="overflow-x-auto">
                 <table className="w-full font-mono text-xs" data-testid="table-team-bias">
                   <thead>
@@ -714,13 +713,13 @@ function AccuracyReport() {
                         <td className="py-2 pr-4 text-muted-foreground">{row.league}</td>
                         <td className="py-2 pr-4 text-right text-muted-foreground">{row.n}</td>
                         <td className="py-2 pr-4 text-right"><BiasIndicator value={row.avgTotalBias} /></td>
-                        <td className="py-2 text-right"><BiasIndicator value={row.avgSpreadBiasAsHome} /></td>
+                        <td className="py-2 text-right"><BiasIndicator value={row.avgSpreadBias} /></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">Positive total bias = we over-predict points. Positive spread bias = we over-predict home margins. v1.5 bias correction targets these.</p>
+              <p className="text-xs text-muted-foreground mt-2">Positive total bias = we over-predict scoring. Positive spread bias = we over-predict this team's winning margin. v1.5 bias correction targets these.</p>
             </div>
           )}
 
