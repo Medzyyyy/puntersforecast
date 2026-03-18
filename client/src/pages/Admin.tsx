@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -549,7 +549,188 @@ export default function Admin() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Prediction Accuracy Report */}
+        <AccuracyReport />
       </div>
     </div>
+  );
+}
+
+function BiasIndicator({ value }: { value: string | null }) {
+  if (value === null) return <span className="text-muted-foreground font-mono text-xs">N/A</span>;
+  const v = parseFloat(value);
+  if (Math.abs(v) < 0.5) return (
+    <span className="flex items-center gap-1 text-green-500 font-mono text-xs">
+      <Minus className="w-3 h-3" />{value}
+    </span>
+  );
+  if (v > 0) return (
+    <span className="flex items-center gap-1 text-red-500 font-mono text-xs">
+      <TrendingUp className="w-3 h-3" />+{value}
+    </span>
+  );
+  return (
+    <span className="flex items-center gap-1 text-blue-500 font-mono text-xs">
+      <TrendingDown className="w-3 h-3" />{value}
+    </span>
+  );
+}
+
+function AccuracyReport() {
+  const { data, isLoading, error } = useQuery<{
+    leagueMAE: { league: string; n: number; maeSpread: string | null; maeTotal: string | null; avgTotalBias: string | null; stddevSpread: string | null; stddevTotal: string | null }[];
+    teamBias: { teamId: string; teamName: string; league: string; n: number; avgTotalBias: string | null; avgSpreadBiasAsHome: string | null }[];
+    marginCalibration: { marginBucket: string; n: number; wins: number; winRate: number; mae: string | null }[];
+    ouPerformance: { total: number; wins: number; winRate: number; maeTotal: string | null; within5: number; within10: number } | null;
+  }>({ queryKey: ['/api/admin/prediction-accuracy-report'] });
+
+  if (isLoading) return (
+    <Card data-testid="card-accuracy-loading">
+      <CardContent className="p-6">
+        <div className="font-mono text-sm text-muted-foreground">Loading accuracy report...</div>
+      </CardContent>
+    </Card>
+  );
+
+  if (error || !data) return null;
+
+  const hasData = data.leagueMAE.length > 0 || data.marginCalibration.length > 0;
+
+  return (
+    <Card data-testid="card-prediction-accuracy">
+      <CardHeader className="flex flex-row items-center gap-3 flex-wrap justify-between pb-2">
+        <div className="flex items-center gap-2">
+          <BarChart2 className="w-5 h-5 text-muted-foreground" />
+          <CardTitle className="font-mono text-base">PREDICTION ACCURACY REPORT</CardTitle>
+        </div>
+        {!hasData && (
+          <Badge variant="secondary" className="font-mono text-xs">No graded data yet</Badge>
+        )}
+      </CardHeader>
+
+      {hasData && (
+        <CardContent className="space-y-6">
+          {/* Per-League MAE */}
+          {data.leagueMAE.length > 0 && (
+            <div>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Score Prediction Error by League</p>
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-xs" data-testid="table-league-mae">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-2 pr-4 text-muted-foreground">League</th>
+                      <th className="text-right py-2 pr-4 text-muted-foreground">Games</th>
+                      <th className="text-right py-2 pr-4 text-muted-foreground">MAE Spread</th>
+                      <th className="text-right py-2 pr-4 text-muted-foreground">MAE Total</th>
+                      <th className="text-right py-2 pr-4 text-muted-foreground">Total Bias</th>
+                      <th className="text-right py-2 text-muted-foreground">σ Spread</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.leagueMAE.map((row) => (
+                      <tr key={row.league} className="border-b border-border/50" data-testid={`row-mae-${row.league}`}>
+                        <td className="py-2 pr-4 font-semibold">{row.league}</td>
+                        <td className="py-2 pr-4 text-right text-muted-foreground">{row.n}</td>
+                        <td className="py-2 pr-4 text-right">{row.maeSpread ?? "—"}</td>
+                        <td className="py-2 pr-4 text-right">{row.maeTotal ?? "—"}</td>
+                        <td className="py-2 pr-4 text-right"><BiasIndicator value={row.avgTotalBias} /></td>
+                        <td className="py-2 text-right text-muted-foreground">{row.stddevSpread ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">MAE = mean absolute error in points/goals. Bias &gt; 0 = we over-predicted totals.</p>
+            </div>
+          )}
+
+          {/* Margin Calibration */}
+          {data.marginCalibration.length > 0 && (
+            <div>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Spread Win Rate by Predicted Margin</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="grid-margin-calibration">
+                {data.marginCalibration.map((row) => (
+                  <div key={row.marginBucket} className="border border-border p-3 space-y-1" data-testid={`card-margin-${row.marginBucket}`}>
+                    <div className="text-xs text-muted-foreground">{row.marginBucket} pts margin</div>
+                    <div className="text-2xl font-bold">{row.winRate}%</div>
+                    <div className="text-xs text-muted-foreground">{row.wins}/{row.n} wins</div>
+                    <div className="text-xs text-muted-foreground">MAE: {row.mae ?? "—"}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Larger margins should → higher win rates. If 12+ margin wins less than 3-6.9, the model is over-confident.</p>
+            </div>
+          )}
+
+          {/* O/U Performance */}
+          {data.ouPerformance && data.ouPerformance.total > 0 && (
+            <div>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Over/Under Performance</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="grid-ou-performance">
+                <div className="border border-border p-3">
+                  <div className="text-xs text-muted-foreground">Win Rate</div>
+                  <div className="text-2xl font-bold">{data.ouPerformance.winRate}%</div>
+                  <div className="text-xs text-muted-foreground">{data.ouPerformance.wins}/{data.ouPerformance.total}</div>
+                </div>
+                <div className="border border-border p-3">
+                  <div className="text-xs text-muted-foreground">MAE Total</div>
+                  <div className="text-2xl font-bold">{data.ouPerformance.maeTotal ?? "—"}</div>
+                  <div className="text-xs text-muted-foreground">avg pts off</div>
+                </div>
+                <div className="border border-border p-3">
+                  <div className="text-xs text-muted-foreground">Within 5 pts</div>
+                  <div className="text-2xl font-bold">{data.ouPerformance.within5}</div>
+                  <div className="text-xs text-muted-foreground">of {data.ouPerformance.total}</div>
+                </div>
+                <div className="border border-border p-3">
+                  <div className="text-xs text-muted-foreground">Within 10 pts</div>
+                  <div className="text-2xl font-bold">{data.ouPerformance.within10}</div>
+                  <div className="text-xs text-muted-foreground">of {data.ouPerformance.total}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Team Bias */}
+          {data.teamBias.length > 0 && (
+            <div>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Team-Level Prediction Bias (home games, ≥3 samples)</p>
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-xs" data-testid="table-team-bias">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-2 pr-4 text-muted-foreground">Team</th>
+                      <th className="text-left py-2 pr-4 text-muted-foreground">League</th>
+                      <th className="text-right py-2 pr-4 text-muted-foreground">Games</th>
+                      <th className="text-right py-2 pr-4 text-muted-foreground">Total Bias</th>
+                      <th className="text-right py-2 text-muted-foreground">Spread Bias</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.teamBias.map((row) => (
+                      <tr key={row.teamId} className="border-b border-border/50">
+                        <td className="py-2 pr-4">{row.teamName}</td>
+                        <td className="py-2 pr-4 text-muted-foreground">{row.league}</td>
+                        <td className="py-2 pr-4 text-right text-muted-foreground">{row.n}</td>
+                        <td className="py-2 pr-4 text-right"><BiasIndicator value={row.avgTotalBias} /></td>
+                        <td className="py-2 text-right"><BiasIndicator value={row.avgSpreadBiasAsHome} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Positive total bias = we over-predict points. Positive spread bias = we over-predict home margins. v1.5 bias correction targets these.</p>
+            </div>
+          )}
+
+          {!hasData && (
+            <p className="font-mono text-sm text-muted-foreground text-center py-4">
+              No graded spread predictions yet. Bias correction will activate once ≥3 games are graded per team.
+            </p>
+          )}
+        </CardContent>
+      )}
+    </Card>
   );
 }

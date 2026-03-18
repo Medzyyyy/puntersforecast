@@ -1227,6 +1227,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   console.log(`[PREDICTION ENGINE] ✓ Data quality check passed (both teams' stats available) - proceeding with prediction`);
 
   // ANALYTICS ENGINE - Calculate independent prediction BEFORE prompting LLM
+  // If we have spread prediction scores, pass the projected margin so the analytics engine
+  // can blend in a margin-derived win probability (keeps both signals consistent).
+  const projectedHomeMargin = spreadPredictionScores
+    ? spreadPredictionScores.predictedHomeScore - spreadPredictionScores.predictedAwayScore
+    : undefined;
+
   const analyticsResult = await calculateWinProbability({
     match,
     homeTeam,
@@ -1244,6 +1250,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     oddsData,
     homeTeamMemories,
     awayTeamMemories,
+    projectedHomeMargin,
   });
 
   console.log(`[ANALYTICS] Independent prediction: ${analyticsResult.recommendation} (${Math.max(analyticsResult.homeWinProbability, analyticsResult.awayWinProbability, analyticsResult.drawProbability).toFixed(1)}% confidence)`);

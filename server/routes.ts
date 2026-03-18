@@ -2608,6 +2608,141 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Detailed prediction accuracy report for admin ML monitoring
+  app.get('/api/admin/prediction-accuracy-report', async (req: any, res) => {
+    try {
+      if (!req.isAuthenticated() || !req.user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      const adminUser = await storage.getUser(req.user.id);
+      if (!adminUser?.isAdmin) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      // --- 1. Per-league MAE for spread and total ---
+      const leagueMAE = await db.execute(sql`
+        SELECT
+          sp.league,
+          COUNT(*)::int                              AS n,
+          AVG(ABS(sp.spread_error))::float           AS mae_spread,
+          AVG(ABS(sp.total_error))::float            AS mae_total,
+          AVG(
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)
+          )::float                                   AS avg_total_bias,
+          STDDEV(sp.spread_error)::float             AS stddev_spread,
+          STDDEV(sp.total_error)::float              AS stddev_total
+        FROM spread_predictions sp
+        WHERE sp.spread_result IS NOT NULL
+          AND sp.actual_home_score IS NOT NULL
+        GROUP BY sp.league
+        ORDER BY sp.league
+      `);
+
+      // --- 2. Per-team signed bias (top 20 teams with most data) ---
+      const teamBias = await db.execute(sql`
+        SELECT
+          m.home_team_id         AS team_id,
+          t.name                 AS team_name,
+          sp.league,
+          COUNT(*)::int          AS n,
+          AVG(
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)
+          )::float               AS avg_total_bias,
+          AVG(
+            (sp.predicted_home_score - sp.predicted_away_score) -
+            (sp.actual_home_score   - sp.actual_away_score)
+          )::float               AS avg_spread_bias_as_home
+        FROM spread_predictions sp
+        JOIN matches m ON sp.match_id = m.id
+        JOIN teams t   ON t.id = m.home_team_id
+        WHERE sp.spread_result IS NOT NULL
+          AND sp.actual_home_score IS NOT NULL
+        GROUP BY m.home_team_id, t.name, sp.league
+        HAVING COUNT(*) >= 3
+        ORDER BY ABS(AVG(
+          (sp.predicted_home_score + sp.predicted_away_score) -
+          (sp.actual_home_score   + sp.actual_away_score)
+        )) DESC
+        LIMIT 20
+      `);
+
+      // --- 3. Confidence calibration (margin size vs correct outcome) ---
+      const calibration = await db.execute(sql`
+        SELECT
+          CASE
+            WHEN ABS(sp.predicted_home_score - sp.predicted_away_score) < 3  THEN '0-2.9'
+            WHEN ABS(sp.predicted_home_score - sp.predicted_away_score) < 7  THEN '3-6.9'
+            WHEN ABS(sp.predicted_home_score - sp.predicted_away_score) < 12 THEN '7-11.9'
+            ELSE '12+'
+          END AS margin_bucket,
+          COUNT(*)::int AS n,
+          SUM(CASE WHEN sp.spread_result = 'WON' THEN 1 ELSE 0 END)::int AS wins,
+          AVG(ABS(sp.spread_error))::float AS mae
+        FROM spread_predictions sp
+        WHERE sp.spread_result IS NOT NULL
+          AND sp.actual_home_score IS NOT NULL
+        GROUP BY margin_bucket
+        ORDER BY margin_bucket
+      `);
+
+      // --- 4. O/U performance breakdown ---
+      const ouStats = await db.execute(sql`
+        SELECT
+          COUNT(*)::int AS total,
+          SUM(CASE WHEN sp.total_result LIKE '%WON%' THEN 1 ELSE 0 END)::int AS ou_wins,
+          AVG(ABS(sp.total_error))::float AS mae_total,
+          SUM(CASE WHEN ABS(sp.total_error) < 5  THEN 1 ELSE 0 END)::int AS within_5,
+          SUM(CASE WHEN ABS(sp.total_error) < 10 THEN 1 ELSE 0 END)::int AS within_10
+        FROM spread_predictions sp
+        WHERE sp.total_result IS NOT NULL
+          AND sp.ai_total_pick IS NOT NULL
+          AND sp.actual_home_score IS NOT NULL
+      `);
+
+      res.json({
+        leagueMAE: (leagueMAE.rows as any[]).map(r => ({
+          league: r.league,
+          n: parseInt(r.n),
+          maeSpread: r.mae_spread !== null ? parseFloat(r.mae_spread).toFixed(2) : null,
+          maeTotal: r.mae_total !== null ? parseFloat(r.mae_total).toFixed(2) : null,
+          avgTotalBias: r.avg_total_bias !== null ? parseFloat(r.avg_total_bias).toFixed(2) : null,
+          stddevSpread: r.stddev_spread !== null ? parseFloat(r.stddev_spread).toFixed(2) : null,
+          stddevTotal: r.stddev_total !== null ? parseFloat(r.stddev_total).toFixed(2) : null,
+        })),
+        teamBias: (teamBias.rows as any[]).map(r => ({
+          teamId: r.team_id,
+          teamName: r.team_name,
+          league: r.league,
+          n: parseInt(r.n),
+          avgTotalBias: r.avg_total_bias !== null ? parseFloat(r.avg_total_bias).toFixed(2) : null,
+          avgSpreadBiasAsHome: r.avg_spread_bias_as_home !== null ? parseFloat(r.avg_spread_bias_as_home).toFixed(2) : null,
+        })),
+        marginCalibration: (calibration.rows as any[]).map(r => ({
+          marginBucket: r.margin_bucket,
+          n: parseInt(r.n),
+          wins: parseInt(r.wins),
+          winRate: parseInt(r.n) > 0 ? Math.round((parseInt(r.wins) / parseInt(r.n)) * 1000) / 10 : 0,
+          mae: r.mae !== null ? parseFloat(r.mae).toFixed(2) : null,
+        })),
+        ouPerformance: ouStats.rows[0] ? {
+          total: parseInt((ouStats.rows[0] as any).total),
+          wins: parseInt((ouStats.rows[0] as any).ou_wins),
+          winRate: parseInt((ouStats.rows[0] as any).total) > 0
+            ? Math.round((parseInt((ouStats.rows[0] as any).ou_wins) / parseInt((ouStats.rows[0] as any).total)) * 1000) / 10
+            : 0,
+          maeTotal: (ouStats.rows[0] as any).mae_total !== null
+            ? parseFloat((ouStats.rows[0] as any).mae_total).toFixed(2) : null,
+          within5: parseInt((ouStats.rows[0] as any).within_5),
+          within10: parseInt((ouStats.rows[0] as any).within_10),
+        } : null,
+      });
+    } catch (error) {
+      console.error("Error generating accuracy report:", error);
+      res.status(500).json({ message: "Failed to generate accuracy report" });
+    }
+  });
+
   app.get('/api/analytics', async (req, res) => {
     try {
       // Get optional league filter from query params

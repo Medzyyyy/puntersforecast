@@ -30,7 +30,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and system resets.
 *   **Betting Lab:** An experimental simulation system for tracking hypothetical betting performance.
 *   **GDPR Compliance:** Includes privacy policy, terms of service, cookie banner, data export, and account deletion.
-*   **ML Monitoring Dashboard:** Full-stack dashboard for metrics trends, calibration curves, and Elo rating trends.
+*   **ML Monitoring Dashboard:** Full-stack dashboard for metrics trends, calibration curves, and Elo rating trends. Admin accuracy report (v1.5) shows per-league MAE, per-team bias, margin calibration, and O/U performance.
 *   **Team Profile Pages:** Individual team analytics displaying Elo-based power ratings and match history.
 *   **CBS Sports-Inspired Power Rankings:** Displayed on the Analytics page with Elo ratings and "Biggest Movers".
 *   **Player Statistics (NBA):** Detailed box scores for completed NBA games, including player-level stats.

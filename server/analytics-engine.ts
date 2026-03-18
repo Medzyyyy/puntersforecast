@@ -621,6 +621,34 @@ async function applyLearnedAdjustments(params: {
 }
 
 /**
+ * Normal CDF approximation (Abramowitz & Stegun §26.2.17).
+ * Returns P(X ≤ x) for X ~ N(0, 1).
+ */
+function normCDF(x: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  const pdf = Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+  const p = 1 - pdf * poly;
+  return x < 0 ? 1 - p : p;
+}
+
+/**
+ * Convert a projected home-minus-away margin to a win probability.
+ * Uses sport-specific score standard deviations calibrated from historical data.
+ */
+function marginToWinProbability(margin: number, league: string): number {
+  // Sigma = typical standard deviation of final score margin per sport
+  const sigma: Record<string, number> = {
+    NBA: 11.5,   // ~11-12 pts std dev in NBA games
+    EPL:  1.35,  // ~1.3 goals std dev in EPL
+    NFL: 13.5,   // ~13-14 pts std dev in NFL
+    MLB:  2.2,   // ~2 runs std dev in MLB
+  };
+  const s = sigma[league] ?? 12;
+  return normCDF(margin / s) * 100;
+}
+
+/**
  * Main analytics engine - calculates win probabilities from multiple factors
  */
 export async function calculateWinProbability(params: {
@@ -640,6 +668,7 @@ export async function calculateWinProbability(params: {
   oddsData: any;
   homeTeamMemories: any[];
   awayTeamMemories: any[];
+  projectedHomeMargin?: number; // Optional: from spread prediction service
 }): Promise<AnalyticsResult> {
   const {
     match,
@@ -658,6 +687,7 @@ export async function calculateWinProbability(params: {
     oddsData,
     homeTeamMemories,
     awayTeamMemories,
+    projectedHomeMargin,
   } = params;
 
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
@@ -861,10 +891,38 @@ export async function calculateWinProbability(params: {
   }
 
   // Normalize probabilities
-  const total = homeWinProb + awayWinProb + drawProb;
-  homeWinProb = (homeWinProb / total) * 100;
-  awayWinProb = (awayWinProb / total) * 100;
-  drawProb = (drawProb / total) * 100;
+  const rawTotal = homeWinProb + awayWinProb + drawProb;
+  homeWinProb = (homeWinProb / rawTotal) * 100;
+  awayWinProb = (awayWinProb / rawTotal) * 100;
+  drawProb = (drawProb / rawTotal) * 100;
+
+  // --- Margin-based probability blending (sub-task 5) ---
+  // When we have projected scores from the spread service, blend in a
+  // margin-derived win probability (30% weight) to keep both consistent.
+  if (projectedHomeMargin !== undefined) {
+    const marginProb = marginToWinProbability(projectedHomeMargin, match.league);
+    const marginAwayProb = 100 - marginProb; // no draw consideration here
+
+    const BLEND = 0.30; // 30% margin-based, 70% multi-factor composite
+    const existingHomeProb = homeWinProb;
+    const existingAwayProb = awayWinProb;
+
+    homeWinProb = existingHomeProb * (1 - BLEND) + marginProb * BLEND;
+    awayWinProb = existingAwayProb * (1 - BLEND) + marginAwayProb * BLEND;
+    // Keep draw proportional
+    const nonDrawScale = (existingHomeProb + existingAwayProb) > 0
+      ? (homeWinProb + awayWinProb) / (existingHomeProb + existingAwayProb)
+      : 1;
+    drawProb = drawProb * nonDrawScale;
+
+    // Re-normalize to 100
+    const blendedTotal = homeWinProb + awayWinProb + drawProb;
+    homeWinProb = (homeWinProb / blendedTotal) * 100;
+    awayWinProb = (awayWinProb / blendedTotal) * 100;
+    drawProb = (drawProb / blendedTotal) * 100;
+
+    console.log(`[ANALYTICS] Margin blend (margin=${projectedHomeMargin.toFixed(1)}): marginProb=${marginProb.toFixed(1)}% → blended home=${homeWinProb.toFixed(1)}%`);
+  }
 
   console.log(`[ANALYTICS] Probabilities - Home: ${homeWinProb.toFixed(1)}%, Away: ${awayWinProb.toFixed(1)}%, Draw: ${drawProb.toFixed(1)}%`);
 

@@ -5,7 +5,55 @@ import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getTeamLastResults, getNBAInjuries, getTeamRecentGames } from "./balldontlie-api";
 import { getOddsForMatch } from "./odds-api";
 
-const MODEL_VERSION = "1.4"; // Added market total line tracking for proper O/U grading
+const MODEL_VERSION = "1.5"; // Home/away splits, opponent-quality adj, pace adj, bias correction
+
+// ============================================================================
+// LEAGUE DEFENSE CACHE
+// Pre-computes each team's average points allowed per game for opponent quality adj
+// ============================================================================
+
+interface LeagueDefenseMap { [teamId: string]: number }
+const leagueDefenseCache: Record<string, { data: LeagueDefenseMap; leagueAvg: number; ts: number }> = {};
+const DEFENSE_CACHE_TTL = 3600_000; // 1 hour
+
+async function getLeagueTeamDefenses(league: string): Promise<{ map: LeagueDefenseMap; leagueAvg: number }> {
+  const now = Date.now();
+  if (leagueDefenseCache[league] && now - leagueDefenseCache[league].ts < DEFENSE_CACHE_TTL) {
+    return { map: leagueDefenseCache[league].data, leagueAvg: leagueDefenseCache[league].leagueAvg };
+  }
+  try {
+    const rows = await db.execute(sql`
+      SELECT team_id,
+             AVG(pts_allowed)::float AS avg_allowed,
+             COUNT(*)::int           AS games
+      FROM (
+        SELECT home_team_id AS team_id, score_away::float AS pts_allowed
+          FROM matches
+         WHERE status = 'FINAL' AND league = ${league}
+           AND score_home IS NOT NULL AND score_away IS NOT NULL
+        UNION ALL
+        SELECT away_team_id AS team_id, score_home::float AS pts_allowed
+          FROM matches
+         WHERE status = 'FINAL' AND league = ${league}
+           AND score_home IS NOT NULL AND score_away IS NOT NULL
+      ) t
+      GROUP BY team_id
+      HAVING COUNT(*) >= 3
+    `);
+    const defMap: LeagueDefenseMap = {};
+    let total = 0; let count = 0;
+    for (const row of rows.rows as any[]) {
+      const avg = parseFloat(row.avg_allowed);
+      defMap[row.team_id] = avg;
+      total += avg; count++;
+    }
+    const leagueAvg = count > 0 ? total / count : LEAGUE_DEFAULTS[league]?.avgScore ?? 112;
+    leagueDefenseCache[league] = { data: defMap, leagueAvg, ts: now };
+    return { map: defMap, leagueAvg };
+  } catch {
+    return { map: {}, leagueAvg: LEAGUE_DEFAULTS[league]?.avgScore ?? 112 };
+  }
+}
 
 // ============================================================================
 // INTERFACES
@@ -264,18 +312,27 @@ const HOME_COURT_ADVANTAGE: Record<string, number> = {
 };
 
 /**
- * Calculate team's average score from completed matches in our database
- * Uses last N games where team played (home or away)
+ * Calculate team's average score from completed matches in our database.
+ * Supports home/away splits and opponent-strength-adjusted scoring.
+ * 
+ * @param venue 'home' | 'away' | 'all' - filter by venue (default 'all')
  */
 async function getTeamAverageScore(
   teamId: string,
   league: string,
-  lastNGames: number = 10
-): Promise<{ avgScored: number; avgAllowed: number; gamesFound: number; form: string[] }> {
+  lastNGames: number = 10,
+  venue: 'home' | 'away' | 'all' = 'all'
+): Promise<{ avgScored: number; avgAllowed: number; gamesFound: number; form: string[]; qualityAdjustedScored: number }> {
   const defaults = LEAGUE_DEFAULTS[league] || LEAGUE_DEFAULTS.NBA;
+  const fallback = { avgScored: defaults.avgScore, avgAllowed: defaults.avgScore, gamesFound: 0, form: [], qualityAdjustedScored: defaults.avgScore };
   
   try {
-    // Get completed matches where this team played (home or away)
+    // Build venue-specific filter
+    const venueFilter =
+      venue === 'home' ? eq(matches.homeTeamId, teamId) :
+      venue === 'away' ? eq(matches.awayTeamId, teamId) :
+      or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId));
+
     const completedMatches = await db
       .select({
         homeTeamId: matches.homeTeamId,
@@ -288,60 +345,148 @@ async function getTeamAverageScore(
         and(
           eq(matches.status, "FINAL"),
           eq(matches.league, league),
-          or(
-            eq(matches.homeTeamId, teamId),
-            eq(matches.awayTeamId, teamId)
-          )
+          sql`${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`,
+          venueFilter
         )
       )
-      .orderBy(desc(matches.createdAt))
+      .orderBy(desc(matches.startTime))
       .limit(lastNGames);
 
     if (completedMatches.length === 0) {
-      console.log(`[TEAM-AVG] No completed games found for team ${teamId} in ${league}`);
-      return { 
-        avgScored: defaults.avgScore, 
-        avgAllowed: defaults.avgScore, 
-        gamesFound: 0,
-        form: []
-      };
+      return fallback;
     }
+
+    // Fetch league defense map for opponent quality weighting
+    const { map: defMap, leagueAvg } = await getLeagueTeamDefenses(league);
 
     let totalScored = 0;
     let totalAllowed = 0;
+    let totalQualityWeight = 0;
+    let totalQualityScored = 0;
     const form: string[] = [];
 
     for (const match of completedMatches) {
       const isHome = match.homeTeamId === teamId;
-      const scored = isHome ? match.scoreHome : match.scoreAway;
-      const allowed = isHome ? match.scoreAway : match.scoreHome;
-      
+      const scored = isHome ? (match.scoreHome ?? 0) : (match.scoreAway ?? 0);
+      const allowed = isHome ? (match.scoreAway ?? 0) : (match.scoreHome ?? 0);
+      const opponentId = isHome ? match.awayTeamId : match.homeTeamId;
+
       totalScored += scored;
       totalAllowed += allowed;
-      
-      // Track W/L for form
       form.push(scored > allowed ? 'W' : scored < allowed ? 'L' : 'D');
+
+      // Opponent quality adjustment: scale scored by (leagueAvg / opponentAvgAllowed)
+      // Good opponent (low avg allowed) → up-weight; weak opponent → down-weight
+      // Cap at ±20% to avoid extreme outliers
+      const oppDef = defMap[opponentId] ?? leagueAvg;
+      const qualityFactor = oppDef > 0 ? Math.max(0.80, Math.min(1.20, leagueAvg / oppDef)) : 1.0;
+      totalQualityScored += scored * qualityFactor;
+      totalQualityWeight += 1;
     }
 
-    const avgScored = totalScored / completedMatches.length;
-    const avgAllowed = totalAllowed / completedMatches.length;
+    const n = completedMatches.length;
+    const avgScored = totalScored / n;
+    const avgAllowed = totalAllowed / n;
+    const qualityAdjustedScored = totalQualityWeight > 0 ? totalQualityScored / totalQualityWeight : avgScored;
 
-    console.log(`[TEAM-AVG] ${teamId}: ${completedMatches.length} games, avg scored ${avgScored.toFixed(1)}, avg allowed ${avgAllowed.toFixed(1)}, form ${form.slice(0, 5).join('-')}`);
+    console.log(`[TEAM-AVG${venue !== 'all' ? `-${venue.toUpperCase()}` : ''}] ${teamId}: ${n} games, avg ${avgScored.toFixed(1)}, quality-adj ${qualityAdjustedScored.toFixed(1)}, allowed ${avgAllowed.toFixed(1)}`);
     
     return {
       avgScored,
       avgAllowed,
-      gamesFound: completedMatches.length,
-      form: form.slice(0, 5), // Last 5 for form display
+      gamesFound: n,
+      form: form.slice(0, 5),
+      qualityAdjustedScored,
     };
   } catch (error) {
-    console.error(`[TEAM-AVG] Error calculating team average for ${teamId}:`, error);
-    return { 
-      avgScored: defaults.avgScore, 
-      avgAllowed: defaults.avgScore, 
-      gamesFound: 0,
-      form: []
+    console.error(`[TEAM-AVG] Error for team ${teamId}:`, error);
+    return fallback;
+  }
+}
+
+/**
+ * Calculate NBA pace index for a team: average combined score per game (last 15 games).
+ * Higher pace → more possessions → more points scored total.
+ */
+async function getTeamPaceIndex(teamId: string): Promise<number> {
+  try {
+    const games = await db
+      .select({ scoreHome: matches.scoreHome, scoreAway: matches.scoreAway })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.status, "FINAL"),
+          eq(matches.league, "NBA"),
+          sql`${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`,
+          or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId))
+        )
+      )
+      .orderBy(desc(matches.startTime))
+      .limit(15);
+
+    if (games.length === 0) return 224; // NBA default combined score
+    const avgCombined = games.reduce((s, g) => s + (g.scoreHome ?? 0) + (g.scoreAway ?? 0), 0) / games.length;
+    return avgCombined;
+  } catch {
+    return 224;
+  }
+}
+
+/**
+ * Calculate per-team systematic bias corrections from historical spread prediction errors.
+ *
+ * Uses SIGNED errors computed from actual scores:
+ * - totalBias  = avg (predictedTotal - actualTotal)  → positive means we consistently over-predict totals for this team
+ * - spreadBias = avg (predictedHomeMargin - actualHomeMargin) from each team's perspective
+ *
+ * Positive totalBias → reduce both scores by totalBias/2 each
+ * Positive spreadBias (home perspective) → reduce home score or increase away score
+ */
+async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ spreadBias: number; totalBias: number; sampleSize: number }> {
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        AVG(
+          (sp.predicted_home_score + sp.predicted_away_score) -
+          (sp.actual_home_score   + sp.actual_away_score)
+        )::float AS avg_total_bias,
+        AVG(
+          CASE
+            WHEN m.home_team_id = ${teamId} THEN
+              (sp.predicted_home_score - sp.predicted_away_score) -
+              (sp.actual_home_score   - sp.actual_away_score)
+            ELSE
+              (sp.predicted_away_score - sp.predicted_home_score) -
+              (sp.actual_away_score   - sp.actual_home_score)
+          END
+        )::float AS avg_spread_bias,
+        COUNT(*)::int AS n
+      FROM spread_predictions sp
+      JOIN matches m ON sp.match_id = m.id
+      WHERE sp.spread_result IS NOT NULL
+        AND sp.actual_home_score IS NOT NULL
+        AND sp.actual_away_score IS NOT NULL
+        AND sp.league = ${league}
+        AND (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+    `);
+
+    const row = (result.rows as any[])[0];
+    if (!row || parseInt(row.n) < 3) return { spreadBias: 0, totalBias: 0, sampleSize: 0 };
+
+    const n = parseInt(row.n);
+    const totalBias = parseFloat(row.avg_total_bias) || 0;
+    const spreadBias = parseFloat(row.avg_spread_bias) || 0;
+
+    console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}): n=${n}, totalBias=${totalBias.toFixed(2)}, spreadBias=${spreadBias.toFixed(2)}`);
+
+    return {
+      spreadBias: Math.max(-5, Math.min(5, spreadBias)),
+      totalBias: Math.max(-5, Math.min(5, totalBias)),
+      sampleSize: n,
     };
+  } catch (err) {
+    console.error(`[BIAS-CORRECTION] Error for ${teamId}:`, err);
+    return { spreadBias: 0, totalBias: 0, sampleSize: 0 };
   }
 }
 
@@ -377,11 +522,22 @@ export async function calculateProjectedScores(
 
     console.log(`[SPREAD-PREDICT] Calculating for ${awayTeamName} @ ${homeTeamName} (${league})`);
 
-    // Get REAL team averages from our completed matches database
-    const [homeStats, awayStats] = await Promise.all([
-      getTeamAverageScore(homeTeamId, league, 10),
-      getTeamAverageScore(awayTeamId, league, 10),
+    // --- Venue-split stats (home team at home, away team on road) ---
+    // These give more accurate projections than overall averages.
+    // We fetch all 4 in parallel and fall back to overall if venue samples < 4 games.
+    const [homeHomeStats, awayAwayStats, homeAllStats, awayAllStats] = await Promise.all([
+      getTeamAverageScore(homeTeamId, league, 12, 'home'),
+      getTeamAverageScore(awayTeamId, league, 12, 'away'),
+      getTeamAverageScore(homeTeamId, league, 10, 'all'),
+      getTeamAverageScore(awayTeamId, league, 10, 'all'),
     ]);
+
+    // Prefer venue-specific stats; fall back when sample is small
+    const homeStats = homeHomeStats.gamesFound >= 4 ? homeHomeStats : homeAllStats;
+    const awayStats = awayAwayStats.gamesFound >= 4 ? awayAwayStats : awayAllStats;
+
+    const homeUsingVenue = homeHomeStats.gamesFound >= 4;
+    const awayUsingVenue = awayAwayStats.gamesFound >= 4;
 
     // Use form from our database
     const homeTeamForm = homeStats.form.join("-") || "N/A";
@@ -391,8 +547,8 @@ export async function calculateProjectedScores(
     const totalGamesFound = homeStats.gamesFound + awayStats.gamesFound;
     const dataQuality = Math.min(totalGamesFound * 5, 100); // 0-100 based on data
     
-    console.log(`[SPREAD-PREDICT] ${homeTeamName}: ${homeStats.gamesFound} games, avg ${homeStats.avgScored.toFixed(1)} PPG, allows ${homeStats.avgAllowed.toFixed(1)} PPG`);
-    console.log(`[SPREAD-PREDICT] ${awayTeamName}: ${awayStats.gamesFound} games, avg ${awayStats.avgScored.toFixed(1)} PPG, allows ${awayStats.avgAllowed.toFixed(1)} PPG`);
+    console.log(`[SPREAD-PREDICT] ${homeTeamName}: ${homeStats.gamesFound} games${homeUsingVenue ? ' (HOME-only)' : ''}, avg ${homeStats.avgScored.toFixed(1)}, quality-adj ${homeStats.qualityAdjustedScored.toFixed(1)}, allows ${homeStats.avgAllowed.toFixed(1)}`);
+    console.log(`[SPREAD-PREDICT] ${awayTeamName}: ${awayStats.gamesFound} games${awayUsingVenue ? ' (AWAY-only)' : ''}, avg ${awayStats.avgScored.toFixed(1)}, quality-adj ${awayStats.qualityAdjustedScored.toFixed(1)}, allows ${awayStats.avgAllowed.toFixed(1)}`);
 
     // Generate form-based key factors from our data
     const homeWins = homeStats.form.filter(r => r === 'W').length;
@@ -417,11 +573,28 @@ export async function calculateProjectedScores(
       keyFactors.push(`${awayTeamName} strong defense (${awayStats.avgAllowed.toFixed(1)} allowed)`);
     }
 
-    // Calculate projected scores using REAL averages
-    // Home team: (their avg scored + opponent's avg allowed) / 2 + home advantage
-    // Away team: (their avg scored + opponent's avg allowed) / 2
-    let homeScore = ((homeStats.avgScored + awayStats.avgAllowed) / 2) + homeAdvantage;
-    let awayScore = ((awayStats.avgScored + homeStats.avgAllowed) / 2);
+    // Calculate projected scores using opponent-quality-adjusted averages
+    // Home: (quality-adjusted home scoring + opponent defensive avg) / 2 + home advantage
+    // Away: (quality-adjusted away scoring + opponent defensive avg) / 2
+    let homeScore = ((homeStats.qualityAdjustedScored + awayStats.avgAllowed) / 2) + homeAdvantage;
+    let awayScore = ((awayStats.qualityAdjustedScored + homeStats.avgAllowed) / 2);
+
+    // NBA pace adjustment: blend each team's historical pace tendency
+    if (league === 'NBA') {
+      try {
+        const [homePace, awayPace] = await Promise.all([
+          getTeamPaceIndex(homeTeamId),
+          getTeamPaceIndex(awayTeamId),
+        ]);
+        const NBA_LEAGUE_PACE_AVG = 224; // typical NBA combined score
+        const blendedPace = (homePace + awayPace) / 2;
+        // Cap adjustment at ±6% to prevent extreme outliers
+        const paceAdj = Math.max(0.94, Math.min(1.06, blendedPace / NBA_LEAGUE_PACE_AVG));
+        homeScore *= paceAdj;
+        awayScore *= paceAdj;
+        console.log(`[SPREAD-PREDICT] NBA pace adj: ${(paceAdj * 100 - 100).toFixed(1)}% (home pace ${homePace.toFixed(0)}, away pace ${awayPace.toFixed(0)})`);
+      } catch { /* non-fatal */ }
+    }
 
     // Round to nearest 0.5
     homeScore = Math.round(homeScore * 2) / 2;
@@ -550,7 +723,35 @@ export async function calculateProjectedScores(
       // H2H is optional enhancement
     }
 
-    // Recalculate spread and total after injury adjustments
+    // --- Per-team bias correction ---
+    // Reads historical signed errors (predicted - actual) for each team and
+    // applies a partial correction to counter systematic model bias.
+    try {
+      const [homeBias, awayBias] = await Promise.all([
+        getTeamBiasCorrection(homeTeamId, league),
+        getTeamBiasCorrection(awayTeamId, league),
+      ]);
+
+      if (homeBias.sampleSize >= 3 || awayBias.sampleSize >= 3) {
+        // Total bias: if model consistently over/under-predicts totals for these teams
+        // Use average of both teams' biases; apply 50% correction (don't over-correct)
+        const avgTotalBias = ((homeBias.sampleSize >= 3 ? homeBias.totalBias : 0) +
+                              (awayBias.sampleSize >= 3 ? awayBias.totalBias : 0)) /
+                             ((homeBias.sampleSize >= 3 ? 1 : 0) + (awayBias.sampleSize >= 3 ? 1 : 0) || 1);
+        const totalCorrection = avgTotalBias * 0.5; // 50% of measured bias
+        homeScore -= totalCorrection / 2;
+        awayScore -= totalCorrection / 2;
+
+        // Spread bias (from home team's perspective): if we over-predict home margin
+        const spreadBias = homeBias.sampleSize >= 3 ? homeBias.spreadBias * 0.4 : 0;
+        homeScore -= spreadBias / 2;
+        awayScore += spreadBias / 2;
+
+        console.log(`[SPREAD-PREDICT] Bias corrections applied: totalBias=${avgTotalBias.toFixed(2)} (n_home=${homeBias.sampleSize}, n_away=${awayBias.sampleSize})`);
+      }
+    } catch { /* non-fatal — proceed without bias correction */ }
+
+    // Recalculate spread and total after injury + bias adjustments
     // Round to nearest 0.5
     homeScore = Math.round(homeScore * 2) / 2;
     awayScore = Math.round(awayScore * 2) / 2;
