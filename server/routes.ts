@@ -2611,10 +2611,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Detailed prediction accuracy report for admin ML monitoring
   app.get('/api/admin/prediction-accuracy-report', async (req: any, res) => {
     try {
-      if (!req.isAuthenticated() || !req.user) {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      if (!userId) {
         return res.status(401).json({ message: "Unauthorized" });
       }
-      const adminUser = await storage.getUser(req.user.id);
+      const adminUser = await storage.getUser(userId);
       if (!adminUser?.isAdmin) {
         return res.status(403).json({ message: "Admin access required" });
       }
