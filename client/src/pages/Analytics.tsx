@@ -2271,6 +2271,41 @@ function AnalyticsContent() {
                   );
                 }
                 
+                // Helper: colored importance badge
+                const ImportanceBadge = ({ rating }: { rating: number | null }) => {
+                  if (rating === null) return null;
+                  const color =
+                    rating >= 8 ? 'border-red-500 text-red-500 bg-red-500/10' :
+                    rating >= 6 ? 'border-yellow-500 text-yellow-500 bg-yellow-500/10' :
+                    rating >= 4 ? 'border-blue-500 text-blue-500 bg-blue-500/10' :
+                    'border-muted text-muted-foreground bg-muted/20';
+                  return (
+                    <span className={`font-mono text-[10px] font-bold px-1 py-0.5 border ${color}`}>
+                      {rating}/10
+                    </span>
+                  );
+                };
+
+                // Helper: status chip
+                const StatusChip = ({ status }: { status: string }) => {
+                  const s = status.toLowerCase();
+                  const style =
+                    s === 'out' ? 'border-red-500/60 text-red-500 bg-red-500/10' :
+                    s === 'doubtful' ? 'border-orange-500/60 text-orange-500 bg-orange-500/10' :
+                    s === 'questionable' ? 'border-yellow-500/60 text-yellow-500 bg-yellow-500/10' :
+                    'border-muted text-muted-foreground bg-muted/20';
+                  const label =
+                    s === 'out' ? 'OUT' :
+                    s === 'doubtful' ? 'DOUBT' :
+                    s === 'questionable' ? 'Q' :
+                    status.toUpperCase().slice(0, 5);
+                  return (
+                    <span className={`font-mono text-[10px] font-bold px-1 py-0.5 border ${style}`}>
+                      {label}
+                    </span>
+                  );
+                };
+
                 return (
                   <div className="space-y-6">
                     {filtered.map(leagueData => (
@@ -2284,7 +2319,7 @@ function AnalyticsContent() {
                           </span>
                         </div>
                         
-                        <div className="space-y-4">
+                        <div className="space-y-3">
                           {leagueData.games.map(game => {
                             const allInjuries = game.injuries;
                             const keyInjuries = allInjuries.filter(
@@ -2295,93 +2330,90 @@ function AnalyticsContent() {
                             );
                             
                             return (
-                              <div key={game.matchId} className="border-2 border-foreground rounded-none p-3 sm:p-4">
+                              <div key={game.matchId} className="border border-border p-3 sm:p-4">
                                 {/* Game Header */}
                                 <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
                                   <div className="font-mono font-bold text-sm">
                                     {game.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {game.awayTeam}
                                   </div>
                                   <div className="font-mono text-xs text-muted-foreground">
-                                    {new Date(game.startTime).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
-                                    {new Date(game.startTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                                    {new Date(game.startTime).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · {new Date(game.startTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                                   </div>
                                 </div>
                                 
                                 {allInjuries.length === 0 ? (
                                   <div className="flex items-center gap-2 font-mono text-xs text-green-500">
                                     <Shield className="w-3 h-3" />
-                                    No significant injuries reported
+                                    Both squads healthy
                                   </div>
                                 ) : (
-                                  <div className="space-y-2">
-                                    {/* Key Impact Injuries */}
+                                  <div className="space-y-3">
+                                    {/* HIGH IMPACT — expanded cards */}
                                     {keyInjuries.length > 0 && (
-                                      <div className="space-y-1">
-                                        <div className="font-mono text-xs text-red-500 font-bold mb-1">
+                                      <div>
+                                        <div className="font-mono text-xs font-bold text-red-500 tracking-widest mb-2 flex items-center gap-1.5">
+                                          <AlertTriangle className="w-3 h-3" />
                                           HIGH IMPACT ABSENCES
                                         </div>
-                                        {keyInjuries.map((inj, i) => (
-                                          <div
-                                            key={i}
-                                            className="flex items-center justify-between p-2 bg-red-500/10 border border-red-500/30 rounded-none"
-                                            data-testid={`injury-key-${i}`}
-                                          >
-                                            <div className="flex items-center gap-2 min-w-0">
-                                              <AlertTriangle className="w-3 h-3 text-red-500 shrink-0" />
+                                        <div className="space-y-1.5">
+                                          {keyInjuries.map((inj, i) => (
+                                            <div
+                                              key={i}
+                                              className="flex items-center justify-between p-2 bg-red-500/5 border border-red-500/25"
+                                              data-testid={`injury-key-${i}`}
+                                            >
                                               <div className="min-w-0">
-                                                <span className="font-mono font-bold text-xs block truncate">{inj.playerName}</span>
-                                                <span className="font-mono text-xs text-muted-foreground">{inj.teamName}{inj.description ? ` · ${inj.description}` : ''}</span>
+                                                <span className="font-mono font-bold text-xs">{inj.playerName}</span>
+                                                <span className="font-mono text-xs text-muted-foreground ml-2">{inj.teamName}</span>
+                                                {inj.description && (
+                                                  <span className="font-mono text-xs text-muted-foreground/60 ml-2 hidden sm:inline">· {inj.description}</span>
+                                                )}
+                                              </div>
+                                              <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                                <ImportanceBadge rating={inj.importanceRating} />
+                                                <StatusChip status={inj.status} />
                                               </div>
                                             </div>
-                                            <div className="flex items-center gap-2 shrink-0 ml-2">
-                                              {inj.importanceRating !== null && (
-                                                <span className="font-mono text-xs text-red-400 font-bold">{inj.importanceRating}/10</span>
-                                              )}
-                                              <Badge className="font-mono text-xs rounded-none bg-red-500 text-white">
-                                                {inj.status}
-                                              </Badge>
-                                            </div>
-                                          </div>
-                                        ))}
+                                          ))}
+                                        </div>
                                       </div>
                                     )}
                                     
-                                    {/* Other Injuries */}
+                                    {/* Other Injuries — compact chip row */}
                                     {otherInjuries.length > 0 && (
-                                      <div className="space-y-1">
-                                        {otherInjuries.slice(0, 6).map((inj, i) => (
-                                          <div
-                                            key={i}
-                                            className="flex items-center justify-between py-1 px-2 border border-muted/40 rounded-none"
-                                            data-testid={`injury-other-${i}`}
-                                          >
-                                            <div className="flex items-center gap-2 min-w-0">
-                                              <span className="font-mono text-xs truncate">{inj.playerName}</span>
-                                              <span className="font-mono text-xs text-muted-foreground truncate">{inj.teamName}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2 shrink-0 ml-2">
-                                              {inj.importanceRating !== null && inj.importanceRating >= 5 && (
-                                                <span className="font-mono text-xs text-muted-foreground">{inj.importanceRating}/10</span>
-                                              )}
-                                              <Badge
-                                                variant="outline"
-                                                className={`font-mono text-xs rounded-none ${
-                                                  inj.status === 'Out' ? 'border-red-500 text-red-500' :
-                                                  inj.status === 'Doubtful' ? 'border-orange-500 text-orange-500' :
-                                                  inj.status === 'Questionable' ? 'border-yellow-500 text-yellow-500' :
-                                                  'border-muted text-muted-foreground'
-                                                }`}
-                                              >
-                                                {inj.status}
-                                              </Badge>
-                                            </div>
-                                          </div>
-                                        ))}
-                                        {otherInjuries.length > 6 && (
-                                          <div className="font-mono text-xs text-muted-foreground text-center pt-1">
-                                            +{otherInjuries.length - 6} more
-                                          </div>
+                                      <div>
+                                        {keyInjuries.length > 0 && (
+                                          <div className="font-mono text-xs text-muted-foreground font-bold tracking-widest mb-1.5">OTHER INJURIES</div>
                                         )}
+                                        <div className="flex flex-wrap gap-1.5" data-testid="injury-other-chips">
+                                          {otherInjuries.slice(0, 8).map((inj, i) => {
+                                            const s = inj.status.toLowerCase();
+                                            const chipStyle =
+                                              s === 'out' ? 'border-red-500/50 text-red-500 bg-red-500/10' :
+                                              s === 'doubtful' ? 'border-orange-500/50 text-orange-500 bg-orange-500/10' :
+                                              s === 'questionable' ? 'border-yellow-500/50 text-yellow-500 bg-yellow-500/10' :
+                                              'border-muted text-muted-foreground bg-muted/10';
+                                            const statusLabel =
+                                              s === 'out' ? 'OUT' : s === 'doubtful' ? 'DOUBT' : s === 'questionable' ? 'Q' : inj.status.slice(0,3).toUpperCase();
+                                            return (
+                                              <span
+                                                key={i}
+                                                className={`inline-flex items-center gap-1 font-mono text-xs px-1.5 py-0.5 border ${chipStyle}`}
+                                                data-testid={`injury-chip-${i}`}
+                                                title={`${inj.teamName}${inj.description ? ' · ' + inj.description : ''}`}
+                                              >
+                                                {inj.playerName}
+                                                {inj.importanceRating !== null && inj.importanceRating >= 5 && (
+                                                  <span className="opacity-60 text-[10px]">{inj.importanceRating}</span>
+                                                )}
+                                                <span className="font-bold text-[10px]">{statusLabel}</span>
+                                              </span>
+                                            );
+                                          })}
+                                          {otherInjuries.length > 8 && (
+                                            <span className="font-mono text-xs text-muted-foreground self-center">+{otherInjuries.length - 8} more</span>
+                                          )}
+                                        </div>
                                       </div>
                                     )}
                                   </div>
@@ -2395,10 +2427,10 @@ function AnalyticsContent() {
                     
                     <div className="pt-2 border-t border-muted/30">
                       <p className="font-mono text-xs text-muted-foreground">
-                        <strong>Importance rating (1-10)</strong> is calculated from player minutes and net impact per 100 possessions. Players rated 7+ trigger automatic score adjustments in The Machine's projections.
+                        <strong>Importance rating (1-10)</strong> — NBA uses estimated Box Plus/Minus from box score data blended with minutes share. Other sports use minutes + net impact per 100 possessions. Players rated 7+ trigger score adjustments in The Machine's projections.
                         {injuryReport.fetchedAt && (
                           <span className="ml-2 text-muted-foreground/60">
-                            Updated {new Date(injuryReport.fetchedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                            · Updated {new Date(injuryReport.fetchedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         )}
                       </p>
