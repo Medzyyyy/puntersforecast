@@ -918,7 +918,12 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                       <div className="flex items-center justify-between">
                         <div className="font-mono text-xs text-muted-foreground">PROJECTED SCORE</div>
                         <div className="font-mono text-sm font-bold">
-                          {getTeamAbbreviation(data.match.awayTeam)} {Math.round(spreadPrediction.predictedAwayScore)} — {Math.round(spreadPrediction.predictedHomeScore)} {getTeamAbbreviation(data.match.homeTeam)}
+                          {(() => {
+                            let home = Math.round(spreadPrediction.predictedHomeScore);
+                            let away = Math.round(spreadPrediction.predictedAwayScore);
+                            if (home === away) home += 1;
+                            return `${getTeamAbbreviation(data.match.awayTeam)} ${away} — ${home} ${getTeamAbbreviation(data.match.homeTeam)}`;
+                          })()}
                         </div>
                       </div>
                       <div className="flex items-center justify-between mt-1">

@@ -778,6 +778,12 @@ export async function calculateProjectedScores(
     // Round to nearest 0.5
     homeScore = Math.round(homeScore * 2) / 2;
     awayScore = Math.round(awayScore * 2) / 2;
+
+    // Ensure a winner always exists — ties are not possible in NBA/NFL/MLB/EPL playoffs
+    if (homeScore === awayScore) {
+      homeScore += 1; // give home team the minimum winning margin (home advantage tiebreaker)
+    }
+
     const finalSpread = awayScore - homeScore;
     const finalTotal = homeScore + awayScore;
 
