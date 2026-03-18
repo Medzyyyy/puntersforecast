@@ -1584,62 +1584,72 @@ TASK: Generate a prediction with the following structure:
    - NOTE: If analytics disagree with market (VALUE), this typically INCREASES confidence by 5-10%
 3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
+   VERDICT: [One unforgettable sentence. The blunt truth about this game. E.g., "Golden State walk into Boston missing their two best players and their best chance of winning is hoping for a miracle."]
+
    📊 Key Metrics
-   - [First most important stat with context, e.g., "Warriors Home ORtg: 118.4 (Top 6)"]
-   - [Second key metric, e.g., "Grizzlies Missing PPG: −48.3"]
-   - [Third metric, e.g., "Opponent 3PT% Allowed: 31.9% (GSW Top 5)"]
-   - [Optional 4th-5th metrics if highly relevant]
+   - [Most decisive stat with sharp context, e.g., "Warriors Home ORtg: 118.4 (Top 6 in NBA)"]
+   - [Injury or health impact metric, e.g., "Grizzlies Missing PPG: −48.3 (gutted rotation)"]
+   - [Third metric — defensive, Elo, or form, e.g., "Opponent 3PT% Allowed: 31.9% (GSW Top 5)"]
+   - [Optional 4th-5th metrics if highly decisive]
 
    🩼 Injuries
-   ${match.league === 'NBA' ? '[Team]: [Player 1], [Player 2], [Player 3] (Out/Questionable)' : '[Team]: [Player 1], [Player 2] (Out/Questionable)'}
-   [Only list teams WITH injuries - omit teams with no injuries]
+   ${match.league === 'NBA' ? '[Team]: [Player 1] (Out), [Player 2] (Questionable)' : '[Team]: [Player 1] (Out), [Player 2] (Questionable)'}
+   [Only list teams WITH injuries - omit entirely if both teams are healthy]
 
-   💡 Analysis:
-   [2-3 declarative sentences. State facts. No hedging. Lead with the decisive factor.]
+   🔑 The Edge:
+   [3-4 sentences of real narrative analysis. Name the players that matter. Describe the specific matchup dynamics — what advantage does the favored team exploit? What is the losing team missing? Be vivid and specific. Lead with the decisive factor. Paint a picture of how this game plays out.]
    Projected Score: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
+   ⚡ X-Factor: [1 sentence about the one thing that could flip this game. Be specific — a player returning, a streak ending, a tactical wrinkle.]
+
    CRITICAL RULES:
-   - Key Metrics: 3-5 bullet points with REAL numbers from analytics (ORtg, DRtg, injury impact, home advantage, form scores)
-   - Metrics must include context in parentheses: "(Top 5)", "(League worst)", "(−12.5 PPG)", "(92/100 health)"
-   - Injuries: List ONLY injured players with status. If no injuries, omit this section entirely
-   - Analysis: DECLARATIVE 2-3 sentences max. No fluff. Lead with the decisive factor
-   - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName} (based on player point averages)
-   
+   - VERDICT: One punchy sentence. No hedging. Make it memorable. It's the headline.
+   - Key Metrics: 3-5 bullet points with REAL numbers from analytics with sharp context
+   - Injuries: List each player individually with their status. If both teams healthy, omit section
+   - The Edge: 3-4 sentences of narrative storytelling — not data dumps, actual analysis of HOW and WHY
+   - X-Factor: 1 sentence about the swing factor. Can go either way.
+   - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
+
    VOICE RULES (MANDATORY - "The Machine" voice):
    - BANNED WORDS: may, could, might, should, appears to, seems to, likely, potentially, possibly, arguably, it looks like, tends to
    - Every sentence MUST be declarative. State what IS, not what "could be"
    - Use active voice. "Golden State dominates" NOT "Golden State may dominate"
-   - Short, punchy, data-backed. No qualifiers. No hedging. No disclaimers
-   
-   ANTI-HALLUCINATION RULES (MANDATORY):
-   - Use ONLY metrics from the ANALYTICS BREAKDOWN above (ORtg, DRtg, Injury Impact scores, Home Advantage points)
-   - NEVER fabricate: specific odds numbers, exact player stats, injury details not provided, records
-   - If data is NOT AVAILABLE, use general phrasing: "Superior defensive metrics" NOT "DRTG 108.5"
-   - BETTER to be general than to make up plausible-sounding fake numbers
+   - Be vivid and specific — name players, describe dynamics, paint a picture
+   - No generic filler phrases. Every sentence must earn its place.
 
-4. RATIONALE: Provide exactly 4 bullet points summarizing key points (keep each under 100 characters)
+   ANTI-HALLUCINATION RULES (MANDATORY):
+   - Use ONLY metrics from the ANALYTICS BREAKDOWN above
+   - NEVER fabricate specific odds, exact player stats not provided, or records
+   - If a number is NOT available, describe it qualitatively: "superior defensive efficiency" not "DRTG 108.5"
+
+4. RATIONALE: Provide exactly 4 sharp bullet points — each one a decisive reason. Under 100 characters each. Write them like a sharp analyst, not a stat sheet.
 
 EXAMPLE of required format:
 
+VERDICT: Memphis walked into this game missing half their rotation and Golden State will make them pay for every possession.
+
 📊 Key Metrics
-- Warriors Home ORtg: 118.4 (Top 6)
-- Grizzlies Missing PPG: −48.3
+- Warriors Home ORtg: 118.4 (Top 6 in NBA)
+- Grizzlies Missing PPG: −48.3 (skeleton crew)
 - Opponent 3PT% Allowed: 31.9% (GSW Top 5)
 - Home Advantage: +10 points
 
 🩼 Injuries
-Grizzlies: Vince Williams Jr., Ty Jerome, Scotty Pippen Jr., Brandon Clarke, Zach Edey (Out)
+Grizzlies: Vince Williams Jr. (Out), Ty Jerome (Out), Brandon Clarke (Out), Zach Edey (Out)
 
-💡 Analysis:
-Memphis' lineup is gutted beyond recovery. Golden State's ball movement punishes short rotations. The Warriors' defensive discipline against undermanned opponents creates a decisive edge.
-Projected Score: [Use the calculated scores provided above - based on player point averages]
+🔑 The Edge:
+Memphis' rotation is gutted beyond recovery — four rotation players out means their second unit is playing their fourth-string. Golden State's ball movement and pace of play will tear apart a short-handed defense. Draymond Green dictates tempo against a team that can't match up; the Warriors' switch-everything scheme exploits every mismatch. This isn't competitive.
+Projected Score: [Use the calculated scores provided above]
+
+⚡ X-Factor: If Stephen Curry catches fire from deep in the first quarter, this becomes a blowout by halftime.
 
 Respond in this exact JSON format:
 {
   "pick": ${match.league === 'EPL' ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
   "confidence": 35-85,
-  "fullAnalysis": "comprehensive prose analysis with SPECIFIC details as shown above...",
-  "rationale": ["point1", "point2", "point3", "point4"]
+  "verdict": "one punchy sentence about the game outcome",
+  "fullAnalysis": "full structured analysis starting with VERDICT line, then sections as shown...",
+  "rationale": ["sharp analyst take 1", "sharp analyst take 2", "sharp analyst take 3", "sharp analyst take 4"]
 }`;
 
   try {
@@ -1657,8 +1667,8 @@ Respond in this exact JSON format:
           content: prompt,
         },
       ],
-      temperature: 0.7,
-      max_tokens: 1200,
+      temperature: 0.75,
+      max_tokens: 1800,
     });
 
     const latency = Date.now() - startTime;
@@ -1884,6 +1894,12 @@ Respond in this exact JSON format:
     // Post-process fullAnalysis to ensure projected score matches the predicted winner
     let finalAnalysis = parsed.fullAnalysis || "Analysis unavailable.";
     const machinePick = parsed.pick === "HOME" ? "HOME" : "AWAY";
+
+    // Ensure VERDICT line is embedded at the top of fullAnalysis
+    // (LLM may return verdict separately; prepend if missing from fullAnalysis)
+    if (parsed.verdict && !finalAnalysis.trimStart().toUpperCase().startsWith('VERDICT:')) {
+      finalAnalysis = `VERDICT: ${parsed.verdict.trim()}\n\n${finalAnalysis}`;
+    }
     
     // ALWAYS replace AI-generated projected score with the calculated spread prediction scores
     // This ensures consistency between the UI display and the analysis text

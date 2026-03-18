@@ -154,37 +154,53 @@ function getTeamAbbreviation(teamName: string): string {
 }
 
 interface ParsedAnalysis {
+  verdict: string;
   keyMetrics: string[];
   injuries: string[];
   analysis: string;
+  xFactor: string;
 }
 
 function parseFullAnalysis(text: string): ParsedAnalysis {
-  const result: ParsedAnalysis = { keyMetrics: [], injuries: [], analysis: '' };
-  
-  const metricsMatch = text.match(/(?:📊\s*)?Key\s+Metrics:?\s*\n([\s\S]*?)(?=(?:🩼\s*)?Injur(?:ies|y):?\s*\n|(?:💡\s*)?Analysis:?\s*\n|$)/i);
-  const injuriesMatch = text.match(/(?:🩼\s*)?Injur(?:ies|y):?\s*\n([\s\S]*?)(?=(?:💡\s*)?Analysis:?\s*\n|$)/i);
-  const analysisMatch = text.match(/(?:💡\s*)?Analysis:?\s*\n([\s\S]*?)(?=Projected Score:?|$)/i);
+  const result: ParsedAnalysis = { verdict: '', keyMetrics: [], injuries: [], analysis: '', xFactor: '' };
   
   const stripEmoji = (s: string) => s.replace(/\p{Emoji_Presentation}|\p{Extended_Pictographic}/gu, '').trim();
-  
+
+  // VERDICT line — first line starting with "VERDICT:"
+  const verdictMatch = text.match(/VERDICT:\s*(.+?)(?:\n|$)/i);
+  if (verdictMatch) result.verdict = verdictMatch[1].trim();
+
+  // Key Metrics block
+  const metricsMatch = text.match(/(?:📊\s*)?Key\s+Metrics:?\s*\n([\s\S]*?)(?=(?:🩼\s*)?Injur(?:ies|y):?\s*\n|(?:🔑|💡)\s*(?:The\s+Edge|Analysis):?\s*\n|⚡|$)/i);
   if (metricsMatch) {
     result.keyMetrics = metricsMatch[1]
       .split('\n')
       .map(line => stripEmoji(line.replace(/^[\s\-•*]+/, '')))
       .filter(line => line.length > 0);
   }
-  
+
+  // Injuries block
+  const injuriesMatch = text.match(/(?:🩼\s*)?Injur(?:ies|y):?\s*\n([\s\S]*?)(?=(?:🔑|💡)\s*(?:The\s+Edge|Analysis):?\s*\n|⚡|$)/i);
   if (injuriesMatch) {
     result.injuries = injuriesMatch[1]
       .split('\n')
-      .map(line => stripEmoji(line))
+      .map(line => stripEmoji(line.trim()))
       .filter(line => line.length > 0);
   }
-  
-  if (analysisMatch) {
-    result.analysis = stripEmoji(analysisMatch[1]);
+
+  // The Edge / Analysis block (supports both old "Analysis" and new "The Edge" headers)
+  const edgeMatch = text.match(/(?:🔑|💡)\s*(?:The\s+Edge|Analysis):?\s*\n([\s\S]*?)(?=(?:Projected Score:|⚡|X-Factor:)|$)/i);
+  if (edgeMatch) {
+    result.analysis = stripEmoji(edgeMatch[1]).trim();
+  } else {
+    // Legacy fallback: plain "Analysis:" header
+    const legacyMatch = text.match(/Analysis:?\s*\n([\s\S]*?)(?=Projected Score:|$)/i);
+    if (legacyMatch) result.analysis = stripEmoji(legacyMatch[1]).trim();
   }
+
+  // X-Factor line
+  const xMatch = text.match(/(?:⚡\s*)?X-Factor:?\s*(.+?)(?:\n|$)/i);
+  if (xMatch) result.xFactor = stripEmoji(xMatch[1]).trim();
   
   return result;
 }
@@ -875,45 +891,57 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         {/* AI Analysis Section - Always visible for all users (free betting tips) */}
         {data.prediction.fullAnalysis && (() => {
           const parsed = parseFullAnalysis(data.prediction.fullAnalysis);
-          const hasParsedContent = parsed.keyMetrics.length > 0 || parsed.analysis.length > 0;
+          const hasParsedContent = parsed.keyMetrics.length > 0 || parsed.analysis.length > 0 || parsed.verdict.length > 0;
           
           return (
-            <div className="pt-4 border-t border-border">
-              <div className="font-mono text-sm font-bold mb-3 flex items-center justify-between">
-                <span>THE MACHINE'S ANALYSIS</span>
+            <div className="pt-4 border-t border-border" data-testid="text-full-analysis">
+              <div className="font-mono text-xs font-bold mb-3 tracking-widest text-muted-foreground">
+                THE MACHINE'S ANALYSIS
               </div>
 
-              {/* Projected Score from AI Lines */}
-              {spreadPrediction && (
-                <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="projected-score">
-                  <div className="flex items-center justify-between">
-                    <div className="font-mono text-xs text-muted-foreground">PROJECTED SCORE</div>
-                    <div className="font-mono text-sm font-bold">
-                      {getTeamAbbreviation(data.match.awayTeam)} {Math.round(spreadPrediction.predictedAwayScore)} - {Math.round(spreadPrediction.predictedHomeScore)} {getTeamAbbreviation(data.match.homeTeam)}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between mt-1">
-                    <div className="font-mono text-xs text-muted-foreground">SPREAD</div>
-                    <div className="font-mono text-xs">
-                      {spreadPrediction.predictedSpread > 0 ? '+' : ''}{spreadPrediction.predictedSpread.toFixed(1)}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between mt-1">
-                    <div className="font-mono text-xs text-muted-foreground">PREDICTED TOTAL</div>
-                    <div className="font-mono text-xs">
-                      {spreadPrediction.predictedTotal.toFixed(1)} pts
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {hasParsedContent ? (
-                <div className="space-y-3" data-testid="text-full-analysis">
+                <div className="space-y-4">
+
+                  {/* VERDICT banner */}
+                  {parsed.verdict && (
+                    <div className="p-3 border border-border bg-muted/20" data-testid="analysis-verdict">
+                      <div className="font-mono text-xs font-bold uppercase text-muted-foreground mb-1 tracking-widest">VERDICT</div>
+                      <p className="text-sm font-semibold leading-snug">
+                        {parsed.verdict}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Projected Score */}
+                  {spreadPrediction && (
+                    <div className="p-2 border border-border bg-muted/30" data-testid="projected-score">
+                      <div className="flex items-center justify-between">
+                        <div className="font-mono text-xs text-muted-foreground">PROJECTED SCORE</div>
+                        <div className="font-mono text-sm font-bold">
+                          {getTeamAbbreviation(data.match.awayTeam)} {Math.round(spreadPrediction.predictedAwayScore)} — {Math.round(spreadPrediction.predictedHomeScore)} {getTeamAbbreviation(data.match.homeTeam)}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between mt-1">
+                        <div className="font-mono text-xs text-muted-foreground">SPREAD</div>
+                        <div className="font-mono text-xs">
+                          {spreadPrediction.predictedSpread > 0 ? '+' : ''}{spreadPrediction.predictedSpread.toFixed(1)}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between mt-1">
+                        <div className="font-mono text-xs text-muted-foreground">TOTAL</div>
+                        <div className="font-mono text-xs">
+                          {spreadPrediction.predictedTotal.toFixed(1)} pts
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Key Metrics */}
                   {parsed.keyMetrics.length > 0 && (
                     <div data-testid="analysis-key-metrics">
                       <div className="flex items-center gap-1.5 mb-2">
                         <BarChart3 className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground">Key Metrics</span>
+                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground tracking-widest">Key Metrics</span>
                       </div>
                       <div className="space-y-2">
                         {parsed.keyMetrics.map((metric, i) => {
@@ -928,20 +956,94 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                     </div>
                   )}
 
+                  {/* Injuries */}
+                  {parsed.injuries.length > 0 && (
+                    <div data-testid="analysis-injuries">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <span className="text-xs">🩼</span>
+                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground tracking-widest">Injury Report</span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {parsed.injuries.map((line, i) => {
+                          const colonIdx = line.indexOf(':');
+                          if (colonIdx === -1) return (
+                            <div key={i} className="font-mono text-xs text-muted-foreground">{line}</div>
+                          );
+                          const team = line.slice(0, colonIdx).trim();
+                          const players = line.slice(colonIdx + 1).split(',').map(p => p.trim()).filter(Boolean);
+                          return (
+                            <div key={i} className="flex flex-wrap items-start gap-1.5">
+                              <span className="font-mono text-xs font-semibold text-foreground shrink-0 mt-0.5">{team}:</span>
+                              {players.map((p, j) => {
+                                const isOut = /\(out\)/i.test(p);
+                                const isDoubtful = /\(doubtful\)/i.test(p);
+                                const isQ = /\(questionable\)/i.test(p);
+                                const playerName = p.replace(/\s*\([^)]+\)\s*/g, '').trim();
+                                const statusText = isOut ? 'OUT' : isDoubtful ? 'DOUBTFUL' : isQ ? 'Q' : '';
+                                return (
+                                  <span
+                                    key={j}
+                                    className={`inline-flex items-center gap-1 font-mono text-xs px-1.5 py-0.5 border ${
+                                      isOut
+                                        ? 'border-destructive/50 text-destructive bg-destructive/10'
+                                        : isDoubtful
+                                        ? 'border-orange-500/50 text-orange-500 bg-orange-500/10'
+                                        : 'border-yellow-500/50 text-yellow-500 bg-yellow-500/10'
+                                    }`}
+                                  >
+                                    {playerName}
+                                    {statusText && <span className="font-bold text-[10px]">{statusText}</span>}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* The Edge */}
                   {parsed.analysis && (
-                    <div data-testid="analysis-prose" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}>
+                    <div data-testid="analysis-prose">
                       <div className="flex items-center gap-1.5 mb-1.5">
                         <Lightbulb className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground">Analysis</span>
+                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground tracking-widest">The Edge</span>
                       </div>
-                      <p className="text-sm leading-relaxed text-muted-foreground">
+                      <p className="text-sm leading-relaxed text-foreground/80" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}>
                         {parsed.analysis}
                       </p>
                     </div>
                   )}
+
+                  {/* X-Factor */}
+                  {parsed.xFactor && (
+                    <div className="p-2.5 border border-border border-dashed" data-testid="analysis-xfactor">
+                      <div className="font-mono text-xs font-bold uppercase text-muted-foreground mb-1 tracking-widest">X-Factor</div>
+                      <p className="text-xs leading-relaxed text-muted-foreground italic">
+                        {parsed.xFactor}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Rationale bullets */}
+                  {data.prediction.rationaleBullets && data.prediction.rationaleBullets.length > 0 && (
+                    <div data-testid="analysis-rationale">
+                      <div className="font-mono text-xs font-bold uppercase text-muted-foreground mb-2 tracking-widest">Why This Pick</div>
+                      <div className="space-y-1.5">
+                        {data.prediction.rationaleBullets.map((bullet, i) => (
+                          <div key={i} className="flex items-start gap-2">
+                            <span className="font-mono text-xs font-bold text-muted-foreground mt-0.5 shrink-0">{i + 1}.</span>
+                            <span className="text-xs text-muted-foreground leading-relaxed">{bullet}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                 </div>
               ) : (
-                <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
+                <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap">
                   {data.prediction.fullAnalysis}
                 </div>
               )}
