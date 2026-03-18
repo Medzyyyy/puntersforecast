@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { MatchComments } from "./MatchComments";
-import { MessageSquare, AlertCircle, Share2, Check, Zap } from "lucide-react";
+import { MessageSquare, AlertCircle, Share2, Check, Zap, BarChart3, Lightbulb } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
@@ -151,6 +151,256 @@ function getTeamAbbreviation(teamName: string): string {
   }
   // Fallback: first 3 characters uppercase
   return teamName.slice(0, 3).toUpperCase();
+}
+
+interface ParsedAnalysis {
+  keyMetrics: string[];
+  injuries: string[];
+  analysis: string;
+}
+
+function parseFullAnalysis(text: string): ParsedAnalysis {
+  const result: ParsedAnalysis = { keyMetrics: [], injuries: [], analysis: '' };
+  
+  const metricsMatch = text.match(/(?:📊\s*)?Key\s+Metrics:?\s*\n([\s\S]*?)(?=(?:🩼\s*)?Injur(?:ies|y):?\s*\n|(?:💡\s*)?Analysis:?\s*\n|$)/i);
+  const injuriesMatch = text.match(/(?:🩼\s*)?Injur(?:ies|y):?\s*\n([\s\S]*?)(?=(?:💡\s*)?Analysis:?\s*\n|$)/i);
+  const analysisMatch = text.match(/(?:💡\s*)?Analysis:?\s*\n([\s\S]*?)(?=Projected Score:?|$)/i);
+  
+  const stripEmoji = (s: string) => s.replace(/\p{Emoji_Presentation}|\p{Extended_Pictographic}/gu, '').trim();
+  
+  if (metricsMatch) {
+    result.keyMetrics = metricsMatch[1]
+      .split('\n')
+      .map(line => stripEmoji(line.replace(/^[\s\-•*]+/, '')))
+      .filter(line => line.length > 0);
+  }
+  
+  if (injuriesMatch) {
+    result.injuries = injuriesMatch[1]
+      .split('\n')
+      .map(line => stripEmoji(line))
+      .filter(line => line.length > 0);
+  }
+  
+  if (analysisMatch) {
+    result.analysis = stripEmoji(analysisMatch[1]);
+  }
+  
+  return result;
+}
+
+type MetricType = 'health' | 'signed' | 'percentage' | 'elo' | 'score';
+
+interface MetricInfo {
+  label: string;
+  value: number;
+  max: number;
+  displayValue: string;
+  type: MetricType;
+  context?: string;
+  delta?: number;
+}
+
+function extractMetricInfo(metricText: string): MetricInfo | null {
+  const lower = metricText.toLowerCase();
+
+  const healthMatch = metricText.match(/([^:]+(?:injury|health|impact)[^:]*):\s*([−\-]?[\d.]+)(?:\s*\/\s*(\d+))?\s*(?:\(([^)]+)\))?/i);
+  if (healthMatch || lower.includes('injury') || lower.includes('health')) {
+    const genMatch = metricText.match(/([^:]+):\s*([−\-]?[\d.]+)(?:\s*\/\s*(\d+))?\s*(?:\(([^)]+)\))?/i);
+    if (genMatch) {
+      const rawVal = genMatch[2].replace('−', '-');
+      const val = parseFloat(rawVal);
+      const maxVal = genMatch[3] ? parseInt(genMatch[3]) : 100;
+      return {
+        label: genMatch[1].trim(),
+        value: Math.abs(val),
+        max: maxVal,
+        displayValue: rawVal + (genMatch[3] ? `/${maxVal}` : '') + (genMatch[4] ? ` (${genMatch[4]})` : ''),
+        type: 'health',
+        context: genMatch[4] || '',
+      };
+    }
+  }
+
+  const eloMatch = metricText.match(/([^:]*(?:elo|rating)[^:]*):\s*([−\-]?[\d.]+)\s*(?:\(([^)]*(?:avg|average|league|delta)[^)]*)\)?)?/i);
+  if (eloMatch) {
+    const val = parseFloat(eloMatch[2].replace('−', '-'));
+    const ctx = eloMatch[3] || '';
+    const deltaMatch = ctx.replace(/−/g, '-').match(/([+-][\d.]+)/);
+    return {
+      label: eloMatch[1].trim(),
+      value: val,
+      max: 2000,
+      displayValue: val.toFixed(0) + (ctx ? ` (${ctx})` : ''),
+      type: 'elo',
+      context: ctx,
+      delta: deltaMatch ? parseFloat(deltaMatch[1]) : undefined,
+    };
+  }
+
+  const signedMatch = metricText.match(/([^:]+):\s*([+-][\d.]+)\s*(points?|pts)?/i);
+  if (signedMatch) {
+    const val = parseFloat(signedMatch[2]);
+    return {
+      label: signedMatch[1].trim(),
+      value: Math.abs(val),
+      max: 20,
+      displayValue: (val > 0 ? '+' : '') + val.toFixed(1),
+      type: 'signed',
+    };
+  }
+  
+  const pctMatch = metricText.match(/([^:]+):\s*([\d.]+)%\s*(?:\(([^)]+)\))?/);
+  if (pctMatch) {
+    const val = parseFloat(pctMatch[2]);
+    return {
+      label: pctMatch[1].trim(),
+      value: val,
+      max: 100,
+      displayValue: val.toFixed(1) + '%' + (pctMatch[3] ? ` (${pctMatch[3]})` : ''),
+      type: 'percentage',
+      context: pctMatch[3] || '',
+    };
+  }
+
+  const slashMatch = metricText.match(/([^:]+):\s*([−\-]?[\d.]+)\s*\/\s*(\d+)\s*(?:\(([^)]+)\))?/);
+  if (slashMatch) {
+    const rawVal = slashMatch[2].replace('−', '-');
+    const val = parseFloat(rawVal);
+    const maxVal = parseInt(slashMatch[3]);
+    return {
+      label: slashMatch[1].trim(),
+      value: Math.abs(val),
+      max: maxVal,
+      displayValue: rawVal + '/' + maxVal + (slashMatch[4] ? ` (${slashMatch[4]})` : ''),
+      type: 'health',
+      context: slashMatch[4] || '',
+    };
+  }
+
+  const scoreMatch = metricText.match(/([^:]+):\s*([−\-]?[\d.]+)\s*(?:\(([^)]+)\))?/);
+  if (scoreMatch) {
+    const rawVal = scoreMatch[2].replace('−', '-');
+    const val = parseFloat(rawVal);
+    const context = scoreMatch[3] || '';
+    return {
+      label: scoreMatch[1].trim(),
+      value: Math.abs(val),
+      max: Math.abs(val) > 100 ? 150 : 100,
+      displayValue: rawVal + (context ? ` (${context})` : ''),
+      type: 'score',
+      context,
+    };
+  }
+  
+  return null;
+}
+
+function SignedBar({ metric }: { metric: MetricInfo }) {
+  const numVal = parseFloat(metric.displayValue);
+  const isPositive = numVal >= 0;
+  const pct = Math.min((metric.value / metric.max) * 50, 50);
+  
+  return (
+    <div className="space-y-1" data-testid="metric-bar">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-xs text-muted-foreground truncate">{metric.label}</span>
+        <span className={`font-mono text-xs font-bold whitespace-nowrap ${isPositive ? 'text-emerald-500' : 'text-red-500'}`}>{metric.displayValue}</span>
+      </div>
+      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden relative">
+        <div className="absolute left-1/2 top-0 w-px h-full bg-muted-foreground/30" />
+        <div
+          className={`absolute top-0 h-full rounded-full transition-all ${isPositive ? 'bg-emerald-500' : 'bg-red-500'}`}
+          style={isPositive
+            ? { left: '50%', width: `${pct}%` }
+            : { left: `${50 - pct}%`, width: `${pct}%` }
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+function HealthMeter({ metric }: { metric: MetricInfo }) {
+  const pct = Math.min((metric.value / metric.max) * 100, 100);
+  const color = pct > 66 ? 'bg-red-500' : pct > 33 ? 'bg-amber-500' : 'bg-emerald-500';
+  
+  return (
+    <div className="space-y-1" data-testid="metric-bar">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-xs text-muted-foreground truncate">{metric.label}</span>
+        <span className="font-mono text-xs font-bold whitespace-nowrap">{metric.displayValue}</span>
+      </div>
+      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all ${color}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function EloComparison({ metric }: { metric: MetricInfo }) {
+  const delta = metric.delta;
+  const hasPositiveDelta = delta !== undefined && delta > 0;
+  const hasNegativeDelta = delta !== undefined && delta < 0;
+  
+  return (
+    <div className="space-y-1" data-testid="metric-bar">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-xs text-muted-foreground truncate">{metric.label}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-xs font-bold whitespace-nowrap">{metric.value.toFixed(0)}</span>
+          {delta !== undefined && (
+            <span className={`font-mono text-xs font-bold ${hasPositiveDelta ? 'text-emerald-500' : hasNegativeDelta ? 'text-red-500' : 'text-muted-foreground'}`}>
+              {delta > 0 ? '+' : ''}{delta.toFixed(0)} vs avg
+            </span>
+          )}
+        </div>
+      </div>
+      {metric.context && !delta && (
+        <div className="font-mono text-xs text-muted-foreground">{metric.context}</div>
+      )}
+    </div>
+  );
+}
+
+function GenericBar({ metric }: { metric: MetricInfo }) {
+  const pct = Math.min((metric.value / metric.max) * 100, 100);
+  
+  return (
+    <div className="space-y-1" data-testid="metric-bar">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-xs text-muted-foreground truncate">{metric.label}</span>
+        <span className="font-mono text-xs font-bold whitespace-nowrap">{metric.displayValue}</span>
+      </div>
+      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all bg-primary"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function MetricVisual({ metric }: { metric: MetricInfo }) {
+  switch (metric.type) {
+    case 'signed': return <SignedBar metric={metric} />;
+    case 'health': return <HealthMeter metric={metric} />;
+    case 'elo': return <EloComparison metric={metric} />;
+    default: return <GenericBar metric={metric} />;
+  }
+}
+
+function MetricFallback({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2 py-0.5" data-testid="metric-fallback">
+      <span className="text-muted-foreground mt-0.5 text-xs">&#x25AA;</span>
+      <span className="font-mono text-xs text-muted-foreground">{text}</span>
+    </div>
+  );
 }
 
 interface InjuryReport {
@@ -623,41 +873,81 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         )}
 
         {/* AI Analysis Section - Always visible for all users (free betting tips) */}
-        {data.prediction.fullAnalysis && (
-          <div className="pt-4 border-t border-border">
-            <div className="font-mono text-sm font-bold mb-2 flex items-center justify-between">
-              <span>THE MACHINE'S ANALYSIS</span>
-            </div>
-
-            {/* Projected Score from AI Lines */}
-            {spreadPrediction && (
-              <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="projected-score">
-                <div className="flex items-center justify-between">
-                  <div className="font-mono text-xs text-muted-foreground">PROJECTED SCORE</div>
-                  <div className="font-mono text-sm font-bold">
-                    {getTeamAbbreviation(data.match.awayTeam)} {Math.round(spreadPrediction.predictedAwayScore)} - {Math.round(spreadPrediction.predictedHomeScore)} {getTeamAbbreviation(data.match.homeTeam)}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between mt-1">
-                  <div className="font-mono text-xs text-muted-foreground">SPREAD</div>
-                  <div className="font-mono text-xs">
-                    {spreadPrediction.predictedSpread > 0 ? '+' : ''}{spreadPrediction.predictedSpread.toFixed(1)}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between mt-1">
-                  <div className="font-mono text-xs text-muted-foreground">PREDICTED TOTAL</div>
-                  <div className="font-mono text-xs">
-                    {spreadPrediction.predictedTotal.toFixed(1)} pts
-                  </div>
-                </div>
+        {data.prediction.fullAnalysis && (() => {
+          const parsed = parseFullAnalysis(data.prediction.fullAnalysis);
+          const hasParsedContent = parsed.keyMetrics.length > 0 || parsed.analysis.length > 0;
+          
+          return (
+            <div className="pt-4 border-t border-border">
+              <div className="font-mono text-sm font-bold mb-3 flex items-center justify-between">
+                <span>THE MACHINE'S ANALYSIS</span>
               </div>
-            )}
-            
-            <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
-              {data.prediction.fullAnalysis}
+
+              {/* Projected Score from AI Lines */}
+              {spreadPrediction && (
+                <div className="mb-3 p-2 border border-border bg-muted/30" data-testid="projected-score">
+                  <div className="flex items-center justify-between">
+                    <div className="font-mono text-xs text-muted-foreground">PROJECTED SCORE</div>
+                    <div className="font-mono text-sm font-bold">
+                      {getTeamAbbreviation(data.match.awayTeam)} {Math.round(spreadPrediction.predictedAwayScore)} - {Math.round(spreadPrediction.predictedHomeScore)} {getTeamAbbreviation(data.match.homeTeam)}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mt-1">
+                    <div className="font-mono text-xs text-muted-foreground">SPREAD</div>
+                    <div className="font-mono text-xs">
+                      {spreadPrediction.predictedSpread > 0 ? '+' : ''}{spreadPrediction.predictedSpread.toFixed(1)}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mt-1">
+                    <div className="font-mono text-xs text-muted-foreground">PREDICTED TOTAL</div>
+                    <div className="font-mono text-xs">
+                      {spreadPrediction.predictedTotal.toFixed(1)} pts
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {hasParsedContent ? (
+                <div className="space-y-3" data-testid="text-full-analysis">
+                  {parsed.keyMetrics.length > 0 && (
+                    <div data-testid="analysis-key-metrics">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <BarChart3 className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground">Key Metrics</span>
+                      </div>
+                      <div className="space-y-2">
+                        {parsed.keyMetrics.map((metric, i) => {
+                          const info = extractMetricInfo(metric);
+                          return info ? (
+                            <MetricVisual key={i} metric={info} />
+                          ) : (
+                            <MetricFallback key={i} text={metric} />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {parsed.analysis && (
+                    <div data-testid="analysis-prose" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}>
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <Lightbulb className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span className="font-mono text-xs font-bold uppercase text-muted-foreground">Analysis</span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-muted-foreground">
+                        {parsed.analysis}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap" data-testid="text-full-analysis">
+                  {data.prediction.fullAnalysis}
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
       </CardContent>
     </Card>
   );

@@ -1588,15 +1588,21 @@ TASK: Generate a prediction with the following structure:
    [Only list teams WITH injuries - omit teams with no injuries]
 
    💡 Analysis:
-   [2-3 punchy sentences explaining why your pick wins. Focus on the decisive factor.]
+   [2-3 declarative sentences. State facts. No hedging. Lead with the decisive factor.]
    Projected Score: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
    CRITICAL RULES:
    - Key Metrics: 3-5 bullet points with REAL numbers from analytics (ORtg, DRtg, injury impact, home advantage, form scores)
    - Metrics must include context in parentheses: "(Top 5)", "(League worst)", "(−12.5 PPG)", "(92/100 health)"
    - Injuries: List ONLY injured players with status. If no injuries, omit this section entirely
-   - Analysis: PUNCHY 2-3 sentences max. No fluff. Lead with the decisive factor
+   - Analysis: DECLARATIVE 2-3 sentences max. No fluff. Lead with the decisive factor
    - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName} (based on player point averages)
+   
+   VOICE RULES (MANDATORY - "The Machine" voice):
+   - BANNED WORDS: may, could, might, should, appears to, seems to, likely, potentially, possibly, arguably, it looks like, tends to
+   - Every sentence MUST be declarative. State what IS, not what "could be"
+   - Use active voice. "Golden State dominates" NOT "Golden State may dominate"
+   - Short, punchy, data-backed. No qualifiers. No hedging. No disclaimers
    
    ANTI-HALLUCINATION RULES (MANDATORY):
    - Use ONLY metrics from the ANALYTICS BREAKDOWN above (ORtg, DRtg, Injury Impact scores, Home Advantage points)
