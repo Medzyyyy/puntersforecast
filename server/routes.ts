@@ -4514,6 +4514,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const highMinutes = LEAGUE_HIGH_MINUTES[teamData.league] || 30;
       const medMinutes = LEAGUE_MED_MINUTES[teamData.league] || 20;
       
+      // For NBA teams: pull estimated BPM from box score data and blend it in
+      let bpmByPlayerName = new Map<string, number>();
+      if (teamData.league === 'NBA') {
+        try {
+          const { getTeamPlayerImpacts } = await import('./services/ml/player-impact-calculator');
+          const boxScoreMetrics = await getTeamPlayerImpacts(teamData.id);
+          for (const m of boxScoreMetrics) {
+            bpmByPlayerName.set(m.playerName.toLowerCase().trim(), m.estimatedBPM);
+          }
+        } catch (_) { /* non-fatal */ }
+      }
+
       const enrichedPlayers = Array.from(playerMap.values()).map(player => {
         const netDelta = player.impactNetPer100 || 0;
         const minutes = player.projectedMinutes || 0;
@@ -4527,16 +4539,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
           tier = 'MEDIUM';
         }
         
-        // Importance rating 1-10: based on minutes load + positive impact contribution
-        // A 35-min starter with +10 net/100 scores ~9; bench at 10 min scores ~2
-        const importanceRating = Math.min(10, Math.max(1,
-          Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
-        ));
+        // Estimated BPM from box scores (NBA only), falls back to 0
+        const eBPM = bpmByPlayerName.get(player.playerName.toLowerCase().trim()) ?? null;
+
+        // Importance rating 1-10
+        // NBA: blends minutes share + eBPM (production quality) + net/100 (team context)
+        // Other sports: original formula using minutes + net/100
+        let importanceRating: number;
+        if (eBPM !== null) {
+          // eBPM baseline for "average" is 0; elite = 5+, bench = negative
+          // Weight: 50% minutes share, 35% eBPM, 15% net/100
+          importanceRating = Math.min(10, Math.max(1,
+            Math.round(
+              (minutes / 40) * 6.0 +
+              Math.max(eBPM * 0.35, 0) +
+              Math.max((netDelta / 10) * 1.5, 0)
+            )
+          ));
+        } else {
+          importanceRating = Math.min(10, Math.max(1,
+            Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
+          ));
+        }
         
         return {
           playerName: player.playerName,
           tier,
           netRating: netDelta,
+          estimatedBPM: eBPM,
           projectedMinutes: minutes,
           importanceRating,
           roleTag: player.roleTag || 'UNKNOWN',
