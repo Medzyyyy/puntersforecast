@@ -72,7 +72,7 @@ export default function Settings() {
   };
 
   const shareMessage = referralData?.referralCode
-    ? `Join me on PuntersForecast and we both get a bonus star! Use code: ${referralData.referralCode} - Free sports predictions with real prizes: ${referralData.shareUrl}`
+    ? `Join me on PuntersForecast and we both get a bonus star! Use code: ${referralData.referralCode} - Free sports predictions with real cash prizes launching April 1: ${referralData.shareUrl}`
     : '';
 
   const shareToTwitter = () => {

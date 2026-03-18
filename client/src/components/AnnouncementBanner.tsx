@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { X, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const STORAGE_KEY = "prize-announcement-seen";
+const STORAGE_KEY = "prize-announcement-april-2025";
 
 export default function AnnouncementBanner() {
   const [isVisible, setIsVisible] = useState(false);
@@ -31,7 +31,7 @@ export default function AnnouncementBanner() {
           <div className="flex items-center gap-3 flex-1">
             <Info className="w-5 h-5 text-yellow-500 shrink-0" />
             <p className="text-sm font-mono text-foreground">
-              <span className="font-bold text-yellow-500">UPDATE:</span> Cash prizes temporarily paused - they'll return once we reach sustainability! For now, compete for glory and trophy badges
+              <span className="font-bold text-yellow-500">COMING APRIL 1:</span> Real cash prizes launching soon — $10 weekly & $20 monthly. Compete now and be ready when payouts go live!
             </p>
           </div>
           <Button
