@@ -5,7 +5,7 @@ import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getTeamLastResults, getNBAInjuries, getTeamRecentGames } from "./balldontlie-api";
 import { getOddsForMatch } from "./odds-api";
 
-const MODEL_VERSION = "1.5"; // Home/away splits, opponent-quality adj, pace adj, bias correction
+const MODEL_VERSION = "1.6"; // +BDL full-season recency-weighted blend for NBA (65% BDL / 35% DB)
 
 // ============================================================================
 // LEAGUE DEFENSE CACHE
@@ -517,6 +517,64 @@ interface SpreadAnalysis {
   awayBPM?: TeamBPM;
 }
 
+// ============================================================================
+// BDL SCORING STATS — uses BallDontLie full season game log with recency weights
+// Recency buckets: last 5 games ×2.5, games 6-15 ×1.5, older ×1.0
+// ============================================================================
+async function getBDLScoringStats(
+  teamName: string,
+  venue: 'home' | 'away' | 'all',
+  count: number = 30
+): Promise<{ avgScored: number; avgAllowed: number; recencyScored: number; recencyAllowed: number; gamesFound: number }> {
+  const empty = { avgScored: 0, avgAllowed: 0, recencyScored: 0, recencyAllowed: 0, gamesFound: 0 };
+  try {
+    const games = await getTeamRecentGames(teamName, count);
+    if (!games.length) return empty;
+
+    // Identify the team's side in each game by matching the team name nickname
+    // (last word of full_name, e.g. "Thunder" from "Oklahoma City Thunder")
+    const nickname = teamName.split(' ').slice(-1)[0].toLowerCase();
+
+    const filtered = games.filter(g => {
+      const homeNick = g.home_team.full_name.split(' ').slice(-1)[0].toLowerCase();
+      const isHome = homeNick === nickname || g.home_team.full_name.toLowerCase().includes(teamName.toLowerCase());
+      return venue === 'all' ? true : venue === 'home' ? isHome : !isHome;
+    });
+
+    if (filtered.length === 0) return empty;
+
+    let totalScored = 0, totalAllowed = 0;
+    let wScored = 0, wAllowed = 0, totalW = 0;
+
+    filtered.forEach((g, i) => {
+      const homeNick = g.home_team.full_name.split(' ').slice(-1)[0].toLowerCase();
+      const isHome = homeNick === nickname || g.home_team.full_name.toLowerCase().includes(teamName.toLowerCase());
+      const scored = isHome ? g.home_team_score : g.visitor_team_score;
+      const allowed = isHome ? g.visitor_team_score : g.home_team_score;
+
+      totalScored += scored;
+      totalAllowed += allowed;
+
+      // Recency weights: first entries are most recent (array is pre-sorted desc by date)
+      const w = i < 5 ? 2.5 : i < 15 ? 1.5 : 1.0;
+      wScored += scored * w;
+      wAllowed += allowed * w;
+      totalW += w;
+    });
+
+    const n = filtered.length;
+    return {
+      avgScored: totalScored / n,
+      avgAllowed: totalAllowed / n,
+      recencyScored: totalW > 0 ? wScored / totalW : totalScored / n,
+      recencyAllowed: totalW > 0 ? wAllowed / totalW : totalAllowed / n,
+      gamesFound: n,
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export async function calculateProjectedScores(
   homeTeamId: string,
   awayTeamId: string,
@@ -580,6 +638,35 @@ export async function calculateProjectedScores(
     }
     if (awayStats.avgAllowed < leagueDefaults.avgScore * 0.92) {
       keyFactors.push(`${awayTeamName} strong defense (${awayStats.avgAllowed.toFixed(1)} allowed)`);
+    }
+
+    // ── NBA: blend BallDontLie full-season game log (recency-weighted) ─────────
+    // BDL has the complete season history; our DB only has games we've synced.
+    // Blend: 65% BDL recency-weighted + 35% DB quality-adjusted → more accurate
+    // and more differentiated scores than either source alone.
+    if (league === 'NBA') {
+      try {
+        const homeVenue = homeUsingVenue ? 'home' : 'all';
+        const awayVenue = awayUsingVenue ? 'away' : 'all';
+        const [homeBDL, awayBDL] = await Promise.all([
+          getBDLScoringStats(homeTeamName, homeVenue, 30),
+          getBDLScoringStats(awayTeamName, awayVenue, 30),
+        ]);
+
+        if (homeBDL.gamesFound >= 6 && awayBDL.gamesFound >= 6) {
+          const BDL_WEIGHT = 0.65;
+          const DB_WEIGHT = 0.35;
+          homeStats.qualityAdjustedScored = BDL_WEIGHT * homeBDL.recencyScored + DB_WEIGHT * homeStats.qualityAdjustedScored;
+          homeStats.avgAllowed = BDL_WEIGHT * homeBDL.recencyAllowed + DB_WEIGHT * homeStats.avgAllowed;
+          homeStats.avgScored = BDL_WEIGHT * homeBDL.avgScored + DB_WEIGHT * homeStats.avgScored;
+          awayStats.qualityAdjustedScored = BDL_WEIGHT * awayBDL.recencyScored + DB_WEIGHT * awayStats.qualityAdjustedScored;
+          awayStats.avgAllowed = BDL_WEIGHT * awayBDL.recencyAllowed + DB_WEIGHT * awayStats.avgAllowed;
+          awayStats.avgScored = BDL_WEIGHT * awayBDL.avgScored + DB_WEIGHT * awayStats.avgScored;
+          console.log(`[SPREAD-PREDICT] NBA BDL blend: home ${homeBDL.gamesFound}g recency=${homeBDL.recencyScored.toFixed(1)}, away ${awayBDL.gamesFound}g recency=${awayBDL.recencyScored.toFixed(1)}`);
+        } else {
+          console.log(`[SPREAD-PREDICT] NBA BDL blend skipped (insufficient data: home=${homeBDL.gamesFound}g, away=${awayBDL.gamesFound}g)`);
+        }
+      } catch { /* non-fatal — fall back to DB-only */ }
     }
 
     // Calculate projected scores using opponent-quality-adjusted averages
