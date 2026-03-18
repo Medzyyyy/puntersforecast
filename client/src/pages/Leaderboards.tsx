@@ -345,49 +345,65 @@ function RankProgressionInfo() {
       </button>
       
       {isExpanded && (
-        <div className="border-t border-border/50 p-4 space-y-4">
-          {/* Column headers */}
-          <div className="grid grid-cols-3 font-mono text-xs text-muted-foreground uppercase tracking-widest px-3">
-            <span>Rank</span>
-            <span className="text-center">Required</span>
-            <span className="text-right">Next tier at</span>
-          </div>
+        <div className="border-t border-border/50 p-4 space-y-3">
 
-          {/* Tier rows — every tier, grouped by base rank with a top border */}
-          <div className="font-mono text-sm">
-            {ALL_TIERS.map((tier, index) => {
-              const isFirstOfBase = index === 0 || ALL_TIERS[index - 1].base !== tier.base;
-              const isProphet = tier.base === "Prophet";
-              return (
-                <div
-                  key={tier.rank}
-                  className={cn(
-                    "grid grid-cols-3 items-center py-1.5 px-3",
-                    isFirstOfBase && index !== 0 && "border-t border-border/40 mt-1 pt-2.5",
-                    isProphet && "border-t border-yellow-500/20 mt-1 pt-2.5"
-                  )}
-                  data-testid={`rank-info-${tier.rank.toLowerCase().replace(/ /g, '-')}`}
-                >
-                  <span className={cn("font-semibold text-xs", tier.color)}>{tier.rank}</span>
-                  <span className="text-center text-xs text-muted-foreground">{tier.threshold}★</span>
-                  <span className="text-right text-xs text-muted-foreground">
-                    {tier.next !== null ? `${tier.next}★` : "—"}
+          {/* Group tiers by base rank and render each group */}
+          {(() => {
+            const groups: { base: string; color: string; tiers: typeof ALL_TIERS }[] = [];
+            for (const tier of ALL_TIERS) {
+              const last = groups[groups.length - 1];
+              if (!last || last.base !== tier.base) {
+                groups.push({ base: tier.base, color: tier.color, tiers: [tier] });
+              } else {
+                last.tiers.push(tier);
+              }
+            }
+
+            return groups.map((group) => (
+              <div key={group.base} className="border border-border/30">
+                {/* Base rank header */}
+                <div className={cn("px-3 py-1.5 flex items-center justify-between bg-card/50 border-b border-border/30")}>
+                  <span className={cn("font-mono font-bold text-xs tracking-widest uppercase", group.color)}>
+                    {group.base}
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {group.tiers.length === 1 ? "infinite tiers" : `${group.tiers.length} tiers`}
                   </span>
                 </div>
-              );
-            })}
-            {/* Prophet note */}
-            <div className="px-3 pt-1 pb-1 text-xs text-muted-foreground italic">
-              Prophet continues infinitely — tiers keep scaling beyond I
-            </div>
-          </div>
 
-          {/* Legend */}
-          <div className="pt-2 border-t border-border/30 text-xs text-muted-foreground space-y-1">
-            <p>• <strong>AGREE:</strong> +1★ if correct, no loss if wrong</p>
-            <p>• <strong>DISAGREE:</strong> +2★ if correct, -1★ if wrong (higher risk, higher reward)</p>
-            <p>• Stars can never go below 0★ — floor is always protected</p>
-            <p>• Lower-ranked players earn a small catch-up multiplier (up to 1.5×) to keep competition fair</p>
+                {/* Tier rows */}
+                <div className="divide-y divide-border/20">
+                  {group.tiers.map((tier) => {
+                    const gap = tier.next !== null ? tier.next - tier.threshold : null;
+                    return (
+                      <div
+                        key={tier.rank}
+                        className="grid grid-cols-3 items-center px-4 py-2 font-mono text-xs"
+                        data-testid={`rank-info-${tier.rank.toLowerCase().replace(/ /g, '-')}`}
+                      >
+                        {/* Tier name */}
+                        <span className="text-foreground/80">{tier.rank}</span>
+                        {/* Unlock threshold */}
+                        <span className="text-center text-muted-foreground">{tier.threshold}★ to unlock</span>
+                        {/* Gap to next */}
+                        <span className="text-right text-muted-foreground">
+                          {gap !== null ? `+${gap}★ to advance` : "∞ — keep climbing"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ));
+          })()}
+
+          {/* How earning works */}
+          <div className="pt-1 border-t border-border/30 text-xs text-muted-foreground space-y-1 font-mono">
+            <p className="font-semibold text-foreground/70 mb-1">How stars are earned</p>
+            <p>• <span className="text-foreground/80">AGREE</span> — safe pick: +1★ correct, 0★ lost if wrong</p>
+            <p>• <span className="text-foreground/80">DISAGREE</span> — risky pick: +2★ correct, -1★ if wrong</p>
+            <p>• Stars never drop below 0★</p>
+            <p>• Catch-up boost: lower ranks earn up to 1.5× multiplier to keep competition close</p>
           </div>
         </div>
       )}
