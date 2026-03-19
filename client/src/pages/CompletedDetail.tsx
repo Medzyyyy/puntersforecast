@@ -238,16 +238,27 @@ export default function CompletedDetail() {
           </div>
 
           <CardTitle className="text-2xl font-mono">
-            {match.officialResult}: {match.awayTeam} {match.scoreAway} – {match.scoreHome}{" "}
-            {match.homeTeam}
+            {match.awayTeam} {match.scoreAway ?? "–"} – {match.scoreHome ?? "–"} {match.homeTeam}
+            {match.officialResult && (
+              <span className="block text-base font-normal text-muted-foreground mt-1">
+                Result: {match.officialResult.replace(/_/g, " ")}
+              </span>
+            )}
           </CardTitle>
 
           <div className="text-sm text-muted-foreground">
-            {new Date(match.startTime).toLocaleString()}
+            {match.startTime ? new Date(match.startTime).toLocaleString() : "Time unknown"}
           </div>
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {match.status === "LIVE" && (
+            <div className="flex items-center gap-2 p-3 border border-green-500/30 bg-green-500/10 text-green-500 font-mono text-sm">
+              <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse inline-block" />
+              Game is currently live — scores and results will update when it finishes
+            </div>
+          )}
+
           <div className="space-y-2">
             {prediction ? (
               <div className="font-mono">
@@ -302,11 +313,12 @@ export default function CompletedDetail() {
                 The Machine's Analysis
               </div>
               <div className="text-xs text-muted-foreground mb-2">
-                Captured {new Date(prediction.analysisAt).toLocaleString()} • Model{" "}
-                {prediction.modelVersion}
+                {prediction.analysisAt && (
+                  <>Captured {new Date(prediction.analysisAt).toLocaleString()} • </>
+                )}
+                Model {prediction.modelVersion ?? "unknown"}
                 {prediction.contentHash && prediction.contentHash.length >= 9 ? (
-                  <> • Hash {prediction.contentHash.slice(0, 6)}...
-                  {prediction.contentHash.slice(-3)}</>
+                  <> • Hash {prediction.contentHash.slice(0, 6)}...{prediction.contentHash.slice(-3)}</>
                 ) : prediction.contentHash ? (
                   <> • Hash {prediction.contentHash}</>
                 ) : null}

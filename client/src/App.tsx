@@ -10,6 +10,7 @@ import { CookieBanner } from "@/components/CookieBanner";
 import { LoginModal } from "@/components/LoginModal";
 import CompetitionModal from "@/components/CompetitionModal";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthModalProvider } from "@/contexts/AuthModalContext";
 import { useState, useEffect } from "react";
@@ -82,6 +83,7 @@ function Router() {
       </Sheet>
 
       <main className="flex-1">
+        <ErrorBoundary>
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/signup" component={Signup} />
@@ -107,6 +109,7 @@ function Router() {
           <Route path="/whitepaper" component={Whitepaper} />
           <Route component={NotFound} />
         </Switch>
+        </ErrorBoundary>
       </main>
       
       <CookieBanner />
