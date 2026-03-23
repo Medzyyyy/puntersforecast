@@ -1353,6 +1353,28 @@ export const insertReferralSchema = createInsertSchema(referrals).omit({
 });
 export type InsertReferralInput = z.infer<typeof insertReferralSchema>;
 
+// Prize claims table (winners submit payment details to receive cash prizes)
+export const prizeClaims = pgTable("prize_claims", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  competitionType: varchar("competition_type").notNull(), // 'weekly' | 'monthly'
+  competitionId: varchar("competition_id").notNull(), // ID from weekly_winners or monthly_winners
+  prizeAmount: real("prize_amount").notNull(),
+  paymentMethod: varchar("payment_method").notNull(), // 'paypal' | 'gcash'
+  paymentHandle: varchar("payment_handle").notNull(), // email or phone number
+  status: varchar("status").notNull().default('pending'), // 'pending' | 'paid' | 'rejected'
+  adminNote: text("admin_note"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("idx_prize_claims_user").on(table.userId),
+  index("idx_prize_claims_competition").on(table.competitionId),
+  index("idx_prize_claims_status").on(table.status),
+]);
+
+export type PrizeClaim = typeof prizeClaims.$inferSelect;
+export type InsertPrizeClaim = typeof prizeClaims.$inferInsert;
+
 // Suspicious referral activity tracking
 export const referralFlags = pgTable("referral_flags", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

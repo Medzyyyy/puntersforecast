@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, DollarSign, CheckCircle2, XCircle, Clock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -178,6 +178,25 @@ export default function Admin() {
     },
   });
 
+  const { data: prizeClaims, refetch: refetchPrizeClaims } = useQuery<any[]>({
+    queryKey: ['/api/admin/prize-claims'],
+  });
+
+  const updateClaimMutation = useMutation({
+    mutationFn: async ({ id, status, adminNote }: { id: string; status: string; adminNote?: string }) => {
+      const response = await apiRequest('PATCH', `/api/admin/prize-claims/${id}`, { status, adminNote });
+      return await response.json();
+    },
+    onSuccess: () => {
+      refetchPrizeClaims();
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/prize-claims'] });
+      toast({ title: "Claim updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update claim", variant: "destructive" });
+    },
+  });
+
   // Check if current user is admin
   if (!currentUser || !currentUser.isAdmin) {
     return (
@@ -284,6 +303,97 @@ export default function Admin() {
             </Card>
           </div>
         )}
+
+        {/* Prize Claims */}
+        <Card data-testid="card-prize-claims">
+          <CardHeader className="pb-3">
+            <CardTitle className="font-mono flex items-center gap-2">
+              <DollarSign className="w-5 h-5 text-yellow-500" />
+              PRIZE CLAIMS
+              {prizeClaims && prizeClaims.filter((c: any) => c.status === 'pending').length > 0 && (
+                <Badge variant="destructive" className="font-mono text-xs ml-2">
+                  {prizeClaims.filter((c: any) => c.status === 'pending').length} pending
+                </Badge>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!prizeClaims || prizeClaims.length === 0 ? (
+              <p className="font-mono text-sm text-muted-foreground text-center py-4">No prize claims yet</p>
+            ) : (
+              <div className="space-y-3">
+                {prizeClaims.map((claim: any) => (
+                  <div key={claim.id} className="border border-border p-4 space-y-3" data-testid={`claim-row-${claim.id}`}>
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-sm">{claim.username || claim.userId}</span>
+                          <Badge variant={
+                            claim.status === 'paid' ? 'default' :
+                            claim.status === 'rejected' ? 'destructive' : 'secondary'
+                          } className="font-mono text-xs">
+                            {claim.status.toUpperCase()}
+                          </Badge>
+                        </div>
+                        <div className="font-mono text-xs text-muted-foreground">
+                          {claim.competitionType === 'weekly' ? 'Weekly' : 'Monthly'} Prize — ${claim.prizeAmount}
+                        </div>
+                        <div className="font-mono text-xs text-muted-foreground">
+                          {claim.paymentMethod === 'paypal' ? 'PayPal' : 'GCash'}: <span className="text-foreground">{claim.paymentHandle}</span>
+                        </div>
+                        {claim.adminNote && (
+                          <div className="font-mono text-xs text-muted-foreground">Note: {claim.adminNote}</div>
+                        )}
+                        <div className="font-mono text-xs text-muted-foreground flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {new Date(claim.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                      {claim.status === 'pending' && (
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="font-mono text-xs"
+                            data-testid={`button-mark-paid-${claim.id}`}
+                            disabled={updateClaimMutation.isPending}
+                            onClick={() => updateClaimMutation.mutate({ id: claim.id, status: 'paid' })}
+                          >
+                            <CheckCircle2 className="w-3 h-3 mr-1" />
+                            Mark Paid
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="font-mono text-xs"
+                            data-testid={`button-reject-${claim.id}`}
+                            disabled={updateClaimMutation.isPending}
+                            onClick={() => updateClaimMutation.mutate({ id: claim.id, status: 'rejected', adminNote: 'Claim rejected by admin' })}
+                          >
+                            <XCircle className="w-3 h-3 mr-1" />
+                            Reject
+                          </Button>
+                        </div>
+                      )}
+                      {claim.status !== 'pending' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="font-mono text-xs"
+                          data-testid={`button-reopen-${claim.id}`}
+                          disabled={updateClaimMutation.isPending}
+                          onClick={() => updateClaimMutation.mutate({ id: claim.id, status: 'pending' })}
+                        >
+                          Reopen
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Search */}
         <Card>

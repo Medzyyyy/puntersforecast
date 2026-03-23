@@ -15,6 +15,7 @@ import {
   dailyGold,
   weeklyWinners,
   monthlyWinners,
+  prizeClaims,
   userSeenPredictions,
   communityCounter,
   machineStats,
@@ -57,6 +58,8 @@ import {
   type InsertWeeklyWinner,
   type MonthlyWinner,
   type InsertMonthlyWinner,
+  type PrizeClaim,
+  type InsertPrizeClaim,
   type CommunityCounter,
   type InsertCommunityCounter,
   type MachineStats,
@@ -245,6 +248,12 @@ export interface IStorage {
   getAllMonthlyWinners(): Promise<MonthlyWinner[]>;
   getMonthlyWinnerByMonth(monthEndDate: Date): Promise<MonthlyWinner | undefined>;
   getCurrentMonthBoundaries(): { start: Date; end: Date };
+
+  createPrizeClaim(claim: InsertPrizeClaim): Promise<PrizeClaim>;
+  getPrizeClaimByCompetitionId(competitionId: string): Promise<PrizeClaim | undefined>;
+  getPrizeClaimsByUserId(userId: string): Promise<PrizeClaim[]>;
+  getAllPrizeClaims(): Promise<PrizeClaim[]>;
+  updatePrizeClaimStatus(id: string, status: string, adminNote?: string): Promise<PrizeClaim>;
   
   createFollow(follow: InsertFollow): Promise<Follow>;
   deleteFollow(followerId: string, followeeId: string): Promise<void>;
@@ -1182,6 +1191,33 @@ export class DatabaseStorage implements IStorage {
     const endOfMonth = new Date(Date.UTC(currentYear, currentMonth + 1, 0, 23, 59, 59, 999));
     
     return { start: startOfMonth, end: endOfMonth };
+  }
+
+  async createPrizeClaim(claim: InsertPrizeClaim): Promise<PrizeClaim> {
+    const [newClaim] = await db.insert(prizeClaims).values(claim).returning();
+    return newClaim;
+  }
+
+  async getPrizeClaimByCompetitionId(competitionId: string): Promise<PrizeClaim | undefined> {
+    const [claim] = await db.select().from(prizeClaims).where(eq(prizeClaims.competitionId, competitionId));
+    return claim;
+  }
+
+  async getPrizeClaimsByUserId(userId: string): Promise<PrizeClaim[]> {
+    return await db.select().from(prizeClaims).where(eq(prizeClaims.userId, userId)).orderBy(desc(prizeClaims.createdAt));
+  }
+
+  async getAllPrizeClaims(): Promise<PrizeClaim[]> {
+    return await db.select().from(prizeClaims).orderBy(desc(prizeClaims.createdAt));
+  }
+
+  async updatePrizeClaimStatus(id: string, status: string, adminNote?: string): Promise<PrizeClaim> {
+    const [updated] = await db
+      .update(prizeClaims)
+      .set({ status, adminNote: adminNote ?? null, updatedAt: new Date() })
+      .where(eq(prizeClaims.id, id))
+      .returning();
+    return updated;
   }
 
   async createFollow(follow: InsertFollow): Promise<Follow> {

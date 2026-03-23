@@ -10,7 +10,7 @@ export default function Privacy() {
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="font-mono">Last Updated: October 14, 2025</CardTitle>
+            <CardTitle className="font-mono">Last Updated: March 23, 2026</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6 text-sm">
             <section>

@@ -23,7 +23,7 @@ export default function Terms() {
             <section>
               <h2 className="text-xl font-mono font-bold mb-3">2. Description of Service</h2>
               <p className="text-muted-foreground leading-relaxed">
-                PuntersForecast is a sports prediction platform where users make predictions on NBA and EPL matches and compete against AI-generated predictions ("The Machine"). The Platform includes features such as match predictions, leaderboards, achievements, chat functionality, and social interactions.
+                PuntersForecast is a sports prediction platform where users make predictions on NBA, EPL, NFL, and MLB matches and compete against AI-generated predictions ("The Machine"). The Platform includes features such as match predictions, leaderboards, achievements, chat functionality, and social interactions.
               </p>
             </section>
 

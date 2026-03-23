@@ -1430,6 +1430,100 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Prize Claims - Submit a claim to receive cash prize
+  app.post('/api/prize-claims', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const { competitionType, competitionId, prizeAmount, paymentMethod, paymentHandle } = req.body;
+
+      if (!competitionType || !competitionId || !prizeAmount || !paymentMethod || !paymentHandle) {
+        return res.status(400).json({ message: "Missing required fields" });
+      }
+      if (!['weekly', 'monthly'].includes(competitionType)) {
+        return res.status(400).json({ message: "Invalid competition type" });
+      }
+      if (!['paypal', 'gcash'].includes(paymentMethod)) {
+        return res.status(400).json({ message: "Invalid payment method" });
+      }
+
+      const existing = await storage.getPrizeClaimByCompetitionId(competitionId);
+      if (existing) {
+        return res.status(409).json({ message: "A claim has already been submitted for this prize" });
+      }
+
+      const claim = await storage.createPrizeClaim({
+        userId,
+        competitionType,
+        competitionId,
+        prizeAmount,
+        paymentMethod,
+        paymentHandle: paymentHandle.trim(),
+        status: 'pending',
+      });
+
+      res.json(claim);
+    } catch (error) {
+      console.error("Error creating prize claim:", error);
+      res.status(500).json({ message: "Failed to submit prize claim" });
+    }
+  });
+
+  // Prize Claims - Get current user's claims
+  app.get('/api/user/prize-claims', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const claims = await storage.getPrizeClaimsByUserId(userId);
+      res.json(claims);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch prize claims" });
+    }
+  });
+
+  // Prize Claims - Check if a specific competition has been claimed
+  app.get('/api/prize-claims/by-competition/:competitionId', isAuthenticated, async (req: any, res) => {
+    try {
+      const claim = await storage.getPrizeClaimByCompetitionId(req.params.competitionId);
+      res.json(claim || null);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch claim" });
+    }
+  });
+
+  // Admin - Get all prize claims
+  app.get('/api/admin/prize-claims', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      const user = userId ? await storage.getUser(userId) : null;
+      if (!user?.isAdmin) return res.status(403).json({ message: "Forbidden" });
+      const claims = await storage.getAllPrizeClaims();
+      res.json(claims);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch prize claims" });
+    }
+  });
+
+  // Admin - Update prize claim status
+  app.patch('/api/admin/prize-claims/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      const user = userId ? await storage.getUser(userId) : null;
+      if (!user?.isAdmin) return res.status(403).json({ message: "Forbidden" });
+
+      const { status, adminNote } = req.body;
+      if (!status || !['paid', 'rejected', 'pending'].includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+
+      const updated = await storage.updatePrizeClaimStatus(req.params.id, status, adminNote);
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update prize claim" });
+    }
+  });
+
   /**
    * GET /api/user/rank-multiplier
    * Get user's current frozen multiplier for weekly/monthly competitions

@@ -3,7 +3,7 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock, TrendingUp } from "lucide-react";
+import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp } from "lucide-react";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,6 +16,18 @@ export default function Home() {
   const { isAuthenticated } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
   const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('ALL');
+  const [showHowItWorks, setShowHowItWorks] = useState(() => {
+    try {
+      return localStorage.getItem('pf_how_it_works_dismissed') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const dismissHowItWorks = () => {
+    setShowHowItWorks(false);
+    try { localStorage.setItem('pf_how_it_works_dismissed', 'true'); } catch {}
+  };
   const countdown = useNextPredictionCountdown(leagueFilter);
   const { data: utilityData } = useUtilityTier();
 
@@ -235,6 +247,51 @@ export default function Home() {
           <div className="max-w-5xl mx-auto">
             <div className="grid grid-cols-1 gap-6">
               <div className="space-y-4">
+                {/* How It Works Onboarding Banner */}
+                {showHowItWorks && (
+                  <Card className="border border-border bg-card/50" data-testid="card-how-it-works">
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1">
+                          <div className="font-mono text-sm font-bold mb-3">HOW IT WORKS</div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="flex items-start gap-2">
+                              <ThumbsUp className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                              <div>
+                                <div className="font-mono text-xs font-bold">AGREE OR DISAGREE</div>
+                                <div className="font-mono text-xs text-muted-foreground">Challenge The Machine's AI prediction on each match</div>
+                              </div>
+                            </div>
+                            <div className="flex items-start gap-2">
+                              <Star className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
+                              <div>
+                                <div className="font-mono text-xs font-bold">EARN STARS</div>
+                                <div className="font-mono text-xs text-muted-foreground">Get +1★ for every correct pick. Climb the weekly &amp; monthly leaderboards</div>
+                              </div>
+                            </div>
+                            <div className="flex items-start gap-2">
+                              <Trophy className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
+                              <div>
+                                <div className="font-mono text-xs font-bold">WIN CASH PRIZES</div>
+                                <div className="font-mono text-xs text-muted-foreground">$10 weekly · $20 monthly · Paid via PayPal or GCash</div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="flex-shrink-0"
+                          onClick={dismissHowItWorks}
+                          data-testid="button-dismiss-how-it-works"
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
                 {/* Sport Filter Toggle */}
                 <div className="flex justify-center">
                   <ToggleGroup 
