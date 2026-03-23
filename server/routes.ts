@@ -789,8 +789,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
             },
           };
         })
-        // Sort: upcoming/live first (by startTime desc), then completed
-        .sort((a, b) => new Date(b.match.startTime).getTime() - new Date(a.match.startTime).getTime());
+        // Sort: LIVE first, then SCHEDULED/UPCOMING, then FINAL/COMPLETED — startTime DESC within each group
+        .sort((a, b) => {
+          const statusPriority = (status: string) => {
+            if (status === 'LIVE') return 0;
+            if (status === 'SCHEDULED' || status === 'UPCOMING' || status === 'PRE') return 1;
+            return 2; // FINAL, COMPLETED, etc.
+          };
+          const pa = statusPriority(a.match.status);
+          const pb = statusPriority(b.match.status);
+          if (pa !== pb) return pa - pb;
+          return new Date(b.match.startTime).getTime() - new Date(a.match.startTime).getTime();
+        });
 
       res.json({ predictions: results });
     } catch (error) {
