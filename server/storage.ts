@@ -2137,16 +2137,10 @@ export class DatabaseStorage implements IStorage {
 
         const isGold = pick.goldMatchId === pick.matchId;
 
-        // Recalculate starsDelta to ensure correct display (matches rank-system.ts logic)
-        // AGREE: +1★ correct, 0★ wrong (safe choice)
-        // DISAGREE: +2★ correct, -1★ wrong (risk/reward)
+        // Flat scoring: correct = +1★, wrong = 0★ for both AGREE and DISAGREE
         let starsDelta: number | null = null;
         if (wasCorrect !== null) {
-          if (wasCorrect) {
-            starsDelta = pick.pickChoice === "AGREE" ? 1 : 2;
-          } else {
-            starsDelta = pick.pickChoice === "AGREE" ? 0 : -1;
-          }
+          starsDelta = wasCorrect ? 1 : 0;
         }
 
         return {

@@ -22,7 +22,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification:** A simple, fair star-earning system with adaptive rank-based catch-up mechanics, offering base earning for AGREE/DISAGREE choices and rank-based multipliers for DISAGREE wins. It includes a Streak Protection Power-Up and ensures no pay-to-win elements.
+*   **Gamification:** A simple, fair star-earning system with adaptive rank-based catch-up mechanics. Flat scoring: correct pick = +1★, wrong pick = 0★ (no penalty) — same for both AGREE and DISAGREE choices. Rank-based multipliers apply to all correct picks for catch-up fairness. Includes a Streak Protection Power-Up and ensures no pay-to-win elements.
 *   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, and MLB with sport-specific analysis. Users can filter predictions by sport. Projected scores are calculated using sport-specific defaults and injury adjustments. Each sport has tailored AI prompts with appropriate terminology.
 *   **Competitions:** Weekly and Monthly competitions with automated winner capture and leaderboard tracking.
 *   **Daily Bounty:** A single daily task offering random power-up rewards.

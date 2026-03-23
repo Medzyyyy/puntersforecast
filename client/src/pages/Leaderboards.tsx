@@ -169,10 +169,10 @@ function WeeklyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• AGREE: +1★/-0★ (safe) | DISAGREE: +2★/-1★ (risk)</p>
+                <p>• Any correct pick: +1★ | Wrong pick: 0★ (no penalty)</p>
                 <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
                 <p>• Stars floor: 0★ minimum (never negative)</p>
-                <p>• Streak Protection: Power-up prevents losses</p>
+                <p>• Streak Protection: Power-up prevents streak reset</p>
               </div>
             </div>
           </div>
@@ -309,10 +309,10 @@ function MonthlyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
               <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• AGREE: +1★/-0★ (safe) | DISAGREE: +2★/-1★ (risk)</p>
+                <p>• Any correct pick: +1★ | Wrong pick: 0★ (no penalty)</p>
                 <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
                 <p>• Stars floor: 0★ minimum (never negative)</p>
-                <p>• Streak Protection: Power-up prevents losses</p>
+                <p>• Streak Protection: Power-up prevents streak reset</p>
               </div>
             </div>
           </div>
@@ -400,9 +400,8 @@ function RankProgressionInfo() {
           {/* How earning works */}
           <div className="pt-1 border-t border-border/30 text-xs text-muted-foreground space-y-1 font-mono">
             <p className="font-semibold text-foreground/70 mb-1">How stars are earned</p>
-            <p>• <span className="text-foreground/80">AGREE</span> — safe pick: +1★ correct, 0★ lost if wrong</p>
-            <p>• <span className="text-foreground/80">DISAGREE</span> — risky pick: +2★ correct, -1★ if wrong</p>
-            <p>• Stars never drop below 0★</p>
+            <p>• Any correct pick: +1★ — works the same for both AGREE and DISAGREE</p>
+            <p>• Wrong pick: 0★ — no penalty, stars never drop</p>
             <p>• Catch-up boost: lower ranks earn up to 1.5× multiplier to keep competition close</p>
           </div>
         </div>

@@ -1258,15 +1258,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const user = await storage.getUser(userId);
         
-        // Calculate stars based on choice and outcome (matches rank-system.ts logic)
-        // AGREE: +1★ correct, 0★ wrong (safe choice)
-        // DISAGREE: +2★ correct, -1★ wrong (risk/reward)
-        let starsDelta;
-        if (userWasCorrect) {
-          starsDelta = userPick.choice === "AGREE" ? 1 : 2;
-        } else {
-          starsDelta = userPick.choice === "AGREE" ? 0 : -1;
-        }
+        // Flat scoring: correct = +1★, wrong = 0★ for all choices
+        const starsDelta = userWasCorrect ? 1 : 0;
         
         userResult = {
           choice: userPick.choice,
@@ -5707,7 +5700,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           (pick.choice === "AGREE" && isMachineCorrect) ||
           (pick.choice === "DISAGREE" && !isMachineCorrect);
 
-        // Phase 1: Simplified grading - AGREE = +1★, DISAGREE = +2★, wrong = 0★
+        // Flat scoring: correct = +1★, wrong = 0★ for both AGREE and DISAGREE
         const usedStreakProtection = pick.usedStreakProtection || false;
         
         await updateUserStars(pick.userId, userWasCorrect, pick.choice as "AGREE" | "DISAGREE", {

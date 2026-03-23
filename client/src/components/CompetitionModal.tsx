@@ -69,7 +69,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Simple Binary Choice:</span> AGREE with The Machine (+1★/-0★ safe) or DISAGREE (+2★/-1★ risk/reward). Everyone plays by the same rules.
+                    <span className="font-bold text-foreground">Simple Binary Choice:</span> AGREE or DISAGREE with The Machine. Either way: correct pick = +1★, wrong pick = 0★. Everyone plays by the same rules.
                   </div>
                 </div>
                 <div className="flex gap-3">

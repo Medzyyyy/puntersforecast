@@ -33,37 +33,25 @@ export async function updateUserStars(
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Phase 1: Simplified scoring
-  // AGREE: +1★ correct, -0★ wrong
-  // DISAGREE: +2★ correct, -1★ wrong (risk/reward)
+  // Flat scoring — both AGREE and DISAGREE are treated equally
+  // Correct: +1★, Wrong: 0★ (no penalties)
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     newLosingStreak = 0;
-    
-    // Base star rewards (before multipliers)
-    baseStars = choice === "AGREE" ? 1 : 2;
-    
-    // Streak Protection caps DISAGREE win at +1★ (prevents abuse)
-    if (usedStreakProtection && choice === "DISAGREE") {
-      baseStars = 1;
-    }
+    baseStars = 1;
   } else {
-    // Wrong picks: AGREE = 0★, DISAGREE = -1★
-    if (usedStreakProtection) {
-      baseStars = 0; // Protection prevents any loss
-    } else {
-      baseStars = choice === "AGREE" ? 0 : -1;
+    // Wrong picks: 0★ for all choices
+    if (!usedStreakProtection) {
       newStreak = 0; // Reset winning streak on loss
       newLosingStreak = (user.losingStreak || 0) + 1;
     }
+    baseStars = 0;
   }
 
-  // Phase 1: Apply rank-based catch-up multipliers (fetch frozen multiplier)
-  // Use max(weekly, monthly) to prevent stacking, apply to DISAGREE wins only
-  // AGREE is always flat 1★ (safe choice), DISAGREE gets multipliers (risky choice)
+  // Apply rank-based catch-up multipliers for correct picks
   // Use Math.ceil to ensure boosts actually award extra stars (1.08x → +1★, not +0★)
   let multiplier = 1.0;
-  if (isCorrect && baseStars > 0 && choice === "DISAGREE") {
+  if (isCorrect && baseStars > 0) {
     const weeklyMult = await getUserMultiplier(userId, "weekly");
     const monthlyMult = await getUserMultiplier(userId, "monthly");
     multiplier = Math.max(weeklyMult, monthlyMult);
