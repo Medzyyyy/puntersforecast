@@ -804,8 +804,8 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 <div>[ AGREE ]</div>
                 <div className="text-xs opacity-70">
                   {multiplier?.boostActive 
-                    ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ / -0★` 
-                    : '+1★ / -0★'}
+                    ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ if correct` 
+                    : '+1★ if correct'}
                 </div>
               </Button>
               <Button
@@ -818,8 +818,8 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 <div>[ DISAGREE ]</div>
                 <div className="text-xs opacity-70">
                   {multiplier?.boostActive 
-                    ? `+${Math.ceil(2 * multiplier.effectiveMultiplier)}★ / -1★` 
-                    : '+2★ / -1★'}
+                    ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ if correct` 
+                    : '+1★ if correct'}
                 </div>
               </Button>
             </div>
