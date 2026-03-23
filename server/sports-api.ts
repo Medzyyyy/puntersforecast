@@ -154,8 +154,11 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
-            console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
-            await autoGradeMatch(existingMatch.id);
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
         }
       } else {
@@ -275,8 +278,11 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
-            console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
-            await autoGradeMatch(existingMatch.id);
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
         }
       } else {
@@ -392,8 +398,11 @@ export async function syncNFLMatches(dates?: string[]): Promise<number> {
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
-            console.log(`[SYNC] Found ungraded FINAL NFL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
-            await autoGradeMatch(existingMatch.id);
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] Found ungraded FINAL NFL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
         }
       } else {
@@ -506,8 +515,11 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
-            console.log(`[SYNC] Found ungraded FINAL MLB match: ${awayTeamName} @ ${homeTeamName} - Triggering auto-grade`);
-            await autoGradeMatch(existingMatch.id);
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] Found ungraded FINAL MLB match: ${awayTeamName} @ ${homeTeamName} - Triggering auto-grade`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
         }
       } else {

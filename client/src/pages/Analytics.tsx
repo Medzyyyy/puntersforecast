@@ -1859,9 +1859,9 @@ function AnalyticsContent() {
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
-  const [rankingsCollapsed, setRankingsCollapsed] = useState(true);
-  const [trackRecordCollapsed, setTrackRecordCollapsed] = useState(true);
-  const [injuryCollapsed, setInjuryCollapsed] = useState(true);
+  const [rankingsCollapsed, setRankingsCollapsed] = useState(false);
+  const [trackRecordCollapsed, setTrackRecordCollapsed] = useState(false);
+  const [injuryCollapsed, setInjuryCollapsed] = useState(false);
   const { toast } = useToast();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin || user?.isModerator;
@@ -2672,9 +2672,9 @@ function AnalyticsContent() {
 
         {/* Footer */}
         <div className="border-2 border-foreground rounded-none p-4 bg-muted/30 font-mono text-xs text-muted-foreground text-center">
-          All units calculated at standard -110 American odds (Risk $110 to win $100)
+          Track Record units are calculated using standard -110 odds (Risk $110 to win $100 · common in US sportsbooks)
           <br />
-          High Confidence = Predictions with 70%+ confidence rating
+          High Confidence = Predictions with 70%+ AI confidence rating
         </div>
       </div>
     </div>

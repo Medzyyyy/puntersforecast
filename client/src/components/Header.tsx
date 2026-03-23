@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchPanel } from "./SearchPanel";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { WeeklyProgressModal } from "./WeeklyProgressModal";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
@@ -102,6 +102,9 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="right" className="w-full sm:max-w-md">
+                  <SheetHeader className="sr-only">
+                    <SheetTitle>Search</SheetTitle>
+                  </SheetHeader>
                   <SearchPanel />
                 </SheetContent>
               </Sheet>
@@ -139,6 +142,9 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="right" className="w-full sm:max-w-md">
+                  <SheetHeader className="sr-only">
+                    <SheetTitle>Notifications</SheetTitle>
+                  </SheetHeader>
                   <NotificationsPanel />
                 </SheetContent>
               </Sheet>

@@ -10,7 +10,7 @@ export default function Terms() {
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="font-mono">Last Updated: October 14, 2025</CardTitle>
+            <CardTitle className="font-mono">Last Updated: March 23, 2026</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6 text-sm">
             <section>
@@ -99,24 +99,31 @@ export default function Terms() {
             </section>
 
             <section>
-              <h2 className="text-xl font-mono font-bold mb-3">6. Predictions and Gaming</h2>
+              <h2 className="text-xl font-mono font-bold mb-3">6. Predictions, Competitions and Prizes</h2>
               <div className="space-y-3">
                 <div>
-                  <h3 className="font-mono font-semibold mb-2">6.1 No Gambling</h3>
+                  <h3 className="font-mono font-semibold mb-2">6.1 Skill-Based Competition</h3>
                   <p className="text-muted-foreground leading-relaxed">
-                    PuntersForecast is a free prediction game for entertainment purposes only. No real money, prizes, or monetary rewards are involved. The Platform does not constitute gambling or betting.
+                    PuntersForecast is a free, skill-based sports prediction platform. The Platform does not constitute gambling or betting of any kind. Competing on the Platform is free and no purchase is ever required to participate or win.
                   </p>
                 </div>
 
                 <div>
-                  <h3 className="font-mono font-semibold mb-2">6.2 Prediction Accuracy</h3>
+                  <h3 className="font-mono font-semibold mb-2">6.2 Cash Prizes</h3>
+                  <p className="text-muted-foreground leading-relaxed">
+                    Starting April 1, 2026, PuntersForecast awards cash prizes to top-ranked users in Weekly ($10) and Monthly ($20) competitions. Prizes are paid via PayPal or GCash. Winners are determined by star count at the end of each competition period. We reserve the right to verify eligibility, request identity confirmation, and withhold prizes from accounts that violate these Terms or where fraud is suspected. Prize availability may vary by region depending on applicable local laws.
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="font-mono font-semibold mb-2">6.3 Prediction Accuracy</h3>
                   <p className="text-muted-foreground leading-relaxed">
                     While we strive for accuracy, we do not guarantee the accuracy of match data, predictions, or results. You should not rely on Platform predictions for any real-world betting or financial decisions.
                   </p>
                 </div>
 
                 <div>
-                  <h3 className="font-mono font-semibold mb-2">6.3 Fair Play</h3>
+                  <h3 className="font-mono font-semibold mb-2">6.4 Fair Play</h3>
                   <p className="text-muted-foreground leading-relaxed">
                     We expect all users to compete fairly. Any attempts to manipulate rankings, achievements, or predictions through cheating, exploitation, or unfair means may result in account suspension or termination.
                   </p>

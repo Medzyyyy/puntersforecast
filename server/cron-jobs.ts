@@ -296,6 +296,10 @@ async function gradeUngradedMatches() {
     for (const match of finalMatches) {
       const existingGrading = await storage.getGradingByMatchId(match.id);
       if (!existingGrading) {
+        const prediction = await storage.getPredictionByMatchId(match.id);
+        if (!prediction) {
+          continue;
+        }
         console.log(`[CRON] Found ungraded FINAL match: ${match.id} - Triggering auto-grade`);
         await autoGradeMatch(match.id);
         gradedCount++;
