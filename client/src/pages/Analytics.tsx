@@ -187,6 +187,40 @@ interface InjuryReportData {
   }>;
 }
 
+function CollapsibleSection({ children, title, icon, extra, defaultCollapsed = true }: {
+  children: React.ReactNode;
+  title: string;
+  icon: React.ReactNode;
+  extra?: React.ReactNode;
+  defaultCollapsed?: boolean;
+}) {
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  return (
+    <div>
+      <div
+        className="flex items-center justify-between gap-2 flex-wrap mb-3 sm:mb-4 cursor-pointer select-none"
+        onClick={() => setCollapsed(c => !c)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={e => e.key === 'Enter' && setCollapsed(c => !c)}
+      >
+        <div className="flex items-center gap-2 sm:gap-3">
+          {icon}
+          <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">{title}</h2>
+        </div>
+        <div className="flex items-center gap-2">
+          {extra && <div onClick={e => e.stopPropagation()}>{extra}</div>}
+          {collapsed
+            ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+            : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />
+          }
+        </div>
+      </div>
+      {!collapsed && children}
+    </div>
+  );
+}
+
 interface UnlockedPrediction {
   matchId: string;
   match: {
@@ -234,11 +268,11 @@ function UnlockedPredictionsSection() {
 
   return (
     <div className="mb-6" data-testid="unlocked-predictions-section">
-      <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-        <Unlock className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">UPCOMING PREDICTIONS</h2>
-        <Badge variant="outline" className="text-xs font-mono">UNLOCKED BY PICKS</Badge>
-      </div>
+      <CollapsibleSection
+        title="UPCOMING PREDICTIONS"
+        icon={<Unlock className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />}
+        extra={<Badge variant="outline" className="text-xs font-mono">UNLOCKED BY PICKS</Badge>}
+      >
 
       {!user ? (
         <Card className="border-2 border-foreground rounded-none">
@@ -405,6 +439,7 @@ function UnlockedPredictionsSection() {
           })}
         </div>
       )}
+      </CollapsibleSection>
     </div>
   );
 }
@@ -1824,6 +1859,9 @@ function AnalyticsContent() {
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
   const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
+  const [rankingsCollapsed, setRankingsCollapsed] = useState(true);
+  const [trackRecordCollapsed, setTrackRecordCollapsed] = useState(true);
+  const [injuryCollapsed, setInjuryCollapsed] = useState(true);
   const { toast } = useToast();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin || user?.isModerator;
@@ -1962,14 +2000,17 @@ function AnalyticsContent() {
 
         {/* TEAM POWER RANKINGS */}
         <div>
-          <div className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <div
+            className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 mb-3 sm:mb-4 cursor-pointer select-none"
+            onClick={() => setRankingsCollapsed(c => !c)}
+          >
             <div className="flex items-center gap-2 sm:gap-3">
               <Brain className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
               <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
             </div>
-            
-            {/* Sport Filter - moved here to apply to both movers and rankings */}
-            <div className="flex flex-wrap gap-1 sm:gap-2">
+            <div className="flex items-center gap-2">
+            {/* Sport Filter */}
+            <div className="flex flex-wrap gap-1 sm:gap-2" onClick={e => e.stopPropagation()}>
               <Button
                 size="sm"
                 variant={sportFilter === 'ALL' ? 'default' : 'outline'}
@@ -2016,8 +2057,11 @@ function AnalyticsContent() {
                 MLB
               </Button>
             </div>
+            {rankingsCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
+            </div>
           </div>
 
+          {!rankingsCollapsed && <>
           {/* BIGGEST MOVERS BANNER - now filtered by sport */}
           {(() => {
             const filteredTeams = analytics.teamRankings.filter(
@@ -2296,6 +2340,7 @@ function AnalyticsContent() {
               })()}
             </CardContent>
           </Card>
+          </>}
         </div>
 
         {/* ASCII Divider */}
@@ -2305,12 +2350,16 @@ function AnalyticsContent() {
 
         {/* TRACK RECORD - DAILY PERFORMANCE */}
         <div>
-          <div className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap">
+          <div
+            className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap cursor-pointer select-none"
+            onClick={() => setTrackRecordCollapsed(c => !c)}
+          >
             <div className="flex items-center gap-2 sm:gap-3">
               <Calendar className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
               <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TRACK RECORD</h2>
             </div>
-            <div className="flex gap-1 flex-wrap">
+            <div className="flex items-center gap-2">
+            <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
               {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB'] as const).map((league) => (
                 <Button
                   key={league}
@@ -2324,9 +2373,11 @@ function AnalyticsContent() {
                 </Button>
               ))}
             </div>
+            {trackRecordCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
+            </div>
           </div>
 
-          <Card className="border-2 border-foreground rounded-none">
+          {!trackRecordCollapsed && <Card className="border-2 border-foreground rounded-none">
             <CardHeader className="p-3 sm:p-4 lg:p-6">
               <CardTitle className="text-xs sm:text-sm font-mono">
                 How The Machine Performs Each Day {trackRecordLeague !== 'ALL' && `(${trackRecordLeague})`}
@@ -2379,7 +2430,7 @@ function AnalyticsContent() {
                 </div>
               )}
             </CardContent>
-          </Card>
+          </Card>}
         </div>
 
         {/* ASCII Divider */}
@@ -2389,12 +2440,16 @@ function AnalyticsContent() {
 
         {/* LIVE INJURY REPORT */}
         <div>
-          <div className="flex items-center justify-between flex-wrap gap-2 mb-3 sm:mb-4">
+          <div
+            className="flex items-center justify-between flex-wrap gap-2 mb-3 sm:mb-4 cursor-pointer select-none"
+            onClick={() => setInjuryCollapsed(c => !c)}
+          >
             <div className="flex items-center gap-2 sm:gap-3">
               <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
               <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">LIVE INJURY REPORT</h2>
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap gap-1" onClick={e => e.stopPropagation()}>
               {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB'] as const).map(l => (
                 <Button
                   key={l}
@@ -2408,7 +2463,10 @@ function AnalyticsContent() {
                 </Button>
               ))}
             </div>
+            {injuryCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
+            </div>
           </div>
+          {!injuryCollapsed && <>
           <p className="font-mono text-xs text-muted-foreground mb-3">
             Injury data for upcoming games (next 48 hours) · Importance rating reflects player's impact on team win probability
           </p>
@@ -2609,6 +2667,7 @@ function AnalyticsContent() {
               })()}
             </CardContent>
           </Card>
+          </>}
         </div>
 
         {/* Footer */}
