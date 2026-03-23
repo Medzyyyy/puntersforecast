@@ -236,7 +236,7 @@ function UnlockedPredictionsSection() {
     <div className="mb-6" data-testid="unlocked-predictions-section">
       <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
         <Unlock className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MY PREDICTIONS</h2>
+        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">UPCOMING PREDICTIONS</h2>
         <Badge variant="outline" className="text-xs font-mono">UNLOCKED BY PICKS</Badge>
       </div>
 
@@ -263,7 +263,7 @@ function UnlockedPredictionsSection() {
           <CardContent className="p-6 flex flex-col items-center gap-3 text-center">
             <Lock className="w-8 h-8 text-muted-foreground" />
             <div className="font-mono text-sm text-muted-foreground">
-              No predictions unlocked yet — make your first pick on the home page to reveal The Machine's full analysis
+              No upcoming predictions unlocked yet — make picks on today's matches to reveal The Machine's full analysis here
             </div>
             <Link href="/">
               <Button size="sm" variant="outline" className="font-mono">GO TO PICKS</Button>
@@ -343,7 +343,12 @@ function UnlockedPredictionsSection() {
                         <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">YOUR PICK</div>
                         <div className="font-mono font-bold text-sm">{pickLabel(userPick.choice, match.homeTeam, match.awayTeam)}</div>
                         <div className={`font-mono text-xs mt-1 ${isGraded ? (isCorrect ? 'text-green-500' : 'text-red-500') : 'text-muted-foreground'}`}>
-                          {isGraded ? (isCorrect ? '+1★ Correct' : '0★ Wrong') : 'Awaiting result'}
+                          {isGraded
+                            ? isCorrect
+                              ? userPick.choice === 'DISAGREE' ? '+2★ Correct' : '+1★ Correct'
+                              : userPick.choice === 'DISAGREE' ? '-1★ Wrong' : '0★ Wrong'
+                            : 'Awaiting result'
+                          }
                         </div>
                       </div>
                     </div>

@@ -746,8 +746,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamRows = await db.select().from(teams).where(inArray(teams.id, teamIds));
       const teamMap = new Map(teamRows.map(t => [t.id, t]));
 
+      const ACTIVE_STATUSES = new Set(['LIVE', 'SCHEDULED', 'UPCOMING', 'PRE', 'IN_PROGRESS']);
+
       const results = matchIds
-        .filter(mid => matchMap.has(mid) && predMap.has(mid))
+        .filter(mid => matchMap.has(mid) && predMap.has(mid) && ACTIVE_STATUSES.has(matchMap.get(mid)!.status))
         .map(mid => {
           const match = matchMap.get(mid)!;
           const pred = predMap.get(mid)!;
