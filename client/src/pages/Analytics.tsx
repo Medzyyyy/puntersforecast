@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown, History, X, AlertTriangle, Shield, Activity as ActivityIcon } from "lucide-react";
+import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown, History, X, AlertTriangle, Shield, Activity as ActivityIcon, CheckCircle2, XCircle, ChevronDown, ChevronUp, Unlock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -185,6 +185,228 @@ interface InjuryReportData {
       }>;
     }>;
   }>;
+}
+
+interface UnlockedPrediction {
+  matchId: string;
+  match: {
+    homeTeam: string;
+    awayTeam: string;
+    league: string;
+    startTime: string;
+    status: string;
+    scoreHome: number | null;
+    scoreAway: number | null;
+  };
+  prediction: {
+    machinePick: string;
+    confidencePct: number;
+    rationaleBullets: string[];
+    fullAnalysis: string | null;
+    projectedHomeScore: number | null;
+    projectedAwayScore: number | null;
+  };
+  userPick: {
+    choice: string;
+    wasCorrect: boolean | null;
+  };
+}
+
+function UnlockedPredictionsSection() {
+  const { user } = useAuth();
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const { data, isLoading } = useQuery<{ predictions: UnlockedPrediction[] }>({
+    queryKey: ['/api/predictions/unlocked'],
+    enabled: !!user,
+  });
+
+  const toggle = (id: string) => setExpandedId(prev => prev === id ? null : id);
+
+  const formatDate = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+  const pickLabel = (pick: string, homeTeam: string, awayTeam: string) => {
+    if (pick === 'HOME') return homeTeam;
+    if (pick === 'AWAY') return awayTeam;
+    return pick;
+  };
+
+  return (
+    <div className="mb-6" data-testid="unlocked-predictions-section">
+      <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+        <Unlock className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">MY PREDICTIONS</h2>
+        <Badge variant="outline" className="text-xs font-mono">UNLOCKED BY PICKS</Badge>
+      </div>
+
+      {!user ? (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6 flex flex-col items-center gap-3 text-center">
+            <Lock className="w-8 h-8 text-muted-foreground" />
+            <div className="font-mono text-sm text-muted-foreground">
+              Log in and make picks to unlock The Machine's full analysis
+            </div>
+            <Link href="/">
+              <Button size="sm" variant="outline" className="font-mono">MAKE YOUR PICKS</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : isLoading ? (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6 text-center font-mono text-muted-foreground">
+            Loading predictions...
+          </CardContent>
+        </Card>
+      ) : !data?.predictions.length ? (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6 flex flex-col items-center gap-3 text-center">
+            <Lock className="w-8 h-8 text-muted-foreground" />
+            <div className="font-mono text-sm text-muted-foreground">
+              No predictions unlocked yet — make your first pick on the home page to reveal The Machine's full analysis
+            </div>
+            <Link href="/">
+              <Button size="sm" variant="outline" className="font-mono">GO TO PICKS</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {data.predictions.map((item) => {
+            const isExpanded = expandedId === item.matchId;
+            const { match, prediction, userPick } = item;
+            const machinePickLabel = pickLabel(prediction.machinePick, match.homeTeam, match.awayTeam);
+            const isGraded = userPick.wasCorrect !== null;
+            const isCorrect = userPick.wasCorrect === true;
+            const isLive = match.status === 'LIVE';
+            const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
+
+            return (
+              <Card key={item.matchId} className="border-2 border-foreground rounded-none" data-testid={`prediction-card-${item.matchId}`}>
+                {/* Header row — always visible */}
+                <button
+                  className="w-full text-left p-3 sm:p-4"
+                  onClick={() => toggle(item.matchId)}
+                  data-testid={`button-expand-prediction-${item.matchId}`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    {/* Left: match info */}
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                      <Badge variant="outline" className="font-mono text-xs shrink-0">{match.league}</Badge>
+                      <span className="font-mono font-bold text-sm truncate">
+                        {match.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {match.awayTeam}
+                      </span>
+                      {isLive && (
+                        <span className="flex items-center gap-1 font-mono text-xs text-green-500 shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+                          LIVE
+                        </span>
+                      )}
+                      {isFinal && match.scoreHome !== null && match.scoreAway !== null && (
+                        <span className="font-mono text-xs text-muted-foreground shrink-0">
+                          {match.scoreAway}–{match.scoreHome} FT
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Right: result + expand */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs text-muted-foreground">{formatDate(match.startTime)}</span>
+                      {isGraded ? (
+                        isCorrect ? (
+                          <CheckCircle2 className="w-4 h-4 text-green-500" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-red-500" />
+                        )
+                      ) : (
+                        <span className="font-mono text-xs text-muted-foreground">PENDING</span>
+                      )}
+                      {isExpanded
+                        ? <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                        : <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      }
+                    </div>
+                  </div>
+                </button>
+
+                {/* Expanded content */}
+                {isExpanded && (
+                  <CardContent className="border-t border-border pt-4 pb-4 px-3 sm:px-4 space-y-4">
+                    {/* Machine pick + your pick side by side */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="p-3 border border-border">
+                        <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">THE MACHINE PICKED</div>
+                        <div className="font-mono font-bold text-sm">{machinePickLabel}</div>
+                        <div className="font-mono text-xs text-muted-foreground mt-1">{prediction.confidencePct}% confidence</div>
+                      </div>
+                      <div className={`p-3 border ${isGraded ? (isCorrect ? 'border-green-500/40 bg-green-500/5' : 'border-red-500/40 bg-red-500/5') : 'border-border'}`}>
+                        <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">YOUR PICK</div>
+                        <div className="font-mono font-bold text-sm">{userPick.choice}</div>
+                        <div className={`font-mono text-xs mt-1 ${isGraded ? (isCorrect ? 'text-green-500' : 'text-red-500') : 'text-muted-foreground'}`}>
+                          {isGraded ? (isCorrect ? '+1★ Correct' : '0★ Wrong') : 'Awaiting result'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Projected scores */}
+                    {(prediction.projectedHomeScore !== null || prediction.projectedAwayScore !== null) && (
+                      <div className="p-3 border border-border">
+                        <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">PROJECTED SCORE</div>
+                        <div className="font-mono text-sm font-bold">
+                          {match.awayTeam} <span className="text-muted-foreground font-normal">–</span> {match.homeTeam}
+                        </div>
+                        <div className="font-mono text-lg font-bold mt-1">
+                          {prediction.projectedAwayScore !== null ? prediction.projectedAwayScore.toFixed(0) : '–'}
+                          <span className="text-muted-foreground mx-2">vs</span>
+                          {prediction.projectedHomeScore !== null ? prediction.projectedHomeScore.toFixed(0) : '–'}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Key factors */}
+                    {prediction.rationaleBullets?.length > 0 && (
+                      <div>
+                        <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">KEY FACTORS</div>
+                        <ul className="space-y-1">
+                          {prediction.rationaleBullets.map((bullet, i) => (
+                            <li key={i} className="flex items-start gap-2 font-mono text-xs text-muted-foreground">
+                              <span className="text-foreground/40 shrink-0 mt-0.5">›</span>
+                              <span>{bullet}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Full analysis */}
+                    {prediction.fullAnalysis && (
+                      <div className="border-t border-border pt-4">
+                        <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">THE MACHINE'S ANALYSIS</div>
+                        <p className="font-mono text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                          {prediction.fullAnalysis}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Link to full detail */}
+                    {(isFinal || isLive) && (
+                      <div className="border-t border-border pt-3">
+                        <Link href={`/completed/${item.matchId}`}>
+                          <Button variant="outline" size="sm" className="font-mono text-xs">
+                            VIEW FULL MATCH RECAP
+                          </Button>
+                        </Link>
+                      </div>
+                    )}
+                  </CardContent>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AccuracyDashboard() {
@@ -1734,6 +1956,9 @@ function AnalyticsContent() {
             Pro Punter Competitive Intelligence • Deep Analytics for Maximum Betting Edge
           </p>
         </div>
+
+        {/* MY PREDICTIONS — unlocked by making picks */}
+        <UnlockedPredictionsSection />
 
         {/* TEAM POWER RANKINGS */}
         <div>

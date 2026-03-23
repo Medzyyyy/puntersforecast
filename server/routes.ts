@@ -700,6 +700,105 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Unlocked predictions — full analysis for matches the user has already picked
+  app.get('/api/predictions/unlocked', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.json({ predictions: [] });
+      }
+
+      // Get all picks for this user
+      const userPicks = await db
+        .select({
+          matchId: picks.matchId,
+          choice: picks.choice,
+          createdAt: picks.createdAt,
+        })
+        .from(picks)
+        .where(eq(picks.userId, userId))
+        .orderBy(desc(picks.createdAt));
+
+      if (userPicks.length === 0) {
+        return res.json({ predictions: [] });
+      }
+
+      const matchIds = userPicks.map(p => p.matchId);
+
+      // Build a map of pick by matchId for fast lookup
+      const pickByMatch = new Map(userPicks.map(p => [p.matchId, p]));
+
+      // Fetch matches, predictions, grading, spread predictions in parallel
+      const [matchRows, predictionRows, gradingRows, spreadRows] = await Promise.all([
+        db.select().from(matches).where(inArray(matches.id, matchIds)),
+        db.select().from(predictions).where(inArray(predictions.matchId, matchIds)),
+        db.select().from(grading).where(inArray(grading.matchId, matchIds)),
+        db.select().from(spreadPredictions).where(inArray(spreadPredictions.matchId, matchIds)),
+      ]);
+
+      const matchMap = new Map(matchRows.map(m => [m.id, m]));
+      const predMap = new Map(predictionRows.map(p => [p.matchId, p]));
+      const gradeMap = new Map(gradingRows.map(g => [g.matchId, g]));
+      const spreadMap = new Map(spreadRows.map(s => [s.matchId, s]));
+
+      // Fetch all teams in one batch
+      const teamIds = Array.from(new Set(matchRows.flatMap(m => [m.homeTeamId, m.awayTeamId])));
+      const teamRows = await db.select().from(teams).where(inArray(teams.id, teamIds));
+      const teamMap = new Map(teamRows.map(t => [t.id, t]));
+
+      const results = matchIds
+        .filter(mid => matchMap.has(mid) && predMap.has(mid))
+        .map(mid => {
+          const match = matchMap.get(mid)!;
+          const pred = predMap.get(mid)!;
+          const grade = gradeMap.get(mid);
+          const spread = spreadMap.get(mid);
+          const pick = pickByMatch.get(mid)!;
+
+          const homeTeam = teamMap.get(match.homeTeamId);
+          const awayTeam = teamMap.get(match.awayTeamId);
+
+          let wasCorrect: boolean | null = null;
+          if (grade && grade.isMachineCorrect !== null) {
+            const userAgreed = pick.choice === "AGREE";
+            wasCorrect = (userAgreed && grade.isMachineCorrect) || (!userAgreed && !grade.isMachineCorrect);
+          }
+
+          return {
+            matchId: mid,
+            match: {
+              homeTeam: homeTeam?.name || "",
+              awayTeam: awayTeam?.name || "",
+              league: match.league,
+              startTime: match.startTime,
+              status: match.status,
+              scoreHome: match.scoreHome ?? null,
+              scoreAway: match.scoreAway ?? null,
+            },
+            prediction: {
+              machinePick: pred.machinePick,
+              confidencePct: pred.confidencePct,
+              rationaleBullets: pred.rationaleBullets as string[],
+              fullAnalysis: pred.fullAnalysis || null,
+              projectedHomeScore: spread?.predictedHomeScore ?? null,
+              projectedAwayScore: spread?.predictedAwayScore ?? null,
+            },
+            userPick: {
+              choice: pick.choice,
+              wasCorrect,
+            },
+          };
+        })
+        // Sort: upcoming/live first (by startTime desc), then completed
+        .sort((a, b) => new Date(b.match.startTime).getTime() - new Date(a.match.startTime).getTime());
+
+      res.json({ predictions: results });
+    } catch (error) {
+      console.error("Error fetching unlocked predictions:", error);
+      res.status(500).json({ message: "Failed to fetch predictions" });
+    }
+  });
+
   // Export feed for Reddit promotion - no auth required (public endpoint)
   app.get('/api/predictions/export-feed', async (req: any, res) => {
     try {
