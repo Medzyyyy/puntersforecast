@@ -233,7 +233,7 @@ export default function Settings() {
                   </div>
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="destructive"
                     onClick={handleInstall}
                     disabled={isInstalled}
                     className="font-mono shrink-0"
