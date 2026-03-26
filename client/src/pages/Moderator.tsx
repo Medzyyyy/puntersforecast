@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Shield, Trash2, MessageSquare, FileText, ChevronDown, ChevronUp, TrendingUp, CheckCircle2, XCircle, Clock, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -94,6 +95,15 @@ export default function Moderator() {
 
   const isMod = user?.isModerator || user?.isAdmin;
 
+  const searchString = useSearch();
+  useEffect(() => {
+    const params = new URLSearchParams(searchString);
+    const section = params.get("section");
+    if (section === "social" || section === "chat" || section === "tips") {
+      setActiveSection(section);
+    }
+  }, [searchString]);
+
   const { data: tipsData, isLoading: tipsLoading } = useQuery<{ tips: ModeratorTip[]; stats: ModeratorTipStats }>({
     queryKey: ["/api/moderator-tips"],
     enabled: activeSection === "tips",
@@ -112,7 +122,8 @@ export default function Moderator() {
   const { data: chatMessages, isLoading: messagesLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/admin/match-chats", selectedMatchId, "messages"],
     queryFn: async () => {
-      const res = await fetch(`/api/admin/match-chats/${selectedMatchId}/messages`);
+      const res = await apiRequest("GET", `/api/admin/match-chats/${selectedMatchId}/messages`);
+      if (!res.ok) throw new Error("Failed to fetch messages");
       return res.json();
     },
     enabled: !!selectedMatchId,
