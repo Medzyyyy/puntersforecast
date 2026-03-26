@@ -8,6 +8,7 @@ import { Header } from "@/components/Header";
 import { NavigationMenu } from "@/components/NavigationMenu";
 import { CookieBanner } from "@/components/CookieBanner";
 import { LoginModal } from "@/components/LoginModal";
+import { SignupModal } from "@/components/SignupModal";
 import CompetitionModal from "@/components/CompetitionModal";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -114,6 +115,7 @@ function Router() {
       
       <CookieBanner />
       <LoginModal />
+      <SignupModal />
       <CompetitionModal />
     </div>
   );

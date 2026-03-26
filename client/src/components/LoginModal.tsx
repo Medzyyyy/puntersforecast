@@ -2,7 +2,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
-import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,8 +31,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export function LoginModal() {
-  const { isLoginModalOpen, hideLoginModal } = useAuthModal();
-  const [, navigate] = useLocation();
+  const { isLoginModalOpen, hideLoginModal, showSignupModal } = useAuthModal();
   const { toast } = useToast();
 
   const form = useForm<LoginForm>({
@@ -148,10 +146,7 @@ export function LoginModal() {
                   <button
                     type="button"
                     className="text-primary underline-offset-4 hover:underline font-mono"
-                    onClick={() => {
-                      hideLoginModal();
-                      navigate("/signup");
-                    }}
+                    onClick={showSignupModal}
                     data-testid="link-signup"
                   >
                     Sign up
