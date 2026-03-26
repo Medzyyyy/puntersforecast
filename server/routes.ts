@@ -5255,7 +5255,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (chatUser) {
         if (rawPostAsRole === "admin" && chatUser.isAdmin) {
           validatedChatPostAsRole = "admin";
-        } else if (rawPostAsRole === "moderator" && (chatUser.isModerator || chatUser.isAdmin)) {
+        } else if (rawPostAsRole === "moderator" && chatUser.isModerator) {
           validatedChatPostAsRole = "moderator";
         }
       }
@@ -6856,10 +6856,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           authorId = user.id;
           username = isAnonymous ? "Anonymous" : (user.username || "Anonymous");
 
-          // Validate postAsRole against actual user permissions
+          // Validate postAsRole against actual user permissions (strict: must hold the exact role)
           if (postAsRole === "admin" && user.isAdmin) {
             validatedPostAsRole = "admin";
-          } else if (postAsRole === "moderator" && (user.isModerator || user.isAdmin)) {
+          } else if (postAsRole === "moderator" && user.isModerator) {
             validatedPostAsRole = "moderator";
           }
         }
@@ -7798,7 +7798,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const user = await storage.getUser(userId);
         if (postAsRole === 'admin' && user?.isAdmin) {
           validatedRole = 'admin';
-        } else if (postAsRole === 'moderator' && (user?.isModerator || user?.isAdmin)) {
+        } else if (postAsRole === 'moderator' && user?.isModerator) {
           validatedRole = 'moderator';
         }
       }

@@ -4,14 +4,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useSessionRole } from "@/hooks/useSessionRole";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
 import { Trash2, Users } from "lucide-react";
 import { RoleIdentityPicker, RoleBadge } from "@/components/RoleIdentityPicker";
-import type { PostAsRole } from "@/components/RoleIdentityPicker";
 
 interface CommunityBoardPost {
   id: string;
@@ -31,7 +30,7 @@ export default function CommunityBoard() {
   const { toast } = useToast();
   const [content, setContent] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [postAsRole, setPostAsRole] = useState<PostAsRole>("self");
+  const [postAsRole, setPostAsRole] = useSessionRole();
 
   const isAdmin = !!user?.isAdmin;
   const isModerator = !!user?.isModerator;

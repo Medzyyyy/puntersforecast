@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useSessionRole } from "@/hooks/useSessionRole";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -397,7 +398,7 @@ function PostCreationForm() {
   const { toast } = useToast();
   const [content, setContent] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [postAsRole, setPostAsRole] = useState<PostAsRole>("self");
+  const [postAsRole, setPostAsRole] = useSessionRole();
 
   const isAdmin = !!user?.isAdmin;
   const isModerator = !!user?.isModerator;

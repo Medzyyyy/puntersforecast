@@ -15,6 +15,7 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { analytics } from "@/lib/analytics";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { RoleIdentityPicker, RoleBadge, type PostAsRole } from "@/components/RoleIdentityPicker";
+import { useSessionRole } from "@/hooks/useSessionRole";
 
 interface ChatMessage {
   id: string;
@@ -65,7 +66,7 @@ export default function MatchChat() {
   const [message, setMessage] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
-  const [chatPostAsRole, setChatPostAsRole] = useState<PostAsRole>("self");
+  const [chatPostAsRole, setChatPostAsRole] = useSessionRole();
 
   const isAdmin = !!currentUser?.isAdmin;
   const isModerator = !!currentUser?.isModerator;
