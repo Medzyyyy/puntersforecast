@@ -1,8 +1,19 @@
 import type { Express } from "express";
-import { isAuthenticated } from "./replitAuth";
-import { requireAdmin } from "./middleware/premium";
+import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
 import { z } from "zod";
+import { db } from "./db";
+import { messages, matches } from "@shared/schema";
+import { eq, isNotNull, desc, sql } from "drizzle-orm";
+
+async function requireAdmin(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: "Authentication required" });
+  const user = await storage.getUser(userId);
+  if (!user) return res.status(401).json({ error: "User not found" });
+  if (!user.isAdmin) return res.status(403).json({ error: "Admin access required" });
+  next();
+}
 
 export function registerAdminRoutes(app: Express) {
   
@@ -281,6 +292,160 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error running value bet analysis:", error);
       res.status(500).json({ error: "Failed to run value bet analysis" });
+    }
+  });
+
+  /**
+   * PATCH /api/admin/users/:id/toggle-moderator - Toggle moderator role
+   */
+  app.patch("/api/admin/users/:id/toggle-moderator", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const user = await storage.getUser(id);
+      if (!user) return res.status(404).json({ error: "User not found" });
+
+      const updatedUser = await storage.updateUser(id, { isModerator: !user.isModerator });
+
+      res.json({
+        success: true,
+        user: updatedUser,
+        message: updatedUser?.isModerator ? "Moderator role granted" : "Moderator role revoked",
+      });
+    } catch (error) {
+      console.error("Error toggling moderator:", error);
+      res.status(500).json({ error: "Failed to toggle moderator role" });
+    }
+  });
+
+  /**
+   * GET /api/admin/moderators - List all moderators
+   */
+  app.get("/api/admin/moderators", isAuthenticated, requireAdmin, async (_req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers({ limit: 1000, offset: 0 });
+      const moderators = allUsers.filter((u: any) => u.isModerator);
+      res.json(moderators);
+    } catch (error) {
+      console.error("Error fetching moderators:", error);
+      res.status(500).json({ error: "Failed to fetch moderators" });
+    }
+  });
+
+  /**
+   * GET /api/admin/social-posts - Recent social posts for moderation
+   * Accessible to admins and moderators
+   */
+  app.get("/api/admin/social-posts", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: "Admin or moderator access required" });
+      }
+
+      const posts = await storage.getSocialPosts({ limit: 50, sort: "newest" });
+      res.json(posts);
+    } catch (error) {
+      console.error("Error fetching social posts for moderation:", error);
+      res.status(500).json({ error: "Failed to fetch social posts" });
+    }
+  });
+
+  /**
+   * GET /api/admin/match-chats - Matches with active chat threads for moderation
+   * Accessible to admins and moderators
+   */
+  app.get("/api/admin/match-chats", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: "Admin or moderator access required" });
+      }
+
+      const matchesWithChats = await db
+        .select({
+          id: matches.id,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          league: matches.league,
+          sport: matches.sport,
+          matchDate: matches.matchDate,
+          status: matches.status,
+          roomThreadId: matches.roomThreadId,
+          messageCount: sql<number>`(SELECT COUNT(*) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})::int`,
+          lastMessageAt: sql<string>`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`,
+        })
+        .from(matches)
+        .where(isNotNull(matches.roomThreadId))
+        .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`))
+        .limit(30);
+
+      const enriched = await Promise.all(
+        matchesWithChats.map(async (m) => {
+          const homeTeam = await storage.getTeam(m.homeTeamId);
+          const awayTeam = await storage.getTeam(m.awayTeamId);
+          return { ...m, homeTeamName: homeTeam?.name || m.homeTeamId, awayTeamName: awayTeam?.name || m.awayTeamId };
+        })
+      );
+
+      res.json(enriched);
+    } catch (error) {
+      console.error("Error fetching match chats:", error);
+      res.status(500).json({ error: "Failed to fetch match chats" });
+    }
+  });
+
+  /**
+   * GET /api/admin/match-chats/:matchId/messages - Get messages for a match chat
+   * Accessible to admins and moderators
+   */
+  app.get("/api/admin/match-chats/:matchId/messages", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: "Admin or moderator access required" });
+      }
+
+      const match = await storage.getMatch(req.params.matchId);
+      if (!match || !match.roomThreadId) return res.json([]);
+
+      const msgs = await storage.getThreadMessages(match.roomThreadId);
+      const withUsers = await Promise.all(
+        msgs.map(async (msg) => {
+          const sender = msg.userId ? await storage.getUser(msg.userId) : null;
+          return {
+            ...msg,
+            username: sender?.username || msg.guestUsername || "Unknown",
+            displayName: sender?.displayName || null,
+          };
+        })
+      );
+
+      res.json(withUsers.reverse());
+    } catch (error) {
+      console.error("Error fetching chat messages:", error);
+      res.status(500).json({ error: "Failed to fetch messages" });
+    }
+  });
+
+  /**
+   * DELETE /api/admin/messages/:id - Delete a chat message (admin or moderator)
+   */
+  app.delete("/api/admin/messages/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: "Admin or moderator access required" });
+      }
+
+      await db.delete(messages).where(eq(messages.id, req.params.id));
+      res.json({ success: true, message: "Message deleted" });
+    } catch (error) {
+      console.error("Error deleting message:", error);
+      res.status(500).json({ error: "Failed to delete message" });
     }
   });
 }

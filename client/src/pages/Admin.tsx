@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, DollarSign, CheckCircle2, XCircle, Clock } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, DollarSign, CheckCircle2, XCircle, Clock, UserCog } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ interface AdminUser {
   email: string;
   displayName: string | null;
   isAdmin: boolean;
+  isModerator: boolean;
   subscriptionStatus: string;
   subscriptionTier: string | null;
   subscriptionExpiresAt: string | null;
@@ -175,6 +176,20 @@ export default function Admin() {
         description: "Failed to delete user",
         variant: "destructive",
       });
+    },
+  });
+
+  const toggleModeratorMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest('PATCH', `/api/admin/users/${userId}/toggle-moderator`, {});
+      return await response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      toast({ title: data.message || "Moderator role updated" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update moderator role", variant: "destructive" });
     },
   });
 
@@ -511,6 +526,11 @@ export default function Admin() {
                             ADMIN
                           </Badge>
                         )}
+                        {user.isModerator && (
+                          <Badge className="bg-blue-500 text-white font-mono" data-testid={`badge-mod-${user.id}`}>
+                            MOD
+                          </Badge>
+                        )}
                         {user.subscriptionStatus === "active" && user.subscriptionTier && (
                           <Badge className="bg-yellow-500 text-black font-mono" data-testid={`badge-premium-${user.id}`}>
                             {user.subscriptionTier.toUpperCase()}
@@ -543,6 +563,18 @@ export default function Admin() {
                     <div className="flex flex-wrap gap-2">
                       {!user.isAdmin && (
                         <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="font-mono hover-elevate active-elevate-2"
+                            onClick={() => toggleModeratorMutation.mutate(user.id)}
+                            disabled={toggleModeratorMutation.isPending}
+                            data-testid={`button-toggle-mod-${user.id}`}
+                          >
+                            <UserCog className="w-4 h-4 mr-1" />
+                            {user.isModerator ? "Revoke Mod" : "Make Mod"}
+                          </Button>
+
                           {!(user.subscriptionStatus === "active" && user.subscriptionTier) ? (
                             <Dialog>
                               <DialogTrigger asChild>

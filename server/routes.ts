@@ -7149,8 +7149,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const user = await storage.getUser(userId);
-      if (!user || !user.isAdmin) {
-        return res.status(403).json({ error: "Admin access required" });
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: "Admin or moderator access required" });
       }
 
       const deleteReasonSchema = z.object({
