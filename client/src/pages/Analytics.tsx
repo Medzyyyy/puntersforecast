@@ -377,7 +377,7 @@ function UnlockedPredictionsSection() {
                         <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">YOUR PICK</div>
                         <div className="font-mono font-bold text-sm">{pickLabel(userPick.choice, match.homeTeam, match.awayTeam)}</div>
                         <div className={`font-mono text-xs mt-1 ${isGraded ? (isCorrect ? 'text-green-500' : 'text-red-500') : 'text-muted-foreground'}`}>
-                          {isGraded ? (isCorrect ? '+1★ Correct' : '0★ Wrong') : 'Awaiting result'}
+                          {isGraded ? (isCorrect ? '+1★ Correct' : 'Wrong') : 'Awaiting result'}
                         </div>
                       </div>
                     </div>
