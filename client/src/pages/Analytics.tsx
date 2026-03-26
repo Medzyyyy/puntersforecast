@@ -1952,8 +1952,8 @@ function AnalyticsContent() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-2 sm:p-4 lg:p-6">
-      <div className="max-w-7xl mx-auto space-y-3 sm:space-y-4 lg:space-y-6">
+    <div className="min-h-screen bg-background p-2 sm:p-4 lg:p-6 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-3 sm:space-y-4 lg:space-y-6 w-full">
         {/* Header */}
         <div className="border-2 border-foreground rounded-none p-3 sm:p-4 lg:p-6 bg-background">
           <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
