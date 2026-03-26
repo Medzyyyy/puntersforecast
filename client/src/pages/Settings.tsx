@@ -216,34 +216,34 @@ export default function Settings() {
               />
             </div>
 
-            <>
-              <Separator />
-              <div className="flex items-center justify-between gap-4">
-                <div className="space-y-0.5">
-                  <Label className="font-mono flex items-center gap-2">
-                    <Smartphone className="h-4 w-4" />
-                    Install App
-                  </Label>
-                  <div className="text-sm text-muted-foreground">
-                    {isInstalled
-                      ? "PuntersForecast is installed on this device"
-                      : canInstall
-                      ? "Add PuntersForecast to your home screen"
-                      : "Open puntersforecast.com in Chrome on Android, then tap Menu → Add to Home Screen"}
+            {(canInstall || isInstalled) && (
+              <>
+                <Separator />
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label className="font-mono flex items-center gap-2">
+                      <Smartphone className="h-4 w-4" />
+                      Install App
+                    </Label>
+                    <div className="text-sm text-muted-foreground">
+                      {isInstalled
+                        ? "PuntersForecast is installed on this device"
+                        : "Add PuntersForecast to your home screen"}
+                    </div>
                   </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleInstall}
+                    disabled={isInstalled}
+                    className="font-mono shrink-0"
+                    data-testid="button-install-pwa"
+                  >
+                    {isInstalled ? "Installed" : "Install"}
+                  </Button>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleInstall}
-                  disabled={isInstalled || !canInstall}
-                  className="font-mono shrink-0"
-                  data-testid="button-install-pwa"
-                >
-                  {isInstalled ? "Installed" : "Install"}
-                </Button>
-              </div>
-            </>
+              </>
+            )}
           </CardContent>
         </Card>
 
