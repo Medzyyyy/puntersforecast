@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -48,6 +48,30 @@ export function SignupModal() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [success, setSuccess] = useState(false);
+  const [referralCode, setReferralCode] = useState(signupModalReferralCode || "");
+  const [referralValid, setReferralValid] = useState<boolean | null>(null);
+  const [referrerName, setReferrerName] = useState<string | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!referralCode || referralCode.length < 4) {
+      setReferralValid(null);
+      setReferrerName(null);
+      return;
+    }
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/referrals/validate/${referralCode}`);
+        const data = await res.json();
+        setReferralValid(data.valid);
+        setReferrerName(data.referrerUsername || null);
+      } catch {
+        setReferralValid(null);
+      }
+    }, 500);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [referralCode]);
 
   const form = useForm<SignupForm>({
     resolver: zodResolver(signupSchema),
@@ -107,6 +131,9 @@ export function SignupModal() {
     if (!open) {
       hideSignupModal();
       setSuccess(false);
+      setReferralCode("");
+      setReferralValid(null);
+      setReferrerName(null);
       form.reset();
     }
   };
@@ -237,13 +264,34 @@ export function SignupModal() {
                         <Input
                           {...field}
                           value={(field.value ?? "").toUpperCase()}
-                          onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            field.onChange(val);
+                            setReferralCode(val);
+                          }}
                           placeholder="Enter friend's code"
                           className="font-mono uppercase"
                           maxLength={8}
                           data-testid="input-modal-referral-code"
                         />
                       </FormControl>
+                      {referralCode.length >= 4 && (
+                        <p
+                          className={`text-xs font-mono ${
+                            referralValid === true
+                              ? "text-green-600 dark:text-green-400"
+                              : referralValid === false
+                              ? "text-destructive"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {referralValid === true
+                            ? `Valid code — referred by ${referrerName}`
+                            : referralValid === false
+                            ? "Invalid referral code"
+                            : "Checking…"}
+                        </p>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}
