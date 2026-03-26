@@ -336,24 +336,38 @@ export default function PickLab() {
 
                     {/* Reaction Buttons */}
                     <div className="flex gap-3">
-                      <button
-                        onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'AGREE' })}
-                        className="flex-1 border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
-                        disabled={pickMutation.isPending}
-                        data-testid={`btn-agree-${pred.id}`}
-                      >
-                        <ThumbsUp className="h-5 w-5" />
-                        AGREE
-                      </button>
-                      <button
-                        onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'DISAGREE' })}
-                        className="flex-1 border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
-                        disabled={pickMutation.isPending}
-                        data-testid={`btn-disagree-${pred.id}`}
-                      >
-                        <ThumbsDown className="h-5 w-5" />
-                        DISAGREE
-                      </button>
+                      <div className="relative flex-1">
+                        {pred.communityAgree > 0 && (
+                          <span className="absolute -top-2 -right-2 z-10 min-w-[20px] h-5 px-1 bg-foreground text-background text-xs font-mono font-bold flex items-center justify-center rounded-full">
+                            {pred.communityAgree}
+                          </span>
+                        )}
+                        <button
+                          onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'AGREE' })}
+                          className="w-full border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
+                          disabled={pickMutation.isPending}
+                          data-testid={`btn-agree-${pred.id}`}
+                        >
+                          <ThumbsUp className="h-5 w-5" />
+                          AGREE
+                        </button>
+                      </div>
+                      <div className="relative flex-1">
+                        {pred.communityDisagree > 0 && (
+                          <span className="absolute -top-2 -right-2 z-10 min-w-[20px] h-5 px-1 bg-foreground text-background text-xs font-mono font-bold flex items-center justify-center rounded-full">
+                            {pred.communityDisagree}
+                          </span>
+                        )}
+                        <button
+                          onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'DISAGREE' })}
+                          className="w-full border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
+                          disabled={pickMutation.isPending}
+                          data-testid={`btn-disagree-${pred.id}`}
+                        >
+                          <ThumbsDown className="h-5 w-5" />
+                          DISAGREE
+                        </button>
+                      </div>
                     </div>
 
                     <div className="text-xs text-muted-foreground mt-3">

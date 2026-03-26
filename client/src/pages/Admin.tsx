@@ -44,7 +44,7 @@ export default function Admin() {
   const [premiumMonths, setPremiumMonths] = useState("1");
   const [banReason, setBanReason] = useState("");
   const { toast } = useToast();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isLoading: isAuthLoading } = useAuth();
 
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
     queryKey: ['/api/admin/users'],
@@ -218,6 +218,14 @@ export default function Admin() {
   });
 
   // Check if current user is admin
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="font-mono text-sm text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
+
   if (!currentUser || !currentUser.isAdmin) {
     return (
       <div className="min-h-screen bg-background p-6">
@@ -228,12 +236,14 @@ export default function Admin() {
                 <Shield className="w-12 h-12 text-red-500" />
               </div>
               <CardTitle className="text-center font-mono text-xl">
-                ACCESS DENIED
+                {!currentUser ? "SIGN IN REQUIRED" : "ACCESS DENIED"}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="font-mono text-sm text-muted-foreground text-center">
-                You do not have administrative privileges to access this page.
+                {!currentUser
+                  ? "Please sign in with an admin account to access this page."
+                  : "You do not have administrative privileges to access this page."}
               </div>
             </CardContent>
           </Card>
