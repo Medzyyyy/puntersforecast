@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PuntersForecast</string>
+    <string name="title_activity_main">PuntersForecast</string>
+    <string name="package_name">com.puntersforecast.app</string>
+    <string name="custom_url_scheme">com.puntersforecast.app</string>
+</resources>

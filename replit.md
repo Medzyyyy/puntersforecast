@@ -60,3 +60,6 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **ESPN Injury API:** Fallback for NBA injury data, primary for NFL injuries.
 *   **Stripe:** Payment processing for subscriptions.
 *   **OpenFootball football.json:** Historical EPL match data from openfootball/football.json GitHub repo. Provides 15 seasons (2010-2025) of EPL results for enhanced head-to-head analysis. Data synced via admin endpoint and stored in `historical_matches` table. Prediction engine blends current season (60%) with historical data (40%) for EPL score projections.
+
+#### Mobile App
+*   **Capacitor (Android):** The web app is wrapped with Capacitor to produce a native Android app publishable to Google Play. The `android/` folder contains the ready-to-build Android Studio project. Run `bash build-mobile.sh` to rebuild web assets and sync them into the Android project. The API base URL is configured at build time via `VITE_API_BASE_URL`. CORS is configured in the Express server to allow Capacitor WebView origins (`capacitor://localhost`, `http://localhost`). Detailed build and publishing instructions are in `CAPACITOR_SETUP.md`.
