@@ -335,13 +335,11 @@ export default function PickLab() {
                     )}
 
                     {/* Reaction Buttons */}
-                    <div className="flex gap-3">
+                    <div className="flex gap-3 mt-3">
                       <div className="relative flex-1">
-                        {pred.communityAgree > 0 && (
-                          <span className="absolute -top-2 -right-2 z-10 min-w-[20px] h-5 px-1 bg-foreground text-background text-xs font-mono font-bold flex items-center justify-center rounded-full">
-                            {pred.communityAgree}
-                          </span>
-                        )}
+                        <span className="absolute -top-2 -right-2 z-10 min-w-[20px] h-5 px-1 bg-foreground text-background text-xs font-mono font-bold flex items-center justify-center rounded-full">
+                          {pred.communityAgree ?? 0}
+                        </span>
                         <button
                           onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'AGREE' })}
                           className="w-full border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
@@ -353,11 +351,9 @@ export default function PickLab() {
                         </button>
                       </div>
                       <div className="relative flex-1">
-                        {pred.communityDisagree > 0 && (
-                          <span className="absolute -top-2 -right-2 z-10 min-w-[20px] h-5 px-1 bg-foreground text-background text-xs font-mono font-bold flex items-center justify-center rounded-full">
-                            {pred.communityDisagree}
-                          </span>
-                        )}
+                        <span className="absolute -top-2 -right-2 z-10 min-w-[20px] h-5 px-1 bg-foreground text-background text-xs font-mono font-bold flex items-center justify-center rounded-full">
+                          {pred.communityDisagree ?? 0}
+                        </span>
                         <button
                           onClick={() => pickMutation.mutate({ matchId: pred.matchId, choice: 'DISAGREE' })}
                           className="w-full border border-foreground p-3 hover-elevate flex items-center justify-center gap-2"
