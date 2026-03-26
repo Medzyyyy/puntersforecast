@@ -747,9 +747,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamMap = new Map(teamRows.map(t => [t.id, t]));
 
       const ACTIVE_STATUSES = new Set(['LIVE', 'SCHEDULED', 'UPCOMING', 'PRE', 'IN_PROGRESS']);
+      const cutoff48h = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
       const results = matchIds
-        .filter(mid => matchMap.has(mid) && predMap.has(mid) && ACTIVE_STATUSES.has(matchMap.get(mid)!.status))
+        .filter(mid => {
+          if (!matchMap.has(mid) || !predMap.has(mid)) return false;
+          const m = matchMap.get(mid)!;
+          if (!ACTIVE_STATUSES.has(m.status)) return false;
+          // Don't show stuck LIVE/SCHEDULED matches older than 48h
+          if (new Date(m.startTime) < cutoff48h) return false;
+          return true;
+        })
         .map(mid => {
           const match = matchMap.get(mid)!;
           const pred = predMap.get(mid)!;
