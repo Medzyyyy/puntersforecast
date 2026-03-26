@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
+import { RoleIdentityPicker, RoleBadge, type PostAsRole } from "@/components/RoleIdentityPicker";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
 import {
@@ -34,6 +35,7 @@ interface SocialPost {
   downvotes: number;
   parentId: string | null;
   isAnonymous?: boolean;
+  postAsRole?: string | null;
   createdAt: string;
   deletedAt?: string | null;
   userVote?: "up" | "down" | null;
@@ -65,7 +67,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState("");
   const [replyAnonymous, setReplyAnonymous] = useState(false);
+  const [replyPostAsRole, setReplyPostAsRole] = useState<PostAsRole>("self");
   const [showReplies, setShowReplies] = useState(false);
+
+  const isAdmin = !!(user as any)?.isAdmin;
+  const isModerator = !!(user as any)?.isModerator;
 
   const { data: replies = [] } = useQuery<SocialPost[]>({
     queryKey: [`/api/socials/posts/${post.id}/replies`],
@@ -99,11 +105,12 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   });
 
   const replyMutation = useMutation({
-    mutationFn: async ({ content, isAnonymous }: { content: string; isAnonymous: boolean }) => {
+    mutationFn: async ({ content, isAnonymous, postAsRole }: { content: string; isAnonymous: boolean; postAsRole?: string | null }) => {
       const response = await apiRequest("POST", "/api/socials/posts", {
         content,
         parentId: post.id,
         isAnonymous,
+        postAsRole: postAsRole && postAsRole !== "self" ? postAsRole : null,
       });
       return await response.json();
     },
@@ -114,6 +121,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       });
       setReplyContent("");
       setReplyAnonymous(false);
+      setReplyPostAsRole("self");
       setShowReplyForm(false);
       setShowReplies(true);
       queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
@@ -183,7 +191,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       });
       return;
     }
-    replyMutation.mutate({ content: replyContent, isAnonymous: replyAnonymous });
+    replyMutation.mutate({ content: replyContent, isAnonymous: replyAnonymous, postAsRole: replyPostAsRole });
   };
 
   const isAuthor = isAuthenticated && user?.id === post.authorId;
@@ -194,7 +202,8 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
         <CardContent className="p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="flex-1">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <RoleBadge role={post.postAsRole} />
                 {post.authorId ? (
                   <Link href={`/profile/${post.authorId}`}>
                     <span className="font-mono font-bold hover-elevate cursor-pointer">
@@ -312,7 +321,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                 data-testid={`textarea-reply-${post.id}`}
               />
               {isAuthenticated && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Checkbox
                     id={`reply-anonymous-${post.id}`}
                     checked={replyAnonymous}
@@ -325,6 +334,15 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                   >
                     Post anonymously
                   </label>
+                  {(isAdmin || isModerator) && !replyAnonymous && (
+                    <RoleIdentityPicker
+                      currentRole={replyPostAsRole}
+                      onChange={setReplyPostAsRole}
+                      username={user?.username || ""}
+                      isAdmin={isAdmin}
+                      isModerator={isModerator}
+                    />
+                  )}
                 </div>
               )}
               <div className="flex items-center justify-between">
@@ -376,13 +394,18 @@ function PostCreationForm() {
   const { toast } = useToast();
   const [content, setContent] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
+  const [postAsRole, setPostAsRole] = useState<PostAsRole>("self");
+
+  const isAdmin = !!(user as any)?.isAdmin;
+  const isModerator = !!(user as any)?.isModerator;
 
   const createPostMutation = useMutation({
-    mutationFn: async ({ content, isAnonymous }: { content: string; isAnonymous: boolean }) => {
+    mutationFn: async ({ content, isAnonymous, postAsRole }: { content: string; isAnonymous: boolean; postAsRole: PostAsRole }) => {
       const response = await apiRequest("POST", "/api/socials/posts", {
         content,
         parentId: null,
         isAnonymous,
+        postAsRole: postAsRole !== "self" ? postAsRole : null,
       });
       return await response.json();
     },
@@ -393,6 +416,7 @@ function PostCreationForm() {
       });
       setContent("");
       setIsAnonymous(false);
+      setPostAsRole("self");
       queryClient.invalidateQueries({ 
         predicate: (query) => 
           typeof query.queryKey[0] === 'string' && 
@@ -425,10 +449,17 @@ function PostCreationForm() {
       });
       return;
     }
-    createPostMutation.mutate({ content, isAnonymous });
+    createPostMutation.mutate({ content, isAnonymous, postAsRole });
   };
 
-  const displayUsername = isAuthenticated && user && !isAnonymous ? user.username : "Anonymous";
+  const displayUsername =
+    isAnonymous
+      ? "Anonymous"
+      : postAsRole !== "self"
+      ? postAsRole === "admin"
+        ? "Admin"
+        : "Moderator"
+      : (user?.username || "Anonymous");
 
   return (
     <Card className="mb-6">
@@ -439,7 +470,7 @@ function PostCreationForm() {
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="font-mono text-sm text-muted-foreground">
-          Posting as: <span className="font-bold">{displayUsername}</span>
+          Posting as: <span className="font-bold">{isAuthenticated ? displayUsername : "Anonymous"}</span>
         </div>
         <Textarea
           placeholder="Share your thoughts..."
@@ -451,11 +482,14 @@ function PostCreationForm() {
           data-testid="textarea-create-post"
         />
         {isAuthenticated && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Checkbox
               id="post-anonymous"
               checked={isAnonymous}
-              onCheckedChange={(checked) => setIsAnonymous(checked === true)}
+              onCheckedChange={(checked) => {
+                setIsAnonymous(checked === true);
+                if (checked) setPostAsRole("self");
+              }}
               data-testid="checkbox-anonymous-post"
             />
             <label
@@ -464,6 +498,15 @@ function PostCreationForm() {
             >
               Post anonymously
             </label>
+            {(isAdmin || isModerator) && !isAnonymous && (
+              <RoleIdentityPicker
+                currentRole={postAsRole}
+                onChange={setPostAsRole}
+                username={user?.username || ""}
+                isAdmin={isAdmin}
+                isModerator={isModerator}
+              />
+            )}
           </div>
         )}
         <div className="flex items-center justify-between">

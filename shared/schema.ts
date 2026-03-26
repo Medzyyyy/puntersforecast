@@ -711,6 +711,7 @@ export const messages = pgTable("messages", {
   text: text("text").notNull(),
   isGuest: boolean("is_guest").notNull().default(false),
   guestUsername: varchar("guest_username"),
+  postAsRole: varchar("post_as_role"), // "admin" | "moderator" | null
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -1217,6 +1218,7 @@ export const socialPosts = pgTable("social_posts", {
   parentId: varchar("parent_id").references((): any => socialPosts.id), // For threading/replies
   matchId: varchar("match_id").references(() => matches.id), // Nullable - when set, this is a match-specific comment
   isAnonymous: boolean("is_anonymous").notNull().default(false), // True when authenticated user posts anonymously
+  postAsRole: varchar("post_as_role"), // "admin" | "moderator" | null — official role posting identity
   createdAt: timestamp("created_at").defaultNow(),
   deletedAt: timestamp("deleted_at"), // Soft delete timestamp
   deletedBy: varchar("deleted_by").references(() => users.id), // Admin who deleted it

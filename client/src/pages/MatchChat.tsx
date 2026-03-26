@@ -14,6 +14,7 @@ import { GuestUsernameModal } from "@/components/GuestUsernameModal";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { analytics } from "@/lib/analytics";
 import { UsernameBadge } from "@/components/UsernameBadge";
+import { RoleIdentityPicker, RoleBadge, type PostAsRole } from "@/components/RoleIdentityPicker";
 
 interface ChatMessage {
   id: string;
@@ -28,6 +29,7 @@ interface ChatMessage {
   currentMonthlyChampion?: boolean;
   isGuest?: boolean;
   guestUsername?: string;
+  postAsRole?: string | null;
   createdAt: string;
 }
 
@@ -63,6 +65,10 @@ export default function MatchChat() {
   const [message, setMessage] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
+  const [chatPostAsRole, setChatPostAsRole] = useState<PostAsRole>("self");
+
+  const isAdmin = !!(currentUser as any)?.isAdmin;
+  const isModerator = !!(currentUser as any)?.isModerator;
   const [guestUsername, setGuestUsername] = useState<string>(() => {
     return localStorage.getItem("guestUsername") || "";
   });
@@ -96,11 +102,15 @@ export default function MatchChat() {
 
   const sendMessageMutation = useMutation({
     mutationFn: async (text: string) => {
-      const payload: { text: string; isGuest?: boolean; guestUsername?: string } = { text };
+      const payload: { text: string; isGuest?: boolean; guestUsername?: string; postAsRole?: string } = { text };
       
       if (!currentUser && guestUsername) {
         payload.isGuest = true;
         payload.guestUsername = guestUsername;
+      }
+
+      if (currentUser && chatPostAsRole !== "self") {
+        payload.postAsRole = chatPostAsRole;
       }
       
       await apiRequest("POST", `/api/matches/${params?.matchId}/chat`, payload);
@@ -322,7 +332,8 @@ export default function MatchChat() {
                       <span className="text-muted-foreground">[Guest]</span> {msg.guestUsername}: {msg.text}
                     </>
                   ) : (
-                    <>
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                      {msg.postAsRole && <RoleBadge role={msg.postAsRole} />}
                       [{msg.rank}] <UsernameBadge 
                         username={msg.username || "Unknown"} 
                         isPremium={msg.isPremium || false}
@@ -330,7 +341,7 @@ export default function MatchChat() {
                         currentMonthlyChampion={msg.currentMonthlyChampion}
                       />
                       : {msg.text}
-                    </>
+                    </span>
                   )}
                 </div>
               ))
@@ -421,28 +432,41 @@ export default function MatchChat() {
               </div>
             </div>
           ) : (
-            <form
-              onSubmit={handleSubmit}
-              className="p-3 border-t border-border flex gap-2"
-              data-testid="form-chat"
-            >
-              <Input
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Type your message..."
-                disabled={sendMessageMutation.isPending}
-                className="flex-1 font-mono"
-                data-testid="input-message"
-              />
-              <Button
-                type="submit"
-                size="icon"
-                disabled={sendMessageMutation.isPending || !message.trim()}
-                data-testid="button-send"
+            <div className="border-t border-border">
+              {(isAdmin || isModerator) && (
+                <div className="px-3 pt-2 flex items-center gap-2">
+                  <RoleIdentityPicker
+                    currentRole={chatPostAsRole}
+                    onChange={setChatPostAsRole}
+                    username={currentUser?.username || ""}
+                    isAdmin={isAdmin}
+                    isModerator={isModerator}
+                  />
+                </div>
+              )}
+              <form
+                onSubmit={handleSubmit}
+                className="p-3 flex gap-2"
+                data-testid="form-chat"
               >
-                <Send className="h-4 w-4" />
-              </Button>
-            </form>
+                <Input
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Type your message..."
+                  disabled={sendMessageMutation.isPending}
+                  className="flex-1 font-mono"
+                  data-testid="input-message"
+                />
+                <Button
+                  type="submit"
+                  size="icon"
+                  disabled={sendMessageMutation.isPending || !message.trim()}
+                  data-testid="button-send"
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </form>
+            </div>
           )}
         </CardContent>
       </Card>

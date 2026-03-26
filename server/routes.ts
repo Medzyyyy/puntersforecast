@@ -5150,6 +5150,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             text: msg.text,
             isGuest: msg.isGuest || false,
             guestUsername: msg.guestUsername,
+            postAsRole: msg.postAsRole || null,
             createdAt: msg.createdAt,
           };
         })
@@ -5166,7 +5167,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session?.userId;
       const { matchId } = req.params;
-      const { text, isGuest, guestUsername } = req.body;
+      const { text, isGuest, guestUsername, postAsRole: rawPostAsRole } = req.body;
 
       // Validate message text
       if (!text || typeof text !== 'string' || !text.trim()) {
@@ -5248,6 +5249,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Must make a pick to post messages" });
       }
 
+      // Validate postAsRole against actual user permissions
+      let validatedChatPostAsRole: string | undefined = undefined;
+      const chatUser = await storage.getUser(userId);
+      if (chatUser) {
+        if (rawPostAsRole === "admin" && chatUser.isAdmin) {
+          validatedChatPostAsRole = "admin";
+        } else if (rawPostAsRole === "moderator" && (chatUser.isModerator || chatUser.isAdmin)) {
+          validatedChatPostAsRole = "moderator";
+        }
+      }
+
       // Authenticated users cannot spoof guest messages
       const message = await storage.createMessage({
         threadId: match.roomThreadId,
@@ -5256,6 +5268,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         text: trimmedText,
         isGuest: false,
         guestUsername: null,
+        postAsRole: validatedChatPostAsRole,
       });
 
       if (wss) {
@@ -6796,6 +6809,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     content: z.string().min(1, "Content cannot be empty").max(2000, "Content must be 2000 characters or less"),
     parentId: z.string().optional().nullable(),
     isAnonymous: z.boolean().optional().default(false),
+    postAsRole: z.enum(["admin", "moderator"]).optional().nullable(),
   });
 
   const voteSchema = z.object({
@@ -6813,7 +6827,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const { content, parentId, isAnonymous } = validation.data;
+      const { content, parentId, isAnonymous, postAsRole } = validation.data;
       
       // Check if replying to a deleted post
       if (parentId) {
@@ -6834,14 +6848,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       let authorId: string | null = null;
       let username = "Anonymous";
+      let validatedPostAsRole: string | null = null;
 
       if (req.session?.userId) {
         const user = await storage.getUser(req.session.userId);
         if (user) {
           authorId = user.id;
-          // If isAnonymous is true, set username to "Anonymous" even if user is logged in
-          // Still preserve the authorId so we know who actually posted it
           username = isAnonymous ? "Anonymous" : (user.username || "Anonymous");
+
+          // Validate postAsRole against actual user permissions
+          if (postAsRole === "admin" && user.isAdmin) {
+            validatedPostAsRole = "admin";
+          } else if (postAsRole === "moderator" && (user.isModerator || user.isAdmin)) {
+            validatedPostAsRole = "moderator";
+          }
         }
       }
 
@@ -6851,6 +6871,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         content,
         parentId: parentId || null,
         isAnonymous,
+        postAsRole: validatedPostAsRole,
       });
 
       res.status(201).json(post);

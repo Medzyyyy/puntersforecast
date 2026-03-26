@@ -365,7 +365,7 @@ export interface IStorage {
   getPowerUpActivation(pickId: string): Promise<PowerUpActivation | undefined>;
   
   // Social Posts
-  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, matchId?: string | null, isAnonymous: boolean }): Promise<SocialPost>;
+  createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, matchId?: string | null, isAnonymous: boolean, postAsRole?: string | null }): Promise<SocialPost>;
   getSocialPosts(options: { limit?: number, offset?: number, parentId?: string | null, sort?: 'newest' | 'oldest' | 'most_liked' }): Promise<SocialPost[]>;
   getMatchComments(matchId: string, options?: { limit?: number, offset?: number }): Promise<SocialPost[]>;
   getSocialPostReplies(postId: string): Promise<SocialPost[]>;
@@ -3229,7 +3229,7 @@ export class DatabaseStorage implements IStorage {
     await this.grantPowerUp(userId, 'consensus_peek', 2);
   }
 
-  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, matchId?: string | null, isAnonymous: boolean }): Promise<SocialPost> {
+  async createSocialPost(data: { authorId: string | null, username: string, content: string, parentId?: string | null, matchId?: string | null, isAnonymous: boolean, postAsRole?: string | null }): Promise<SocialPost> {
     // If isAnonymous is true, force username to "Anonymous" regardless of what was passed
     const finalUsername = data.isAnonymous ? "Anonymous" : data.username;
     
@@ -3242,6 +3242,7 @@ export class DatabaseStorage implements IStorage {
         parentId: data.parentId || null,
         matchId: data.matchId || null,
         isAnonymous: data.isAnonymous,
+        postAsRole: data.postAsRole || null,
       })
       .returning();
     return post;

@@ -186,6 +186,25 @@ export function Header({ onMenuClick }: HeaderProps) {
                       Settings
                     </Link>
                   </DropdownMenuItem>
+                  {((user as any)?.isAdmin || (user as any)?.isModerator) && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {(user as any)?.isAdmin && (
+                        <DropdownMenuItem asChild>
+                          <Link href="/admin" data-testid="link-admin-panel">
+                            Admin Panel
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {(user as any)?.isModerator && (
+                        <DropdownMenuItem asChild>
+                          <Link href="/moderator" data-testid="link-moderator-panel">
+                            Moderator
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     onSelect={() => logoutMutation.mutate()}
