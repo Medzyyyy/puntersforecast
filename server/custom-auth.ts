@@ -300,6 +300,7 @@ router.get("/user", async (req, res) => {
       subscriptionTier: user.subscriptionTier,
       subscriptionExpiresAt: user.subscriptionExpiresAt,
       isAdmin: user.isAdmin,
+      isModerator: user.isModerator,
     });
   } catch (error) {
     console.error("[AUTH] Get user error:", error);
