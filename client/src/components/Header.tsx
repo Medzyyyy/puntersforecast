@@ -26,7 +26,7 @@ interface HeaderProps {
 
 export function Header({ onMenuClick }: HeaderProps) {
   const { isAuthenticated, user } = useAuth();
-  const { showLoginModal } = useAuthModal();
+  const { showLoginModal, showSignupModal } = useAuthModal();
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const { toast } = useToast();
@@ -204,8 +204,12 @@ export function Header({ onMenuClick }: HeaderProps) {
               >
                 Log in
               </Button>
-              <Button asChild data-testid="button-signup" className="hover-elevate active-elevate-2">
-                <Link href="/signup">Sign up</Link>
+              <Button
+                data-testid="button-signup"
+                className="hover-elevate active-elevate-2"
+                onClick={showSignupModal}
+              >
+                Sign up
               </Button>
             </div>
           )}
