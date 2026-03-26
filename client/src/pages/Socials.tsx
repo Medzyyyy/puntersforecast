@@ -68,7 +68,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState("");
   const [replyAnonymous, setReplyAnonymous] = useState(false);
-  const [replyPostAsRole, setReplyPostAsRole] = useState<PostAsRole>("self");
+  const [replyPostAsRole, setReplyPostAsRole] = useSessionRole();
   const [showReplies, setShowReplies] = useState(false);
 
   const isAdmin = !!user?.isAdmin;
