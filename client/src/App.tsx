@@ -14,6 +14,7 @@ import AnnouncementBanner from "@/components/AnnouncementBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthModalProvider } from "@/contexts/AuthModalContext";
+import { RoleProvider } from "@/contexts/RoleContext";
 import { useState, useEffect } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { initializeAnalytics, trackPageView } from "@/lib/analytics";
@@ -135,10 +136,12 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthModalProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Router />
-          </TooltipProvider>
+          <RoleProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Router />
+            </TooltipProvider>
+          </RoleProvider>
         </AuthModalProvider>
       </ThemeProvider>
     </QueryClientProvider>
