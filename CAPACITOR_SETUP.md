@@ -29,14 +29,9 @@ Download or clone this Replit project to your computer. You only actually need t
 
 ## Step 3: Update the backend URL (important)
 
-The app needs to know your production backend URL so it can fetch predictions, scores, and user data.
+The app needs to know your production backend URL so it can fetch predictions, scores, and user data. This URL is baked into the web assets at build time via the `PRODUCTION_URL` environment variable — it is **not** controlled by the `capacitor.config.json` server block.
 
-The URL is baked in at build time. Before building:
-
-1. Open `android/app/src/main/assets/capacitor.config.json`
-2. Confirm or update the `"server"` section if needed
-
-Rebuild the web assets pointing to your production URL by running this from the project root on your computer (requires Node.js):
+Run the following from the project root (requires Node.js) to rebuild with your live URL:
 
 ```bash
 PRODUCTION_URL=https://your-app-name.replit.app npm run build:mobile
@@ -48,7 +43,9 @@ Or equivalently:
 PRODUCTION_URL=https://your-app-name.replit.app bash build-mobile.sh
 ```
 
-Replace `your-app-name` with your actual Replit app domain.
+Replace `your-app-name` with your actual Replit app domain. This sets `VITE_API_BASE_URL` and `VITE_WS_URL` at build time — all API calls and WebSocket connections will go to your production server.
+
+After running this command, re-download the `android/` folder before building the APK so it contains the updated web assets.
 
 ---
 
