@@ -1395,3 +1395,24 @@ export const referralFlags = pgTable("referral_flags", {
 
 export type ReferralFlag = typeof referralFlags.$inferSelect;
 export type InsertReferralFlag = typeof referralFlags.$inferInsert;
+
+// EPL match stats from Understat (xG, shots, possession per completed match)
+export const eplMatchStats = pgTable("epl_match_stats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").references(() => matches.id),
+  understatMatchId: varchar("understat_match_id").unique(),
+  homeTeamName: varchar("home_team_name").notNull(),
+  awayTeamName: varchar("away_team_name").notNull(),
+  matchDate: varchar("match_date").notNull(),
+  homeXg: real("home_xg"),
+  awayXg: real("away_xg"),
+  homeGoals: integer("home_goals"),
+  awayGoals: integer("away_goals"),
+  fetchedAt: timestamp("fetched_at").defaultNow(),
+}, (table) => [
+  index("idx_epl_match_stats_match").on(table.matchId),
+  index("idx_epl_match_stats_date").on(table.matchDate),
+]);
+
+export type EplMatchStat = typeof eplMatchStats.$inferSelect;
+export type InsertEplMatchStat = typeof eplMatchStats.$inferInsert;

@@ -6239,6 +6239,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // EPL xG cache status and warm-up
+  app.get('/api/admin/xg-cache-status', isAuthenticated, async (req: any, res) => {
+    try {
+      const adminId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      const adminUser = await storage.getUser(adminId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin only" });
+
+      const { getXGCacheStatus } = await import('./services/understat');
+      res.json({ success: true, cache: getXGCacheStatus() });
+    } catch (error) {
+      console.error("Error fetching xG cache status:", error);
+      res.status(500).json({ message: "Failed to get xG cache status" });
+    }
+  });
+
+  app.post('/api/admin/warmup-xg-cache', isAuthenticated, async (req: any, res) => {
+    try {
+      const adminId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      const adminUser = await storage.getUser(adminId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin only" });
+
+      const { getTeamXGForm } = await import('./services/understat');
+      const EPL_TEAMS = [
+        'Arsenal', 'Aston Villa', 'Bournemouth', 'Brentford', 'Brighton',
+        'Chelsea', 'Crystal Palace', 'Everton', 'Fulham', 'Ipswich',
+        'Leicester', 'Liverpool', 'Manchester City', 'Manchester United',
+        'Newcastle United', 'Nottingham Forest', 'Southampton', 'Tottenham',
+        'West Ham United', 'Wolverhampton Wanderers',
+      ];
+
+      res.json({ success: true, message: `Warming up xG cache for ${EPL_TEAMS.length} EPL teams in background...` });
+
+      // Warm cache in background (staggered to avoid hammering Understat)
+      (async () => {
+        for (const team of EPL_TEAMS) {
+          await getTeamXGForm(team, 6);
+          await new Promise(r => setTimeout(r, 1500)); // 1.5s delay between requests
+        }
+        console.log(`[ADMIN] xG cache warm-up complete for ${EPL_TEAMS.length} teams`);
+      })();
+    } catch (error) {
+      console.error("Error warming xG cache:", error);
+      res.status(500).json({ message: "Failed to warm xG cache" });
+    }
+  });
+
   app.post('/api/admin/generate-prediction/:matchId', isAuthenticated, async (req: any, res) => {
     try {
       const { matchId } = req.params;

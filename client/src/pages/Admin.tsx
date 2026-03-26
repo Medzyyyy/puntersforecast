@@ -209,6 +209,17 @@ export default function Admin() {
     onError: () => toast({ title: "Cleanup failed", variant: "destructive" }),
   });
 
+  const warmupXGMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/warmup-xg-cache', {});
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "xG cache warm-up started for all 20 EPL teams (runs in background)" });
+    },
+    onError: () => toast({ title: "xG warm-up failed", variant: "destructive" }),
+  });
+
   // Check if current user is admin
   if (!currentUser || !currentUser.isAdmin) {
     return (
@@ -325,23 +336,43 @@ export default function Admin() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <p className="font-mono text-sm font-semibold">Clean Stale Match Chats</p>
-                <p className="text-xs text-muted-foreground font-mono">
-                  Mark LIVE/SCHEDULED matches older than 48h as FINAL so they stop appearing in chat lists
-                </p>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Clean Stale Match Chats</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Mark LIVE/SCHEDULED matches older than 48h as FINAL so they stop appearing in chat lists
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono shrink-0"
+                  disabled={cleanupStaleMutation.isPending}
+                  onClick={() => cleanupStaleMutation.mutate()}
+                  data-testid="button-cleanup-stale-matches"
+                >
+                  {cleanupStaleMutation.isPending ? "Cleaning…" : "Clean Up"}
+                </Button>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="font-mono shrink-0"
-                disabled={cleanupStaleMutation.isPending}
-                onClick={() => cleanupStaleMutation.mutate()}
-                data-testid="button-cleanup-stale-matches"
-              >
-                {cleanupStaleMutation.isPending ? "Cleaning…" : "Clean Up"}
-              </Button>
+              <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Warm EPL xG Cache</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Pre-fetch xG form data from Understat for all 20 EPL teams (6h cache). Run before EPL matchdays.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono shrink-0"
+                  disabled={warmupXGMutation.isPending}
+                  onClick={() => warmupXGMutation.mutate()}
+                  data-testid="button-warmup-xg-cache"
+                >
+                  {warmupXGMutation.isPending ? "Starting…" : "Warm Cache"}
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>

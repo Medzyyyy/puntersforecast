@@ -4,6 +4,7 @@ import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { getTeamInfo as getBallDontLieTeamInfo, getNBARecentMatches, getNFLTeamInfo, getNFLRecentMatches, getNFLHeadToHead } from "./services/balldontlie-api";
 import { getEPLRecentMatches } from "./services/epl-form-calculator";
+import { getMatchXGForms, formatXGFormForPrompt, type EPLTeamXGForm } from "./services/understat";
 import { 
   searchMatchNews, 
   searchPlayerNews, 
@@ -696,7 +697,8 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
-function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeXGForm?: EPLTeamXGForm | null, awayXGForm?: EPLTeamXGForm | null): string {
+  const xgSection = formatXGFormForPrompt(homeXGForm ?? null, awayXGForm ?? null, homeTeam.name, awayTeam.name);
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -763,7 +765,7 @@ FOOTBALL-SPECIFIC ANALYSIS:
   • Form Momentum: Recent results trend (wins, draws, losses in last 5-10 matches)
   • Squad Depth: Impact of injuries on starting XI and tactical flexibility
   • Home Form vs Away Form: How teams perform at home vs on the road
-
+${xgSection}
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ⚽ VALUE OPPORTUNITY ALERT! ⚽
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1032,7 +1034,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1065,6 +1067,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.league === 'NFL' ? getNFLTeamInfo(homeTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLTeamInfo(awayTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLHeadToHead(homeTeam.name, awayTeam.name, 3) : Promise.resolve(null),
+    // EPL xG form data from Understat (gold-standard expected goals analytics)
+    match.league === 'EPL' ? getTeamXGForm(homeTeam.name, 5) : Promise.resolve(null),
+    match.league === 'EPL' ? getTeamXGForm(awayTeam.name, 5) : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -1085,6 +1090,20 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   }
   
+  // Log EPL xG form data if available
+  if (match.league === 'EPL') {
+    if (homeXGForm) {
+      console.log(`[PREDICTION ENGINE] xG ${homeTeam.name}: avg xG ${homeXGForm.avgXG.toFixed(2)}, avg xGA ${homeXGForm.avgXGA.toFixed(2)} (${homeXGForm.matches.length} matches from Understat)`);
+    } else {
+      console.log(`[PREDICTION ENGINE] xG ${homeTeam.name}: no Understat data available`);
+    }
+    if (awayXGForm) {
+      console.log(`[PREDICTION ENGINE] xG ${awayTeam.name}: avg xG ${awayXGForm.avgXG.toFixed(2)}, avg xGA ${awayXGForm.avgXGA.toFixed(2)} (${awayXGForm.matches.length} matches from Understat)`);
+    } else {
+      console.log(`[PREDICTION ENGINE] xG ${awayTeam.name}: no Understat data available`);
+    }
+  }
+
   // Log team memories
   if (homeTeamMemories.length > 0 || awayTeamMemories.length > 0) {
     console.log(`[PREDICTION ENGINE] 🧠 Team memories: ${homeTeam.name} (${homeTeamMemories.length} patterns), ${awayTeam.name} (${awayTeamMemories.length} patterns)`);
@@ -1491,7 +1510,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'NBA':
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
       case 'EPL':
-        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
       case 'NFL':
         return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
       case 'MLB':
