@@ -3,6 +3,8 @@ import { useRoute, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,6 +13,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ChevronDown, ChevronUp, Copy, Share2 } from "lucide-react";
+import { SiX, SiWhatsapp, SiFacebook } from "react-icons/si";
 import { useState } from "react";
 
 interface FollowerUser {
@@ -73,6 +77,7 @@ export default function Profile() {
   const { toast } = useToast();
   const [followersOpen, setFollowersOpen] = useState(false);
   const [followingOpen, setFollowingOpen] = useState(false);
+  const [referralOpen, setReferralOpen] = useState(false);
 
   const getTierBadgeClass = (tier: string) => {
     const bronzeClass = "bg-orange-700 text-white";
@@ -104,6 +109,39 @@ export default function Profile() {
     queryKey: [`/api/users/${params?.id}/following`],
     enabled: followingOpen && !!params?.id,
   });
+
+  const isOwnProfile = currentUser?.id === params?.id;
+
+  const { data: referralData } = useQuery<{
+    referralCode: string;
+    stats: { pending: number; completed: number; total: number };
+    shareUrl: string;
+  }>({
+    queryKey: ['/api/referrals/me'],
+    enabled: isOwnProfile && isAuthenticated,
+  });
+
+  const copyReferralCode = () => {
+    if (referralData?.referralCode) {
+      navigator.clipboard.writeText(referralData.referralCode);
+      toast({ title: "Copied!", description: "Referral code copied to clipboard" });
+    }
+  };
+
+  const copyShareLink = () => {
+    if (referralData?.shareUrl) {
+      navigator.clipboard.writeText(referralData.shareUrl);
+      toast({ title: "Copied!", description: "Share link copied to clipboard" });
+    }
+  };
+
+  const shareMessage = referralData?.referralCode
+    ? `Join me on PuntersForecast and we both get a bonus star! Use code: ${referralData.referralCode} - Free sports predictions with real cash prizes: ${referralData.shareUrl}`
+    : '';
+
+  const shareToTwitter = () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}`, '_blank');
+  const shareToWhatsApp = () => window.open(`https://wa.me/?text=${encodeURIComponent(shareMessage)}`, '_blank');
+  const shareToFacebook = () => window.open(`https://www.facebook.com/sharer/sharer.php?quote=${encodeURIComponent(shareMessage)}&u=${encodeURIComponent(referralData?.shareUrl || '')}`, '_blank');
 
   const followMutation = useMutation({
     mutationFn: async () => {
@@ -166,8 +204,6 @@ export default function Profile() {
       </div>
     );
   }
-
-  const isOwnProfile = currentUser?.id === params?.id;
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
@@ -362,6 +398,86 @@ export default function Profile() {
               )}
             </div>
           </div>
+
+          {isOwnProfile && referralData && (
+            <div className="border-t border-border pt-2">
+              <button
+                className="w-full flex items-center justify-between py-4 hover-elevate active-elevate-2 px-1 -mx-1"
+                onClick={() => setReferralOpen((o) => !o)}
+                data-testid="button-toggle-referral"
+              >
+                <div className="text-left">
+                  <span className="font-mono font-bold text-sm">Referral Program</span>
+                  <div className="text-xs text-muted-foreground font-mono mt-0.5">
+                    {referralData.stats.completed} completed · {referralData.stats.pending} pending
+                  </div>
+                </div>
+                {referralOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />}
+              </button>
+
+              {referralOpen && (
+                <div className="space-y-4 pb-4">
+                  <div className="space-y-2">
+                    <div className="text-xs text-muted-foreground font-mono uppercase tracking-wider">Your Code</div>
+                    <div className="flex gap-2">
+                      <div className="flex-1 bg-muted p-3 font-mono text-lg font-bold tracking-widest text-center" data-testid="text-referral-code">
+                        {referralData.referralCode}
+                      </div>
+                      <Button size="icon" variant="outline" onClick={copyReferralCode} data-testid="button-copy-referral-code">
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-xs text-muted-foreground font-mono uppercase tracking-wider">Share Link</div>
+                    <div className="flex gap-2">
+                      <Input value={referralData.shareUrl} readOnly className="font-mono text-xs" data-testid="input-share-link" />
+                      <Button size="icon" variant="outline" onClick={copyShareLink} data-testid="button-copy-share-link">
+                        <Share2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={shareToTwitter} className="flex-1" data-testid="button-share-twitter">
+                      <SiX className="h-4 w-4 mr-2" />X/Twitter
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={shareToWhatsApp} className="flex-1" data-testid="button-share-whatsapp">
+                      <SiWhatsapp className="h-4 w-4 mr-2" />WhatsApp
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={shareToFacebook} className="flex-1" data-testid="button-share-facebook">
+                      <SiFacebook className="h-4 w-4 mr-2" />Facebook
+                    </Button>
+                  </div>
+
+                  <Separator />
+
+                  <div className="grid grid-cols-3 gap-4 text-center">
+                    <div>
+                      <div className="text-2xl font-mono font-bold" data-testid="text-referral-total">{referralData.stats.total}</div>
+                      <div className="text-xs text-muted-foreground font-mono">Total</div>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-mono font-bold text-amber-500" data-testid="text-referral-pending">{referralData.stats.pending}</div>
+                      <div className="text-xs text-muted-foreground font-mono">Pending</div>
+                    </div>
+                    <div>
+                      <div className="text-2xl font-mono font-bold text-green-500" data-testid="text-referral-completed">{referralData.stats.completed}</div>
+                      <div className="text-xs text-muted-foreground font-mono">Completed</div>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-muted-foreground font-mono p-3 bg-muted/50 space-y-1">
+                    <p className="font-semibold">How it works:</p>
+                    <p>· New user gets 1★ when they sign up with your code</p>
+                    <p>· You get 1★ when they make 5+ predictions (after 7 days)</p>
+                    <p>· Max 10 successful referrals per month</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {isAuthenticated && (
             <div className="border-t border-border pt-6">
