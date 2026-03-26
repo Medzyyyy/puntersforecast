@@ -70,8 +70,8 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   const [replyPostAsRole, setReplyPostAsRole] = useState<PostAsRole>("self");
   const [showReplies, setShowReplies] = useState(false);
 
-  const isAdmin = !!(user as any)?.isAdmin;
-  const isModerator = !!(user as any)?.isModerator;
+  const isAdmin = !!user?.isAdmin;
+  const isModerator = !!user?.isModerator;
 
   const { data: replies = [] } = useQuery<SocialPost[]>({
     queryKey: [`/api/socials/posts/${post.id}/replies`],
@@ -121,7 +121,6 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
       });
       setReplyContent("");
       setReplyAnonymous(false);
-      setReplyPostAsRole("self");
       setShowReplyForm(false);
       setShowReplies(true);
       queryClient.invalidateQueries({ queryKey: [`/api/socials/posts/${post.id}/replies`] });
@@ -325,7 +324,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                   <Checkbox
                     id={`reply-anonymous-${post.id}`}
                     checked={replyAnonymous}
-                    onCheckedChange={(checked) => setReplyAnonymous(checked === true)}
+                    onCheckedChange={(checked) => {
+                      const val = checked === true;
+                      setReplyAnonymous(val);
+                      if (val) setReplyPostAsRole("self");
+                    }}
                     data-testid={`checkbox-anonymous-reply-${post.id}`}
                   />
                   <label
@@ -396,8 +399,8 @@ function PostCreationForm() {
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [postAsRole, setPostAsRole] = useState<PostAsRole>("self");
 
-  const isAdmin = !!(user as any)?.isAdmin;
-  const isModerator = !!(user as any)?.isModerator;
+  const isAdmin = !!user?.isAdmin;
+  const isModerator = !!user?.isModerator;
 
   const createPostMutation = useMutation({
     mutationFn: async ({ content, isAnonymous, postAsRole }: { content: string; isAnonymous: boolean; postAsRole: PostAsRole }) => {
@@ -416,7 +419,6 @@ function PostCreationForm() {
       });
       setContent("");
       setIsAnonymous(false);
-      setPostAsRole("self");
       queryClient.invalidateQueries({ 
         predicate: (query) => 
           typeof query.queryKey[0] === 'string' && 

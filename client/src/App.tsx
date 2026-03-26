@@ -42,6 +42,7 @@ import TeamDetail from "@/pages/TeamDetail";
 import Whitepaper from "@/pages/Whitepaper";
 import Admin from "@/pages/Admin";
 import Socials from "@/pages/Socials";
+import CommunityBoard from "@/pages/CommunityBoard";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -107,6 +108,7 @@ function Router() {
           <Route path="/analytics/team/:teamId" component={TeamDetail} />
           <Route path="/admin" component={Admin} />
           <Route path="/socials" component={Socials} />
+          <Route path="/community-board" component={CommunityBoard} />
           <Route path="/whitepaper" component={Whitepaper} />
           <Route component={NotFound} />
         </Switch>

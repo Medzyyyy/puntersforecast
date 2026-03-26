@@ -186,17 +186,17 @@ export function Header({ onMenuClick }: HeaderProps) {
                       Settings
                     </Link>
                   </DropdownMenuItem>
-                  {((user as any)?.isAdmin || (user as any)?.isModerator) && (
+                  {(user?.isAdmin || user?.isModerator) && (
                     <>
                       <DropdownMenuSeparator />
-                      {(user as any)?.isAdmin && (
+                      {user?.isAdmin && (
                         <DropdownMenuItem asChild>
                           <Link href="/admin" data-testid="link-admin-panel">
                             Admin Panel
                           </Link>
                         </DropdownMenuItem>
                       )}
-                      {(user as any)?.isModerator && (
+                      {user?.isModerator && (
                         <DropdownMenuItem asChild>
                           <Link href="/moderator" data-testid="link-moderator-panel">
                             Moderator

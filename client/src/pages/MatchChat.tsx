@@ -67,8 +67,8 @@ export default function MatchChat() {
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [chatPostAsRole, setChatPostAsRole] = useState<PostAsRole>("self");
 
-  const isAdmin = !!(currentUser as any)?.isAdmin;
-  const isModerator = !!(currentUser as any)?.isModerator;
+  const isAdmin = !!currentUser?.isAdmin;
+  const isModerator = !!currentUser?.isModerator;
   const [guestUsername, setGuestUsername] = useState<string>(() => {
     return localStorage.getItem("guestUsername") || "";
   });

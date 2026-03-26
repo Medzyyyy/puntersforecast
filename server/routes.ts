@@ -7760,6 +7760,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // ==== Community Board Routes ====
+  app.get('/api/community-board', async (req: any, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const offset = parseInt(req.query.offset as string) || 0;
+      const posts = await storage.getCommunityPosts({ limit, offset });
+      // Enrich with author username
+      const enriched = await Promise.all(posts.map(async (post) => {
+        let authorUsername: string | null = null;
+        if (post.authorId && !post.isAnonymous) {
+          const author = await storage.getUser(post.authorId);
+          authorUsername = author?.username ?? null;
+        }
+        return { ...post, authorUsername };
+      }));
+      res.json(enriched);
+    } catch (error: any) {
+      console.error('Error fetching community board posts:', error);
+      res.status(500).json({ error: 'Failed to fetch posts' });
+    }
+  });
+
+  app.post('/api/community-board', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const { content, isAnonymous, postAsRole } = req.body;
+      if (!content || typeof content !== 'string' || content.trim().length === 0) {
+        return res.status(400).json({ error: 'Content is required' });
+      }
+      if (content.length > 2000) {
+        return res.status(400).json({ error: 'Content must be 2000 characters or less' });
+      }
+
+      let validatedRole: string | null = null;
+      if (postAsRole && userId) {
+        const user = await storage.getUser(userId);
+        if (postAsRole === 'admin' && user?.isAdmin) {
+          validatedRole = 'admin';
+        } else if (postAsRole === 'moderator' && (user?.isModerator || user?.isAdmin)) {
+          validatedRole = 'moderator';
+        }
+      }
+
+      const post = await storage.createCommunityPost({
+        authorId: userId || null,
+        content: content.trim(),
+        isAnonymous: !!isAnonymous,
+        postAsRole: validatedRole,
+      });
+      res.status(201).json(post);
+    } catch (error: any) {
+      console.error('Error creating community board post:', error);
+      res.status(500).json({ error: 'Failed to create post' });
+    }
+  });
+
+  app.delete('/api/community-board/:postId', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+      const user = await storage.getUser(userId);
+      if (!user?.isAdmin && !user?.isModerator) {
+        return res.status(403).json({ error: 'Admin or moderator access required' });
+      }
+      await storage.deleteCommunityPost(req.params.postId);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error('Error deleting community board post:', error);
+      res.status(500).json({ error: 'Failed to delete post' });
+    }
+  });
+
   initializeCronJobs();
 
   return httpServer;

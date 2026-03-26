@@ -1418,3 +1418,23 @@ export const eplMatchStats = pgTable("epl_match_stats", {
 
 export type EplMatchStat = typeof eplMatchStats.$inferSelect;
 export type InsertEplMatchStat = typeof eplMatchStats.$inferInsert;
+
+// Community Board posts (public board, optional anonymous, admin/mod can delete)
+export const communityPosts = pgTable("community_posts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  authorId: varchar("author_id").references(() => users.id),
+  content: text("content").notNull(),
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
+  postAsRole: varchar("post_as_role"),
+  upvotes: integer("upvotes").notNull().default(0),
+  downvotes: integer("downvotes").notNull().default(0),
+  deletedAt: timestamp("deleted_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_community_posts_author").on(table.authorId),
+  index("idx_community_posts_created").on(table.createdAt),
+]);
+
+export type CommunityPost = typeof communityPosts.$inferSelect;
+export type InsertCommunityPost = typeof communityPosts.$inferInsert;
+export const insertCommunityPostSchema = createInsertSchema(communityPosts).omit({ id: true, createdAt: true, deletedAt: true, upvotes: true, downvotes: true });

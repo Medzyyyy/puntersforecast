@@ -129,6 +129,8 @@ import {
   referralFlags,
   type ReferralFlag,
   type InsertReferralFlag,
+  communityPosts,
+  type CommunityPost,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -403,6 +405,11 @@ export interface IStorage {
   getReferralStats(userId: string): Promise<{ pending: number; completed: number; total: number }>;
   backfillReferralCodes(): Promise<number>;
   tryCompleteReferral(referralId: string, referrerId: string): Promise<{ completed: boolean; reason?: string }>;
+
+  // Community Board
+  createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null }): Promise<CommunityPost>;
+  getCommunityPosts(options?: { limit?: number; offset?: number }): Promise<CommunityPost[]>;
+  deleteCommunityPost(postId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3850,6 +3857,32 @@ export class DatabaseStorage implements IStorage {
 
       return { completed: true };
     });
+  }
+
+  // Community Board implementations
+  async createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null }): Promise<CommunityPost> {
+    const [post] = await db.insert(communityPosts).values({
+      authorId: data.authorId,
+      content: data.content,
+      isAnonymous: data.isAnonymous,
+      postAsRole: data.postAsRole ?? null,
+    }).returning();
+    return post;
+  }
+
+  async getCommunityPosts(options?: { limit?: number; offset?: number }): Promise<CommunityPost[]> {
+    return await db.select()
+      .from(communityPosts)
+      .where(sql`${communityPosts.deletedAt} IS NULL`)
+      .orderBy(desc(communityPosts.createdAt))
+      .limit(options?.limit ?? 50)
+      .offset(options?.offset ?? 0);
+  }
+
+  async deleteCommunityPost(postId: string): Promise<void> {
+    await db.update(communityPosts)
+      .set({ deletedAt: new Date() })
+      .where(eq(communityPosts.id, postId));
   }
 }
 
