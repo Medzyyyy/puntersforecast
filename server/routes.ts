@@ -1452,8 +1452,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!['weekly', 'monthly'].includes(competitionType)) {
         return res.status(400).json({ message: "Invalid competition type" });
       }
-      if (!['paypal', 'gcash'].includes(paymentMethod)) {
-        return res.status(400).json({ message: "Invalid payment method" });
+      if (!['paypal'].includes(paymentMethod)) {
+        return res.status(400).json({ message: "Invalid payment method. Only PayPal is supported." });
       }
 
       const existing = await storage.getPrizeClaimByCompetitionId(competitionId);
@@ -7785,12 +7785,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/community-board', async (req: any, res) => {
     try {
       const userId = req.session?.userId;
-      const { content, isAnonymous, postAsRole } = req.body;
-      if (!content || typeof content !== 'string' || content.trim().length === 0) {
-        return res.status(400).json({ error: 'Content is required' });
+      if (!userId) {
+        return res.status(401).json({ error: 'Authentication required' });
       }
-      if (content.length > 2000) {
-        return res.status(400).json({ error: 'Content must be 2000 characters or less' });
+      const { content, isAnonymous, postAsRole } = req.body;
+      if (!content || typeof content !== 'string' || content.trim().length < 10) {
+        return res.status(400).json({ error: 'Content must be at least 10 characters' });
+      }
+      if (content.trim().length > 1000) {
+        return res.status(400).json({ error: 'Content must be 1000 characters or less' });
       }
 
       let validatedRole: string | null = null;

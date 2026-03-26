@@ -1362,7 +1362,7 @@ export const prizeClaims = pgTable("prize_claims", {
   competitionType: varchar("competition_type").notNull(), // 'weekly' | 'monthly'
   competitionId: varchar("competition_id").notNull(), // ID from weekly_winners or monthly_winners
   prizeAmount: real("prize_amount").notNull(),
-  paymentMethod: varchar("payment_method").notNull(), // 'paypal' | 'gcash'
+  paymentMethod: varchar("payment_method").notNull(), // 'paypal'
   paymentHandle: varchar("payment_handle").notNull(), // email or phone number
   status: varchar("status").notNull().default('pending'), // 'pending' | 'paid' | 'rejected'
   adminNote: text("admin_note"),

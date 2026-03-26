@@ -78,12 +78,12 @@ export default function CommunityBoard() {
       showLoginModal();
       return;
     }
-    if (!content.trim()) {
-      toast({ title: "Error", description: "Message cannot be empty.", variant: "destructive" });
+    if (content.trim().length < 10) {
+      toast({ title: "Error", description: "Message must be at least 10 characters.", variant: "destructive" });
       return;
     }
-    if (content.length > 2000) {
-      toast({ title: "Error", description: "Message must be 2000 characters or less.", variant: "destructive" });
+    if (content.trim().length > 1000) {
+      toast({ title: "Error", description: "Message must be 1000 characters or less.", variant: "destructive" });
       return;
     }
     createPostMutation.mutate();
@@ -111,10 +111,10 @@ export default function CommunityBoard() {
       <Card>
         <CardContent className="pt-4 space-y-3">
           <Textarea
-            placeholder={isAuthenticated ? "Share something with the community..." : "Sign in to post a message."}
+            placeholder={isAuthenticated ? "Share something with the community... (10–1000 characters)" : "Sign in to post a message."}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            maxLength={2000}
+            maxLength={1000}
             rows={3}
             disabled={!isAuthenticated}
             className="resize-none font-mono text-sm"
@@ -156,7 +156,7 @@ export default function CommunityBoard() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono text-muted-foreground">
-                {content.length}/2000
+                {content.length}/1000
               </span>
               {isAuthenticated ? (
                 <Button
