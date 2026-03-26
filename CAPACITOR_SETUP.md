@@ -36,7 +36,13 @@ The URL is baked in at build time. Before building:
 1. Open `android/app/src/main/assets/capacitor.config.json`
 2. Confirm or update the `"server"` section if needed
 
-Alternatively, rebuild the web assets pointing to your production URL by running this from the project root on your computer (requires Node.js):
+Rebuild the web assets pointing to your production URL by running this from the project root on your computer (requires Node.js):
+
+```bash
+PRODUCTION_URL=https://your-app-name.replit.app npm run build:mobile
+```
+
+Or equivalently:
 
 ```bash
 PRODUCTION_URL=https://your-app-name.replit.app bash build-mobile.sh

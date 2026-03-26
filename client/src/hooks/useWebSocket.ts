@@ -13,8 +13,17 @@ export function useWebSocket() {
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
 
   useEffect(() => {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    function getWebSocketUrl(): string {
+      const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
+      if (apiBaseUrl) {
+        const wsProtocol = apiBaseUrl.startsWith("https://") ? "wss:" : "ws:";
+        const host = apiBaseUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
+        return `${wsProtocol}//${host}/ws`;
+      }
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${protocol}//${window.location.host}/ws`;
+    }
+    const wsUrl = getWebSocketUrl();
 
     function connect() {
       const ws = new WebSocket(wsUrl);
