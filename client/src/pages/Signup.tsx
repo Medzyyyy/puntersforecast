@@ -9,9 +9,13 @@ export default function Signup() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const refCode = params.get("ref") || "";
+    // Navigate first, then open modal after the route has settled
     navigate("/");
-    showSignupModal(refCode);
-  }, []);
+    const timer = setTimeout(() => {
+      showSignupModal(refCode);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }
