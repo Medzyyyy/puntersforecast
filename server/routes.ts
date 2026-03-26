@@ -1844,7 +1844,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         referralCode,
         stats,
-        shareUrl: `https://puntersforecast.replit.app/signup?ref=${referralCode}`,
+        shareUrl: `https://www.puntersforecast.com/signup?ref=${referralCode}`,
       });
     } catch (error) {
       console.error("Error fetching referral info:", error);
