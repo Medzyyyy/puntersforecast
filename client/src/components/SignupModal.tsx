@@ -24,11 +24,9 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuthModal } from "@/contexts/AuthModalContext";
-import emojiRegexLib from "emoji-regex";
 
 function containsEmoji(text: string): boolean {
-  const emojiRegex = emojiRegexLib();
-  return emojiRegex.test(text);
+  return /\p{Emoji}/u.test(text);
 }
 
 const signupSchema = z.object({

@@ -17,11 +17,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import emojiRegexLib from "emoji-regex";
 
 function containsEmoji(text: string): boolean {
-  const emojiRegex = emojiRegexLib();
-  return emojiRegex.test(text);
+  return /\p{Emoji}/u.test(text);
 }
 
 const signupSchema = z.object({

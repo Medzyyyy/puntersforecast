@@ -115,7 +115,9 @@ function Router() {
       
       <CookieBanner />
       <LoginModal />
-      <SignupModal />
+      <ErrorBoundary fallback={<></>}>
+        <SignupModal />
+      </ErrorBoundary>
       <CompetitionModal />
     </div>
   );
