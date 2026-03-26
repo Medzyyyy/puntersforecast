@@ -1341,6 +1341,8 @@ export class DatabaseStorage implements IStorage {
       now.getUTCDate(),
       23, 59, 59, 999
     ));
+    // Don't show LIVE/SCHEDULED matches that started more than 48h ago (stale/stuck)
+    const cutoff48h = new Date(now.getTime() - 48 * 60 * 60 * 1000);
 
     const result = await db
       .select({
@@ -1364,7 +1366,10 @@ export class DatabaseStorage implements IStorage {
             gte(matches.startTime, todayStart),
             lte(matches.startTime, todayEnd)
           ),
-          inArray(matches.status, ['LIVE', 'SCHEDULED'])
+          and(
+            inArray(matches.status, ['LIVE', 'SCHEDULED']),
+            gte(matches.startTime, cutoff48h)
+          )
         )
       ))
       .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`));

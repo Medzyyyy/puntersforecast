@@ -6206,6 +6206,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/admin/cleanup-stale-matches', isAuthenticated, async (req: any, res) => {
+    try {
+      const adminId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      const adminUser = await storage.getUser(adminId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin only" });
+
+      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      const allMatches = await storage.getMatches();
+      const staleMatches = allMatches.filter(m =>
+        (m.status === 'LIVE' || m.status === 'SCHEDULED') &&
+        new Date(m.startTime) < cutoff
+      );
+
+      for (const match of staleMatches) {
+        await storage.updateMatch(match.id, { status: 'FINAL' });
+        console.log(`[ADMIN] Marked stale match ${match.id} (${match.startTime}) as FINAL`);
+      }
+
+      res.json({ success: true, cleaned: staleMatches.length, matchIds: staleMatches.map(m => m.id) });
+    } catch (error) {
+      console.error("Error cleaning stale matches:", error);
+      res.status(500).json({ message: "Failed to clean stale matches" });
+    }
+  });
+
   app.post('/api/admin/generate-prediction/:matchId', isAuthenticated, async (req: any, res) => {
     try {
       const { matchId } = req.params;

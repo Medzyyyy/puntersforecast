@@ -197,6 +197,18 @@ export default function Admin() {
     },
   });
 
+  const cleanupStaleMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/cleanup-stale-matches', {});
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: `Cleaned ${data.cleaned} stale match${data.cleaned !== 1 ? 'es' : ''}` });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/stats'] });
+    },
+    onError: () => toast({ title: "Cleanup failed", variant: "destructive" }),
+  });
+
   // Check if current user is admin
   if (!currentUser || !currentUser.isAdmin) {
     return (
@@ -303,6 +315,36 @@ export default function Admin() {
             </Card>
           </div>
         )}
+
+        {/* Maintenance */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="font-mono flex items-center gap-2">
+              <Shield className="w-5 h-5" />
+              MAINTENANCE
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <p className="font-mono text-sm font-semibold">Clean Stale Match Chats</p>
+                <p className="text-xs text-muted-foreground font-mono">
+                  Mark LIVE/SCHEDULED matches older than 48h as FINAL so they stop appearing in chat lists
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono shrink-0"
+                disabled={cleanupStaleMutation.isPending}
+                onClick={() => cleanupStaleMutation.mutate()}
+                data-testid="button-cleanup-stale-matches"
+              >
+                {cleanupStaleMutation.isPending ? "Cleaning…" : "Clean Up"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Prize Claims */}
         <Card data-testid="card-prize-claims">
