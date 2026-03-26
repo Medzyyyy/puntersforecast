@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -25,35 +25,29 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 
-function containsEmoji(text: string): boolean {
-  return /\p{Emoji}/u.test(text);
-}
-
-const signupSchema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
-  email: z.string().email("Invalid email address"),
-  username: z.string().optional().refine((val) => !val || !containsEmoji(val), {
-    message: "Username cannot contain emojis",
-  }),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-  confirmPassword: z.string(),
-  referralCode: z.string().optional(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-});
+const signupSchema = z
+  .object({
+    firstName: z.string().min(1, "First name is required"),
+    lastName: z.string().min(1, "Last name is required"),
+    email: z.string().email("Invalid email address"),
+    username: z.string().optional(),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string(),
+    referralCode: z.string().optional(),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: "Passwords don't match",
+    path: ["confirmPassword"],
+  });
 
 type SignupForm = z.infer<typeof signupSchema>;
 
 export function SignupModal() {
-  const { isSignupModalOpen, hideSignupModal, showLoginModal, signupModalReferralCode } = useAuthModal();
+  const { isSignupModalOpen, hideSignupModal, showLoginModal, signupModalReferralCode } =
+    useAuthModal();
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const [generatedUsername, setGeneratedUsername] = useState<string | null>(null);
-  const [usernameWasGenerated, setUsernameWasGenerated] = useState(false);
-  const [referralValid, setReferralValid] = useState<boolean | null>(null);
-  const [referrerName, setReferrerName] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
 
   const form = useForm<SignupForm>({
     resolver: zodResolver(signupSchema),
@@ -64,85 +58,41 @@ export function SignupModal() {
       username: "",
       password: "",
       confirmPassword: "",
-      referralCode: "",
+      referralCode: signupModalReferralCode || "",
     },
   });
 
-  useEffect(() => {
-    if (isSignupModalOpen && signupModalReferralCode) {
-      form.setValue("referralCode", signupModalReferralCode.toUpperCase());
-    }
-  }, [isSignupModalOpen, signupModalReferralCode, form]);
-
-  useEffect(() => {
-    if (!isSignupModalOpen) {
-      form.reset();
-      setGeneratedUsername(null);
-      setReferralValid(null);
-      setReferrerName(null);
-    }
-  }, [isSignupModalOpen, form]);
-
-  const referralCode = form.watch("referralCode");
-
-  useEffect(() => {
-    const validateCode = async () => {
-      if (!referralCode || referralCode.length < 4) {
-        setReferralValid(null);
-        setReferrerName(null);
-        return;
-      }
-      try {
-        const response = await fetch(`/api/referrals/validate/${referralCode}`);
-        const data = await response.json();
-        setReferralValid(data.valid);
-        setReferrerName(data.referrerUsername || null);
-      } catch {
-        setReferralValid(null);
-      }
-    };
-    const timeout = setTimeout(validateCode, 500);
-    return () => clearTimeout(timeout);
-  }, [referralCode]);
-
   const signupMutation = useMutation({
     mutationFn: async (data: SignupForm) => {
-      const response = await apiRequest("POST", "/api/auth/signup", {
+      const res = await apiRequest("POST", "/api/auth/signup", {
         firstName: data.firstName,
         lastName: data.lastName,
         email: data.email,
-        username: data.username,
+        username: data.username || undefined,
         password: data.password,
         referralCode: data.referralCode || undefined,
       });
-      return response.json();
+      return res.json();
     },
     onSuccess: (data: any) => {
       if (!data?.user) {
         toast({ title: "Signup error", description: "Invalid server response", variant: "destructive" });
         return;
       }
-
-      setGeneratedUsername(data.user.username);
-      setUsernameWasGenerated(data.usernameGenerated || false);
-
-      if (data.referralBonus) {
-        toast({ title: "Referral Bonus!", description: "You earned 1 bonus star for using a referral code!" });
-      }
-
       toast({
         title: "Account created!",
         description: data.usernameGenerated
-          ? `Your AI-generated username is: ${data.user.username}`
+          ? `Your username is: ${data.user.username}`
           : `Welcome, ${data.user.username}!`,
       });
-
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-
+      setSuccess(true);
       setTimeout(() => {
         hideSignupModal();
+        setSuccess(false);
+        form.reset();
         navigate("/");
-      }, 2000);
+      }, 1500);
     },
     onError: (error: any) => {
       toast({
@@ -153,32 +103,27 @@ export function SignupModal() {
     },
   });
 
-  const onSubmit = (data: SignupForm) => signupMutation.mutate(data);
-
   const handleOpenChange = (open: boolean) => {
-    if (!open) hideSignupModal();
+    if (!open) {
+      hideSignupModal();
+      setSuccess(false);
+      form.reset();
+    }
   };
+
+  const onSubmit = (data: SignupForm) => signupMutation.mutate(data);
 
   return (
     <Dialog open={isSignupModalOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        {generatedUsername ? (
+        {success ? (
           <>
             <DialogHeader>
-              <DialogTitle className="font-mono text-2xl">Welcome to PuntersForecast!</DialogTitle>
-              <DialogDescription className="font-mono">Your account has been created</DialogDescription>
+              <DialogTitle className="font-mono text-2xl">Welcome!</DialogTitle>
+              <DialogDescription className="font-mono">
+                Your account has been created. Redirecting…
+              </DialogDescription>
             </DialogHeader>
-            <div className="text-center space-y-2 py-4">
-              <p className="text-muted-foreground font-mono">
-                {usernameWasGenerated ? "Your AI-generated username:" : "Your username:"}
-              </p>
-              <p className="text-2xl font-mono font-bold" data-testid="text-generated-username-modal">
-                {generatedUsername}
-              </p>
-              <p className="text-sm text-muted-foreground font-mono">
-                Redirecting you to start predicting...
-              </p>
-            </div>
           </>
         ) : (
           <>
@@ -239,14 +184,12 @@ export function SignupModal() {
                   name="username"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="font-mono">Username <span className="text-muted-foreground">(Optional)</span></FormLabel>
+                      <FormLabel className="font-mono">
+                        Username{" "}
+                        <span className="text-muted-foreground">(optional — AI picks one if blank)</span>
+                      </FormLabel>
                       <FormControl>
-                        <Input
-                          {...field}
-                          className="font-mono"
-                          placeholder="Leave empty for AI-generated"
-                          data-testid="input-modal-username"
-                        />
+                        <Input {...field} className="font-mono" data-testid="input-modal-username" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -286,11 +229,14 @@ export function SignupModal() {
                   name="referralCode"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="font-mono">Referral Code <span className="text-muted-foreground">(Optional)</span></FormLabel>
+                      <FormLabel className="font-mono">
+                        Referral Code{" "}
+                        <span className="text-muted-foreground">(optional)</span>
+                      </FormLabel>
                       <FormControl>
                         <Input
                           {...field}
-                          value={field.value?.toUpperCase() || ""}
+                          value={(field.value ?? "").toUpperCase()}
                           onChange={(e) => field.onChange(e.target.value.toUpperCase())}
                           placeholder="Enter friend's code"
                           className="font-mono uppercase"
@@ -298,15 +244,6 @@ export function SignupModal() {
                           data-testid="input-modal-referral-code"
                         />
                       </FormControl>
-                      {referralCode && referralCode.length >= 4 && (
-                        <p className={`text-xs font-mono ${referralValid ? "text-green-600" : referralValid === false ? "text-red-500" : "text-muted-foreground"}`}>
-                          {referralValid
-                            ? `Valid code! Referred by ${referrerName}`
-                            : referralValid === false
-                              ? "Invalid referral code"
-                              : "Checking..."}
-                        </p>
-                      )}
                       <FormMessage />
                     </FormItem>
                   )}
@@ -315,11 +252,11 @@ export function SignupModal() {
                 <div className="space-y-2">
                   <Button
                     type="submit"
-                    className="w-full font-mono"
+                    className="w-full font-mono hover-elevate active-elevate-2"
                     disabled={signupMutation.isPending}
                     data-testid="button-modal-signup"
                   >
-                    {signupMutation.isPending ? "Creating account..." : "Sign Up"}
+                    {signupMutation.isPending ? "Creating account…" : "Sign Up"}
                   </Button>
 
                   <p className="text-sm text-center text-muted-foreground font-mono">
