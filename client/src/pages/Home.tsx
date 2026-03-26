@@ -273,7 +273,7 @@ export default function Home() {
                               <Trophy className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
                               <div>
                                 <div className="font-mono text-xs font-bold">WIN CASH PRIZES</div>
-                                <div className="font-mono text-xs text-muted-foreground">$10 weekly · $20 monthly · Paid via PayPal or GCash</div>
+                                <div className="font-mono text-xs text-muted-foreground">$10 weekly · $20 monthly · Paid via PayPal</div>
                               </div>
                             </div>
                           </div>

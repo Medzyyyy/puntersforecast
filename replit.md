@@ -40,7 +40,8 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **NBA Prop Tips Feature:** Player prop tips for NBA matchups, displaying player name, stat type, line, and OVER/UNDER pick, with confidence % and rationale.
 *   **Free AI Analysis:** AI analysis is completely free and accessible to all visitors without login or subscription.
 *   **Moderator Tips System:** Manual betting tips created and tracked by moderators with units profit/loss tracking. Supports multiple tip types (moneyline, spread, totals, props, parlays) across all leagues. Features include performance stats banner (W-L-P record, win rate, units P/L), pending tips display, recent results table, and moderator controls for creating and grading tips (won/lost/push/void).
-*   **Prize Claim Flow:** Winners submit PayPal email or GCash number via a claim dialog on the Victory Log page. Claims stored in `prize_claims` table with status tracking (pending/paid/rejected). Admin dashboard shows all pending claims with Mark Paid / Reject controls. First-time visitor onboarding banner explains the AGREE/DISAGREE → stars → prizes loop and is dismissable via localStorage.
+*   **Prize Claim Flow:** Winners are displayed on the Victory Log page with a message to contact the admin to collect prizes. Prizes are paid via PayPal only. The `prize_claims` table exists in the DB but is no longer used in the UI — admin handles payouts manually. First-time visitor onboarding banner explains the AGREE/DISAGREE → stars → prizes loop and is dismissable via localStorage.
+*   **Community Board:** A public suggestions/feedback board at `/community` with optional anonymity and admin/moderator moderation. Uses the `community_posts` table. Replaces the former Achievements nav item. Posts visible to all; submission requires login; admins/mods can delete posts.
 
 ### External Dependencies
 

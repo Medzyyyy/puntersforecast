@@ -111,7 +111,7 @@ export default function Terms() {
                 <div>
                   <h3 className="font-mono font-semibold mb-2">6.2 Cash Prizes</h3>
                   <p className="text-muted-foreground leading-relaxed">
-                    Starting April 1, 2026, PuntersForecast awards cash prizes to top-ranked users in Weekly ($10) and Monthly ($20) competitions. Prizes are paid via PayPal or GCash. Winners are determined by star count at the end of each competition period. We reserve the right to verify eligibility, request identity confirmation, and withhold prizes from accounts that violate these Terms or where fraud is suspected. Prize availability may vary by region depending on applicable local laws.
+                    Starting April 1, 2026, PuntersForecast awards cash prizes to top-ranked users in Weekly ($10) and Monthly ($20) competitions. Prizes are paid via PayPal. Winners are determined by star count at the end of each competition period. We reserve the right to verify eligibility, request identity confirmation, and withhold prizes from accounts that violate these Terms or where fraud is suspected. Prize availability may vary by region depending on applicable local laws.
                   </p>
                 </div>
 

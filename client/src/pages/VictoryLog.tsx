@@ -1,18 +1,11 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { Trophy, Sparkles, Calendar, Clock, DollarSign, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Trophy, Sparkles, Calendar, Clock } from "lucide-react";
 import { RankTag } from "@/components/RankTag";
 import { format, differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
-import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
 
 interface WeeklyWinner {
   id: string;
@@ -57,22 +50,8 @@ interface MonthlyCompetitionData {
   };
 }
 
-interface PrizeClaim {
-  id: string;
-  userId: string;
-  competitionType: string;
-  competitionId: string;
-  prizeAmount: number;
-  paymentMethod: string;
-  paymentHandle: string;
-  status: string;
-  adminNote: string | null;
-  createdAt: string;
-}
-
 export default function VictoryLog() {
   const { user, isAuthenticated } = useAuth();
-  const { toast } = useToast();
 
   const { data: weeklyWinners, isLoading: isLoadingWeekly } = useQuery<WeeklyWinner[]>({
     queryKey: ['/api/victory-log'],
@@ -86,22 +65,7 @@ export default function VictoryLog() {
     queryKey: ['/api/competitions/monthly/current'],
   });
 
-  const { data: userClaims, refetch: refetchClaims } = useQuery<PrizeClaim[]>({
-    queryKey: ['/api/user/prize-claims'],
-    enabled: isAuthenticated,
-  });
-
   const [timeLeft, setTimeLeft] = useState<string>("");
-
-  // Claim dialog state
-  const [claimDialog, setClaimDialog] = useState<{
-    open: boolean;
-    competitionId: string;
-    competitionType: 'weekly' | 'monthly';
-    prizeAmount: number;
-  } | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<string>("paypal");
-  const [paymentHandle, setPaymentHandle] = useState<string>("");
 
   useEffect(() => {
     if (!currentMonth?.metadata?.endDate) return;
@@ -133,101 +97,12 @@ export default function VictoryLog() {
     return () => clearInterval(interval);
   }, [currentMonth]);
 
-  const claimMutation = useMutation({
-    mutationFn: async (data: {
-      competitionType: string;
-      competitionId: string;
-      prizeAmount: number;
-      paymentMethod: string;
-      paymentHandle: string;
-    }) => {
-      return await apiRequest('POST', '/api/prize-claims', data);
-    },
-    onSuccess: () => {
-      toast({
-        title: "Claim submitted!",
-        description: "We'll send your prize within 48 hours. Check back here for status updates.",
-      });
-      setClaimDialog(null);
-      setPaymentHandle("");
-      setPaymentMethod("paypal");
-      refetchClaims();
-      queryClient.invalidateQueries({ queryKey: ['/api/user/prize-claims'] });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Claim failed",
-        description: error?.message || "Could not submit your claim. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleSubmitClaim = () => {
-    if (!claimDialog) return;
-    if (!paymentHandle.trim()) {
-      toast({ title: "Enter your payment details", variant: "destructive" });
-      return;
-    }
-    claimMutation.mutate({
-      competitionType: claimDialog.competitionType,
-      competitionId: claimDialog.competitionId,
-      prizeAmount: claimDialog.prizeAmount,
-      paymentMethod,
-      paymentHandle,
-    });
-  };
-
-  const getClaimForCompetition = (competitionId: string) =>
-    userClaims?.find((c) => c.competitionId === competitionId);
-
   const currentWeeklyChampion = weeklyWinners && weeklyWinners.length > 0 ? weeklyWinners[weeklyWinners.length - 1] : null;
   const latestMonthlyWinner = monthlyWinners && monthlyWinners.length > 0 ? monthlyWinners[0] : null;
   const currentMonthlyLeader = currentMonth?.leaderboard?.[0];
 
   const currentUserId = (user as any)?.id || (user as any)?.claims?.sub;
 
-  const ClaimBadge = ({ competitionId, prizeAmount, competitionType }: { competitionId: string; prizeAmount: number; competitionType: 'weekly' | 'monthly' }) => {
-    const claim = getClaimForCompetition(competitionId);
-
-    if (claim) {
-      if (claim.status === 'paid') {
-        return (
-          <div className="flex items-center gap-2 text-green-500 font-mono text-sm" data-testid="text-claim-paid">
-            <CheckCircle2 className="w-4 h-4" />
-            Prize paid via {claim.paymentMethod === 'paypal' ? 'PayPal' : 'GCash'}
-          </div>
-        );
-      }
-      if (claim.status === 'rejected') {
-        return (
-          <div className="flex items-center gap-2 text-destructive font-mono text-sm" data-testid="text-claim-rejected">
-            <XCircle className="w-4 h-4" />
-            Claim rejected{claim.adminNote ? `: ${claim.adminNote}` : ''}
-          </div>
-        );
-      }
-      return (
-        <div className="flex items-center gap-2 text-yellow-500 font-mono text-sm" data-testid="text-claim-pending">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Claim pending — payment within 48h
-        </div>
-      );
-    }
-
-    return (
-      <Button
-        variant="default"
-        size="sm"
-        className="font-mono"
-        data-testid={`button-claim-prize-${competitionType}`}
-        onClick={() => setClaimDialog({ open: true, competitionId, competitionType, prizeAmount })}
-      >
-        <DollarSign className="w-4 h-4 mr-1" />
-        Claim ${prizeAmount} Prize
-      </Button>
-    );
-  };
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-2xl">
@@ -311,12 +186,7 @@ export default function VictoryLog() {
 
                   {isAuthenticated && currentUserId === currentWeeklyChampion.userId && (
                     <div className="pt-2 border-t border-yellow-500/20">
-                      <p className="text-xs text-muted-foreground font-mono mb-3">You won this week's prize!</p>
-                      <ClaimBadge
-                        competitionId={currentWeeklyChampion.id}
-                        prizeAmount={10}
-                        competitionType="weekly"
-                      />
+                      <p className="text-xs text-yellow-500 font-mono font-bold">You won this week's prize! Contact us to collect.</p>
                     </div>
                   )}
                 </CardContent>
@@ -365,13 +235,6 @@ export default function VictoryLog() {
                               {winner.stars}★
                             </div>
                           </div>
-                          {isAuthenticated && currentUserId === winner.userId && (
-                            <ClaimBadge
-                              competitionId={winner.id}
-                              prizeAmount={10}
-                              competitionType="weekly"
-                            />
-                          )}
                         </div>
                       </div>
                     );
@@ -385,7 +248,7 @@ export default function VictoryLog() {
                   <li>• Weekly competition runs Monday-Sunday (ET timezone)</li>
                   <li>• Winner is automatically captured every Sunday at 11:59 PM</li>
                   <li>• #1 player on the weekly leaderboard wins $10 cash prize</li>
-                  <li>• Prize paid via PayPal or GCash within 48 hours of claim</li>
+                  <li>• Prize paid via PayPal within 48 hours of competition end</li>
                 </ul>
               </div>
             </>
@@ -519,12 +382,7 @@ export default function VictoryLog() {
 
                       {isAuthenticated && currentUserId === latestMonthlyWinner.userId && (
                         <div className="pt-2 border-t border-yellow-500/20">
-                          <p className="text-xs text-muted-foreground font-mono mb-3">You won last month's prize!</p>
-                          <ClaimBadge
-                            competitionId={latestMonthlyWinner.id}
-                            prizeAmount={20}
-                            competitionType="monthly"
-                          />
+                          <p className="text-xs text-yellow-500 font-mono font-bold">You won last month's prize! Contact us to collect.</p>
                         </div>
                       )}
                     </CardContent>
@@ -563,13 +421,6 @@ export default function VictoryLog() {
                                   {winner.stars}★
                                 </div>
                               </div>
-                              {isAuthenticated && currentUserId === winner.userId && (
-                                <ClaimBadge
-                                  competitionId={winner.id}
-                                  prizeAmount={20}
-                                  competitionType="monthly"
-                                />
-                              )}
                             </div>
                           </div>
                         ))}
@@ -599,7 +450,7 @@ export default function VictoryLog() {
                   <li>• Monthly competition runs from 1st to last day of each month (ET timezone)</li>
                   <li>• Winner is automatically captured on last day of month at 11:59 PM</li>
                   <li>• #1 player on the monthly leaderboard wins $20 cash prize</li>
-                  <li>• Prize paid via PayPal or GCash within 48 hours of claim</li>
+                  <li>• Prize paid via PayPal within 48 hours of competition end</li>
                 </ul>
               </div>
             </>
@@ -607,85 +458,6 @@ export default function VictoryLog() {
         </TabsContent>
       </Tabs>
 
-      {/* Claim Prize Dialog */}
-      <Dialog
-        open={!!claimDialog?.open}
-        onOpenChange={(open) => {
-          if (!open) {
-            setClaimDialog(null);
-            setPaymentHandle("");
-            setPaymentMethod("paypal");
-          }
-        }}
-      >
-        <DialogContent className="max-w-sm font-mono" data-testid="dialog-claim-prize">
-          <DialogHeader>
-            <DialogTitle className="font-mono flex items-center gap-2">
-              <DollarSign className="w-5 h-5 text-yellow-500" />
-              Claim Your ${claimDialog?.prizeAmount} Prize
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4 pt-2">
-            <p className="text-sm text-muted-foreground">
-              Enter your payment details below. We'll send your cash prize within 48 hours.
-            </p>
-
-            <div className="space-y-2">
-              <Label htmlFor="payment-method" className="font-mono text-sm">Payment Method</Label>
-              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                <SelectTrigger id="payment-method" data-testid="select-payment-method">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="paypal">PayPal</SelectItem>
-                  <SelectItem value="gcash">GCash</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="payment-handle" className="font-mono text-sm">
-                {paymentMethod === 'paypal' ? 'PayPal Email Address' : 'GCash Mobile Number'}
-              </Label>
-              <Input
-                id="payment-handle"
-                placeholder={paymentMethod === 'paypal' ? 'you@example.com' : '+63 9XX XXX XXXX'}
-                value={paymentHandle}
-                onChange={(e) => setPaymentHandle(e.target.value)}
-                data-testid="input-payment-handle"
-              />
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <Button
-                variant="outline"
-                className="flex-1 font-mono"
-                onClick={() => {
-                  setClaimDialog(null);
-                  setPaymentHandle("");
-                  setPaymentMethod("paypal");
-                }}
-                data-testid="button-cancel-claim"
-              >
-                Cancel
-              </Button>
-              <Button
-                className="flex-1 font-mono"
-                onClick={handleSubmitClaim}
-                disabled={claimMutation.isPending || !paymentHandle.trim()}
-                data-testid="button-submit-claim"
-              >
-                {claimMutation.isPending ? (
-                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting...</>
-                ) : (
-                  'Submit Claim'
-                )}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

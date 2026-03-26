@@ -160,7 +160,7 @@ function WeeklyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">REWARD</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-yellow-500 font-bold">$10 cash prize</span> via PayPal or GCash</p>
+                <p>• <span className="text-yellow-500 font-bold">$10 cash prize</span> via PayPal</p>
                 <p>• <span className="text-yellow-500 font-bold">Trophy Badge</span> until next champion</p>
                 <p>• Winner announced in Victory Log</p>
                 <p>• Badge displayed on profile, chat, and leaderboards</p>
@@ -301,7 +301,7 @@ function MonthlyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
               <h3 className="text-purple-500 font-bold mb-2">REWARD</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-purple-500 font-bold">$20 cash prize</span> via PayPal or GCash</p>
+                <p>• <span className="text-purple-500 font-bold">$20 cash prize</span> via PayPal</p>
                 <p>• <span className="text-purple-500 font-bold">Crown Badge</span> until next champion</p>
                 <p>• Winner announced in Victory Log</p>
                 <p>• Badge displayed on profile, chat, and leaderboards</p>
