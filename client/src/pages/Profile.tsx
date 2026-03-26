@@ -537,14 +537,12 @@ export default function Profile() {
                             >
                               {pick.wasCorrect ? "✓" : "✗"}
                             </span>
-                            {pick.starsDelta !== null && pick.starsDelta !== undefined && (
+                            {pick.starsDelta !== null && pick.starsDelta !== undefined && pick.starsDelta > 0 && (
                               <span
-                                className={`font-mono font-bold ${
-                                  pick.starsDelta > 0 ? "text-green-500" : pick.starsDelta < 0 ? "text-destructive" : "text-muted-foreground"
-                                }`}
+                                className="font-mono font-bold text-green-500"
                                 data-testid={`stars-delta-${i}`}
                               >
-                                {pick.starsDelta > 0 ? "+" : ""}{pick.starsDelta}★
+                                +{pick.starsDelta}★
                               </span>
                             )}
                           </>
