@@ -10,7 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "wouter";
-import { ExternalLink, Download, Trash2, Copy, Share2 } from "lucide-react";
+import { ExternalLink, Download, Trash2, Copy, Share2, Smartphone } from "lucide-react";
+import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { SiX, SiWhatsapp, SiFacebook } from "react-icons/si";
 import {
   AlertDialog,
@@ -219,6 +220,17 @@ export default function Settings() {
   };
 
   const canChangePassword = userData?.canChangePassword ?? false;
+  const { canInstall, isInstalled, promptInstall } = usePWAInstall();
+
+  const handleInstall = async () => {
+    const accepted = await promptInstall();
+    if (accepted) {
+      toast({
+        title: "App installed!",
+        description: "PuntersForecast has been added to your home screen.",
+      });
+    }
+  };
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-2xl">
@@ -249,6 +261,35 @@ export default function Settings() {
                 data-testid="switch-dark-mode"
               />
             </div>
+
+            {(canInstall || isInstalled) && (
+              <>
+                <Separator />
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5">
+                    <Label className="font-mono flex items-center gap-2">
+                      <Smartphone className="h-4 w-4" />
+                      Install App
+                    </Label>
+                    <div className="text-sm text-muted-foreground">
+                      {isInstalled
+                        ? "PuntersForecast is installed on this device"
+                        : "Add PuntersForecast to your home screen"}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleInstall}
+                    disabled={isInstalled}
+                    className="font-mono shrink-0"
+                    data-testid="button-install-pwa"
+                  >
+                    {isInstalled ? "Installed" : "Install"}
+                  </Button>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 
