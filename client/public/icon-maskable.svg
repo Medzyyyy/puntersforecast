@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <rect width="512" height="512" fill="#000000"/>
   <!-- Safe zone is central 80% for maskable icons -->
-  <text x="256" y="230" font-family="monospace, 'Courier New'" font-size="130" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="middle">PF</text>
-  <text x="256" y="340" font-family="monospace, 'Courier New'" font-size="38" font-weight="400" fill="#666666" text-anchor="middle" dominant-baseline="middle">FORECAST</text>
+  <text x="256" y="232" font-family="monospace, 'Courier New'" font-size="190" font-weight="900" fill="#ffffff" text-anchor="middle" dominant-baseline="middle" letter-spacing="16">PF</text>
+  <text x="256" y="362" font-family="monospace, 'Courier New'" font-size="34" font-weight="400" fill="#888888" text-anchor="middle" dominant-baseline="middle" letter-spacing="7">PUNTERSFORECAST</text>
 </svg>

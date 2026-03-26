@@ -81,12 +81,10 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Button>
           <Link href="/">
             <div className="flex flex-col items-center gap-0" data-testid="text-logo">
-              <div className="border-2 border-foreground px-2 py-0">
-                <span className="font-mono font-black text-base tracking-[0.18em] leading-tight select-none">
-                  PF
-                </span>
-              </div>
-              <span className="font-mono text-[7px] tracking-[0.22em] uppercase leading-tight text-foreground select-none">
+              <span className="font-mono font-black text-xl tracking-[0.18em] leading-tight select-none">
+                PF
+              </span>
+              <span className="font-mono text-[7px] tracking-[0.22em] uppercase leading-tight text-muted-foreground select-none">
                 PuntersForecast
               </span>
             </div>
