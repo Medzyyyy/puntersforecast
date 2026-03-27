@@ -3097,6 +3097,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           windowDays: 7,
         }));
 
+      // Fetch real cache freshness timestamp from team_score_bias
+      const cacheTs = await db.execute(sql`SELECT MAX(last_updated) AS ts FROM team_score_bias`);
+      const cacheLastUpdated = (cacheTs.rows[0] as any)?.ts ?? null;
+
       res.json({
         trend: trend.map(r => ({
           league: r.league,
@@ -3109,7 +3113,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           sampleCount: r.sampleCount,
         })),
         topBiasTeams: topBiasTop5,
-        cacheLastUpdated: new Date().toISOString(),
+        cacheLastUpdated,
       });
     } catch (error) {
       console.error("Error fetching score projection metrics:", error);

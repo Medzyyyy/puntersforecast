@@ -451,7 +451,7 @@ async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ 
       .where(and(eq(teamScoreBias.teamId, teamId), eq(teamScoreBias.league, league)))
       .limit(1);
 
-    if (cached.length > 0 && cached[0].sampleCount >= 3) {
+    if (cached.length > 0 && cached[0].sampleCount >= 5) {
       const row = cached[0];
       console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}): cached n=${row.sampleCount}, totalBias=${row.avgTotalBias.toFixed(2)}, spreadBias=${row.avgSpreadBias.toFixed(2)}`);
       return {
