@@ -386,34 +386,60 @@ export default function CompletedDetail() {
                 </div>
 
                 <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <div className="text-xs font-mono text-muted-foreground">
+                  <div className="text-xs font-mono text-muted-foreground space-y-1">
                     {(() => {
-                      const margin = Math.abs(spreadPred.predictedSpread);
-                      const favored = spreadPred.predictedSpread < 0 ? match.homeTeam : match.awayTeam;
+                      const predMargin = Math.abs(spreadPred.predictedSpread);
+                      const predFavored = spreadPred.predictedSpread < 0 ? match.homeTeam : match.awayTeam;
                       return (
-                        <span>
-                          Spread: <span className="text-foreground">{favored}</span> favored by{" "}
-                          <span className="text-foreground">{margin.toFixed(1)}</span> pts
-                        </span>
+                        <div>
+                          Pred margin:{" "}
+                          <span className="text-foreground">{predFavored} -{predMargin.toFixed(1)}</span>
+                        </div>
                       );
                     })()}
+                    {spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
+                      (() => {
+                        const actualDiff = (spreadPred.actualAwayScore ?? 0) - (spreadPred.actualHomeScore ?? 0);
+                        const actualFavored = actualDiff < 0 ? match.homeTeam : match.awayTeam;
+                        const actualMargin = Math.abs(actualDiff);
+                        return (
+                          <div>
+                            Actual margin:{" "}
+                            <span className="text-foreground">{actualFavored} -{actualMargin}</span>
+                          </div>
+                        );
+                      })()
+                    )}
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <div className="text-xs font-mono text-muted-foreground">
+                  <div className="text-xs font-mono text-muted-foreground space-y-1">
                     {spreadPred.aiTotalPick && spreadPred.marketTotalLine !== null ? (
-                      <span>
+                      <div>
                         O/U Pick:{" "}
                         <span className="text-foreground font-semibold">{spreadPred.aiTotalPick}</span>
-                        {" "}{spreadPred.marketTotalLine.toFixed(1)}{" "}
-                        <span className="opacity-60">(Machine proj. {spreadPred.predictedTotal.toFixed(0)})</span>
-                      </span>
+                        {" "}{spreadPred.marketTotalLine.toFixed(1)}
+                      </div>
                     ) : (
-                      <span>
+                      <div>
                         Projected Total:{" "}
                         <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)} pts</span>
-                      </span>
+                      </div>
+                    )}
+                    {spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
+                      <div>
+                        Pred total:{" "}
+                        <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)}</span>
+                        {" | "}Actual total:{" "}
+                        <span className="text-foreground">{(spreadPred.actualAwayScore ?? 0) + (spreadPred.actualHomeScore ?? 0)}</span>
+                        {spreadPred.marketTotalLine !== null && (
+                          <>
+                            {" | "}Line:{" "}
+                            <span className="text-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
                   {spreadPred.totalResult ? (
