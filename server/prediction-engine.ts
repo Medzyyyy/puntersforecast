@@ -1603,7 +1603,22 @@ TASK: Generate a prediction with the following structure:
    - NOTE: If analytics disagree with market (VALUE), this typically INCREASES confidence by 5-10%
 3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
-   VERDICT: [One blunt, memorable sentence about THIS specific game. It must name the decisive factor and the teams involved. NOT a generic formula like "[Team] will dominate [Team] with their superior Elo." INSTEAD, make it about the actual situation: player absences, a form crisis, a specific tactical mismatch, a road fatigue narrative — whatever is most true about this matchup. E.g., "With their starting center on the injury report and two road games in three days, Charlotte walk into this one as favorites in name only." Or: "Arsenal's set-piece machine against a Brighton side that conceded three headers last week is the kind of matchup that writes itself."]
+   VERDICT: [One blunt, memorable sentence about THIS specific game. Rules:
+   1. Name at least one specific player OR specific situation when player-level data is available in the analytics above. Generic team-level verdicts are not acceptable.
+   2. State the decisive factor — not just who wins, but WHY.
+   3. NEVER use a template formula like "[Team] will dominate [Team] with their superior Elo rating."
+
+   BAD VERDICT (too generic — rejected): "The Lakers will dominate the Clippers with their superior Elo rating."
+   GOOD VERDICT (NBA): "With Anthony Davis on the injury report and their backup centre logging 12 minutes of meaningful action all season, the Lakers walk into Staples missing their only real rim protection."
+
+   BAD VERDICT (too generic — rejected): "Manchester City will overpower Brentford through their superior quality."
+   GOOD VERDICT (EPL): "Erling Haaland against a Brentford backline missing their first-choice centre-back is the clearest mismatch of the weekend."
+
+   BAD VERDICT (too generic — rejected): "The Chiefs will dominate the Raiders with their superior record."
+   GOOD VERDICT (NFL): "Patrick Mahomes has thrown 11 touchdowns against zero interceptions in his last three meetings with Las Vegas, and the Raiders' pass rush ranked 28th in pressure rate last week."
+
+   BAD VERDICT (too generic — rejected): "The Dodgers will beat the Padres due to their better pitching."
+   GOOD VERDICT (MLB): "Clayton Kershaw against a Padres lineup that bats .198 against left-handed starters is exactly the kind of game where the analytics make the call easy."]
 
    📊 Key Metrics
    - [Most decisive stat with sharp context, e.g., "Warriors Home ORtg: 118.4 (Top 6 in NBA)"]
