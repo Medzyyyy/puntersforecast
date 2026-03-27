@@ -10,7 +10,7 @@ export function useWebSocket() {
   const wsRef = useRef<WebSocket | null>(null);
   const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null);
   const [userCounts, setUserCounts] = useState<Record<string, number>>({});
-  const [onlineCount, setOnlineCount] = useState<number>(0);
+  const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
 
   useEffect(() => {
@@ -46,7 +46,7 @@ export function useWebSocket() {
             }));
           }
 
-          // Handle global online count broadcast
+          // Handle global online count broadcast (data: { count: number })
           if (message.type === "online_count" && typeof message.data?.count === "number") {
             setOnlineCount(message.data.count);
           }

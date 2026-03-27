@@ -113,7 +113,8 @@ export default function Moderator() {
     enabled: isMod,
   });
 
-  const liveOnlineCount = wsOnlineCount > 0 ? wsOnlineCount : (onlineData?.count ?? 0);
+  // Use WS value when available (including valid 0), fall back to REST poll
+  const liveOnlineCount = wsOnlineCount !== null ? wsOnlineCount : (onlineData?.count ?? 0);
 
   const { data: activityStats } = useQuery<{ newUsersToday: number; newUsersThisWeek: number; newUsersThisMonth: number; totalUsers: number }>({
     queryKey: ['/api/admin/stats/activity'],

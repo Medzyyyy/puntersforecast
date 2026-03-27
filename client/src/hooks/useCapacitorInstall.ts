@@ -1,8 +1,18 @@
 import { useEffect } from "react";
 
+interface CapacitorGlobal {
+  isNativePlatform(): boolean;
+}
+
+declare global {
+  interface Window {
+    Capacitor?: CapacitorGlobal;
+  }
+}
+
 export function useCapacitorInstall() {
   useEffect(() => {
-    const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
+    const isNative = window.Capacitor?.isNativePlatform() === true;
     if (isNative) {
       const key = "pf_android_install_pinged";
       if (!localStorage.getItem(key)) {

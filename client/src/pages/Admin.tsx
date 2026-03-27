@@ -76,7 +76,8 @@ export default function Admin() {
     refetchInterval: 30000,
   });
 
-  const liveOnlineCount = wsOnlineCount > 0 ? wsOnlineCount : (onlineData?.count ?? 0);
+  // Use WS value when available (including valid 0), fall back to REST poll
+  const liveOnlineCount = wsOnlineCount !== null ? wsOnlineCount : (onlineData?.count ?? 0);
 
   const { data: installStats } = useQuery<InstallStats>({
     queryKey: ['/api/admin/stats/installs'],
