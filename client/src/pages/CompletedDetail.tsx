@@ -375,22 +375,9 @@ export default function CompletedDetail() {
                     })()}
                   </div>
                   {spreadPred.spreadResult ? (
-                    <Badge
-                      className={
-                        spreadPred.spreadResult === "WON"
-                          ? "bg-green-500/20 text-green-400 border-green-500/30"
-                          : spreadPred.spreadResult === "PUSH"
-                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                          : "bg-muted text-muted-foreground"
-                      }
-                      data-testid="badge-spread-result"
-                    >
-                      {spreadPred.spreadResult === "WON"
-                        ? "ON TARGET"
-                        : spreadPred.spreadResult === "LOST"
-                        ? "OFF TARGET"
-                        : "PUSH"}
-                    </Badge>
+                    <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-spread-result">
+                      projection only
+                    </span>
                   ) : null}
                 </div>
 
@@ -469,15 +456,11 @@ export default function CompletedDetail() {
                       }
                       data-testid="badge-total-result"
                     >
-                      {spreadPred.totalResult === "OVER_WON"
-                        ? "OVER WON"
-                        : spreadPred.totalResult === "OVER_LOST"
-                        ? "OVER LOST"
-                        : spreadPred.totalResult === "UNDER_WON"
-                        ? "UNDER WON"
-                        : spreadPred.totalResult === "UNDER_LOST"
-                        ? "UNDER LOST"
-                        : "PUSH"}
+                      {spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
+                        ? "ON TARGET"
+                        : spreadPred.totalResult === "PUSH"
+                        ? "PUSH"
+                        : "OFF TARGET"}
                     </Badge>
                   ) : spreadPred.totalResult ? (
                     <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-total-result">
