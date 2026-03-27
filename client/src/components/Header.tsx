@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Menu, Search, User, Bell, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ interface HeaderProps {
 export function Header({ onMenuClick }: HeaderProps) {
   const { isAuthenticated, user } = useAuth();
   const { showLoginModal, showSignupModal } = useAuthModal();
+  const [, setLocation] = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const { toast } = useToast();
@@ -168,39 +169,45 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem asChild>
-                    <Link href={`/profile/${user?.id}`} data-testid="link-profile">
-                      Profile
-                    </Link>
+                  <DropdownMenuItem
+                    onSelect={() => setLocation(`/profile/${user?.id}`)}
+                    data-testid="link-profile"
+                  >
+                    Profile
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/messages" data-testid="link-messages" className="flex items-center justify-between">
-                      <span>Messages</span>
-                      {hasUnreadMessages && (
-                        <span className="inline-block w-2 h-2 bg-destructive rounded-full" data-testid="indicator-unread-messages"></span>
-                      )}
-                    </Link>
+                  <DropdownMenuItem
+                    onSelect={() => setLocation("/messages")}
+                    data-testid="link-messages"
+                    className="flex items-center justify-between"
+                  >
+                    <span>Messages</span>
+                    {hasUnreadMessages && (
+                      <span className="inline-block w-2 h-2 bg-destructive rounded-full" data-testid="indicator-unread-messages"></span>
+                    )}
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/settings" data-testid="link-settings">
-                      Settings
-                    </Link>
+                  <DropdownMenuItem
+                    onSelect={() => setLocation("/settings")}
+                    data-testid="link-settings"
+                  >
+                    Settings
                   </DropdownMenuItem>
                   {(user?.isAdmin || user?.isModerator) && (
                     <>
                       <DropdownMenuSeparator />
                       {user?.isAdmin && (
-                        <DropdownMenuItem asChild>
-                          <Link href="/admin" data-testid="link-admin-panel">
-                            Admin Panel
-                          </Link>
+                        <DropdownMenuItem
+                          onSelect={() => setLocation("/admin")}
+                          data-testid="link-admin-panel"
+                        >
+                          Admin Panel
                         </DropdownMenuItem>
                       )}
                       {user?.isModerator && (
-                        <DropdownMenuItem asChild>
-                          <Link href="/moderator" data-testid="link-moderator-panel">
-                            Moderator
-                          </Link>
+                        <DropdownMenuItem
+                          onSelect={() => setLocation("/moderator")}
+                          data-testid="link-moderator-panel"
+                        >
+                          Moderator
                         </DropdownMenuItem>
                       )}
                     </>
