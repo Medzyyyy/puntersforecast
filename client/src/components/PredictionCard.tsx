@@ -816,7 +816,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             {multiplier?.boostActive && (
               <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="multiplier-boost-banner">
                 <div className="font-mono text-xs font-bold text-center text-green-600 dark:text-green-400">
-                  {multiplier.effectiveMultiplier}x RANK BOOST ACTIVE
+                  🚀 {multiplier.effectiveMultiplier}x RANK BOOST ACTIVE
                 </div>
                 <div className="font-mono text-xs text-center text-muted-foreground mt-1">
                   Your wins earn {multiplier.effectiveMultiplier === 1.15 ? '15%' : '30%'} more stars until tomorrow's freeze

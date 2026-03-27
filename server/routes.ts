@@ -380,7 +380,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (validatedPowerUps.includes('consensus_peek')) {
         // Get user pick to ensure they haven't already picked
         const userPick = await storage.getUserPickForMatch(userId, matchId);
-        consensusData = await getCommunityStatsWithAuth(matchId, req, userPick);
+        consensusData = await getCommunityStatsWithAuth(matchId);
       }
 
       res.json({
@@ -438,7 +438,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Helper function to get community stats.
   // Returns stats for everyone (pre-pick and post-pick) once at least 10 picks
   // exist, so the crowd split is visible before AND after making a pick.
-  async function getCommunityStatsWithAuth(matchId: string, req: any, userPick: any) {
+  async function getCommunityStatsWithAuth(matchId: string) {
     const counter = await storage.getCommunityCounter(matchId);
     if (!counter) {
       return null;
@@ -599,7 +599,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Compute live factor weights for this match
       const factorWeights = await getFactorWeightsForMatch(randomMatch.startTime);
       
-      // Never expose community stats on public endpoint to prevent data leakage
+      // Community stats are now public once n≥10 picks exist (shown before and after picking)
       res.json({
         match: {
           id: randomMatch.id,
@@ -633,7 +633,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           choice: userPick.choice,
           usedSecondChance: userPick.usedSecondChance || false,
         } : undefined,
-        communityStats: await getCommunityStatsWithAuth(randomMatch.id, req, userPick),
+        communityStats: await getCommunityStatsWithAuth(randomMatch.id),
       });
     } catch (error) {
       console.error("Error fetching random prediction:", error);
@@ -672,8 +672,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const dailyGold = await storage.getDailyGold(goldDate);
       const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === scheduledMatch.id;
 
-      // Fetch community stats with authorization check
-      const communityStats = await getCommunityStatsWithAuth(scheduledMatch.id, req, userPick);
+      // Fetch community stats — public once n≥10 picks exist
+      const communityStats = await getCommunityStatsWithAuth(scheduledMatch.id);
 
       // Analysis is now available to everyone - focusing on community building
       const user = await storage.getUser(userId);
