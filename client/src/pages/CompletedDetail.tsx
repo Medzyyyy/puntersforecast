@@ -194,11 +194,11 @@ export default function CompletedDetail() {
     enabled: !!params?.id && data?.match?.sport?.toLowerCase() === 'basketball',
   });
 
-  const { data: spreadPred } = useQuery<SpreadPrediction>({
+  const { data: spreadPred } = useQuery<SpreadPrediction | null>({
     queryKey: ["/api/spread-predictions/match", params?.id],
     queryFn: async () => {
       const res = await fetch(`/api/spread-predictions/match/${params?.id}`);
-      if (!res.ok) return null as any;
+      if (!res.ok) return null;
       return res.json();
     },
     enabled: !!params?.id,
@@ -346,13 +346,28 @@ export default function CompletedDetail() {
               <div className="border-t border-border my-2" />
 
               <div className="space-y-3 mt-3">
-                <div className="flex items-baseline justify-between gap-4 flex-wrap">
-                  <div className="font-mono text-sm">
-                    <span className="text-muted-foreground mr-2">{match.awayTeam}</span>
-                    <span className="font-bold tabular-nums">{spreadPred.predictedAwayScore.toFixed(0)}</span>
-                    <span className="mx-2 text-muted-foreground">—</span>
-                    <span className="font-bold tabular-nums">{spreadPred.predictedHomeScore.toFixed(0)}</span>
-                    <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div className="space-y-1">
+                    <div className="font-mono text-xs text-muted-foreground tracking-wide">PROJECTED</div>
+                    <div className="font-mono text-sm">
+                      <span className="text-muted-foreground mr-2">{match.awayTeam}</span>
+                      <span className="font-bold tabular-nums">{spreadPred.predictedAwayScore.toFixed(0)}</span>
+                      <span className="mx-2 text-muted-foreground">—</span>
+                      <span className="font-bold tabular-nums">{spreadPred.predictedHomeScore.toFixed(0)}</span>
+                      <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
+                    </div>
+                    {spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
+                      <>
+                        <div className="font-mono text-xs text-muted-foreground tracking-wide mt-2">ACTUAL</div>
+                        <div className="font-mono text-sm">
+                          <span className="text-muted-foreground mr-2">{match.awayTeam}</span>
+                          <span className="font-bold tabular-nums">{spreadPred.actualAwayScore}</span>
+                          <span className="mx-2 text-muted-foreground">—</span>
+                          <span className="font-bold tabular-nums">{spreadPred.actualHomeScore}</span>
+                          <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   {spreadPred.spreadResult ? (
                     <Badge
@@ -383,23 +398,11 @@ export default function CompletedDetail() {
                       );
                     })()}
                   </div>
-                  {spreadPred.spreadResult && spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
-                    <div className="text-xs font-mono text-muted-foreground">
-                      Actual margin:{" "}
-                      {(() => {
-                        const actualMargin = Math.abs((spreadPred.actualAwayScore ?? 0) - (spreadPred.actualHomeScore ?? 0));
-                        const actualWinner = (spreadPred.actualAwayScore ?? 0) > (spreadPred.actualHomeScore ?? 0) ? match.awayTeam : match.homeTeam;
-                        return (
-                          <span className="text-foreground">{actualWinner} +{actualMargin}</span>
-                        );
-                      })()}
-                    </div>
-                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-4 flex-wrap">
                   <div className="text-xs font-mono text-muted-foreground">
-                    {spreadPred.aiTotalPick && spreadPred.marketTotalLine ? (
+                    {spreadPred.aiTotalPick && spreadPred.marketTotalLine !== null ? (
                       <span>
                         O/U Pick:{" "}
                         <span className="text-foreground font-semibold">{spreadPred.aiTotalPick}</span>
