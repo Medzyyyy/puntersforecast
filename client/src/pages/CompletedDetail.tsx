@@ -356,18 +356,23 @@ export default function CompletedDetail() {
                       <span className="font-bold tabular-nums">{spreadPred.predictedHomeScore.toFixed(0)}</span>
                       <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
                     </div>
-                    {spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
-                      <>
-                        <div className="font-mono text-xs text-muted-foreground tracking-wide mt-2">ACTUAL</div>
-                        <div className="font-mono text-sm">
-                          <span className="text-muted-foreground mr-2">{match.awayTeam}</span>
-                          <span className="font-bold tabular-nums">{spreadPred.actualAwayScore}</span>
-                          <span className="mx-2 text-muted-foreground">—</span>
-                          <span className="font-bold tabular-nums">{spreadPred.actualHomeScore}</span>
-                          <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
-                        </div>
-                      </>
-                    )}
+                    {(() => {
+                      const actualAway = spreadPred.actualAwayScore ?? match.scoreAway;
+                      const actualHome = spreadPred.actualHomeScore ?? match.scoreHome;
+                      if (actualAway == null || actualHome == null) return null;
+                      return (
+                        <>
+                          <div className="font-mono text-xs text-muted-foreground tracking-wide mt-2">ACTUAL</div>
+                          <div className="font-mono text-sm">
+                            <span className="text-muted-foreground mr-2">{match.awayTeam}</span>
+                            <span className="font-bold tabular-nums">{actualAway}</span>
+                            <span className="mx-2 text-muted-foreground">—</span>
+                            <span className="font-bold tabular-nums">{actualHome}</span>
+                            <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                   {spreadPred.spreadResult ? (
                     <Badge
@@ -397,19 +402,20 @@ export default function CompletedDetail() {
                         </div>
                       );
                     })()}
-                    {spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
-                      (() => {
-                        const actualDiff = (spreadPred.actualAwayScore ?? 0) - (spreadPred.actualHomeScore ?? 0);
-                        const actualFavored = actualDiff < 0 ? match.homeTeam : match.awayTeam;
-                        const actualMargin = Math.abs(actualDiff);
-                        return (
-                          <div>
-                            Actual margin:{" "}
-                            <span className="text-foreground">{actualFavored} -{actualMargin}</span>
-                          </div>
-                        );
-                      })()
-                    )}
+                    {(() => {
+                      const actualAway = spreadPred.actualAwayScore ?? match.scoreAway;
+                      const actualHome = spreadPred.actualHomeScore ?? match.scoreHome;
+                      if (actualAway == null || actualHome == null) return null;
+                      const actualDiff = actualAway - actualHome;
+                      const actualFavored = actualDiff < 0 ? match.homeTeam : match.awayTeam;
+                      const actualMargin = Math.abs(actualDiff);
+                      return (
+                        <div>
+                          Actual margin:{" "}
+                          <span className="text-foreground">{actualFavored} -{actualMargin}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -427,20 +433,26 @@ export default function CompletedDetail() {
                         <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)} pts</span>
                       </div>
                     )}
-                    {spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
-                      <div>
-                        Pred total:{" "}
-                        <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)}</span>
-                        {" | "}Actual total:{" "}
-                        <span className="text-foreground">{(spreadPred.actualAwayScore ?? 0) + (spreadPred.actualHomeScore ?? 0)}</span>
-                        {spreadPred.marketTotalLine !== null && (
-                          <>
-                            {" | "}Line:{" "}
-                            <span className="text-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
-                          </>
-                        )}
-                      </div>
-                    )}
+                    {(() => {
+                      const actualAway = spreadPred.actualAwayScore ?? match.scoreAway;
+                      const actualHome = spreadPred.actualHomeScore ?? match.scoreHome;
+                      if (actualAway == null || actualHome == null) return null;
+                      const actualTotal = actualAway + actualHome;
+                      return (
+                        <div>
+                          Pred total:{" "}
+                          <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)}</span>
+                          {" | "}Actual total:{" "}
+                          <span className="text-foreground">{actualTotal}</span>
+                          {spreadPred.marketTotalLine !== null && (
+                            <>
+                              {" | "}Line:{" "}
+                              <span className="text-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   {spreadPred.totalResult ? (
                     <Badge
