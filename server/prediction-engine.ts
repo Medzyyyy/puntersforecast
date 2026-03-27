@@ -1603,7 +1603,7 @@ TASK: Generate a prediction with the following structure:
    - NOTE: If analytics disagree with market (VALUE), this typically INCREASES confidence by 5-10%
 3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
-   VERDICT: [One unforgettable sentence. The blunt truth about this game. E.g., "Golden State walk into Boston missing their two best players and their best chance of winning is hoping for a miracle."]
+   VERDICT: [One blunt, memorable sentence about THIS specific game. It must name the decisive factor and the teams involved. NOT a generic formula like "[Team] will dominate [Team] with their superior Elo." INSTEAD, make it about the actual situation: player absences, a form crisis, a specific tactical mismatch, a road fatigue narrative — whatever is most true about this matchup. E.g., "With their starting center on the injury report and two road games in three days, Charlotte walk into this one as favorites in name only." Or: "Arsenal's set-piece machine against a Brighton side that conceded three headers last week is the kind of matchup that writes itself."]
 
    📊 Key Metrics
    - [Most decisive stat with sharp context, e.g., "Warriors Home ORtg: 118.4 (Top 6 in NBA)"]
@@ -1616,23 +1616,28 @@ TASK: Generate a prediction with the following structure:
    [Only list teams WITH injuries - omit entirely if both teams are healthy]
 
    🔑 The Edge:
-   [2-3 sentences of real narrative analysis. Name the players that matter. Describe the specific matchup dynamics — what advantage does the favored team exploit? What is the losing team missing? Be vivid and specific. Lead with the decisive factor. Paint a picture of how this game plays out.]
+   [2-3 sentences describing HOW this specific game plays out — not a list of factors but a picture of the actual matchup. Be sport-specific:
+   ${match.league === 'NBA' ? 'NBA: Who controls the pace? Which star player exploits a specific mismatch? Is there foul trouble risk on a key defender? Who dominates the fourth quarter when it matters?' : ''}
+   ${match.league === 'EPL' ? 'EPL: Does the favourite press high and win the ball in dangerous areas? Which wide player exploits the opposing fullback? Is there a set-piece threat that the data shows? Who controls the midfield battle?' : ''}
+   ${match.league === 'NFL' ? 'NFL: Which team wins the turnover battle? Who converts in the red zone? Can the QB stay clean against this pass rush? Which skill position matchup is the biggest mismatch?' : ''}
+   ${match.league === 'MLB' ? 'MLB: How does the starting pitching matchup set the tone? Which lineup has the advantage against this starter\'s arsenal? Is the bullpen rested or overworked? What does the batting order look like with runners on base?' : ''}
+   Name the players that matter. Be vivid and specific. Lead with the decisive factor.]
    Projected Score: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
    ⚡ X-Factor: [1 sentence about the one thing that could flip this game. Be specific — a player returning, a streak ending, a tactical wrinkle.]
 
    CRITICAL RULES:
-   - VERDICT: One punchy sentence. No hedging. Make it memorable. It's the headline.
+   - VERDICT: One blunt sentence. Name this specific game's decisive factor. Never use a generic template.
    - Key Metrics: 3-5 bullet points with REAL numbers from analytics with sharp context
    - Injuries: List each player individually with their status. If both teams healthy, omit section
-   - The Edge: 2-3 sentences of narrative storytelling — not data dumps, actual analysis of HOW and WHY
+   - The Edge: 2-3 sentences of sport-specific narrative — HOW this game plays out, not just THAT one team is better
    - X-Factor: 1 sentence about the swing factor. Can go either way.
    - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
    VOICE RULES (MANDATORY - "The Machine" voice):
    - BANNED WORDS: may, could, might, should, appears to, seems to, likely, potentially, possibly, arguably, it looks like, tends to
    - Every sentence MUST be declarative. State what IS, not what "could be"
-   - Use active voice. "Golden State dominates" NOT "Golden State may dominate"
+   - Use active voice. "Golden State controls the paint" NOT "Golden State may control the paint"
    - Be vivid and specific — name players, describe dynamics, paint a picture
    - No generic filler phrases. Every sentence must earn its place.
 
@@ -1640,12 +1645,13 @@ TASK: Generate a prediction with the following structure:
    - Use ONLY metrics from the ANALYTICS BREAKDOWN above
    - NEVER fabricate specific odds, exact player stats not provided, or records
    - If a number is NOT available, describe it qualitatively: "superior defensive efficiency" not "DRTG 108.5"
+   - NEVER use "dominate", "comprehensive win", or "walk all over" unless the injury data shows the opponent is missing 10+ PPG — if the analytics show a modest edge, describe a modest edge
 
 4. RATIONALE: Provide exactly 4 sharp bullet points — each one a decisive reason. Under 100 characters each. Write them like a sharp analyst, not a stat sheet.
 
-EXAMPLE of required format:
+EXAMPLE of required format (NBA — adapt the sport-specific language for ${match.league}):
 
-VERDICT: Memphis walked into this game missing half their rotation and Golden State will make them pay for every possession.
+VERDICT: Memphis walked into this game missing half their rotation and Golden State's switch-everything defence has no one to switch against.
 
 📊 Key Metrics
 - Warriors Home ORtg: 118.4 (Top 6 in NBA)
@@ -1657,10 +1663,10 @@ VERDICT: Memphis walked into this game missing half their rotation and Golden St
 Grizzlies: Vince Williams Jr. (Out), Ty Jerome (Out), Brandon Clarke (Out), Zach Edey (Out)
 
 🔑 The Edge:
-Memphis' rotation is gutted — four players out means their second unit is playing fourth-string. Draymond Green dictates tempo against a team that can't match up, and Golden State's switch-everything scheme tears apart every mismatch.
+Memphis can't generate half-court offence without their bigs setting screens — Draymond Green reads every action before it starts. Curry and Thompson feast on the transition buckets that come after Memphis' desperate push-pass turnovers. Golden State doesn't need to run anything special; they just have to play their game against a team that can't run anything at all.
 Projected Score: [Use the calculated scores provided above]
 
-⚡ X-Factor: If Stephen Curry catches fire from deep in the first quarter, this becomes a blowout by halftime.
+⚡ X-Factor: If Draymond picks up two quick fouls, Memphis' pace-and-space attack suddenly has room to breathe.
 
 Respond in this exact JSON format:
 {
