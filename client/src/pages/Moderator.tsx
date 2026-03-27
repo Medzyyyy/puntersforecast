@@ -245,7 +245,7 @@ export default function Moderator() {
 
         {/* Platform Activity (mod-only quick stats) */}
         {isMod && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div className="border border-foreground p-3">
               <div className="flex items-center gap-1.5 mb-1">
                 <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
@@ -268,6 +268,13 @@ export default function Moderator() {
                 <span className="text-xs font-mono text-muted-foreground uppercase">This Week</span>
               </div>
               <div className="text-xl font-mono font-bold">{activityStats?.newUsersThisWeek ?? '—'}</div>
+            </div>
+            <div className="border border-foreground p-3">
+              <div className="flex items-center gap-1.5 mb-1">
+                <Activity className="w-3 h-3 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase">This Month</span>
+              </div>
+              <div className="text-xl font-mono font-bold">{activityStats?.newUsersThisMonth ?? '—'}</div>
             </div>
             <div className="border border-foreground p-3">
               <div className="flex items-center gap-1.5 mb-1">
