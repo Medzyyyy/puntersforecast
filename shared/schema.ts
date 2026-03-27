@@ -1458,8 +1458,12 @@ export const teamScoreBias = pgTable("team_score_bias", {
   id: serial("id").primaryKey(),
   teamId: varchar("team_id").notNull().references(() => teams.id),
   league: varchar("league", { length: 10 }).notNull(),
-  avgTotalBias: real("avg_total_bias").notNull().default(0),
-  avgSpreadBias: real("avg_spread_bias").notNull().default(0),
+  avgTotalBias: real("avg_total_bias").notNull().default(0),   // signed (pred-actual total)
+  avgSpreadBias: real("avg_spread_bias").notNull().default(0), // signed (pred-actual spread, team perspective)
+  maeHome: real("mae_home"),      // avg |predicted_home - actual_home| when team is home
+  maeAway: real("mae_away"),      // avg |predicted_away - actual_away| when team is away
+  avgHomeBias: real("avg_home_bias"), // signed home directional bias
+  avgAwayBias: real("avg_away_bias"), // signed away directional bias
   sampleCount: integer("sample_count").notNull().default(0),
   lastUpdated: timestamp("last_updated").defaultNow(),
 }, (table) => [

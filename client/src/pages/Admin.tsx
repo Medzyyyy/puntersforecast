@@ -967,9 +967,10 @@ interface ScoreProjectionMetrics {
     teamName: string;
     league: string;
     avgTotalBias: string;
-    avgSpreadBias: string;
+    avgDirectionalBias: string;
+    mae: string;
     sampleCount: number;
-    lastUpdated: string | null;
+    windowDays: number;
   }[];
   cacheLastUpdated: string | null;
 }
@@ -1089,7 +1090,7 @@ function ScoreProjectionSection() {
           {/* Top-5 bias teams for this league */}
           {biasGroups[league] && biasGroups[league].length > 0 && (
             <div>
-              <p className="font-mono text-xs text-muted-foreground mb-1">Top bias teams (total bias, cached)</p>
+              <p className="font-mono text-xs text-muted-foreground mb-1">Top bias teams — last 7 days (highest uncorrected bias)</p>
               <div className="overflow-x-auto">
                 <table className="w-full font-mono text-xs" data-testid={`table-bias-teams-${league}`}>
                   <thead>
@@ -1097,7 +1098,8 @@ function ScoreProjectionSection() {
                       <th className="text-left py-1.5 pr-3 text-muted-foreground">Team</th>
                       <th className="text-right py-1.5 pr-3 text-muted-foreground">Games</th>
                       <th className="text-right py-1.5 pr-3 text-muted-foreground">Total Bias</th>
-                      <th className="text-right py-1.5 text-muted-foreground">Spread Bias</th>
+                      <th className="text-right py-1.5 pr-3 text-muted-foreground">Dir. Bias</th>
+                      <th className="text-right py-1.5 text-muted-foreground">MAE</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1106,7 +1108,8 @@ function ScoreProjectionSection() {
                         <td className="py-1.5 pr-3">{row.teamName}</td>
                         <td className="py-1.5 pr-3 text-right text-muted-foreground">{row.sampleCount}</td>
                         <td className="py-1.5 pr-3 text-right"><BiasIndicator value={row.avgTotalBias} /></td>
-                        <td className="py-1.5 text-right"><BiasIndicator value={row.avgSpreadBias} /></td>
+                        <td className="py-1.5 pr-3 text-right"><BiasIndicator value={row.avgDirectionalBias} /></td>
+                        <td className="py-1.5 text-right text-muted-foreground">{row.mae}</td>
                       </tr>
                     ))}
                   </tbody>

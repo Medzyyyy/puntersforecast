@@ -3033,32 +3033,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .where(gte(scoreProjectionMetricsDaily.dateKey, cutoffKey))
         .orderBy(scoreProjectionMetricsDaily.league, descOp(scoreProjectionMetricsDaily.dateKey));
 
-      // Top 5 highest absolute-total-bias teams per league from team_score_bias
+      // Top 5 highest-bias teams per league — computed from last 7 days of graded predictions
+      // This gives "this week's" uncorrected bias rather than the 60-day rolling cache.
       const topBias = await db.execute(sql`
-        SELECT
-          tsb.team_id,
-          t.name AS team_name,
-          tsb.league,
-          tsb.avg_total_bias,
-          tsb.avg_spread_bias,
-          tsb.sample_count,
-          tsb.last_updated,
-          ROW_NUMBER() OVER (PARTITION BY tsb.league ORDER BY ABS(tsb.avg_total_bias) DESC) AS rn
-        FROM team_score_bias tsb
-        JOIN teams t ON t.id = tsb.team_id
-        WHERE tsb.sample_count >= 5
+        WITH weekly_appearances AS (
+          SELECT
+            m.home_team_id                                                         AS team_id,
+            t_h.name                                                               AS team_name,
+            sp.league,
+            ABS(sp.predicted_home_score - sp.actual_home_score)                    AS home_abs_err,
+            sp.predicted_home_score - sp.actual_home_score                         AS home_bias,
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)                        AS total_bias
+          FROM spread_predictions sp
+          JOIN matches m ON sp.match_id = m.id
+          JOIN teams t_h ON t_h.id = m.home_team_id
+          WHERE sp.spread_result IS NOT NULL
+            AND sp.actual_home_score IS NOT NULL
+            AND sp.created_at >= NOW() - INTERVAL '7 days'
+
+          UNION ALL
+
+          SELECT
+            m.away_team_id                                                         AS team_id,
+            t_a.name                                                               AS team_name,
+            sp.league,
+            ABS(sp.predicted_away_score - sp.actual_away_score)                    AS home_abs_err,
+            sp.predicted_away_score - sp.actual_away_score                         AS home_bias,
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)                        AS total_bias
+          FROM spread_predictions sp
+          JOIN matches m ON sp.match_id = m.id
+          JOIN teams t_a ON t_a.id = m.away_team_id
+          WHERE sp.spread_result IS NOT NULL
+            AND sp.actual_home_score IS NOT NULL
+            AND sp.created_at >= NOW() - INTERVAL '7 days'
+        ),
+        aggregated AS (
+          SELECT
+            team_id, team_name, league,
+            COUNT(*)::int           AS n,
+            AVG(total_bias)::float  AS avg_total_bias,
+            AVG(home_bias)::float   AS avg_directional_bias,
+            AVG(home_abs_err)::float AS mae,
+            ROW_NUMBER() OVER (PARTITION BY league ORDER BY ABS(AVG(total_bias)) DESC) AS rn
+          FROM weekly_appearances
+          GROUP BY team_id, team_name, league
+          HAVING COUNT(*) >= 1
+        )
+        SELECT * FROM aggregated WHERE rn <= 5
       `);
 
+      // Also get the 60-day cached bias per team from team_score_bias for enrichment
       const topBiasTop5 = (topBias.rows as any[])
-        .filter(r => parseInt(r.rn) <= 5)
         .map(r => ({
           teamId: r.team_id,
           teamName: r.team_name,
           league: r.league,
           avgTotalBias: parseFloat(r.avg_total_bias).toFixed(2),
-          avgSpreadBias: parseFloat(r.avg_spread_bias).toFixed(2),
-          sampleCount: parseInt(r.sample_count),
-          lastUpdated: r.last_updated,
+          avgDirectionalBias: parseFloat(r.avg_directional_bias).toFixed(2),
+          mae: parseFloat(r.mae).toFixed(2),
+          sampleCount: parseInt(r.n),
+          windowDays: 7,
         }));
 
       res.json({
@@ -3073,7 +3109,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           sampleCount: r.sampleCount,
         })),
         topBiasTeams: topBiasTop5,
-        cacheLastUpdated: topBiasTop5[0]?.lastUpdated ?? null,
+        cacheLastUpdated: new Date().toISOString(),
       });
     } catch (error) {
       console.error("Error fetching score projection metrics:", error);

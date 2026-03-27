@@ -1564,75 +1564,112 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
 export async function computeTeamScoreBias(): Promise<void> {
   console.log("[BIAS-COMPUTE] Starting nightly team score bias computation...");
   try {
+    // Compute per-team bias from last 60 days — home appearances and away appearances separately
+    // so we capture directional (home vs away) MAE and signed bias.
     const result = await db.execute(sql`
-      WITH team_appearances AS (
+      WITH home_stats AS (
         SELECT
-          m.home_team_id AS team_id,
+          m.home_team_id                                       AS team_id,
           sp.league,
-          (sp.predicted_home_score + sp.predicted_away_score) -
-          (sp.actual_home_score   + sp.actual_away_score)                       AS total_bias,
-          (sp.predicted_home_score - sp.predicted_away_score) -
-          (sp.actual_home_score   - sp.actual_away_score)                       AS spread_bias
+          'home'                                               AS venue,
+          COUNT(*)::int                                        AS n,
+          AVG(ABS(sp.predicted_home_score - sp.actual_home_score))::float  AS mae_score,
+          AVG(sp.predicted_home_score - sp.actual_home_score)::float        AS avg_score_bias,
+          AVG(
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)
+          )::float                                             AS avg_total_bias,
+          AVG(
+            (sp.predicted_home_score - sp.predicted_away_score) -
+            (sp.actual_home_score   - sp.actual_away_score)
+          )::float                                             AS avg_spread_bias
         FROM spread_predictions sp
         JOIN matches m ON sp.match_id = m.id
         WHERE sp.spread_result IS NOT NULL
           AND sp.actual_home_score IS NOT NULL
           AND sp.actual_away_score IS NOT NULL
           AND sp.created_at >= NOW() - INTERVAL '60 days'
-
-        UNION ALL
-
+        GROUP BY m.home_team_id, sp.league
+        HAVING COUNT(*) >= 3
+      ),
+      away_stats AS (
         SELECT
-          m.away_team_id AS team_id,
+          m.away_team_id                                       AS team_id,
           sp.league,
-          (sp.predicted_home_score + sp.predicted_away_score) -
-          (sp.actual_home_score   + sp.actual_away_score)                       AS total_bias,
-          (sp.predicted_away_score - sp.predicted_home_score) -
-          (sp.actual_away_score   - sp.actual_home_score)                       AS spread_bias
+          'away'                                               AS venue,
+          COUNT(*)::int                                        AS n,
+          AVG(ABS(sp.predicted_away_score - sp.actual_away_score))::float  AS mae_score,
+          AVG(sp.predicted_away_score - sp.actual_away_score)::float        AS avg_score_bias,
+          AVG(
+            (sp.predicted_home_score + sp.predicted_away_score) -
+            (sp.actual_home_score   + sp.actual_away_score)
+          )::float                                             AS avg_total_bias,
+          AVG(
+            (sp.predicted_away_score - sp.predicted_home_score) -
+            (sp.actual_away_score   - sp.actual_home_score)
+          )::float                                             AS avg_spread_bias
         FROM spread_predictions sp
         JOIN matches m ON sp.match_id = m.id
         WHERE sp.spread_result IS NOT NULL
           AND sp.actual_home_score IS NOT NULL
           AND sp.actual_away_score IS NOT NULL
           AND sp.created_at >= NOW() - INTERVAL '60 days'
+        GROUP BY m.away_team_id, sp.league
+        HAVING COUNT(*) >= 3
+      ),
+      combined AS (
+        SELECT
+          team_id, league,
+          SUM(n)::int                                   AS total_n,
+          -- Total bias: pool home + away weighted by sample count
+          (SUM(avg_total_bias * n) / NULLIF(SUM(n), 0))::float  AS avg_total_bias,
+          (SUM(avg_spread_bias * n) / NULLIF(SUM(n), 0))::float AS avg_spread_bias,
+          MAX(CASE WHEN venue = 'home' THEN mae_score  END)::float AS mae_home,
+          MAX(CASE WHEN venue = 'away' THEN mae_score  END)::float AS mae_away,
+          MAX(CASE WHEN venue = 'home' THEN avg_score_bias END)::float AS avg_home_bias,
+          MAX(CASE WHEN venue = 'away' THEN avg_score_bias END)::float AS avg_away_bias
+        FROM (
+          SELECT team_id, league, venue, n, avg_total_bias, avg_spread_bias, mae_score, avg_score_bias FROM home_stats
+          UNION ALL
+          SELECT team_id, league, venue, n, avg_total_bias, avg_spread_bias, mae_score, avg_score_bias FROM away_stats
+        ) all_stats
+        GROUP BY team_id, league
+        HAVING SUM(n) >= 5
       )
-      SELECT
-        team_id,
-        league,
-        COUNT(*)::int           AS n,
-        AVG(total_bias)::float  AS avg_total_bias,
-        AVG(spread_bias)::float AS avg_spread_bias
-      FROM team_appearances
-      GROUP BY team_id, league
-      HAVING COUNT(*) >= 5
+      SELECT * FROM combined
     `);
 
-    const rows = result.rows as { team_id: string; league: string; n: string; avg_total_bias: string; avg_spread_bias: string }[];
+    const rows = result.rows as any[];
     let upsertCount = 0;
 
     for (const row of rows) {
-      const n = parseInt(row.n);
+      const n = parseInt(row.total_n);
       const avgTotalBias = parseFloat(row.avg_total_bias) || 0;
       const avgSpreadBias = parseFloat(row.avg_spread_bias) || 0;
+      const maeHome = row.mae_home !== null ? parseFloat(row.mae_home) : null;
+      const maeAway = row.mae_away !== null ? parseFloat(row.mae_away) : null;
+      const avgHomeBias = row.avg_home_bias !== null ? parseFloat(row.avg_home_bias) : null;
+      const avgAwayBias = row.avg_away_bias !== null ? parseFloat(row.avg_away_bias) : null;
+
+      const values = {
+        teamId: row.team_id,
+        league: row.league,
+        avgTotalBias: Math.max(-10, Math.min(10, avgTotalBias)),
+        avgSpreadBias: Math.max(-10, Math.min(10, avgSpreadBias)),
+        maeHome,
+        maeAway,
+        avgHomeBias: avgHomeBias !== null ? Math.max(-10, Math.min(10, avgHomeBias)) : null,
+        avgAwayBias: avgAwayBias !== null ? Math.max(-10, Math.min(10, avgAwayBias)) : null,
+        sampleCount: n,
+        lastUpdated: new Date(),
+      };
 
       await db
         .insert(teamScoreBias)
-        .values({
-          teamId: row.team_id,
-          league: row.league,
-          avgTotalBias: Math.max(-10, Math.min(10, avgTotalBias)),
-          avgSpreadBias: Math.max(-10, Math.min(10, avgSpreadBias)),
-          sampleCount: n,
-          lastUpdated: new Date(),
-        })
+        .values(values)
         .onConflictDoUpdate({
           target: [teamScoreBias.teamId, teamScoreBias.league],
-          set: {
-            avgTotalBias: Math.max(-10, Math.min(10, avgTotalBias)),
-            avgSpreadBias: Math.max(-10, Math.min(10, avgSpreadBias)),
-            sampleCount: n,
-            lastUpdated: new Date(),
-          },
+          set: values,
         });
       upsertCount++;
     }
