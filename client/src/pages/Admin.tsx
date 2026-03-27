@@ -253,8 +253,8 @@ export default function Admin() {
   }
 
   const filteredUsers = users?.filter(user =>
-    user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (user.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (user.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     (user.displayName && user.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
   ) || [];
 
@@ -748,7 +748,7 @@ function ModeratorManagement() {
   const allUsers = usersResponse?.users || [];
   const mods = modsData || [];
   const filteredUsers = search.trim()
-    ? allUsers.filter((u) => !u.isAdmin && (u.username.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase())))
+    ? allUsers.filter((u) => !u.isAdmin && ((u.username || '').toLowerCase().includes(search.toLowerCase()) || (u.email || '').toLowerCase().includes(search.toLowerCase())))
     : [];
 
   return (
