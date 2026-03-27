@@ -777,7 +777,38 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
         </div>
 
-        {/* Community Consensus View - shown after picking */}
+        {/* Community Consensus Bar — shown pre-pick and post-pick */}
+        {data.communityStats && (
+          <div className="pt-2" data-testid="community-consensus-bar">
+            <div className="border border-border p-3 space-y-2">
+              <div className="flex items-center justify-between font-mono text-xs">
+                <span className="text-muted-foreground font-bold tracking-widest">
+                  {hasPicked ? "THE CROWD PICKED:" : "THE CROWD"}
+                </span>
+                <span className="text-muted-foreground">
+                  {data.communityStats.totalCount} picks
+                </span>
+              </div>
+              <div className="flex h-4 w-full overflow-hidden" data-testid="consensus-bar">
+                <div
+                  className="bg-green-500/40 transition-all duration-500"
+                  style={{ width: `${data.communityStats.agreePercent}%` }}
+                />
+                <div
+                  className="bg-muted-foreground/20 flex-1 transition-all duration-500"
+                />
+              </div>
+              <div className="flex justify-between font-mono text-xs">
+                <span className="text-green-600 dark:text-green-400" data-testid="text-agree-percent">
+                  AGREE {data.communityStats.agreePercent}%
+                </span>
+                <span className="text-muted-foreground" data-testid="text-disagree-percent">
+                  DISAGREE {data.communityStats.disagreePercent}%
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {!hasPicked && (
           <div className="space-y-4 pt-2">
@@ -785,7 +816,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             {multiplier?.boostActive && (
               <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="multiplier-boost-banner">
                 <div className="font-mono text-xs font-bold text-center text-green-600 dark:text-green-400">
-                  🚀 {multiplier.effectiveMultiplier}x RANK BOOST ACTIVE
+                  {multiplier.effectiveMultiplier}x RANK BOOST ACTIVE
                 </div>
                 <div className="font-mono text-xs text-center text-muted-foreground mt-1">
                   Your wins earn {multiplier.effectiveMultiplier === 1.15 ? '15%' : '30%'} more stars until tomorrow's freeze
@@ -827,29 +858,10 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         )}
 
         {hasPicked && (
-          <div className="space-y-3 pt-2">
+          <div className="pt-2">
             <div className="text-center font-mono text-muted-foreground" data-testid="text-locked">
               Your prediction is locked.
             </div>
-
-            {data.communityStats && (
-              <div className="p-4 border border-border">
-                <div className="font-mono text-sm" data-testid="text-community-stats">
-                  Community:{" "}
-                  {data.communityStats.totalCount >= 25 ? (
-                    <>
-                      Agree {data.communityStats.agreePercent}% • Disagree{" "}
-                      {data.communityStats.disagreePercent}% (n={data.communityStats.totalCount})
-                    </>
-                  ) : (
-                    <>
-                      Agree {data.communityStats.agreeCount} • Disagree{" "}
-                      {data.communityStats.disagreeCount}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
         )}
         

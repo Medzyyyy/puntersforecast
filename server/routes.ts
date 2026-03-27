@@ -435,40 +435,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Helper function to get community stats with authorization check
+  // Helper function to get community stats.
+  // Returns stats for everyone (pre-pick and post-pick) once at least 10 picks
+  // exist, so the crowd split is visible before AND after making a pick.
   async function getCommunityStatsWithAuth(matchId: string, req: any, userPick: any) {
-    // Don't show consensus to users who already picked
-    if (userPick) {
-      return null;
-    }
-
     const counter = await storage.getCommunityCounter(matchId);
     if (!counter) {
       return null;
     }
 
     const totalCount = counter.agreeCount + counter.disagreeCount;
-    
-    // Check if user is authorized to view consensus
-    const isPublic = totalCount >= 25; // Public threshold
-    const hasConsensusPeek = req.session?.activePowerUps?.[matchId]?.powerUps?.includes('consensus_peek');
-    
-    // Only return stats if public OR user has consensus peek active
-    if (isPublic || hasConsensusPeek) {
-      // Calculate percentages if there are any picks
-      const agreePercent = totalCount > 0 ? Math.round((counter.agreeCount / totalCount) * 100) : 0;
-      const disagreePercent = totalCount > 0 ? Math.round((counter.disagreeCount / totalCount) * 100) : 0;
-      
-      return {
-        agreeCount: counter.agreeCount,
-        disagreeCount: counter.disagreeCount,
-        totalCount,
-        agreePercent,
-        disagreePercent,
-      };
+
+    // Only surface stats once there are enough picks to be meaningful
+    if (totalCount < 10) {
+      return null;
     }
 
-    return null;
+    const agreePercent = Math.round((counter.agreeCount / totalCount) * 100);
+    const disagreePercent = Math.round((counter.disagreeCount / totalCount) * 100);
+
+    return {
+      agreeCount: counter.agreeCount,
+      disagreeCount: counter.disagreeCount,
+      totalCount,
+      agreePercent,
+      disagreePercent,
+    };
   }
 
   // Public endpoint for random predictions (no auth required)
