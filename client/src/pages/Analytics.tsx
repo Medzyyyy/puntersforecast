@@ -2298,7 +2298,7 @@ function AnalyticsContent() {
                             teamAData.eloChange < 0 ? 'text-red-500' : 
                             'text-muted-foreground'
                           }`}>
-                            {teamAData.eloChange > 0 ? '+' : ''}{teamAData.eloChange} (7D)
+                            {teamAData.eloChange > 0 ? '+' : ''}{teamAData.eloChange} (LAST)
                           </span>
                         </div>
                       </div>
@@ -2317,7 +2317,7 @@ function AnalyticsContent() {
                             teamBData.eloChange < 0 ? 'text-red-500' : 
                             'text-muted-foreground'
                           }`}>
-                            {teamBData.eloChange > 0 ? '+' : ''}{teamBData.eloChange} (7D)
+                            {teamBData.eloChange > 0 ? '+' : ''}{teamBData.eloChange} (LAST)
                           </span>
                         </div>
                       </div>

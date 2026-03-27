@@ -3231,14 +3231,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const latestElo = teamElos.length > 0 ? teamElos[0] : null;
         const currentElo = latestElo ? latestElo.eloPost : 1500;
         
-        // Get Elo from 7 days ago
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-        const sevenDaysAgoStr = sevenDaysAgo.toISOString().substring(0, 10);
-        
-        const oldElos = teamElos.filter(e => e.date <= sevenDaysAgoStr);
-        const oldElo = oldElos.length > 0 ? oldElos[0] : null;
-        const eloChange = oldElo ? Math.round(currentElo - oldElo.eloPost) : 0;
+        // Compare latest vs previous entry to get the last recorded Elo change.
+        // Using a fixed 7-day window fails when teams haven't played recently (the
+        // latest entry is itself older than 7 days, so both "current" and "old"
+        // land on the same record giving 0). Comparing to the second-most-recent
+        // entry always gives a meaningful delta for any team with ≥2 entries.
+        const prevElo = teamElos.length > 1 ? teamElos[1] : null;
+        const eloChange = prevElo ? Math.round(currentElo - prevElo.eloPost) : 0;
         
         // Calculate W-L record
         let wins = 0;
@@ -4732,22 +4731,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Find rank
       const rank = allTeamsLatestElo.findIndex(t => t.teamId === teamData.id) + 1;
       
-      // Get Elo from 7 days ago for trend calculation
-      const sevenDaysAgo = new Date(currentElo.date);
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-      const sevenDaysAgoStr = sevenDaysAgo.toISOString().split('T')[0];
-      
-      const weekAgoElo = await db
+      // Get the previous Elo entry (second-most-recent) for trend calculation.
+      // Comparing latest vs previous entry is more reliable than a fixed 7-day
+      // window because for many teams the latest entry is itself older than 7
+      // days, causing a 7-day comparison to land on the same record (giving 0).
+      const prevEloEntry = await db
         .select()
         .from(teamEloDaily)
         .where(
-          sql`${teamEloDaily.teamId} = ${teamData.id} AND ${teamEloDaily.date} <= ${sevenDaysAgoStr}`
+          sql`${teamEloDaily.teamId} = ${teamData.id} AND ${teamEloDaily.date} < ${currentElo.date}`
         )
         .orderBy(sql`${teamEloDaily.date} DESC`)
         .limit(1);
       
-      const eloChange = weekAgoElo.length > 0 
-        ? currentElo.eloPost - weekAgoElo[0].eloPost 
+      const eloChange = prevEloEntry.length > 0 
+        ? currentElo.eloPost - prevEloEntry[0].eloPost 
         : 0;
       
       // Determine trend

@@ -219,7 +219,7 @@ export default function TeamDetail() {
                     </div>
 
                     <div className="text-center p-4 border-2 border-foreground rounded-none">
-                      <div className="text-xs text-muted-foreground font-mono mb-1">7-DAY CHANGE</div>
+                      <div className="text-xs text-muted-foreground font-mono mb-1">LAST CHANGE</div>
                       <div className={`text-3xl sm:text-4xl font-mono font-bold flex items-center justify-center gap-2 ${
                         eloData.eloChange7d && eloData.eloChange7d > 0 ? 'text-green-500' : 
                         eloData.eloChange7d && eloData.eloChange7d < 0 ? 'text-red-500' : 'text-muted-foreground'
