@@ -278,9 +278,17 @@ const LEAGUE_TEAM_MINUTES: Record<string, number> = {
   MLB: 27,    // 9 innings * 3 outs (simplified)
 };
 
+// Max total injury penalty per team to prevent excessive multi-player stacking
+const LEAGUE_INJURY_CAPS: Record<string, number> = {
+  NBA: 15,   // pts
+  EPL: 2.0,  // goals
+  NFL: 14,   // pts
+  MLB: 3,    // runs
+};
+
 /**
- * Calculate score adjustment based on injury impacts
- * Positive netDelta helps team, so subtract when player is out
+ * Calculate score adjustment based on injury impacts.
+ * Per-player cap at 6 pts; team-level aggregate cap prevents 5-player stacking.
  */
 function calculateInjuryScoreAdjustment(injuries: InjuryImpact[], league: string = 'NBA'): number {
   let adjustment = 0;
@@ -288,13 +296,65 @@ function calculateInjuryScoreAdjustment(injuries: InjuryImpact[], league: string
   
   for (const impact of injuries) {
     if (impact.status === 'Out' || impact.status === 'Doubtful') {
-      // Cap per-player adjustment at 6 points, scale by sport
       const playerAdjustment = Math.min(Math.max(impact.netDelta * (impact.minutes / teamMinutes), -6), 6);
       adjustment += playerAdjustment;
     }
   }
-  
+
+  // Apply team-level aggregate cap (prevents excessive penalties for multi-player absences)
+  const cap = LEAGUE_INJURY_CAPS[league] ?? 15;
+  if (adjustment > cap) {
+    console.log(`[INJURY-CAP] ${league} aggregate cap applied: ${adjustment.toFixed(1)} → +${cap}`);
+    adjustment = cap;
+  } else if (adjustment < -cap) {
+    console.log(`[INJURY-CAP] ${league} aggregate cap applied: ${adjustment.toFixed(1)} → -${cap}`);
+    adjustment = -cap;
+  }
+
   return adjustment;
+}
+
+// ============================================================================
+// LEAGUE-LEVEL BASELINE BIAS CORRECTION
+// Computes systematic league-wide prediction error from all graded history.
+// NBA was averaging -22 pts per game (under-predicting by 22 pts total).
+// This correction applies a dampened league-wide lift before per-team corrections.
+// ============================================================================
+
+const leagueBiasCache: Record<string, { totalBias: number; n: number; ts: number }> = {};
+const LEAGUE_BIAS_CACHE_TTL = 3_600_000; // 1 hour
+
+async function getLeagueBiasCorrection(league: string): Promise<{ totalBias: number; sampleSize: number }> {
+  const now = Date.now();
+  if (leagueBiasCache[league] && now - leagueBiasCache[league].ts < LEAGUE_BIAS_CACHE_TTL) {
+    return { totalBias: leagueBiasCache[league].totalBias, sampleSize: leagueBiasCache[league].n };
+  }
+
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        AVG(
+          (predicted_total - (actual_home_score + actual_away_score))
+        )::float AS avg_total_bias,
+        COUNT(*)::int AS n
+      FROM spread_predictions
+      WHERE spread_result IS NOT NULL
+        AND actual_home_score IS NOT NULL
+        AND actual_away_score IS NOT NULL
+        AND league = ${league}
+    `);
+
+    const row = (result.rows as any[])[0];
+    const n = parseInt(row?.n ?? '0');
+    if (n < 5) return { totalBias: 0, sampleSize: 0 };
+
+    const bias = parseFloat(row.avg_total_bias) || 0;
+    leagueBiasCache[league] = { totalBias: bias, n, ts: now };
+    console.log(`[LEAGUE-BIAS] ${league}: avg total bias=${bias.toFixed(2)} (n=${n}) — positive=over-predict, negative=under-predict`);
+    return { totalBias: bias, sampleSize: n };
+  } catch {
+    return { totalBias: 0, sampleSize: 0 };
+  }
 }
 
 const LEAGUE_DEFAULTS: Record<string, { avgScore: number; minGames: number }> = {
@@ -435,33 +495,60 @@ async function getTeamPaceIndex(teamId: string): Promise<number> {
 /**
  * Calculate per-team systematic bias corrections from historical spread prediction errors.
  *
- * Uses SIGNED errors computed from actual scores:
- * - totalBias  = avg (predictedTotal - actualTotal)  → positive means we consistently over-predict totals for this team
+ * Uses SIGNED errors (predicted - actual):
+ * - scoreBias  = avg (predictedScore - actualScore) for this team across all their games
+ *                positive = we over-predict their score; negative = we under-predict
  * - spreadBias = avg (predictedHomeMargin - actualHomeMargin) from each team's perspective
  *
- * Positive totalBias → reduce both scores by totalBias/2 each
- * Positive spreadBias (home perspective) → reduce home score or increase away score
+ * Caps raised from ±5 to ±15 to allow meaningful correction of the detected biases.
+ * Threshold lowered to 3 samples to make corrections available earlier in the season.
+ * Confidence is weighted by sample size.
+ *
+ * @param venue 'home' | 'away' | 'all' — use venue-specific bias when known
  */
-async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ spreadBias: number; totalBias: number; sampleSize: number }> {
+async function getTeamBiasCorrection(
+  teamId: string,
+  league: string,
+  venue: 'home' | 'away' | 'all' = 'all'
+): Promise<{ scoreBias: number; spreadBias: number; totalBias: number; sampleSize: number; confidenceWeight: number }> {
+  const empty = { scoreBias: 0, spreadBias: 0, totalBias: 0, sampleSize: 0, confidenceWeight: 0 };
   try {
-    // First try the pre-computed cache table (updated nightly by computeTeamScoreBias())
+    // First try the pre-computed cache table (updated nightly)
     const cached = await db
       .select()
       .from(teamScoreBias)
       .where(and(eq(teamScoreBias.teamId, teamId), eq(teamScoreBias.league, league)))
       .limit(1);
 
-    if (cached.length > 0 && cached[0].sampleCount >= 5) {
+    if (cached.length > 0 && cached[0].sampleCount >= 3) {
       const row = cached[0];
-      console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}): cached n=${row.sampleCount}, totalBias=${row.avgTotalBias.toFixed(2)}, spreadBias=${row.avgSpreadBias.toFixed(2)}`);
+      // Use venue-split bias when available
+      let scoreBias = row.avgTotalBias / 2; // per-team share of total bias
+      if (venue === 'home' && row.avgHomeBias !== null) {
+        scoreBias = row.avgHomeBias;
+      } else if (venue === 'away' && row.avgAwayBias !== null) {
+        scoreBias = row.avgAwayBias;
+      }
+      // Confidence weight: 0.5 at 3 samples, scaling up to 1.0 at 20+ samples
+      const confidenceWeight = Math.min(1.0, 0.5 + ((row.sampleCount - 3) / 17) * 0.5);
+      console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}/${venue}): cached n=${row.sampleCount}, scoreBias=${scoreBias.toFixed(2)}, spreadBias=${row.avgSpreadBias.toFixed(2)}, weight=${confidenceWeight.toFixed(2)}`);
       return {
-        spreadBias: Math.max(-5, Math.min(5, row.avgSpreadBias)),
-        totalBias: Math.max(-5, Math.min(5, row.avgTotalBias)),
+        scoreBias: Math.max(-15, Math.min(15, scoreBias)),
+        spreadBias: Math.max(-12, Math.min(12, row.avgSpreadBias)),
+        totalBias: Math.max(-15, Math.min(15, row.avgTotalBias)),
         sampleSize: row.sampleCount,
+        confidenceWeight,
       };
     }
 
     // Fall back to raw SQL query (used until nightly job populates the cache)
+    // Venue filter: for home-specific, only look at games where team was at home
+    const venueClause = venue === 'home'
+      ? sql`AND m.home_team_id = ${teamId}`
+      : venue === 'away'
+      ? sql`AND m.away_team_id = ${teamId}`
+      : sql``;
+
     const result = await db.execute(sql`
       WITH recent AS (
         SELECT sp.*,
@@ -474,10 +561,17 @@ async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ 
            AND sp.actual_away_score IS NOT NULL
            AND sp.league = ${league}
            AND (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+           ${venueClause}
          ORDER BY sp.created_at DESC
-         LIMIT 20
+         LIMIT 30
       )
       SELECT
+        AVG(
+          CASE
+            WHEN home_team_id = ${teamId} THEN predicted_home_score - actual_home_score
+            ELSE predicted_away_score - actual_away_score
+          END
+        )::float AS avg_score_bias,
         AVG(
           (predicted_home_score + predicted_away_score) -
           (actual_home_score   + actual_away_score)
@@ -497,22 +591,26 @@ async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ 
     `);
 
     const row = (result.rows as any[])[0];
-    if (!row || parseInt(row.n) < 3) return { spreadBias: 0, totalBias: 0, sampleSize: 0 };
+    if (!row || parseInt(row.n) < 3) return empty;
 
     const n = parseInt(row.n);
+    const scoreBias = parseFloat(row.avg_score_bias) || 0;
     const totalBias = parseFloat(row.avg_total_bias) || 0;
     const spreadBias = parseFloat(row.avg_spread_bias) || 0;
+    const confidenceWeight = Math.min(1.0, 0.5 + ((n - 3) / 17) * 0.5);
 
-    console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}): n=${n}, totalBias=${totalBias.toFixed(2)}, spreadBias=${spreadBias.toFixed(2)}`);
+    console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}/${venue}): n=${n}, scoreBias=${scoreBias.toFixed(2)}, totalBias=${totalBias.toFixed(2)}, weight=${confidenceWeight.toFixed(2)}`);
 
     return {
-      spreadBias: Math.max(-5, Math.min(5, spreadBias)),
-      totalBias: Math.max(-5, Math.min(5, totalBias)),
+      scoreBias: Math.max(-15, Math.min(15, scoreBias)),
+      spreadBias: Math.max(-12, Math.min(12, spreadBias)),
+      totalBias: Math.max(-15, Math.min(15, totalBias)),
       sampleSize: n,
+      confidenceWeight,
     };
   } catch (err) {
     console.error(`[BIAS-CORRECTION] Error for ${teamId}:`, err);
-    return { spreadBias: 0, totalBias: 0, sampleSize: 0 };
+    return empty;
   }
 }
 
@@ -844,37 +942,51 @@ export async function calculateProjectedScores(
       // H2H is optional enhancement
     }
 
-    // --- Per-team bias correction ---
-    // Reads historical signed errors (predicted - actual) for each team and
-    // applies a partial correction to counter systematic model bias.
+    // --- League-level baseline bias correction ---
+    // Corrects systematic league-wide under/over prediction using our full graded history.
+    // Applied BEFORE per-team corrections so per-team corrections handle the residual.
+    // Damping factor 0.65 prevents overcorrection while meaningfully shifting predictions.
+    try {
+      const leagueBias = await getLeagueBiasCorrection(league);
+      if (leagueBias.sampleSize >= 5) {
+        // leagueBias.totalBias is avg(predicted - actual): negative = under-predicting
+        const leagueCorrection = leagueBias.totalBias * 0.65; // dampen at 65%
+        homeScore -= leagueCorrection / 2;
+        awayScore -= leagueCorrection / 2;
+        console.log(`[LEAGUE-BIAS] ${league} correction: ${(-leagueCorrection).toFixed(1)} pts total (${(-leagueCorrection / 2).toFixed(1)} per team) — league avg bias=${leagueBias.totalBias.toFixed(2)}, n=${leagueBias.sampleSize}`);
+      }
+    } catch { /* non-fatal */ }
+
+    // --- Per-team residual bias correction ---
+    // After league-level correction, apply per-team corrections for residual team-specific errors.
+    // Uses venue-split bias (home/away) for more accurate corrections.
+    // Correction factor 0.55, weighted by confidence (sample size).
     try {
       const [homeBias, awayBias] = await Promise.all([
-        getTeamBiasCorrection(homeTeamId, league),
-        getTeamBiasCorrection(awayTeamId, league),
+        getTeamBiasCorrection(homeTeamId, league, 'home'),
+        getTeamBiasCorrection(awayTeamId, league, 'away'),
       ]);
 
+      if (homeBias.sampleSize >= 3) {
+        // scoreBias > 0 = we over-predict home team's score → reduce
+        const homeCorrection = homeBias.scoreBias * 0.55 * homeBias.confidenceWeight;
+        homeScore -= homeCorrection;
+        console.log(`[BIAS-CORRECTION] Home ${homeTeamName}: scoreBias=${homeBias.scoreBias.toFixed(2)}, correction=${(-homeCorrection).toFixed(2)}, n=${homeBias.sampleSize}`);
+      }
+      if (awayBias.sampleSize >= 3) {
+        const awayCorrection = awayBias.scoreBias * 0.55 * awayBias.confidenceWeight;
+        awayScore -= awayCorrection;
+        console.log(`[BIAS-CORRECTION] Away ${awayTeamName}: scoreBias=${awayBias.scoreBias.toFixed(2)}, correction=${(-awayCorrection).toFixed(2)}, n=${awayBias.sampleSize}`);
+      }
+
+      // Spread bias (directional margin correction) — applied at 40% weight
       if (homeBias.sampleSize >= 3 || awayBias.sampleSize >= 3) {
-        // Total bias: average both teams' signed total errors, apply 50% correction
-        const nBothTotal = (homeBias.sampleSize >= 3 ? 1 : 0) + (awayBias.sampleSize >= 3 ? 1 : 0);
-        const avgTotalBias = nBothTotal > 0
-          ? ((homeBias.sampleSize >= 3 ? homeBias.totalBias : 0) +
-             (awayBias.sampleSize >= 3 ? awayBias.totalBias : 0)) / nBothTotal
-          : 0;
-        const totalCorrection = avgTotalBias * 0.5;
-        homeScore -= totalCorrection / 2;
-        awayScore -= totalCorrection / 2;
-
-        // Spread bias from EACH TEAM's perspective (capped at ±5 pts each)
-        // Home spread bias > 0 → we over-predict home team's margin → reduce home, increase away
-        // Away spread bias > 0 → we over-predict away team's margin → reduce away, increase home
-        const homeSpreadBias = homeBias.sampleSize >= 3 ? homeBias.spreadBias * 0.4 : 0;
-        const awaySpreadBias = awayBias.sampleSize >= 3 ? awayBias.spreadBias * 0.4 : 0;
-        homeScore -= homeSpreadBias / 2;
-        awayScore += homeSpreadBias / 2;
-        homeScore += awaySpreadBias / 2;
-        awayScore -= awaySpreadBias / 2;
-
-        console.log(`[SPREAD-PREDICT] Bias: totalBias=${avgTotalBias.toFixed(2)}, homeSpread=${homeSpreadBias.toFixed(2)}, awaySpread=${awaySpreadBias.toFixed(2)} (n_home=${homeBias.sampleSize}, n_away=${awayBias.sampleSize})`);
+        const homeSpreadAdj = homeBias.sampleSize >= 3 ? homeBias.spreadBias * 0.4 * homeBias.confidenceWeight : 0;
+        const awaySpreadAdj = awayBias.sampleSize >= 3 ? awayBias.spreadBias * 0.4 * awayBias.confidenceWeight : 0;
+        homeScore -= homeSpreadAdj / 2;
+        awayScore += homeSpreadAdj / 2;
+        homeScore += awaySpreadAdj / 2;
+        awayScore -= awaySpreadAdj / 2;
       }
     } catch { /* non-fatal — proceed without bias correction */ }
 

@@ -951,6 +951,222 @@ function BiasIndicator({ value }: { value: string | null }) {
   );
 }
 
+// ============ Projection Knowledge Base ============
+
+interface ProjectionKnowledgeBase {
+  leagueStats: {
+    league: string;
+    n: number;
+    maeTotal: number;
+    avgTotalBias: number;
+    maeHome: number;
+    maeAway: number;
+  }[];
+  trendStats: {
+    league: string;
+    recent: { n: number; mae: number; bias: number };
+    prior: { n: number; mae: number; bias: number };
+  }[];
+  teamBiasByLeague: Record<string, {
+    underPredicted: { teamId: string; teamName: string; n: number; avgTotalBias: number; avgHomeBias: number | null; avgAwayBias: number | null }[];
+    overPredicted: { teamId: string; teamName: string; n: number; avgTotalBias: number; avgHomeBias: number | null; avgAwayBias: number | null }[];
+  }>;
+  generatedAt: string;
+}
+
+function ProjectionKnowledgeBaseSection() {
+  const [expanded, setExpanded] = useState(false);
+  const [selectedLeague, setSelectedLeague] = useState<string>("NBA");
+  const { data, isLoading } = useQuery<ProjectionKnowledgeBase>({
+    queryKey: ['/api/admin/projection-knowledge-base'],
+    enabled: expanded,
+  });
+
+  const biasColor = (bias: number) => {
+    if (bias < -5) return "text-blue-400";
+    if (bias > 5) return "text-red-400";
+    return "text-muted-foreground";
+  };
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider">Projection Knowledge Base</p>
+        <Button size="sm" variant="outline" onClick={() => setExpanded(e => !e)} data-testid="button-toggle-knowledge-base">
+          {expanded ? "Collapse" : "Expand"}
+        </Button>
+      </div>
+      {expanded && (
+        isLoading ? (
+          <p className="font-mono text-xs text-muted-foreground">Loading...</p>
+        ) : !data ? (
+          <p className="font-mono text-xs text-muted-foreground">No graded data available yet.</p>
+        ) : (
+          <div className="space-y-4">
+            {/* League-level summary */}
+            <div>
+              <p className="font-mono text-xs text-muted-foreground mb-1">League MAE + Directional Bias (all graded history)</p>
+              <div className="overflow-x-auto">
+                <table className="font-mono text-xs w-full">
+                  <thead>
+                    <tr className="text-muted-foreground border-b border-border">
+                      <th className="text-left py-1 pr-3">League</th>
+                      <th className="text-right py-1 pr-3">Graded</th>
+                      <th className="text-right py-1 pr-3">MAE Total</th>
+                      <th className="text-right py-1 pr-3">MAE Home</th>
+                      <th className="text-right py-1 pr-3">MAE Away</th>
+                      <th className="text-right py-1">Avg Bias</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.leagueStats.map(ls => (
+                      <tr key={ls.league} className="border-b border-border/50">
+                        <td className="py-1 pr-3 text-foreground font-semibold">{ls.league}</td>
+                        <td className="py-1 pr-3 text-right">{ls.n}</td>
+                        <td className="py-1 pr-3 text-right">{ls.maeTotal.toFixed(1)}</td>
+                        <td className="py-1 pr-3 text-right">{ls.maeHome.toFixed(1)}</td>
+                        <td className="py-1 pr-3 text-right">{ls.maeAway.toFixed(1)}</td>
+                        <td className={`py-1 text-right ${biasColor(ls.avgTotalBias)}`}>
+                          {ls.avgTotalBias > 0 ? "+" : ""}{ls.avgTotalBias.toFixed(1)}
+                          <span className="text-muted-foreground ml-1 text-[10px]">
+                            {ls.avgTotalBias < -2 ? "(under)" : ls.avgTotalBias > 2 ? "(over)" : ""}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 30-day trend */}
+            {data.trendStats.length > 0 && (
+              <div>
+                <p className="font-mono text-xs text-muted-foreground mb-1">30-day trend vs prior 30 days</p>
+                <div className="overflow-x-auto">
+                  <table className="font-mono text-xs w-full">
+                    <thead>
+                      <tr className="text-muted-foreground border-b border-border">
+                        <th className="text-left py-1 pr-3">League</th>
+                        <th className="text-right py-1 pr-3">Recent n</th>
+                        <th className="text-right py-1 pr-3">MAE (recent)</th>
+                        <th className="text-right py-1 pr-3">Bias (recent)</th>
+                        <th className="text-right py-1 pr-3">Prior n</th>
+                        <th className="text-right py-1 pr-3">MAE (prior)</th>
+                        <th className="text-right py-1">Trend</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.trendStats.map(ts => {
+                        const improving = ts.prior.n >= 3 && ts.recent.n >= 3 && ts.recent.mae < ts.prior.mae;
+                        return (
+                          <tr key={ts.league} className="border-b border-border/50">
+                            <td className="py-1 pr-3 text-foreground font-semibold">{ts.league}</td>
+                            <td className="py-1 pr-3 text-right">{ts.recent.n}</td>
+                            <td className="py-1 pr-3 text-right">{ts.recent.n > 0 ? ts.recent.mae.toFixed(1) : "—"}</td>
+                            <td className={`py-1 pr-3 text-right ${biasColor(ts.recent.bias)}`}>
+                              {ts.recent.n > 0 ? `${ts.recent.bias > 0 ? "+" : ""}${ts.recent.bias.toFixed(1)}` : "—"}
+                            </td>
+                            <td className="py-1 pr-3 text-right">{ts.prior.n}</td>
+                            <td className="py-1 pr-3 text-right">{ts.prior.n > 0 ? ts.prior.mae.toFixed(1) : "—"}</td>
+                            <td className="py-1 text-right">
+                              {ts.prior.n >= 3 && ts.recent.n >= 3 ? (
+                                <span className={improving ? "text-green-400" : "text-red-400"}>
+                                  {improving ? "IMPROVING" : "DEGRADING"}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Per-team bias — league selector */}
+            <div>
+              <div className="flex items-center gap-3 mb-2 flex-wrap">
+                <p className="font-mono text-xs text-muted-foreground">Team projection bias (top-5 each direction)</p>
+                <Select value={selectedLeague} onValueChange={setSelectedLeague}>
+                  <SelectTrigger className="w-24 h-7 text-xs font-mono" data-testid="select-knowledge-league">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["NBA","EPL","NFL","MLB"].map(lg => <SelectItem key={lg} value={lg}>{lg}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              {data.teamBiasByLeague[selectedLeague] ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="font-mono text-[10px] text-blue-400 mb-1 uppercase">Under-predicted (we score them too low)</p>
+                    <table className="font-mono text-xs w-full">
+                      <thead>
+                        <tr className="text-muted-foreground border-b border-border">
+                          <th className="text-left py-1 pr-2">Team</th>
+                          <th className="text-right py-1 pr-2">n</th>
+                          <th className="text-right py-1">Bias</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.teamBiasByLeague[selectedLeague].underPredicted.map(t => (
+                          <tr key={t.teamId} className="border-b border-border/50">
+                            <td className="py-1 pr-2 text-foreground truncate max-w-[120px]">{t.teamName}</td>
+                            <td className="py-1 pr-2 text-right text-muted-foreground">{t.n}</td>
+                            <td className="py-1 text-right text-blue-400">{t.avgTotalBias.toFixed(1)}</td>
+                          </tr>
+                        ))}
+                        {data.teamBiasByLeague[selectedLeague].underPredicted.length === 0 && (
+                          <tr><td colSpan={3} className="py-2 text-muted-foreground text-center">No data</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[10px] text-red-400 mb-1 uppercase">Over-predicted (we score them too high)</p>
+                    <table className="font-mono text-xs w-full">
+                      <thead>
+                        <tr className="text-muted-foreground border-b border-border">
+                          <th className="text-left py-1 pr-2">Team</th>
+                          <th className="text-right py-1 pr-2">n</th>
+                          <th className="text-right py-1">Bias</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.teamBiasByLeague[selectedLeague].overPredicted.map(t => (
+                          <tr key={t.teamId} className="border-b border-border/50">
+                            <td className="py-1 pr-2 text-foreground truncate max-w-[120px]">{t.teamName}</td>
+                            <td className="py-1 pr-2 text-right text-muted-foreground">{t.n}</td>
+                            <td className="py-1 text-right text-red-400">+{t.avgTotalBias.toFixed(1)}</td>
+                          </tr>
+                        ))}
+                        {data.teamBiasByLeague[selectedLeague].overPredicted.length === 0 && (
+                          <tr><td colSpan={3} className="py-2 text-muted-foreground text-center">No data</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <p className="font-mono text-xs text-muted-foreground">No team bias data for {selectedLeague}</p>
+              )}
+            </div>
+
+            <p className="font-mono text-[10px] text-muted-foreground">
+              Generated: {new Date(data.generatedAt).toLocaleString()} — positive bias = we over-predicted total score, negative = under-predicted.
+              Bias correction uses this data to adjust future projections.
+            </p>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
 interface ScoreProjectionMetrics {
   trend: {
     league: string;
@@ -1276,6 +1492,9 @@ function AccuracyReport() {
           <div className="border-t border-border pt-4">
             <ScoreProjectionSection />
           </div>
+
+          {/* Projection Knowledge Base — full graded-history analysis */}
+          <ProjectionKnowledgeBaseSection />
 
           {!hasData && (
             <p className="font-mono text-sm text-muted-foreground text-center py-4">

@@ -448,4 +448,124 @@ export function registerAdminRoutes(app: Express) {
       res.status(500).json({ error: "Failed to delete message" });
     }
   });
+
+  /**
+   * GET /api/admin/projection-knowledge-base
+   * Returns projection accuracy insights derived from all graded spread_predictions.
+   * Shows league-level MAE/bias, top over/under-predicted teams, and 30-day vs prior trend.
+   */
+  app.get("/api/admin/projection-knowledge-base", isAuthenticated, requireAdmin, async (_req, res) => {
+    try {
+      const leagues = ['NBA', 'EPL', 'NFL', 'MLB'];
+
+      // -- League-level summary --
+      const leagueStatsRaw = await db.execute(sql`
+        SELECT
+          league,
+          COUNT(*)::int AS n,
+          AVG(ABS((predicted_home_score + predicted_away_score) - (actual_home_score + actual_away_score)))::float AS mae_total,
+          AVG((predicted_home_score + predicted_away_score) - (actual_home_score + actual_away_score))::float AS avg_total_bias,
+          AVG(ABS(predicted_home_score - actual_home_score))::float AS mae_home,
+          AVG(ABS(predicted_away_score - actual_away_score))::float AS mae_away
+        FROM spread_predictions
+        WHERE spread_result IS NOT NULL
+          AND actual_home_score IS NOT NULL
+          AND actual_away_score IS NOT NULL
+        GROUP BY league
+        ORDER BY league
+      `);
+
+      const leagueStats = (leagueStatsRaw.rows as any[]).map(r => ({
+        league: r.league,
+        n: r.n,
+        maeTotal: parseFloat(r.mae_total) || 0,
+        avgTotalBias: parseFloat(r.avg_total_bias) || 0,
+        maeHome: parseFloat(r.mae_home) || 0,
+        maeAway: parseFloat(r.mae_away) || 0,
+      }));
+
+      // -- 30-day trend vs prior 30 days --
+      const trendRaw = await db.execute(sql`
+        SELECT
+          league,
+          SUM(CASE WHEN created_at >= NOW() - INTERVAL '30 days' THEN 1 ELSE 0 END)::int AS n_recent,
+          AVG(CASE WHEN created_at >= NOW() - INTERVAL '30 days'
+            THEN ABS((predicted_home_score + predicted_away_score) - (actual_home_score + actual_away_score))
+          END)::float AS mae_recent,
+          AVG(CASE WHEN created_at >= NOW() - INTERVAL '30 days'
+            THEN (predicted_home_score + predicted_away_score) - (actual_home_score + actual_away_score)
+          END)::float AS bias_recent,
+          SUM(CASE WHEN created_at < NOW() - INTERVAL '30 days' AND created_at >= NOW() - INTERVAL '60 days' THEN 1 ELSE 0 END)::int AS n_prior,
+          AVG(CASE WHEN created_at < NOW() - INTERVAL '30 days' AND created_at >= NOW() - INTERVAL '60 days'
+            THEN ABS((predicted_home_score + predicted_away_score) - (actual_home_score + actual_away_score))
+          END)::float AS mae_prior,
+          AVG(CASE WHEN created_at < NOW() - INTERVAL '30 days' AND created_at >= NOW() - INTERVAL '60 days'
+            THEN (predicted_home_score + predicted_away_score) - (actual_home_score + actual_away_score)
+          END)::float AS bias_prior
+        FROM spread_predictions
+        WHERE spread_result IS NOT NULL
+          AND actual_home_score IS NOT NULL
+          AND actual_away_score IS NOT NULL
+        GROUP BY league
+        ORDER BY league
+      `);
+
+      const trendStats = (trendRaw.rows as any[]).map(r => ({
+        league: r.league,
+        recent: { n: r.n_recent, mae: parseFloat(r.mae_recent) || 0, bias: parseFloat(r.bias_recent) || 0 },
+        prior: { n: r.n_prior, mae: parseFloat(r.mae_prior) || 0, bias: parseFloat(r.bias_prior) || 0 },
+      }));
+
+      // -- Top over/under-predicted teams per league (min 3 graded games) --
+      const teamBiasRaw = await db.execute(sql`
+        SELECT
+          league,
+          team_id,
+          team_name,
+          sample_count,
+          avg_total_bias,
+          avg_home_bias,
+          avg_away_bias,
+          mae_home,
+          mae_away
+        FROM team_score_bias
+        WHERE sample_count >= 3
+        ORDER BY league, avg_total_bias ASC
+      `);
+
+      const teamBiasRows = (teamBiasRaw.rows as any[]).map(r => ({
+        league: r.league,
+        teamId: r.team_id,
+        teamName: r.team_name,
+        n: parseInt(r.sample_count),
+        avgTotalBias: parseFloat(r.avg_total_bias) || 0,
+        avgHomeBias: parseFloat(r.avg_home_bias) || null,
+        avgAwayBias: parseFloat(r.avg_away_bias) || null,
+        maeHome: parseFloat(r.mae_home) || null,
+        maeAway: parseFloat(r.mae_away) || null,
+      }));
+
+      // Group by league: top 5 under-predicted (most negative bias) and top 5 over-predicted
+      const teamBiasByLeague: Record<string, { underPredicted: any[]; overPredicted: any[] }> = {};
+      for (const lg of leagues) {
+        const rows = teamBiasRows.filter(r => r.league === lg);
+        // Sort ascending (most negative = under-predicted) and descending (most positive = over-predicted)
+        const sorted = [...rows].sort((a, b) => a.avgTotalBias - b.avgTotalBias);
+        teamBiasByLeague[lg] = {
+          underPredicted: sorted.slice(0, 5),
+          overPredicted: sorted.slice(-5).reverse(),
+        };
+      }
+
+      res.json({
+        leagueStats,
+        trendStats,
+        teamBiasByLeague,
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error("Error fetching projection knowledge base:", error);
+      res.status(500).json({ error: "Failed to fetch projection knowledge base" });
+    }
+  });
 }

@@ -385,7 +385,11 @@ export default function CompletedDetail() {
                       }
                       data-testid="badge-spread-result"
                     >
-                      SPREAD {spreadPred.spreadResult}
+                      {spreadPred.spreadResult === "WON"
+                        ? "ON TARGET"
+                        : spreadPred.spreadResult === "LOST"
+                        ? "OFF TARGET"
+                        : "PUSH"}
                     </Badge>
                   ) : null}
                 </div>
@@ -454,7 +458,7 @@ export default function CompletedDetail() {
                       );
                     })()}
                   </div>
-                  {spreadPred.totalResult ? (
+                  {spreadPred.totalResult && spreadPred.marketTotalLine !== null ? (
                     <Badge
                       className={
                         spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
@@ -473,6 +477,28 @@ export default function CompletedDetail() {
                         ? "UNDER WON"
                         : spreadPred.totalResult === "UNDER_LOST"
                         ? "UNDER LOST"
+                        : "PUSH"}
+                    </Badge>
+                  ) : spreadPred.totalResult ? (
+                    <Badge
+                      className={
+                        spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
+                          ? "bg-green-500/20 text-green-400 border-green-500/30"
+                          : spreadPred.totalResult === "PUSH"
+                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                      data-testid="badge-total-result"
+                    >
+                      PROJ{" "}
+                      {spreadPred.totalResult === "OVER_WON"
+                        ? "OVER ON"
+                        : spreadPred.totalResult === "OVER_LOST"
+                        ? "OVER OFF"
+                        : spreadPred.totalResult === "UNDER_WON"
+                        ? "UNDER ON"
+                        : spreadPred.totalResult === "UNDER_LOST"
+                        ? "UNDER OFF"
                         : "PUSH"}
                     </Badge>
                   ) : null}
