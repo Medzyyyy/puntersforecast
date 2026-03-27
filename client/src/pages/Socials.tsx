@@ -197,7 +197,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
   const isAuthor = isAuthenticated && user?.id === post.authorId;
 
   return (
-    <div className={isReply ? "ml-6 border-l-2 border-muted pl-4" : ""}>
+    <div className={isReply ? "ml-3 sm:ml-6 border-l-2 border-muted pl-3 sm:pl-4" : ""}>
       <Card className="mb-3" data-testid={`post-${post.id}`}>
         <CardContent className="p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
@@ -221,7 +221,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground">
+          <div className="flex items-center gap-2 flex-wrap text-xs font-mono text-muted-foreground">
             <span>{formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}</span>
             {!post.deletedAt && (
               <>
@@ -593,7 +593,7 @@ export default function Socials() {
   const topLevelPosts = posts.filter((post) => !post.parentId);
 
   return (
-    <div className="container mx-auto px-4 py-6 max-w-7xl">
+    <div className="container mx-auto px-4 py-6 max-w-7xl overflow-x-hidden">
       <h1 className="font-mono text-2xl font-bold mb-6">SOCIALS</h1>
 
       <Tabs defaultValue="feed" className="w-full">
