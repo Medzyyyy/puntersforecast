@@ -790,7 +790,56 @@ export async function calculateProjectedScores(
     let homeScore = ((homeStats.qualityAdjustedScored + awayStats.avgAllowed) / 2) + homeAdvantage;
     let awayScore = ((awayStats.qualityAdjustedScored + homeStats.avgAllowed) / 2);
 
-    // NBA pace adjustment: blend each team's historical pace tendency
+    // ── STEP 1: Apply injury adjustments BEFORE pace scaling ──────────────────
+    // Injury-adjusted base scores are then scaled by pace, so the pace multiplier
+    // acts on the injury-reduced total rather than amplifying the deduction.
+    const injuries: { player: string; team: string; status: string }[] = [];
+    let injuryImpacts: InjuryImpact[] = [];
+    let homeBPM: TeamBPM | undefined;
+    let awayBPM: TeamBPM | undefined;
+
+    if (league === "NBA") {
+      try {
+        const injuryData = await getNBAInjuries(homeTeamName, awayTeamName);
+        for (const inj of injuryData) {
+          injuries.push({ player: inj.playerName, team: inj.teamName, status: inj.status });
+        }
+
+        const homeInjuries = injuries.filter(i => i.team === homeTeamName);
+        const awayInjuries = injuries.filter(i => i.team === awayTeamName);
+
+        const [homeImpacts, awayImpacts] = await Promise.all([
+          analyzeInjuryImpact(homeInjuries, homeTeamId),
+          analyzeInjuryImpact(awayInjuries, awayTeamId),
+        ]);
+        injuryImpacts = [...homeImpacts, ...awayImpacts];
+
+        const homeScoreAdj = calculateInjuryScoreAdjustment(homeImpacts, league);
+        const awayScoreAdj = calculateInjuryScoreAdjustment(awayImpacts, league);
+
+        // Add high/medium impact injuries to key factors WITH explicit point adjustment
+        const teamMinutes = LEAGUE_TEAM_MINUTES[league] || 240;
+        for (const impact of injuryImpacts) {
+          if ((impact.status === 'Out' || impact.status === 'Doubtful') &&
+              (impact.tier === 'HIGH' || impact.tier === 'MEDIUM')) {
+            const tierLabel = impact.tier === 'HIGH' ? 'KEY' : 'NOTABLE';
+            const perPlayerAdj = Math.abs(
+              Math.min(Math.max(impact.netDelta * (impact.minutes / teamMinutes), -6), 6)
+            );
+            const adjStr = perPlayerAdj >= 0.4 ? ` → est. -${perPlayerAdj.toFixed(1)} pts applied` : '';
+            keyFactors.push(`${impact.playerName} out [${tierLabel} IMPACT${adjStr}]`);
+          }
+        }
+
+        // Apply capped injury deduction BEFORE pace scaling
+        homeScore -= homeScoreAdj;
+        awayScore -= awayScoreAdj;
+
+        console.log(`[SPREAD-PREDICT] Injury adjustments (pre-pace): Home ${homeScoreAdj > 0 ? '-' : '+'}${Math.abs(homeScoreAdj).toFixed(1)}, Away ${awayScoreAdj > 0 ? '-' : '+'}${Math.abs(awayScoreAdj).toFixed(1)}`);
+      } catch { /* non-fatal — injuries are optional enhancement */ }
+    }
+
+    // ── STEP 2: NBA pace adjustment (applied to injury-adjusted scores) ────────
     let paceMetadata: { homePace: number; awayPace: number; blendedPace: number; paceAdjPct: number } | null = null;
     if (league === 'NBA') {
       try {
@@ -800,7 +849,6 @@ export async function calculateProjectedScores(
         ]);
         const NBA_LEAGUE_PACE_AVG = 224; // typical NBA combined score
         const blendedPace = (homePace + awayPace) / 2;
-        // Cap adjustment at ±6% to prevent extreme outliers
         const paceAdj = Math.max(0.94, Math.min(1.06, blendedPace / NBA_LEAGUE_PACE_AVG));
         homeScore *= paceAdj;
         awayScore *= paceAdj;
@@ -810,7 +858,7 @@ export async function calculateProjectedScores(
       } catch { /* non-fatal */ }
     }
 
-    // Round to nearest 0.5
+    // Round to nearest 0.5 (intermediate — before bias corrections)
     homeScore = Math.round(homeScore * 2) / 2;
     awayScore = Math.round(awayScore * 2) / 2;
 
@@ -825,64 +873,6 @@ export async function calculateProjectedScores(
     const spreadConfidence = Math.round(baseConfidence + dataBonus);
     const totalConfidence = Math.round(baseConfidence + dataBonus - 5);
 
-    // Try to get injuries from external API (optional enhancement)
-    const injuries: { player: string; team: string; status: string }[] = [];
-    let injuryImpacts: InjuryImpact[] = [];
-    let homeBPM: TeamBPM | undefined;
-    let awayBPM: TeamBPM | undefined;
-    
-    if (league === "NBA") {
-      try {
-        // Get injury data
-        const injuryData = await getNBAInjuries(homeTeamName, awayTeamName);
-        for (const inj of injuryData) {
-          injuries.push({
-            player: inj.playerName,
-            team: inj.teamName,
-            status: inj.status,
-          });
-        }
-        
-        // Analyze injury impacts using playerImpact table
-        const homeInjuries = injuries.filter(i => i.team === homeTeamName);
-        const awayInjuries = injuries.filter(i => i.team === awayTeamName);
-        
-        const [homeImpacts, awayImpacts] = await Promise.all([
-          analyzeInjuryImpact(homeInjuries, homeTeamId),
-          analyzeInjuryImpact(awayInjuries, awayTeamId),
-        ]);
-        
-        injuryImpacts = [...homeImpacts, ...awayImpacts];
-        
-        // Calculate injury score adjustments (sport-specific) first so we can report them
-        const homeScoreAdj = calculateInjuryScoreAdjustment(homeImpacts, league);
-        const awayScoreAdj = calculateInjuryScoreAdjustment(awayImpacts, league);
-        
-        // Add high/medium impact injuries to key factors WITH explicit point adjustment
-        const teamMinutes = LEAGUE_TEAM_MINUTES[league] || 240;
-        for (const impact of injuryImpacts) {
-          if ((impact.status === 'Out' || impact.status === 'Doubtful') && 
-              (impact.tier === 'HIGH' || impact.tier === 'MEDIUM')) {
-            const tierLabel = impact.tier === 'HIGH' ? 'KEY' : 'NOTABLE';
-            const perPlayerAdj = Math.abs(
-              Math.min(Math.max(impact.netDelta * (impact.minutes / teamMinutes), -6), 6)
-            );
-            const adjStr = perPlayerAdj >= 0.4 ? ` → est. -${perPlayerAdj.toFixed(1)} pts applied` : '';
-            keyFactors.push(`${impact.playerName} out [${tierLabel} IMPACT${adjStr}]`);
-          }
-        }
-        
-        // Apply adjustments to projected scores
-        homeScore -= homeScoreAdj;
-        awayScore -= awayScoreAdj;
-        
-        console.log(`[SPREAD-PREDICT] Injury adjustments: Home ${homeScoreAdj > 0 ? '-' : '+'}${Math.abs(homeScoreAdj).toFixed(1)}, Away ${awayScoreAdj > 0 ? '-' : '+'}${Math.abs(awayScoreAdj).toFixed(1)}`);
-        
-      } catch (err) {
-        // Injuries are optional enhancement
-      }
-    }
-    
     // Calculate team BPM data
     try {
       [homeBPM, awayBPM] = await Promise.all([

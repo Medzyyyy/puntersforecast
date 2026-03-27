@@ -480,27 +480,9 @@ export default function CompletedDetail() {
                         : "PUSH"}
                     </Badge>
                   ) : spreadPred.totalResult ? (
-                    <Badge
-                      className={
-                        spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
-                          ? "bg-green-500/20 text-green-400 border-green-500/30"
-                          : spreadPred.totalResult === "PUSH"
-                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                          : "bg-muted text-muted-foreground"
-                      }
-                      data-testid="badge-total-result"
-                    >
-                      PROJ{" "}
-                      {spreadPred.totalResult === "OVER_WON"
-                        ? "OVER ON"
-                        : spreadPred.totalResult === "OVER_LOST"
-                        ? "OVER OFF"
-                        : spreadPred.totalResult === "UNDER_WON"
-                        ? "UNDER ON"
-                        : spreadPred.totalResult === "UNDER_LOST"
-                        ? "UNDER OFF"
-                        : "PUSH"}
-                    </Badge>
+                    <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-total-result">
+                      projection only
+                    </span>
                   ) : null}
                 </div>
               </div>
