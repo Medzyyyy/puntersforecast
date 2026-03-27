@@ -16,6 +16,26 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+interface SpreadPrediction {
+  id: string;
+  matchId: string;
+  league: string;
+  predictedHomeScore: number;
+  predictedAwayScore: number;
+  predictedSpread: number;
+  predictedTotal: number;
+  spreadConfidence: number;
+  totalConfidence: number;
+  marketTotalLine: number | null;
+  aiTotalPick: string | null;
+  actualHomeScore: number | null;
+  actualAwayScore: number | null;
+  spreadResult: string | null;
+  totalResult: string | null;
+  spreadError: number | null;
+  totalError: number | null;
+}
+
 interface CompletedDetailData {
   match: {
     id: string;
@@ -174,6 +194,17 @@ export default function CompletedDetail() {
     enabled: !!params?.id && data?.match?.sport?.toLowerCase() === 'basketball',
   });
 
+  const { data: spreadPred } = useQuery<SpreadPrediction>({
+    queryKey: ["/api/spread-predictions/match", params?.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/spread-predictions/match/${params?.id}`);
+      if (!res.ok) return null as any;
+      return res.json();
+    },
+    enabled: !!params?.id,
+    retry: false,
+  });
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -306,6 +337,108 @@ export default function CompletedDetail() {
               </div>
             )}
           </div>
+
+          {spreadPred && (
+            <div className="border-t border-border pt-6" data-testid="section-score-projection">
+              <div className="text-xs font-mono text-muted-foreground mb-3 tracking-widest uppercase">
+                Machine's Score Projection
+              </div>
+              <div className="border-t border-border my-2" />
+
+              <div className="space-y-3 mt-3">
+                <div className="flex items-baseline justify-between gap-4 flex-wrap">
+                  <div className="font-mono text-sm">
+                    <span className="text-muted-foreground mr-2">{match.awayTeam}</span>
+                    <span className="font-bold tabular-nums">{spreadPred.predictedAwayScore.toFixed(0)}</span>
+                    <span className="mx-2 text-muted-foreground">—</span>
+                    <span className="font-bold tabular-nums">{spreadPred.predictedHomeScore.toFixed(0)}</span>
+                    <span className="text-muted-foreground ml-2">{match.homeTeam}</span>
+                  </div>
+                  {spreadPred.spreadResult ? (
+                    <Badge
+                      className={
+                        spreadPred.spreadResult === "WON"
+                          ? "bg-green-500/20 text-green-400 border-green-500/30"
+                          : spreadPred.spreadResult === "PUSH"
+                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                      data-testid="badge-spread-result"
+                    >
+                      SPREAD {spreadPred.spreadResult}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                <div className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="text-xs font-mono text-muted-foreground">
+                    {(() => {
+                      const margin = Math.abs(spreadPred.predictedSpread);
+                      const favored = spreadPred.predictedSpread < 0 ? match.homeTeam : match.awayTeam;
+                      return (
+                        <span>
+                          Spread: <span className="text-foreground">{favored}</span> favored by{" "}
+                          <span className="text-foreground">{margin.toFixed(1)}</span> pts
+                        </span>
+                      );
+                    })()}
+                  </div>
+                  {spreadPred.spreadResult && spreadPred.actualHomeScore !== null && spreadPred.actualAwayScore !== null && (
+                    <div className="text-xs font-mono text-muted-foreground">
+                      Actual margin:{" "}
+                      {(() => {
+                        const actualMargin = Math.abs((spreadPred.actualAwayScore ?? 0) - (spreadPred.actualHomeScore ?? 0));
+                        const actualWinner = (spreadPred.actualAwayScore ?? 0) > (spreadPred.actualHomeScore ?? 0) ? match.awayTeam : match.homeTeam;
+                        return (
+                          <span className="text-foreground">{actualWinner} +{actualMargin}</span>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="text-xs font-mono text-muted-foreground">
+                    {spreadPred.aiTotalPick && spreadPred.marketTotalLine ? (
+                      <span>
+                        O/U Pick:{" "}
+                        <span className="text-foreground font-semibold">{spreadPred.aiTotalPick}</span>
+                        {" "}{spreadPred.marketTotalLine.toFixed(1)}{" "}
+                        <span className="opacity-60">(Machine proj. {spreadPred.predictedTotal.toFixed(0)})</span>
+                      </span>
+                    ) : (
+                      <span>
+                        Projected Total:{" "}
+                        <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)} pts</span>
+                      </span>
+                    )}
+                  </div>
+                  {spreadPred.totalResult ? (
+                    <Badge
+                      className={
+                        spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
+                          ? "bg-green-500/20 text-green-400 border-green-500/30"
+                          : spreadPred.totalResult === "PUSH"
+                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                      data-testid="badge-total-result"
+                    >
+                      {spreadPred.totalResult === "OVER_WON"
+                        ? "OVER WON"
+                        : spreadPred.totalResult === "OVER_LOST"
+                        ? "OVER LOST"
+                        : spreadPred.totalResult === "UNDER_WON"
+                        ? "UNDER WON"
+                        : spreadPred.totalResult === "UNDER_LOST"
+                        ? "UNDER LOST"
+                        : "PUSH"}
+                    </Badge>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
 
           {prediction && (
             <div className="border-t border-border pt-6">
