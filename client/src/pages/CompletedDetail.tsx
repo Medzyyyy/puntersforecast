@@ -340,8 +340,13 @@ export default function CompletedDetail() {
 
           {spreadPred && (
             <div className="border-t border-border pt-6" data-testid="section-score-projection">
-              <div className="text-xs font-mono text-muted-foreground mb-3 tracking-widest uppercase">
-                Machine's Score Projection
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase">
+                  Machine's Score Projection
+                </div>
+                <div className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
+                  Projection accuracy tracking
+                </div>
               </div>
               <div className="border-t border-border my-2" />
 
@@ -375,9 +380,22 @@ export default function CompletedDetail() {
                     })()}
                   </div>
                   {spreadPred.spreadResult ? (
-                    <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-spread-result">
-                      projection only
-                    </span>
+                    <Badge
+                      className={
+                        spreadPred.spreadResult === "WON"
+                          ? "bg-green-500/20 text-green-400 border-green-500/30"
+                          : spreadPred.spreadResult === "PUSH"
+                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                      data-testid="badge-spread-result"
+                    >
+                      {spreadPred.spreadResult === "WON"
+                        ? "ON TARGET"
+                        : spreadPred.spreadResult === "LOST"
+                        ? "OFF TARGET"
+                        : "PUSH"}
+                    </Badge>
                   ) : null}
                 </div>
 
