@@ -27,6 +27,7 @@ interface SpreadPrediction {
   spreadConfidence: number;
   totalConfidence: number;
   marketTotalLine: number | null;
+  marketSpreadLine: number | null;
   aiTotalPick: string | null;
   actualHomeScore: number | null;
   actualAwayScore: number | null;
@@ -379,7 +380,7 @@ export default function CompletedDetail() {
                       );
                     })()}
                   </div>
-                  {spreadPred.spreadResult && spreadPred.marketSpreadLine !== null ? (
+                  {spreadPred.marketSpreadLine !== null && spreadPred.spreadResult ? (
                     <Badge
                       className={
                         spreadPred.spreadResult === "WON"
@@ -396,7 +397,7 @@ export default function CompletedDetail() {
                         ? "OFF TARGET"
                         : "PUSH"}
                     </Badge>
-                  ) : spreadPred.spreadResult ? (
+                  ) : spreadPred.marketSpreadLine === null ? (
                     <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-spread-result">
                       projection only
                     </span>
@@ -467,7 +468,7 @@ export default function CompletedDetail() {
                       );
                     })()}
                   </div>
-                  {spreadPred.totalResult && spreadPred.marketTotalLine !== null ? (
+                  {spreadPred.marketTotalLine !== null && spreadPred.totalResult ? (
                     <Badge
                       className={
                         spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
@@ -484,7 +485,7 @@ export default function CompletedDetail() {
                         ? "PUSH"
                         : "OFF TARGET"}
                     </Badge>
-                  ) : spreadPred.totalResult ? (
+                  ) : spreadPred.marketTotalLine === null ? (
                     <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-total-result">
                       projection only
                     </span>
