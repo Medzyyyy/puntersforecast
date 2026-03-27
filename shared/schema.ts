@@ -383,6 +383,7 @@ export const spreadPredictions = pgTable("spread_predictions", {
   spreadConfidence: integer("spread_confidence").notNull(), // 50-100
   totalConfidence: integer("total_confidence").notNull(), // 50-100
   marketTotalLine: real("market_total_line"), // Market O/U line from odds API (e.g., 230.5)
+  marketSpreadLine: real("market_spread_line"), // Market spread line from odds API (e.g., -5.5)
   aiTotalPick: varchar("ai_total_pick"), // AI's prediction: "OVER" or "UNDER" vs market line
   actualHomeScore: integer("actual_home_score"),
   actualAwayScore: integer("actual_away_score"),

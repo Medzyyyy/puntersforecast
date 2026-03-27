@@ -379,7 +379,7 @@ export default function CompletedDetail() {
                       );
                     })()}
                   </div>
-                  {spreadPred.spreadResult ? (
+                  {spreadPred.spreadResult && spreadPred.marketSpreadLine !== null ? (
                     <Badge
                       className={
                         spreadPred.spreadResult === "WON"
@@ -396,6 +396,10 @@ export default function CompletedDetail() {
                         ? "OFF TARGET"
                         : "PUSH"}
                     </Badge>
+                  ) : spreadPred.spreadResult ? (
+                    <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-spread-result">
+                      projection only
+                    </span>
                   ) : null}
                 </div>
 
