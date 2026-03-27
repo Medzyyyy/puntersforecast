@@ -9,6 +9,7 @@ import { useState } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -68,10 +69,14 @@ export default function Admin() {
     queryKey: ['/api/admin/stats'],
   });
 
+  const { onlineCount: wsOnlineCount } = useWebSocket();
+
   const { data: onlineData } = useQuery<{ count: number }>({
     queryKey: ['/api/admin/stats/online'],
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   });
+
+  const liveOnlineCount = wsOnlineCount > 0 ? wsOnlineCount : (onlineData?.count ?? 0);
 
   const { data: installStats } = useQuery<InstallStats>({
     queryKey: ['/api/admin/stats/installs'],
@@ -373,7 +378,7 @@ export default function Admin() {
                   <span className="text-xs font-mono text-muted-foreground uppercase">Live Now</span>
                 </div>
                 <div className="text-3xl font-mono font-bold" data-testid="text-online-count">
-                  {onlineData?.count ?? '—'}
+                  {liveOnlineCount}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1">connected users</div>
               </div>

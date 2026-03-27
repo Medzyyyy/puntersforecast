@@ -7814,6 +7814,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/admin/stats/activity — admin or moderator only, returns new-user counts
+  app.get('/api/admin/stats/activity', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      const stats = await storage.getAdminStats();
+      res.json({
+        totalUsers: stats.totalUsers,
+        newUsersToday: stats.newUsersToday,
+        newUsersThisWeek: stats.newUsersThisWeek,
+        newUsersThisMonth: stats.newUsersThisMonth,
+      });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch activity stats' });
+    }
+  });
+
   // GET /api/admin/stats/installs — admin or moderator only
   app.get('/api/admin/stats/installs', async (req: any, res) => {
     try {

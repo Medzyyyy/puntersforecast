@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useWebSocket } from "@/hooks/useWebSocket";
 
 interface SocialPost {
   id: string;
@@ -104,14 +105,18 @@ export default function Moderator() {
     }
   }, [searchString]);
 
+  const { onlineCount: wsOnlineCount } = useWebSocket();
+
   const { data: onlineData } = useQuery<{ count: number }>({
     queryKey: ['/api/admin/stats/online'],
-    refetchInterval: 15000,
+    refetchInterval: 30000,
     enabled: isMod,
   });
 
-  const { data: adminStats } = useQuery<{ newUsersToday: number; newUsersThisWeek: number; newUsersThisMonth: number; totalUsers: number }>({
-    queryKey: ['/api/admin/stats'],
+  const liveOnlineCount = wsOnlineCount > 0 ? wsOnlineCount : (onlineData?.count ?? 0);
+
+  const { data: activityStats } = useQuery<{ newUsersToday: number; newUsersThisWeek: number; newUsersThisMonth: number; totalUsers: number }>({
+    queryKey: ['/api/admin/stats/activity'],
     enabled: isMod,
   });
 
@@ -246,7 +251,7 @@ export default function Moderator() {
                 <span className="text-xs font-mono text-muted-foreground uppercase">Live</span>
               </div>
               <div className="text-xl font-mono font-bold" data-testid="text-mod-online-count">
-                {onlineData?.count ?? '—'}
+                {liveOnlineCount}
               </div>
             </div>
             <div className="border border-foreground p-3">
@@ -254,21 +259,21 @@ export default function Moderator() {
                 <Users className="w-3 h-3 text-muted-foreground" />
                 <span className="text-xs font-mono text-muted-foreground uppercase">New Today</span>
               </div>
-              <div className="text-xl font-mono font-bold">{adminStats?.newUsersToday ?? '—'}</div>
+              <div className="text-xl font-mono font-bold">{activityStats?.newUsersToday ?? '—'}</div>
             </div>
             <div className="border border-foreground p-3">
               <div className="flex items-center gap-1.5 mb-1">
                 <Activity className="w-3 h-3 text-muted-foreground" />
                 <span className="text-xs font-mono text-muted-foreground uppercase">This Week</span>
               </div>
-              <div className="text-xl font-mono font-bold">{adminStats?.newUsersThisWeek ?? '—'}</div>
+              <div className="text-xl font-mono font-bold">{activityStats?.newUsersThisWeek ?? '—'}</div>
             </div>
             <div className="border border-foreground p-3">
               <div className="flex items-center gap-1.5 mb-1">
                 <Users className="w-3 h-3 text-muted-foreground" />
                 <span className="text-xs font-mono text-muted-foreground uppercase">Total Users</span>
               </div>
-              <div className="text-xl font-mono font-bold">{adminStats?.totalUsers ?? '—'}</div>
+              <div className="text-xl font-mono font-bold">{activityStats?.totalUsers ?? '—'}</div>
             </div>
           </div>
         )}

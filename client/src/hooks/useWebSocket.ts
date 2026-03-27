@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 interface WebSocketMessage {
-  type: "chat" | "match_update" | "score_update" | "dm" | "user_count";
+  type: "chat" | "match_update" | "score_update" | "dm" | "user_count" | "online_count";
   data: any;
 }
 
@@ -10,6 +10,7 @@ export function useWebSocket() {
   const wsRef = useRef<WebSocket | null>(null);
   const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null);
   const [userCounts, setUserCounts] = useState<Record<string, number>>({});
+  const [onlineCount, setOnlineCount] = useState<number>(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
 
   useEffect(() => {
@@ -37,12 +38,17 @@ export function useWebSocket() {
         try {
           const message: WebSocketMessage = JSON.parse(event.data);
           
-          // Handle user count updates
+          // Handle per-match user count updates
           if (message.type === "user_count" && message.data?.matchId) {
             setUserCounts(prev => ({
               ...prev,
               [message.data.matchId]: message.data.count
             }));
+          }
+
+          // Handle global online count broadcast
+          if (message.type === "online_count" && typeof message.data?.count === "number") {
+            setOnlineCount(message.data.count);
           }
           
           setLastMessage(message);
@@ -110,6 +116,7 @@ export function useWebSocket() {
     joinChatRoom, 
     leaveChatRoom,
     getUserCount,
-    userCounts
+    userCounts,
+    onlineCount,
   };
 }

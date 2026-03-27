@@ -2616,6 +2616,9 @@ export class DatabaseStorage implements IStorage {
     bannedUsers: number; 
     picksToday: number; 
     picksTotalGraded: number;
+    newUsersToday: number;
+    newUsersThisWeek: number;
+    newUsersThisMonth: number;
   }> {
     // Total users
     const [totalUsersResult] = await db
