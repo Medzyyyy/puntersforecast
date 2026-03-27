@@ -81,7 +81,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">3.</span>
                   <div>
-                    <span className="font-bold text-foreground">Build Streaks:</span> Win consecutively to build your streak. Use Streak Protection power-ups to prevent losses and breaks.
+                    <span className="font-bold text-foreground">Build Streaks:</span> Win consecutively to grow your streak and climb the leaderboard faster.
                   </div>
                 </div>
                 <div className="flex gap-3">

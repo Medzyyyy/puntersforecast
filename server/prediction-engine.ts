@@ -1616,7 +1616,7 @@ TASK: Generate a prediction with the following structure:
    [Only list teams WITH injuries - omit entirely if both teams are healthy]
 
    🔑 The Edge:
-   [3-4 sentences of real narrative analysis. Name the players that matter. Describe the specific matchup dynamics — what advantage does the favored team exploit? What is the losing team missing? Be vivid and specific. Lead with the decisive factor. Paint a picture of how this game plays out.]
+   [2-3 sentences of real narrative analysis. Name the players that matter. Describe the specific matchup dynamics — what advantage does the favored team exploit? What is the losing team missing? Be vivid and specific. Lead with the decisive factor. Paint a picture of how this game plays out.]
    Projected Score: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
    ⚡ X-Factor: [1 sentence about the one thing that could flip this game. Be specific — a player returning, a streak ending, a tactical wrinkle.]
@@ -1625,7 +1625,7 @@ TASK: Generate a prediction with the following structure:
    - VERDICT: One punchy sentence. No hedging. Make it memorable. It's the headline.
    - Key Metrics: 3-5 bullet points with REAL numbers from analytics with sharp context
    - Injuries: List each player individually with their status. If both teams healthy, omit section
-   - The Edge: 3-4 sentences of narrative storytelling — not data dumps, actual analysis of HOW and WHY
+   - The Edge: 2-3 sentences of narrative storytelling — not data dumps, actual analysis of HOW and WHY
    - X-Factor: 1 sentence about the swing factor. Can go either way.
    - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
@@ -1657,7 +1657,7 @@ VERDICT: Memphis walked into this game missing half their rotation and Golden St
 Grizzlies: Vince Williams Jr. (Out), Ty Jerome (Out), Brandon Clarke (Out), Zach Edey (Out)
 
 🔑 The Edge:
-Memphis' rotation is gutted beyond recovery — four rotation players out means their second unit is playing their fourth-string. Golden State's ball movement and pace of play will tear apart a short-handed defense. Draymond Green dictates tempo against a team that can't match up; the Warriors' switch-everything scheme exploits every mismatch. This isn't competitive.
+Memphis' rotation is gutted — four players out means their second unit is playing fourth-string. Draymond Green dictates tempo against a team that can't match up, and Golden State's switch-everything scheme tears apart every mismatch.
 Projected Score: [Use the calculated scores provided above]
 
 ⚡ X-Factor: If Stephen Curry catches fire from deep in the first quarter, this becomes a blowout by halftime.

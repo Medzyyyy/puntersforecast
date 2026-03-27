@@ -961,8 +961,8 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                     </div>
                   )}
 
-                  {/* Injuries */}
-                  {parsed.injuries.length > 0 && (
+                  {/* Injuries — suppressed for NBA when structured injury alert is already shown above */}
+                  {parsed.injuries.length > 0 && !(data.match.league === 'NBA' && data.prediction.leagueInjuries && data.prediction.leagueInjuries.length > 0) && (
                     <div data-testid="analysis-injuries">
                       <div className="flex items-center gap-1.5 mb-2">
                         <span className="text-xs">🩼</span>

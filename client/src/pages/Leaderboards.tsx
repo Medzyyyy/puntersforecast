@@ -173,7 +173,6 @@ function WeeklyCompetition() {
                 <p>• Any correct pick: +1★ | Wrong pick: 0★ (no penalty)</p>
                 <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
                 <p>• Stars floor: 0★ minimum (never negative)</p>
-                <p>• Streak Protection: Power-up prevents streak reset</p>
               </div>
             </div>
           </div>
@@ -314,7 +313,6 @@ function MonthlyCompetition() {
                 <p>• Any correct pick: +1★ | Wrong pick: 0★ (no penalty)</p>
                 <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
                 <p>• Stars floor: 0★ minimum (never negative)</p>
-                <p>• Streak Protection: Power-up prevents streak reset</p>
               </div>
             </div>
           </div>

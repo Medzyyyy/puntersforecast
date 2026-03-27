@@ -361,12 +361,6 @@ export default function Home() {
                               <span className="text-green-500">+{utilityData.allowances.bonusConsensusPeeks}</span>
                               <span className="text-muted-foreground">bonus Consensus Peeks today</span>
                             </div>
-                            {utilityData.allowances.bonusSecondChances > 0 && (
-                              <div className="flex items-center gap-2">
-                                <span className="text-green-500">+{utilityData.allowances.bonusSecondChances}</span>
-                                <span className="text-muted-foreground">bonus Second Chances today</span>
-                              </div>
-                            )}
                           </div>
                         </div>
                       </div>
