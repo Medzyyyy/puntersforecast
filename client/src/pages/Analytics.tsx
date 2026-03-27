@@ -2141,7 +2141,7 @@ function AnalyticsContent() {
                 Teams Ranked by Elo Power Rating
               </CardTitle>
               <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
-                Dynamic rating system adjusting with every game. CHG shows 7-day movement.
+                Dynamic rating system adjusting with every game. CHG shows movement since last recorded update.
               </p>
             </CardHeader>
             <CardContent className="p-2 sm:p-4 lg:p-6">
