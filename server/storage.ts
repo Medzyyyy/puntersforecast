@@ -131,6 +131,7 @@ import {
   type InsertReferralFlag,
   communityPosts,
   type CommunityPost,
+  appInstallPings,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -342,7 +343,9 @@ export interface IStorage {
   banUser(userId: string, reason: string): Promise<void>;
   unbanUser(userId: string): Promise<void>;
   deleteUser(userId: string): Promise<void>;
-  getAdminStats(): Promise<{ totalUsers: number; activeSubscriptions: number; bannedUsers: number; picksToday: number; picksTotalGraded: number }>;
+  getAdminStats(): Promise<{ totalUsers: number; activeSubscriptions: number; bannedUsers: number; picksToday: number; picksTotalGraded: number; newUsersToday: number; newUsersThisWeek: number; newUsersThisMonth: number }>;
+  recordAppInstall(type: string): Promise<void>;
+  getAppInstallStats(): Promise<{ pwa: number; android: number; total: number }>;
   
   // Daily Challenges
   getDailyChallenges(): Promise<DailyChallenge[]>;
@@ -2657,6 +2660,33 @@ export class DatabaseStorage implements IStorage {
       .select({ count: sql<number>`COUNT(*)` })
       .from(grading);
     const picksTotalGraded = gradedResult?.count || 0;
+
+    // New users today
+    const [newTodayResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(users)
+      .where(gte(users.createdAt, todayStart));
+    const newUsersToday = newTodayResult?.count || 0;
+
+    // New users this week (last 7 days)
+    const weekStart = new Date();
+    weekStart.setUTCDate(weekStart.getUTCDate() - 7);
+    weekStart.setUTCHours(0, 0, 0, 0);
+    const [newWeekResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(users)
+      .where(gte(users.createdAt, weekStart));
+    const newUsersThisWeek = newWeekResult?.count || 0;
+
+    // New users this month (last 30 days)
+    const monthStart = new Date();
+    monthStart.setUTCDate(monthStart.getUTCDate() - 30);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const [newMonthResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(users)
+      .where(gte(users.createdAt, monthStart));
+    const newUsersThisMonth = newMonthResult?.count || 0;
     
     return {
       totalUsers,
@@ -2664,7 +2694,28 @@ export class DatabaseStorage implements IStorage {
       bannedUsers,
       picksToday,
       picksTotalGraded,
+      newUsersToday,
+      newUsersThisWeek,
+      newUsersThisMonth,
     };
+  }
+
+  async recordAppInstall(type: string): Promise<void> {
+    await db.insert(appInstallPings).values({ type });
+  }
+
+  async getAppInstallStats(): Promise<{ pwa: number; android: number; total: number }> {
+    const [pwaResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(appInstallPings)
+      .where(sql`${appInstallPings.type} = 'pwa'`);
+    const [androidResult] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(appInstallPings)
+      .where(sql`${appInstallPings.type} = 'android'`);
+    const pwa = pwaResult?.count || 0;
+    const android = androidResult?.count || 0;
+    return { pwa, android, total: pwa + android };
   }
   
   async getDailyChallenges(): Promise<DailyChallenge[]> {

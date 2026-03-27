@@ -13,6 +13,7 @@ import {
   unique,
   primaryKey,
   real,
+  serial,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -1438,3 +1439,16 @@ export const communityPosts = pgTable("community_posts", {
 export type CommunityPost = typeof communityPosts.$inferSelect;
 export type InsertCommunityPost = typeof communityPosts.$inferInsert;
 export const insertCommunityPostSchema = createInsertSchema(communityPosts).omit({ id: true, createdAt: true, deletedAt: true, upvotes: true, downvotes: true });
+
+// App install pings — lightweight anonymous install tracking (no PII)
+export const appInstallPings = pgTable("app_install_pings", {
+  id: serial("id").primaryKey(),
+  type: varchar("type", { length: 20 }).notNull(), // 'pwa' | 'android'
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_app_install_pings_type").on(table.type),
+  index("idx_app_install_pings_created").on(table.createdAt),
+]);
+
+export type AppInstallPing = typeof appInstallPings.$inferSelect;
+export type InsertAppInstallPing = typeof appInstallPings.$inferInsert;

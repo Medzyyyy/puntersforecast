@@ -65,6 +65,25 @@ async function getFactorWeightsForMatch(matchDate: Date): Promise<{
 
 let wss: WebSocketServer;
 
+// Export live online count for admin endpoints
+export function getOnlineCount(): number {
+  if (!wss) return 0;
+  let count = 0;
+  wss.clients.forEach((c) => { if (c.readyState === WebSocket.OPEN) count++; });
+  return count;
+}
+
+// Broadcast current online count to all open clients
+function broadcastOnlineCount() {
+  if (!wss) return;
+  const count = getOnlineCount();
+  wss.clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(JSON.stringify({ type: "online_count", count }));
+    }
+  });
+}
+
 // Track which clients are in which match chat rooms
 // Map<matchId, Set<WebSocket>>
 const chatRooms = new Map<string, Set<WebSocket>>();
@@ -7690,6 +7709,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   wss.on('connection', (ws: WebSocket & { currentMatchId?: string }) => {
     console.log('WebSocket client connected');
+    // Broadcast updated online count to all clients (including the new one)
+    setTimeout(() => broadcastOnlineCount(), 50);
 
     ws.on('message', (data) => {
       try {
@@ -7757,7 +7778,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       console.log('WebSocket client disconnected');
+      // Broadcast updated online count after disconnect
+      setTimeout(() => broadcastOnlineCount(), 50);
     });
+  });
+
+  // ==== Online Count & App Install Tracking Routes ====
+
+  // GET /api/admin/stats/online — admin or moderator only
+  app.get('/api/admin/stats/online', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      res.json({ count: getOnlineCount() });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch online count' });
+    }
+  });
+
+  // POST /api/stats/app-install — no auth required, records install type
+  app.post('/api/stats/app-install', async (req: any, res) => {
+    try {
+      const { type } = req.body;
+      if (!type || !['pwa', 'android'].includes(type)) {
+        return res.status(400).json({ error: 'Invalid install type' });
+      }
+      await storage.recordAppInstall(type);
+      res.json({ ok: true });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to record install' });
+    }
+  });
+
+  // GET /api/admin/stats/installs — admin or moderator only
+  app.get('/api/admin/stats/installs', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      const stats = await storage.getAppInstallStats();
+      res.json(stats);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch install stats' });
+    }
   });
 
   // ==== Community Board Routes ====

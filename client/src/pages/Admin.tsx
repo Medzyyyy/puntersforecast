@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,18 @@ interface SystemStats {
   premiumUsers: number;
   bannedUsers: number;
   totalPredictions: number;
+  newUsersToday: number;
+  newUsersThisWeek: number;
+  newUsersThisMonth: number;
+  activeSubscriptions: number;
+  picksToday: number;
+  picksTotalGraded: number;
+}
+
+interface InstallStats {
+  pwa: number;
+  android: number;
+  total: number;
 }
 
 export default function Admin() {
@@ -54,6 +66,16 @@ export default function Admin() {
 
   const { data: stats } = useQuery<SystemStats>({
     queryKey: ['/api/admin/stats'],
+  });
+
+  const { data: onlineData } = useQuery<{ count: number }>({
+    queryKey: ['/api/admin/stats/online'],
+    refetchInterval: 15000,
+  });
+
+  const { data: installStats } = useQuery<InstallStats>({
+    queryKey: ['/api/admin/stats/installs'],
+    refetchInterval: 60000,
   });
 
   const grantPremiumMutation = useMutation({
@@ -333,6 +355,75 @@ export default function Admin() {
             </Card>
           </div>
         )}
+
+        {/* Platform Activity */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="font-mono flex items-center gap-2">
+              <Activity className="w-5 h-5" />
+              PLATFORM ACTIVITY
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Live Online */}
+              <div className="border border-foreground p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Live Now</span>
+                </div>
+                <div className="text-3xl font-mono font-bold" data-testid="text-online-count">
+                  {onlineData?.count ?? '—'}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">connected users</div>
+              </div>
+
+              {/* New Signups */}
+              <div className="border border-foreground p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Users className="w-3 h-3 text-muted-foreground" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">New Signups</span>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground">Today</span>
+                    <span className="font-mono font-bold" data-testid="text-new-users-today">{stats?.newUsersToday ?? '—'}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground">This week</span>
+                    <span className="font-mono font-bold" data-testid="text-new-users-week">{stats?.newUsersThisWeek ?? '—'}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground">This month</span>
+                    <span className="font-mono font-bold" data-testid="text-new-users-month">{stats?.newUsersThisMonth ?? '—'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* App Installs */}
+              <div className="border border-foreground p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Smartphone className="w-3 h-3 text-muted-foreground" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">App Installs</span>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground">PWA</span>
+                    <span className="font-mono font-bold" data-testid="text-install-pwa">{installStats?.pwa ?? '—'}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground">Android</span>
+                    <span className="font-mono font-bold" data-testid="text-install-android">{installStats?.android ?? '—'}</span>
+                  </div>
+                  <div className="flex justify-between items-center border-t border-foreground/20 mt-1 pt-1">
+                    <span className="text-xs text-muted-foreground">Total</span>
+                    <span className="font-mono font-bold" data-testid="text-install-total">{installStats?.total ?? '—'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Maintenance */}
         <Card>

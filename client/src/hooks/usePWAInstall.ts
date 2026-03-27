@@ -52,6 +52,12 @@ export function usePWAInstall() {
       deferredPrompt = null;
       setCanInstall(false);
       setIsInstalled(true);
+      // Record the PWA install ping (fire-and-forget)
+      fetch("/api/stats/app-install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "pwa" }),
+      }).catch(() => {});
     }
     return outcome === "accepted";
   };

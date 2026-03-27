@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, FileText, ChevronDown, ChevronUp, TrendingUp, CheckCircle2, XCircle, Clock, AlertCircle } from "lucide-react";
+import { Shield, Trash2, MessageSquare, FileText, ChevronDown, ChevronUp, TrendingUp, CheckCircle2, XCircle, Clock, AlertCircle, Activity, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +103,17 @@ export default function Moderator() {
       setActiveSection(section);
     }
   }, [searchString]);
+
+  const { data: onlineData } = useQuery<{ count: number }>({
+    queryKey: ['/api/admin/stats/online'],
+    refetchInterval: 15000,
+    enabled: isMod,
+  });
+
+  const { data: adminStats } = useQuery<{ newUsersToday: number; newUsersThisWeek: number; newUsersThisMonth: number; totalUsers: number }>({
+    queryKey: ['/api/admin/stats'],
+    enabled: isMod,
+  });
 
   const { data: tipsData, isLoading: tipsLoading } = useQuery<{ tips: ModeratorTip[]; stats: ModeratorTipStats }>({
     queryKey: ["/api/moderator-tips"],
@@ -225,6 +236,42 @@ export default function Moderator() {
             </div>
           </div>
         </div>
+
+        {/* Platform Activity (mod-only quick stats) */}
+        {isMod && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="border border-foreground p-3">
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                <span className="text-xs font-mono text-muted-foreground uppercase">Live</span>
+              </div>
+              <div className="text-xl font-mono font-bold" data-testid="text-mod-online-count">
+                {onlineData?.count ?? '—'}
+              </div>
+            </div>
+            <div className="border border-foreground p-3">
+              <div className="flex items-center gap-1.5 mb-1">
+                <Users className="w-3 h-3 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase">New Today</span>
+              </div>
+              <div className="text-xl font-mono font-bold">{adminStats?.newUsersToday ?? '—'}</div>
+            </div>
+            <div className="border border-foreground p-3">
+              <div className="flex items-center gap-1.5 mb-1">
+                <Activity className="w-3 h-3 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase">This Week</span>
+              </div>
+              <div className="text-xl font-mono font-bold">{adminStats?.newUsersThisWeek ?? '—'}</div>
+            </div>
+            <div className="border border-foreground p-3">
+              <div className="flex items-center gap-1.5 mb-1">
+                <Users className="w-3 h-3 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase">Total Users</span>
+              </div>
+              <div className="text-xl font-mono font-bold">{adminStats?.totalUsers ?? '—'}</div>
+            </div>
+          </div>
+        )}
 
         <div className="flex gap-2 flex-wrap">
           <Button
