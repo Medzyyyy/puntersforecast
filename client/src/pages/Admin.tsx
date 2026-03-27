@@ -951,6 +951,176 @@ function BiasIndicator({ value }: { value: string | null }) {
   );
 }
 
+interface ScoreProjectionMetrics {
+  trend: {
+    league: string;
+    dateKey: string;
+    maeHome: number | null;
+    maeAway: number | null;
+    maeSpread: number | null;
+    maeTotal: number | null;
+    avgTotalBias: number | null;
+    sampleCount: number;
+  }[];
+  topBiasTeams: {
+    teamId: string;
+    teamName: string;
+    league: string;
+    avgTotalBias: string;
+    avgSpreadBias: string;
+    sampleCount: number;
+    lastUpdated: string | null;
+  }[];
+  cacheLastUpdated: string | null;
+}
+
+function ScoreProjectionSection() {
+  const { data, isLoading, refetch } = useQuery<ScoreProjectionMetrics>({
+    queryKey: ['/api/admin/score-projection-metrics'],
+  });
+  const { toast } = useToast();
+  const triggerMutation = useMutation({
+    mutationFn: () => apiRequest('POST', '/api/admin/trigger-score-projection-metrics'),
+    onSuccess: () => {
+      toast({ title: "Recomputed", description: "Score projection metrics updated." });
+      refetch();
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to recompute metrics.", variant: "destructive" });
+    },
+  });
+
+  if (isLoading) return (
+    <div className="font-mono text-sm text-muted-foreground">Loading score projection metrics...</div>
+  );
+
+  if (!data || (data.trend.length === 0 && data.topBiasTeams.length === 0)) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider">Score Projection Accuracy (14-day trend)</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => triggerMutation.mutate()}
+            disabled={triggerMutation.isPending}
+            data-testid="button-refresh-score-metrics-empty"
+          >
+            {triggerMutation.isPending ? "Computing..." : "Refresh Now"}
+          </Button>
+        </div>
+        <p className="font-mono text-xs text-muted-foreground">No data yet — runs nightly once graded predictions exist. Use Refresh Now to compute manually.</p>
+      </div>
+    );
+  }
+
+  // Group trend by league
+  const leagueGroups = data.trend.reduce((acc, row) => {
+    if (!acc[row.league]) acc[row.league] = [];
+    acc[row.league].push(row);
+    return acc;
+  }, {} as Record<string, typeof data.trend>);
+
+  // Group top bias teams by league
+  const biasGroups = data.topBiasTeams.reduce((acc, row) => {
+    if (!acc[row.league]) acc[row.league] = [];
+    acc[row.league].push(row);
+    return acc;
+  }, {} as Record<string, typeof data.topBiasTeams>);
+
+  const allLeagues = [...new Set([...Object.keys(leagueGroups), ...Object.keys(biasGroups)])].sort();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider">Score Projection Accuracy (14-day trend)</p>
+        <div className="flex items-center gap-3">
+          {data.cacheLastUpdated && (
+            <span className="font-mono text-xs text-muted-foreground">
+              Cache: {new Date(data.cacheLastUpdated).toLocaleDateString()}
+            </span>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => triggerMutation.mutate()}
+            disabled={triggerMutation.isPending}
+            data-testid="button-refresh-score-metrics"
+          >
+            {triggerMutation.isPending ? "Computing..." : "Refresh Now"}
+          </Button>
+        </div>
+      </div>
+
+      {allLeagues.map(league => (
+        <div key={league} className="space-y-3">
+          <p className="font-mono text-xs font-semibold">{league}</p>
+
+          {/* 14-day MAE trend table */}
+          {leagueGroups[league] && leagueGroups[league].length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full font-mono text-xs" data-testid={`table-score-trend-${league}`}>
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left py-1.5 pr-3 text-muted-foreground">Date</th>
+                    <th className="text-right py-1.5 pr-3 text-muted-foreground">Games</th>
+                    <th className="text-right py-1.5 pr-3 text-muted-foreground">MAE Home</th>
+                    <th className="text-right py-1.5 pr-3 text-muted-foreground">MAE Away</th>
+                    <th className="text-right py-1.5 pr-3 text-muted-foreground">MAE Spread</th>
+                    <th className="text-right py-1.5 text-muted-foreground">MAE Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leagueGroups[league].slice(0, 14).map(row => (
+                    <tr key={row.dateKey} className="border-b border-border/40">
+                      <td className="py-1.5 pr-3">{row.dateKey}</td>
+                      <td className="py-1.5 pr-3 text-right text-muted-foreground">{row.sampleCount}</td>
+                      <td className="py-1.5 pr-3 text-right">{row.maeHome ?? "—"}</td>
+                      <td className="py-1.5 pr-3 text-right">{row.maeAway ?? "—"}</td>
+                      <td className="py-1.5 pr-3 text-right">{row.maeSpread ?? "—"}</td>
+                      <td className="py-1.5 text-right">{row.maeTotal ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Top-5 bias teams for this league */}
+          {biasGroups[league] && biasGroups[league].length > 0 && (
+            <div>
+              <p className="font-mono text-xs text-muted-foreground mb-1">Top bias teams (total bias, cached)</p>
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-xs" data-testid={`table-bias-teams-${league}`}>
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-1.5 pr-3 text-muted-foreground">Team</th>
+                      <th className="text-right py-1.5 pr-3 text-muted-foreground">Games</th>
+                      <th className="text-right py-1.5 pr-3 text-muted-foreground">Total Bias</th>
+                      <th className="text-right py-1.5 text-muted-foreground">Spread Bias</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {biasGroups[league].map(row => (
+                      <tr key={row.teamId} className="border-b border-border/40">
+                        <td className="py-1.5 pr-3">{row.teamName}</td>
+                        <td className="py-1.5 pr-3 text-right text-muted-foreground">{row.sampleCount}</td>
+                        <td className="py-1.5 pr-3 text-right"><BiasIndicator value={row.avgTotalBias} /></td>
+                        <td className="py-1.5 text-right"><BiasIndicator value={row.avgSpreadBias} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+      <p className="text-xs text-muted-foreground">MAE = mean absolute error in points. Bias &gt; 0 = we over-predicted. Trend and team bias cache updated nightly at 2 AM UTC.</p>
+    </div>
+  );
+}
+
 function AccuracyReport() {
   const { data, isLoading, error } = useQuery<{
     leagueMAE: { league: string; n: number; maeSpread: string | null; maeTotal: string | null; avgTotalBias: string | null; stddevSpread: string | null; stddevTotal: string | null }[];
@@ -983,9 +1153,9 @@ function AccuracyReport() {
         )}
       </CardHeader>
 
-      {hasData && (
-        <CardContent className="space-y-6">
+      <CardContent className="space-y-6">
           {/* Per-League MAE */}
+          {hasData && (<>
           {data.leagueMAE.length > 0 && (
             <div>
               <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Score Prediction Error by League</p>
@@ -1097,13 +1267,19 @@ function AccuracyReport() {
             </div>
           )}
 
+          </>)}
+
+          {/* Score Projection Accuracy — 14-day trend + cached bias */}
+          <div className="border-t border-border pt-4">
+            <ScoreProjectionSection />
+          </div>
+
           {!hasData && (
             <p className="font-mono text-sm text-muted-foreground text-center py-4">
               No graded spread predictions yet. Bias correction will activate once ≥3 games are graded per team.
             </p>
           )}
         </CardContent>
-      )}
     </Card>
   );
 }

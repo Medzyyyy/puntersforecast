@@ -509,6 +509,18 @@ async function runBettingLabAnalysis() {
   }
 }
 
+async function runScoreProjectionBiasAndMetrics() {
+  console.log("[CRON] Running nightly score projection bias computation and daily metrics");
+  try {
+    const { computeTeamScoreBias, populateDailyScoreProjectionMetrics } = await import('./services/spread-prediction-service');
+    await computeTeamScoreBias();
+    await populateDailyScoreProjectionMetrics();
+    console.log("[CRON] Score projection bias and metrics complete");
+  } catch (error) {
+    console.error("[CRON] Error in score projection bias/metrics job:", error);
+  }
+}
+
 async function runMLMetricsAndCalibration() {
   console.log("[CRON] Running ML metrics computation and calibration training");
   
@@ -952,6 +964,11 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Betting lab analysis daily at 10:30 AM ET");
+
+  cron.schedule("0 2 * * *", runScoreProjectionBiasAndMetrics, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Score projection bias and metrics daily at 2:00 AM UTC");
 
   cron.schedule("0 3 * * *", runMLMetricsAndCalibration, {
     timezone: "UTC",

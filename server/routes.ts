@@ -2993,6 +2993,94 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Manual trigger: compute score projection bias + daily metrics now (admin only)
+  app.post('/api/admin/trigger-score-projection-metrics', async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const adminUser = await storage.getUser(userId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin access required" });
+
+      const { computeTeamScoreBias, populateDailyScoreProjectionMetrics } = await import('./services/spread-prediction-service');
+      await computeTeamScoreBias();
+      await populateDailyScoreProjectionMetrics();
+      res.json({ success: true, message: "Score projection bias and metrics recomputed" });
+    } catch (error) {
+      console.error("Error triggering score projection metrics:", error);
+      res.status(500).json({ message: "Failed to trigger metrics computation" });
+    }
+  });
+
+  // Score projection accuracy metrics — 14-day trend + top-bias teams from stored tables
+  app.get('/api/admin/score-projection-metrics', async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const adminUser = await storage.getUser(userId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin access required" });
+
+      // 14-day trend per league from score_projection_metrics_daily
+      const { scoreProjectionMetricsDaily, teamScoreBias, teams: teamsTable } = await import("@shared/schema");
+      const { gte, desc: descOp } = await import("drizzle-orm");
+
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 14);
+      const cutoffKey = cutoff.toISOString().split("T")[0];
+
+      const trend = await db
+        .select()
+        .from(scoreProjectionMetricsDaily)
+        .where(gte(scoreProjectionMetricsDaily.dateKey, cutoffKey))
+        .orderBy(scoreProjectionMetricsDaily.league, descOp(scoreProjectionMetricsDaily.dateKey));
+
+      // Top 5 highest absolute-total-bias teams per league from team_score_bias
+      const topBias = await db.execute(sql`
+        SELECT
+          tsb.team_id,
+          t.name AS team_name,
+          tsb.league,
+          tsb.avg_total_bias,
+          tsb.avg_spread_bias,
+          tsb.sample_count,
+          tsb.last_updated,
+          ROW_NUMBER() OVER (PARTITION BY tsb.league ORDER BY ABS(tsb.avg_total_bias) DESC) AS rn
+        FROM team_score_bias tsb
+        JOIN teams t ON t.id = tsb.team_id
+        WHERE tsb.sample_count >= 5
+      `);
+
+      const topBiasTop5 = (topBias.rows as any[])
+        .filter(r => parseInt(r.rn) <= 5)
+        .map(r => ({
+          teamId: r.team_id,
+          teamName: r.team_name,
+          league: r.league,
+          avgTotalBias: parseFloat(r.avg_total_bias).toFixed(2),
+          avgSpreadBias: parseFloat(r.avg_spread_bias).toFixed(2),
+          sampleCount: parseInt(r.sample_count),
+          lastUpdated: r.last_updated,
+        }));
+
+      res.json({
+        trend: trend.map(r => ({
+          league: r.league,
+          dateKey: r.dateKey,
+          maeHome: r.maeHome !== null ? Math.round(r.maeHome * 100) / 100 : null,
+          maeAway: r.maeAway !== null ? Math.round(r.maeAway * 100) / 100 : null,
+          maeSpread: r.maeSpread !== null ? Math.round(r.maeSpread * 100) / 100 : null,
+          maeTotal: r.maeTotal !== null ? Math.round(r.maeTotal * 100) / 100 : null,
+          avgTotalBias: r.avgTotalBias !== null ? Math.round(r.avgTotalBias * 100) / 100 : null,
+          sampleCount: r.sampleCount,
+        })),
+        topBiasTeams: topBiasTop5,
+        cacheLastUpdated: topBiasTop5[0]?.lastUpdated ?? null,
+      });
+    } catch (error) {
+      console.error("Error fetching score projection metrics:", error);
+      res.status(500).json({ message: "Failed to fetch score projection metrics" });
+    }
+  });
+
   app.get('/api/analytics', async (req, res) => {
     try {
       // Get optional league filter from query params

@@ -1,5 +1,5 @@
 import { db } from "../db";
-import { spreadPredictions, matches, teams, playerImpact, type SpreadPrediction } from "@shared/schema";
+import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getTeamLastResults, getNBAInjuries, getTeamRecentGames } from "./balldontlie-api";
@@ -444,7 +444,24 @@ async function getTeamPaceIndex(teamId: string): Promise<number> {
  */
 async function getTeamBiasCorrection(teamId: string, league: string): Promise<{ spreadBias: number; totalBias: number; sampleSize: number }> {
   try {
-    // Use last 20 graded games for recency (most recent bias matters most)
+    // First try the pre-computed cache table (updated nightly by computeTeamScoreBias())
+    const cached = await db
+      .select()
+      .from(teamScoreBias)
+      .where(and(eq(teamScoreBias.teamId, teamId), eq(teamScoreBias.league, league)))
+      .limit(1);
+
+    if (cached.length > 0 && cached[0].sampleCount >= 3) {
+      const row = cached[0];
+      console.log(`[BIAS-CORRECTION] Team ${teamId} (${league}): cached n=${row.sampleCount}, totalBias=${row.avgTotalBias.toFixed(2)}, spreadBias=${row.avgSpreadBias.toFixed(2)}`);
+      return {
+        spreadBias: Math.max(-5, Math.min(5, row.avgSpreadBias)),
+        totalBias: Math.max(-5, Math.min(5, row.avgTotalBias)),
+        sampleSize: row.sampleCount,
+      };
+    }
+
+    // Fall back to raw SQL query (used until nightly job populates the cache)
     const result = await db.execute(sql`
       WITH recent AS (
         SELECT sp.*,
@@ -1532,5 +1549,172 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
     console.log(`[SPREAD-GRADE] Auto-graded spread prediction for match ${matchId}: Spread=${spreadResult}, Total=${totalResult} (Actual: ${awayScore}-${homeScore}, Pred: ${prediction.predictedAwayScore.toFixed(0)}-${prediction.predictedHomeScore.toFixed(0)})`);
   } catch (error) {
     console.error(`[SPREAD-GRADE] Error auto-grading spread prediction for match ${matchId}:`, error);
+  }
+}
+
+// ============================================================================
+// NIGHTLY BIAS COMPUTATION — called by cron at ~2 AM UTC
+// ============================================================================
+
+/**
+ * Compute per-team score bias from the last 60 days of graded spread_predictions
+ * and upsert the results into team_score_bias for fast lookup.
+ * Requires ≥5 samples per team to store a row.
+ */
+export async function computeTeamScoreBias(): Promise<void> {
+  console.log("[BIAS-COMPUTE] Starting nightly team score bias computation...");
+  try {
+    const result = await db.execute(sql`
+      WITH team_appearances AS (
+        SELECT
+          m.home_team_id AS team_id,
+          sp.league,
+          (sp.predicted_home_score + sp.predicted_away_score) -
+          (sp.actual_home_score   + sp.actual_away_score)                       AS total_bias,
+          (sp.predicted_home_score - sp.predicted_away_score) -
+          (sp.actual_home_score   - sp.actual_away_score)                       AS spread_bias
+        FROM spread_predictions sp
+        JOIN matches m ON sp.match_id = m.id
+        WHERE sp.spread_result IS NOT NULL
+          AND sp.actual_home_score IS NOT NULL
+          AND sp.actual_away_score IS NOT NULL
+          AND sp.created_at >= NOW() - INTERVAL '60 days'
+
+        UNION ALL
+
+        SELECT
+          m.away_team_id AS team_id,
+          sp.league,
+          (sp.predicted_home_score + sp.predicted_away_score) -
+          (sp.actual_home_score   + sp.actual_away_score)                       AS total_bias,
+          (sp.predicted_away_score - sp.predicted_home_score) -
+          (sp.actual_away_score   - sp.actual_home_score)                       AS spread_bias
+        FROM spread_predictions sp
+        JOIN matches m ON sp.match_id = m.id
+        WHERE sp.spread_result IS NOT NULL
+          AND sp.actual_home_score IS NOT NULL
+          AND sp.actual_away_score IS NOT NULL
+          AND sp.created_at >= NOW() - INTERVAL '60 days'
+      )
+      SELECT
+        team_id,
+        league,
+        COUNT(*)::int           AS n,
+        AVG(total_bias)::float  AS avg_total_bias,
+        AVG(spread_bias)::float AS avg_spread_bias
+      FROM team_appearances
+      GROUP BY team_id, league
+      HAVING COUNT(*) >= 5
+    `);
+
+    const rows = result.rows as { team_id: string; league: string; n: string; avg_total_bias: string; avg_spread_bias: string }[];
+    let upsertCount = 0;
+
+    for (const row of rows) {
+      const n = parseInt(row.n);
+      const avgTotalBias = parseFloat(row.avg_total_bias) || 0;
+      const avgSpreadBias = parseFloat(row.avg_spread_bias) || 0;
+
+      await db
+        .insert(teamScoreBias)
+        .values({
+          teamId: row.team_id,
+          league: row.league,
+          avgTotalBias: Math.max(-10, Math.min(10, avgTotalBias)),
+          avgSpreadBias: Math.max(-10, Math.min(10, avgSpreadBias)),
+          sampleCount: n,
+          lastUpdated: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [teamScoreBias.teamId, teamScoreBias.league],
+          set: {
+            avgTotalBias: Math.max(-10, Math.min(10, avgTotalBias)),
+            avgSpreadBias: Math.max(-10, Math.min(10, avgSpreadBias)),
+            sampleCount: n,
+            lastUpdated: new Date(),
+          },
+        });
+      upsertCount++;
+    }
+
+    console.log(`[BIAS-COMPUTE] Done. Upserted bias for ${upsertCount} team/league pairs.`);
+  } catch (err) {
+    console.error("[BIAS-COMPUTE] Error computing team score bias:", err);
+    throw err;
+  }
+}
+
+/**
+ * Compute per-league daily MAE metrics for a given date (defaults to yesterday)
+ * and upsert into score_projection_metrics_daily.
+ */
+export async function populateDailyScoreProjectionMetrics(dateKey?: string): Promise<void> {
+  const key = dateKey ?? (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d.toISOString().split("T")[0];
+  })();
+
+  console.log(`[SCORE-METRICS] Computing daily score projection metrics for ${key}...`);
+
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        sp.league,
+        COUNT(*)::int                              AS n,
+        AVG(ABS(sp.actual_home_score - sp.predicted_home_score))::float AS mae_home,
+        AVG(ABS(sp.actual_away_score - sp.predicted_away_score))::float AS mae_away,
+        AVG(ABS(sp.spread_error))::float           AS mae_spread,
+        AVG(ABS(sp.total_error))::float            AS mae_total,
+        AVG(
+          (sp.predicted_home_score + sp.predicted_away_score) -
+          (sp.actual_home_score   + sp.actual_away_score)
+        )::float                                   AS avg_total_bias
+      FROM spread_predictions sp
+      JOIN matches m ON sp.match_id = m.id
+      WHERE sp.spread_result IS NOT NULL
+        AND sp.actual_home_score IS NOT NULL
+        AND sp.actual_away_score IS NOT NULL
+        AND DATE(m.start_time AT TIME ZONE 'UTC') = ${key}::date
+      GROUP BY sp.league
+    `);
+
+    const rows = result.rows as any[];
+    if (rows.length === 0) {
+      console.log(`[SCORE-METRICS] No graded predictions found for ${key}, skipping.`);
+      return;
+    }
+
+    for (const row of rows) {
+      await db
+        .insert(scoreProjectionMetricsDaily)
+        .values({
+          league: row.league,
+          dateKey: key,
+          maeHome: row.mae_home !== null ? parseFloat(row.mae_home) : null,
+          maeAway: row.mae_away !== null ? parseFloat(row.mae_away) : null,
+          maeSpread: row.mae_spread !== null ? parseFloat(row.mae_spread) : null,
+          maeTotal: row.mae_total !== null ? parseFloat(row.mae_total) : null,
+          avgTotalBias: row.avg_total_bias !== null ? parseFloat(row.avg_total_bias) : null,
+          sampleCount: parseInt(row.n),
+          createdAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [scoreProjectionMetricsDaily.league, scoreProjectionMetricsDaily.dateKey],
+          set: {
+            maeHome: row.mae_home !== null ? parseFloat(row.mae_home) : null,
+            maeAway: row.mae_away !== null ? parseFloat(row.mae_away) : null,
+            maeSpread: row.mae_spread !== null ? parseFloat(row.mae_spread) : null,
+            maeTotal: row.mae_total !== null ? parseFloat(row.mae_total) : null,
+            avgTotalBias: row.avg_total_bias !== null ? parseFloat(row.avg_total_bias) : null,
+            sampleCount: parseInt(row.n),
+          },
+        });
+    }
+
+    console.log(`[SCORE-METRICS] Done. Stored metrics for ${rows.length} leagues on ${key}.`);
+  } catch (err) {
+    console.error("[SCORE-METRICS] Error computing daily metrics:", err);
+    throw err;
   }
 }

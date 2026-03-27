@@ -1452,3 +1452,36 @@ export const appInstallPings = pgTable("app_install_pings", {
 
 export type AppInstallPing = typeof appInstallPings.$inferSelect;
 export type InsertAppInstallPing = typeof appInstallPings.$inferInsert;
+
+// Per-team score bias cache — updated nightly, used by calculateProjectedScores()
+export const teamScoreBias = pgTable("team_score_bias", {
+  id: serial("id").primaryKey(),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  league: varchar("league", { length: 10 }).notNull(),
+  avgTotalBias: real("avg_total_bias").notNull().default(0),
+  avgSpreadBias: real("avg_spread_bias").notNull().default(0),
+  sampleCount: integer("sample_count").notNull().default(0),
+  lastUpdated: timestamp("last_updated").defaultNow(),
+}, (table) => [
+  unique("unique_team_score_bias").on(table.teamId, table.league),
+]);
+
+export type TeamScoreBias = typeof teamScoreBias.$inferSelect;
+
+// Daily score-projection MAE metrics — one row per league per day
+export const scoreProjectionMetricsDaily = pgTable("score_projection_metrics_daily", {
+  id: serial("id").primaryKey(),
+  league: varchar("league", { length: 10 }).notNull(),
+  dateKey: varchar("date_key", { length: 10 }).notNull(), // YYYY-MM-DD
+  maeHome: real("mae_home"),
+  maeAway: real("mae_away"),
+  maeSpread: real("mae_spread"),
+  maeTotal: real("mae_total"),
+  avgTotalBias: real("avg_total_bias"),
+  sampleCount: integer("sample_count").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  unique("unique_score_proj_metrics").on(table.league, table.dateKey),
+]);
+
+export type ScoreProjectionMetricsDaily = typeof scoreProjectionMetricsDaily.$inferSelect;
