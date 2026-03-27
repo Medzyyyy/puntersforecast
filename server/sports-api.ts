@@ -1,6 +1,9 @@
 import { storage } from "./storage";
 import type { InsertMatch, InsertTeam } from "@shared/schema";
+import { communityCounter, predictions } from "@shared/schema";
 import { notifyMatchEnded } from "./notifications";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 const ESPN_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports";
 
@@ -899,6 +902,28 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
         console.error("[AUTO-GRADE] Failed to generate post-mortem:", error);
         postMortemAnalysis = "The Machine's analysis system encountered an error while processing this result.";
       }
+    }
+
+    // Snapshot crowd consensus at grading time (picks lock when game starts, so this is the final count)
+    try {
+      const crowdRow = await db
+        .select()
+        .from(communityCounter)
+        .where(eq(communityCounter.matchId, matchId))
+        .limit(1);
+      if (crowdRow.length > 0) {
+        const { agreeCount, disagreeCount } = crowdRow[0];
+        const totalPicks = agreeCount + disagreeCount;
+        const agreePercent = totalPicks > 0
+          ? Math.round((agreeCount / totalPicks) * 100)
+          : null;
+        await db
+          .update(predictions)
+          .set({ crowdAgreePercent: agreePercent, crowdTotalPicks: totalPicks })
+          .where(eq(predictions.matchId, matchId));
+      }
+    } catch (err) {
+      console.error("[AUTO-GRADE] Failed to snapshot crowd consensus:", err);
     }
 
     // Create grading record

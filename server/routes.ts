@@ -5109,6 +5109,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Crowd vs Machine case study analytics
+  app.get('/api/analytics/crowd-vs-machine', async (req, res) => {
+    try {
+      const rows = await db.execute(sql`
+        SELECT
+          p.crowd_agree_percent,
+          p.crowd_total_picks,
+          g.is_machine_correct,
+          m.league
+        FROM predictions p
+        JOIN grading g ON g.match_id = p.match_id
+        JOIN matches m ON m.id = p.match_id
+        WHERE p.crowd_agree_percent IS NOT NULL
+          AND p.crowd_total_picks >= 5
+      `);
+
+      if (!rows.rows || rows.rows.length === 0) {
+        return res.json({
+          hasData: false,
+          totalMatches: 0,
+          aligned: null,
+          diverged: null,
+          mixed: null,
+          byLeague: [],
+        });
+      }
+
+      type Row = { crowd_agree_percent: number; crowd_total_picks: number; is_machine_correct: boolean; league: string };
+      const data = rows.rows as Row[];
+
+      // Crowd alignment with Machine:
+      // AGREE % >= 60 → crowd aligns with Machine
+      // AGREE % <= 40 → crowd diverges from Machine
+      // 41-59 → mixed
+      const computeGroup = (subset: Row[]) => {
+        if (subset.length === 0) return null;
+        const correct = subset.filter(r => r.is_machine_correct).length;
+        const avgCrowd = Math.round(subset.reduce((s, r) => s + r.crowd_agree_percent, 0) / subset.length);
+        return {
+          total: subset.length,
+          machineCorrect: correct,
+          machineAccuracy: Math.round((correct / subset.length) * 100),
+          avgCrowdAgree: avgCrowd,
+        };
+      };
+
+      const aligned  = data.filter(r => r.crowd_agree_percent >= 60);
+      const diverged = data.filter(r => r.crowd_agree_percent <= 40);
+      const mixed    = data.filter(r => r.crowd_agree_percent > 40 && r.crowd_agree_percent < 60);
+
+      // Per-league breakdown
+      const leagues = [...new Set(data.map(r => r.league))];
+      const byLeague = leagues.map(league => {
+        const ld = data.filter(r => r.league === league);
+        return {
+          league,
+          total: ld.length,
+          aligned: computeGroup(ld.filter(r => r.crowd_agree_percent >= 60)),
+          diverged: computeGroup(ld.filter(r => r.crowd_agree_percent <= 40)),
+        };
+      }).filter(l => l.total > 0);
+
+      res.json({
+        hasData: true,
+        totalMatches: data.length,
+        aligned:  computeGroup(aligned),
+        diverged: computeGroup(diverged),
+        mixed:    computeGroup(mixed),
+        byLeague,
+      });
+    } catch (error) {
+      console.error("Error fetching crowd-vs-machine analytics:", error);
+      res.status(500).json({ message: "Failed to fetch crowd vs machine data" });
+    }
+  });
+
   // Monte Carlo Uncertainty - Get overall model uncertainty (Phase 5)
   app.get('/api/ml/uncertainty/:season', async (req, res) => {
     try {

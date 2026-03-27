@@ -1862,6 +1862,7 @@ function AnalyticsContent() {
   const [rankingsCollapsed, setRankingsCollapsed] = useState(false);
   const [trackRecordCollapsed, setTrackRecordCollapsed] = useState(false);
   const [injuryCollapsed, setInjuryCollapsed] = useState(false);
+  const [crowdMachineCollapsed, setCrowdMachineCollapsed] = useState(false);
   const { toast } = useToast();
   const { user } = useAuth();
   const isAdmin = user?.isAdmin || user?.isModerator;
@@ -1876,6 +1877,19 @@ function AnalyticsContent() {
       if (!res.ok) throw new Error('Failed to fetch analytics');
       return res.json();
     },
+  });
+
+  type CrowdGroup = { total: number; machineCorrect: number; machineAccuracy: number; avgCrowdAgree: number } | null;
+  type CrowdVsMachineData = {
+    hasData: boolean;
+    totalMatches: number;
+    aligned: CrowdGroup;
+    diverged: CrowdGroup;
+    mixed: CrowdGroup;
+    byLeague: Array<{ league: string; total: number; aligned: CrowdGroup; diverged: CrowdGroup }>;
+  };
+  const { data: crowdVsMachine, isLoading: crowdLoading } = useQuery<CrowdVsMachineData>({
+    queryKey: ['/api/analytics/crowd-vs-machine'],
   });
 
   const batchValidateMutation = useMutation({
@@ -2431,6 +2445,188 @@ function AnalyticsContent() {
               )}
             </CardContent>
           </Card>}
+        </div>
+
+        {/* ASCII Divider */}
+        <div className="font-mono text-muted-foreground text-xs">
+          ═══════════════════════════════════════════════════════════════════════
+        </div>
+
+        {/* CROWD vs MACHINE */}
+        <div data-testid="crowd-vs-machine-section">
+          <div
+            className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap cursor-pointer select-none"
+            onClick={() => setCrowdMachineCollapsed(c => !c)}
+          >
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
+              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">CROWD vs MACHINE</h2>
+              <Badge variant="outline" className="font-mono text-xs">CASE STUDY</Badge>
+            </div>
+            <div className="flex items-center gap-2">
+              {crowdMachineCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground" />}
+            </div>
+          </div>
+
+          {!crowdMachineCollapsed && (
+            <Card>
+              <CardContent className="pt-4 sm:pt-6">
+                {crowdLoading ? (
+                  <div className="font-mono text-xs text-muted-foreground text-center py-8">
+                    LOADING DATA...
+                  </div>
+                ) : !crowdVsMachine?.hasData ? (
+                  <div className="space-y-4">
+                    <div className="font-mono text-xs text-muted-foreground text-center py-4">
+                      NOT ENOUGH DATA YET — building as matches are graded with crowd picks
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[
+                        { label: "CROWD ALIGNED", desc: "≥60% agree with The Machine", color: "text-green-600 dark:text-green-400" },
+                        { label: "CROWD SPLIT", desc: "41–59% agree with The Machine", color: "text-yellow-600 dark:text-yellow-400" },
+                        { label: "CROWD DIVERGED", desc: "≤40% agree with The Machine", color: "text-red-500 dark:text-red-400" },
+                      ].map(g => (
+                        <div key={g.label} className="border p-3 space-y-1">
+                          <div className={`font-mono text-xs font-bold ${g.color}`}>{g.label}</div>
+                          <div className="font-mono text-xs text-muted-foreground">{g.desc}</div>
+                          <div className="font-mono text-lg font-bold text-muted-foreground/40">--%</div>
+                          <div className="font-mono text-xs text-muted-foreground">Machine accuracy</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground border p-3 space-y-1">
+                      <div className="font-bold">WHAT THIS WILL SHOW</div>
+                      <div>When the crowd strongly agrees with The Machine, does accuracy go up? When they disagree, does it drop — or does The Machine hold firm? This section tracks those patterns as data accumulates and reveals whether crowd wisdom can predict Machine errors.</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 sm:space-y-6">
+                    {/* Summary row */}
+                    <div className="font-mono text-xs text-muted-foreground">
+                      BASED ON {crowdVsMachine.totalMatches} GRADED MATCHES WITH CROWD DATA
+                    </div>
+
+                    {/* Three group cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Aligned */}
+                      <div className="border p-3 space-y-2" data-testid="crowd-aligned-card">
+                        <div className="font-mono text-xs font-bold text-green-600 dark:text-green-400">CROWD ALIGNED</div>
+                        <div className="font-mono text-xs text-muted-foreground">≥60% agreed with Machine</div>
+                        {crowdVsMachine.aligned ? (
+                          <>
+                            <div className="font-mono text-2xl font-bold">{crowdVsMachine.aligned.machineAccuracy}%</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              Machine accuracy · {crowdVsMachine.aligned.machineCorrect}/{crowdVsMachine.aligned.total} correct
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              avg crowd agree {crowdVsMachine.aligned.avgCrowdAgree}%
+                            </div>
+                          </>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">No data yet</div>
+                        )}
+                      </div>
+
+                      {/* Mixed */}
+                      <div className="border p-3 space-y-2" data-testid="crowd-mixed-card">
+                        <div className="font-mono text-xs font-bold text-yellow-600 dark:text-yellow-400">CROWD SPLIT</div>
+                        <div className="font-mono text-xs text-muted-foreground">41–59% agreed with Machine</div>
+                        {crowdVsMachine.mixed ? (
+                          <>
+                            <div className="font-mono text-2xl font-bold">{crowdVsMachine.mixed.machineAccuracy}%</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              Machine accuracy · {crowdVsMachine.mixed.machineCorrect}/{crowdVsMachine.mixed.total} correct
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              avg crowd agree {crowdVsMachine.mixed.avgCrowdAgree}%
+                            </div>
+                          </>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">No data yet</div>
+                        )}
+                      </div>
+
+                      {/* Diverged */}
+                      <div className="border p-3 space-y-2" data-testid="crowd-diverged-card">
+                        <div className="font-mono text-xs font-bold text-red-500 dark:text-red-400">CROWD DIVERGED</div>
+                        <div className="font-mono text-xs text-muted-foreground">≤40% agreed with Machine</div>
+                        {crowdVsMachine.diverged ? (
+                          <>
+                            <div className="font-mono text-2xl font-bold">{crowdVsMachine.diverged.machineAccuracy}%</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              Machine accuracy · {crowdVsMachine.diverged.machineCorrect}/{crowdVsMachine.diverged.total} correct
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              avg crowd agree {crowdVsMachine.diverged.avgCrowdAgree}%
+                            </div>
+                          </>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">No data yet</div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Key insight */}
+                    {crowdVsMachine.aligned && crowdVsMachine.diverged && (
+                      <div className="border p-3 font-mono text-xs space-y-1">
+                        <div className="font-bold">INSIGHT</div>
+                        {crowdVsMachine.aligned.machineAccuracy > crowdVsMachine.diverged.machineAccuracy ? (
+                          <div className="text-muted-foreground">
+                            The Machine is {crowdVsMachine.aligned.machineAccuracy - crowdVsMachine.diverged.machineAccuracy}pp more accurate when the crowd agrees.
+                            Crowd consensus is a positive signal.
+                          </div>
+                        ) : crowdVsMachine.diverged.machineAccuracy > crowdVsMachine.aligned.machineAccuracy ? (
+                          <div className="text-muted-foreground">
+                            The Machine is {crowdVsMachine.diverged.machineAccuracy - crowdVsMachine.aligned.machineAccuracy}pp more accurate when the crowd disagrees.
+                            The Machine holds firm against the crowd.
+                          </div>
+                        ) : (
+                          <div className="text-muted-foreground">
+                            Crowd agreement makes no difference to Machine accuracy — The Machine is independent.
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Per-league breakdown */}
+                    {crowdVsMachine.byLeague.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="font-mono text-xs font-bold">BY LEAGUE</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {crowdVsMachine.byLeague.map(l => (
+                            <div key={l.league} className="border p-3 space-y-2" data-testid={`crowd-league-${l.league.toLowerCase()}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="font-mono text-xs font-bold">{l.league}</div>
+                                <div className="font-mono text-xs text-muted-foreground">{l.total} matches</div>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                                <div>
+                                  <div className="text-green-600 dark:text-green-400">ALIGNED</div>
+                                  <div className="font-bold">
+                                    {l.aligned ? `${l.aligned.machineAccuracy}%` : '--'}
+                                  </div>
+                                  {l.aligned && <div className="text-muted-foreground">{l.aligned.total} matches</div>}
+                                </div>
+                                <div>
+                                  <div className="text-red-500 dark:text-red-400">DIVERGED</div>
+                                  <div className="font-bold">
+                                    {l.diverged ? `${l.diverged.machineAccuracy}%` : '--'}
+                                  </div>
+                                  {l.diverged && <div className="text-muted-foreground">{l.diverged.total} matches</div>}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* ASCII Divider */}

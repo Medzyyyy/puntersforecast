@@ -337,6 +337,9 @@ export const predictions = pgTable("predictions", {
   contentHash: varchar("content_hash").notNull(),
   leagueInjuries: jsonb("league_injuries"),
   createdAt: timestamp("created_at").defaultNow(),
+  // Crowd consensus snapshot — captured at grading time (final pick count)
+  crowdAgreePercent: integer("crowd_agree_percent"), // % who picked AGREE (0-100)
+  crowdTotalPicks: integer("crowd_total_picks"),     // total community picks at grading
 });
 
 export type Prediction = typeof predictions.$inferSelect;
