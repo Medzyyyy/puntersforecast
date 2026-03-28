@@ -557,7 +557,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Screen-height-aware launch power so ball always arcs above the rim.
     // minVy = exact speed needed to reach rim height from floor (continuous kinematics).
     // swipeFrac normalises swipe distance to [0,1] over half the screen height.
-    // power range 0.95..1.40 — gentle tap just clears the rim, hard swipe peaks ~400px above.
+    // power range 0.85..1.30 — gentle tap gets close to rim, hard swipe peaks ~300px above.
     const { h } = getSize();
     const floorY    = Math.floor(h * FLOOR_Y_RATIO);
     const rimY      = h * (BB_TOP_RATIO + BB_HEIGHT_RATIO);
