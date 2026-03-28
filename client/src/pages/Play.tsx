@@ -615,15 +615,19 @@ export default function Play() {
           <p className="font-mono text-lg font-bold">Your score: {finalScore}</p>
         </div>
         <div className="w-full max-w-xs border">
-          {sortedEntries.map((e, i) => (
-            <div key={e.user_id} className="flex items-center gap-2 px-3 py-2 border-b last:border-b-0">
-              <span className="font-mono text-xs w-4">{e.score != null ? i + 1 : "—"}</span>
-              <span className="font-mono text-sm flex-1">{e.username}</span>
-              <span className="font-mono text-sm font-bold">{e.score ?? "—"}</span>
-              {e.playerStatus === "playing" && <span className="font-mono text-xs text-muted-foreground">playing…</span>}
-              {e.playerStatus === "joined" && <span className="font-mono text-xs text-muted-foreground">waiting</span>}
-            </div>
-          ))}
+          {sortedEntries.map((e, i) => {
+            const isWinner = isRoomComplete && i === 0 && e.score != null;
+            return (
+              <div key={e.user_id} className={`flex items-center gap-2 px-3 py-2 border-b last:border-b-0${isWinner ? " bg-foreground/5" : ""}`}>
+                <span className="font-mono text-xs w-4 font-bold">{e.score != null ? i + 1 : "—"}</span>
+                <span className={`font-mono text-sm flex-1${isWinner ? " font-bold" : ""}`}>{e.username}</span>
+                {isWinner && <Trophy className="w-3 h-3 text-muted-foreground" />}
+                <span className="font-mono text-sm font-bold">{e.score ?? "—"}</span>
+                {e.playerStatus === "playing" && <span className="font-mono text-xs text-muted-foreground">playing…</span>}
+                {e.playerStatus === "joined" && <span className="font-mono text-xs text-muted-foreground">waiting</span>}
+              </div>
+            );
+          })}
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <Button
