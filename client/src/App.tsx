@@ -48,6 +48,7 @@ import Socials from "@/pages/Socials";
 import CommunityBoard from "@/pages/CommunityBoard";
 import Chats from "@/pages/Chats";
 import Play from "@/pages/Play";
+import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -130,6 +131,7 @@ function Router() {
         <SignupModal />
       </ErrorBoundary>
       <CompetitionModal />
+      <ArcadeInviteListener />
     </div>
   );
 }

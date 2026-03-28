@@ -7,7 +7,7 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Button } from "@/components/ui/button";
 import BasketballGame from "@/components/BasketballGame";
 import { useToast } from "@/hooks/use-toast";
-import { Gamepad2, Trophy, Users, X, Copy, ArrowLeft, RefreshCw, Play as PlayIcon } from "lucide-react";
+import { Gamepad2, Trophy, Users, X, Copy, ArrowLeft, Play as PlayIcon } from "lucide-react";
 
 type Screen =
   | "attract"
@@ -40,6 +40,7 @@ interface RoomData {
   creator_id: string;
   max_players: number;
   status: string;
+  expires_at: string;
   creator_username?: string;
   entries?: RoomEntry[];
 }
@@ -60,15 +61,34 @@ export default function Play() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [, setLocation] = useLocation();
 
-  // Check URL for ?room= param
+  // Handle ?room= URL param — attempt direct join or pre-fill join form
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("room");
-    if (code) {
-      setJoinInput(code.toUpperCase());
+    if (!code) return;
+    const upperCode = code.toUpperCase();
+    if (isAuthenticated) {
+      // Attempt direct join
+      fetch(`/api/arcade/room/${upperCode}/join`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
+        .then(r => r.json())
+        .then((data: RoomData) => {
+          if (data.id) {
+            setCurrentRoom(data);
+            setRoomCode(upperCode);
+            setScreen("lobby");
+            pollRoom(upperCode);
+          } else {
+            setJoinInput(upperCode);
+            setScreen("join-room");
+          }
+        })
+        .catch(() => { setJoinInput(upperCode); setScreen("join-room"); });
+    } else {
+      setJoinInput(upperCode);
       setScreen("join-room");
     }
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
 
   // Leaderboard
   const { data: leaderboard = [], isLoading: lbLoading } = useQuery<LeaderboardEntry[]>({
@@ -81,72 +101,58 @@ export default function Play() {
     enabled: isAuthenticated,
   });
 
-  // Poll room state
+  // Poll room state while in lobby/playing-room
   const pollRoom = useCallback((code: string) => {
     if (pollRef.current) clearInterval(pollRef.current);
     pollRef.current = setInterval(async () => {
       try {
         const res = await fetch(`/api/arcade/room/${code}`);
         if (!res.ok) return;
-        const data = await res.json();
+        const data = await res.json() as RoomData;
         setCurrentRoom(data);
-        if (data.status === "playing" && screen !== "playing-room") {
-          setScreen("playing-room");
-        }
+        if (data.status === "playing" && screen !== "playing-room") setScreen("playing-room");
         if (data.status === "complete") {
           setScreen("room-results");
           if (pollRef.current) clearInterval(pollRef.current);
         }
-      } catch {}
-    }, 2000);
+      } catch { /* network hiccup, retry next interval */ }
+    }, 2500);
   }, [screen]);
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
-  // WebSocket — identify + listen for invites + room events
+  // WebSocket — listen for arcade room events (invites handled globally via ArcadeInviteListener)
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
     wsRef.current = ws;
-    ws.onopen = () => {
-      if (user?.id) ws.send(JSON.stringify({ type: "identify", userId: user.id }));
-    };
-    ws.onmessage = (e) => {
+
+    ws.onmessage = (e: MessageEvent) => {
       try {
-        const msg = JSON.parse(e.data);
-        if (msg.type === "arcade_invite") {
-          toast({
-            title: `${msg.inviterName} invited you to a room`,
-            description: `Code: ${msg.roomCode}`,
-            duration: 12000,
-            action: (
-              <Button size="sm" onClick={() => {
-                setJoinInput(msg.roomCode);
-                setScreen("join-room");
-              }}>
-                Join
-              </Button>
-            ) as any,
-          });
-        }
+        const msg = JSON.parse(e.data as string) as Record<string, unknown>;
         if (msg.type === "arcade_room_update") {
-          setCurrentRoom(msg.room);
-          if (msg.room.status === "playing" && screen !== "playing-room") setScreen("playing-room");
-          if (msg.room.status === "complete") setScreen("room-results");
+          setCurrentRoom(msg.room as RoomData);
+          const room = msg.room as RoomData;
+          if (room.status === "playing" && screen !== "playing-room") setScreen("playing-room");
+          if (room.status === "complete") {
+            setScreen("room-results");
+            if (pollRef.current) clearInterval(pollRef.current);
+          }
         }
         if (msg.type === "arcade_room_start") {
           setScreen("playing-room");
         }
-      } catch {}
+      } catch { /* ignore */ }
     };
+
     return () => { ws.close(); wsRef.current = null; };
-  }, [user?.id]);
+  }, [screen]);
 
   // Create room mutation
   const createRoomMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/arcade/room", { maxPlayers: 6 }),
     onSuccess: async (data) => {
-      const room = await data.json();
+      const room = await data.json() as RoomData;
       setCurrentRoom(room);
       setRoomCode(room.room_code);
       setScreen("lobby");
@@ -160,7 +166,7 @@ export default function Play() {
   const joinRoomMutation = useMutation({
     mutationFn: (code: string) => apiRequest("POST", `/api/arcade/room/${code}/join`, {}),
     onSuccess: async (data, code) => {
-      const room = await data.json();
+      const room = await data.json() as RoomData;
       setCurrentRoom(room);
       setRoomCode(code);
       setScreen("lobby");
@@ -168,14 +174,14 @@ export default function Play() {
       wsRef.current?.send(JSON.stringify({ type: "join_arcade_room", roomCode: code }));
       pollRoom(code);
     },
-    onError: (err: any) => setJoinError(err?.message || "Room not found or full"),
+    onError: (err: Error) => setJoinError(err?.message || "Room not found or full"),
   });
 
   // Start room mutation (creator)
   const startRoomMutation = useMutation({
     mutationFn: (code: string) => apiRequest("POST", `/api/arcade/room/${code}/start`, {}),
     onSuccess: () => setScreen("playing-room"),
-    onError: () => toast({ title: "Failed to start room", variant: "destructive" }),
+    onError: (err: Error) => toast({ title: err?.message || "Failed to start room", variant: "destructive" }),
   });
 
   // Submit room score
@@ -208,6 +214,7 @@ export default function Play() {
   const handleRoomGameEnd = (score: number) => {
     setFinalScore(score);
     if (currentRoom) submitRoomScore.mutate({ code: currentRoom.room_code, score });
+    else setScreen("room-results");
   };
 
   const copyRoomLink = () => {
@@ -217,8 +224,8 @@ export default function Play() {
   };
 
   const isCreator = currentRoom?.creator_id === user?.id;
-  const allPlayed = currentRoom?.entries?.every(e => e.played_at != null) ?? false;
   const sortedEntries = [...(currentRoom?.entries ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const entryCount = currentRoom?.entries?.length ?? 0;
 
   // ==================== SCREENS ====================
 
@@ -226,7 +233,7 @@ export default function Play() {
     return (
       <div className="min-h-screen flex flex-col" data-testid="screen-playing-solo">
         <div className="flex items-center gap-3 px-4 py-3 border-b">
-          <Button size="icon" variant="ghost" onClick={() => setScreen("attract")}>
+          <Button size="icon" variant="ghost" onClick={() => setScreen("attract")} data-testid="button-close-solo">
             <X className="w-4 h-4" />
           </Button>
           <span className="font-mono text-sm uppercase tracking-widest">Solo Game</span>
@@ -262,10 +269,11 @@ export default function Play() {
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">Game Over</p>
           <p className="font-mono text-7xl font-bold">{finalScore}</p>
-          <p className="font-mono text-sm text-muted-foreground mt-2">
-            {meData && finalScore >= meData.best ? "New Personal Best!" : `Personal Best: ${meData?.best ?? 0}`}
-          </p>
-          {!isAuthenticated && (
+          {meData ? (
+            <p className="font-mono text-sm text-muted-foreground mt-2">
+              {finalScore >= meData.best ? "New Personal Best!" : `Personal Best: ${meData.best}`}
+            </p>
+          ) : (
             <p className="font-mono text-xs text-muted-foreground mt-1">Log in to save your score</p>
           )}
         </div>
@@ -289,10 +297,15 @@ export default function Play() {
           <p className="font-mono text-lg font-bold">Challenge friends</p>
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
-          <Button className="w-full font-mono" onClick={() => {
-            if (!isAuthenticated) { openLogin(); return; }
-            createRoomMutation.mutate();
-          }} disabled={createRoomMutation.isPending} data-testid="button-create-room">
+          <Button
+            className="w-full font-mono"
+            onClick={() => {
+              if (!isAuthenticated) { openLogin(); return; }
+              createRoomMutation.mutate();
+            }}
+            disabled={createRoomMutation.isPending}
+            data-testid="button-create-room"
+          >
             {createRoomMutation.isPending ? "Creating…" : "Create Room"}
           </Button>
           <Button variant="outline" className="w-full font-mono" onClick={() => setScreen("join-room")} data-testid="button-join-room">
@@ -344,13 +357,14 @@ export default function Play() {
 
   if (screen === "lobby") {
     const entries = currentRoom?.entries ?? [];
+    const canStart = isCreator && entryCount >= 2;
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-lobby">
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Room Lobby</p>
           <p className="font-mono text-3xl font-bold tracking-widest">{roomCode}</p>
           <p className="font-mono text-xs text-muted-foreground mt-1">
-            {entries.length} / {currentRoom?.max_players ?? 6} players
+            {entryCount} / {currentRoom?.max_players ?? 6} players
           </p>
         </div>
         <div className="w-full max-w-xs border">
@@ -375,10 +389,14 @@ export default function Play() {
             <Button
               className="w-full font-mono"
               onClick={() => startRoomMutation.mutate(roomCode)}
-              disabled={startRoomMutation.isPending || entries.length < 1}
+              disabled={startRoomMutation.isPending || !canStart}
               data-testid="button-start-room"
             >
-              {startRoomMutation.isPending ? "Starting…" : "Start Game"}
+              {startRoomMutation.isPending
+                ? "Starting…"
+                : canStart
+                  ? "Start Game"
+                  : "Need 2+ players"}
             </Button>
           )}
           {!isCreator && (
@@ -408,11 +426,11 @@ export default function Play() {
           ))}
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
-          <Button className="w-full font-mono" onClick={() => {
-            setScreen("attract");
-            setCurrentRoom(null);
-            setRoomCode("");
-          }} data-testid="button-back-home">
+          <Button
+            className="w-full font-mono"
+            onClick={() => { setScreen("attract"); setCurrentRoom(null); setRoomCode(""); }}
+            data-testid="button-back-home"
+          >
             Back to Arcade
           </Button>
         </div>
@@ -423,7 +441,6 @@ export default function Play() {
   // ==================== ATTRACT SCREEN ====================
   return (
     <div className="min-h-screen flex flex-col" data-testid="screen-attract">
-      {/* Header */}
       <div className="border-b px-4 py-4">
         <div className="max-w-lg mx-auto flex items-center gap-3">
           <Gamepad2 className="w-5 h-5" />
@@ -432,7 +449,6 @@ export default function Play() {
       </div>
 
       <div className="flex-1 max-w-lg mx-auto w-full px-4 py-6 flex flex-col gap-8">
-        {/* Game title / attract */}
         <div className="border p-6 text-center space-y-4">
           <div className="font-mono text-xs text-muted-foreground uppercase tracking-widest">PuntersForecast</div>
           <div className="font-mono text-3xl font-bold tracking-tight">HOOP SHOT</div>
@@ -465,7 +481,6 @@ export default function Play() {
           </div>
         </div>
 
-        {/* Leaderboard */}
         <div className="border">
           <div className="flex border-b">
             <button
