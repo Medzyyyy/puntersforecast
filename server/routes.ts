@@ -8141,6 +8141,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/arcade/invites — list rooms the logged-in user has been invited to
+  app.get('/api/arcade/invites', async (req: any, res) => {
+    const userId: string | undefined = req.session?.userId;
+    if (!userId) return res.json([]);
+    try {
+      const notifs = await storage.getUserNotifications(userId);
+      const inviteNotifs = notifs.filter(n => n.type === 'arcade_invite');
+
+      // Parse room codes from notification messages (format: "...Code: XXXXXX")
+      const seen = new Set<string>();
+      const rooms: {
+        room_code: string; status: string; host: string;
+        player_count: number; max_players: number; inviter?: string;
+      }[] = [];
+
+      for (const notif of inviteNotifs) {
+        const codeMatch = notif.message.match(/Code:\s*([A-Z0-9]{4,8})/i);
+        if (!codeMatch) continue;
+        const code = codeMatch[1].toUpperCase();
+        if (seen.has(code)) continue;
+        seen.add(code);
+
+        try {
+          const room = await storage.getArcadeRoom(code);
+          if (!room) continue;
+          const now = new Date();
+          if (new Date(room.expires_at) < now) continue;
+          if (room.status === 'complete') continue;
+          const entries = await storage.getArcadeRoomEntries(room.id);
+          const creator = await storage.getUser(room.creator_id);
+          const inviterUser = notif.relatedUserId ? await storage.getUser(notif.relatedUserId) : null;
+          rooms.push({
+            room_code: room.room_code,
+            status: room.status,
+            host: creator?.username ?? 'Unknown',
+            player_count: entries.length,
+            max_players: room.max_players,
+            inviter: inviterUser?.username,
+          });
+        } catch { /* skip bad room */ }
+      }
+
+      res.json(rooms);
+    } catch (error) {
+      console.error('Arcade invites error:', error);
+      res.json([]);
+    }
+  });
+
   // GET /api/arcade/room/:code/preview — room metadata preview before joining
   app.get('/api/arcade/room/:code/preview', async (_req, res) => {
     try {

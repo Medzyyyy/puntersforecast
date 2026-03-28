@@ -153,6 +153,22 @@ export default function Play() {
     enabled: isAuthenticated,
   });
 
+  interface InviteRoom {
+    room_code: string;
+    status: string;
+    host: string;
+    player_count: number;
+    max_players: number;
+    inviter?: string;
+  }
+
+  const { data: invitedRooms = [], refetch: refetchInvites } = useQuery<InviteRoom[]>({
+    queryKey: ["/api/arcade/invites"],
+    queryFn: () => fetch(buildUrl("/api/arcade/invites"), { credentials: "include" }).then(r => r.json()),
+    enabled: isAuthenticated,
+    refetchInterval: screen === "rooms-menu" ? 8000 : false,
+  });
+
   // Poll room state while in lobby/playing-room
   const pollRoom = useCallback((code: string) => {
     if (pollRef.current) clearInterval(pollRef.current);
@@ -178,6 +194,11 @@ export default function Play() {
     if (pollRef.current) clearInterval(pollRef.current);
     leaveArcadeRoom();
   }, [leaveArcadeRoom]);
+
+  // Refresh invite list every time the user lands on the rooms menu
+  useEffect(() => {
+    if (screen === "rooms-menu" && isAuthenticated) refetchInvites();
+  }, [screen, isAuthenticated, refetchInvites]);
 
   // Invite player search with debounce
   useEffect(() => {
@@ -256,6 +277,7 @@ export default function Play() {
       setScreen("lobby");
       setJoinError("");
       setRoomPreview(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/arcade/invites"] });
       joinArcadeRoom(code);
       pollRoom(code);
     },
@@ -428,6 +450,43 @@ export default function Play() {
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Rooms</p>
           <p className="font-mono text-lg font-bold">Challenge friends</p>
         </div>
+
+        {/* Invited rooms */}
+        {isAuthenticated && invitedRooms.length > 0 && (
+          <div className="w-full max-w-xs" data-testid="section-invites">
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">Your Invites</p>
+            <div className="border">
+              {invitedRooms.map((room) => (
+                <div
+                  key={room.room_code}
+                  className="flex items-center gap-3 px-3 py-3 border-b last:border-b-0"
+                  data-testid={`invite-row-${room.room_code}`}
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-mono text-sm font-bold tracking-widest">{room.room_code}</p>
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {room.inviter ? `from ${room.inviter}` : `host: ${room.host}`}
+                      {" · "}{room.player_count}/{room.max_players} players
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    className="font-mono shrink-0"
+                    disabled={room.status === "complete" || room.player_count >= room.max_players || joinRoomMutation.isPending}
+                    onClick={() => {
+                      if (!isAuthenticated) { openLogin(); return; }
+                      joinRoomMutation.mutate(room.room_code);
+                    }}
+                    data-testid={`button-join-invite-${room.room_code}`}
+                  >
+                    {room.player_count >= room.max_players ? "Full" : room.status === "playing" ? "Watch" : "Join"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <Button
             className="w-full font-mono"
