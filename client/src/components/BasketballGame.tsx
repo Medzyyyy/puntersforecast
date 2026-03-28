@@ -198,10 +198,10 @@ export default function BasketballGame({ onGameEnd }: Props) {
     ctx.globalAlpha = 1;
   }, [BG, MONO]);
 
-  const drawRim = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
+  const drawRimBack = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
     const { leftRimX, rightRimX, rimY, rimW } = l;
 
-    // Depth oval
+    // Depth oval — sits behind ball
     ctx.beginPath();
     ctx.ellipse(l.centerX, rimY + 4, rimW / 2, 3, 0, 0, Math.PI * 2);
     ctx.fillStyle = MONO;
@@ -209,14 +209,31 @@ export default function BasketballGame({ onGameEnd }: Props) {
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Rim bar
+    // Full rim bar — drawn before ball so ball passes "through" it
     ctx.strokeStyle = MONO;
     ctx.lineWidth = RIM_THICKNESS;
-    ctx.lineCap = "round";
+    ctx.lineCap = "butt";
     ctx.beginPath();
     ctx.moveTo(leftRimX, rimY);
     ctx.lineTo(rightRimX, rimY);
     ctx.stroke();
+  }, [MONO]);
+
+  const drawRimFront = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
+    const { leftRimX, rightRimX, rimY } = l;
+    const tipR = RIM_THICKNESS / 2;
+
+    // Rim tip circles drawn ON TOP of the ball — creates "through ring" illusion
+    ctx.fillStyle = MONO;
+    ctx.globalAlpha = 1;
+
+    ctx.beginPath();
+    ctx.arc(leftRimX, rimY, tipR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(rightRimX, rimY, tipR, 0, Math.PI * 2);
+    ctx.fill();
   }, [MONO]);
 
   const drawNet = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout, swish: number) => {
@@ -286,7 +303,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
     drawBackboard(ctx, L);
     drawNet(ctx, L, swish);
-    drawRim(ctx, L);
+    drawRimBack(ctx, L);
 
     // Decay swish each frame
     if (netSwishRef.current > 0) {
@@ -326,6 +343,9 @@ export default function BasketballGame({ onGameEnd }: Props) {
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
+
+    // Rim tips drawn on top of ball — "through ring" illusion
+    drawRimFront(ctx, L);
 
     // Swipe hint
     if (state.phase === "idle" && ball && !ball.active) {
