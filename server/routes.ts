@@ -7985,7 +7985,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const userId: string | undefined = req.session?.userId;
     if (!userId) return res.status(401).json({ error: 'Login required' });
     try {
-      const { maxPlayers } = req.body as { maxPlayers?: number };
+      const { maxPlayers: rawMaxPlayers } = req.body as { maxPlayers?: unknown };
+      const maxPlayers = typeof rawMaxPlayers === 'number'
+        ? Math.min(6, Math.max(2, Math.round(rawMaxPlayers)))
+        : 6;
       let roomCode = generateRoomCode();
       for (let i = 0; i < 5; i++) {
         const existing = await storage.getArcadeRoom(roomCode);
