@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, memo } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 import ballPngUrl from "@assets/12848-removebg-preview_1774693310025.png";
 
@@ -61,7 +61,7 @@ const BOARD_TO_RIM_RATIO = 3.0;  // board is 3× the rim width (proportional)
 const BB_HEIGHT_RATIO   = 0.22;
 const BB_TOP_RATIO      = 0.06;
 
-export default function BasketballGame({ onGameEnd }: Props) {
+function BasketballGame({ onGameEnd }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
   const stateRef    = useRef<GameState>({
     score: 0, streak: 0, misses: 0,
@@ -658,3 +658,6 @@ export default function BasketballGame({ onGameEnd }: Props) {
     />
   );
 }
+
+// Memo prevents parent re-renders (poll, score updates) from disrupting canvas pointer events
+export default memo(BasketballGame);
