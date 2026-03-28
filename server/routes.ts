@@ -8031,6 +8031,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (room.status === 'complete') return res.status(400).json({ error: 'Room is complete' });
       const entries = await storage.getArcadeRoomEntries(room.id);
       const isAlreadyMember = entries.some((e) => e.user_id === userId);
+      // Prevent new players from joining a room that is already playing
+      if (!isAlreadyMember && room.status === 'playing') {
+        return res.status(409).json({ error: 'Game already in progress' });
+      }
       if (!isAlreadyMember && entries.length >= room.max_players) {
         return res.status(400).json({ error: 'Room is full' });
       }
@@ -8174,7 +8178,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         const message = JSON.parse(data.toString());
 
-        // Note: 'identify' messages from client are ignored — userId is bound from session above
+        // Handle 'identify' message — rebind userId after login (SPA auth flow)
+        if (message.type === 'identify') {
+          // Re-read session from store to get current userId
+          const cookieHeader2 = req.headers.cookie ?? "";
+          const cookies2 = parseCookies(cookieHeader2);
+          const rawSid2 = cookies2["connect.sid"];
+          if (rawSid2 && sessionStore) {
+            const stripped2 = rawSid2.startsWith("s:") ? rawSid2.slice(2) : rawSid2;
+            const sid2 = unsignCookie(stripped2, process.env.SESSION_SECRET ?? "");
+            if (sid2) {
+              sessionStore.get(sid2, (err: Error | null, sess: session.SessionData | null | undefined) => {
+                if (!err && sess) {
+                  const userId2 = (sess as unknown as Record<string, unknown>).userId as string | undefined;
+                  if (userId2) {
+                    // Remove old entry if userId changed
+                    if (ws.userId && ws.userId !== userId2) userSockets.delete(ws.userId);
+                    ws.userId = userId2;
+                    userSockets.set(userId2, ws);
+                  }
+                }
+              });
+            }
+          }
+        }
 
         // Handle join arcade room (for real-time room updates)
         if (message.type === 'join_arcade_room' && message.roomCode) {

@@ -108,7 +108,12 @@ export default function Play() {
     const upperCode = code.toUpperCase();
     if (isAuthenticated) {
       fetch(buildUrl(`/api/arcade/room/${upperCode}/join`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}), credentials: "include" })
-        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(r => {
+          if (r.status === 409) return Promise.reject("playing");
+          if (r.status === 410) return Promise.reject("expired");
+          if (!r.ok) return Promise.reject("error");
+          return r.json();
+        })
         .then((data: RoomData) => {
           if (data.id) {
             setCurrentRoom(data);
@@ -121,7 +126,12 @@ export default function Play() {
             setScreen("join-room");
           }
         })
-        .catch(() => { setJoinInput(upperCode); setScreen("join-room"); });
+        .catch((reason) => {
+          setJoinInput(upperCode);
+          if (reason === "playing") toast({ title: "Game already in progress for this room" });
+          else if (reason === "expired") toast({ title: "This room has expired", variant: "destructive" });
+          setScreen("join-room");
+        });
     } else {
       setJoinInput(upperCode);
       setScreen("join-room");

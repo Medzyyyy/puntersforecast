@@ -167,6 +167,11 @@ export function useWebSocket() {
     sendRaw({ type: "leave_arcade_room" });
   }, [sendRaw]);
 
+  // Call after login to rebind userId on the existing socket
+  const identifyUser = useCallback(() => {
+    sendRaw({ type: "identify" });
+  }, [sendRaw]);
+
   const getUserCount = useCallback((matchId: string): number => {
     return userCounts[matchId] ?? 0;
   }, [userCounts]);
@@ -179,6 +184,7 @@ export function useWebSocket() {
     leaveChatRoom,
     joinArcadeRoom,
     leaveArcadeRoom,
+    identifyUser,
     getUserCount,
     userCounts,
     onlineCount,

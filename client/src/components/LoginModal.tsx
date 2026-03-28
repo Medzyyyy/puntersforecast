@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,6 +34,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 export function LoginModal() {
   const { isLoginModalOpen, hideLoginModal, showSignupModal } = useAuthModal();
   const { toast } = useToast();
+  const { identifyUser } = useWebSocket();
 
   const form = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -54,6 +56,8 @@ export function LoginModal() {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       hideLoginModal();
       form.reset();
+      // Rebind WebSocket userId after login so arcade invites are deliverable
+      setTimeout(identifyUser, 200);
     },
     onError: (error: any) => {
       console.error("[LoginModal] Login error:", error);
