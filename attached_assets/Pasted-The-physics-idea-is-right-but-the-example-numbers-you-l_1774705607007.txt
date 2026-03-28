@@ -1,0 +1,125 @@
+The **physics idea is right**, but the **example numbers you listed do not all match the formula you pasted**. The bigger point is: your replacement formula is much closer to the Messenger feel than `vy = -sqrt(dy) * 0.96`, because Messenger’s shot clearly launches “forward” and “upward,” with the ball shrinking as it arcs toward the hoop, rather than just drifting in a shallow curve. ([Trymata][1])
+
+Here’s the core check.
+
+You defined:
+
+```js
+minVy = Math.sqrt(2 * GRAVITY * distToRim)
+```
+
+That is the standard “minimum initial upward speed needed to rise a vertical distance `distToRim` under constant gravity” formula. If gravity is positive downward and upward launch is negative `vy`, then this part is mathematically correct. In continuous kinematics, the peak rise is:
+
+```text
+peakRise = vy² / (2g)
+```
+
+So setting `vy = sqrt(2 g d)` makes the peak rise exactly `d`. That part is solid. ([Trymata][1])
+
+Using your 700 px example:
+
+* `rimY = 700 × 0.28 = 196`
+* `floorY = 700 × 0.91 = 637`
+* `distToRim = 637 - 196 = 441`
+* with `GRAVITY = 0.42`,
+
+then:
+
+```text
+minVy = sqrt(2 × 0.42 × 441)
+      = sqrt(370.44)
+      ≈ 19.25
+```
+
+So your `≈ 19.2` number is correct. That means any launch speed smaller than about `19.25` will not rise high enough to reach rim height.([Trymata][1])
+
+Your criticism of the old formula is also basically right. With `vy = -sqrt(dy) * 0.96`, a 150 px swipe gives:
+
+```text
+vy ≈ -sqrt(150) × 0.96
+   ≈ -12.25 × 0.96
+   ≈ -11.76
+```
+
+Peak rise would then be:
+
+```text
+11.76² / (2 × 0.42) ≈ 164.6 px
+```
+
+That is far short of the 441 px needed to get from floor level to rim level, so the ball would indeed never arc above the hoop on a 700 px screen. Your “the arc is invisible / too shallow” diagnosis is correct. ([Trymata][1])
+
+Where your write-up goes off is in the **power examples**. With the exact formula you pasted:
+
+```js
+swipeFrac = abs(dy) / (h * 0.5)
+power = 0.85 + swipeFrac * 0.45
+```
+
+a swipe equal to **10% of screen height** on a 700 px screen is `70 px`, so:
+
+```text
+swipeFrac = 70 / 350 = 0.2
+power = 0.85 + 0.2 × 0.45 = 0.94
+```
+
+So your **10% screen** example is correct if you mean 10% of screen height, not 10% of the denominator. Then:
+
+```text
+vy ≈ -19.25 × 0.94 ≈ -18.09
+peakRise ≈ 18.09² / 0.84 ≈ 389.5 px
+```
+
+That is about **51.5 px below rim height**, not 1 px below. So that specific result is not correct. ([Trymata][1])
+
+For **30% of screen height**, `dy = 210`, so:
+
+```text
+swipeFrac = 210 / 350 = 0.6
+power = 0.85 + 0.6 × 0.45 = 1.12
+vy ≈ -19.25 × 1.12 ≈ -21.56
+peakRise ≈ 21.56² / 0.84 ≈ 553 px
+```
+
+That is about **112 px above the rim**, not 77 px. So your conclusion “yes, this clears the rim comfortably” is right, but the quoted margin is off. ([Trymata][1])
+
+For **50% of screen height or more**, `dy = 350+`, so `swipeFrac = 1` and:
+
+```text
+power = 1.3
+vy ≈ -19.25 × 1.3 ≈ -25.02
+peakRise ≈ 25.02² / 0.84 ≈ 745 px
+```
+
+That is about **304 px above the rim**, not 205 px. Again, same direction, different number. ([Trymata][1])
+
+So the clean verdict is:
+
+* **The formula structure is good.**
+* **The old formula is too weak and not screen-scale aware.**
+* **Your `minVy` derivation is correct.**
+* **Several of the example peak-height numbers are not.** ([Trymata][1])
+
+There is one more practical caveat: this formula assumes **continuous physics**. In an actual game loop, if you update once per frame with something like:
+
+```js
+y += vy
+vy += g
+```
+
+then the true discrete peak will be a little different from the continuous formula, especially if `g` is large relative to `vy`. So your real in-game shot may need a small fudge factor above `sqrt(2gd)` anyway. That is normal and not a sign the math is wrong. ([Trymata][1])
+
+As for whether this is **exactly what Facebook Messenger used**: I can’t verify that, and I don’t see any public source giving Messenger’s actual internal launch formula or constants. Public descriptions only confirm the visible behavior: you swipe upward, the ball launches upward and forward, it shrinks as it arcs toward the hoop, and rim interactions are tuned for a satisfying arcade feel. So I would say: **this is very plausible as a Messenger-style implementation, but not something I can identify as their actual formula.** ([Trymata][1])
+
+My recommendation: keep your screen-height-aware formula, but think of it as:
+
+```js
+const minVy = Math.sqrt(2 * GRAVITY * distToRim);
+const power = 0.95 + swipeFrac * 0.45; // or similar
+```
+
+Then tune by feel in-engine, because the Messenger game was almost certainly tuned for **arcade feel first**, not strict textbook physics. The public descriptions of the game emphasize the upward swipe, the shrinking arc, and the lively rim behavior, which fits that approach. ([Trymata][1])
+
+If you want, I can rewrite your shot math into a tighter version and give you a small table for 600 px, 700 px, and 900 px screens so you can tune it properly.
+
+[1]: https://trymata.com/blog/messenger-basketball-game-nails-mobile-ux/?utm_source=chatgpt.com "Messenger Madness: How Facebook's basketball game ..."
