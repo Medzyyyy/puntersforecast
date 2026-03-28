@@ -490,7 +490,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const state = stateRef.current;
     if (!ball || ball.active || state.phase !== "playing") return;
     const { startX, startY } = dragRef.current;
-    const dx = startX - endX;
+    const dx = endX - startX;
     const dy = startY - endY;
     if (Math.abs(dy) < 5) return;
     ball.active = true;
