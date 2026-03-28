@@ -425,6 +425,7 @@ export interface IStorage {
   getArcadePersonalBest(userId: string): Promise<number>;
   startArcadeRoom(roomId: string): Promise<void>;
   completeArcadeRoom(roomId: string): Promise<void>;
+  resetArcadeRoom(roomId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4063,6 +4064,18 @@ export class DatabaseStorage implements IStorage {
 
   async completeArcadeRoom(roomId: string): Promise<void> {
     await pool.query(`UPDATE arcade_rooms SET status = 'complete' WHERE id = $1`, [roomId]);
+  }
+
+  async resetArcadeRoom(roomId: string): Promise<void> {
+    // Reset room to waiting, extend expiry, clear all scores so everyone can play again
+    await pool.query(
+      `UPDATE arcade_rooms SET status = 'waiting', expires_at = NOW() + INTERVAL '2 hours' WHERE id = $1`,
+      [roomId]
+    );
+    await pool.query(
+      `UPDATE arcade_room_entries SET score = NULL, played_at = NULL WHERE room_id = $1`,
+      [roomId]
+    );
   }
 }
 

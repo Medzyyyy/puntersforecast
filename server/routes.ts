@@ -8072,6 +8072,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // POST /api/arcade/room/:code/rematch — creator resets room so all players can play again
+  app.post('/api/arcade/room/:code/rematch', async (req: any, res) => {
+    const userId: string | undefined = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const room = await storage.getArcadeRoom(req.params.code as string);
+      if (!room) return res.status(404).json({ error: 'Room not found' });
+      if (room.creator_id !== userId) return res.status(403).json({ error: 'Only creator can rematch' });
+
+      await storage.resetArcadeRoom(room.id);
+
+      const updatedRoom = await storage.getArcadeRoomById(room.id);
+      const updatedEntries = await storage.getArcadeRoomEntries(room.id);
+
+      // Notify all room members to return to the lobby
+      broadcastArcadeRoom(room.room_code, {
+        type: 'arcade_rematch',
+        roomCode: room.room_code,
+        room: { ...updatedRoom, entries: updatedEntries },
+      });
+
+      res.json({ ok: true, room: { ...updatedRoom, entries: updatedEntries } });
+    } catch (error) {
+      console.error('Rematch error:', error);
+      res.status(500).json({ error: 'Failed to reset room' });
+    }
+  });
+
   // POST /api/arcade/room/:code/score — submit room score (must be room member)
   app.post('/api/arcade/room/:code/score', async (req: any, res) => {
     const userId: string | undefined = req.session?.userId;

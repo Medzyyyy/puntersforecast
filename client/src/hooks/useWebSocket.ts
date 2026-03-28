@@ -9,7 +9,8 @@ type WebSocketMessageType =
   | "online_count"
   | "arcade_invite"
   | "arcade_room_update"
-  | "arcade_room_start";
+  | "arcade_room_start"
+  | "arcade_rematch";
 
 export interface WebSocketMessage {
   type: WebSocketMessageType;

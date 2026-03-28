@@ -104,7 +104,19 @@ export default function Play() {
     if (lastMessage.type === "arcade_room_start" && screen === "lobby") {
       setScreen("playing-room");
     }
-  }, [lastMessage, screen, roomSubmitted]);
+    // Host triggered rematch — bring everyone back to lobby with reset room state
+    if (lastMessage.type === "arcade_rematch") {
+      const room = lastMessage.room as RoomData;
+      setCurrentRoom(room);
+      setRoomCode(room.room_code);
+      setRoomSubmitted(false);
+      roomSubmittedRef.current = false;
+      setFinalScore(0);
+      setScreen("lobby");
+      // Restart polling for the room
+      pollRoom(room.room_code);
+    }
+  }, [lastMessage, screen, roomSubmitted, pollRoom]);
 
   // Handle ?room= URL param — attempt direct join or pre-fill join form
   useEffect(() => {
@@ -304,6 +316,23 @@ export default function Play() {
       // Score submitted — transition to results is handled by WS/poll when room status = complete
     },
     onError: () => toast({ title: "Failed to submit score", variant: "destructive" }),
+  });
+
+  // Rematch — host resets the room so everyone plays again
+  const rematchMutation = useMutation({
+    mutationFn: (code: string) => apiRequest("POST", `/api/arcade/room/${code}/rematch`, {}),
+    onSuccess: async (data) => {
+      const { room } = await data.json() as { room: RoomData };
+      // WS broadcast handles moving everyone to lobby — just ensure host state is reset
+      setCurrentRoom(room);
+      setRoomCode(room.room_code);
+      setRoomSubmitted(false);
+      roomSubmittedRef.current = false;
+      setFinalScore(0);
+      setScreen("lobby");
+      pollRoom(room.room_code);
+    },
+    onError: () => toast({ title: "Failed to restart room", variant: "destructive" }),
   });
 
   // Submit solo score
@@ -734,13 +763,20 @@ export default function Play() {
           })}
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
-          <Button
-            className="w-full font-mono"
-            onClick={() => exitRoom("rooms-menu")}
-            data-testid="button-play-another-room"
-          >
-            Play Another Room
-          </Button>
+          {isCreator && currentRoom ? (
+            <Button
+              className="w-full font-mono"
+              onClick={() => rematchMutation.mutate(currentRoom.room_code)}
+              disabled={rematchMutation.isPending}
+              data-testid="button-play-again-room"
+            >
+              {rematchMutation.isPending ? "Restarting…" : "Play Again (Same Room)"}
+            </Button>
+          ) : (
+            <p className="font-mono text-xs text-muted-foreground text-center" data-testid="text-waiting-rematch">
+              Waiting for host to start again…
+            </p>
+          )}
           <Button
             variant="outline"
             className="w-full font-mono"
