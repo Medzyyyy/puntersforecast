@@ -314,11 +314,15 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball perspective — shrinks from launch to hoop, locks on first rim/floor contact:
-    //   refY = ball.sizeLockedY (frozen at first contact) or ball.y (in flight)
-    //   tSize: 0 at floor → 1 at rimY; clamped [0,1]
-    //   renderR: 2.5×rimR at floor, 1.0×rimR at/above hoop
-    //   scored → locked at rimR
+    // Ball perspective + conditional layer switch
+    //
+    // SIZE: simple y-lerp — 2.5×rimR at floor, 1.0×rimR at hoop. Freezes at sizeLockedY.
+    //
+    // LAYER ORDER (the Messenger illusion):
+    //   Ball going UP → draw rim tips FIRST, then ball — ball flies freely in front
+    //   Ball going DOWN into hoop zone → draw ball FIRST, then rim tips — ring swallows ball
+    //
+    // "Hoop zone" = falling (vy>0) AND ball.x inside rim opening AND ball.y at/past rim entry
     if (ball) {
       const rimR  = L.rimW / 2;
       let renderR: number;
@@ -330,11 +334,26 @@ export default function BasketballGame({ onGameEnd }: Props) {
         const tSize = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
         renderR     = rimR * (2.5 - 1.5 * tSize);
       }
-      drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
-    }
 
-    // Rim tips drawn on top of ball — "through ring" illusion
-    drawRimFront(ctx, L);
+      // Is the ball descending through the hoop opening?
+      const inHoopZone = ball.vy > 0
+        && ball.x > L.leftRimX
+        && ball.x < L.rightRimX
+        && ball.y >= L.rimY - renderR;
+
+      if (inHoopZone || (ball.scored && ball.active)) {
+        // Ball behind front rim — ring appears to swallow the ball
+        drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
+        drawRimFront(ctx, L);
+      } else {
+        // Ball in front of rim — flies freely toward the hoop
+        drawRimFront(ctx, L);
+        drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
+      }
+    } else {
+      // No ball in play — still draw rim front so hoop always looks complete
+      drawRimFront(ctx, L);
+    }
 
     // Swipe hint
     if (state.phase === "idle" && ball && !ball.active) {
@@ -405,6 +424,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
             const clearance = ball.radius;
             if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
               ball.scored = true;
+              if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y; // lock at hoop depth
               state.score  += 1;
               state.streak += 1;
               netSwishRef.current = 1.0;

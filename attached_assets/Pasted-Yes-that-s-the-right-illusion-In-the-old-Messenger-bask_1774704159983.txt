@@ -1,0 +1,109 @@
+Yes — that’s the right illusion.
+
+In the old Messenger basketball game, the ball is shot by swiping upward toward a hoop on a flat 2D screen, and the game sells depth mostly through arc motion, collision, and draw order rather than real 3D. Coverage of the game also describes the shot arc and rim interactions as the key part of the feel. ([TIME][1])
+
+What you want is this:
+
+* **On the way up:** draw the **full ball in front of the rim**.
+* **At the moment it enters the hoop plane:** switch the ball to the **back layer**.
+* **While dropping through:** the **rim/front line stays in front**, so part of the ball is hidden behind it.
+* **After it clears below the rim:** you can still keep the same locked size if it is staying on that same depth plane near the hoop.
+
+So visually it is:
+
+```text
+Going up:
+    ball in front of rim
+
+At hoop entry:
+    switch ball behind rim
+
+Going down through hoop:
+    rim covers front of ball
+
+Below hoop:
+    ball stays same size
+```
+
+The important part is that the ring is not just one drawing. Think of it as at least two visual pieces:
+
+```text
+backboard/back elements
+ball
+front rim line / net-front
+```
+
+Or more clearly:
+
+```text
+BACK LAYER
+- backboard
+- back rim support
+- back net
+
+MIDDLE
+- ball
+
+FRONT LAYER
+- front rim line
+- front part of net
+```
+
+Then your rule becomes:
+
+```text
+IF ball is rising
+    draw ball in front of rim
+ELSE IF ball is descending into hoop
+    draw ball behind front rim line
+```
+
+That is what creates the “the ball went into the ring” look. Without that layer switch, it just looks like the ball passes over the hoop instead of through it.
+
+The physics side is still separate:
+
+* the **trajectory** decides where the ball is,
+* the **size lock** decides how big it looks near the hoop,
+* the **layer switch** decides whether the rim covers the ball.
+
+A clean way to think about it:
+
+```text
+position = arc physics
+size = fake depth
+draw order = hoop entry illusion
+```
+
+So yes — your understanding is correct: **full ball on the way up, then once it starts going into the hoop, the front rim line should cover it.** That is the effect you’re aiming for.
+
+Pseudo logic:
+
+```text
+IF ball is before hoop entry
+    draw ball
+    draw rim
+ELSE IF ball is entering or passing through hoop
+    draw backboard/back net
+    draw ball
+    draw front rim line / front net
+```
+
+And the trigger is usually something like:
+
+```text
+IF velocityY > 0 AND ballCenterY >= rimEntryY
+    ballLayer = "behindFrontRim"
+```
+
+A more polished version also checks horizontal alignment with the hoop so the switch only happens when the ball is actually inside the hoop area, not just falling nearby.
+
+```text
+IF ball is falling
+AND ballX is inside rim opening
+AND ballY is at rim height or lower
+    draw behind front rim
+```
+
+That is basically the fake-3D trick. It is not true perspective physics — it is **sprite masking and layer swapping**.
+
+[1]: https://time.com/4264199/facebook-messenger-hidden-game-basketball/?utm_source=chatgpt.com "Here's How to Play the Secret Game Hidden in Facebook"
