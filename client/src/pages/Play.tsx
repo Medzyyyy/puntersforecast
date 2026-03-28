@@ -471,7 +471,7 @@ export default function Play() {
 
   if (screen === "game-over") {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-8 px-4" data-testid="screen-game-over">
+      <div className="h-full flex flex-col items-center justify-center gap-8 px-4" data-testid="screen-game-over">
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">Game Over</p>
           <p className="font-mono text-7xl font-bold">{finalScore}</p>
@@ -497,7 +497,7 @@ export default function Play() {
 
   if (screen === "rooms-menu") {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-rooms-menu">
+      <div className="h-full flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-rooms-menu">
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Rooms</p>
           <p className="font-mono text-lg font-bold">Challenge friends</p>
@@ -564,7 +564,7 @@ export default function Play() {
 
   if (screen === "join-room") {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-join-room">
+      <div className="h-full flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-join-room">
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Enter Room Code</p>
         </div>
@@ -602,7 +602,7 @@ export default function Play() {
     const isFull = (preview?.player_count ?? 0) >= (preview?.max_players ?? 6);
     const isPlaying = preview?.status === "playing" || preview?.status === "complete";
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-room-preview">
+      <div className="h-full flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-room-preview">
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Room Found</p>
           <p className="font-mono text-3xl font-bold tracking-widest">{preview?.room_code}</p>
@@ -645,7 +645,7 @@ export default function Play() {
     const entries = currentRoom?.entries ?? [];
     const canStart = isCreator && entryCount >= 2;
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-lobby">
+      <div className="h-full flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-lobby">
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Room Lobby</p>
           <p className="font-mono text-3xl font-bold tracking-widest">{roomCode}</p>
@@ -745,7 +745,7 @@ export default function Play() {
     const allDone = sortedEntries.length > 0 && sortedEntries.every(e => e.playerStatus === "done" || e.score != null);
     const isRoomComplete = currentRoom?.status === "complete" || allDone;
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-room-results">
+      <div className="h-full flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-room-results">
         <div className="text-center">
           <Trophy className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
           {isRoomComplete ? (
@@ -800,7 +800,7 @@ export default function Play() {
 
   // ==================== ATTRACT SCREEN ====================
   return (
-    <div className="min-h-screen flex flex-col" data-testid="screen-attract">
+    <div className="h-full flex flex-col" data-testid="screen-attract">
       <div className="border-b px-4 py-4">
         <div className="max-w-lg mx-auto flex items-center gap-3">
           <Gamepad2 className="w-5 h-5" />
