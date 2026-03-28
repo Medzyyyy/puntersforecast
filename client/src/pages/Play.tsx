@@ -94,6 +94,39 @@ export default function Play() {
   const [, setLocation] = useLocation();
   const { lastMessage, joinArcadeRoom, leaveArcadeRoom } = useWebSocket();
 
+  // screenRef lets the poll interval read the current screen without being in its dep-array,
+  // preventing a stale closure while also not recreating the interval on every render.
+  const screenRef = useRef<Screen>("attract");
+  useEffect(() => { screenRef.current = screen; }, [screen]);
+
+  // Poll room state while in lobby / results.
+  // Paused during active gameplay so canvas pointer events are never interrupted by a re-render.
+  // Resumes once the user submits their score (Game Over overlay is covering the canvas).
+  const pollRoom = useCallback((code: string) => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    let lastFingerprint = "";
+    pollRef.current = setInterval(async () => {
+      try {
+        if (screenRef.current === "playing-room" && !roomSubmittedRef.current) return;
+        const res = await fetch(buildUrl(`/api/arcade/room/${code}`), { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json() as RoomData;
+        const fingerprint = data.status + (data.entries ?? []).map(e => `${e.user_id}:${e.score}`).join(",");
+        if (fingerprint !== lastFingerprint) {
+          lastFingerprint = fingerprint;
+          setCurrentRoom(data);
+        }
+        if (data.status === "playing" && !roomSubmittedRef.current) {
+          setScreen(prev => prev !== "playing-room" ? "playing-room" : prev);
+        }
+        if (data.status === "complete") {
+          setScreen("room-results");
+          if (pollRef.current) clearInterval(pollRef.current);
+        }
+      } catch { /* network hiccup, retry next interval */ }
+    }, 2500);
+  }, []);
+
   // Handle arcade room updates via shared WS
   useEffect(() => {
     if (!lastMessage) return;
@@ -183,44 +216,6 @@ export default function Play() {
     enabled: isAuthenticated,
     refetchInterval: screen === "rooms-menu" ? 8000 : false,
   });
-
-  const screenRef = useRef<Screen>("attract");
-  useEffect(() => { screenRef.current = screen; }, [screen]);
-
-  // Poll room state while in lobby / results.
-  // Skipped during active gameplay so canvas pointer events are never interrupted by a re-render.
-  const pollRoom = useCallback((code: string) => {
-    if (pollRef.current) clearInterval(pollRef.current);
-    // Track last seen status+entry fingerprint to skip no-op state updates
-    let lastFingerprint = "";
-    pollRef.current = setInterval(async () => {
-      try {
-        // Don't fetch while actively playing (canvas is live) — but resume once submitted
-        // (overlay covers the canvas so re-renders are harmless and we need to detect completion)
-        if (screenRef.current === "playing-room" && !roomSubmittedRef.current) return;
-
-        const res = await fetch(buildUrl(`/api/arcade/room/${code}`), { credentials: "include" });
-        if (!res.ok) return;
-        const data = await res.json() as RoomData;
-
-        // Only call setCurrentRoom when something meaningful has changed (status or scores)
-        const fingerprint = data.status + (data.entries ?? []).map(e => `${e.user_id}:${e.score}`).join(",");
-        if (fingerprint !== lastFingerprint) {
-          lastFingerprint = fingerprint;
-          setCurrentRoom(data);
-        }
-
-        // Don't push back to playing-room if the user already submitted their score
-        if (data.status === "playing" && !roomSubmittedRef.current) {
-          setScreen(prev => prev !== "playing-room" ? "playing-room" : prev);
-        }
-        if (data.status === "complete") {
-          setScreen("room-results");
-          if (pollRef.current) clearInterval(pollRef.current);
-        }
-      } catch { /* network hiccup, retry next interval */ }
-    }, 2500);
-  }, []);
 
   useEffect(() => () => {
     if (pollRef.current) clearInterval(pollRef.current);
