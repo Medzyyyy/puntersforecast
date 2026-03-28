@@ -33,6 +33,7 @@ interface RoomEntry {
   username: string;
   score?: number;
   played_at?: string;
+  playerStatus?: "joined" | "playing" | "done";
 }
 
 interface RoomData {
@@ -326,11 +327,15 @@ export default function Play() {
             </div>
           </div>
 
-          {/* Collapsible live score panel */}
+          {/* Hold-to-see live score panel — press and hold to expand, release to collapse */}
           <div className="border-t" data-testid="panel-live-scores">
             <button
               className="w-full flex items-center justify-between px-4 py-2 font-mono text-xs uppercase tracking-widest text-muted-foreground hover-elevate"
-              onClick={() => setScoresExpanded(p => !p)}
+              onMouseDown={() => setScoresExpanded(true)}
+              onMouseUp={() => setScoresExpanded(false)}
+              onMouseLeave={() => setScoresExpanded(false)}
+              onTouchStart={() => setScoresExpanded(true)}
+              onTouchEnd={() => setScoresExpanded(false)}
               data-testid="button-toggle-scores"
             >
               <span>Live Scores ({playingEntries.filter(e => e.score != null).length}/{playingEntries.length})</span>
@@ -602,7 +607,8 @@ export default function Play() {
               <span className="font-mono text-xs w-4">{i + 1}</span>
               <span className="font-mono text-sm flex-1">{e.username}</span>
               <span className="font-mono text-sm font-bold">{e.score ?? "—"}</span>
-              {!e.played_at && <span className="font-mono text-xs text-muted-foreground">playing…</span>}
+              {e.playerStatus === "playing" && <span className="font-mono text-xs text-muted-foreground">playing…</span>}
+              {e.playerStatus === "joined" && <span className="font-mono text-xs text-muted-foreground">waiting</span>}
             </div>
           ))}
         </div>

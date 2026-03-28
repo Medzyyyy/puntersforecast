@@ -7999,17 +7999,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // GET /api/arcade/room/:code — get room info + players
+  // GET /api/arcade/room/:code — get room info + players (with status per player)
   app.get('/api/arcade/room/:code', async (req: any, res) => {
     try {
       const room = await storage.getArcadeRoom(req.params.code as string);
       if (!room) return res.status(404).json({ error: 'Room not found' });
-      // Enforce expiry
-      if (new Date(room.expires_at) < new Date()) {
-        return res.status(410).json({ error: 'Room has expired' });
-      }
       const entries = await storage.getArcadeRoomEntries(room.id);
-      res.json({ ...room, entries });
+      // If room has expired, treat as complete so members can see results
+      const isExpired = new Date(room.expires_at) < new Date();
+      const effectiveStatus = isExpired ? 'complete' : room.status;
+      // Enrich entries with explicit player status
+      const enrichedEntries = entries.map(e => ({
+        ...e,
+        playerStatus: e.score != null ? 'done' : effectiveStatus === 'playing' ? 'playing' : 'joined',
+      }));
+      res.json({ ...room, status: effectiveStatus, entries: enrichedEntries });
     } catch (error) {
       console.error('Get arcade room error:', error);
       res.status(500).json({ error: 'Failed to get room' });

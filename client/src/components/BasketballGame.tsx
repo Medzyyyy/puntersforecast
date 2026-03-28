@@ -113,13 +113,16 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       flashRef.current.alpha = Math.max(0, flashRef.current.alpha - 0.06);
     }
 
-    // Hoop — backboard line
+    // Hoop — backboard (thick vertical board behind right rim)
+    const bbX = hoop.x + HOOP_WIDTH / 2 + 6;
+    const bbTop = hoop.y - 22;
+    const bbBottom = hoop.y + 10;
     ctx.strokeStyle = HOOP_COLOR;
-    ctx.lineWidth = 3;
-    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 5;
+    ctx.globalAlpha = 0.7;
     ctx.beginPath();
-    ctx.moveTo(hoop.x + HOOP_WIDTH / 2 + 6, hoop.y - 18);
-    ctx.lineTo(hoop.x + HOOP_WIDTH / 2 + 6, hoop.y + 8);
+    ctx.moveTo(bbX, bbTop);
+    ctx.lineTo(bbX, bbBottom);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
@@ -272,7 +275,7 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
           }
         }
 
-        // Rim collision
+        // Rim collision (treat each rim tip as a point obstacle)
         const rimLeft = { x: leftRimX, y: rimY };
         const rimRight = { x: rightRimX, y: rimY };
         for (const rim of [rimLeft, rimRight]) {
@@ -288,6 +291,22 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
             ball.x = rim.x + nx * (ball.radius + RIM_THICKNESS + 1);
             ball.y = rim.y + ny * (ball.radius + RIM_THICKNESS + 1);
           }
+        }
+
+        // Backboard collision — vertical surface to the right of right rim
+        const bbX = rightRimX + 6; // matches draw: hoop.x + HOOP_WIDTH/2 + 6
+        const bbTop = rimY - 22;
+        const bbBottom = rimY + 10;
+        const bbThickness = 4;
+        if (
+          ball.x + ball.radius >= bbX - bbThickness &&
+          ball.x - ball.radius <= bbX + bbThickness &&
+          ball.y >= bbTop - ball.radius &&
+          ball.y <= bbBottom + ball.radius
+        ) {
+          // Reflect horizontal velocity (bounce off the board face)
+          ball.vx = -Math.abs(ball.vx) * 0.6;
+          ball.x = bbX - bbThickness - ball.radius - 1;
         }
 
         // Ball out of bounds = miss
