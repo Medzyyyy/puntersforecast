@@ -9,7 +9,7 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
-function buildUrl(url: string): string {
+export function buildUrl(url: string): string {
   if (API_BASE_URL && url.startsWith("/")) {
     return `${API_BASE_URL}${url}`;
   }

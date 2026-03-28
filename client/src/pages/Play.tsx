@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, buildUrl } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Button } from "@/components/ui/button";
@@ -107,8 +107,8 @@ export default function Play() {
     if (!code) return;
     const upperCode = code.toUpperCase();
     if (isAuthenticated) {
-      fetch(`/api/arcade/room/${upperCode}/join`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
-        .then(r => r.json())
+      fetch(buildUrl(`/api/arcade/room/${upperCode}/join`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}), credentials: "include" })
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
         .then((data: RoomData) => {
           if (data.id) {
             setCurrentRoom(data);
@@ -132,7 +132,7 @@ export default function Play() {
   // Leaderboard
   const { data: leaderboard = [], isLoading: lbLoading } = useQuery<LeaderboardEntry[]>({
     queryKey: ["/api/arcade/leaderboard", leaderTab],
-    queryFn: () => fetch(`/api/arcade/leaderboard?tab=${leaderTab}`).then(r => r.json()),
+    queryFn: () => fetch(buildUrl(`/api/arcade/leaderboard?tab=${leaderTab}`), { credentials: "include" }).then(r => r.json()),
   });
 
   const { data: meData } = useQuery<{ best: number }>({
@@ -145,7 +145,7 @@ export default function Play() {
     if (pollRef.current) clearInterval(pollRef.current);
     pollRef.current = setInterval(async () => {
       try {
-        const res = await fetch(`/api/arcade/room/${code}`);
+        const res = await fetch(buildUrl(`/api/arcade/room/${code}`), { credentials: "include" });
         if (!res.ok) return;
         const data = await res.json() as RoomData;
         setCurrentRoom(data);
@@ -168,7 +168,7 @@ export default function Play() {
     if (inviteSearch.length < 2) { setInviteResults([]); return; }
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/users/search?q=${encodeURIComponent(inviteSearch)}`);
+        const res = await fetch(buildUrl(`/api/users/search?q=${encodeURIComponent(inviteSearch)}`), { credentials: "include" });
         if (res.ok) {
           const data = await res.json() as UserSearchResult[];
           setInviteResults(data.filter(u => u.id !== user?.id).slice(0, 8));
@@ -198,7 +198,7 @@ export default function Play() {
     setPreviewError("");
     setRoomPreview(null);
     try {
-      const res = await fetch(`/api/arcade/room/${code}/preview`);
+      const res = await fetch(buildUrl(`/api/arcade/room/${code}/preview`), { credentials: "include" });
       if (res.status === 404) { setPreviewError("Room not found"); setPreviewLoading(false); return; }
       if (res.status === 410) { setPreviewError("Room has expired"); setPreviewLoading(false); return; }
       if (!res.ok) { setPreviewError("Could not load room info"); setPreviewLoading(false); return; }
@@ -523,6 +523,8 @@ export default function Play() {
               {e.user_id === currentRoom?.creator_id && (
                 <span className="font-mono text-xs text-muted-foreground">HOST</span>
               )}
+              {e.playerStatus === "playing" && <span className="font-mono text-xs text-muted-foreground">playing…</span>}
+              {e.playerStatus === "done" && <span className="font-mono text-xs text-muted-foreground">done</span>}
             </div>
           ))}
         </div>

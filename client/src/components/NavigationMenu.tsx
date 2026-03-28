@@ -14,7 +14,7 @@ const navItems = [
   { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
   { href: "/completed", label: "Live/Completed", icon: CheckSquare, testId: "link-completed" },
   { href: "/community", label: "Community Board", icon: Lightbulb, testId: "link-community-board" },
-  { href: "/play", label: "Arcade", icon: Gamepad2, testId: "link-arcade" },
+  { href: "/play", label: "PLAY", icon: Gamepad2, testId: "link-arcade" },
 ];
 
 interface NavigationMenuProps {
