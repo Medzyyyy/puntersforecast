@@ -229,7 +229,7 @@ export default function Settings() {
                       ? "PuntersForecast is installed on this device"
                       : canInstall
                       ? "Add PuntersForecast to your home screen"
-                      : "On Chrome: tap Menu → Add to Home Screen. On Safari: tap Share → Add to Home Screen"}
+                      : "On Chrome/Edge: tap Menu → Add to Home Screen. On Safari: tap Share → Add to Home Screen"}
                   </div>
                 </div>
                 <Button
