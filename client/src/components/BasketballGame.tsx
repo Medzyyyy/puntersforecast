@@ -399,11 +399,14 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
       } else if (ball.scored && ball.active) {
         // ── Scored ball: travels through hoop, bounces off board, falls off-screen
-        // Only deactivate when ball has fully exited the bottom of the canvas
-        if (ball.y > h + ball.radius * 2 || ball.x < -80 || ball.x > w + 80) {
+        // Exit via bottom only — guarantees full down-through-net visual
+        if (ball.y > h + ball.radius * 2) {
           ball.active = false;
           resetBall();
         }
+        // Keep ball within horizontal canvas bounds so it doesn't stray off sides
+        if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx) * 0.5; }
+        if (ball.x > w - ball.radius) { ball.x = w - ball.radius; ball.vx = -Math.abs(ball.vx) * 0.5; }
       }
 
       // ── Hoop movement on streak ────────────────────────────────────────────
