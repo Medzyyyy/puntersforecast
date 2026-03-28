@@ -400,7 +400,7 @@ export default function Play() {
 
   if (screen === "playing-solo") {
     return (
-      <div className="h-screen flex flex-col" data-testid="screen-playing-solo">
+      <div className="flex flex-col" style={{ height: 'calc(100vh - 56px)' }} data-testid="screen-playing-solo">
         <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
           <Button size="icon" variant="ghost" onClick={() => setScreen("attract")} data-testid="button-close-solo">
             <X className="w-4 h-4" />
@@ -417,7 +417,7 @@ export default function Play() {
   if (screen === "playing-room") {
     const playingEntries = [...(currentRoom?.entries ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     return (
-      <div className="h-screen flex flex-col" data-testid="screen-playing-room">
+      <div className="flex flex-col" style={{ height: 'calc(100vh - 56px)' }} data-testid="screen-playing-room">
         <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
           <span className="font-mono text-sm uppercase tracking-widest">Room · {roomCode}</span>
           <span className="ml-auto font-mono text-xs text-muted-foreground">Shoot your shot</span>
