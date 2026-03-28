@@ -48,14 +48,14 @@ const GRAVITY         = 0.42;
 const RIM_THICKNESS   = 8;
 const MAX_MISSES      = 3;
 const POWER_SCALE     = 0.022;
-const NET_BASE_H      = 16;
+const NET_BASE_H      = 24;     // 1.5× original 16px
 const FLOOR_Y_RATIO   = 0.91;   // floor line at 91% of canvas height
 
-// Backboard geometry (ratios of canvas)
-const BB_WIDTH_RATIO  = 0.72;
-const BB_HEIGHT_RATIO = 0.22;
-const BB_TOP_RATIO    = 0.06;
-const RIM_OPEN_RATIO  = 0.22;   // rim opening is 22% of board width — ball barely fits
+// Hoop geometry — board is derived from rim, not the other way around
+const RIM_W_RATIO       = 0.16;  // rim opening = 16% of canvas width
+const BOARD_TO_RIM_RATIO = 3.0;  // board is 3× the rim width (proportional)
+const BB_HEIGHT_RATIO   = 0.22;
+const BB_TOP_RATIO      = 0.06;
 
 export default function BasketballGame({ onGameEnd }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
@@ -94,13 +94,13 @@ export default function BasketballGame({ onGameEnd }: Props) {
   const getHoopLayout = useCallback((): HoopLayout => {
     const { w, h } = getSize();
     const centerX   = stateRef.current.hoopX * w;
-    const bbW       = w * BB_WIDTH_RATIO;
+    const rimW      = w * RIM_W_RATIO;               // rim drives everything
+    const bbW       = rimW * BOARD_TO_RIM_RATIO;      // board proportional to rim
     const bbH       = h * BB_HEIGHT_RATIO;
     const bbTop     = h * BB_TOP_RATIO;
     const bbBottom  = bbTop + bbH;
     const bbLeft    = centerX - bbW / 2;
     const bbRight   = centerX + bbW / 2;
-    const rimW      = bbW * RIM_OPEN_RATIO;
     const leftRimX  = centerX - rimW / 2;
     const rightRimX = centerX + rimW / 2;
     const rimY      = bbBottom;
@@ -375,21 +375,6 @@ export default function BasketballGame({ onGameEnd }: Props) {
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
               flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
-            }
-          }
-
-          // ── Rim tip collisions ───────────────────────────────────────────────
-          for (const rim of [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }]) {
-            const dx   = ball.x - rim.x;
-            const dy   = ball.y - rim.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < ball.radius + RIM_THICKNESS / 2) {
-              const nx  = dx / dist, ny = dy / dist;
-              const dot = ball.vx * nx + ball.vy * ny;
-              ball.vx   = (ball.vx - 2 * dot * nx) * 0.5;
-              ball.vy   = (ball.vy - 2 * dot * ny) * 0.5;
-              ball.x    = rim.x + nx * (ball.radius + RIM_THICKNESS / 2 + 1);
-              ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
             }
           }
 
