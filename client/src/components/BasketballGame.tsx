@@ -335,9 +335,11 @@ export default function BasketballGame({ onGameEnd }: Props) {
         renderR     = rimR * (2.5 - 1.5 * tSize);
       }
 
-      // Layer switch: falling = rim tips in front (ring swallows ball)
-      //              rising  = ball in front (flies freely toward hoop)
-      const inHoopZone = ball.vy > 0;
+      // Is the ball descending through the hoop opening?
+      const inHoopZone = ball.vy > 0
+        && ball.x > L.leftRimX
+        && ball.x < L.rightRimX
+        && ball.y >= L.rimY - renderR;
 
       if (inHoopZone || (ball.scored && ball.active)) {
         // Ball behind front rim — ring appears to swallow the ball
@@ -562,7 +564,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const distToRim = floorY - rimY;
     const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
     const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (h * 0.5)));
-    const power     = 0.95 + swipeFrac * 0.45;
+    const power     = 0.85 + swipeFrac * 0.45;
 
     ball.active  = true;
     ball.launchY = ball.y;
