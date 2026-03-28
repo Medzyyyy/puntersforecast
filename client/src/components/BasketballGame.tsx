@@ -297,7 +297,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Ball on top of everything — perspective scale: large at floor, small at hoop
     if (ball) {
       const perspT  = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
-      const renderR = ball.radius * (0.5 + perspT * 0.5);
+      const renderR = ball.radius * (1.0 + perspT * 1.0);
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
 
