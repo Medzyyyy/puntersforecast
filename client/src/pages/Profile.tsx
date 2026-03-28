@@ -55,6 +55,7 @@ interface ProfileData {
     matchId: string;
     homeTeam: string;
     awayTeam: string;
+    matchStatus?: string;
     choice: string;
     machinePick?: string;
     wasCorrect?: boolean | null;

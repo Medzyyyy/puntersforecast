@@ -1,6 +1,6 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { MessageSquare, Users } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,12 +23,14 @@ export default function Chats() {
 
   const { data: matchChats = [], isLoading } = useQuery<MatchChat[]>({
     queryKey: ["/api/match-chats"],
+    enabled: isAuthenticated,
     refetchInterval: 30000,
   });
 
   const userCountQueries = useQueries({
     queries: matchChats.map(chat => ({
       queryKey: ["/api/matches", chat.matchId, "user-count"],
+      enabled: isAuthenticated,
       refetchInterval: 10000,
       retry: false,
     })),
@@ -68,7 +70,7 @@ export default function Chats() {
         </div>
       )}
 
-      {isLoading ? (
+      {isAuthenticated && isLoading ? (
         <div className="space-y-2">
           {[1, 2, 3].map(i => (
             <div key={i} className="border border-border p-4 animate-pulse">
@@ -77,7 +79,7 @@ export default function Chats() {
             </div>
           ))}
         </div>
-      ) : matchChats.length === 0 ? (
+      ) : isAuthenticated && matchChats.length === 0 ? (
         <div className="border border-border p-12 text-center">
           <MessageSquare className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
           <p className="font-mono text-muted-foreground text-sm">No active match chats</p>
@@ -85,7 +87,7 @@ export default function Chats() {
             Chats open when predictions are available for upcoming matches
           </p>
         </div>
-      ) : (
+      ) : isAuthenticated ? (
         <div className="space-y-2">
           {matchChats.map(chat => {
             const onlineCount = getUserCount(chat.matchId);
@@ -143,7 +145,7 @@ export default function Chats() {
             );
           })}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
