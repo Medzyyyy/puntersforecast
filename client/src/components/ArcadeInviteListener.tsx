@@ -23,7 +23,18 @@ export function ArcadeInviteListener() {
 
       const { dismiss } = toast({
         title: `${inviterName} invited you to Hoop Shot!`,
-        description: `Room ${roomCode} · Auto-dismisses in 10s`,
+        description: (
+          <span className="flex items-center gap-3 font-mono text-xs">
+            <span>Room {roomCode}</span>
+            <button
+              className="underline text-muted-foreground hover:text-foreground"
+              onClick={() => dismiss()}
+              data-testid="button-dismiss-invite"
+            >
+              Dismiss
+            </button>
+          </span>
+        ),
         duration: 10000,
         action: (
           <ToastAction
@@ -41,8 +52,7 @@ export function ArcadeInviteListener() {
 
       dismissRef.current = dismiss;
 
-      // Explicit auto-dismiss after 10s (toast duration already handles this,
-      // but we keep a ref so it can be dismissed early by a follow-up invite)
+      // Auto-dismiss after 10s
       const timer = setTimeout(() => { dismiss(); dismissRef.current = null; }, 10000);
       return () => clearTimeout(timer);
     }

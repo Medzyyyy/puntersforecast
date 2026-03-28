@@ -157,7 +157,7 @@ export default function Home() {
                   data-testid="button-play-arcade-idle"
                 >
                   <Gamepad2 className="w-4 h-4 mr-2" />
-                  Play Arcade
+                  PLAY
                 </Button>
               </div>
             </div>
@@ -248,7 +248,7 @@ export default function Home() {
                   data-testid="button-play-arcade-eod"
                 >
                   <Gamepad2 className="w-4 h-4 mr-2" />
-                  Play Arcade
+                  PLAY
                 </Button>
               </div>
             </div>

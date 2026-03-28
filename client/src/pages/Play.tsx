@@ -249,14 +249,14 @@ export default function Play() {
     onError: (err: Error) => toast({ title: err?.message || "Failed to start room", variant: "destructive" }),
   });
 
-  // Submit room score
+  // Submit room score — do NOT immediately go to room-results; wait for WS/poll to signal completion
   const submitRoomScore = useMutation({
     mutationFn: ({ code, score }: { code: string; score: number }) =>
       apiRequest("POST", `/api/arcade/room/${code}/score`, { score }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/arcade/leaderboard"] });
       queryClient.invalidateQueries({ queryKey: ["/api/arcade/me"] });
-      setScreen("room-results");
+      // Score submitted — transition to results is handled by WS/poll when room status = complete
     },
     onError: () => toast({ title: "Failed to submit score", variant: "destructive" }),
   });
@@ -278,8 +278,13 @@ export default function Play() {
 
   const handleRoomGameEnd = (score: number) => {
     setFinalScore(score);
-    if (currentRoom) submitRoomScore.mutate({ code: currentRoom.room_code, score });
-    else setScreen("room-results");
+    if (currentRoom) {
+      submitRoomScore.mutate({ code: currentRoom.room_code, score });
+      // Stay on a "submitted" view until WS/poll signals room is complete
+      setScreen("room-results");
+    } else {
+      setScreen("room-results");
+    }
   };
 
   const copyRoomLink = () => {
@@ -594,17 +599,23 @@ export default function Play() {
   }
 
   if (screen === "room-results") {
+    const allDone = sortedEntries.length > 0 && sortedEntries.every(e => e.playerStatus === "done" || e.score != null);
+    const isRoomComplete = currentRoom?.status === "complete" || allDone;
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4" data-testid="screen-room-results">
         <div className="text-center">
           <Trophy className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Results · {roomCode}</p>
+          {isRoomComplete ? (
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Final Results · {roomCode}</p>
+          ) : (
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Waiting for other players · {roomCode}</p>
+          )}
           <p className="font-mono text-lg font-bold">Your score: {finalScore}</p>
         </div>
         <div className="w-full max-w-xs border">
           {sortedEntries.map((e, i) => (
             <div key={e.user_id} className="flex items-center gap-2 px-3 py-2 border-b last:border-b-0">
-              <span className="font-mono text-xs w-4">{i + 1}</span>
+              <span className="font-mono text-xs w-4">{e.score != null ? i + 1 : "—"}</span>
               <span className="font-mono text-sm flex-1">{e.username}</span>
               <span className="font-mono text-sm font-bold">{e.score ?? "—"}</span>
               {e.playerStatus === "playing" && <span className="font-mono text-xs text-muted-foreground">playing…</span>}
