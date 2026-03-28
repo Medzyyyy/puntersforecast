@@ -3,7 +3,8 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp } from "lucide-react";
+import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp, Gamepad2 } from "lucide-react";
+import { useLocation } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +15,7 @@ type LeagueFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
   const [refreshKey, setRefreshKey] = useState(0);
   const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('ALL');
   const [showHowItWorks, setShowHowItWorks] = useState(() => {
@@ -146,6 +148,18 @@ export default function Home() {
                   <span data-testid="text-countdown">Next prediction in: {countdown}</span>
                 </div>
               </div>
+              <div className="pt-2">
+                <p className="font-mono text-xs text-muted-foreground mb-3">While you wait — play Hoop Shot</p>
+                <Button
+                  variant="outline"
+                  className="font-mono"
+                  onClick={() => setLocation("/play")}
+                  data-testid="button-play-arcade-idle"
+                >
+                  <Gamepad2 className="w-4 h-4 mr-2" />
+                  Play Arcade
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -224,6 +238,18 @@ export default function Home() {
                   <Clock className="h-5 w-5" />
                   <span data-testid="text-countdown">Next prediction in: {countdown}</span>
                 </div>
+              </div>
+              <div className="pt-2">
+                <p className="font-mono text-xs text-muted-foreground mb-3">While you wait — play Hoop Shot</p>
+                <Button
+                  variant="outline"
+                  className="font-mono"
+                  onClick={() => setLocation("/play")}
+                  data-testid="button-play-arcade-eod"
+                >
+                  <Gamepad2 className="w-4 h-4 mr-2" />
+                  Play Arcade
+                </Button>
               </div>
             </div>
           </div>

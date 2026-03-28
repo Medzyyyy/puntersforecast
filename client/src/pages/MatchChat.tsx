@@ -157,12 +157,13 @@ export default function MatchChat() {
 
   // Listen for WebSocket score updates and invalidate match query for instant refresh
   useEffect(() => {
-    if (wsMessage && wsMessage.type === "score_update" && wsMessage.data.matchId === params?.matchId) {
+    const msgData = wsMessage?.data as Record<string, unknown> | undefined;
+    if (wsMessage && wsMessage.type === "score_update" && msgData?.matchId === params?.matchId) {
       queryClient.invalidateQueries({ queryKey: ["/api/matches", params?.matchId] });
     }
     
     // Also listen for chat messages to refresh chat
-    if (wsMessage && wsMessage.type === "chat" && wsMessage.data.matchId === params?.matchId) {
+    if (wsMessage && wsMessage.type === "chat" && msgData?.matchId === params?.matchId) {
       queryClient.invalidateQueries({ queryKey: ["/api/matches", params?.matchId, "chat"] });
     }
   }, [wsMessage, params?.matchId]);

@@ -70,12 +70,13 @@ export function ChatDrawer({ matchId, matchTitle, status, userHasPicked }: ChatD
   });
 
   useEffect(() => {
-    if (wsMessage && wsMessage.type === "chat" && wsMessage.data.matchId === matchId) {
+    const msgData = wsMessage?.data as Record<string, unknown> | undefined;
+    if (wsMessage && wsMessage.type === "chat" && msgData?.matchId === matchId) {
       refetch();
     }
     
     // Listen for score updates and invalidate match query for instant refresh
-    if (wsMessage && wsMessage.type === "score_update" && wsMessage.data.matchId === matchId) {
+    if (wsMessage && wsMessage.type === "score_update" && msgData?.matchId === matchId) {
       queryClient.invalidateQueries({ queryKey: ["/api/matches", matchId] });
     }
   }, [wsMessage, matchId, refetch]);

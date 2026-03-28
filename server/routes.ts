@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
+import { parse as parseCookies } from "cookie";
+import { unsign as unsignCookie } from "cookie-signature";
 import { storage } from "./storage";
 import { db } from "./db";
 import { pool } from "./db";
@@ -65,6 +67,7 @@ async function getFactorWeightsForMatch(matchDate: Date): Promise<{
 
 let wss: WebSocketServer;
 let sessionMiddleware: ReturnType<typeof session>;
+let sessionStore: InstanceType<ReturnType<typeof connectPg>>;
 
 // Export live online count for admin endpoints
 export function getOnlineCount(): number {
@@ -125,7 +128,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Set up session middleware for custom auth
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 7 days
   const pgStore = connectPg(session);
-  const sessionStore = new pgStore({
+  sessionStore = new pgStore({
     conString: process.env.DATABASE_URL,
     createTableIfMissing: false,
     ttl: sessionTtl,
@@ -8080,13 +8083,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // POST /api/arcade/room/:code/invite — send WS invite to a specific user (room member or creator)
+  // POST /api/arcade/room/:code/invite — send WS invite to a specific user
+  // Authorization: caller must be the room creator or an existing member
   app.post('/api/arcade/room/:code/invite', async (req: any, res) => {
     const userId: string | undefined = req.session?.userId;
     if (!userId) return res.status(401).json({ error: 'Login required' });
     try {
       const room = await storage.getArcadeRoom(req.params.code as string);
       if (!room) return res.status(404).json({ error: 'Room not found' });
+
+      // Authorization: only members (including creator) may send invites
+      const entries = await storage.getArcadeRoomEntries(room.id);
+      const isMember = room.creator_id === userId || entries.some(e => e.user_id === userId);
+      if (!isMember) return res.status(403).json({ error: 'Only room members can send invites' });
+
       const { targetUserId } = req.body as { targetUserId: string };
       if (!targetUserId) return res.status(400).json({ error: 'targetUserId required' });
       const inviter = await storage.getUser(userId);
@@ -8105,20 +8115,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/arcade/room/:code/preview — room metadata preview before joining
+  app.get('/api/arcade/room/:code/preview', async (_req, res) => {
+    try {
+      const room = await storage.getArcadeRoom(_req.params.code);
+      if (!room) return res.status(404).json({ error: 'Room not found' });
+      const now = new Date();
+      if (new Date(room.expires_at) < now) return res.status(410).json({ error: 'Room expired' });
+      const entries = await storage.getArcadeRoomEntries(room.id);
+      const creator = await storage.getUser(room.creator_id);
+      res.json({
+        room_code: room.room_code,
+        status: room.status,
+        host: creator?.username ?? 'Unknown',
+        player_count: entries.length,
+        max_players: room.max_players,
+      });
+    } catch (error) {
+      console.error('Arcade room preview error:', error);
+      res.status(500).json({ error: 'Server error' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
   wss.on('connection', (wsRaw: WebSocket, req: import('http').IncomingMessage) => {
     const ws = wsRaw as ArcadeWebSocket;
-    // Authenticate from session on connect — bind userId server-side, not from client message
-    sessionMiddleware(req as any, {} as any, () => {
-      const sessionUserId: string | undefined = (req as any).session?.userId;
-      if (sessionUserId) {
-        ws.userId = sessionUserId;
-        userSockets.set(sessionUserId, ws);
+    // Authenticate from session cookie directly — avoids calling Express middleware with a fake response
+    const cookieHeader = req.headers.cookie ?? "";
+    const cookies = parseCookies(cookieHeader);
+    const rawSid = cookies["connect.sid"];
+    if (rawSid && sessionStore) {
+      const stripped = rawSid.startsWith("s:") ? rawSid.slice(2) : rawSid;
+      const sid = unsignCookie(stripped, process.env.SESSION_SECRET ?? "");
+      if (sid) {
+        sessionStore.get(sid, (err: Error | null, sess: session.SessionData | null | undefined) => {
+          if (!err && sess) {
+            const userId = (sess as unknown as Record<string, unknown>).userId as string | undefined;
+            if (userId) {
+              ws.userId = userId;
+              userSockets.set(userId, ws);
+            }
+          }
+        });
       }
-    });
+    }
     console.log('WebSocket client connected');
     // Broadcast updated online count to all clients (including the new one)
     setTimeout(() => broadcastOnlineCount(), 50);

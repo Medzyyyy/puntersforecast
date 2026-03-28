@@ -1,120 +1,184 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 
-interface WebSocketMessage {
-  type: "chat" | "match_update" | "score_update" | "dm" | "user_count" | "online_count";
-  data: any;
+type WebSocketMessageType =
+  | "chat"
+  | "match_update"
+  | "score_update"
+  | "dm"
+  | "user_count"
+  | "online_count"
+  | "arcade_invite"
+  | "arcade_room_update"
+  | "arcade_room_start";
+
+export interface WebSocketMessage {
+  type: WebSocketMessageType;
+  data?: unknown;
+  // arcade fields
+  roomCode?: string;
+  inviterName?: string;
+  room?: unknown;
 }
 
+type Listener = (msg: WebSocketMessage) => void;
+
+function getWebSocketUrl(): string {
+  const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
+  if (apiBaseUrl) {
+    const wsProtocol = apiBaseUrl.startsWith("https://") ? "wss:" : "ws:";
+    const host = apiBaseUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    return `${wsProtocol}//${host}/ws`;
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/ws`;
+}
+
+// Module-level singleton — one WS connection shared across all hook instances
+let sharedWs: WebSocket | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+const listeners = new Set<Listener>();
+let connectedCallbacks = new Set<(connected: boolean) => void>();
+let onlineCountCallbacks = new Set<(count: number) => void>();
+let userCountCallbacks = new Set<(matchId: string, count: number) => void>();
+
+function notifyListeners(msg: WebSocketMessage) {
+  listeners.forEach(fn => fn(msg));
+}
+
+function notifyConnected(connected: boolean) {
+  connectedCallbacks.forEach(fn => fn(connected));
+}
+
+function notifyOnlineCount(count: number) {
+  onlineCountCallbacks.forEach(fn => fn(count));
+}
+
+function notifyUserCount(matchId: string, count: number) {
+  userCountCallbacks.forEach(fn => fn(matchId, count));
+}
+
+function connectSingleton() {
+  if (sharedWs && (sharedWs.readyState === WebSocket.OPEN || sharedWs.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
+
+  const wsUrl = getWebSocketUrl();
+  const ws = new WebSocket(wsUrl);
+  sharedWs = ws;
+
+  ws.onopen = () => {
+    console.log("WebSocket connected (shared)");
+    notifyConnected(true);
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  };
+
+  ws.onmessage = (event: MessageEvent) => {
+    try {
+      const msg = JSON.parse(event.data as string) as WebSocketMessage;
+      if (msg.type === "user_count" && msg.data && typeof (msg.data as Record<string, unknown>).matchId === "string") {
+        const d = msg.data as { matchId: string; count: number };
+        notifyUserCount(d.matchId, d.count);
+      }
+      if (msg.type === "online_count" && msg.data && typeof (msg.data as Record<string, unknown>).count === "number") {
+        notifyOnlineCount((msg.data as { count: number }).count);
+      }
+      notifyListeners(msg);
+    } catch {
+      // ignore parse errors
+    }
+  };
+
+  ws.onclose = () => {
+    console.log("WebSocket disconnected (shared)");
+    notifyConnected(false);
+    sharedWs = null;
+    reconnectTimer = setTimeout(() => {
+      console.log("Reconnecting shared WebSocket…");
+      connectSingleton();
+    }, 3000);
+  };
+
+  ws.onerror = () => {
+    // onclose will fire after onerror, so reconnect is handled there
+  };
+}
+
+// Ensure connection when hook is first used
+connectSingleton();
+
 export function useWebSocket() {
-  const [isConnected, setIsConnected] = useState(false);
-  const wsRef = useRef<WebSocket | null>(null);
+  const [isConnected, setIsConnected] = useState<boolean>(
+    !!(sharedWs && sharedWs.readyState === WebSocket.OPEN)
+  );
   const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null);
-  const [userCounts, setUserCounts] = useState<Record<string, number>>({});
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
+  const [userCounts, setUserCounts] = useState<Record<string, number>>({});
+
+  const listenerRef = useRef<Listener | null>(null);
 
   useEffect(() => {
-    function getWebSocketUrl(): string {
-      const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
-      if (apiBaseUrl) {
-        const wsProtocol = apiBaseUrl.startsWith("https://") ? "wss:" : "ws:";
-        const host = apiBaseUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
-        return `${wsProtocol}//${host}/ws`;
-      }
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      return `${protocol}//${window.location.host}/ws`;
-    }
-    const wsUrl = getWebSocketUrl();
+    const handleConnected = (connected: boolean) => setIsConnected(connected);
+    const handleOnlineCount = (count: number) => setOnlineCount(count);
+    const handleUserCount = (matchId: string, count: number) =>
+      setUserCounts(prev => ({ ...prev, [matchId]: count }));
 
-    function connect() {
-      const ws = new WebSocket(wsUrl);
+    const handleMessage: Listener = (msg) => setLastMessage(msg);
+    listenerRef.current = handleMessage;
 
-      ws.onopen = () => {
-        console.log("WebSocket connected");
-        setIsConnected(true);
-      };
+    connectedCallbacks.add(handleConnected);
+    onlineCountCallbacks.add(handleOnlineCount);
+    userCountCallbacks.add(handleUserCount);
+    listeners.add(handleMessage);
 
-      ws.onmessage = (event) => {
-        try {
-          const message: WebSocketMessage = JSON.parse(event.data);
-          
-          // Handle per-match user count updates
-          if (message.type === "user_count" && message.data?.matchId) {
-            setUserCounts(prev => ({
-              ...prev,
-              [message.data.matchId]: message.data.count
-            }));
-          }
-
-          // Handle global online count broadcast (data: { count: number })
-          if (message.type === "online_count" && typeof message.data?.count === "number") {
-            setOnlineCount(message.data.count);
-          }
-          
-          setLastMessage(message);
-        } catch (error) {
-          console.error("Failed to parse WebSocket message:", error);
-        }
-      };
-
-      ws.onclose = () => {
-        console.log("WebSocket disconnected");
-        setIsConnected(false);
-        wsRef.current = null;
-        
-        reconnectTimeoutRef.current = setTimeout(() => {
-          console.log("Reconnecting WebSocket...");
-          connect();
-        }, 3000);
-      };
-
-      ws.onerror = (error) => {
-        console.error("WebSocket error:", error);
-      };
-
-      wsRef.current = ws;
-    }
-
-    connect();
+    // Ensure connection is alive
+    connectSingleton();
 
     return () => {
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
+      connectedCallbacks.delete(handleConnected);
+      onlineCountCallbacks.delete(handleOnlineCount);
+      userCountCallbacks.delete(handleUserCount);
+      listeners.delete(handleMessage);
     };
   }, []);
 
-  const sendMessage = (message: WebSocketMessage) => {
-    if (wsRef.current && isConnected) {
-      wsRef.current.send(JSON.stringify(message));
+  const sendRaw = useCallback((data: object) => {
+    if (sharedWs && sharedWs.readyState === WebSocket.OPEN) {
+      sharedWs.send(JSON.stringify(data));
     }
-  };
+  }, []);
 
-  const joinChatRoom = (matchId: string) => {
-    if (wsRef.current && isConnected) {
-      wsRef.current.send(JSON.stringify({ type: "join_chat", matchId }));
-    }
-  };
+  const sendMessage = useCallback((message: WebSocketMessage) => {
+    sendRaw(message);
+  }, [sendRaw]);
 
-  const leaveChatRoom = (matchId: string) => {
-    if (wsRef.current && isConnected) {
-      wsRef.current.send(JSON.stringify({ type: "leave_chat", matchId }));
-    }
-  };
+  const joinChatRoom = useCallback((matchId: string) => {
+    sendRaw({ type: "join_chat", matchId });
+  }, [sendRaw]);
 
-  const getUserCount = (matchId: string): number => {
-    return userCounts[matchId] || 0;
-  };
+  const leaveChatRoom = useCallback((matchId: string) => {
+    sendRaw({ type: "leave_chat", matchId });
+  }, [sendRaw]);
 
-  return { 
-    isConnected, 
-    lastMessage, 
-    sendMessage, 
-    joinChatRoom, 
+  const joinArcadeRoom = useCallback((roomCode: string) => {
+    sendRaw({ type: "join_arcade_room", roomCode });
+  }, [sendRaw]);
+
+  const leaveArcadeRoom = useCallback(() => {
+    sendRaw({ type: "leave_arcade_room" });
+  }, [sendRaw]);
+
+  const getUserCount = useCallback((matchId: string): number => {
+    return userCounts[matchId] ?? 0;
+  }, [userCounts]);
+
+  return {
+    isConnected,
+    lastMessage,
+    sendMessage,
+    joinChatRoom,
     leaveChatRoom,
+    joinArcadeRoom,
+    leaveArcadeRoom,
     getUserCount,
     userCounts,
     onlineCount,
