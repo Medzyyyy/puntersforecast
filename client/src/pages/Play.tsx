@@ -90,15 +90,18 @@ export default function Play() {
     if (!lastMessage) return;
     if (lastMessage.type === "arcade_room_update") {
       const room = lastMessage.room as RoomData;
+      // Ignore updates that don't belong to the room we're currently in
+      const inRoomScreen = ["lobby", "playing-room", "room-results"].includes(screen);
+      if (!inRoomScreen) return;
       setCurrentRoom(room);
       // Only move to playing-room if the user hasn't submitted their score yet
       if (room.status === "playing" && screen !== "playing-room" && !roomSubmitted) setScreen("playing-room");
-      if (room.status === "complete") {
+      if (room.status === "complete" && screen !== "attract" && screen !== "rooms-menu") {
         setScreen("room-results");
         if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
       }
     }
-    if (lastMessage.type === "arcade_room_start") {
+    if (lastMessage.type === "arcade_room_start" && screen === "lobby") {
       setScreen("playing-room");
     }
   }, [lastMessage, screen, roomSubmitted]);
@@ -328,6 +331,18 @@ export default function Play() {
     }
     // Stay on playing-room — the Game Over overlay will show.
     // WS/poll will transition to room-results once the room is complete.
+  };
+
+  // Fully exit a room — stops polling, leaves WS, resets all room state
+  const exitRoom = (destination: Screen) => {
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+    leaveArcadeRoom();
+    setRoomSubmitted(false);
+    roomSubmittedRef.current = false;
+    setCurrentRoom(null);
+    setRoomCode("");
+    setFinalScore(0);
+    setScreen(destination);
   };
 
   const copyRoomLink = () => {
@@ -721,13 +736,7 @@ export default function Play() {
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <Button
             className="w-full font-mono"
-            onClick={() => {
-              setRoomSubmitted(false);
-              roomSubmittedRef.current = false;
-              setScreen("rooms-menu");
-              setCurrentRoom(null);
-              setRoomCode("");
-            }}
+            onClick={() => exitRoom("rooms-menu")}
             data-testid="button-play-another-room"
           >
             Play Another Room
@@ -735,13 +744,7 @@ export default function Play() {
           <Button
             variant="outline"
             className="w-full font-mono"
-            onClick={() => {
-              setRoomSubmitted(false);
-              roomSubmittedRef.current = false;
-              setScreen("attract");
-              setCurrentRoom(null);
-              setRoomCode("");
-            }}
+            onClick={() => exitRoom("attract")}
             data-testid="button-back-home"
           >
             Back to Arcade
