@@ -287,7 +287,7 @@ export default function Profile() {
                   {followers && followers.length > 0 ? (
                     followers.map((follower) => (
                       <div key={follower.id} className="flex items-center justify-between p-3 border border-border">
-                        <Link href={`/profile/${follower.id}`}>
+                        <Link href={`/profile/${follower.id}`} onClick={() => setFollowersOpen(false)}>
                           <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`follower-${follower.id}`}>
                             <RankTag rank={follower.rank as any} />
                             <span className="font-mono font-semibold">
@@ -339,7 +339,7 @@ export default function Profile() {
                   {following && following.length > 0 ? (
                     following.map((user) => (
                       <div key={user.id} className="flex items-center justify-between p-3 border border-border">
-                        <Link href={`/profile/${user.id}`}>
+                        <Link href={`/profile/${user.id}`} onClick={() => setFollowingOpen(false)}>
                           <button className="flex items-center gap-3 hover-elevate active-elevate-2 p-2 -m-2" data-testid={`following-${user.id}`}>
                             <RankTag rank={user.rank as any} />
                             <span className="font-mono font-semibold">

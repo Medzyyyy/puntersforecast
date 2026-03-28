@@ -146,7 +146,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                     )}
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-full sm:max-w-md">
+                <SheetContent side="right" className="w-full sm:max-w-md flex flex-col">
                   <SheetHeader className="sr-only">
                     <SheetTitle>Notifications</SheetTitle>
                   </SheetHeader>

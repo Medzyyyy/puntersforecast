@@ -47,8 +47,8 @@ export function NotificationsPanel() {
   const unreadCount = notifications?.filter(n => !n.isRead).length || 0;
 
   return (
-    <div className="flex flex-col gap-4 pt-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col h-full pt-6">
+      <div className="flex items-center justify-between mb-4 flex-shrink-0">
         <h2 className="text-xl font-mono font-bold">Notifications</h2>
         {unreadCount > 0 && (
           <Button
@@ -65,7 +65,7 @@ export function NotificationsPanel() {
         )}
       </div>
 
-      <div className="flex flex-col gap-2 overflow-y-auto max-h-[500px]">
+      <div className="flex flex-col gap-2 overflow-y-auto flex-1 min-h-0">
         {isLoading && (
           <div className="text-sm text-muted-foreground p-4 text-center">
             Loading...
