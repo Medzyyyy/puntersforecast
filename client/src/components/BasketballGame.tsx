@@ -316,13 +316,14 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
     // Ball perspective + conditional layer switch
     //
-    // SIZE: simple y-lerp — 2.5×rimR at floor, 1.0×rimR at hoop. Freezes at sizeLockedY.
+    // SIZE (two-phase):
+    //   Ascending  (vy≤0): 2.5×rimR at launch → capped at 1.6×rimR at rim height (never fully shrinks going up)
+    //   Descending (vy>0): 1.6×rimR at peak → 1.0×rimR at rimY (shrinks to rim size only on the way DOWN)
+    //   Locks at first rim/floor contact so size doesn't drift after bounce.
     //
-    // LAYER ORDER (the Messenger illusion):
-    //   Ball going UP → draw rim tips FIRST, then ball — ball flies freely in front
-    //   Ball going DOWN into hoop zone → draw ball FIRST, then rim tips — ring swallows ball
-    //
-    // "Hoop zone" = falling (vy>0) AND ball.x inside rim opening AND ball.y at/past rim entry
+    // LAYER ORDER:
+    //   Ball going UP   (vy≤0) → ball drawn AFTER rim tips — ball in FRONT of ring
+    //   Ball going DOWN (vy>0) → ball drawn BEFORE rim tips — ring tips in FRONT of ball (swallow illusion)
     if (ball) {
       const rimR  = L.rimW / 2;
       let renderR: number;
@@ -330,16 +331,24 @@ export default function BasketballGame({ onGameEnd }: Props) {
       if (ball.scored) {
         renderR = rimR;
       } else {
-        const refY  = ball.sizeLockedY ?? ball.y;
-        const tSize = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
-        renderR     = rimR * (2.5 - 1.5 * tSize);
+        const refY = ball.sizeLockedY ?? ball.y;
+        if (ball.vy <= 0 && ball.sizeLockedY === null) {
+          // ASCENDING: shrink gently but cap at 1.6× rimR — ball never reaches rim size going up
+          const rawT = (ball.launchY - refY) / (ball.launchY - L.rimY);
+          const tAsc = Math.min(0.6, Math.max(0, rawT));
+          renderR    = rimR * (2.5 - 1.5 * tAsc); // 2.5× at launch → 1.6× at rim height
+        } else {
+          // DESCENDING or LOCKED: shrink from 1.6× at peak down to 1.0× at rimY
+          const denom = L.rimY - ball.peakY;       // > 0 when ball peaked above rim
+          const tDesc = denom > 0
+            ? Math.min(1, Math.max(0, (refY - ball.peakY) / denom))
+            : 1;
+          renderR = rimR * (1.6 - 0.6 * tDesc);   // 1.6× at peak → 1.0× at rimY
+        }
       }
 
-      // Is the ball descending through the hoop opening?
-      const inHoopZone = ball.vy > 0
-        && ball.x > L.leftRimX
-        && ball.x < L.rightRimX
-        && ball.y >= L.rimY - renderR;
+      // Layering: ball rising → in front of rim; ball falling → rim tips in front (swallow illusion)
+      const inHoopZone = ball.vy > 0;
 
       if (inHoopZone || (ball.scored && ball.active)) {
         // Ball behind front rim — ring appears to swallow the ball
