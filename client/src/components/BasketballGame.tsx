@@ -53,7 +53,8 @@ const RIM_THICKNESS   = 8;
 const MAX_MISSES      = 3;
 const POWER_SCALE     = 0.014;
 const NET_BASE_H      = 24;     // 1.5× original 16px
-const FLOOR_Y_RATIO   = 0.91;   // floor line at 91% of canvas height
+const FLOOR_Y_RATIO   = 0.91;   // floor at 91% of the *court reference height*
+const COURT_H_RATIO   = 1.4;    // court reference height = width × 1.4 (anchors court to bottom, extra height = sky)
 
 // Hoop geometry — board is derived from rim, not the other way around
 const RIM_W_RATIO       = 0.16;  // rim opening = 16% of canvas width
@@ -95,11 +96,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
 
   const getHoopLayout = useCallback((): HoopLayout => {
     const { w, h } = getSize();
+    const courtH    = w * COURT_H_RATIO;              // fixed court reference height
     const centerX   = stateRef.current.hoopX * w;
     const rimW      = w * RIM_W_RATIO;               // rim drives everything
     const bbW       = rimW * BOARD_TO_RIM_RATIO;      // board proportional to rim
-    const bbH       = h * BB_HEIGHT_RATIO;
-    const bbTop     = h * BB_TOP_RATIO;
+    const bbH       = courtH * BB_HEIGHT_RATIO;
+    const bbTop     = h - courtH * (1 - BB_TOP_RATIO); // anchored from bottom
     const bbBottom  = bbTop + bbH;
     const bbLeft    = centerX - bbW / 2;
     const bbRight   = centerX + bbW / 2;
@@ -116,8 +118,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
   }, [getHoopLayout]);
 
   const getFloorY = useCallback(() => {
-    const { h } = getSize();
-    return Math.floor(h * FLOOR_Y_RATIO);
+    const { w, h } = getSize();
+    const courtH = w * COURT_H_RATIO;
+    return Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
   }, []);
 
   const resetBall = useCallback(() => {
@@ -288,7 +291,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     const ball   = ballRef.current;
     const L      = getHoopLayout();
     const swish  = netSwishRef.current;
-    const floorY = Math.floor(h * FLOOR_Y_RATIO);
+    const courtH = w * COURT_H_RATIO;
+    const floorY = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = BG;
@@ -420,7 +424,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     const state  = stateRef.current;
     const ball   = ballRef.current;
     const { h, w } = getSize();
-    const floorY = Math.floor(h * FLOOR_Y_RATIO);
+    const courtH = w * COURT_H_RATIO;
+    const floorY = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
 
     if (state.phase === "playing") {
 
@@ -581,12 +586,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     // swipeFrac normalises swipe distance to [0,1] over half the screen height.
     // power range 1.05..1.40 — gentle tap peaks ~64px above rim, hard swipe ~370px above.
     // Floor raised from 0.85 so every shot visibly clears the hoop before descending.
-    const { h } = getSize();
-    const floorY    = Math.floor(h * FLOOR_Y_RATIO);
-    const rimY      = h * (BB_TOP_RATIO + BB_HEIGHT_RATIO);
+    const { w, h } = getSize();
+    const courtH    = w * COURT_H_RATIO;
+    const floorY    = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
+    const rimY      = h - courtH * (1 - BB_TOP_RATIO - BB_HEIGHT_RATIO);
     const distToRim = floorY - rimY;
     const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
-    const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (h * 0.5)));
+    const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (courtH * 0.5)));
     const power     = 1.05 + swipeFrac * 0.35;
 
     ball.active        = true;
