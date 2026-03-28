@@ -70,6 +70,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
   const rafRef      = useRef<number>(0);
   const flashRef    = useRef<{ color: string; alpha: number } | null>(null);
   const netSwishRef = useRef<number>(0);
+  const cssSizeRef  = useRef({ w: 320, h: 480 });
   const { theme }   = useTheme();
 
   const isDark = theme === "dark";
@@ -86,10 +87,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
   // ── helpers ───────────────────────────────────────────────────────────────────
 
-  const getSize = () => {
-    const c = canvasRef.current;
-    return c ? { w: c.width, h: c.height } : { w: 320, h: 480 };
-  };
+  const getSize = () => cssSizeRef.current;
 
   const getHoopLayout = useCallback((): HoopLayout => {
     const { w, h } = getSize();
@@ -262,7 +260,9 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx   = canvas.getContext("2d")!;
-    const { w, h } = { w: canvas.width, h: canvas.height };
+    const { w, h } = getSize();                             // CSS pixel dimensions
+    const dpr   = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);                // crisp on retina each frame
     const state  = stateRef.current;
     const ball   = ballRef.current;
     const L      = getHoopLayout();
@@ -295,16 +295,24 @@ export default function BasketballGame({ onGameEnd }: Props) {
     drawFloor(ctx, w, floorY);
 
     // Ball — perspective anchored to rim width.
-    // At hoop: diameter = rim opening (just fits). At floor: 2.5× that size.
-    // After scoring: locked at rim size so it doesn't grow falling to floor.
+    // Below rim: grows from rimR (at hoop) → 2.5×rimR (at floor).
+    // Above rim: stays 2.5×rimR, shrinks only in a short approach zone near hoop.
+    // After scoring: locked at rimR so it doesn't grow while falling to floor.
     if (ball) {
-      const rimR   = L.rimW / 2;
+      const rimR        = L.rimW / 2;
+      const APPROACH_H  = (floorY - L.rimY) * 0.35;   // shrink starts 35% of hoop-floor above rim
       let renderR: number;
       if (ball.scored) {
         renderR = rimR;
+      } else if (ball.y >= L.rimY) {
+        // Below rim: scale up with perspective (ease-in)
+        const t = Math.min(1, (ball.y - L.rimY) / (floorY - L.rimY));
+        renderR = rimR * (1 + t * t * 1.5);
       } else {
-        const perspT = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
-        renderR = rimR * (1 + (perspT * perspT) * 1.5);
+        // Above rim: full size, only shrinks in approach zone
+        const distAbove  = L.rimY - ball.y;
+        const farFactor  = Math.min(1, distAbove / APPROACH_H);   // 0 at rim, 1 when far
+        renderR = rimR * (1 + farFactor * farFactor * 1.5);
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
@@ -541,10 +549,16 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const resize = () => {
-      const rect    = canvas.parentElement!.getBoundingClientRect();
-      canvas.width  = Math.floor(rect.width);
-      canvas.height = Math.floor(Math.min(rect.height, window.innerHeight * 0.65));
-      stateRef.current.hoopX = 0.5;
+      const rect  = canvas.parentElement!.getBoundingClientRect();
+      const dpr   = window.devicePixelRatio || 1;
+      const cssW  = Math.floor(rect.width);
+      const cssH  = Math.floor(Math.min(rect.height, window.innerHeight * 0.65));
+      cssSizeRef.current       = { w: cssW, h: cssH };
+      canvas.width             = cssW * dpr;
+      canvas.height            = cssH * dpr;
+      canvas.style.width       = cssW + "px";
+      canvas.style.height      = cssH + "px";
+      stateRef.current.hoopX   = 0.5;
       resetBall();
     };
     resize();
