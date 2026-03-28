@@ -7968,8 +7968,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!userId) return res.status(401).json({ error: 'Login required' });
     try {
       const { score, mode } = req.body as { score: unknown; mode: unknown };
-      if (typeof score !== 'number' || score < 0) return res.status(400).json({ error: 'Invalid score' });
-      await storage.submitArcadeScore({ userId, score, mode: typeof mode === 'string' ? mode : 'solo' });
+      if (typeof score !== 'number' || score < 0 || score > 9999) return res.status(400).json({ error: 'Invalid score' });
+      const validModes = ['solo', 'room'];
+      const safeMode = validModes.includes(mode as string) ? (mode as string) : 'solo';
+      await storage.submitArcadeScore({ userId, score, mode: safeMode });
       const best = await storage.getArcadePersonalBest(userId);
       res.json({ ok: true, best });
     } catch (error) {
