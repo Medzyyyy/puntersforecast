@@ -78,7 +78,7 @@ function Router() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="flex flex-col overflow-hidden" style={{ height: '100dvh' }}>
       <AnnouncementBanner />
       <Header onMenuClick={() => setMenuOpen(true)} />
       
@@ -90,7 +90,7 @@ function Router() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1">
+      <main className="flex-1 overflow-y-auto">
         <ErrorBoundary>
         <Switch>
           <Route path="/" component={Home} />
