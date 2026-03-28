@@ -438,8 +438,8 @@ export default function BasketballGame({ onGameEnd }: Props) {
             }
           }
 
-          // Missed ball settles on floor after bounce
-          if (ball.missed && ball.bounces >= 1 && ball.y + ball.radius >= floorY) {
+          // Missed ball settles on floor — only when falling back down (vy > 0) after bounce
+          if (ball.missed && ball.bounces >= 1 && ball.vy > 0 && ball.y + ball.radius >= floorY) {
             ball.vy = 0; ball.vx = 0;
             ball.y  = floorY - ball.radius;
           }
@@ -453,8 +453,8 @@ export default function BasketballGame({ onGameEnd }: Props) {
               ball.vx     *= 0.65;
               ball.y       = floorY - ball.radius;
               ball.bounces = 1;
-            } else {
-              // Settled — deactivate and spawn next ball
+            } else if (ball.vy > 0) {
+              // Second contact falling back down — settle and spawn next ball
               ball.vy = 0; ball.vx = 0;
               ball.active = false;
               resetBall();
