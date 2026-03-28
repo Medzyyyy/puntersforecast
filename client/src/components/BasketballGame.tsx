@@ -333,10 +333,11 @@ export default function BasketballGame({ onGameEnd }: Props) {
       } else {
         const refY = ball.sizeLockedY ?? ball.y;
         if (ball.vy <= 0 && ball.sizeLockedY === null) {
-          // ASCENDING: shrink gently but cap at 1.6× rimR — ball never reaches rim size going up
-          const rawT = (ball.launchY - refY) / (ball.launchY - L.rimY);
-          const tAsc = Math.min(0.6, Math.max(0, rawT));
-          renderR    = rimR * (2.5 - 1.5 * tAsc); // 2.5× at launch → 1.6× at rim height
+          // ASCENDING: continuous smooth shrink from 2.5× at launch to 1.6× at rim height.
+          // Clamp rawT to [0,1] then scale the output by 0.6 so the full floor→rim journey
+          // is used — no frozen zone below the rim, only freezes once ball is above rimY.
+          const rawT = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
+          renderR    = rimR * (2.5 - 1.5 * rawT * 0.6); // 2.5× at launch → 1.6× at rim height
         } else {
           // DESCENDING or LOCKED: shrink from 1.6× at peak down to 1.0× at rimY
           const denom = L.rimY - ball.peakY;       // > 0 when ball peaked above rim
