@@ -316,9 +316,10 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
     // Ball perspective + conditional layer switch
     //
-    // SIZE (two-phase):
-    //   Ascending  (vy≤0): 2.5×rimR at launch → capped at 1.6×rimR at rim height (never fully shrinks going up)
-    //   Descending (vy>0): 1.6×rimR at peak → 1.0×rimR at rimY (shrinks to rim size only on the way DOWN)
+    // SIZE (three-phase):
+    //   Phase 1 — Ascending, below rim (vy≤0, ball.y > rimY): 2.5× at launch → 2.0× at rim height
+    //   Phase 2 — Ascending, above rim (vy≤0, ball.y ≤ rimY): 2.0× at rimY → 1.6× once 80px above
+    //   Phase 3 — Descending (vy>0): 1.6× at peak → 1.0× at rimY
     //   Locks at first rim/floor contact so size doesn't drift after bounce.
     //
     // LAYER ORDER:
@@ -333,18 +334,22 @@ export default function BasketballGame({ onGameEnd }: Props) {
       } else {
         const refY = ball.sizeLockedY ?? ball.y;
         if (ball.vy <= 0 && ball.sizeLockedY === null) {
-          // ASCENDING: continuous smooth shrink from 2.5× at launch to 1.6× at rim height.
-          // Clamp rawT to [0,1] then scale the output by 0.6 so the full floor→rim journey
-          // is used — no frozen zone below the rim, only freezes once ball is above rimY.
-          const rawT = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
-          renderR    = rimR * (2.5 - 1.5 * rawT * 0.6); // 2.5× at launch → 1.6× at rim height
+          if (refY > L.rimY) {
+            // ASCENDING, below rim: 2.5× at launch → 2.0× at rim height
+            const rawT = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
+            renderR    = rimR * (2.5 - 0.5 * rawT);
+          } else {
+            // ASCENDING, above rim: 2.0× at rimY → 1.6× once 80px above (then frozen)
+            const tAbove = Math.min(1, (L.rimY - refY) / 80);
+            renderR      = rimR * (2.0 - 0.4 * tAbove);
+          }
         } else {
-          // DESCENDING or LOCKED: shrink from 1.6× at peak down to 1.0× at rimY
-          const denom = L.rimY - ball.peakY;       // > 0 when ball peaked above rim
+          // DESCENDING or LOCKED: 1.6× at peak → 1.0× at rimY
+          const denom = L.rimY - ball.peakY;
           const tDesc = denom > 0
             ? Math.min(1, Math.max(0, (refY - ball.peakY) / denom))
             : 1;
-          renderR = rimR * (1.6 - 0.6 * tDesc);   // 1.6× at peak → 1.0× at rimY
+          renderR = rimR * (1.6 - 0.6 * tDesc);
         }
       }
 
