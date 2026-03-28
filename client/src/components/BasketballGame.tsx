@@ -335,11 +335,9 @@ export default function BasketballGame({ onGameEnd }: Props) {
         renderR     = rimR * (2.5 - 1.5 * tSize);
       }
 
-      // Is the ball descending through the hoop opening?
-      const inHoopZone = ball.vy > 0
-        && ball.x > L.leftRimX
-        && ball.x < L.rightRimX
-        && ball.y >= L.rimY - renderR;
+      // Layer switch: falling = rim tips in front (ring swallows ball)
+      //              rising  = ball in front (flies freely toward hoop)
+      const inHoopZone = ball.vy > 0;
 
       if (inHoopZone || (ball.scored && ball.active)) {
         // Ball behind front rim — ring appears to swallow the ball
@@ -553,10 +551,24 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const dx = endX - startX;
     const dy = startY - endY;
     if (Math.abs(dy) < 5) return;
-    ball.active = true;
-    ball.vx     = dx * POWER_SCALE;
-    ball.vy     = -Math.sqrt(Math.abs(dy)) * 0.96;
-  }, []);
+
+    // Screen-height-aware launch power so ball always arcs above the rim.
+    // minVy = exact speed needed to reach rim height from floor (continuous kinematics).
+    // swipeFrac normalises swipe distance to [0,1] over half the screen height.
+    // power range 0.95..1.40 — gentle tap just clears the rim, hard swipe peaks ~400px above.
+    const { h } = getSize();
+    const floorY    = Math.floor(h * FLOOR_Y_RATIO);
+    const rimY      = h * (BB_TOP_RATIO + BB_HEIGHT_RATIO);
+    const distToRim = floorY - rimY;
+    const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
+    const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (h * 0.5)));
+    const power     = 0.95 + swipeFrac * 0.45;
+
+    ball.active  = true;
+    ball.launchY = ball.y;
+    ball.vx      = dx * POWER_SCALE;
+    ball.vy      = -(minVy * power);
+  }, [getSize]);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
