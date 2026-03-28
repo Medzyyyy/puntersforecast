@@ -52,7 +52,7 @@ const GRAVITY         = 0.42;
 const RIM_THICKNESS   = 8;
 const MAX_MISSES      = 3;
 const POWER_SCALE     = 0.014;
-const NET_BASE_H      = 24;     // 1.5× original 16px
+const NET_BASE_H      = 48;     // doubled net length
 const FLOOR_Y_RATIO   = 0.91;   // floor at 91% of the court reference height
 const COURT_H_RATIO   = 1.4;    // court reference height = width × 1.4 (anchors court to bottom, extra height = sky)
 
@@ -228,10 +228,18 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     const { leftRimX, rightRimX, rimY } = l;
     const tipR = RIM_THICKNESS / 2;
 
-    // Rim tip circles drawn ON TOP of the ball — creates "through ring" illusion
-    ctx.fillStyle = MONO;
+    // Front rim bar — drawn on top of ball so ball appears to go through the hoop
+    ctx.strokeStyle = MONO;
+    ctx.lineWidth   = RIM_THICKNESS;
+    ctx.lineCap     = "butt";
     ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.moveTo(leftRimX, rimY);
+    ctx.lineTo(rightRimX, rimY);
+    ctx.stroke();
 
+    // Tip caps at each end
+    ctx.fillStyle = MONO;
     ctx.beginPath();
     ctx.arc(leftRimX, rimY, tipR, 0, Math.PI * 2);
     ctx.fill();
@@ -264,7 +272,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
       ctx.stroke();
     }
 
-    const bands = 3;
+    const bands = 5;
     for (let i = 1; i <= bands; i++) {
       const tV    = i / (bands + 1);
       const yRow  = rimY + tV * netH * (1 + swish * 0.3);
