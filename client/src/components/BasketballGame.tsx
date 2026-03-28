@@ -23,8 +23,9 @@ interface Ball {
   missed: boolean;
   rotation: number;
   bounces: number;   // floor-bounce counter
-  peakY: number;     // highest point reached (min y during flight)
-  launchY: number;   // y at launch — fixed reference for going-up size calc
+  peakY: number;          // highest point reached (min y during flight)
+  launchY: number;        // y at launch — fixed reference for size calc
+  peakYEstimate: number;  // kinematic peak estimate at launch: launchY - vy²/(2×g)
   sizeLockedY: number | null; // null = free; y value frozen at first rim/floor contact
 }
 
@@ -128,7 +129,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
       vx: 0, vy: 0,
       radius: r,
       active: false, scored: false, missed: false,
-      rotation: 0, bounces: 0, peakY: floorY - r, launchY: floorY - r, sizeLockedY: null,
+      rotation: 0, bounces: 0, peakY: floorY - r, launchY: floorY - r, peakYEstimate: floorY - r, sizeLockedY: null,
     };
   }, [getBallRadius, getFloorY]);
 
@@ -316,10 +317,11 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
     // Ball perspective + conditional layer switch
     //
-    // SIZE (three-phase):
-    //   Phase 1 — Ascending, below rim (vy≤0, ball.y > rimY): 2.5× at launch → 2.0× at rim height
-    //   Phase 2 — Ascending, above rim (vy≤0, ball.y ≤ rimY): 2.0× at rimY → 1.6× once 80px above
-    //   Phase 3 — Descending (vy>0): 1.6× at peak → 1.0× at rimY
+    // SIZE — single continuous S-curve, no phase boundaries:
+    //   p=0 (hand/launch) → p=0.5 (peak) → p=1 (rim on descent)
+    //   renderR = rimR × (2.5 − 1.5 × smoothstep(p))
+    //   Ascending uses peakYEstimate (computed at launch from vy).
+    //   Descending uses ball.peakY (actual tracked peak).
     //   Locks at first rim/floor contact so size doesn't drift after bounce.
     //
     // LAYER ORDER:
@@ -333,27 +335,26 @@ export default function BasketballGame({ onGameEnd }: Props) {
         renderR = rimR;
       } else {
         const refY = ball.sizeLockedY ?? ball.y;
-        // Smoothstep easing: slow at boundaries, faster in middle — no abrupt jumps
+        // Single continuous S-curve: p=0 at hand, p=0.5 at peak, p=1 at rim on descent.
+        // No internal phase boundaries — one smoothstep over the full flight.
         const ease = (t: number) => t * t * (3 - 2 * t);
-
+        let p: number;
         if (ball.vy <= 0 && ball.sizeLockedY === null) {
-          if (refY > L.rimY) {
-            // ASCENDING, below rim: 2.5× at launch → 2.0× at rim height
-            const rawT = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
-            renderR    = rimR * (2.5 - 0.5 * ease(rawT));
-          } else {
-            // ASCENDING, above rim: 2.0× at rimY → 1.5× once 80px above (then frozen)
-            const tAbove = Math.min(1, (L.rimY - refY) / 80);
-            renderR      = rimR * (2.0 - 0.5 * ease(tAbove));
-          }
+          // Ascending: p 0→0.5 using estimated peak distance
+          const dAsc = ball.launchY - ball.peakYEstimate; // total ascent distance
+          const tAsc = dAsc > 0
+            ? Math.min(1, Math.max(0, (ball.launchY - refY) / dAsc))
+            : 0;
+          p = 0.5 * tAsc;
         } else {
-          // DESCENDING or LOCKED: 1.5× at peak → 1.0× at rimY
-          const denom = L.rimY - ball.peakY;
-          const tDesc = denom > 0
-            ? Math.min(1, Math.max(0, (refY - ball.peakY) / denom))
+          // Descending or locked: p 0.5→1 using actual tracked peak
+          const dDesc = L.rimY - ball.peakY;
+          const tDesc = dDesc > 0
+            ? Math.min(1, Math.max(0, (refY - ball.peakY) / dDesc))
             : 1;
-          renderR = rimR * (1.5 - 0.5 * ease(tDesc));
+          p = 0.5 + 0.5 * tDesc;
         }
+        renderR = rimR * (2.5 - 1.5 * ease(p)); // 2.5× at hand → 1.0× at rim
       }
 
       // Layering: ball rising → in front of rim; ball falling → rim tips in front (swallow illusion)
@@ -588,10 +589,12 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (h * 0.5)));
     const power     = 1.05 + swipeFrac * 0.35;
 
-    ball.active  = true;
-    ball.launchY = ball.y;
-    ball.vx      = dx * POWER_SCALE;
-    ball.vy      = -(minVy * power);
+    ball.active        = true;
+    ball.launchY       = ball.y;
+    ball.vx            = dx * POWER_SCALE;
+    ball.vy            = -(minVy * power);
+    // Estimate peak from kinematics so the size formula can use a single continuous curve
+    ball.peakYEstimate = ball.launchY - (ball.vy * ball.vy) / (2 * GRAVITY);
   }, [getSize]);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
