@@ -304,7 +304,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
         renderR = rimR;
       } else {
         const perspT = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
-        renderR = rimR * (1 + perspT * 1.5);
+        renderR = rimR * (1 + (perspT * perspT) * 1.5);
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
