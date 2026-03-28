@@ -295,39 +295,23 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball perspective — four cases, fully continuous at all boundaries:
-    //  scored            → locked at rim size
-    //  below hoop, up    → 2.5×rimR (floor) → 2.0×rimR (hoop) — shrinks a little
-    //  above hoop, up    → 2.0×rimR flat     (matches rimY value, no jump)
-    //  above hoop, down  → 2.0×rimR (peak) → 1.0×rimR (hoop) — shrinks gradually
-    //  below hoop, down  → 1.0×rimR (hoop) → 2.5×rimR (floor) — grows back (miss)
+    // Ball depth-scaling (from pseudocode):
+    //   depthLockY = rimY + 20  — lock zone: near/above the ring
+    //   below lock zone → LERP from startSize (floor) to hoopSize (lock zone)
+    //   inside lock zone → locked at hoopSize
+    //   scored / bounce  → locked at hoopSize
     if (ball) {
-      const rimR    = L.rimW / 2;
-      const perspT  = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
+      const rimR        = L.rimW / 2;
+      const startSize   = rimR * 2.5;
+      const hoopSize    = rimR;
+      const depthLockY  = L.rimY + 20;
       let renderR: number;
 
-      if (ball.scored) {
-        renderR = rimR;
-      } else if (ball.y >= L.rimY) {
-        // Below hoop level
-        if (ball.vy <= 0) {
-          // Going up toward hoop: shrink a little (2.5 → 2.0)
-          renderR = rimR * (2.0 + perspT * 0.5);
-        } else {
-          // Falling down after a miss: grow back (1.0 → 2.5)
-          renderR = rimR * (1.0 + perspT * 1.5);
-        }
+      if (ball.scored || ball.y <= depthLockY) {
+        renderR = hoopSize;
       } else {
-        // Above hoop level
-        if (ball.vy <= 0) {
-          // Still going up: stay at 2.0 (continuous with rimY going-up value)
-          renderR = rimR * 2.0;
-        } else {
-          // Descending toward ring: shrink from 2.0 at peak to 1.0 at hoop
-          const range = L.rimY - ball.peakY;
-          const downT = range > 0 ? Math.min(1, Math.max(0, (ball.y - ball.peakY) / range)) : 1;
-          renderR = rimR * (2.0 - 1.0 * downT);
-        }
+        const t = Math.min(1, Math.max(0, (floorY - ball.y) / (floorY - depthLockY)));
+        renderR = startSize + (hoopSize - startSize) * t;
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
