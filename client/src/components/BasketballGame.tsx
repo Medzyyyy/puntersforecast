@@ -385,7 +385,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     ctx.textAlign = "center";
     ctx.fillText(String(state.score), w / 2, scoreY);
 
-  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRim, drawBall, drawFloor]);
+  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
