@@ -8275,7 +8275,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       if (ws.userId) {
-        userSockets.delete(ws.userId);
+        // Only delete if this socket is still the registered one (guard against reconnect races)
+        if (userSockets.get(ws.userId) === ws) userSockets.delete(ws.userId);
       }
       console.log('WebSocket client disconnected');
       // Broadcast updated online count after disconnect
