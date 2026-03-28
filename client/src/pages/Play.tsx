@@ -60,6 +60,15 @@ interface UserSearchResult {
   username: string;
 }
 
+interface InviteRoom {
+  room_code: string;
+  status: string;
+  host: string;
+  player_count: number;
+  max_players: number;
+  inviter?: string;
+}
+
 export default function Play() {
   const [screen, setScreen] = useState<Screen>("attract");
   const [leaderTab, setLeaderTab] = useState<"alltime" | "today">("alltime");
@@ -167,15 +176,6 @@ export default function Play() {
     queryKey: ["/api/arcade/me"],
     enabled: isAuthenticated,
   });
-
-  interface InviteRoom {
-    room_code: string;
-    status: string;
-    host: string;
-    player_count: number;
-    max_players: number;
-    inviter?: string;
-  }
 
   const { data: invitedRooms = [], refetch: refetchInvites } = useQuery<InviteRoom[]>({
     queryKey: ["/api/arcade/invites"],

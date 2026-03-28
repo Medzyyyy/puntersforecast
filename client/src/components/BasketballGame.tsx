@@ -61,7 +61,7 @@ const BOARD_TO_RIM_RATIO = 3.0;  // board is 3× the rim width (proportional)
 const BB_HEIGHT_RATIO   = 0.22;
 const BB_TOP_RATIO      = 0.06;
 
-function BasketballGame({ onGameEnd }: Props) {
+const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
   const stateRef    = useRef<GameState>({
     score: 0, streak: 0, misses: 0,
@@ -657,7 +657,7 @@ function BasketballGame({ onGameEnd }: Props) {
       data-testid="canvas-basketball-game"
     />
   );
-}
+// memo() wraps here — prevents parent re-renders from disrupting canvas pointer events
+});
 
-// Memo prevents parent re-renders (poll, score updates) from disrupting canvas pointer events
-export default memo(BasketballGame);
+export default BasketballGame;
