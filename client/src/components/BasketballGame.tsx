@@ -24,6 +24,7 @@ interface Ball {
   rotation: number;
   bounces: number;   // floor-bounce counter
   peakY: number;     // highest point reached (min y during flight)
+  launchY: number;   // y at launch — fixed reference for going-up size calc
 }
 
 interface HoopLayout {
@@ -126,7 +127,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
       vx: 0, vy: 0,
       radius: r,
       active: false, scored: false, missed: false,
-      rotation: 0, bounces: 0, peakY: floorY - r,
+      rotation: 0, bounces: 0, peakY: floorY - r, launchY: floorY - r,
     };
   }, [getBallRadius, getFloorY]);
 
@@ -295,23 +296,33 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball depth-scaling (from pseudocode):
-    //   depthLockY = rimY + 20  — lock zone: near/above the ring
-    //   below lock zone → LERP from startSize (floor) to hoopSize (lock zone)
-    //   inside lock zone → locked at hoopSize
-    //   scored / bounce  → locked at hoopSize
+    // Ball perspective — 4 arc phases, continuous at every boundary:
+    //  going up (vy≤0)              → 2.5×rimR (floor) → 2.1×rimR (peak) — shrinks a little
+    //  descending toward hoop (vy>0, y < rimY+20) → 2.1×rimR → 1.0×rimR  — shrinks steadily
+    //  missed, falling to floor (vy>0, y ≥ rimY+20) → 1.0×rimR → 2.5×rimR — grows back
+    //  scored                       → locked at 1.0×rimR
     if (ball) {
-      const rimR        = L.rimW / 2;
-      const startSize   = rimR * 2.5;
-      const hoopSize    = rimR;
-      const depthLockY  = L.rimY + 20;
+      const rimR      = L.rimW / 2;
+      const startSize = rimR * 2.5;
+      const midSize   = rimR * 2.1;
+      const hoopSize  = rimR;
       let renderR: number;
 
-      if (ball.scored || ball.y <= depthLockY) {
+      if (ball.scored) {
         renderR = hoopSize;
+      } else if (ball.vy <= 0) {
+        // Going up or at rest: shrink slightly (2.5 → 2.1)
+        const tUp = Math.min(1, Math.max(0, (ball.launchY - ball.y) / (ball.launchY - L.rimY)));
+        renderR   = startSize + (midSize - startSize) * tUp;
+      } else if (ball.y < L.rimY + 20) {
+        // Descending toward hoop: shrink midSize → hoopSize
+        const range = (L.rimY + 20) - ball.peakY;
+        const tDown = range > 0 ? Math.min(1, Math.max(0, (ball.y - ball.peakY) / range)) : 1;
+        renderR     = midSize + (hoopSize - midSize) * tDown;
       } else {
-        const t = Math.min(1, Math.max(0, (floorY - ball.y) / (floorY - depthLockY)));
-        renderR = startSize + (hoopSize - startSize) * t;
+        // Missed, falling to floor: grow back hoopSize → startSize
+        const tFall = Math.min(1, Math.max(0, (ball.y - (L.rimY + 20)) / (floorY - (L.rimY + 20))));
+        renderR     = hoopSize + (startSize - hoopSize) * tFall;
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
