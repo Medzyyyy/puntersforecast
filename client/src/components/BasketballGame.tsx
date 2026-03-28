@@ -342,17 +342,17 @@ export default function BasketballGame({ onGameEnd }: Props) {
             const rawT = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
             renderR    = rimR * (2.5 - 0.5 * ease(rawT));
           } else {
-            // ASCENDING, above rim: 2.0× at rimY → 1.6× once 80px above (then frozen)
+            // ASCENDING, above rim: 2.0× at rimY → 1.5× once 80px above (then frozen)
             const tAbove = Math.min(1, (L.rimY - refY) / 80);
-            renderR      = rimR * (2.0 - 0.4 * ease(tAbove));
+            renderR      = rimR * (2.0 - 0.5 * ease(tAbove));
           }
         } else {
-          // DESCENDING or LOCKED: 1.6× at peak → 1.0× at rimY
+          // DESCENDING or LOCKED: 1.5× at peak → 1.0× at rimY
           const denom = L.rimY - ball.peakY;
           const tDesc = denom > 0
             ? Math.min(1, Math.max(0, (refY - ball.peakY) / denom))
             : 1;
-          renderR = rimR * (1.6 - 0.6 * ease(tDesc));
+          renderR = rimR * (1.5 - 0.5 * ease(tDesc));
         }
       }
 
