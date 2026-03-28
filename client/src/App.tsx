@@ -46,6 +46,7 @@ import Admin from "@/pages/Admin";
 import Moderator from "@/pages/Moderator";
 import Socials from "@/pages/Socials";
 import CommunityBoard from "@/pages/CommunityBoard";
+import Chats from "@/pages/Chats";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -114,6 +115,7 @@ function Router() {
           <Route path="/socials" component={Socials} />
           <Route path="/community-board" component={CommunityBoard} />
           <Route path="/community" component={CommunityBoard} />
+          <Route path="/chats" component={Chats} />
           <Route path="/whitepaper" component={Whitepaper} />
           <Route component={NotFound} />
         </Switch>

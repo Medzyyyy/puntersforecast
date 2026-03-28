@@ -4,9 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { MatchComments } from "./MatchComments";
 import { MessageSquare, AlertCircle, Share2, Check, Zap, BarChart3, Lightbulb } from "lucide-react";
+import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
@@ -529,7 +528,6 @@ function useCountdown(targetDate: string) {
 export const PredictionCard = memo(function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; onPickSuccess?: () => void }) {
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
-  const [chatOpen, setChatOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
@@ -682,25 +680,17 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 <Share2 className="h-5 w-5" />
               )}
             </Button>
-            <Sheet open={chatOpen} onOpenChange={setChatOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-testid="button-open-comments"
-                  className="gap-1.5 font-mono text-xs border-blue-500/50 text-blue-500 hover:text-blue-600 hover:bg-blue-500/10 hover:border-blue-500"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  <span>{commentCount > 0 ? commentCount : "Chat"}</span>
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="right" className="w-full sm:max-w-md p-0">
-                <MatchComments
-                  matchId={data.match.id}
-                  matchTitle={`${data.match.awayTeam} @ ${data.match.homeTeam}`}
-                />
-              </SheetContent>
-            </Sheet>
+            <Link href={`/match-chat/${data.match.id}`}>
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="button-open-comments"
+                className="gap-1.5 font-mono text-xs border-blue-500/50 text-blue-500 hover:text-blue-600 hover:bg-blue-500/10 hover:border-blue-500"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>{commentCount > 0 ? commentCount : "Chat"}</span>
+              </Button>
+            </Link>
           </div>
         </div>
 

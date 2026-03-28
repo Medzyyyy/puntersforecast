@@ -490,70 +490,79 @@ export default function Profile() {
                     No picks yet
                   </div>
                 ) : (
-                  data.recentPicks.map((pick, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-3 border border-border text-sm"
-                      data-testid={`recent-pick-${i}`}
-                    >
-                      <div className="font-mono">
-                        <span className={pick.machinePick === "HOME" ? "underline" : ""}>
-                          {pick.homeTeam}
-                        </span>
-                        {" @ "}
-                        <span className={pick.machinePick === "AWAY" ? "underline" : ""}>
-                          {pick.awayTeam}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {pick.confidenceLevel === "HIGH" && (
-                          <Badge className="bg-destructive/20 text-destructive border-destructive font-mono text-xs" data-testid={`badge-confidence-${i}`}>
-                            [ HIGH ]
-                          </Badge>
-                        )}
-                        {pick.usedTripleThreat && (
-                          <Badge className="bg-purple-500/20 text-purple-400 border-purple-500 font-mono text-xs" data-testid={`badge-triple-threat-${i}`}>
-                            [ TRIPLE THREAT ]
-                          </Badge>
-                        )}
-                        {pick.usedStreakProtection && (
-                          <Badge className="bg-blue-500/20 text-blue-400 border-blue-500 font-mono text-xs" data-testid={`badge-streak-protection-${i}`}>
-                            [ PROTECTION ]
-                          </Badge>
-                        )}
-                        {pick.isGold ? (
-                          <Badge className="bg-yellow-600 dark:bg-yellow-500 text-black font-mono text-xs" data-testid={`badge-gold-${i}`}>
-                            [ GOLD ]
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground">{pick.choice}</span>
-                        )}
-                        {pick.wasCorrect !== null && pick.wasCorrect !== undefined ? (
-                          <>
-                            <span
-                              className={
-                                pick.wasCorrect ? "text-green-500" : "text-destructive"
-                              }
-                            >
-                              {pick.wasCorrect ? "✓" : "✗"}
-                            </span>
-                            {pick.starsDelta !== null && pick.starsDelta !== undefined && pick.starsDelta > 0 && (
+                  data.recentPicks.map((pick, i) => {
+                    const isCompleted = pick.matchStatus === 'completed' || pick.matchStatus === 'FINAL';
+                    const rowContent = (
+                      <div
+                        className={`flex items-center justify-between p-3 border border-border text-sm${isCompleted ? " hover-elevate active-elevate-2 cursor-pointer" : ""}`}
+                        data-testid={`recent-pick-${i}`}
+                      >
+                        <div className="font-mono">
+                          <span className={pick.machinePick === "HOME" ? "underline" : ""}>
+                            {pick.homeTeam}
+                          </span>
+                          {" @ "}
+                          <span className={pick.machinePick === "AWAY" ? "underline" : ""}>
+                            {pick.awayTeam}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {pick.confidenceLevel === "HIGH" && (
+                            <Badge className="bg-destructive/20 text-destructive border-destructive font-mono text-xs" data-testid={`badge-confidence-${i}`}>
+                              [ HIGH ]
+                            </Badge>
+                          )}
+                          {pick.usedTripleThreat && (
+                            <Badge className="bg-purple-500/20 text-purple-400 border-purple-500 font-mono text-xs" data-testid={`badge-triple-threat-${i}`}>
+                              [ TRIPLE THREAT ]
+                            </Badge>
+                          )}
+                          {pick.usedStreakProtection && (
+                            <Badge className="bg-blue-500/20 text-blue-400 border-blue-500 font-mono text-xs" data-testid={`badge-streak-protection-${i}`}>
+                              [ PROTECTION ]
+                            </Badge>
+                          )}
+                          {pick.isGold ? (
+                            <Badge className="bg-yellow-600 dark:bg-yellow-500 text-black font-mono text-xs" data-testid={`badge-gold-${i}`}>
+                              [ GOLD ]
+                            </Badge>
+                          ) : (
+                            <span className="text-muted-foreground">{pick.choice}</span>
+                          )}
+                          {pick.wasCorrect !== null && pick.wasCorrect !== undefined ? (
+                            <>
                               <span
-                                className="font-mono font-bold text-green-500"
-                                data-testid={`stars-delta-${i}`}
+                                className={
+                                  pick.wasCorrect ? "text-green-500" : "text-destructive"
+                                }
                               >
-                                +{pick.starsDelta}★
+                                {pick.wasCorrect ? "✓" : "✗"}
                               </span>
-                            )}
-                          </>
-                        ) : (
-                          <Badge variant="secondary" className="text-xs font-mono">
-                            PENDING
-                          </Badge>
-                        )}
+                              {pick.starsDelta !== null && pick.starsDelta !== undefined && pick.starsDelta > 0 && (
+                                <span
+                                  className="font-mono font-bold text-green-500"
+                                  data-testid={`stars-delta-${i}`}
+                                >
+                                  +{pick.starsDelta}★
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <Badge variant="secondary" className="text-xs font-mono">
+                              PENDING
+                            </Badge>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                    return isCompleted ? (
+                      <Link key={i} href={`/completed/${pick.matchId}`}>
+                        {rowContent}
+                      </Link>
+                    ) : (
+                      <div key={i}>{rowContent}</div>
+                    );
+                  })
                 )}
               </div>
             </div>
