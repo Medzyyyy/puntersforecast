@@ -400,17 +400,15 @@ export default function Play() {
 
   if (screen === "playing-solo") {
     return (
-      <div className="min-h-screen flex flex-col" data-testid="screen-playing-solo">
-        <div className="flex items-center gap-3 px-4 py-3 border-b">
+      <div className="h-screen flex flex-col" data-testid="screen-playing-solo">
+        <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
           <Button size="icon" variant="ghost" onClick={() => setScreen("attract")} data-testid="button-close-solo">
             <X className="w-4 h-4" />
           </Button>
           <span className="font-mono text-sm uppercase tracking-widest">Solo Game</span>
         </div>
-        <div className="flex-1 flex items-center justify-center bg-background">
-          <div className="w-full max-w-sm" style={{ height: "70vh" }}>
-            <BasketballGame onGameEnd={handleSoloGameEnd} />
-          </div>
+        <div className="flex-1 overflow-hidden">
+          <BasketballGame onGameEnd={handleSoloGameEnd} />
         </div>
       </div>
     );
@@ -419,16 +417,14 @@ export default function Play() {
   if (screen === "playing-room") {
     const playingEntries = [...(currentRoom?.entries ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     return (
-      <div className="min-h-screen flex flex-col" data-testid="screen-playing-room">
-        <div className="flex items-center gap-3 px-4 py-3 border-b">
+      <div className="h-screen flex flex-col" data-testid="screen-playing-room">
+        <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
           <span className="font-mono text-sm uppercase tracking-widest">Room · {roomCode}</span>
           <span className="ml-auto font-mono text-xs text-muted-foreground">Shoot your shot</span>
         </div>
-        <div className="flex-1 flex flex-col relative">
-          <div className="flex items-center justify-center flex-1 relative">
-            <div className="w-full max-w-sm" style={{ height: "65vh" }}>
-              <BasketballGame onGameEnd={handleRoomGameEnd} roomMode />
-            </div>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 relative overflow-hidden">
+            <BasketballGame onGameEnd={handleRoomGameEnd} roomMode />
 
             {/* Game Over overlay — shown after the user strikes out */}
             {roomSubmitted && (
