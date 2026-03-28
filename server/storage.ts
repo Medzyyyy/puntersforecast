@@ -133,7 +133,7 @@ import {
   type CommunityPost,
   appInstallPings,
 } from "@shared/schema";
-import { db } from "./db";
+import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
 import { calculateRank } from "@shared/ranks";
 
@@ -413,6 +413,18 @@ export interface IStorage {
   createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null }): Promise<CommunityPost>;
   getCommunityPosts(options?: { limit?: number; offset?: number }): Promise<CommunityPost[]>;
   deleteCommunityPost(postId: string): Promise<void>;
+
+  // Arcade
+  createArcadeRoom(data: { creatorId: string; roomCode: string; maxPlayers?: number }): Promise<any>;
+  getArcadeRoom(roomCode: string): Promise<any | undefined>;
+  getArcadeRoomById(id: string): Promise<any | undefined>;
+  joinArcadeRoom(roomId: string, userId: string): Promise<void>;
+  getArcadeRoomEntries(roomId: string): Promise<any[]>;
+  submitArcadeScore(data: { userId: string; score: number; mode: string; roomId?: string }): Promise<void>;
+  getArcadeLeaderboard(tab: 'alltime' | 'today'): Promise<any[]>;
+  getArcadePersonalBest(userId: string): Promise<number>;
+  startArcadeRoom(roomId: string): Promise<void>;
+  completeArcadeRoom(roomId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3937,6 +3949,120 @@ export class DatabaseStorage implements IStorage {
     await db.update(communityPosts)
       .set({ deletedAt: new Date() })
       .where(eq(communityPosts.id, postId));
+  }
+
+  // ===== ARCADE IMPLEMENTATIONS =====
+
+  async createArcadeRoom(data: { creatorId: string; roomCode: string; maxPlayers?: number }): Promise<any> {
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const res = await pool.query(
+      `INSERT INTO arcade_rooms (creator_id, room_code, max_players, status, expires_at)
+       VALUES ($1, $2, $3, 'waiting', $4) RETURNING *`,
+      [data.creatorId, data.roomCode, data.maxPlayers ?? 6, expiresAt]
+    );
+    return res.rows[0];
+  }
+
+  async getArcadeRoom(roomCode: string): Promise<any | undefined> {
+    const res = await pool.query(
+      `SELECT r.*, u.username as creator_username
+       FROM arcade_rooms r
+       LEFT JOIN users u ON u.id = r.creator_id
+       WHERE r.room_code = $1 LIMIT 1`,
+      [roomCode]
+    );
+    return res.rows[0];
+  }
+
+  async getArcadeRoomById(id: string): Promise<any | undefined> {
+    const res = await pool.query(
+      `SELECT r.*, u.username as creator_username
+       FROM arcade_rooms r
+       LEFT JOIN users u ON u.id = r.creator_id
+       WHERE r.id = $1 LIMIT 1`,
+      [id]
+    );
+    return res.rows[0];
+  }
+
+  async joinArcadeRoom(roomId: string, userId: string): Promise<void> {
+    await pool.query(
+      `INSERT INTO arcade_room_entries (room_id, user_id)
+       VALUES ($1, $2) ON CONFLICT (room_id, user_id) DO NOTHING`,
+      [roomId, userId]
+    );
+  }
+
+  async getArcadeRoomEntries(roomId: string): Promise<any[]> {
+    const res = await pool.query(
+      `SELECT e.*, u.username
+       FROM arcade_room_entries e
+       LEFT JOIN users u ON u.id = e.user_id
+       WHERE e.room_id = $1
+       ORDER BY e.joined_at ASC`,
+      [roomId]
+    );
+    return res.rows;
+  }
+
+  async submitArcadeScore(data: { userId: string; score: number; mode: string; roomId?: string }): Promise<void> {
+    await pool.query(
+      `INSERT INTO arcade_scores (user_id, score, mode) VALUES ($1, $2, $3)`,
+      [data.userId, data.score, data.mode]
+    );
+    if (data.roomId) {
+      await pool.query(
+        `UPDATE arcade_room_entries SET score = $1, played_at = NOW()
+         WHERE room_id = $2 AND user_id = $3`,
+        [data.score, data.roomId, data.userId]
+      );
+      const pending = await pool.query(
+        `SELECT COUNT(*) as cnt FROM arcade_room_entries WHERE room_id = $1 AND played_at IS NULL`,
+        [data.roomId]
+      );
+      if (parseInt(pending.rows[0]?.cnt ?? '1') === 0) {
+        await this.completeArcadeRoom(data.roomId);
+      }
+    }
+  }
+
+  async getArcadeLeaderboard(tab: 'alltime' | 'today'): Promise<any[]> {
+    if (tab === 'today') {
+      const res = await pool.query(
+        `SELECT s.user_id, u.username, MAX(s.score) as best_score, u.rank
+         FROM arcade_scores s
+         LEFT JOIN users u ON u.id = s.user_id
+         WHERE s.created_at >= NOW() - INTERVAL '1 day'
+         GROUP BY s.user_id, u.username, u.rank
+         ORDER BY best_score DESC LIMIT 20`
+      );
+      return res.rows;
+    } else {
+      const res = await pool.query(
+        `SELECT s.user_id, u.username, MAX(s.score) as best_score, u.rank
+         FROM arcade_scores s
+         LEFT JOIN users u ON u.id = s.user_id
+         GROUP BY s.user_id, u.username, u.rank
+         ORDER BY best_score DESC LIMIT 20`
+      );
+      return res.rows;
+    }
+  }
+
+  async getArcadePersonalBest(userId: string): Promise<number> {
+    const res = await pool.query(
+      `SELECT MAX(score) as best FROM arcade_scores WHERE user_id = $1`,
+      [userId]
+    );
+    return parseInt(res.rows[0]?.best ?? '0') || 0;
+  }
+
+  async startArcadeRoom(roomId: string): Promise<void> {
+    await pool.query(`UPDATE arcade_rooms SET status = 'playing' WHERE id = $1`, [roomId]);
+  }
+
+  async completeArcadeRoom(roomId: string): Promise<void> {
+    await pool.query(`UPDATE arcade_rooms SET status = 'complete' WHERE id = $1`, [roomId]);
   }
 }
 

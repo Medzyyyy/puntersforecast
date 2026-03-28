@@ -88,6 +88,9 @@ function broadcastOnlineCount() {
 // Map<matchId, Set<WebSocket>>
 const chatRooms = new Map<string, Set<WebSocket>>();
 
+// Map<userId, WebSocket> — for targeted arcade invites
+const userSockets = new Map<string, WebSocket & { userId?: string; currentMatchId?: string; arcadeRoomCode?: string }>();
+
 // Helper to get user count for a match chat
 function getChatUserCount(matchId: string): number {
   return chatRooms.get(matchId)?.size || 0;
@@ -7909,11 +7912,192 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ===== ARCADE ROUTES =====
+
+  // Generate a unique room code
+  function generateRoomCode(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    return code;
+  }
+
+  // GET /api/arcade/leaderboard?tab=alltime|today
+  app.get('/api/arcade/leaderboard', async (req: any, res) => {
+    try {
+      const tab = (req.query.tab === 'today' ? 'today' : 'alltime') as 'alltime' | 'today';
+      const entries = await storage.getArcadeLeaderboard(tab);
+      res.json(entries);
+    } catch (error) {
+      console.error('Arcade leaderboard error:', error);
+      res.status(500).json({ error: 'Failed to fetch leaderboard' });
+    }
+  });
+
+  // GET /api/arcade/me — personal best (requires auth)
+  app.get('/api/arcade/me', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const best = await storage.getArcadePersonalBest(userId);
+      res.json({ best });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch personal best' });
+    }
+  });
+
+  // POST /api/arcade/score — submit solo score (requires auth)
+  app.post('/api/arcade/score', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const { score, mode } = req.body;
+      if (typeof score !== 'number' || score < 0) return res.status(400).json({ error: 'Invalid score' });
+      await storage.submitArcadeScore({ userId, score, mode: mode || 'solo' });
+      const best = await storage.getArcadePersonalBest(userId);
+      res.json({ ok: true, best });
+    } catch (error) {
+      console.error('Submit arcade score error:', error);
+      res.status(500).json({ error: 'Failed to submit score' });
+    }
+  });
+
+  // POST /api/arcade/room — create room (requires auth)
+  app.post('/api/arcade/room', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const { maxPlayers } = req.body;
+      let roomCode = generateRoomCode();
+      // Retry if collision
+      for (let i = 0; i < 5; i++) {
+        const existing = await storage.getArcadeRoom(roomCode);
+        if (!existing) break;
+        roomCode = generateRoomCode();
+      }
+      const room = await storage.createArcadeRoom({ creatorId: userId, roomCode, maxPlayers: maxPlayers ?? 6 });
+      await storage.joinArcadeRoom(room.id, userId);
+      res.json(room);
+    } catch (error) {
+      console.error('Create arcade room error:', error);
+      res.status(500).json({ error: 'Failed to create room' });
+    }
+  });
+
+  // GET /api/arcade/room/:code — get room info + players
+  app.get('/api/arcade/room/:code', async (req: any, res) => {
+    try {
+      const room = await storage.getArcadeRoom(req.params.code);
+      if (!room) return res.status(404).json({ error: 'Room not found' });
+      const entries = await storage.getArcadeRoomEntries(room.id);
+      res.json({ ...room, entries });
+    } catch (error) {
+      console.error('Get arcade room error:', error);
+      res.status(500).json({ error: 'Failed to get room' });
+    }
+  });
+
+  // POST /api/arcade/room/:code/join — join room (requires auth)
+  app.post('/api/arcade/room/:code/join', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const room = await storage.getArcadeRoom(req.params.code);
+      if (!room) return res.status(404).json({ error: 'Room not found' });
+      if (room.status === 'complete') return res.status(400).json({ error: 'Room is complete' });
+      const entries = await storage.getArcadeRoomEntries(room.id);
+      if (entries.length >= room.max_players && !entries.find((e: any) => e.user_id === userId)) {
+        return res.status(400).json({ error: 'Room is full' });
+      }
+      await storage.joinArcadeRoom(room.id, userId);
+      // Broadcast room update to all users in this room
+      const updatedEntries = await storage.getArcadeRoomEntries(room.id);
+      wss?.clients.forEach((client: any) => {
+        if (client.readyState === WebSocket.OPEN && client.arcadeRoomCode === room.room_code) {
+          client.send(JSON.stringify({ type: 'arcade_room_update', room: { ...room, entries: updatedEntries } }));
+        }
+      });
+      res.json({ ...room, entries: updatedEntries });
+    } catch (error) {
+      console.error('Join arcade room error:', error);
+      res.status(500).json({ error: 'Failed to join room' });
+    }
+  });
+
+  // POST /api/arcade/room/:code/start — start room (creator only)
+  app.post('/api/arcade/room/:code/start', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const room = await storage.getArcadeRoom(req.params.code);
+      if (!room) return res.status(404).json({ error: 'Room not found' });
+      if (room.creator_id !== userId) return res.status(403).json({ error: 'Only creator can start' });
+      await storage.startArcadeRoom(room.id);
+      // Broadcast start to room members
+      wss?.clients.forEach((client: any) => {
+        if (client.readyState === WebSocket.OPEN && client.arcadeRoomCode === room.room_code) {
+          client.send(JSON.stringify({ type: 'arcade_room_start', roomCode: room.room_code }));
+        }
+      });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Start arcade room error:', error);
+      res.status(500).json({ error: 'Failed to start room' });
+    }
+  });
+
+  // POST /api/arcade/room/:code/score — submit room score (requires auth, must be member)
+  app.post('/api/arcade/room/:code/score', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const room = await storage.getArcadeRoom(req.params.code);
+      if (!room) return res.status(404).json({ error: 'Room not found' });
+      const { score } = req.body;
+      if (typeof score !== 'number' || score < 0) return res.status(400).json({ error: 'Invalid score' });
+      await storage.submitArcadeScore({ userId, score, mode: 'room', roomId: room.id });
+      // Broadcast updated results to room
+      const entries = await storage.getArcadeRoomEntries(room.id);
+      const updatedRoom = await storage.getArcadeRoomById(room.id);
+      wss?.clients.forEach((client: any) => {
+        if (client.readyState === WebSocket.OPEN && client.arcadeRoomCode === room.room_code) {
+          client.send(JSON.stringify({ type: 'arcade_room_update', room: { ...updatedRoom, entries } }));
+        }
+      });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Submit room score error:', error);
+      res.status(500).json({ error: 'Failed to submit score' });
+    }
+  });
+
+  // POST /api/arcade/invite — send WS invite to a user
+  app.post('/api/arcade/invite', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) return res.status(401).json({ error: 'Login required' });
+    try {
+      const { targetUserId, roomCode } = req.body;
+      const inviter = await storage.getUser(userId);
+      const targetWs = userSockets.get(targetUserId);
+      if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+        targetWs.send(JSON.stringify({
+          type: 'arcade_invite',
+          roomCode,
+          inviterName: inviter?.username || 'Someone',
+        }));
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Arcade invite error:', error);
+      res.status(500).json({ error: 'Failed to send invite' });
+    }
+  });
+
   const httpServer = createServer(app);
 
   wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
-  wss.on('connection', (ws: WebSocket & { currentMatchId?: string }) => {
+  wss.on('connection', (ws: WebSocket & { currentMatchId?: string; userId?: string; arcadeRoomCode?: string }) => {
     console.log('WebSocket client connected');
     // Broadcast updated online count to all clients (including the new one)
     setTimeout(() => broadcastOnlineCount(), 50);
@@ -7921,6 +8105,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ws.on('message', (data) => {
       try {
         const message = JSON.parse(data.toString());
+
+        // Handle identify (for arcade invites)
+        if (message.type === 'identify' && message.userId) {
+          ws.userId = message.userId;
+          userSockets.set(message.userId, ws as any);
+        }
+
+        // Handle join arcade room (for real-time room updates)
+        if (message.type === 'join_arcade_room' && message.roomCode) {
+          ws.arcadeRoomCode = message.roomCode;
+          // Broadcast updated room state to all connected users in this arcade room
+        }
+
+        // Handle leave arcade room
+        if (message.type === 'leave_arcade_room') {
+          ws.arcadeRoomCode = undefined;
+        }
         
         // Handle join chat room
         if (message.type === 'join_chat' && message.matchId) {
@@ -7982,6 +8183,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             chatRooms.delete(ws.currentMatchId);
           }
         }
+      }
+      if (ws.userId) {
+        userSockets.delete(ws.userId);
       }
       console.log('WebSocket client disconnected');
       // Broadcast updated online count after disconnect

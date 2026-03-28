@@ -1493,3 +1493,48 @@ export const scoreProjectionMetricsDaily = pgTable("score_projection_metrics_dai
 ]);
 
 export type ScoreProjectionMetricsDaily = typeof scoreProjectionMetricsDaily.$inferSelect;
+
+// ===== ARCADE TABLES =====
+
+export const arcadeRooms = pgTable("arcade_rooms", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  creatorId: varchar("creator_id").notNull().references(() => users.id),
+  roomCode: varchar("room_code", { length: 8 }).notNull().unique(),
+  maxPlayers: integer("max_players").notNull().default(6),
+  status: varchar("status").notNull().default("waiting"), // "waiting"|"playing"|"complete"
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_arcade_rooms_code").on(table.roomCode),
+  index("idx_arcade_rooms_status").on(table.status),
+]);
+
+export type ArcadeRoom = typeof arcadeRooms.$inferSelect;
+export type InsertArcadeRoom = typeof arcadeRooms.$inferInsert;
+export const insertArcadeRoomSchema = createInsertSchema(arcadeRooms).omit({ id: true, createdAt: true });
+
+export const arcadeRoomEntries = pgTable("arcade_room_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  roomId: varchar("room_id").notNull().references(() => arcadeRooms.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  score: integer("score"),
+  playedAt: timestamp("played_at"),
+  joinedAt: timestamp("joined_at").defaultNow(),
+}, (table) => [
+  index("idx_arcade_entries_room").on(table.roomId),
+  unique("unique_arcade_entry").on(table.roomId, table.userId),
+]);
+
+export type ArcadeRoomEntry = typeof arcadeRoomEntries.$inferSelect;
+export type InsertArcadeRoomEntry = typeof arcadeRoomEntries.$inferInsert;
+
+export const arcadeScores = pgTable("arcade_scores", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  score: integer("score").notNull(),
+  mode: varchar("mode").notNull().default("solo"), // "solo"|"room"
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_arcade_scores_user").on(table.userId),
+  index("idx_arcade_scores_date").on(table.createdAt),
+]);
