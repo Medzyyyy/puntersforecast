@@ -373,21 +373,21 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
       const inHoopZone = ball.vy > 0;
 
       if (inHoopZone || (ball.scored && ball.active)) {
-        // Ball behind front rim — ring appears to swallow the ball
+        // Ball going down — net and rim front appear in front of ball
         drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
+        drawNet(ctx, L, swish);
         drawRimFront(ctx, L);
       } else {
-        // Ball in front of rim — flies freely toward the hoop
+        // Ball going up — net and rim front sit behind ball
+        drawNet(ctx, L, swish);
         drawRimFront(ctx, L);
         drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
       }
     } else {
-      // No ball in play — still draw rim front so hoop always looks complete
+      // No ball in play — draw net and rim front in front (idle hoop)
+      drawNet(ctx, L, swish);
       drawRimFront(ctx, L);
     }
-
-    // Net drawn last — always in front of ball
-    drawNet(ctx, L, swish);
 
     // Swipe hint
     if (state.phase === "idle" && ball && !ball.active) {
