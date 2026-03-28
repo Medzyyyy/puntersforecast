@@ -295,28 +295,38 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball perspective:
-    //  • scored           → locked at rim size
-    //  • below hoop level → grows from rimR (hoop) to 2.5×rimR (floor)
-    //  • above hoop level → full size (2.5×rimR) until the peak,
-    //                       then shrinks linearly as it descends to hoop
+    // Ball perspective — four cases, fully continuous at all boundaries:
+    //  scored            → locked at rim size
+    //  below hoop, up    → 2.5×rimR (floor) → 2.0×rimR (hoop) — shrinks a little
+    //  above hoop, up    → 2.0×rimR flat     (matches rimY value, no jump)
+    //  above hoop, down  → 2.0×rimR (peak) → 1.0×rimR (hoop) — shrinks gradually
+    //  below hoop, down  → 1.0×rimR (hoop) → 2.5×rimR (floor) — grows back (miss)
     if (ball) {
-      const rimR = L.rimW / 2;
+      const rimR    = L.rimW / 2;
+      const perspT  = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
       let renderR: number;
+
       if (ball.scored) {
         renderR = rimR;
       } else if (ball.y >= L.rimY) {
-        // Below hoop: grows back toward viewer
-        const t = Math.min(1, (ball.y - L.rimY) / (floorY - L.rimY));
-        renderR = rimR * (1 + t * 1.5);
-      } else {
-        // Above hoop: full size at peak, shrinks on the descent toward the ring
-        const range = L.rimY - ball.peakY;   // distance from peak to hoop
-        if (range > 0) {
-          const postPeakT = Math.min(1, Math.max(0, (ball.y - ball.peakY) / range));
-          renderR = rimR * (1 + (1 - postPeakT) * 1.5);
+        // Below hoop level
+        if (ball.vy <= 0) {
+          // Going up toward hoop: shrink a little (2.5 → 2.0)
+          renderR = rimR * (2.0 + perspT * 0.5);
         } else {
-          renderR = rimR;   // low shot that never cleared hoop height
+          // Falling down after a miss: grow back (1.0 → 2.5)
+          renderR = rimR * (1.0 + perspT * 1.5);
+        }
+      } else {
+        // Above hoop level
+        if (ball.vy <= 0) {
+          // Still going up: stay at 2.0 (continuous with rimY going-up value)
+          renderR = rimR * 2.0;
+        } else {
+          // Descending toward ring: shrink from 2.0 at peak to 1.0 at hoop
+          const range = L.rimY - ball.peakY;
+          const downT = range > 0 ? Math.min(1, Math.max(0, (ball.y - ball.peakY) / range)) : 1;
+          renderR = rimR * (2.0 - 1.0 * downT);
         }
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
@@ -522,12 +532,11 @@ export default function BasketballGame({ onGameEnd }: Props) {
   }, []);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect   = canvasRef.current!.getBoundingClientRect();
-    const scaleX = canvasRef.current!.width  / rect.width;
-    const scaleY = canvasRef.current!.height / rect.height;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    // Game uses CSS pixel coords — no DPR scaling needed here
     dragRef.current = {
-      startX: (e.clientX - rect.left) * scaleX,
-      startY: (e.clientY - rect.top)  * scaleY,
+      startX: e.clientX - rect.left,
+      startY: e.clientY - rect.top,
       active: true,
     };
   }, []);
@@ -535,11 +544,9 @@ export default function BasketballGame({ onGameEnd }: Props) {
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active) return;
     dragRef.current.active = false;
-    const rect   = canvasRef.current!.getBoundingClientRect();
-    const scaleX = canvasRef.current!.width  / rect.width;
-    const scaleY = canvasRef.current!.height / rect.height;
-    const endX   = (e.clientX - rect.left) * scaleX;
-    const endY   = (e.clientY - rect.top)  * scaleY;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const endX = e.clientX - rect.left;
+    const endY = e.clientY - rect.top;
     if (stateRef.current.phase === "idle") startGame();
     shoot(endX, endY);
   }, [shoot, startGame]);
