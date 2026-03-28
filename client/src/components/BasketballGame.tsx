@@ -398,11 +398,9 @@ export default function BasketballGame({ onGameEnd }: Props) {
         }
 
       } else if (ball.scored && ball.active) {
-        // ── Scored ball: let it travel through net then exit ─────────────────
-        // Ball has gone through the rim, continues up to backboard, bounces, falls
-        // Reset when it exits below the net zone going downward
-        const netBottom = rimY + NET_BASE_H + ball.radius * 2;
-        if (ball.vy > 0 && ball.y > netBottom) {
+        // ── Scored ball: travels through hoop, bounces off board, falls off-screen
+        // Only deactivate when ball has fully exited the bottom of the canvas
+        if (ball.y > h + ball.radius * 2 || ball.x < -80 || ball.x > w + 80) {
           ball.active = false;
           resetBall();
         }
