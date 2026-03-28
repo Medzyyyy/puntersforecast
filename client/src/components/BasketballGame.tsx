@@ -378,6 +378,23 @@ export default function BasketballGame({ onGameEnd }: Props) {
             }
           }
 
+          // ── Rim tip collisions — downward only (no bottom collision going up) ─
+          if (ball.vy > 0) {
+            for (const rim of [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }]) {
+              const dx   = ball.x - rim.x;
+              const dy   = ball.y - rim.y;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              if (dist < ball.radius + RIM_THICKNESS / 2) {
+                const nx  = dx / dist, ny = dy / dist;
+                const dot = ball.vx * nx + ball.vy * ny;
+                ball.vx   = (ball.vx - 2 * dot * nx) * 0.55;
+                ball.vy   = (ball.vy - 2 * dot * ny) * 0.55;
+                ball.x    = rim.x + nx * (ball.radius + RIM_THICKNESS / 2 + 1);
+                ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
+              }
+            }
+          }
+
           // ── Side exit: immediate miss ────────────────────────────────────────
           if (ball.x < -50 || ball.x > w + 50) {
             ball.missed  = true;
