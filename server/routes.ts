@@ -8113,14 +8113,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { targetUserId } = req.body as { targetUserId: string };
       if (!targetUserId) return res.status(400).json({ error: 'targetUserId required' });
       const inviter = await storage.getUser(userId);
+      const inviterName = inviter?.username ?? 'Someone';
+
+      // Send real-time WS invite if the target is currently connected
       const targetWs = userSockets.get(targetUserId);
       if (targetWs && targetWs.readyState === WebSocket.OPEN) {
         targetWs.send(JSON.stringify({
           type: 'arcade_invite',
           roomCode: room.room_code,
-          inviterName: inviter?.username ?? 'Someone',
+          inviterName,
         }));
       }
+
+      // Always persist a notification so the user sees it even if they were offline
+      await storage.createNotification({
+        userId: targetUserId,
+        type: 'arcade_invite',
+        title: 'Arcade Invite',
+        message: `${inviterName} invited you to join a Hoop Shot room. Code: ${room.room_code}`,
+        relatedUserId: userId,
+      });
+
       res.json({ ok: true, delivered: !!(targetWs && targetWs.readyState === WebSocket.OPEN) });
     } catch (error) {
       console.error('Arcade invite error:', error);

@@ -64,6 +64,8 @@ export default function Play() {
   const [screen, setScreen] = useState<Screen>("attract");
   const [leaderTab, setLeaderTab] = useState<"alltime" | "today">("alltime");
   const [finalScore, setFinalScore] = useState(0);
+  const [roomSubmitted, setRoomSubmitted] = useState(false);
+  const roomSubmittedRef = useRef(false);
   const [roomCode, setRoomCode] = useState("");
   const [joinInput, setJoinInput] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -89,7 +91,8 @@ export default function Play() {
     if (lastMessage.type === "arcade_room_update") {
       const room = lastMessage.room as RoomData;
       setCurrentRoom(room);
-      if (room.status === "playing" && screen !== "playing-room") setScreen("playing-room");
+      // Only move to playing-room if the user hasn't submitted their score yet
+      if (room.status === "playing" && screen !== "playing-room" && !roomSubmitted) setScreen("playing-room");
       if (room.status === "complete") {
         setScreen("room-results");
         if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
@@ -98,7 +101,7 @@ export default function Play() {
     if (lastMessage.type === "arcade_room_start") {
       setScreen("playing-room");
     }
-  }, [lastMessage, screen]);
+  }, [lastMessage, screen, roomSubmitted]);
 
   // Handle ?room= URL param — attempt direct join or pre-fill join form
   useEffect(() => {
@@ -159,14 +162,17 @@ export default function Play() {
         if (!res.ok) return;
         const data = await res.json() as RoomData;
         setCurrentRoom(data);
-        if (data.status === "playing" && screen !== "playing-room") setScreen("playing-room");
+        // Don't push back to playing-room if the user already submitted their score
+        if (data.status === "playing" && !roomSubmittedRef.current) {
+          setScreen(prev => prev !== "playing-room" ? "playing-room" : prev);
+        }
         if (data.status === "complete") {
           setScreen("room-results");
           if (pollRef.current) clearInterval(pollRef.current);
         }
       } catch { /* network hiccup, retry next interval */ }
     }, 2500);
-  }, [screen]);
+  }, []);
 
   useEffect(() => () => {
     if (pollRef.current) clearInterval(pollRef.current);
@@ -227,6 +233,8 @@ export default function Play() {
     mutationFn: () => apiRequest("POST", "/api/arcade/room", { maxPlayers: 6 }),
     onSuccess: async (data) => {
       const room = await data.json() as RoomData;
+      setRoomSubmitted(false);
+      roomSubmittedRef.current = false;
       setCurrentRoom(room);
       setRoomCode(room.room_code);
       setScreen("lobby");
@@ -241,6 +249,8 @@ export default function Play() {
     mutationFn: (code: string) => apiRequest("POST", `/api/arcade/room/${code}/join`, {}),
     onSuccess: async (data, code) => {
       const room = await data.json() as RoomData;
+      setRoomSubmitted(false);
+      roomSubmittedRef.current = false;
       setCurrentRoom(room);
       setRoomCode(code);
       setScreen("lobby");
@@ -288,13 +298,14 @@ export default function Play() {
 
   const handleRoomGameEnd = (score: number) => {
     setFinalScore(score);
+    // Mark as submitted so the poll won't push the user back to playing-room
+    setRoomSubmitted(true);
+    roomSubmittedRef.current = true;
     if (currentRoom) {
       submitRoomScore.mutate({ code: currentRoom.room_code, score });
-      // Stay on a "submitted" view until WS/poll signals room is complete
-      setScreen("room-results");
-    } else {
-      setScreen("room-results");
     }
+    // Stay on playing-room — the Game Over overlay will show.
+    // WS/poll will transition to room-results once the room is complete.
   };
 
   const copyRoomLink = () => {
@@ -336,10 +347,19 @@ export default function Play() {
           <span className="ml-auto font-mono text-xs text-muted-foreground">Shoot your shot</span>
         </div>
         <div className="flex-1 flex flex-col relative">
-          <div className="flex items-center justify-center flex-1">
+          <div className="flex items-center justify-center flex-1 relative">
             <div className="w-full max-w-sm" style={{ height: "65vh" }}>
               <BasketballGame onGameEnd={handleRoomGameEnd} roomMode />
             </div>
+
+            {/* Game Over overlay — shown after the user strikes out */}
+            {roomSubmitted && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background/90" data-testid="overlay-room-game-over">
+                <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Game Over</p>
+                <p className="font-mono text-7xl font-bold">{finalScore}</p>
+                <p className="font-mono text-xs text-muted-foreground">Score submitted — waiting for others…</p>
+              </div>
+            )}
           </div>
 
           {/* Hold-to-see live score panel — press and hold to expand, release to collapse */}
@@ -642,7 +662,27 @@ export default function Play() {
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <Button
             className="w-full font-mono"
-            onClick={() => { setScreen("attract"); setCurrentRoom(null); setRoomCode(""); }}
+            onClick={() => {
+              setRoomSubmitted(false);
+              roomSubmittedRef.current = false;
+              setScreen("rooms-menu");
+              setCurrentRoom(null);
+              setRoomCode("");
+            }}
+            data-testid="button-play-another-room"
+          >
+            Play Another Room
+          </Button>
+          <Button
+            variant="outline"
+            className="w-full font-mono"
+            onClick={() => {
+              setRoomSubmitted(false);
+              roomSubmittedRef.current = false;
+              setScreen("attract");
+              setCurrentRoom(null);
+              setRoomCode("");
+            }}
             data-testid="button-back-home"
           >
             Back to Arcade
