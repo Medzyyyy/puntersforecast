@@ -25,6 +25,7 @@ interface Ball {
   bounces: number;   // floor-bounce counter
   peakY: number;     // highest point reached (min y during flight)
   launchY: number;   // y at launch — fixed reference for going-up size calc
+  sizeLockedY: number | null; // null = free; y value frozen at first rim/floor contact
 }
 
 interface HoopLayout {
@@ -127,7 +128,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
       vx: 0, vy: 0,
       radius: r,
       active: false, scored: false, missed: false,
-      rotation: 0, bounces: 0, peakY: floorY - r, launchY: floorY - r,
+      rotation: 0, bounces: 0, peakY: floorY - r, launchY: floorY - r, sizeLockedY: null,
     };
   }, [getBallRadius, getFloorY]);
 
@@ -313,33 +314,21 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball perspective — 4 arc phases, continuous at every boundary:
-    //  going up (vy≤0)              → 2.5×rimR (floor) → 2.1×rimR (peak) — shrinks a little
-    //  descending toward hoop (vy>0, y < rimY+20) → 2.1×rimR → 1.0×rimR  — shrinks steadily
-    //  missed, falling to floor (vy>0, y ≥ rimY+20) → 1.0×rimR → 2.5×rimR — grows back
-    //  scored                       → locked at 1.0×rimR
+    // Ball perspective — shrinks from launch to hoop, locks on first rim/floor contact:
+    //   refY = ball.sizeLockedY (frozen at first contact) or ball.y (in flight)
+    //   tSize: 0 at floor → 1 at rimY; clamped [0,1]
+    //   renderR: 2.5×rimR at floor, 1.0×rimR at/above hoop
+    //   scored → locked at rimR
     if (ball) {
-      const rimR      = L.rimW / 2;
-      const startSize = rimR * 2.5;
-      const midSize   = rimR * 2.1;
-      const hoopSize  = rimR;
+      const rimR  = L.rimW / 2;
       let renderR: number;
 
       if (ball.scored) {
-        renderR = hoopSize;
-      } else if (ball.vy <= 0) {
-        // Going up or at rest: shrink slightly (2.5 → 2.1)
-        const tUp = Math.min(1, Math.max(0, (ball.launchY - ball.y) / (ball.launchY - L.rimY)));
-        renderR   = startSize + (midSize - startSize) * tUp;
-      } else if (ball.y < L.rimY + 20) {
-        // Descending toward hoop: shrink midSize → hoopSize
-        const range = (L.rimY + 20) - ball.peakY;
-        const tDown = range > 0 ? Math.min(1, Math.max(0, (ball.y - ball.peakY) / range)) : 1;
-        renderR     = midSize + (hoopSize - midSize) * tDown;
+        renderR = rimR;
       } else {
-        // Missed, falling to floor: grow back hoopSize → startSize
-        const tFall = Math.min(1, Math.max(0, (ball.y - (L.rimY + 20)) / (floorY - (L.rimY + 20))));
-        renderR     = hoopSize + (startSize - hoopSize) * tFall;
+        const refY  = ball.sizeLockedY ?? ball.y;
+        const tSize = Math.min(1, Math.max(0, (ball.launchY - refY) / (ball.launchY - L.rimY)));
+        renderR     = rimR * (2.5 - 1.5 * tSize);
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
@@ -439,6 +428,8 @@ export default function BasketballGame({ onGameEnd }: Props) {
                 ball.vy   = (ball.vy - 2 * dot * ny) * 0.55;
                 ball.x    = rim.x + nx * (ball.radius + RIM_THICKNESS / 2 + 1);
                 ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
+                // Freeze visual size at first rim contact
+                if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
               }
             }
           }
@@ -460,6 +451,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
           // ── Floor contact: register miss + small bounce ──────────────────────
           if (!ball.missed && ball.y + ball.radius >= floorY) {
+            if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
             ball.missed  = true;
             state.streak = 0;
             state.misses += 1;
