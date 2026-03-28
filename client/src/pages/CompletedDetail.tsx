@@ -557,7 +557,7 @@ export default function CompletedDetail() {
             </div>
           )}
 
-          {match.sport?.toLowerCase() === 'basketball' && playerStatsData && (playerStatsData.homePlayerStats.length > 0 || playerStatsData.awayPlayerStats.length > 0) && (
+          {match.sport?.toLowerCase() === 'basketball' && playerStatsData && ((playerStatsData.homePlayerStats?.length ?? 0) > 0 || (playerStatsData.awayPlayerStats?.length ?? 0) > 0) && (
             <div className="border-t border-border pt-6">
               <button
                 onClick={() => setStatsOpen(!statsOpen)}
@@ -580,15 +580,15 @@ export default function CompletedDetail() {
                     </div>
                   ) : (
                     <>
-                      {playerStatsData.awayPlayerStats.length > 0 && (
+                      {(playerStatsData.awayPlayerStats?.length ?? 0) > 0 && (
                         <BoxScore 
-                          teamName={playerStatsData.match.awayTeamName} 
+                          teamName={playerStatsData.match?.awayTeamName ?? ''} 
                           playerStats={playerStatsData.awayPlayerStats} 
                         />
                       )}
-                      {playerStatsData.homePlayerStats.length > 0 && (
+                      {(playerStatsData.homePlayerStats?.length ?? 0) > 0 && (
                         <BoxScore 
-                          teamName={playerStatsData.match.homeTeamName} 
+                          teamName={playerStatsData.match?.homeTeamName ?? ''} 
                           playerStats={playerStatsData.homePlayerStats} 
                         />
                       )}

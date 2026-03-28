@@ -5636,7 +5636,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Only return stats for completed matches (ESPN uses "FINAL", we use "completed" after grading)
       const validStatuses = ['completed', 'FINAL'];
       if (!validStatuses.includes(match.status)) {
-        return res.json({ playerStats: [] });
+        const homeTeamEmpty = await storage.getTeam(match.homeTeamId);
+        const awayTeamEmpty = await storage.getTeam(match.awayTeamId);
+        return res.json({
+          match: {
+            id: match.id,
+            homeTeamName: homeTeamEmpty?.name || '',
+            awayTeamName: awayTeamEmpty?.name || '',
+            sport: match.sport,
+            league: match.league,
+          },
+          homePlayerStats: [],
+          awayPlayerStats: [],
+        });
       }
 
       const playerStats = await storage.getPlayerGameStatsByMatch(matchId);
