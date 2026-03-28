@@ -22,6 +22,7 @@ interface Ball {
   scored: boolean;
   missed: boolean;
   rotation: number;
+  bounces: number;   // floor-bounce counter
 }
 
 interface HoopLayout {
@@ -43,18 +44,18 @@ interface Props {
   roomMode?: boolean;
 }
 
-const GRAVITY       = 0.42;
-const BALL_START_Y  = 0.79;
-const RIM_THICKNESS = 8;
-const MAX_MISSES    = 3;
-const POWER_SCALE   = 0.022;
-const NET_BASE_H    = 16;   // compact net height
+const GRAVITY         = 0.42;
+const RIM_THICKNESS   = 8;
+const MAX_MISSES      = 3;
+const POWER_SCALE     = 0.022;
+const NET_BASE_H      = 16;
+const FLOOR_Y_RATIO   = 0.91;   // floor line at 91% of canvas height
 
-// Backboard geometry (ratios of canvas size)
+// Backboard geometry (ratios of canvas)
 const BB_WIDTH_RATIO  = 0.72;
 const BB_HEIGHT_RATIO = 0.22;
 const BB_TOP_RATIO    = 0.06;
-const RIM_INSET       = 18;
+const RIM_INSET       = 50;     // narrower opening: was 18
 
 export default function BasketballGame({ onGameEnd }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
@@ -76,14 +77,14 @@ export default function BasketballGame({ onGameEnd }: Props) {
   const BG     = isDark ? "#0a0a0a" : "#fafafa";
   const MONO   = isDark ? "#ffffff" : "#000000";
 
-  // ── preload ball image ────────────────────────────────────────────────────────
+  // ── preload ball PNG ──────────────────────────────────────────────────────────
   useEffect(() => {
     const img = new Image();
     img.src = ballPngUrl;
     ballImgRef.current = img;
   }, []);
 
-  // ── helpers ──────────────────────────────────────────────────────────────────
+  // ── helpers ───────────────────────────────────────────────────────────────────
 
   const getSize = () => {
     const c = canvasRef.current;
@@ -108,22 +109,29 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
   const getBallRadius = useCallback(() => {
     const L = getHoopLayout();
-    // Ball diameter ≈ 18% of rim opening, clamped to reasonable px range
-    return Math.max(13, Math.min(24, Math.round(L.rimW * 0.09)));
+    // Ball diameter ≈ 38% of rim opening (rimW * 0.19 for radius)
+    return Math.max(14, Math.min(28, Math.round(L.rimW * 0.19)));
   }, [getHoopLayout]);
 
-  const getBallStart = useCallback(() => {
-    const { w, h } = getSize();
-    return { x: w / 2, y: h * BALL_START_Y };
+  const getFloorY = useCallback(() => {
+    const { h } = getSize();
+    return Math.floor(h * FLOOR_Y_RATIO);
   }, []);
 
   const resetBall = useCallback(() => {
-    const { x, y } = getBallStart();
-    const r = getBallRadius();
-    ballRef.current = { x, y, vx: 0, vy: 0, radius: r, active: false, scored: false, missed: false, rotation: 0 };
-  }, [getBallStart, getBallRadius]);
+    const { w } = getSize();
+    const r      = getBallRadius();
+    const floorY = getFloorY();
+    ballRef.current = {
+      x: w / 2, y: floorY - r,
+      vx: 0, vy: 0,
+      radius: r,
+      active: false, scored: false, missed: false,
+      rotation: 0, bounces: 0,
+    };
+  }, [getBallRadius, getFloorY]);
 
-  // ── draw helpers ─────────────────────────────────────────────────────────────
+  // ── draw helpers ──────────────────────────────────────────────────────────────
 
   const drawBall = useCallback((ctx: CanvasRenderingContext2D, bx: number, by: number, r: number, rot: number) => {
     const img = ballImgRef.current;
@@ -133,7 +141,6 @@ export default function BasketballGame({ onGameEnd }: Props) {
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.drawImage(img, -r, -r, r * 2, r * 2);
     } else {
-      // Fallback while image loads
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fillStyle = "#E87722";
@@ -142,14 +149,23 @@ export default function BasketballGame({ onGameEnd }: Props) {
     ctx.restore();
   }, []);
 
+  const drawFloor = useCallback((ctx: CanvasRenderingContext2D, w: number, floorY: number) => {
+    ctx.strokeStyle = MONO;
+    ctx.lineWidth   = 1.5;
+    ctx.globalAlpha = 0.18;
+    ctx.beginPath();
+    ctx.moveTo(0, floorY);
+    ctx.lineTo(w, floorY);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }, [MONO]);
+
   const drawBackboard = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
     const { bbLeft, bbTop, bbW, bbH, centerX } = l;
 
-    // Fill with BG so ball appears cleanly against board area
     ctx.fillStyle = BG;
     ctx.fillRect(bbLeft, bbTop, bbW, bbH);
 
-    // Board border
     ctx.strokeStyle = MONO;
     ctx.lineWidth = 2.5;
     ctx.globalAlpha = 0.9;
@@ -168,17 +184,16 @@ export default function BasketballGame({ onGameEnd }: Props) {
     ctx.globalAlpha = 1;
 
     // Support bracket
-    const bracketH = 10;
     ctx.strokeStyle = MONO;
     ctx.lineWidth = 3;
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
     ctx.moveTo(centerX, l.bbBottom);
-    ctx.lineTo(centerX, l.bbBottom + bracketH);
+    ctx.lineTo(centerX, l.bbBottom + 10);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(centerX - 10, l.bbBottom + bracketH);
-    ctx.lineTo(centerX + 10, l.bbBottom + bracketH);
+    ctx.moveTo(centerX - 10, l.bbBottom + 10);
+    ctx.lineTo(centerX + 10, l.bbBottom + 10);
     ctx.stroke();
     ctx.globalAlpha = 1;
   }, [BG, MONO]);
@@ -206,7 +221,6 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
   const drawNet = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout, swish: number) => {
     const { leftRimX, rightRimX, rimY, rimW, centerX } = l;
-    // Compact net: 16px base, bows +8px on swish
     const netH     = NET_BASE_H + swish * 8;
     const topHalfW = rimW / 2;
     const botHalfW = rimW * 0.22;
@@ -216,7 +230,6 @@ export default function BasketballGame({ onGameEnd }: Props) {
     ctx.lineWidth   = 1.0;
     ctx.globalAlpha = 0.45;
 
-    // Vertical strands
     for (let i = 0; i <= strands; i++) {
       const t    = i / strands;
       const xTop = leftRimX + t * (rightRimX - leftRimX);
@@ -229,11 +242,10 @@ export default function BasketballGame({ onGameEnd }: Props) {
       ctx.stroke();
     }
 
-    // Horizontal bands — 3 rows for compact height
     const bands = 3;
     for (let i = 1; i <= bands; i++) {
-      const tV   = i / (bands + 1);
-      const yRow = rimY + tV * netH * (1 + swish * 0.3);
+      const tV    = i / (bands + 1);
+      const yRow  = rimY + tV * netH * (1 + swish * 0.3);
       const xSpan = topHalfW * (1 - tV * 0.65);
       ctx.beginPath();
       ctx.moveTo(centerX - xSpan, yRow);
@@ -251,10 +263,11 @@ export default function BasketballGame({ onGameEnd }: Props) {
     if (!canvas) return;
     const ctx   = canvas.getContext("2d")!;
     const { w, h } = { w: canvas.width, h: canvas.height };
-    const state = stateRef.current;
-    const ball  = ballRef.current;
-    const L     = getHoopLayout();
-    const swish = netSwishRef.current;
+    const state  = stateRef.current;
+    const ball   = ballRef.current;
+    const L      = getHoopLayout();
+    const swish  = netSwishRef.current;
+    const floorY = Math.floor(h * FLOOR_Y_RATIO);
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = BG;
@@ -269,21 +282,19 @@ export default function BasketballGame({ onGameEnd }: Props) {
       flashRef.current.alpha = Math.max(0, flashRef.current.alpha - 0.055);
     }
 
-    // Backboard (fills with BG so scored ball visible against it)
     drawBackboard(ctx, L);
-
-    // Net behind rim
     drawNet(ctx, L, swish);
-
-    // Rim on top of net
     drawRim(ctx, L);
 
-    // Decay swish
+    // Decay swish each frame
     if (netSwishRef.current > 0) {
       netSwishRef.current = Math.max(0, netSwishRef.current - 0.035);
     }
 
-    // Ball always drawn on top
+    // Floor line
+    drawFloor(ctx, w, floorY);
+
+    // Ball on top of everything
     if (ball) {
       drawBall(ctx, ball.x, ball.y, ball.radius, ball.rotation);
     }
@@ -294,7 +305,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
       ctx.globalAlpha = 0.32;
       ctx.font        = `12px 'Courier New', monospace`;
       ctx.textAlign   = "center";
-      ctx.fillText("SWIPE UP TO SHOOT", w / 2, h * BALL_START_Y + 34);
+      ctx.fillText("SWIPE UP TO SHOOT", w / 2, floorY + 22);
       ctx.globalAlpha = 1;
     }
 
@@ -308,7 +319,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
       ctx.globalAlpha = 1;
     }
 
-    // Miss indicators (top-right squares)
+    // Miss indicators (top-right)
     for (let i = 0; i < MAX_MISSES; i++) {
       const filled = i < state.misses;
       ctx.strokeStyle = FG;
@@ -319,97 +330,145 @@ export default function BasketballGame({ onGameEnd }: Props) {
     }
     ctx.globalAlpha = 1;
 
-    // Score
-    const scoreY = L.bbBottom + (h * BALL_START_Y - L.bbBottom) * 0.38;
+    // Score display
+    const scoreY = L.bbBottom + (floorY - L.bbBottom) * 0.35;
     ctx.fillStyle = FG;
     ctx.font      = `bold 44px 'Courier New', monospace`;
     ctx.textAlign = "center";
     ctx.fillText(String(state.score), w / 2, scoreY);
 
-  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRim, drawBall]);
+  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRim, drawBall, drawFloor]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
   const gameLoop = useCallback(() => {
-    const state = stateRef.current;
-    const ball  = ballRef.current;
+    const state  = stateRef.current;
+    const ball   = ballRef.current;
     const { h, w } = getSize();
+    const floorY = Math.floor(h * FLOOR_Y_RATIO);
 
-    if (state.phase === "playing" && ball && ball.active) {
-      ball.vy       += GRAVITY;
-      ball.x        += ball.vx;
-      ball.y        += ball.vy;
-      ball.rotation += ball.vx * 0.06;
+    if (state.phase === "playing") {
 
-      const L = getHoopLayout();
-      const { leftRimX, rightRimX, rimY } = L;
+      if (ball && ball.active) {
+        ball.vy       += GRAVITY;
+        ball.x        += ball.vx;
+        ball.y        += ball.vy;
+        ball.rotation += ball.vx * 0.06;
 
-      // ── Backboard top ceiling (applies always — scored or not) ─────────────
-      if (ball.vy < 0 && ball.y - ball.radius <= L.bbTop) {
-        ball.vy  = Math.abs(ball.vy) * 0.55;
-        ball.vx *= 0.7;
-        ball.y   = L.bbTop + ball.radius + 1;
-      }
+        const L = getHoopLayout();
+        const { leftRimX, rightRimX, rimY } = L;
 
-      if (!ball.scored && !ball.missed) {
+        // ── Backboard top ceiling ─────────────────────────────────────────────
+        if (ball.vy < 0 && ball.y - ball.radius <= L.bbTop) {
+          ball.vy  = Math.abs(ball.vy) * 0.55;
+          ball.vx *= 0.7;
+          ball.y   = L.bbTop + ball.radius + 1;
+        }
 
-        // ── Scoring: ball passes through rim opening going UPWARD ────────────
-        if (ball.vy < 0 && ball.y >= rimY - ball.radius * 1.5 && ball.y <= rimY + ball.radius) {
-          if (ball.x > leftRimX + ball.radius && ball.x < rightRimX - ball.radius) {
-            ball.scored = true;
-            // Keep ball.active = true so it continues through the hoop visually
-            state.score  += 1;
-            state.streak += 1;
-            netSwishRef.current = 1.0;
-            if (state.streak >= 3) {
-              state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
+        if (!ball.scored && !ball.missed) {
+
+          // ── Scoring: upward through rim, extra clearance from rim tips ──────
+          if (ball.vy < 0 && ball.y >= rimY - ball.radius * 1.5 && ball.y <= rimY + ball.radius) {
+            // Extra RIM_THICKNESS clearance prevents scoring on rim-tip contact
+            const clearance = ball.radius + RIM_THICKNESS;
+            if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
+              ball.scored = true;
+              state.score  += 1;
+              state.streak += 1;
+              netSwishRef.current = 1.0;
+              if (state.streak >= 3) {
+                state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
+              }
+              flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
             }
-            flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
           }
-        }
 
-        // ── Rim tip collisions ───────────────────────────────────────────────
-        for (const rim of [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }]) {
-          const dx   = ball.x - rim.x;
-          const dy   = ball.y - rim.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < ball.radius + RIM_THICKNESS / 2) {
-            const nx  = dx / dist, ny = dy / dist;
-            const dot = ball.vx * nx + ball.vy * ny;
-            ball.vx   = (ball.vx - 2 * dot * nx) * 0.5;
-            ball.vy   = (ball.vy - 2 * dot * ny) * 0.5;
-            ball.x    = rim.x + nx * (ball.radius + RIM_THICKNESS / 2 + 1);
-            ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
+          // ── Rim tip collisions ───────────────────────────────────────────────
+          for (const rim of [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }]) {
+            const dx   = ball.x - rim.x;
+            const dy   = ball.y - rim.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < ball.radius + RIM_THICKNESS / 2) {
+              const nx  = dx / dist, ny = dy / dist;
+              const dot = ball.vx * nx + ball.vy * ny;
+              ball.vx   = (ball.vx - 2 * dot * nx) * 0.5;
+              ball.vy   = (ball.vy - 2 * dot * ny) * 0.5;
+              ball.x    = rim.x + nx * (ball.radius + RIM_THICKNESS / 2 + 1);
+              ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
+            }
           }
-        }
 
-        // ── Miss: ball exits below or off sides ──────────────────────────────
-        if (ball.y > h + ball.radius * 2 || ball.x < -50 || ball.x > w + 50) {
-          ball.missed  = true;
-          ball.active  = false;
-          state.streak = 0;
-          state.misses += 1;
-          if (state.misses >= MAX_MISSES) {
-            state.phase = "ended";
-            onGameEnd(state.score);
-            return;
+          // ── Side exit: immediate miss ────────────────────────────────────────
+          if (ball.x < -50 || ball.x > w + 50) {
+            ball.missed  = true;
+            ball.active  = false;
+            state.streak = 0;
+            state.misses += 1;
+            if (state.misses >= MAX_MISSES) {
+              state.phase = "ended";
+              draw();
+              onGameEnd(state.score);
+              return;
+            }
+            setTimeout(() => resetBall(), 350);
           }
-          setTimeout(() => resetBall(), 400);
-        }
 
-      } else if (ball.scored && ball.active) {
-        // ── Scored ball: travels through hoop, bounces off board, falls off-screen
-        // Exit via bottom only — guarantees full down-through-net visual
-        if (ball.y > h + ball.radius * 2) {
-          ball.active = false;
-          resetBall();
+          // ── Floor contact: register miss + small bounce ──────────────────────
+          if (!ball.missed && ball.y + ball.radius >= floorY) {
+            ball.missed  = true;
+            state.streak = 0;
+            state.misses += 1;
+            if (state.misses >= MAX_MISSES) {
+              // Let ball settle briefly then end game
+              ball.vy  = -Math.abs(ball.vy) * 0.25;
+              ball.vx *= 0.5;
+              ball.y   = floorY - ball.radius;
+              ball.bounces = 1;
+              setTimeout(() => {
+                state.phase = "ended";
+                onGameEnd(state.score);
+              }, 500);
+            } else {
+              // Small bounce, then reset
+              ball.vy  = -Math.abs(ball.vy) * 0.32;
+              ball.vx *= 0.55;
+              ball.y   = floorY - ball.radius;
+              ball.bounces = 1;
+              setTimeout(() => resetBall(), 550);
+            }
+          }
+
+          // Missed ball settles on floor after bounce
+          if (ball.missed && ball.bounces >= 1 && ball.y + ball.radius >= floorY) {
+            ball.vy = 0; ball.vx = 0;
+            ball.y  = floorY - ball.radius;
+          }
+
+        } else if (ball.scored && ball.active) {
+          // ── Scored ball: floor bounce then settle ────────────────────────────
+          if (ball.y + ball.radius >= floorY) {
+            if (ball.bounces === 0) {
+              // First floor contact — damped bounce
+              ball.vy      = -Math.abs(ball.vy) * 0.45;
+              ball.vx     *= 0.65;
+              ball.y       = floorY - ball.radius;
+              ball.bounces = 1;
+            } else {
+              // Settled — deactivate and spawn next ball
+              ball.vy = 0; ball.vx = 0;
+              ball.active = false;
+              resetBall();
+            }
+          }
+          // Horizontal soft walls for scored ball
+          if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx) * 0.5; }
+          if (ball.x > w - ball.radius) { ball.x = w - ball.radius; ball.vx = -Math.abs(ball.vx) * 0.5; }
+          // Safety exit (if ball somehow goes far off-screen)
+          if (ball.y > h + ball.radius * 2) { ball.active = false; resetBall(); }
         }
-        // Keep ball within horizontal canvas bounds so it doesn't stray off sides
-        if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx) * 0.5; }
-        if (ball.x > w - ball.radius) { ball.x = w - ball.radius; ball.vx = -Math.abs(ball.vx) * 0.5; }
       }
 
-      // ── Hoop movement on streak ────────────────────────────────────────────
+      // ── Hoop movement — runs continuously, not gated by ball.active ──────────
       if (state.hoopSpeed > 0) {
         state.hoopX += state.hoopDir * state.hoopSpeed;
         if (state.hoopX > 0.62 || state.hoopX < 0.38) {
@@ -422,7 +481,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     rafRef.current = requestAnimationFrame(gameLoop);
   }, [draw, getHoopLayout, isDark, onGameEnd, resetBall]);
 
-  // ── controls ──────────────────────────────────────────────────────────────────
+  // ── controls ─────────────────────────────────────────────────────────────────
 
   const startGame = useCallback(() => {
     stateRef.current = { score: 0, streak: 0, misses: 0, phase: "playing", hoopX: 0.5, hoopDir: 1, hoopSpeed: 0 };
