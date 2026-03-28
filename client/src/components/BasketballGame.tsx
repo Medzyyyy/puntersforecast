@@ -55,7 +55,7 @@ const FLOOR_Y_RATIO   = 0.91;   // floor line at 91% of canvas height
 const BB_WIDTH_RATIO  = 0.72;
 const BB_HEIGHT_RATIO = 0.22;
 const BB_TOP_RATIO    = 0.06;
-const RIM_INSET       = 50;     // narrower opening: was 18
+const RIM_OPEN_RATIO  = 0.22;   // rim opening is 22% of board width — ball barely fits
 
 export default function BasketballGame({ onGameEnd }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
@@ -100,7 +100,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
     const bbBottom  = bbTop + bbH;
     const bbLeft    = centerX - bbW / 2;
     const bbRight   = centerX + bbW / 2;
-    const rimW      = bbW - RIM_INSET * 2;
+    const rimW      = bbW * RIM_OPEN_RATIO;
     const leftRimX  = centerX - rimW / 2;
     const rightRimX = centerX + rimW / 2;
     const rimY      = bbBottom;
@@ -109,8 +109,8 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
   const getBallRadius = useCallback(() => {
     const L = getHoopLayout();
-    // Ball diameter ≈ 38% of rim opening (rimW * 0.19 for radius)
-    return Math.max(14, Math.min(28, Math.round(L.rimW * 0.19)));
+    // Ball radius = 38% of rim half-width → diameter ≈ 76% of rim opening (barely fits)
+    return Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
   }, [getHoopLayout]);
 
   const getFloorY = useCallback(() => {
@@ -358,19 +358,14 @@ export default function BasketballGame({ onGameEnd }: Props) {
         const L = getHoopLayout();
         const { leftRimX, rightRimX, rimY } = L;
 
-        // ── Backboard top ceiling ─────────────────────────────────────────────
-        if (ball.vy < 0 && ball.y - ball.radius <= L.bbTop) {
-          ball.vy  = Math.abs(ball.vy) * 0.55;
-          ball.vx *= 0.7;
-          ball.y   = L.bbTop + ball.radius + 1;
-        }
-
         if (!ball.scored && !ball.missed) {
 
-          // ── Scoring: upward through rim, extra clearance from rim tips ──────
-          if (ball.vy < 0 && ball.y >= rimY - ball.radius * 1.5 && ball.y <= rimY + ball.radius) {
-            // Extra RIM_THICKNESS clearance prevents scoring on rim-tip contact
-            const clearance = ball.radius + RIM_THICKNESS;
+          // ── Scoring: ball center crosses ABOVE rim line going upward ─────────
+          // Requires ball.y < rimY (center above the bar) — prevents false score
+          // from hitting the underside of the rim. Narrow window: within 2.5×radius.
+          if (ball.vy < 0 && ball.y < rimY && ball.y > rimY - ball.radius * 2.5) {
+            // Clearance = ball.radius ensures ball fits physically through the opening
+            const clearance = ball.radius;
             if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
               ball.scored = true;
               state.score  += 1;
