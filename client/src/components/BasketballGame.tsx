@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 
 interface GameState {
@@ -20,6 +20,7 @@ interface Ball {
   active: boolean;
   scored: boolean;
   missed: boolean;
+  rotation: number;
 }
 
 interface Props {
@@ -36,6 +37,10 @@ const RIM_THICKNESS = 5;
 const MAX_MISSES = 3;
 const POWER_SCALE = 0.022;
 
+// Basketball orange — consistent regardless of theme
+const BALL_ORANGE = "#E87722";
+const BALL_SEAM = "rgba(0,0,0,0.55)";
+
 export default function BasketballGame({ onGameEnd, roomMode }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<GameState>({
@@ -51,14 +56,14 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
   const dragRef = useRef<{ startX: number; startY: number; active: boolean }>({ startX: 0, startY: 0, active: false });
   const rafRef = useRef<number>(0);
   const flashRef = useRef<{ color: string; alpha: number } | null>(null);
+  // Net swish animation: 0 = still, 1 = full swish, decays to 0
+  const netSwishRef = useRef<number>(0);
   const { theme } = useTheme();
 
   const isDark = theme === "dark";
   const FG = isDark ? "#ffffff" : "#000000";
   const BG = isDark ? "#0a0a0a" : "#fafafa";
   const HOOP_COLOR = isDark ? "#ffffff" : "#000000";
-  const BALL_FILL = isDark ? "#ffffff" : "#1a1a1a";
-  const TRAIL_COLOR = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
 
   const getCanvasSize = () => {
     const canvas = canvasRef.current;
@@ -88,8 +93,144 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       active: false,
       scored: false,
       missed: false,
+      rotation: 0,
     };
   }, [getBallStart]);
+
+  // Draw a proper basketball: orange circle + curved seam lines
+  const drawBall = (ctx: CanvasRenderingContext2D, bx: number, by: number, r: number, rot: number) => {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(rot);
+
+    // Main orange body
+    const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.05, 0, 0, r);
+    grad.addColorStop(0, "#F5983A");
+    grad.addColorStop(0.6, BALL_ORANGE);
+    grad.addColorStop(1, "#C0520A");
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Seam lines — drawn as arcs to look 3D
+    ctx.strokeStyle = BALL_SEAM;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+
+    // Horizontal seam (equator curve)
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.bezierCurveTo(-r * 0.5, -r * 0.25, r * 0.5, -r * 0.25, r, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.bezierCurveTo(-r * 0.5, r * 0.25, r * 0.5, r * 0.25, r, 0);
+    ctx.stroke();
+
+    // Vertical seam
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.bezierCurveTo(r * 0.25, -r * 0.5, r * 0.25, r * 0.5, 0, r);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.bezierCurveTo(-r * 0.25, -r * 0.5, -r * 0.25, r * 0.5, 0, r);
+    ctx.stroke();
+
+    // Thin highlight
+    ctx.beginPath();
+    ctx.arc(-r * 0.28, -r * 0.28, r * 0.18, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fill();
+
+    ctx.restore();
+  };
+
+  // Draw net with optional swish animation (swish 0=still, 1=full bow)
+  const drawNet = (ctx: CanvasRenderingContext2D, hoopX: number, hoopY: number, swish: number) => {
+    const netTop = hoopY + 2;
+    const netHeight = 28;
+    const halfW = (HOOP_WIDTH - 16) / 2;
+    const segments = 6;
+
+    ctx.strokeStyle = HOOP_COLOR;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.5;
+
+    // Vertical strands — bow outward/downward based on swish
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const xTop = hoopX + (t - 0.5) * (HOOP_WIDTH - 16);
+      const xBot = hoopX + (t - 0.5) * (HOOP_WIDTH - 16) * 0.45;
+      const yBot = netTop + netHeight + swish * 10;
+      // Mid control point dips down during swish
+      const midX = (xTop + xBot) / 2 + (t - 0.5) * swish * 6;
+      const midY = netTop + netHeight * 0.5 + swish * 14;
+      ctx.beginPath();
+      ctx.moveTo(xTop, netTop);
+      ctx.quadraticCurveTo(midX, midY, xBot, yBot);
+      ctx.stroke();
+    }
+
+    // Horizontal strands — 4 bands, compress spacing during swish
+    const bands = 4;
+    for (let i = 1; i <= bands; i++) {
+      const tV = i / (bands + 1);
+      const compress = 1 + swish * 0.4; // strands bunch toward bottom during swish
+      const y = netTop + tV * netHeight * compress;
+      const xSpread = halfW * (1 - tV * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(hoopX - xSpread, y);
+      ctx.lineTo(hoopX + xSpread, y);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = 1;
+  };
+
+  // Draw square backboard with classic inner target box
+  const drawBackboard = (ctx: CanvasRenderingContext2D, hoopX: number, hoopY: number) => {
+    const rightRimX = hoopX + HOOP_WIDTH / 2;
+    // Backboard: rectangle to the right of the right rim, mounted via arm
+    const bbLeft = rightRimX + 6;
+    const bbWidth = 14;
+    const bbHeight = 52;
+    const bbTop = hoopY - 36;
+
+    // Board fill (slightly translucent of BG)
+    ctx.fillStyle = BG;
+    ctx.fillRect(bbLeft, bbTop, bbWidth, bbHeight);
+
+    // Board border
+    ctx.strokeStyle = HOOP_COLOR;
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = 0.85;
+    ctx.strokeRect(bbLeft, bbTop, bbWidth, bbHeight);
+
+    // Inner target box — the classic square marker on real backboards
+    const boxPad = 3;
+    const boxH = 20;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.5;
+    ctx.strokeRect(
+      bbLeft + boxPad,
+      hoopY - boxH * 0.6,
+      bbWidth - boxPad * 2,
+      boxH
+    );
+    ctx.globalAlpha = 1;
+
+    // Horizontal arm connecting rim to board
+    ctx.strokeStyle = HOOP_COLOR;
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(rightRimX, hoopY);
+    ctx.lineTo(bbLeft, hoopY);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -99,6 +240,7 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
     const state = stateRef.current;
     const ball = ballRef.current;
     const hoop = getHoopPos();
+    const swish = netSwishRef.current;
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = BG;
@@ -113,75 +255,35 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       flashRef.current.alpha = Math.max(0, flashRef.current.alpha - 0.06);
     }
 
-    // Hoop — backboard (thick vertical board behind right rim)
-    const bbX = hoop.x + HOOP_WIDTH / 2 + 6;
-    const bbTop = hoop.y - 22;
-    const bbBottom = hoop.y + 10;
-    ctx.strokeStyle = HOOP_COLOR;
-    ctx.lineWidth = 5;
-    ctx.globalAlpha = 0.7;
-    ctx.beginPath();
-    ctx.moveTo(bbX, bbTop);
-    ctx.lineTo(bbX, bbBottom);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    // Backboard (draw before rims so rims appear on top)
+    drawBackboard(ctx, hoop.x, hoop.y);
 
-    // Hoop — left rim
+    // Left rim
     ctx.strokeStyle = HOOP_COLOR;
     ctx.lineWidth = RIM_THICKNESS;
+    ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(hoop.x - HOOP_WIDTH / 2, hoop.y);
     ctx.lineTo(hoop.x - HOOP_WIDTH / 2 + 8, hoop.y);
     ctx.stroke();
 
-    // Hoop — right rim
+    // Right rim
     ctx.beginPath();
     ctx.moveTo(hoop.x + HOOP_WIDTH / 2, hoop.y);
     ctx.lineTo(hoop.x + HOOP_WIDTH / 2 - 8, hoop.y);
     ctx.stroke();
 
-    // Hoop — net lines
-    ctx.strokeStyle = HOOP_COLOR;
-    ctx.lineWidth = 1.5;
-    ctx.globalAlpha = 0.4;
-    const netTop = hoop.y + 2;
-    const netBottom = hoop.y + 26;
-    const segments = 5;
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments;
-      const xOffset = (t - 0.5) * (HOOP_WIDTH - 16);
-      ctx.beginPath();
-      ctx.moveTo(hoop.x + xOffset, netTop);
-      ctx.lineTo(hoop.x + xOffset * 0.6, netBottom);
-      ctx.stroke();
-    }
-    // Horizontal net strands
-    for (let i = 0; i < 3; i++) {
-      const t = (i + 1) / 4;
-      const y = netTop + t * (netBottom - netTop);
-      const xSpread = ((HOOP_WIDTH - 16) / 2) * (1 - t * 0.35);
-      ctx.beginPath();
-      ctx.moveTo(hoop.x - xSpread, y);
-      ctx.lineTo(hoop.x + xSpread, y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    // Net with swish animation
+    drawNet(ctx, hoop.x, hoop.y, swish);
 
-    // Ball
+    // Decay swish animation
+    if (netSwishRef.current > 0) {
+      netSwishRef.current = Math.max(0, netSwishRef.current - 0.04);
+    }
+
+    // Ball — draw AFTER net so it appears in front while falling through
     if (ball) {
-      ctx.fillStyle = BALL_FILL;
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
-      ctx.fill();
-      // Crosshatch on ball
-      ctx.strokeStyle = isDark ? "rgba(0,0,0,0.4)" : "rgba(255,255,255,0.35)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius, 0.2, Math.PI + 0.2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius - 4, Math.PI * 0.8, Math.PI * 1.8);
-      ctx.stroke();
+      drawBall(ctx, ball.x, ball.y, ball.radius, ball.rotation ?? 0);
     }
 
     // Swipe hint (idle)
@@ -191,21 +293,6 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       ctx.font = `13px 'Courier New', monospace`;
       ctx.textAlign = "center";
       ctx.fillText("SWIPE UP TO SHOOT", w / 2, h * BALL_START_Y_RATIO + 34);
-      ctx.globalAlpha = 1;
-    }
-
-    // Drag arrow
-    if (dragRef.current.active && ball && !ball.active) {
-      const { startX, startY } = dragRef.current;
-      ctx.strokeStyle = FG;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath();
-      ctx.moveTo(ball.x, ball.y);
-      ctx.lineTo(startX, startY);
-      ctx.stroke();
-      ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
 
@@ -220,7 +307,6 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
     }
 
     // Miss indicators
-    const missMaxWidth = 60;
     for (let i = 0; i < MAX_MISSES; i++) {
       const filled = i < state.misses;
       ctx.strokeStyle = FG;
@@ -240,7 +326,7 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
     ctx.textAlign = "center";
     ctx.fillText(String(state.score), w / 2, h * 0.16);
 
-  }, [isDark, BG, FG, HOOP_COLOR, BALL_FILL, TRAIL_COLOR, getHoopPos]);
+  }, [isDark, BG, FG, HOOP_COLOR, getHoopPos]);
 
   const gameLoop = useCallback(() => {
     const state = stateRef.current;
@@ -251,6 +337,8 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       ball.vy += GRAVITY;
       ball.x += ball.vx;
       ball.y += ball.vy;
+      // Rotate ball as it travels
+      ball.rotation = (ball.rotation ?? 0) + ball.vx * 0.07;
 
       const hoop = getHoopPos();
       const leftRimX = hoop.x - HOOP_WIDTH / 2;
@@ -261,17 +349,18 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       if (!ball.scored && !ball.missed) {
         if (ball.y >= rimY - 4 && ball.y <= rimY + 16 && ball.vy > 0) {
           if (ball.x > leftRimX + 8 && ball.x < rightRimX - 8) {
-            // SCORE
             ball.scored = true;
             ball.active = false;
             state.score += 1;
             state.streak += 1;
-            // Increase hoop speed based on streak
+            // Trigger swish animation
+            netSwishRef.current = 1.0;
+            // Increase hoop speed on streak
             if (state.streak >= 3) {
               state.hoopSpeed = Math.min(0.006, 0.002 + (state.streak - 3) * 0.0008);
             }
-            flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.12 };
-            setTimeout(() => resetBall(), 350);
+            flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
+            setTimeout(() => resetBall(), 380);
           }
         }
 
@@ -293,20 +382,19 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
           }
         }
 
-        // Backboard collision — vertical surface to the right of right rim
-        const bbX = rightRimX + 6; // matches draw: hoop.x + HOOP_WIDTH/2 + 6
-        const bbTop = rimY - 22;
-        const bbBottom = rimY + 10;
-        const bbThickness = 4;
+        // Backboard collision — vertical face of the rectangular backboard
+        const bbLeft = rightRimX + 6;
+        const bbFace = bbLeft; // left face of board
+        const bbTop = rimY - 36;
+        const bbBottom = bbTop + 52;
         if (
-          ball.x + ball.radius >= bbX - bbThickness &&
-          ball.x - ball.radius <= bbX + bbThickness &&
+          ball.x + ball.radius >= bbFace &&
+          ball.x - ball.radius <= bbFace + 14 &&
           ball.y >= bbTop - ball.radius &&
           ball.y <= bbBottom + ball.radius
         ) {
-          // Reflect horizontal velocity (bounce off the board face)
           ball.vx = -Math.abs(ball.vx) * 0.6;
-          ball.x = bbX - bbThickness - ball.radius - 1;
+          ball.x = bbFace - ball.radius - 1;
         }
 
         // Ball out of bounds = miss
@@ -338,7 +426,6 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
   }, [draw, getHoopPos, isDark, onGameEnd, resetBall]);
 
   const startGame = useCallback(() => {
-    const { w } = getCanvasSize();
     stateRef.current = {
       score: 0,
       streak: 0,
@@ -364,7 +451,6 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
     ball.vy = -Math.sqrt(Math.abs(dy)) * 0.95;
   }, []);
 
-  // Pointer events
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
     const scaleX = canvasRef.current!.width / rect.width;
@@ -396,7 +482,6 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [gameLoop, resetBall]);
 
-  // Resize canvas to container
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -404,9 +489,7 @@ export default function BasketballGame({ onGameEnd, roomMode }: Props) {
       const rect = canvas.parentElement!.getBoundingClientRect();
       canvas.width = Math.floor(rect.width);
       canvas.height = Math.floor(Math.min(rect.height, window.innerHeight * 0.65));
-      // Re-center ball and hoop after resize
-      const state = stateRef.current;
-      state.hoopX = 0.5;
+      stateRef.current.hoopX = 0.5;
       resetBall();
     };
     resize();
