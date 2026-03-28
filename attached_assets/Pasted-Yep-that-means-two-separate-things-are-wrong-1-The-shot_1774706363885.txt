@@ -1,0 +1,285 @@
+Yep — that means **two separate things are wrong**:
+
+## 1. The shot is reaching the hoop too early horizontally
+
+So the ball is still on its **way up** when it gets to the rim.
+
+That makes it look like:
+
+* straight line toward rim
+* then tiny dip
+* not a real “up, over, down” arc
+
+For a proper basketball shot, the ball should usually:
+
+* go up first,
+* reach its highest point **before or around the hoop area**,
+* then come down **through** the hoop.
+
+Right now your ball’s **horizontal travel is too fast compared to its vertical motion**.
+
+---
+
+## 2. Your score detection is probably too loose
+
+If “touching the net” counts, then you’re likely scoring based on:
+
+* ball entering a big box under the rim, or
+* ball touching net area, or
+* ball center crossing some line without checking true hoop entry
+
+That means it’s awarding points even when the ball didn’t really go through the ring opening.
+
+---
+
+# Why the arc looks wrong
+
+A shot is controlled by **vx** and **vy**:
+
+* `vx` = how fast it moves toward the hoop
+* `vy` = how fast it rises first, then falls from gravity
+
+If `vx` is too strong, the ball gets to the rim before gravity has had enough time to create a visible arch.
+
+So even if your `vy` is mathematically “enough,” visually it still looks wrong because:
+
+```text
+too much vx + not enough flight time = flat shot
+```
+
+What you want is more like:
+
+```text
+enough upward velocity
++
+slower travel to hoop
+=
+visible rainbow arc
+```
+
+---
+
+# The real issue in plain English
+
+Your current shot probably does this:
+
+```text
+launch
+→ move to rim quickly
+→ barely rises
+→ hits rim while still rising
+→ falls through
+```
+
+But you want:
+
+```text
+launch
+→ rise clearly above rim
+→ begin descending near hoop
+→ pass through hoop from above
+```
+
+---
+
+# What needs to happen physically
+
+For the ball to look correct:
+
+### At the rim area, the ball should already be descending
+
+Meaning:
+
+```text
+vy > 0
+```
+
+if downward is positive in your system.
+
+So the rim contact should happen **after the peak**, not before it.
+
+If the ball reaches rim X while `vy` is still negative, it is still rising, which creates that ugly “climbing into the rim” look.
+
+---
+
+# Fix 1: reduce horizontal speed
+
+Your `vx` is probably too aggressive.
+
+If you currently do something like:
+
+```ts
+ball.vx = dx * POWER_SCALE;
+```
+
+then `POWER_SCALE` may be too high.
+
+Try reducing horizontal power so the ball has more time to rise and fall before it reaches the rim.
+
+Conceptually:
+
+```text
+less vx = more hang time before rim
+```
+
+That alone can massively improve the arc.
+
+---
+
+# Fix 2: make scoring only happen on a true downward pass through the hoop
+
+A real score should only count if:
+
+* the ball is **falling**
+* the ball’s center passes **through the hoop opening**
+* it crosses from **above the rim plane to below it**
+* and it is **between the left and right inner rim bounds**
+
+Not just touching net.
+
+---
+
+# Proper score logic
+
+A good scoring rule is:
+
+```text
+Count score only if:
+1. ball was above rim last frame
+2. ball is below rim this frame
+3. ball is falling
+4. ball center is inside rim opening horizontally
+```
+
+That means:
+
+```text
+previousBallY < rimY
+currentBallY >= rimY
+velocityY > 0
+ballCenterX between innerLeftRim and innerRightRim
+```
+
+That prevents:
+
+* side touches
+* net grazes
+* weird upward counts
+* fake scores off the outside
+
+---
+
+# Why “touching the net” scores right now
+
+Because your score zone is probably too low or too wide.
+
+The net is below the rim.
+So if the game says “ball entered score box below hoop,” then even a bad shot can trigger a score.
+
+That is not how the Messenger game feel works.
+
+The score should be detected at the **rim plane**, not the net body.
+
+---
+
+# Messenger-style feel
+
+The Messenger-style illusion is basically:
+
+### Good shot behavior
+
+* ball rises clearly
+* goes above the rim
+* comes down through hoop
+* front rim hides part of ball on way down
+* score only triggers on descending entry
+
+### Bad shot behavior
+
+* hits front rim if too short
+* hits back rim if too deep
+* does not score from touching net
+
+---
+
+# The clean mental model
+
+Your shot has 3 tests:
+
+## A. Arc test
+
+Did the ball rise high enough before hoop contact?
+
+## B. Descent test
+
+Was the ball falling when it reached the hoop?
+
+## C. Hoop opening test
+
+Did it pass through the actual ring opening?
+
+Right now, B and C sound wrong.
+
+---
+
+# What I would change
+
+## Shot tuning
+
+* reduce `vx`
+* keep enough `vy` so peak is above rim
+* aim for ball reaching hoop **after** the peak
+
+## Score detection
+
+Only count if all are true:
+
+```text
+ball is descending
+ball crossed rim height from above to below
+ball center is inside inner rim width
+score not already counted for this shot
+```
+
+---
+
+# Simple pseudocode
+
+```text
+IF shot is active
+    update x by vx
+    update y by vy
+    update vy by gravity
+
+IF previousY < rimY
+AND currentY >= rimY
+AND vy > 0
+AND ballCenterX > rimInnerLeft
+AND ballCenterX < rimInnerRight
+AND scoreNotYetCounted
+    count score
+```
+
+---
+
+# Even more important check
+
+You should also confirm this:
+
+```text
+When the ball reaches rimX,
+is it still going upward?
+```
+
+If yes, that’s the reason the shot looks like it’s going straight into the rim.
+
+---
+
+# One-sentence diagnosis
+
+Your ball is reaching the hoop **before the top of its arc**, and your score check is **counting net-area contact instead of true downward hoop entry**.
+
+If you want, I can now give you:
+
+* an exact “Messenger-style” shot formula for `vx` and `vy`
+* and a proper rim-only score detection snippet in TypeScript.

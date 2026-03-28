@@ -50,7 +50,7 @@ interface Props {
 const GRAVITY         = 0.42;
 const RIM_THICKNESS   = 8;
 const MAX_MISSES      = 3;
-const POWER_SCALE     = 0.022;
+const POWER_SCALE     = 0.014;
 const NET_BASE_H      = 24;     // 1.5× original 16px
 const FLOOR_Y_RATIO   = 0.91;   // floor line at 91% of canvas height
 
@@ -418,10 +418,13 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
         if (!ball.scored && !ball.missed) {
 
-          // ── Scoring: ball drops DOWN through rim opening (y crosses below rimY) ─
-          // Ball goes up freely, then scores on the way back down through the hoop.
-          if (ball.vy > 0 && ball.y > rimY && ball.y < rimY + ball.radius * 2.5) {
-            const clearance = ball.radius;
+          // ── Scoring: ball crosses rim plane downward (precise plane-crossing check) ─
+          // prevBallY = ball centre position last frame (before this frame's vy was applied).
+          // Score triggers only the exact frame the centre crosses rimY while descending
+          // and while horizontally inside the hoop opening. Eliminates net-graze scores.
+          const prevBallY = ball.y - ball.vy;
+          if (ball.vy > 0 && prevBallY < rimY && ball.y >= rimY) {
+            const clearance = ball.radius * 0.7;
             if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
               ball.scored = true;
               if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y; // lock at hoop depth
@@ -557,14 +560,15 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Screen-height-aware launch power so ball always arcs above the rim.
     // minVy = exact speed needed to reach rim height from floor (continuous kinematics).
     // swipeFrac normalises swipe distance to [0,1] over half the screen height.
-    // power range 0.85..1.30 — gentle tap gets close to rim, hard swipe peaks ~300px above.
+    // power range 1.05..1.40 — gentle tap peaks ~64px above rim, hard swipe ~370px above.
+    // Floor raised from 0.85 so every shot visibly clears the hoop before descending.
     const { h } = getSize();
     const floorY    = Math.floor(h * FLOOR_Y_RATIO);
     const rimY      = h * (BB_TOP_RATIO + BB_HEIGHT_RATIO);
     const distToRim = floorY - rimY;
     const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
     const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (h * 0.5)));
-    const power     = 0.85 + swipeFrac * 0.45;
+    const power     = 1.05 + swipeFrac * 0.35;
 
     ball.active  = true;
     ball.launchY = ball.y;
