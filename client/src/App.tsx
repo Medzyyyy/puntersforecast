@@ -64,6 +64,18 @@ function Router() {
       setPreviousLocation(location);
     }
   }, [location, previousLocation]);
+
+  // Set --app-height to window.innerHeight so the layout uses the true available
+  // height in every context: mobile browser (URL bar excluded), Capacitor app
+  // (no browser chrome at all), and desktop. Falls back to 100dvh via CSS.
+  useEffect(() => {
+    const setAppHeight = () => {
+      document.documentElement.style.setProperty('--app-height', `${window.innerHeight}px`);
+    };
+    setAppHeight();
+    window.addEventListener('resize', setAppHeight);
+    return () => window.removeEventListener('resize', setAppHeight);
+  }, []);
   
   // Hidden pages - no header, no navigation
   const isHiddenFeed = location === "/m7k9p2x8q4n6w3j5";
@@ -78,7 +90,7 @@ function Router() {
   }
 
   return (
-    <div className="flex flex-col overflow-hidden" style={{ height: '100dvh' }}>
+    <div className="flex flex-col overflow-hidden" style={{ height: 'var(--app-height, 100dvh)' }}>
       <AnnouncementBanner />
       <Header onMenuClick={() => setMenuOpen(true)} />
       
