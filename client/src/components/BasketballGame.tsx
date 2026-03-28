@@ -294,10 +294,16 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball on top of everything — perspective scale: large at floor, small at hoop
+    // Ball — perspective scale: 0.75× at hoop, 1.5× at floor.
+    // Once scored, size locks at hoop-scale so it doesn't grow as it falls.
     if (ball) {
-      const perspT  = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
-      const renderR = ball.radius * (1.0 + perspT * 1.0);
+      let renderR: number;
+      if (ball.scored) {
+        renderR = ball.radius * 0.75;
+      } else {
+        const perspT = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
+        renderR = ball.radius * (0.75 + perspT * 0.75);
+      }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
 
