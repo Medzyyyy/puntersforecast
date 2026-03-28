@@ -258,7 +258,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     const strands  = 7;
 
     ctx.strokeStyle = MONO;
-    ctx.lineWidth   = 1.0;
+    ctx.lineWidth   = 1.8;
     ctx.globalAlpha = 0.45;
 
     for (let i = 0; i <= strands; i++) {
