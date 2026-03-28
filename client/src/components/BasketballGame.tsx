@@ -53,6 +53,7 @@ const RIM_THICKNESS   = 8;
 const MAX_MISSES      = 3;
 const POWER_SCALE     = 0.014;
 const NET_BASE_H      = 48;     // doubled net length
+const RIM_COLOR       = "#e63c3c"; // red rim
 const FLOOR_Y_RATIO   = 0.91;   // floor at 91% of the court reference height
 const COURT_H_RATIO   = 1.4;    // court reference height = width × 1.4 (anchors court to bottom, extra height = sky)
 
@@ -209,27 +210,27 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     // Depth oval — sits behind ball
     ctx.beginPath();
     ctx.ellipse(l.centerX, rimY + 4, rimW / 2, 3, 0, 0, Math.PI * 2);
-    ctx.fillStyle = MONO;
-    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = RIM_COLOR;
+    ctx.globalAlpha = 0.2;
     ctx.fill();
     ctx.globalAlpha = 1;
 
     // Full rim bar — drawn before ball so ball passes "through" it
-    ctx.strokeStyle = MONO;
+    ctx.strokeStyle = RIM_COLOR;
     ctx.lineWidth = RIM_THICKNESS;
     ctx.lineCap = "butt";
     ctx.beginPath();
     ctx.moveTo(leftRimX, rimY);
     ctx.lineTo(rightRimX, rimY);
     ctx.stroke();
-  }, [MONO]);
+  }, []);
 
   const drawRimFront = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
     const { leftRimX, rightRimX, rimY } = l;
     const tipR = RIM_THICKNESS / 2;
 
     // Front rim bar — drawn on top of ball so ball appears to go through the hoop
-    ctx.strokeStyle = MONO;
+    ctx.strokeStyle = RIM_COLOR;
     ctx.lineWidth   = RIM_THICKNESS;
     ctx.lineCap     = "butt";
     ctx.globalAlpha = 1;
@@ -239,7 +240,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     ctx.stroke();
 
     // Tip caps at each end
-    ctx.fillStyle = MONO;
+    ctx.fillStyle = RIM_COLOR;
     ctx.beginPath();
     ctx.arc(leftRimX, rimY, tipR, 0, Math.PI * 2);
     ctx.fill();
@@ -247,7 +248,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     ctx.beginPath();
     ctx.arc(rightRimX, rimY, tipR, 0, Math.PI * 2);
     ctx.fill();
-  }, [MONO]);
+  }, []);
 
   const drawNet = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout, swish: number) => {
     const { leftRimX, rightRimX, rimY, rimW, centerX } = l;
@@ -316,7 +317,6 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     }
 
     drawBackboard(ctx, L);
-    drawNet(ctx, L, swish);
     drawRimBack(ctx, L);
 
     // Decay swish each frame
@@ -385,6 +385,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
       // No ball in play — still draw rim front so hoop always looks complete
       drawRimFront(ctx, L);
     }
+
+    // Net drawn last — always in front of ball
+    drawNet(ctx, L, swish);
 
     // Swipe hint
     if (state.phase === "idle" && ball && !ball.active) {
