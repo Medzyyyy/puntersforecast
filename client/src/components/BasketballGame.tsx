@@ -294,9 +294,11 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball on top of everything
+    // Ball on top of everything — perspective scale: large at floor, small at hoop
     if (ball) {
-      drawBall(ctx, ball.x, ball.y, ball.radius, ball.rotation);
+      const perspT  = Math.min(1, Math.max(0, (ball.y - L.rimY) / (floorY - L.rimY)));
+      const renderR = ball.radius * (0.5 + perspT * 0.5);
+      drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
 
     // Swipe hint
@@ -360,11 +362,9 @@ export default function BasketballGame({ onGameEnd }: Props) {
 
         if (!ball.scored && !ball.missed) {
 
-          // ── Scoring: ball center crosses ABOVE rim line going upward ─────────
-          // Requires ball.y < rimY (center above the bar) — prevents false score
-          // from hitting the underside of the rim. Narrow window: within 2.5×radius.
-          if (ball.vy < 0 && ball.y < rimY && ball.y > rimY - ball.radius * 2.5) {
-            // Clearance = ball.radius ensures ball fits physically through the opening
+          // ── Scoring: ball drops DOWN through rim opening (y crosses below rimY) ─
+          // Ball goes up freely, then scores on the way back down through the hoop.
+          if (ball.vy > 0 && ball.y > rimY && ball.y < rimY + ball.radius * 2.5) {
             const clearance = ball.radius;
             if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
               ball.scored = true;
