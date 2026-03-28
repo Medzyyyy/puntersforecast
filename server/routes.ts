@@ -208,21 +208,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ error: "User not found" });
       }
 
-      // Get full power-up inventory from database
-      const inventory = await storage.getPowerUpInventory(userId);
-      const { getPowerUpInfo } = await import("./bounty-rewards");
-      
-      // Map inventory to include display info
-      const inventoryWithInfo = inventory.map(item => ({
-        ...item,
-        ...getPowerUpInfo(item.powerUpType),
-      }));
-
-      // Legacy fields for backwards compatibility + new inventory
+      // Power-ups removed — flat fair scoring, no inventory
       res.json({
-        tripleThreatsAvailable: 0, // Removed in Phase 1
-        streakProtectionsAvailable: user.streakProtectionsUsedToday < 1 ? 1 : 0,
-        inventory: inventoryWithInfo,
+        tripleThreatsAvailable: 0,
+        streakProtectionsAvailable: 0,
+        inventory: [],
       });
     } catch (error: any) {
       console.error("Error fetching power-ups:", error);
@@ -915,117 +905,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "User not found" });
       }
 
-      // Validate and consume tactical power-ups atomically in transaction
+      // Create the pick (no power-ups — flat, fair scoring)
       const { db } = await import("./db");
-      const { powerUpInventory, powerUpActivations, picks } = await import("@shared/schema");
-      const { eq, and, sql, gt } = await import("drizzle-orm");
-      
-      // Inventory-based power-ups (from bounties) - NOT streak_protection which is daily free
-      const inventoryPowerUps: { type: string; flag: boolean }[] = [
-        { type: 'second_chance', flag: validated.usedSecondChance || false },
-        { type: 'insight_peek', flag: validated.usedInsightPeek || false },
-        { type: 'consensus_peek', flag: validated.usedConsensusPeek || false },
-        { type: 'safety_net', flag: validated.usedSafetyNet || false },
-        // NOTE: streak_protection is NOT here - it's a daily free power-up, not from inventory
-      ];
-      
-      const requestedPowerUps = inventoryPowerUps.filter(p => p.flag);
-      
-      // Handle streak_protection separately (daily free, uses user counter not inventory)
-      if (validated.usedStreakProtection) {
-        if (user.streakProtectionsUsedToday >= 1) {
-          return res.status(400).json({ 
-            message: "You've already used your daily streak protection. Try again tomorrow!"
-          });
-        }
-        // Increment the user's streak protection counter
-        await storage.updateUser(userId, { 
-          streakProtectionsUsedToday: user.streakProtectionsUsedToday + 1 
-        });
-      }
-
-      // Use transaction to create pick and consume power-ups atomically
-      try {
-        await db.transaction(async (tx) => {
-          // Validate and lock inventory rows INSIDE transaction
-          for (const powerUp of requestedPowerUps) {
-            // SELECT FOR UPDATE to lock the row and prevent race conditions
-            // IMPORTANT: .limit() must come BEFORE .for('update') for valid SQL
-            const inventory = await tx
-              .select()
-              .from(powerUpInventory)
-              .where(and(
-                eq(powerUpInventory.userId, userId),
-                eq(powerUpInventory.powerUpType, powerUp.type),
-                gt(powerUpInventory.quantity, 0)
-              ))
-              .limit(1)
-              .for('update');
-            
-            if (inventory.length === 0) {
-              throw new Error(`INSUFFICIENT_POWERUP:${powerUp.type}`);
-            }
-          }
-          
-          // Create the pick
-          const pickResult = await tx.insert(picks).values({
-            matchId: validated.matchId,
-            userId,
-            choice: validated.choice,
-            usedStreakProtection: validated.usedStreakProtection || false,
-            usedSecondChance: validated.usedSecondChance || false,
-            usedInsightPeek: validated.usedInsightPeek || false,
-            usedConsensusPeek: validated.usedConsensusPeek || false,
-            usedSafetyNet: validated.usedSafetyNet || false,
-          }).returning();
-          
-          const pickId = pickResult[0].id;
-          
-          // Consume tactical power-ups from inventory and record activations
-          for (const powerUp of requestedPowerUps) {
-            // Conditionally decrement - only if quantity > 0
-            const updateResult = await tx
-              .update(powerUpInventory)
-              .set({ 
-                quantity: sql`quantity - 1`,
-              })
-              .where(and(
-                eq(powerUpInventory.userId, userId),
-                eq(powerUpInventory.powerUpType, powerUp.type),
-                gt(powerUpInventory.quantity, 0)
-              ))
-              .returning();
-            
-            // Assert exactly one row was updated
-            if (updateResult.length !== 1) {
-              throw new Error(`CONSUMPTION_FAILED:${powerUp.type}`);
-            }
-            
-            // Record activation
-            await tx.insert(powerUpActivations).values({
-              userId,
-              pickId,
-              powerUpType: powerUp.type,
-            });
-          }
-        });
-      } catch (error: any) {
-        // Handle power-up specific errors with 400 responses
-        if (error.message?.startsWith('INSUFFICIENT_POWERUP:')) {
-          const powerUpType = error.message.split(':')[1].replace('_', ' ');
-          return res.status(400).json({ 
-            message: `You don't have any ${powerUpType} power-ups. Complete daily bounties to earn more!`
-          });
-        }
-        if (error.message?.startsWith('CONSUMPTION_FAILED:')) {
-          const powerUpType = error.message.split(':')[1].replace('_', ' ');
-          return res.status(400).json({ 
-            message: `Failed to use ${powerUpType} power-up. It may have been used by another request.`
-          });
-        }
-        // Re-throw other errors to be handled by outer catch block
-        throw error;
-      }
+      const { picks } = await import("@shared/schema");
+      await db.insert(picks).values({
+        matchId: validated.matchId,
+        userId,
+        choice: validated.choice,
+        usedStreakProtection: false,
+        usedSecondChance: false,
+        usedInsightPeek: false,
+        usedConsensusPeek: false,
+        usedSafetyNet: false,
+      });
 
       // Generate username if needed
       if (!user.username) {
@@ -1564,20 +1456,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Unauthorized" });
       }
 
-      const { getUserMultiplier } = await import('./rank-system');
-      
-      // Get both weekly and monthly multipliers
-      const weeklyMultiplier = await getUserMultiplier(userId, 'weekly');
-      const monthlyMultiplier = await getUserMultiplier(userId, 'monthly');
-      
-      // Use the higher of the two (max benefit)
-      const effectiveMultiplier = Math.max(weeklyMultiplier, monthlyMultiplier);
-      
+      // Rank multipliers removed — all users earn stars equally
       res.json({
-        weeklyMultiplier,
-        monthlyMultiplier,
-        effectiveMultiplier,
-        boostActive: effectiveMultiplier > 1.0,
+        weeklyMultiplier: 1.0,
+        monthlyMultiplier: 1.0,
+        effectiveMultiplier: 1.0,
+        boostActive: false,
       });
     } catch (error) {
       console.error('Error fetching rank multiplier:', error);
@@ -2184,9 +2068,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       return res.json({
         title: "Daily Machine Bounty",
-        description: "Complete your daily task to earn power-up rewards",
+        description: "Complete your daily task to earn bonus stars",
         isCompleted: hasCompleted,
-        rewardInfo: "Random power-up reward (Common 60%, Rare 30%, Epic 10%)",
+        rewardInfo: "Bonus stars reward (1-3 stars)",
         task: {
           title: taskTitle,
           description: taskDescription,
@@ -2309,8 +2193,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       return res.json({
         success: true,
-        message: "Bounty completed!",
-        reward: result.reward
+        message: `Bounty completed! +${result.reward?.stars ?? 1}★ added to your total.`,
+        reward: result.reward,
       });
     } catch (error: any) {
       console.error('Error completing bounty:', error);

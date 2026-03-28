@@ -22,10 +22,10 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 **Database:** PostgreSQL, hosted on Neon, managed by Drizzle ORM. The schema supports users, teams, matches, predictions, user picks, gamification, chat, and ML-specific tables.
 
 #### Feature Specifications
-*   **Gamification:** A simple, fair star-earning system with adaptive rank-based catch-up mechanics. Flat scoring: correct pick = +1★, wrong pick = 0★ (no penalty) — same for both AGREE and DISAGREE choices. Rank-based multipliers apply to all correct picks for catch-up fairness. Includes a Streak Protection Power-Up and ensures no pay-to-win elements.
+*   **Gamification:** Fully flat and fair star system. Correct pick = +1★, wrong pick = 0★ — identical for all users, no exceptions. No rank multipliers, no streak protection, no power-up inventory. If a user falls behind, they catch up in the next competition on equal footing.
 *   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, and MLB with sport-specific analysis. Users can filter predictions by sport. Projected scores are calculated using sport-specific defaults and injury adjustments. Each sport has tailored AI prompts with appropriate terminology.
 *   **Competitions:** Weekly and Monthly competitions with automated winner capture and leaderboard tracking.
-*   **Daily Bounty:** A single daily task offering random power-up rewards.
+*   **Daily Bounty:** A single daily task rewarding 1-3 bonus stars on completion. No power-ups.
 *   **Social Interaction:** Real-time public match chat, direct messaging, notifications, and a public social feed ("Socials") with anonymous posting, threaded discussions, voting, and admin moderation. The social feed supports sorting by Newest, Oldest, and Most Liked Today.
 *   **Data Management:** Automated cron jobs for data syncing, prediction generation, live score updates, and system resets.
 *   **Betting Lab:** An experimental simulation system for tracking hypothetical betting performance.

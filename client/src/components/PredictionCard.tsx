@@ -479,12 +479,6 @@ interface PredictionData {
   };
 }
 
-interface RankMultiplier {
-  weeklyMultiplier: number;
-  monthlyMultiplier: number;
-  effectiveMultiplier: number;
-  boostActive: boolean;
-}
 
 function useCountdown(targetDate: string) {
   const [timeLeft, setTimeLeft] = useState("");
@@ -536,13 +530,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
     analytics.prediction.view(data.match.id, data.match.league as 'NBA' | 'EPL');
   }, [data.match.id, data.match.league]);
 
-
-  // Fetch user's current rank multiplier with caching
-  const { data: multiplier } = useQuery<RankMultiplier>({
-    queryKey: ['/api/user/rank-multiplier'],
-    enabled: isAuthenticated,
-    staleTime: 60000, // Cache for 1 minute
-  });
 
   // Fetch comment count for badge display (cached to reduce refetches)
   const { data: comments = [] } = useQuery<Array<{ id: string }>>({
@@ -802,18 +789,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
         {!hasPicked && (
           <div className="space-y-4 pt-2">
-            {/* Rank Multiplier Boost Banner */}
-            {multiplier?.boostActive && (
-              <div className="p-3 border border-green-500/50 bg-green-500/10" data-testid="multiplier-boost-banner">
-                <div className="font-mono text-xs font-bold text-center text-green-600 dark:text-green-400">
-                  🚀 {multiplier.effectiveMultiplier}x RANK BOOST ACTIVE
-                </div>
-                <div className="font-mono text-xs text-center text-muted-foreground mt-1">
-                  Your wins earn {multiplier.effectiveMultiplier === 1.15 ? '15%' : '30%'} more stars until tomorrow's freeze
-                </div>
-              </div>
-            )}
-
             {/* AGREE/DISAGREE Buttons */}
             <div className="flex gap-3">
               <Button
@@ -823,11 +798,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 data-testid="button-agree"
               >
                 <div>[ AGREE ]</div>
-                <div className="text-xs opacity-70">
-                  {multiplier?.boostActive 
-                    ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ / 0★` 
-                    : '+1★ / 0★'}
-                </div>
+                <div className="text-xs opacity-70">+1★ / 0★</div>
               </Button>
               <Button
                 variant="secondary"
@@ -837,11 +808,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 data-testid="button-disagree"
               >
                 <div>[ DISAGREE ]</div>
-                <div className="text-xs opacity-70">
-                  {multiplier?.boostActive 
-                    ? `+${Math.ceil(1 * multiplier.effectiveMultiplier)}★ / 0★` 
-                    : '+1★ / 0★'}
-                </div>
+                <div className="text-xs opacity-70">+1★ / 0★</div>
               </Button>
             </div>
           </div>

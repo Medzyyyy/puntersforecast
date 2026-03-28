@@ -16,7 +16,7 @@ export async function updateUserStars(
   isCorrect: boolean,
   choice: "AGREE" | "DISAGREE",
   matchDetails?: { matchId: string; homeTeam: string; awayTeam: string },
-  usedStreakProtection: boolean = false
+  _usedStreakProtection: boolean = false  // kept for call-site compatibility, no longer honoured
 ): Promise<{
   user: User;
   starsDelta: number;
@@ -29,43 +29,25 @@ export async function updateUserStars(
   if (!user) throw new Error("User not found");
 
   const oldRank = normalizeRank(user.rank);
-  let baseStars = 0;
   let newStreak = user.currentStreak;
   let newLosingStreak = user.losingStreak || 0;
 
-  // Flat scoring — both AGREE and DISAGREE are treated equally
-  // Correct: +1★, Wrong: 0★ (no penalties)
+  // Flat scoring — no multipliers, no streak protection, no power-ups
+  // Correct: +1★, Wrong: 0★ (no penalties), same for AGREE and DISAGREE
+  const starsDelta = isCorrect ? 1 : 0;
   if (isCorrect) {
     newStreak = user.currentStreak + 1;
     newLosingStreak = 0;
-    baseStars = 1;
   } else {
-    // Wrong picks: 0★ for all choices
-    if (!usedStreakProtection) {
-      newStreak = 0; // Reset winning streak on loss
-      newLosingStreak = (user.losingStreak || 0) + 1;
-    }
-    baseStars = 0;
+    newStreak = 0;
+    newLosingStreak = (user.losingStreak || 0) + 1;
   }
 
-  // Apply rank-based catch-up multipliers for correct picks
-  // Use Math.ceil to ensure boosts actually award extra stars (1.08x → +1★, not +0★)
-  let multiplier = 1.0;
-  if (isCorrect && baseStars > 0) {
-    const weeklyMult = await getUserMultiplier(userId, "weekly");
-    const monthlyMult = await getUserMultiplier(userId, "monthly");
-    multiplier = Math.max(weeklyMult, monthlyMult);
-  }
-  const starsDelta = multiplier > 1.0 ? Math.ceil(baseStars * multiplier) : baseStars;
-
-  // Update stars (single source of truth)
-  // Clamp to 0 minimum - users can't go negative
   const newStars = Math.max(0, user.stars + starsDelta);
   
   // Calculate actual delta after clamping for ledger transparency
   const actualStarsDelta = newStars - user.stars;
-  const preventedLoss = starsDelta < 0 && actualStarsDelta === 0 ? starsDelta : 0;
-  
+
   // Calculate rank from same stars value users see
   const newRank = calculateRank(newStars);
   const newBestStreak = Math.max(user.bestStreak, newStreak);
@@ -84,20 +66,11 @@ export async function updateUserStars(
     userId,
     matchId: matchDetails?.matchId || null,
     delta: actualStarsDelta,
-    reason: isCorrect 
-      ? `${choice}_WIN` 
-      : `${choice}_LOSS${usedStreakProtection ? '_PROTECTED' : ''}`,
-    metadata: { 
-      baseStars, 
-      multiplier, 
-      choice, 
-      attemptedDelta: starsDelta,
-      actualDelta: actualStarsDelta,
-      preventedLoss: preventedLoss !== 0 ? preventedLoss : undefined
-    },
+    reason: isCorrect ? `${choice}_WIN` : `${choice}_LOSS`,
+    metadata: { choice, delta: actualStarsDelta },
   });
 
-  console.log(`⭐ User ${userId}: ${choice} ${isCorrect ? 'WIN' : 'LOSS'} = ${actualStarsDelta}★ (base: ${baseStars}, mult: ${multiplier}x)`);
+  console.log(`⭐ User ${userId}: ${choice} ${isCorrect ? 'WIN' : 'LOSS'} = ${actualStarsDelta}★`);
   if (matchDetails) {
     if (actualStarsDelta > 0) {
       await notifyStarsEarned(userId, actualStarsDelta, { homeTeam: matchDetails.homeTeam, awayTeam: matchDetails.awayTeam });
