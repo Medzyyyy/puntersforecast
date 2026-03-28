@@ -23,6 +23,7 @@ interface Ball {
   missed: boolean;
   rotation: number;
   bounces: number;   // floor-bounce counter
+  peakY: number;     // highest point reached (min y during flight)
 }
 
 interface HoopLayout {
@@ -125,7 +126,7 @@ export default function BasketballGame({ onGameEnd }: Props) {
       vx: 0, vy: 0,
       radius: r,
       active: false, scored: false, missed: false,
-      rotation: 0, bounces: 0,
+      rotation: 0, bounces: 0, peakY: floorY - r,
     };
   }, [getBallRadius, getFloorY]);
 
@@ -294,25 +295,29 @@ export default function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
-    // Ball — perspective anchored to rim width.
-    // Below rim: grows from rimR (at hoop) → 2.5×rimR (at floor).
-    // Above rim: stays 2.5×rimR, shrinks only in a short approach zone near hoop.
-    // After scoring: locked at rimR so it doesn't grow while falling to floor.
+    // Ball perspective:
+    //  • scored           → locked at rim size
+    //  • below hoop level → grows from rimR (hoop) to 2.5×rimR (floor)
+    //  • above hoop level → full size (2.5×rimR) until the peak,
+    //                       then shrinks linearly as it descends to hoop
     if (ball) {
-      const rimR        = L.rimW / 2;
-      const APPROACH_H  = (floorY - L.rimY) * 0.35;   // shrink starts 35% of hoop-floor above rim
+      const rimR = L.rimW / 2;
       let renderR: number;
       if (ball.scored) {
         renderR = rimR;
       } else if (ball.y >= L.rimY) {
-        // Below rim: scale up with perspective (ease-in)
+        // Below hoop: grows back toward viewer
         const t = Math.min(1, (ball.y - L.rimY) / (floorY - L.rimY));
-        renderR = rimR * (1 + t * t * 1.5);
+        renderR = rimR * (1 + t * 1.5);
       } else {
-        // Above rim: full size, only shrinks in approach zone
-        const distAbove  = L.rimY - ball.y;
-        const farFactor  = Math.min(1, distAbove / APPROACH_H);   // 0 at rim, 1 when far
-        renderR = rimR * (1 + farFactor * farFactor * 1.5);
+        // Above hoop: full size at peak, shrinks on the descent toward the ring
+        const range = L.rimY - ball.peakY;   // distance from peak to hoop
+        if (range > 0) {
+          const postPeakT = Math.min(1, Math.max(0, (ball.y - ball.peakY) / range));
+          renderR = rimR * (1 + (1 - postPeakT) * 1.5);
+        } else {
+          renderR = rimR;   // low shot that never cleared hoop height
+        }
       }
       drawBall(ctx, ball.x, ball.y, renderR, ball.rotation);
     }
@@ -372,6 +377,8 @@ export default function BasketballGame({ onGameEnd }: Props) {
         ball.x        += ball.vx;
         ball.y        += ball.vy;
         ball.rotation += ball.vx * 0.06;
+        // Track highest point reached while going up
+        if (ball.vy < 0) ball.peakY = Math.min(ball.peakY, ball.y);
 
         const L = getHoopLayout();
         const { leftRimX, rightRimX, rimY } = L;
