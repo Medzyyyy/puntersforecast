@@ -125,11 +125,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   useEffect(() => {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
     audioCtxRef.current = ctx;
+    console.log("[Audio] AudioContext created, state:", ctx.state);
     const load = (url: string) =>
       fetch(url)
-        .then(r => r.arrayBuffer())
-        .then(ab => ctx.decodeAudioData(ab))
-        .catch(() => null);
+        .then(r => { console.log("[Audio] fetch", url, r.status); return r.arrayBuffer(); })
+        .then(ab => { console.log("[Audio] decoding", url, ab.byteLength, "bytes"); return ctx.decodeAudioData(ab); })
+        .then(buf => { console.log("[Audio] decoded ok", url, buf.duration.toFixed(2), "s"); return buf; })
+        .catch(err => { console.error("[Audio] load failed", url, err); return null; });
     load(AUDIO_FILES.swish).then(b  => { swishBufRef.current  = b; });
     load(AUDIO_FILES.rim).then(b    => { rimBufRef.current    = b; });
     load(AUDIO_FILES.bounce).then(b => { bounceBufRef.current = b; });
@@ -138,12 +140,25 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
   const playSound = useCallback((buf: AudioBuffer | null) => {
     const ctx = audioCtxRef.current;
+    console.log("[Audio] playSound called, ctx:", ctx?.state, "buf:", !!buf);
     if (!ctx || !buf) return;
-    if (ctx.state === "suspended") ctx.resume();
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(ctx.destination);
-    src.start(0);
+    const doPlay = () => {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        console.log("[Audio] src.start() ok, ctx:", ctx.state);
+      } catch (e) {
+        console.error("[Audio] src.start() error:", e);
+      }
+    };
+    if (ctx.state === "suspended") {
+      console.log("[Audio] resuming before play");
+      ctx.resume().then(() => { console.log("[Audio] resumed ok"); doPlay(); }).catch(console.error);
+    } else {
+      doPlay();
+    }
   }, []);
 
   // ── helpers ───────────────────────────────────────────────────────────────────
@@ -499,6 +514,19 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     }
     ctx.globalAlpha = 1;
 
+    // Audio debug (temp) — shows ctx state + buffer load count in bottom-left
+    {
+      const actx = audioCtxRef.current;
+      const bufsLoaded = [swishBufRef, rimBufRef, bounceBufRef].filter(r => r.current).length;
+      const label = `SFX: ${actx?.state ?? "none"} [${bufsLoaded}/3]`;
+      ctx.fillStyle   = FG;
+      ctx.globalAlpha = 0.35;
+      ctx.font        = `9px 'Courier New', monospace`;
+      ctx.textAlign   = "left";
+      ctx.fillText(label, 8, h - 8);
+      ctx.globalAlpha = 1;
+    }
+
     // Score display
     const scoreY = L.bbBottom + (floorY - L.bbBottom) * 0.35;
     ctx.fillStyle = FG;
@@ -779,7 +807,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     };
     // Resume AudioContext on first user gesture (browsers suspend it until interaction)
     const ctx = audioCtxRef.current;
-    if (ctx && ctx.state === "suspended") ctx.resume();
+    console.log("[Audio] pointerDown, ctx state:", ctx?.state);
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().then(() => console.log("[Audio] ctx resumed after pointer"));
+    }
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
