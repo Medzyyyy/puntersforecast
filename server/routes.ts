@@ -8191,7 +8191,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (message.type === 'leave_arcade_room') {
           ws.arcadeRoomCode = undefined;
         }
-        
+
+        // Handle ball position broadcast — fan out to other room members only
+        if (message.type === 'arcade_ball_update' && ws.arcadeRoomCode && ws.userId) {
+          const payload = JSON.stringify({
+            type: 'arcade_ball_update',
+            userId: ws.userId,
+            x: message.x,
+            y: message.y,
+            rotation: message.rotation,
+            active: message.active,
+          });
+          wss.clients.forEach(client => {
+            const c = client as ArcadeWebSocket;
+            if (c !== ws && c.readyState === WebSocket.OPEN && c.arcadeRoomCode === ws.arcadeRoomCode) {
+              c.send(payload);
+            }
+          });
+        }
+
         // Handle join chat room
         if (message.type === 'join_chat' && message.matchId) {
           const matchId = message.matchId;

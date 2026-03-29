@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, memo } from "react";
+import type { RefObject } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 import ballPngUrl from "@assets/12867-removebg-preview_1774766895147.png";
 
@@ -43,9 +44,19 @@ interface HoopLayout {
   rimW: number;
 }
 
+export interface GhostBall {
+  userId: string;
+  x: number;
+  y: number;
+  rotation: number;
+  active: boolean;
+}
+
 interface Props {
   onGameEnd: (score: number) => void;
   roomMode?: boolean;
+  ghostBallsRef?: RefObject<GhostBall[]>;
+  onBallUpdate?: (x: number, y: number, rotation: number, active: boolean) => void;
 }
 
 const GRAVITY         = 0.42;
@@ -63,20 +74,21 @@ const BOARD_TO_RIM_RATIO = 3.0;  // board is 3× the rim width (proportional)
 const BB_HEIGHT_RATIO   = 0.22;
 const BB_TOP_RATIO      = 0.06;
 
-const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
+const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, onBallUpdate }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
   const stateRef    = useRef<GameState>({
     score: 0, streak: 0, misses: 0,
     phase: "idle",
     hoopX: 0.5, hoopDir: 1, hoopSpeed: 0,
   });
-  const ballRef     = useRef<Ball | null>(null);
-  const ballImgRef  = useRef<HTMLImageElement | null>(null);
-  const dragRef     = useRef({ startX: 0, startY: 0, active: false });
-  const rafRef      = useRef<number>(0);
-  const flashRef    = useRef<{ color: string; alpha: number } | null>(null);
-  const netSwishRef = useRef<number>(0);
-  const cssSizeRef  = useRef({ w: 320, h: 480 });
+  const ballRef           = useRef<Ball | null>(null);
+  const ballImgRef        = useRef<HTMLImageElement | null>(null);
+  const dragRef           = useRef({ startX: 0, startY: 0, active: false });
+  const rafRef            = useRef<number>(0);
+  const flashRef          = useRef<{ color: string; alpha: number } | null>(null);
+  const netSwishRef       = useRef<number>(0);
+  const cssSizeRef        = useRef({ w: 320, h: 480 });
+  const lastBallEmitRef   = useRef<number>(0); // throttle onBallUpdate to ~15fps
   const { theme }   = useTheme();
 
   const isDark = theme === "dark";
@@ -327,6 +339,21 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     // Floor line
     drawFloor(ctx, w, floorY);
 
+    // ── Ghost balls (other players in room mode) ──────────────────────────────
+    if (ghostBallsRef) {
+      const ghosts = ghostBallsRef.current;
+      if (ghosts && ghosts.length > 0) {
+        const ghostR = Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
+        ctx.globalAlpha = 0.45;
+        for (const ghost of ghosts) {
+          if (ghost.active) {
+            drawBall(ctx, ghost.x, ghost.y, ghostR * 2, ghost.rotation);
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // Ball perspective + conditional layer switch
     //
     // SIZE — single continuous S-curve, no phase boundaries:
@@ -427,7 +454,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     ctx.textAlign = "center";
     ctx.fillText(String(state.score), w / 2, scoreY);
 
-  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor]);
+  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
@@ -572,9 +599,18 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
       }
     }
 
+    // ── Emit ball position to room (throttled to ~15fps) ─────────────────────
+    if (onBallUpdate && ball) {
+      const now = performance.now();
+      if (now - lastBallEmitRef.current >= 67) {
+        lastBallEmitRef.current = now;
+        onBallUpdate(ball.x, ball.y, ball.rotation, ball.active);
+      }
+    }
+
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, isDark, onGameEnd, resetBall]);
+  }, [draw, getHoopLayout, isDark, onGameEnd, resetBall, onBallUpdate]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 

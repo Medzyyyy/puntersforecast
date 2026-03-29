@@ -5,7 +5,7 @@ import { apiRequest, buildUrl } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Button } from "@/components/ui/button";
-import BasketballGame from "@/components/BasketballGame";
+import BasketballGame, { type GhostBall } from "@/components/BasketballGame";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Gamepad2, Trophy, Users, X, Copy, ArrowLeft, Play as PlayIcon, ChevronUp, ChevronDown, UserPlus } from "lucide-react";
@@ -92,7 +92,11 @@ export default function Play() {
   const queryClient = useQueryClient();
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [, setLocation] = useLocation();
-  const { lastMessage, joinArcadeRoom, leaveArcadeRoom } = useWebSocket();
+  const { lastMessage, joinArcadeRoom, leaveArcadeRoom, sendMessage, addBallUpdateListener, removeBallUpdateListener } = useWebSocket();
+
+  // Ghost balls: other players' ball positions received via WS (never causes re-renders)
+  const ghostBallsMapRef = useRef<Map<string, GhostBall>>(new Map());
+  const ghostBallsRef = useRef<GhostBall[]>([]);
 
   // screenRef lets the poll interval read the current screen without being in its dep-array,
   // preventing a stale closure while also not recreating the interval on every render.
@@ -159,6 +163,30 @@ export default function Play() {
       pollRoom(room.room_code);
     }
   }, [lastMessage, screen, roomSubmitted, pollRoom]);
+
+  // Receive ghost ball positions from other players (high-frequency, bypasses React state)
+  useEffect(() => {
+    if (screen !== "playing-room") {
+      // Clear ghost balls when not in a room game
+      ghostBallsMapRef.current.clear();
+      ghostBallsRef.current = [];
+      return;
+    }
+    const handler = (msg: { userId?: string; x?: number; y?: number; rotation?: number; active?: boolean }) => {
+      const { userId, x, y, rotation, active } = msg;
+      if (!userId || userId === user?.id) return;
+      if (x === undefined || y === undefined || rotation === undefined) return;
+      ghostBallsMapRef.current.set(userId, { userId, x, y, rotation, active: active ?? false });
+      ghostBallsRef.current = Array.from(ghostBallsMapRef.current.values());
+    };
+    addBallUpdateListener(handler as Parameters<typeof addBallUpdateListener>[0]);
+    return () => removeBallUpdateListener(handler as Parameters<typeof removeBallUpdateListener>[0]);
+  }, [screen, user?.id, addBallUpdateListener, removeBallUpdateListener]);
+
+  // Send this player's ball position to the room (called by BasketballGame ~15fps)
+  const handleBallUpdate = useCallback((x: number, y: number, rotation: number, active: boolean) => {
+    sendMessage({ type: "arcade_ball_update", x, y, rotation, active });
+  }, [sendMessage]);
 
   // Handle ?room= URL param — attempt direct join or pre-fill join form
   useEffect(() => {
@@ -424,7 +452,12 @@ export default function Play() {
         </div>
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex-1 relative overflow-hidden">
-            <BasketballGame onGameEnd={handleRoomGameEnd} roomMode />
+            <BasketballGame
+              onGameEnd={handleRoomGameEnd}
+              roomMode
+              ghostBallsRef={ghostBallsRef}
+              onBallUpdate={handleBallUpdate}
+            />
 
             {/* Game Over overlay — shown after the user strikes out */}
             {roomSubmitted && (

@@ -10,7 +10,8 @@ type WebSocketMessageType =
   | "arcade_invite"
   | "arcade_room_update"
   | "arcade_room_start"
-  | "arcade_rematch";
+  | "arcade_rematch"
+  | "arcade_ball_update";
 
 export interface WebSocketMessage {
   type: WebSocketMessageType;
@@ -19,6 +20,12 @@ export interface WebSocketMessage {
   roomCode?: string;
   inviterName?: string;
   room?: unknown;
+  // ball position fields (arcade_ball_update)
+  userId?: string;
+  x?: number;
+  y?: number;
+  rotation?: number;
+  active?: boolean;
 }
 
 type Listener = (msg: WebSocketMessage) => void;
@@ -38,12 +45,18 @@ function getWebSocketUrl(): string {
 let sharedWs: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<Listener>();
+// High-frequency listeners for ball position updates — bypass React state to avoid re-renders
+const ballUpdateListeners = new Set<Listener>();
 let connectedCallbacks = new Set<(connected: boolean) => void>();
 let onlineCountCallbacks = new Set<(count: number) => void>();
 let userCountCallbacks = new Set<(matchId: string, count: number) => void>();
 
 function notifyListeners(msg: WebSocketMessage) {
   listeners.forEach(fn => fn(msg));
+}
+
+function notifyBallUpdate(msg: WebSocketMessage) {
+  ballUpdateListeners.forEach(fn => fn(msg));
 }
 
 function notifyConnected(connected: boolean) {
@@ -76,6 +89,12 @@ function connectSingleton() {
   ws.onmessage = (event: MessageEvent) => {
     try {
       const msg = JSON.parse(event.data as string) as WebSocketMessage;
+      // Ball position updates are high-frequency — route to dedicated listeners only
+      // to avoid triggering React state updates (which would cause re-renders at 15fps)
+      if (msg.type === "arcade_ball_update") {
+        notifyBallUpdate(msg);
+        return;
+      }
       if (msg.type === "user_count" && msg.data && typeof (msg.data as Record<string, unknown>).matchId === "string") {
         const d = msg.data as { matchId: string; count: number };
         notifyUserCount(d.matchId, d.count);
@@ -168,6 +187,14 @@ export function useWebSocket() {
     sendRaw({ type: "leave_arcade_room" });
   }, [sendRaw]);
 
+  const addBallUpdateListener = useCallback((fn: Listener) => {
+    ballUpdateListeners.add(fn);
+  }, []);
+
+  const removeBallUpdateListener = useCallback((fn: Listener) => {
+    ballUpdateListeners.delete(fn);
+  }, []);
+
   // Call after login to rebind userId on the existing socket
   const identifyUser = useCallback(() => {
     sendRaw({ type: "identify" });
@@ -189,5 +216,7 @@ export function useWebSocket() {
     getUserCount,
     userCounts,
     onlineCount,
+    addBallUpdateListener,
+    removeBallUpdateListener,
   };
 }
