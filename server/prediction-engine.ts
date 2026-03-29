@@ -20,7 +20,7 @@ import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
 import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB } from "./services/mlb-stats";
 import { getNBAAdvancedStats, getNFLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats } from "./services/espn-advanced-stats";
-import { getMLBAdvancedStats, type MLBAdvancedStats } from "./services/mlb-advanced-stats";
+import { getBaseballSavantStats, type BaseballSavantStats } from "./services/baseball-savant";
 import { 
   fetchNBANews, 
   fetchEPLNews, 
@@ -714,19 +714,38 @@ ${(() => {
   if (homeInjury < 60) hooks.push(`🚨 ${homeTeam.name} heavily depleted: health score ${homeInjury.toFixed(0)}/100 — this is a major impact on their game`);
   if (awayInjury < 60) hooks.push(`🚨 ${awayTeam.name} heavily depleted: health score ${awayInjury.toFixed(0)}/100 — this is a major impact on their game`);
 
-  // ESPN live season advanced stats hooks
+  // ESPN live season advanced stats: ORTG, DRTG, TS%, Pace, AST/TOV
   if (homeAdvanced && awayAdvanced) {
-    const ppgDiff = Math.abs(homeAdvanced.ppg - awayAdvanced.ppg);
-    if (ppgDiff > 3) hooks.push(`📊 Season PPG: ${homeAdvanced.ppg > awayAdvanced.ppg ? homeTeam.name : awayTeam.name} averaging ${Math.max(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} pts/game vs ${Math.min(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} — ${ppgDiff > 8 ? 'a dominant scoring gap this season' : 'a consistent offensive output edge'}`);
+    // Offensive Rating (per 100 possessions)
+    if (homeAdvanced.ortg > 0 && awayAdvanced.ortg > 0) {
+      const ortgDiff = Math.abs(homeAdvanced.ortg - awayAdvanced.ortg);
+      if (ortgDiff > 3) hooks.push(`📊 Offensive Rating: ${homeAdvanced.ortg > awayAdvanced.ortg ? homeTeam.name : awayTeam.name} ORTG ${Math.max(homeAdvanced.ortg, awayAdvanced.ortg).toFixed(1)} vs ${Math.min(homeAdvanced.ortg, awayAdvanced.ortg).toFixed(1)} per 100 possessions — ${ortgDiff > 8 ? 'a dominant scoring efficiency gap' : 'a consistent offensive quality edge'}`);
+    }
+    // Defensive Rating (per 100 possessions)
+    if (homeAdvanced.drtg > 0 && awayAdvanced.drtg > 0) {
+      const drtgDiff = Math.abs(homeAdvanced.drtg - awayAdvanced.drtg);
+      if (drtgDiff > 3) hooks.push(`🛡️ Defensive Rating: ${homeAdvanced.drtg < awayAdvanced.drtg ? homeTeam.name : awayTeam.name} DRTG ${Math.min(homeAdvanced.drtg, awayAdvanced.drtg).toFixed(1)} vs ${Math.max(homeAdvanced.drtg, awayAdvanced.drtg).toFixed(1)} — ${drtgDiff > 7 ? 'a massive defensive suppression gap' : 'a measurable ability to limit opponent scoring'}`);
+    }
+    // Net Rating (ORTG − DRTG) — overall dominance
+    if (homeAdvanced.netRtg !== 0 && awayAdvanced.netRtg !== 0) {
+      const netDiff = Math.abs(homeAdvanced.netRtg - awayAdvanced.netRtg);
+      if (netDiff > 5) hooks.push(`⚖️ Net Rating: ${homeAdvanced.netRtg > awayAdvanced.netRtg ? homeTeam.name : awayTeam.name} net ${(Math.max(homeAdvanced.netRtg, awayAdvanced.netRtg) > 0 ? '+' : '')}${Math.max(homeAdvanced.netRtg, awayAdvanced.netRtg).toFixed(1)} vs ${(Math.min(homeAdvanced.netRtg, awayAdvanced.netRtg) > 0 ? '+' : '')}${Math.min(homeAdvanced.netRtg, awayAdvanced.netRtg).toFixed(1)} — overall two-way dominance advantage`);
+    }
+    // True Shooting %
     const tsDiff = Math.abs(homeAdvanced.tsPercent - awayAdvanced.tsPercent);
-    if (tsDiff > 2) hooks.push(`🎯 True Shooting%: ${homeAdvanced.tsPercent > awayAdvanced.tsPercent ? homeTeam.name : awayTeam.name} TS% ${Math.max(homeAdvanced.tsPercent, awayAdvanced.tsPercent).toFixed(1)}% vs ${Math.min(homeAdvanced.tsPercent, awayAdvanced.tsPercent).toFixed(1)}% — ${tsDiff > 5 ? 'a massive scoring efficiency gap' : 'a measurable shot quality edge'}`);
+    if (tsDiff > 2) hooks.push(`🎯 True Shooting%: ${homeAdvanced.tsPercent > awayAdvanced.tsPercent ? homeTeam.name : awayTeam.name} TS% ${Math.max(homeAdvanced.tsPercent, awayAdvanced.tsPercent).toFixed(1)}% vs ${Math.min(homeAdvanced.tsPercent, awayAdvanced.tsPercent).toFixed(1)}% — ${tsDiff > 5 ? 'a massive shot quality gap across the entire season' : 'a measurable scoring efficiency edge'}`);
+    // Pace
+    const paceDiff = Math.abs(homeAdvanced.pace - awayAdvanced.pace);
+    if (paceDiff > 4) hooks.push(`⚡ Pace mismatch: ${homeAdvanced.pace > awayAdvanced.pace ? homeTeam.name : awayTeam.name} plays at ${Math.max(homeAdvanced.pace, awayAdvanced.pace).toFixed(1)} possessions/game vs ${Math.min(homeAdvanced.pace, awayAdvanced.pace).toFixed(1)} — ${paceDiff > 8 ? 'a dramatic tempo clash that favors the faster team in transitions' : 'a tempo difference that can exploit defensive recovery time'}`);
+    // AST/TOV
     const ratDiff = Math.abs(homeAdvanced.astTovRatio - awayAdvanced.astTovRatio);
-    if (ratDiff > 0.3) hooks.push(`🔄 Ball movement: ${homeAdvanced.astTovRatio > awayAdvanced.astTovRatio ? homeTeam.name : awayTeam.name} AST/TOV ratio ${Math.max(homeAdvanced.astTovRatio, awayAdvanced.astTovRatio).toFixed(2)} vs ${Math.min(homeAdvanced.astTovRatio, awayAdvanced.astTovRatio).toFixed(2)} — ${ratDiff > 0.6 ? 'one team moves the ball far more efficiently' : 'a meaningful creation vs turnover edge'}`);
+    if (ratDiff > 0.3) hooks.push(`🔄 AST/TOV ratio: ${homeAdvanced.astTovRatio > awayAdvanced.astTovRatio ? homeTeam.name : awayTeam.name} ratio ${Math.max(homeAdvanced.astTovRatio, awayAdvanced.astTovRatio).toFixed(2)} vs ${Math.min(homeAdvanced.astTovRatio, awayAdvanced.astTovRatio).toFixed(2)} — ${ratDiff > 0.6 ? 'one team moves the ball far more efficiently' : 'a meaningful ball-movement and care quality edge'}`);
   } else if (homeAdvanced || awayAdvanced) {
     const adv = homeAdvanced || awayAdvanced!;
     const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
-    if (adv.ppg > 115) hooks.push(`📊 ${teamName} season scoring: ${adv.ppg.toFixed(1)} PPG — elite offensive output this season`);
+    if (adv.ortg > 115) hooks.push(`📊 ${teamName} ORTG ${adv.ortg.toFixed(1)} — elite offensive production per 100 possessions`);
     if (adv.tsPercent > 60) hooks.push(`🎯 ${teamName} TS% ${adv.tsPercent.toFixed(1)}% — top-tier scoring efficiency`);
+    if (adv.netRtg > 5) hooks.push(`⚖️ ${teamName} net rating +${adv.netRtg.toFixed(1)} — genuinely elite two-way team this season`);
   }
 
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
@@ -989,20 +1008,33 @@ ${(() => {
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster health: ${homeInjury.toFixed(0)}/100 — key players missing from their lineup`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster health: ${awayInjury.toFixed(0)}/100 — key players missing from their lineup`);
 
-  // ESPN live season advanced stats hooks for NFL
+  // ESPN live season advanced stats hooks for NFL: PPG, yards/play, 3rd down, turnover diff
   if (homeAdvanced && awayAdvanced) {
     const ppgDiff = Math.abs(homeAdvanced.ppg - awayAdvanced.ppg);
     if (ppgDiff > 3) hooks.push(`📊 Season scoring: ${homeAdvanced.ppg > awayAdvanced.ppg ? homeTeam.name : awayTeam.name} averaging ${Math.max(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} PPG vs ${Math.min(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} — ${ppgDiff > 7 ? 'a dominant touchdown production gap' : 'a consistent offensive output edge'}`);
+    // Yards per play is the correct efficiency metric (not yards per game)
+    if (homeAdvanced.yardsPerPlay > 0 && awayAdvanced.yardsPerPlay > 0) {
+      const yppDiff = Math.abs(homeAdvanced.yardsPerPlay - awayAdvanced.yardsPerPlay);
+      if (yppDiff > 0.3) hooks.push(`📏 Yards per play: ${homeAdvanced.yardsPerPlay > awayAdvanced.yardsPerPlay ? homeTeam.name : awayTeam.name} generates ${Math.max(homeAdvanced.yardsPerPlay, awayAdvanced.yardsPerPlay).toFixed(2)} yds/play vs ${Math.min(homeAdvanced.yardsPerPlay, awayAdvanced.yardsPerPlay).toFixed(2)} — ${yppDiff > 0.7 ? 'a dominant offensive efficiency gap on every snap' : 'a meaningful play-by-play offensive quality edge'}`);
+    }
     const thirdDiff = Math.abs(homeAdvanced.thirdDownConvPct - awayAdvanced.thirdDownConvPct);
-    if (thirdDiff > 4) hooks.push(`🏈 3rd down efficiency: ${homeAdvanced.thirdDownConvPct > awayAdvanced.thirdDownConvPct ? homeTeam.name : awayTeam.name} converts ${Math.max(homeAdvanced.thirdDownConvPct, awayAdvanced.thirdDownConvPct).toFixed(1)}% vs ${Math.min(homeAdvanced.thirdDownConvPct, awayAdvanced.thirdDownConvPct).toFixed(1)}% — ${thirdDiff > 10 ? 'one offense extends drives far more efficiently' : 'a meaningful sustained-drive advantage'}`);
+    if (thirdDiff > 4) hooks.push(`🏈 3rd-down rate: ${homeAdvanced.thirdDownConvPct > awayAdvanced.thirdDownConvPct ? homeTeam.name : awayTeam.name} converts ${Math.max(homeAdvanced.thirdDownConvPct, awayAdvanced.thirdDownConvPct).toFixed(1)}% vs ${Math.min(homeAdvanced.thirdDownConvPct, awayAdvanced.thirdDownConvPct).toFixed(1)}% — ${thirdDiff > 10 ? 'one offense extends drives far more efficiently' : 'a meaningful sustained-drive advantage'}`);
     const toDiff = homeAdvanced.turnoverDifferential - awayAdvanced.turnoverDifferential;
-    if (Math.abs(toDiff) >= 4) hooks.push(`🔄 Turnover margin: ${toDiff > 0 ? homeTeam.name : awayTeam.name} has a ${Math.abs(toDiff) >= 0 ? '+' : ''}${toDiff > 0 ? homeAdvanced.turnoverDifferential : awayAdvanced.turnoverDifferential} turnover differential vs ${toDiff > 0 ? awayAdvanced.turnoverDifferential : homeAdvanced.turnoverDifferential} — ${Math.abs(toDiff) >= 8 ? 'a massive ball security and takeaway contrast' : 'a real edge in the turnover battle'}`);
-    const ypgDiff = Math.abs(homeAdvanced.yardsPerGame - awayAdvanced.yardsPerGame);
-    if (ypgDiff > 30) hooks.push(`📏 Total offense: ${homeAdvanced.yardsPerGame > awayAdvanced.yardsPerGame ? homeTeam.name : awayTeam.name} gaining ${Math.max(homeAdvanced.yardsPerGame, awayAdvanced.yardsPerGame).toFixed(0)} yards/game vs ${Math.min(homeAdvanced.yardsPerGame, awayAdvanced.yardsPerGame).toFixed(0)} — ${ypgDiff > 60 ? 'a dominant field advantage' : 'a consistent yardage edge this season'}`);
+    if (Math.abs(toDiff) >= 4) {
+      const betterTeam = toDiff > 0 ? homeTeam.name : awayTeam.name;
+      const betterVal = toDiff > 0 ? homeAdvanced.turnoverDifferential : awayAdvanced.turnoverDifferential;
+      const worseVal = toDiff > 0 ? awayAdvanced.turnoverDifferential : homeAdvanced.turnoverDifferential;
+      hooks.push(`🔄 Turnover margin: ${betterTeam} at ${betterVal > 0 ? '+' : ''}${betterVal} vs ${worseVal > 0 ? '+' : ''}${worseVal} — ${Math.abs(toDiff) >= 8 ? 'a massive ball security and takeaway contrast' : 'a real edge in the turnover battle'}`);
+    }
+    if (homeAdvanced.rushingYardsPerGame > 0 && awayAdvanced.rushingYardsPerGame > 0) {
+      const rushDiff = Math.abs(homeAdvanced.rushingYardsPerGame - awayAdvanced.rushingYardsPerGame);
+      if (rushDiff > 35) hooks.push(`🏃 Ground game: ${homeAdvanced.rushingYardsPerGame > awayAdvanced.rushingYardsPerGame ? homeTeam.name : awayTeam.name} runs for ${Math.max(homeAdvanced.rushingYardsPerGame, awayAdvanced.rushingYardsPerGame).toFixed(0)} yds/game vs ${Math.min(homeAdvanced.rushingYardsPerGame, awayAdvanced.rushingYardsPerGame).toFixed(0)} — ${rushDiff > 70 ? 'a dominant ground game that controls clock and field position' : 'a clear rushing productivity advantage'}`);
+    }
   } else if (homeAdvanced || awayAdvanced) {
     const adv = homeAdvanced || awayAdvanced!;
     const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
     if (adv.ppg > 25) hooks.push(`📊 ${teamName}: ${adv.ppg.toFixed(1)} PPG this season — one of the more productive offenses in the league`);
+    if (adv.yardsPerPlay > 6.0) hooks.push(`📏 ${teamName}: ${adv.yardsPerPlay.toFixed(2)} yards per play — elite offensive efficiency this season`);
     if (adv.thirdDownConvPct > 42) hooks.push(`🏈 ${teamName}: ${adv.thirdDownConvPct.toFixed(1)}% 3rd down conversion — elite drive extension`);
   }
 
@@ -1029,7 +1061,7 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
-function buildMLBAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: MLBAdvancedStats | null, awayAdvanced?: MLBAdvancedStats | null): string {
+function buildMLBAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: BaseballSavantStats | null, awayAdvanced?: BaseballSavantStats | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -1119,29 +1151,26 @@ ${(() => {
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster: health ${homeInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster: health ${awayInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
 
-  // MLB Stats API advanced stats hooks (ERA, WHIP, OPS)
+  // Baseball Savant Statcast hooks (pitcher xERA, batter xwOBA, barrel rate)
   if (homeAdvanced && awayAdvanced) {
-    const homeOps = parseFloat(homeAdvanced.ops) || 0;
-    const awayOps = parseFloat(awayAdvanced.ops) || 0;
-    const opsDiff = Math.abs(homeOps - awayOps);
-    if (opsDiff > 0.030) hooks.push(`⚾ Lineup OPS: ${homeOps > awayOps ? homeTeam.name : awayTeam.name} batters posting ${Math.max(homeOps, awayOps).toFixed(3)} OPS vs ${Math.min(homeOps, awayOps).toFixed(3)} — ${opsDiff > 0.060 ? 'a dominant run-production advantage' : 'a measurable hitting edge this season'}`);
-    const homeEra = parseFloat(homeAdvanced.era) || 0;
-    const awayEra = parseFloat(awayAdvanced.era) || 0;
-    const eraDiff = Math.abs(homeEra - awayEra);
-    if (eraDiff > 0.40) hooks.push(`🎯 Pitching ERA: ${homeEra < awayEra ? homeTeam.name : awayTeam.name} staff ERA ${Math.min(homeEra, awayEra).toFixed(2)} vs ${Math.max(homeEra, awayEra).toFixed(2)} — ${eraDiff > 1.0 ? 'a massive run prevention gap' : 'a clear pitching quality advantage'}`);
-    const homeWhip = parseFloat(homeAdvanced.whip) || 0;
-    const awayWhip = parseFloat(awayAdvanced.whip) || 0;
-    const whipDiff = Math.abs(homeWhip - awayWhip);
-    if (whipDiff > 0.10) hooks.push(`📏 WHIP: ${homeWhip < awayWhip ? homeTeam.name : awayTeam.name} WHIP ${Math.min(homeWhip, awayWhip).toFixed(2)} vs ${Math.max(homeWhip, awayWhip).toFixed(2)} — ${whipDiff > 0.20 ? 'a dominant baserunner suppression edge' : 'one rotation is keeping runners off base more consistently'}`);
-    const rDiff = Math.abs(homeAdvanced.runsPerGame - awayAdvanced.runsPerGame);
-    if (rDiff > 0.4) hooks.push(`📊 Run production: ${homeAdvanced.runsPerGame > awayAdvanced.runsPerGame ? homeTeam.name : awayTeam.name} averaging ${Math.max(homeAdvanced.runsPerGame, awayAdvanced.runsPerGame).toFixed(1)} runs/game vs ${Math.min(homeAdvanced.runsPerGame, awayAdvanced.runsPerGame).toFixed(1)} — ${rDiff > 1.0 ? 'a significant scoring gap across the season' : 'one lineup is consistently manufacturing more runs'}`);
+    if (homeAdvanced.pitcherXEra > 0 && awayAdvanced.pitcherXEra > 0) {
+      const eraDiff = Math.abs(homeAdvanced.pitcherXEra - awayAdvanced.pitcherXEra);
+      if (eraDiff > 0.30) hooks.push(`🎯 Pitcher xERA: ${homeAdvanced.pitcherXEra < awayAdvanced.pitcherXEra ? homeTeam.name : awayTeam.name} staff xERA ${Math.min(homeAdvanced.pitcherXEra, awayAdvanced.pitcherXEra).toFixed(2)} vs ${Math.max(homeAdvanced.pitcherXEra, awayAdvanced.pitcherXEra).toFixed(2)} — ${eraDiff > 0.80 ? 'a dominant expected run prevention gap (Statcast-based)' : 'one rotation is genuinely suppressing expected runs more effectively'}`);
+    }
+    if (homeAdvanced.batterXwOba > 0 && awayAdvanced.batterXwOba > 0) {
+      const xwobaDiff = Math.abs(homeAdvanced.batterXwOba - awayAdvanced.batterXwOba);
+      if (xwobaDiff > 0.015) hooks.push(`⚾ Batter xwOBA: ${homeAdvanced.batterXwOba > awayAdvanced.batterXwOba ? homeTeam.name : awayTeam.name} lineup xwOBA .${String(Math.round(Math.max(homeAdvanced.batterXwOba, awayAdvanced.batterXwOba) * 1000)).padStart(3, '0')} vs .${String(Math.round(Math.min(homeAdvanced.batterXwOba, awayAdvanced.batterXwOba) * 1000)).padStart(3, '0')} — ${xwobaDiff > 0.030 ? 'a statistically significant expected hitting quality gap' : 'one lineup is producing higher-quality contact this season'}`);
+    }
+    if (homeAdvanced.barrelPct > 0 && awayAdvanced.barrelPct > 0) {
+      const barrelDiff = Math.abs(homeAdvanced.barrelPct - awayAdvanced.barrelPct);
+      if (barrelDiff > 1.5) hooks.push(`💥 Barrel rate: ${homeAdvanced.barrelPct > awayAdvanced.barrelPct ? homeTeam.name : awayTeam.name} barrels ${Math.max(homeAdvanced.barrelPct, awayAdvanced.barrelPct).toFixed(1)}% vs ${Math.min(homeAdvanced.barrelPct, awayAdvanced.barrelPct).toFixed(1)}% — ${barrelDiff > 3.0 ? 'a dominant hard-contact edge that drives scoring' : 'a real power and run-scoring production edge'}`);
+    }
   } else if (homeAdvanced || awayAdvanced) {
     const adv = homeAdvanced || awayAdvanced!;
     const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
-    const era = parseFloat(adv.era) || 0;
-    if (era > 0 && era < 3.5) hooks.push(`🎯 ${teamName} staff ERA ${adv.era} — elite run prevention this season`);
-    const ops = parseFloat(adv.ops) || 0;
-    if (ops > 0.800) hooks.push(`⚾ ${teamName} batting OPS ${adv.ops} — one of the stronger lineups in the league`);
+    if (adv.pitcherXEra > 0 && adv.pitcherXEra < 3.50) hooks.push(`🎯 ${teamName} staff xERA ${adv.pitcherXEra.toFixed(2)} — Statcast projects elite run prevention`);
+    if (adv.batterXwOba > 0.340) hooks.push(`⚾ ${teamName} lineup xwOBA .${String(Math.round(adv.batterXwOba * 1000)).padStart(3, '0')} — elite expected contact quality`);
+    if (adv.barrelPct > 10) hooks.push(`💥 ${teamName} barrel rate ${adv.barrelPct.toFixed(1)}% — top-tier hard-contact production`);
   }
 
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
@@ -1293,9 +1322,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // NFL advanced stats from ESPN (PPG, 3rd down %, turnover diff, yards/game)
     match.league === 'NFL' ? getNFLAdvancedStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLAdvancedStats(awayTeam.name) : Promise.resolve(null),
-    // MLB advanced stats from MLB Stats API (ERA, WHIP, OPS, batting avg)
-    match.league === 'MLB' ? getMLBAdvancedStats(homeTeam.name) : Promise.resolve(null),
-    match.league === 'MLB' ? getMLBAdvancedStats(awayTeam.name) : Promise.resolve(null),
+    // MLB advanced stats from Baseball Savant (pitcher xERA, batter xwOBA, barrel rate)
+    match.league === 'MLB' ? getBaseballSavantStats(homeTeam.name) : Promise.resolve(null),
+    match.league === 'MLB' ? getBaseballSavantStats(awayTeam.name) : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {

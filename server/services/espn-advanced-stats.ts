@@ -73,21 +73,20 @@ const NFL_TEAM_ESPN_ID: Record<string, string> = {
 
 export interface NBAAdvancedStats {
   teamName: string;
-  ppg: number;
   tsPercent: number;
+  ortg: number;
+  drtg: number;
+  netRtg: number;
+  pace: number;
+  ppg: number;
+  oppPpg: number;
   astTovRatio: number;
-  stealsPerGame: number;
-  blocksPerGame: number;
-  fgPct: number;
-  threePct: number;
-  ftPct: number;
-  reboundsPerGame: number;
 }
 
 export interface NFLAdvancedStats {
   teamName: string;
   ppg: number;
-  yardsPerGame: number;
+  yardsPerPlay: number;
   thirdDownConvPct: number;
   turnoverDifferential: number;
   yardsPerPassAttempt: number;
@@ -96,7 +95,7 @@ export interface NFLAdvancedStats {
   redzoneScoringPct: number;
 }
 
-async function fetchESPNStats(url: string): Promise<any> {
+async function fetchJSON(url: string): Promise<any> {
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -122,40 +121,91 @@ function getStatValue(categories: any[], statName: string): number | null {
 
 async function getNBAAdvancedStatsUncached(teamName: string): Promise<NBAAdvancedStats | null> {
   const espnId = NBA_TEAM_ESPN_ID[teamName];
-  if (!espnId) {
-    console.log(`[ESPN-ADVANCED] No ESPN ID for NBA team: ${teamName}`);
-    return null;
+  if (!espnId) return null;
+
+  const [statsData, scheduleData] = await Promise.all([
+    fetchJSON(`${NBA_BASE}/teams/${espnId}/statistics`),
+    fetchJSON(`${NBA_BASE}/teams/${espnId}/schedule`),
+  ]);
+
+  if (!statsData?.results?.stats?.categories) return null;
+  const cats = statsData.results.stats.categories;
+
+  // Raw totals for ORTG/Pace computation
+  const points = getStatValue(cats, 'points') ?? 0;
+  const fga = getStatValue(cats, 'fieldGoalsAttempted') ?? 0;
+  const oreb = getStatValue(cats, 'offensiveRebounds') ?? 0;
+  const tov = getStatValue(cats, 'turnovers') ?? 0;
+  const fta = getStatValue(cats, 'freeThrowsAttempted') ?? 0;
+  const gp = getStatValue(cats, 'gamesPlayed') ?? 1;
+
+  const ppg = gp > 0 ? points / gp : 0;
+  // Possessions per game approximation (Oliver formula)
+  const possPerGame = gp > 0 ? (fga - oreb + tov + 0.44 * fta) / gp : 0;
+  // Offensive Rating (points per 100 possessions)
+  const ortg = possPerGame > 0 ? (ppg / possPerGame) * 100 : 0;
+  // Pace = possessions × 2 (we only have one team's possessions)
+  const pace = possPerGame * 2;
+
+  // TS% = points / (2 × (FGA + 0.44 × FTA))
+  const tsPercent = (fga + 0.44 * fta) > 0 ? (points / (2 * (fga + 0.44 * fta))) * 100 : 0;
+
+  // AST/TOV from season stats
+  const astTovRatio = getStatValue(cats, 'assistTurnoverRatio') ?? 0;
+
+  // Compute opponent PPG from schedule
+  let oppPpg = 0;
+  if (scheduleData?.events) {
+    const completed = (scheduleData.events as any[]).filter(
+      (e: any) => e.competitions?.[0]?.status?.type?.completed
+    );
+    let oppTotal = 0;
+    let count = 0;
+    for (const e of completed) {
+      const c = e.competitions?.[0];
+      const opp = c?.competitors?.find((t: any) => t.id !== espnId);
+      if (opp) {
+        const score = typeof opp.score === 'object' ? opp.score?.value : parseInt(opp.score);
+        if (score > 0) { oppTotal += score; count++; }
+      }
+    }
+    if (count > 0) oppPpg = oppTotal / count;
   }
-  const data = await fetchESPNStats(`${NBA_BASE}/teams/${espnId}/statistics`);
-  if (!data?.results?.stats?.categories) return null;
-  const cats = data.results.stats.categories;
+
+  // Defensive Rating (opponent points per 100 of our possessions)
+  const drtg = possPerGame > 0 && oppPpg > 0 ? (oppPpg / possPerGame) * 100 : 0;
+  const netRtg = drtg > 0 ? ortg - drtg : 0;
+
   return {
     teamName,
-    ppg: getStatValue(cats, 'avgPoints') ?? 0,
-    tsPercent: (getStatValue(cats, 'shootingEfficiency') ?? 0) * 100,
-    astTovRatio: getStatValue(cats, 'assistTurnoverRatio') ?? 0,
-    stealsPerGame: getStatValue(cats, 'avgSteals') ?? 0,
-    blocksPerGame: getStatValue(cats, 'avgBlocks') ?? 0,
-    fgPct: getStatValue(cats, 'fieldGoalPct') ?? 0,
-    threePct: getStatValue(cats, 'threePointPct') ?? 0,
-    ftPct: getStatValue(cats, 'freeThrowPct') ?? 0,
-    reboundsPerGame: getStatValue(cats, 'avgRebounds') ?? 0,
+    tsPercent: Math.round(tsPercent * 10) / 10,
+    ortg: Math.round(ortg * 10) / 10,
+    drtg: Math.round(drtg * 10) / 10,
+    netRtg: Math.round(netRtg * 10) / 10,
+    pace: Math.round(pace * 10) / 10,
+    ppg: Math.round(ppg * 10) / 10,
+    oppPpg: Math.round(oppPpg * 10) / 10,
+    astTovRatio: Math.round(astTovRatio * 100) / 100,
   };
 }
 
 async function getNFLAdvancedStatsUncached(teamName: string): Promise<NFLAdvancedStats | null> {
   const espnId = NFL_TEAM_ESPN_ID[teamName];
-  if (!espnId) {
-    console.log(`[ESPN-ADVANCED] No ESPN ID for NFL team: ${teamName}`);
-    return null;
-  }
-  const data = await fetchESPNStats(`${NFL_BASE}/teams/${espnId}/statistics`);
+  if (!espnId) return null;
+
+  const data = await fetchJSON(`${NFL_BASE}/teams/${espnId}/statistics`);
   if (!data?.results?.stats?.categories) return null;
   const cats = data.results.stats.categories;
+
+  // yards per play = totalYards / totalOffensivePlays (from rushing category which has both)
+  const totalYards = getStatValue(cats, 'totalYards') ?? 0;
+  const totalPlays = getStatValue(cats, 'totalOffensivePlays') ?? 1;
+  const yardsPerPlay = totalPlays > 0 ? totalYards / totalPlays : 0;
+
   return {
     teamName,
     ppg: getStatValue(cats, 'totalPointsPerGame') ?? 0,
-    yardsPerGame: getStatValue(cats, 'yardsPerGame') ?? 0,
+    yardsPerPlay: Math.round(yardsPerPlay * 100) / 100,
     thirdDownConvPct: getStatValue(cats, 'thirdDownConvPct') ?? 0,
     turnoverDifferential: getStatValue(cats, 'turnOverDifferential') ?? 0,
     yardsPerPassAttempt: getStatValue(cats, 'yardsPerPassAttempt') ?? 0,
