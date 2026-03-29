@@ -664,7 +664,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     ball.active        = true;
     ball.launchY       = ball.y;
-    ball.vx            = dx * POWER_SCALE * 1.25;
+    ball.vx            = dx * POWER_SCALE * 1.25 * 1.15;
     ball.vy            = -(minVy * power);
     // Estimate peak from kinematics so the size formula can use a single continuous curve
     ball.peakYEstimate = ball.launchY - (ball.vy * ball.vy) / (2 * GRAVITY);
