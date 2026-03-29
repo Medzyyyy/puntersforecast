@@ -402,15 +402,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             : 1;
           p = 0.5 + 0.5 * tDesc;
         }
-        // Piecewise smoothstep — 4 control points:
-        //   p=0 (hand)=2.5× · p=0.25 (mid-ascent)=2.0× · p=0.5 (peak)=1.5× · p=1 (rim)=1.0×
-        let scale: number;
-        if (p <= 0.5) {
-          scale = 2.5 - 1.0 * ease(p * 2);         // 2.5 → 1.5 (midpoint ease = 2.0)
-        } else {
-          scale = 1.5 - 0.5 * ease((p - 0.5) * 2); // 1.5 → 1.0
-        }
-        renderR = rimR * scale;
+        // Piecewise smoothstep — 5 control points at p = 0, 0.25, 0.5, 0.75, 1:
+        //   hand=2.75× · mid-up=2.5× · peak=2.0× · mid-down=1.5× · rim=1.0×
+        const stops = [2.75, 2.5, 2.0, 1.5, 1.0];
+        const seg   = Math.min(3, Math.floor(p * 4));
+        const t     = ease(p * 4 - seg);
+        renderR = rimR * (stops[seg] * (1 - t) + stops[seg + 1] * t);
       }
 
       // Layering: ball rising → in front of rim; ball falling → rim tips in front (swallow illusion)
