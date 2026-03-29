@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { storage } from "./storage";
 import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
-import { getTeamInfo as getBallDontLieTeamInfo, getNBARecentMatches, getNFLTeamInfo, getNFLRecentMatches, getNFLHeadToHead } from "./services/balldontlie-api";
+import { getNBARecentMatches, getNFLRecentMatches, getNFLTeamStats, getNFLH2H, getNBATeamInfo, type NFLTeamStats, type H2HRecord } from "./services/espn-team-stats";
 import { getEPLRecentMatches } from "./services/epl-form-calculator";
 import { getMatchXGForms, getTeamXGForm, formatXGFormForPrompt, type EPLTeamXGForm } from "./services/understat";
 import { 
@@ -14,7 +14,6 @@ import {
 } from "./services/brave-search-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
-import { getNBAInjuries as getBallDontLieInjuries } from "./services/balldontlie-api";
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
@@ -1220,16 +1219,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   let injuryData: InjuryReport[] = [];
   
   if (match.league === 'NBA') {
-    // Try BallDontLie first (GOAT tier premium data)
-    injuryData = await getBallDontLieInjuries(homeTeam.name, awayTeam.name);
-    
-    // Fallback to ESPN if BallDontLie returns empty
-    if (injuryData.length === 0) {
-      console.log(`[PREDICTION ENGINE] BallDontLie returned no injuries, falling back to ESPN`);
-      injuryData = await getESPNInjuries(homeTeam.name, awayTeam.name);
-    } else {
-      console.log(`[PREDICTION ENGINE] Using BallDontLie GOAT tier injury data (${injuryData.length} injuries)`);
-    }
+    injuryData = await getESPNInjuries(homeTeam.name, awayTeam.name);
   } else if (match.league === 'EPL') {
     // EPL uses ESPN EPL injuries
     const eplInjuries = await getEPLInjuries(homeTeam.name, awayTeam.name);
@@ -1285,9 +1275,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
       : Promise.resolve(null),
-    // Team info - NBA uses BallDontLie, others use database matches
-    match.league === 'NBA' ? getBallDontLieTeamInfo(homeTeam.name, 'NBA') : Promise.resolve(null),
-    match.league === 'NBA' ? getBallDontLieTeamInfo(awayTeam.name, 'NBA') : Promise.resolve(null),
+    // Team info - NBA uses ESPN schedule-derived stats
+    match.league === 'NBA' ? getNBATeamInfo(homeTeam.name) : Promise.resolve(null),
+    match.league === 'NBA' ? getNBATeamInfo(awayTeam.name) : Promise.resolve(null),
     // News search for all sports
     searchMatchNews(homeTeam.name, awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
@@ -1309,10 +1299,10 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       : Promise.resolve(null),
     storage.getTeamMemories(homeTeam.id, 10),
     storage.getTeamMemories(awayTeam.id, 10),
-    // NFL-specific data from BallDontLie
-    match.league === 'NFL' ? getNFLTeamInfo(homeTeam.name) : Promise.resolve(null),
-    match.league === 'NFL' ? getNFLTeamInfo(awayTeam.name) : Promise.resolve(null),
-    match.league === 'NFL' ? getNFLHeadToHead(homeTeam.name, awayTeam.name, 3) : Promise.resolve(null),
+    // NFL-specific data from ESPN schedule
+    match.league === 'NFL' ? getNFLTeamStats(homeTeam.name) : Promise.resolve(null),
+    match.league === 'NFL' ? getNFLTeamStats(awayTeam.name) : Promise.resolve(null),
+    match.league === 'NFL' ? getNFLH2H(homeTeam.name, awayTeam.name) : Promise.resolve(null),
     // EPL xG form data from Understat (gold-standard expected goals analytics)
     match.league === 'EPL' ? getTeamXGForm(homeTeam.name, 5) : Promise.resolve(null),
     match.league === 'EPL' ? getTeamXGForm(awayTeam.name, 5) : Promise.resolve(null),
@@ -1333,7 +1323,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   
   // Log NFL-specific data if available
   if (match.league === 'NFL' && (nflHomeStats || nflAwayStats)) {
-    console.log(`[PREDICTION ENGINE] NFL team stats loaded from BallDontLie`);
+    console.log(`[PREDICTION ENGINE] NFL team stats loaded from ESPN`);
     if (nflHomeStats) {
       console.log(`[PREDICTION ENGINE] ${nflHomeStats.teamName}: ${nflHomeStats.wins}-${nflHomeStats.losses}-${nflHomeStats.ties} (${(nflHomeStats.winPct * 100).toFixed(1)}%), PF/PA: ${nflHomeStats.pointsFor}/${nflHomeStats.pointsAgainst} (${nflHomeStats.pointDifferential >= 0 ? '+' : ''}${nflHomeStats.pointDifferential})`);
     }
@@ -1366,7 +1356,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] No team-specific memories available yet for this matchup`);
   }
 
-  // Get team recent results - NBA and NFL use BallDontLie, EPL/MLB use database matches
+  // Get team recent results - NBA and NFL use ESPN schedule API, EPL/MLB use database matches
   const getRecentResultsForSport = async (league: string, teamId: string, teamName: string, limit: number = 5) => {
     switch (league) {
       case 'NBA':
@@ -1452,7 +1442,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const awayFormDisplay = convertMatchesToForm(awayRecentResults, awayTeam.name);
 
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
-  // NBA: Requires BallDontLie team info + recent results
+  // NBA: Requires ESPN team info + recent results
   // EPL/NFL: Can use ESPN team info (standings) as fallback when no recent results stored
   // MLB: Requires recent results from database
   // Odds are optional (0% weight in analytics) but shown for transparency when available
@@ -1655,10 +1645,10 @@ ${espnGameSummary.boxscore.teams.map((team: any) => {
 ${espnGameSummary.article?.headline ? `\nRecap: ${espnGameSummary.article.headline}` : ''}
 ` : '';
 
-  // Format NFL-specific stats from BallDontLie
+  // Format NFL-specific stats from ESPN
   const nflStatsSection = (nflHomeStats || nflAwayStats) ? `
 
-NFL SEASON STATISTICS (BallDontLie):
+NFL SEASON STATISTICS (ESPN):
 ${nflHomeStats ? `${nflHomeStats.teamName}:
   - Record: ${nflHomeStats.wins}-${nflHomeStats.losses}${nflHomeStats.ties > 0 ? `-${nflHomeStats.ties}` : ''} (${(nflHomeStats.winPct * 100).toFixed(1)}% win rate)
   - Points: ${nflHomeStats.pointsFor} PF / ${nflHomeStats.pointsAgainst} PA (${nflHomeStats.pointDifferential >= 0 ? '+' : ''}${nflHomeStats.pointDifferential} differential)
@@ -2085,8 +2075,8 @@ Respond in this exact JSON format:
     
     if (homeTeamInfo || awayTeamInfo) {
       sources.push({
-        title: "Team Statistics - BallDontLie GOAT Tier",
-        url: "https://www.balldontlie.io",
+        title: "Team Statistics - ESPN",
+        url: "https://www.espn.com",
         kind: "stats",
         capturedAt: new Date().toISOString(),
       });

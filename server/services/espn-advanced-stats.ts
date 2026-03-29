@@ -3,7 +3,7 @@ import memoizee from "memoizee";
 const NBA_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const NFL_BASE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
 
-const NBA_TEAM_ESPN_ID: Record<string, string> = {
+export const NBA_TEAM_ESPN_ID: Record<string, string> = {
   'Atlanta Hawks': '1',
   'Boston Celtics': '2',
   'Brooklyn Nets': '17',
@@ -36,7 +36,7 @@ const NBA_TEAM_ESPN_ID: Record<string, string> = {
   'Washington Wizards': '27',
 };
 
-const NFL_TEAM_ESPN_ID: Record<string, string> = {
+export const NFL_TEAM_ESPN_ID: Record<string, string> = {
   'Arizona Cardinals': '22',
   'Atlanta Falcons': '1',
   'Baltimore Ravens': '33',

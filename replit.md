@@ -54,7 +54,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 
 #### External Data Providers
 *   **ESPN Hidden API:** Real-time NBA/EPL/NFL live scores, schedules, match data, team standings, rosters, and play-by-play events.
-*   **BallDontLie GOAT Tier API:** NBA injuries, team statistics, historical game data, and NFL data including team stats, recent games, and head-to-head records (last 3 seasons). NFL predictions use a 72-hour window due to weekly game schedules.
+*   **ESPN Schedule API (extended):** NBA/NFL team stats, recent match history, head-to-head records, and win/loss form — replacing the former BallDontLie dependency. NFL predictions use a 72-hour window due to weekly game schedules.
 *   **MLB Stats API:** Official MLB data including injuries, rosters, and game data.
 *   **Groq LLM API:** Automated prediction generation and AI post-mortem analysis (Llama-3.3-70B-Versatile).
 *   **Odds API:** Betting odds and line movement analysis for NBA and EPL.

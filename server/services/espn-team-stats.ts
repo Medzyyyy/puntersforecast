@@ -1,0 +1,289 @@
+/**
+ * ESPN-based replacement for BallDontLie NBA/NFL data.
+ * Computes W-L records, PF/PA, recent form, and H2H from ESPN schedule endpoints.
+ */
+import memoizee from "memoizee";
+import { NBA_TEAM_ESPN_ID, NFL_TEAM_ESPN_ID } from "./espn-advanced-stats";
+
+// Re-export the type so prediction-engine can use it unchanged
+export interface NFLTeamStats {
+  teamId: number;
+  teamName: string;
+  conference: string;
+  division: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  pointDifferential: number;
+  winPct: number;
+  recentForm: string[];
+}
+
+export interface NBATeamInfo {
+  teamName: string;
+  wins: number;
+  losses: number;
+  winPct: number;
+  ppg: number;
+  oppPpg: number;
+  recentForm: string[];
+  conference: string;
+}
+
+export interface H2HRecord {
+  homeWins: number;
+  awayWins: number;
+  ties: number;
+  gamesFound: number;
+}
+
+async function fetchSchedule(sport: string, league: string, espnId: string): Promise<any[] | null> {
+  try {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/teams/${espnId}/schedule`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    return data?.events ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function getScore(competitor: any): number {
+  if (!competitor) return 0;
+  const s = competitor.score;
+  if (typeof s === 'object' && s !== null) return s.value ?? 0;
+  return parseInt(s) || 0;
+}
+
+// ============= NBA =============
+
+async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | null> {
+  const espnId = NBA_TEAM_ESPN_ID[teamName];
+  if (!espnId) return null;
+
+  const events = await fetchSchedule('basketball', 'nba', espnId);
+  if (!events) return null;
+
+  const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
+
+  let wins = 0, losses = 0, pf = 0, pa = 0;
+  const recentForm: string[] = [];
+
+  const sortedCompleted = [...completed].sort((a: any, b: any) => {
+    const da = a.competitions?.[0]?.date || '';
+    const db = b.competitions?.[0]?.date || '';
+    return new Date(db).getTime() - new Date(da).getTime();
+  });
+
+  for (const e of sortedCompleted) {
+    const c = e.competitions?.[0];
+    const me = c?.competitors?.find((t: any) => t.id === espnId);
+    const opp = c?.competitors?.find((t: any) => t.id !== espnId);
+    if (!me || !opp) continue;
+    const myScore = getScore(me);
+    const oppScore = getScore(opp);
+    if (myScore === 0) continue;
+
+    pf += myScore;
+    pa += oppScore;
+    if (myScore > oppScore) { wins++; if (recentForm.length < 10) recentForm.push('W'); }
+    else { losses++; if (recentForm.length < 10) recentForm.push('L'); }
+  }
+
+  const gp = wins + losses;
+  const ppg = gp > 0 ? pf / gp : 0;
+  const oppPpg = gp > 0 ? pa / gp : 0;
+
+  return {
+    teamName,
+    wins,
+    losses,
+    winPct: gp > 0 ? wins / gp : 0,
+    ppg: Math.round(ppg * 10) / 10,
+    oppPpg: Math.round(oppPpg * 10) / 10,
+    recentForm,
+    conference: '',
+  };
+}
+
+async function getNBARecentResultsUncached(teamName: string, count: number): Promise<string[]> {
+  const info = await getNBATeamInfoUncached(teamName);
+  return (info?.recentForm ?? []).slice(0, count);
+}
+
+// ============= NFL =============
+
+const NFL_CONFERENCE: Record<string, string> = {
+  'Arizona Cardinals': 'NFC', 'Atlanta Falcons': 'NFC', 'Baltimore Ravens': 'AFC',
+  'Buffalo Bills': 'AFC', 'Carolina Panthers': 'NFC', 'Chicago Bears': 'NFC',
+  'Cincinnati Bengals': 'AFC', 'Cleveland Browns': 'AFC', 'Dallas Cowboys': 'NFC',
+  'Denver Broncos': 'AFC', 'Detroit Lions': 'NFC', 'Green Bay Packers': 'NFC',
+  'Houston Texans': 'AFC', 'Indianapolis Colts': 'AFC', 'Jacksonville Jaguars': 'AFC',
+  'Kansas City Chiefs': 'AFC', 'Las Vegas Raiders': 'AFC', 'Los Angeles Chargers': 'AFC',
+  'Los Angeles Rams': 'NFC', 'Miami Dolphins': 'AFC', 'Minnesota Vikings': 'NFC',
+  'New England Patriots': 'AFC', 'New Orleans Saints': 'NFC', 'New York Giants': 'NFC',
+  'New York Jets': 'AFC', 'Philadelphia Eagles': 'NFC', 'Pittsburgh Steelers': 'AFC',
+  'San Francisco 49ers': 'NFC', 'Seattle Seahawks': 'NFC', 'Tampa Bay Buccaneers': 'NFC',
+  'Tennessee Titans': 'AFC', 'Washington Commanders': 'NFC',
+};
+
+const NFL_DIVISION: Record<string, string> = {
+  'Arizona Cardinals': 'NFC West', 'Atlanta Falcons': 'NFC South', 'Baltimore Ravens': 'AFC North',
+  'Buffalo Bills': 'AFC East', 'Carolina Panthers': 'NFC South', 'Chicago Bears': 'NFC North',
+  'Cincinnati Bengals': 'AFC North', 'Cleveland Browns': 'AFC North', 'Dallas Cowboys': 'NFC East',
+  'Denver Broncos': 'AFC West', 'Detroit Lions': 'NFC North', 'Green Bay Packers': 'NFC North',
+  'Houston Texans': 'AFC South', 'Indianapolis Colts': 'AFC South', 'Jacksonville Jaguars': 'AFC South',
+  'Kansas City Chiefs': 'AFC West', 'Las Vegas Raiders': 'AFC West', 'Los Angeles Chargers': 'AFC West',
+  'Los Angeles Rams': 'NFC West', 'Miami Dolphins': 'AFC East', 'Minnesota Vikings': 'NFC North',
+  'New England Patriots': 'AFC East', 'New Orleans Saints': 'NFC South', 'New York Giants': 'NFC East',
+  'New York Jets': 'AFC East', 'Philadelphia Eagles': 'NFC East', 'Pittsburgh Steelers': 'AFC North',
+  'San Francisco 49ers': 'NFC West', 'Seattle Seahawks': 'NFC West', 'Tampa Bay Buccaneers': 'NFC South',
+  'Tennessee Titans': 'AFC South', 'Washington Commanders': 'NFC East',
+};
+
+async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats | null> {
+  const espnId = NFL_TEAM_ESPN_ID[teamName];
+  if (!espnId) return null;
+
+  const events = await fetchSchedule('football', 'nfl', espnId);
+  if (!events) return null;
+
+  const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
+
+  let wins = 0, losses = 0, ties = 0, pf = 0, pa = 0;
+  const recentForm: string[] = [];
+
+  const sorted = [...completed].sort((a: any, b: any) => {
+    const da = a.competitions?.[0]?.date || '';
+    const db = b.competitions?.[0]?.date || '';
+    return new Date(db).getTime() - new Date(da).getTime();
+  });
+
+  for (const e of sorted) {
+    const c = e.competitions?.[0];
+    const me = c?.competitors?.find((t: any) => t.id === espnId);
+    const opp = c?.competitors?.find((t: any) => t.id !== espnId);
+    if (!me || !opp) continue;
+    const myScore = getScore(me);
+    const oppScore = getScore(opp);
+    if (myScore === 0 && oppScore === 0) continue;
+
+    pf += myScore;
+    pa += oppScore;
+    if (myScore > oppScore) { wins++; if (recentForm.length < 10) recentForm.push('W'); }
+    else if (myScore < oppScore) { losses++; if (recentForm.length < 10) recentForm.push('L'); }
+    else { ties++; if (recentForm.length < 10) recentForm.push('T'); }
+  }
+
+  const gp = wins + losses + ties;
+
+  return {
+    teamId: parseInt(espnId),
+    teamName,
+    conference: NFL_CONFERENCE[teamName] ?? 'Unknown',
+    division: NFL_DIVISION[teamName] ?? 'Unknown',
+    wins,
+    losses,
+    ties,
+    pointsFor: pf,
+    pointsAgainst: pa,
+    pointDifferential: pf - pa,
+    winPct: gp > 0 ? wins / gp : 0,
+    recentForm,
+  };
+}
+
+async function getNFLRecentResultsUncached(teamName: string, count: number): Promise<string[]> {
+  const info = await getNFLTeamStatsUncached(teamName);
+  return (info?.recentForm ?? []).slice(0, count);
+}
+
+async function getNFLH2HUncached(homeTeam: string, awayTeam: string): Promise<H2HRecord> {
+  const homeId = NFL_TEAM_ESPN_ID[homeTeam];
+  const awayId = NFL_TEAM_ESPN_ID[awayTeam];
+  if (!homeId || !awayId) return { homeWins: 0, awayWins: 0, ties: 0, gamesFound: 0 };
+
+  // Use home team's schedule to find games against away team
+  const events = await fetchSchedule('football', 'nfl', homeId);
+  if (!events) return { homeWins: 0, awayWins: 0, ties: 0, gamesFound: 0 };
+
+  const h2hGames = events.filter((e: any) => {
+    const c = e.competitions?.[0];
+    if (!c?.status?.type?.completed) return false;
+    return c.competitors?.some((t: any) => t.id === awayId);
+  });
+
+  let homeWins = 0, awayWins = 0, ties = 0;
+  for (const e of h2hGames) {
+    const c = e.competitions?.[0];
+    const home = c?.competitors?.find((t: any) => t.id === homeId);
+    const away = c?.competitors?.find((t: any) => t.id === awayId);
+    if (!home || !away) continue;
+    const hs = getScore(home);
+    const as_ = getScore(away);
+    if (hs > as_) homeWins++;
+    else if (as_ > hs) awayWins++;
+    else ties++;
+  }
+
+  return { homeWins, awayWins, ties, gamesFound: h2hGames.length };
+}
+
+async function getNBARecentMatchesUncached(teamName: string, limit: number): Promise<Array<{ homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string; }>> {
+  const espnId = NBA_TEAM_ESPN_ID[teamName];
+  if (!espnId) return [];
+  const events = await fetchSchedule('basketball', 'nba', espnId);
+  if (!events) return [];
+  return events
+    .filter((e: any) => e.competitions?.[0]?.status?.type?.completed)
+    .sort((a: any, b: any) => new Date(b.competitions?.[0]?.date||'').getTime() - new Date(a.competitions?.[0]?.date||'').getTime())
+    .slice(0, limit)
+    .map((e: any) => {
+      const c = e.competitions[0];
+      const home = c.competitors.find((t: any) => t.homeAway === 'home');
+      const away = c.competitors.find((t: any) => t.homeAway === 'away');
+      return {
+        homeTeam: home?.team?.displayName || '',
+        awayTeam: away?.team?.displayName || '',
+        homeScore: getScore(home),
+        awayScore: getScore(away),
+        date: c.date || '',
+      };
+    });
+}
+
+async function getNFLRecentMatchesUncached(teamName: string, limit: number): Promise<Array<{ homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string; }>> {
+  const espnId = NFL_TEAM_ESPN_ID[teamName];
+  if (!espnId) return [];
+  const events = await fetchSchedule('football', 'nfl', espnId);
+  if (!events) return [];
+  return events
+    .filter((e: any) => e.competitions?.[0]?.status?.type?.completed)
+    .sort((a: any, b: any) => new Date(b.competitions?.[0]?.date||'').getTime() - new Date(a.competitions?.[0]?.date||'').getTime())
+    .slice(0, limit)
+    .map((e: any) => {
+      const c = e.competitions[0];
+      const home = c.competitors.find((t: any) => t.homeAway === 'home');
+      const away = c.competitors.find((t: any) => t.homeAway === 'away');
+      return {
+        homeTeam: home?.team?.displayName || '',
+        awayTeam: away?.team?.displayName || '',
+        homeScore: getScore(home),
+        awayScore: getScore(away),
+        date: c.date || '',
+      };
+    });
+}
+
+// Memoized exports
+export const getNBATeamInfo = memoizee(getNBATeamInfoUncached, { maxAge: 12 * 60 * 60 * 1000, promise: true, normalizer: (a) => a[0] });
+export const getNFLTeamStats = memoizee(getNFLTeamStatsUncached, { maxAge: 24 * 60 * 60 * 1000, promise: true, normalizer: (a) => a[0] });
+export const getNFLH2H = memoizee(getNFLH2HUncached, { maxAge: 24 * 60 * 60 * 1000, promise: true, normalizer: (a) => `${a[0]}|${a[1]}` });
+export const getNBARecentMatches = memoizee(getNBARecentMatchesUncached, { maxAge: 4 * 60 * 60 * 1000, promise: true, normalizer: (a) => `${a[0]}:${a[1]}` });
+export const getNFLRecentMatches = memoizee(getNFLRecentMatchesUncached, { maxAge: 12 * 60 * 60 * 1000, promise: true, normalizer: (a) => `${a[0]}:${a[1]}` });

@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import type { Match, Prediction, Team } from "@shared/schema";
-import { getTeamInfo as getBallDontLieTeamInfo, getTeamLastResults as getBallDontLieTeamResults } from "./services/balldontlie-api";
+import { getNBATeamInfo } from "./services/espn-team-stats";
 import { searchGameRecap } from "./services/brave-search-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
 import { extractTeamMemoriesFromAnalysis } from "./services/team-memory-extraction";
@@ -42,10 +42,10 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
   // Format game date for more targeted recap search
   const gameDate = match.startTime.toISOString().split('T')[0];
   
-  // Fetch team info - NBA uses BallDontLie GOAT tier, EPL gets null (ESPN summaries used instead)
+  // Fetch team info via ESPN schedule stats
   const [homeTeamInfo, awayTeamInfo, gameRecaps] = await Promise.all([
-    match.league === 'NBA' ? getBallDontLieTeamInfo(homeTeamName, 'NBA') : Promise.resolve(null),
-    match.league === 'NBA' ? getBallDontLieTeamInfo(awayTeamName, 'NBA') : Promise.resolve(null),
+    match.league === 'NBA' ? getNBATeamInfo(homeTeamName) : Promise.resolve(null),
+    match.league === 'NBA' ? getNBATeamInfo(awayTeamName) : Promise.resolve(null),
     searchGameRecap(homeTeamName, awayTeamName, sportName, gameDate),
   ]);
 
