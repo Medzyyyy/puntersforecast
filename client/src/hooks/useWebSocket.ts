@@ -26,6 +26,7 @@ export interface WebSocketMessage {
   y?: number;
   rotation?: number;
   active?: boolean;
+  score?: number;
 }
 
 type Listener = (msg: WebSocketMessage) => void;

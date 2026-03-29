@@ -56,7 +56,7 @@ interface Props {
   onGameEnd: (score: number) => void;
   roomMode?: boolean;
   ghostBallsRef?: RefObject<GhostBall[]>;
-  onBallUpdate?: (x: number, y: number, rotation: number, active: boolean) => void;
+  onBallUpdate?: (x: number, y: number, rotation: number, active: boolean, score: number) => void;
 }
 
 const GRAVITY         = 0.42;
@@ -602,7 +602,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       const now = performance.now();
       if (now - lastBallEmitRef.current >= 67) {
         lastBallEmitRef.current = now;
-        onBallUpdate(ball.x, ball.y, ball.rotation, ball.active);
+        onBallUpdate(ball.x, ball.y, ball.rotation, ball.active, stateRef.current.score);
       }
     }
 

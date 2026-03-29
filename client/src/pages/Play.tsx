@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import BasketballGame, { type GhostBall } from "@/components/BasketballGame";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { Gamepad2, Trophy, Users, X, Copy, ArrowLeft, Play as PlayIcon, ChevronUp, ChevronDown, UserPlus } from "lucide-react";
+import { Gamepad2, Trophy, Users, X, Copy, ArrowLeft, Play as PlayIcon, UserPlus } from "lucide-react";
 
 type Screen =
   | "attract"
@@ -82,7 +82,8 @@ export default function Play() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [currentRoom, setCurrentRoom] = useState<RoomData | null>(null);
-  const [scoresExpanded, setScoresExpanded] = useState(false);
+  const [liveScores, setLiveScores] = useState<Record<string, number>>({});
+  const liveScoresRef = useRef<Map<string, number>>(new Map());
   const [inviteSearch, setInviteSearch] = useState("");
   const [inviteResults, setInviteResults] = useState<UserSearchResult[]>([]);
   const [inviteSearchOpen, setInviteSearchOpen] = useState(false);
@@ -164,29 +165,43 @@ export default function Play() {
     }
   }, [lastMessage, screen, roomSubmitted, pollRoom]);
 
-  // Receive ghost ball positions from other players (high-frequency, bypasses React state)
+  // Receive ghost ball positions + live scores from other players (high-frequency, bypasses React state)
   useEffect(() => {
     if (screen !== "playing-room") {
-      // Clear ghost balls when not in a room game
+      // Clear ghost balls and live scores when not in a room game
       ghostBallsMapRef.current.clear();
       ghostBallsRef.current = [];
+      liveScoresRef.current.clear();
+      setLiveScores({});
       return;
     }
-    const handler = (msg: { userId?: string; x?: number; y?: number; rotation?: number; active?: boolean }) => {
-      const { userId, x, y, rotation, active } = msg;
+    const handler = (msg: { userId?: string; x?: number; y?: number; rotation?: number; active?: boolean; score?: number }) => {
+      const { userId, x, y, rotation, active, score } = msg;
       if (!userId || userId === user?.id) return;
       if (x === undefined || y === undefined || rotation === undefined) return;
       ghostBallsMapRef.current.set(userId, { userId, x, y, rotation, active: active ?? false });
       ghostBallsRef.current = Array.from(ghostBallsMapRef.current.values());
+      // Update live score only when it changes (avoids redundant re-renders)
+      if (score !== undefined && liveScoresRef.current.get(userId) !== score) {
+        liveScoresRef.current.set(userId, score);
+        setLiveScores(Object.fromEntries(liveScoresRef.current));
+      }
     };
     addBallUpdateListener(handler as Parameters<typeof addBallUpdateListener>[0]);
     return () => removeBallUpdateListener(handler as Parameters<typeof removeBallUpdateListener>[0]);
   }, [screen, user?.id, addBallUpdateListener, removeBallUpdateListener]);
 
-  // Send this player's ball position to the room (called by BasketballGame ~15fps)
-  const handleBallUpdate = useCallback((x: number, y: number, rotation: number, active: boolean) => {
-    sendMessage({ type: "arcade_ball_update", x, y, rotation, active });
-  }, [sendMessage]);
+  // Send this player's ball position + live score to the room (called by BasketballGame ~15fps)
+  const handleBallUpdate = useCallback((x: number, y: number, rotation: number, active: boolean, score: number) => {
+    sendMessage({ type: "arcade_ball_update", x, y, rotation, active, score });
+    // Track own live score locally so the mini scoreboard includes the current player
+    if (user?.id) {
+      if (liveScoresRef.current.get(user.id) !== score) {
+        liveScoresRef.current.set(user.id, score);
+        setLiveScores(Object.fromEntries(liveScoresRef.current));
+      }
+    }
+  }, [sendMessage, user?.id]);
 
   // Handle ?room= URL param — attempt direct join or pre-fill join form
   useEffect(() => {
@@ -443,7 +458,6 @@ export default function Play() {
   }
 
   if (screen === "playing-room") {
-    const playingEntries = [...(currentRoom?.entries ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     return (
       <div className="h-full flex flex-col" data-testid="screen-playing-room">
         <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
@@ -459,19 +473,28 @@ export default function Play() {
               onBallUpdate={handleBallUpdate}
             />
 
-            {/* Mini scoreboard — top-left corner, always visible during room play */}
+            {/* Mini scoreboard — top-left corner, live points during room play */}
             {!roomSubmitted && (
-              <div className="absolute top-2 left-2 z-10 font-mono text-xs bg-background/60 border border-border/30 rounded-none px-2 py-1.5 space-y-0.5 min-w-[90px]" data-testid="overlay-mini-scoreboard">
-                {(currentRoom?.entries ?? []).map((e) => (
-                  <div key={e.user_id} className="flex items-center gap-2">
-                    <span className={`truncate max-w-[56px] ${e.user_id === user?.id ? "text-foreground" : "text-muted-foreground"}`}>
-                      {e.user_id === user?.id ? "You" : e.username}
-                    </span>
-                    <span className="ml-auto tabular-nums text-foreground/70">
-                      {e.score != null ? e.score : "—"}
-                    </span>
-                  </div>
-                ))}
+              <div className="absolute top-2 left-2 z-10 font-mono text-xs bg-background/60 border border-border/30 px-2 py-1.5 space-y-0.5 min-w-[96px]" data-testid="overlay-mini-scoreboard">
+                {(currentRoom?.entries ?? [])
+                  .map((e) => ({
+                    userId: e.user_id,
+                    label: e.user_id === user?.id ? "You" : e.username,
+                    isMe: e.user_id === user?.id,
+                    pts: liveScores[e.user_id] ?? 0,
+                  }))
+                  .sort((a, b) => b.pts - a.pts)
+                  .map((entry) => (
+                    <div key={entry.userId} className="flex items-center gap-2">
+                      <span className={`truncate max-w-[58px] ${entry.isMe ? "text-foreground" : "text-muted-foreground"}`}>
+                        {entry.label}
+                      </span>
+                      <span className="ml-auto tabular-nums text-foreground/80 font-semibold">
+                        {entry.pts}
+                      </span>
+                    </div>
+                  ))
+                }
               </div>
             )}
 
@@ -485,34 +508,6 @@ export default function Play() {
             )}
           </div>
 
-          {/* Hold-to-see live score panel — press and hold to expand, release to collapse */}
-          <div className="border-t" data-testid="panel-live-scores">
-            <button
-              className="w-full flex items-center justify-between px-4 py-2 font-mono text-xs uppercase tracking-widest text-muted-foreground hover-elevate"
-              onMouseDown={() => setScoresExpanded(true)}
-              onMouseUp={() => setScoresExpanded(false)}
-              onMouseLeave={() => setScoresExpanded(false)}
-              onTouchStart={() => setScoresExpanded(true)}
-              onTouchEnd={() => setScoresExpanded(false)}
-              data-testid="button-toggle-scores"
-            >
-              <span>Live Scores ({playingEntries.filter(e => e.score != null).length}/{playingEntries.length})</span>
-              {scoresExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-            </button>
-            {scoresExpanded && (
-              <div className="border-t">
-                {playingEntries.map((e, i) => (
-                  <div key={e.user_id} className="flex items-center gap-3 px-4 py-2 border-b last:border-b-0" data-testid={`score-row-${i}`}>
-                    <span className="font-mono text-xs text-muted-foreground w-4">{i + 1}</span>
-                    <span className="font-mono text-sm flex-1">{e.username}</span>
-                    {e.score != null
-                      ? <span className="font-mono text-sm font-bold">{e.score}</span>
-                      : <span className="font-mono text-xs text-muted-foreground">playing…</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </div>
     );

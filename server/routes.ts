@@ -8201,6 +8201,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             y: message.y,
             rotation: message.rotation,
             active: message.active,
+            score: message.score,
           });
           wss.clients.forEach(client => {
             const c = client as ArcadeWebSocket;
