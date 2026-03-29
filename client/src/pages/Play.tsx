@@ -443,15 +443,17 @@ export default function Play() {
 
   if (screen === "playing-solo") {
     return (
-      <div className="h-full flex flex-col" data-testid="screen-playing-solo">
-        <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
-          <Button size="icon" variant="ghost" onClick={() => setScreen("attract")} data-testid="button-close-solo">
-            <X className="w-4 h-4" />
-          </Button>
-          <span className="font-mono text-sm uppercase tracking-widest">Solo Game</span>
-        </div>
-        <div className="flex-1 overflow-hidden">
-          <BasketballGame onGameEnd={handleSoloGameEnd} />
+      <div className="h-full flex justify-center" data-testid="screen-playing-solo">
+        <div className="h-full w-full md:max-w-sm flex flex-col md:border-x">
+          <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
+            <Button size="icon" variant="ghost" onClick={() => setScreen("attract")} data-testid="button-close-solo">
+              <X className="w-4 h-4" />
+            </Button>
+            <span className="font-mono text-sm uppercase tracking-widest">Solo Game</span>
+          </div>
+          <div className="flex-1 overflow-hidden">
+            <BasketballGame onGameEnd={handleSoloGameEnd} />
+          </div>
         </div>
       </div>
     );
@@ -459,7 +461,8 @@ export default function Play() {
 
   if (screen === "playing-room") {
     return (
-      <div className="h-full flex flex-col" data-testid="screen-playing-room">
+      <div className="h-full flex justify-center" data-testid="screen-playing-room">
+        <div className="h-full w-full md:max-w-sm flex flex-col md:border-x">
         <div className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0">
           <span className="font-mono text-sm uppercase tracking-widest">Room · {roomCode}</span>
           <span className="ml-auto font-mono text-xs text-muted-foreground">Shoot your shot</span>
@@ -508,6 +511,7 @@ export default function Play() {
             )}
           </div>
 
+        </div>
         </div>
       </div>
     );
