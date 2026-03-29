@@ -559,13 +559,6 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
               flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
-            } else {
-              // Ball crossed rim plane but missed — rim rattle sound
-              const nowRM = performance.now();
-              if (nowRM - rimCooldownRef.current > 200) {
-                rimCooldownRef.current = nowRM;
-                playSound(rimBufRef.current);
-              }
             }
           }
 
