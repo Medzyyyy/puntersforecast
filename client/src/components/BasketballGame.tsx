@@ -581,15 +581,21 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           }
 
         } else if (ball.scored && ball.active) {
-          // ── Invisible net-floor wall: damped bounce at net bottom ────────────
-          const netFloorY   = rimY + NET_BASE_H;
-          const netHalfW    = rimW * 0.22 + ball.radius;
-          const inNetColumn = ball.x > centerX - netHalfW && ball.x < centerX + netHalfW;
-          if (ball.bounces === 0 && ball.vy > 0 && inNetColumn && ball.y + ball.radius >= netFloorY) {
-            ball.vy      = -Math.abs(ball.vy) * 0.22;
-            ball.vx     *= 0.6;
-            ball.y       = netFloorY - ball.radius;
-            ball.bounces = 1; // mark net-bounce so floor check uses second-contact logic
+          // ── Invisible net side-walls: tapered tube matching visual net ────────
+          // Net narrows from full rim width (top) to rimW*0.44 (bottom) over NET_BASE_H px.
+          // At each ball Y inside the net, compute the wall positions and deflect if needed.
+          if (ball.y > rimY && ball.y < rimY + NET_BASE_H) {
+            const tNet     = Math.min(1, (ball.y - rimY) / NET_BASE_H);
+            const halfW    = rimW * (0.5 - tNet * (0.5 - 0.22)); // lerp topHalf→botHalf
+            const leftWall  = centerX - halfW;
+            const rightWall = centerX + halfW;
+            if (ball.x - ball.radius < leftWall) {
+              ball.x  = leftWall + ball.radius;
+              ball.vx = Math.abs(ball.vx) * 0.3;
+            } else if (ball.x + ball.radius > rightWall) {
+              ball.x  = rightWall - ball.radius;
+              ball.vx = -Math.abs(ball.vx) * 0.3;
+            }
           }
 
           // ── Scored ball: floor bounce then settle ────────────────────────────
