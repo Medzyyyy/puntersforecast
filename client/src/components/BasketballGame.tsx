@@ -404,7 +404,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
         }
         // Piecewise smoothstep — 4 control points at p = 0, 0.33, 0.67, 1:
         //   hand=2.0× · mid-up=1.5× · peak=1.25× · rim=1.0×
-        const stops = [2.5, 1.625, 1.25, 1.0];
+        const stops = [2.5, 1.5, 1.25, 1.0];
         const seg   = Math.min(2, Math.floor(p * 3));
         const t     = ease(p * 3 - seg);
         renderR = rimR * (stops[seg] * (1 - t) + stops[seg + 1] * t);
