@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, memo } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
-import ballPngUrl from "@assets/12848-removebg-preview_1774693310025.png";
+import ballPngUrl from "@assets/12867-removebg-preview_1774766895147.png";
 
 interface GameState {
   score: number;
