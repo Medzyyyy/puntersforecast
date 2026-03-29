@@ -99,6 +99,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const bounceAudioRef    = useRef<HTMLAudioElement | null>(null);
   const rimCooldownRef    = useRef<number>(0);
   const bounceCooldownRef = useRef<number>(0);
+  const audioUnlockedRef  = useRef<boolean>(false);
   // Stable refs so gameLoop never needs to recreate when parent re-renders with new callbacks
   const onGameEndRef    = useRef(onGameEnd);
   const onBallUpdateRef = useRef(onBallUpdate);
@@ -765,6 +766,20 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       startY: e.clientY - rect.top,
       active: true,
     };
+    // Unlock audio on first user gesture (required by browser autoplay policy)
+    if (!audioUnlockedRef.current) {
+      audioUnlockedRef.current = true;
+      [swishAudioRef, rimAudioRef, bounceAudioRef].forEach(ref => {
+        const a = ref.current;
+        if (!a) return;
+        a.muted = true;
+        a.play().catch(() => {}).finally(() => {
+          a.pause();
+          a.currentTime = 0;
+          a.muted = false;
+        });
+      });
+    }
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
