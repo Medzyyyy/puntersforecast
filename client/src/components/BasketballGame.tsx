@@ -89,6 +89,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const netSwishRef       = useRef<number>(0);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
   const lastBallEmitRef   = useRef<number>(0); // throttle onBallUpdate to ~15fps
+  // Stable refs so gameLoop never needs to recreate when parent re-renders with new callbacks
+  const onGameEndRef    = useRef(onGameEnd);
+  const onBallUpdateRef = useRef(onBallUpdate);
+  useEffect(() => { onGameEndRef.current    = onGameEnd;    }, [onGameEnd]);
+  useEffect(() => { onBallUpdateRef.current = onBallUpdate; }, [onBallUpdate]);
   const { theme }   = useTheme();
 
   const isDark = theme === "dark";
@@ -526,7 +531,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             if (state.misses >= MAX_MISSES) {
               state.phase = "ended";
               draw();
-              onGameEnd(state.score);
+              onGameEndRef.current(state.score);
               return;
             }
             setTimeout(() => resetBall(), 350);
@@ -546,7 +551,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               ball.bounces = 1;
               setTimeout(() => {
                 state.phase = "ended";
-                onGameEnd(state.score);
+                onGameEndRef.current(state.score);
               }, 500);
             } else {
               // Small bounce, then reset
@@ -598,17 +603,17 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     }
 
     // ── Emit ball position to room (throttled to ~15fps) ─────────────────────
-    if (onBallUpdate && ball) {
+    if (onBallUpdateRef.current && ball) {
       const now = performance.now();
       if (now - lastBallEmitRef.current >= 67) {
         lastBallEmitRef.current = now;
-        onBallUpdate(ball.x, ball.y, ball.rotation, ball.active, stateRef.current.score);
+        onBallUpdateRef.current(ball.x, ball.y, ball.rotation, ball.active, stateRef.current.score);
       }
     }
 
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, isDark, onGameEnd, resetBall, onBallUpdate]);
+  }, [draw, getHoopLayout, isDark, resetBall]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 
