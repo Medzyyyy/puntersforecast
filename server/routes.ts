@@ -4613,8 +4613,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         )
         .orderBy(sql`${teamEloDaily.eloPost} DESC`);
       
-      // Find rank
-      const rank = allTeamsLatestElo.findIndex(t => t.teamId === teamData.id) + 1;
+      // Find rank — compare as strings to avoid type mismatch
+      const rankIndex = allTeamsLatestElo.findIndex(t => String(t.teamId) === String(teamData.id));
+      const rank = rankIndex >= 0 ? rankIndex + 1 : null;
       
       // Get the previous Elo entry (second-most-recent) for trend calculation.
       // Comparing latest vs previous entry is more reliable than a fixed 7-day

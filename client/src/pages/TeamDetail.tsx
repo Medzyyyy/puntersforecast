@@ -16,7 +16,7 @@ interface TeamEloData {
   teamName?: string;
   league?: string;
   currentElo?: number;
-  rank?: number;
+  rank?: number | null;
   totalTeams?: number;
   eloChange7d?: number;
   trend?: 'rising' | 'falling' | 'stable';
@@ -433,10 +433,10 @@ export default function TeamDetail() {
                     <div className="text-center p-4 border-2 border-foreground rounded-none bg-accent/10">
                       <div className="text-xs text-muted-foreground font-mono mb-1">LEAGUE RANK</div>
                       <div className="text-3xl sm:text-4xl font-mono font-bold text-blue-500" data-testid="text-league-rank">
-                        #{eloData.rank}
+                        {eloData.rank ? `#${eloData.rank}` : '—'}
                       </div>
                       <div className="text-xs text-muted-foreground font-mono mt-1">
-                        of {eloData.totalTeams} Teams
+                        {eloData.rank ? `of ${eloData.totalTeams} Teams` : 'Ranking pending'}
                       </div>
                     </div>
 
