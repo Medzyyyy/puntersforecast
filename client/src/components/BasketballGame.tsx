@@ -344,11 +344,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       const ghosts = ghostBallsRef.current;
       if (ghosts && ghosts.length > 0) {
         const ghostR = Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
-        ctx.globalAlpha = 0.45;
         for (const ghost of ghosts) {
-          if (ghost.active) {
-            drawBall(ctx, ghost.x, ghost.y, ghostR * 2, ghost.rotation);
-          }
+          ctx.globalAlpha = ghost.active ? 0.5 : 0.22;
+          drawBall(ctx, ghost.x, ghost.y, ghostR * 2, ghost.rotation);
         }
         ctx.globalAlpha = 1;
       }

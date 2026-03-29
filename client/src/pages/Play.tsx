@@ -459,6 +459,22 @@ export default function Play() {
               onBallUpdate={handleBallUpdate}
             />
 
+            {/* Mini scoreboard — top-left corner, always visible during room play */}
+            {!roomSubmitted && (
+              <div className="absolute top-2 left-2 z-10 font-mono text-xs bg-background/60 border border-border/30 rounded-none px-2 py-1.5 space-y-0.5 min-w-[90px]" data-testid="overlay-mini-scoreboard">
+                {(currentRoom?.entries ?? []).map((e) => (
+                  <div key={e.user_id} className="flex items-center gap-2">
+                    <span className={`truncate max-w-[56px] ${e.user_id === user?.id ? "text-foreground" : "text-muted-foreground"}`}>
+                      {e.user_id === user?.id ? "You" : e.username}
+                    </span>
+                    <span className="ml-auto tabular-nums text-foreground/70">
+                      {e.score != null ? e.score : "—"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Game Over overlay — shown after the user strikes out */}
             {roomSubmitted && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background/90" data-testid="overlay-room-game-over">
