@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, memo } from "react";
 import type { RefObject } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
+import ballPngUrl from "@assets/12848-removebg-preview_1774775961464.png";
 
 interface GameState {
   score: number;
@@ -81,6 +82,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     hoopX: 0.5, hoopDir: 1, hoopSpeed: 0,
   });
   const ballRef           = useRef<Ball | null>(null);
+  const ballImgRef        = useRef<HTMLImageElement | null>(null);
   const dragRef           = useRef({ startX: 0, startY: 0, active: false });
   const rafRef            = useRef<number>(0);
   const flashRef          = useRef<{ color: string; alpha: number } | null>(null);
@@ -98,6 +100,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const FG     = isDark ? "#ffffff" : "#000000";
   const BG     = isDark ? "#0a0a0a" : "#fafafa";
   const MONO   = isDark ? "#ffffff" : "#000000";
+
+  // ── preload ball image ────────────────────────────────────────────────────────
+  useEffect(() => {
+    const img = new Image();
+    img.src = ballPngUrl;
+    ballImgRef.current = img;
+  }, []);
 
   // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -148,39 +157,24 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   // ── draw helpers ──────────────────────────────────────────────────────────────
 
   const drawBall = useCallback((ctx: CanvasRenderingContext2D, bx: number, by: number, r: number, rot: number) => {
+    const img = ballImgRef.current;
     ctx.save();
     ctx.translate(bx, by);
     ctx.rotate(rot);
-
-    // Body
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = "#E87722";
-    ctx.fill();
-
-    // Seams
-    ctx.strokeStyle = "#7A3500";
-    ctx.lineWidth   = Math.max(1, r * 0.09);
-    ctx.lineCap     = "round";
-
-    // Vertical centre seam
-    ctx.beginPath();
-    ctx.moveTo(0, -r);
-    ctx.lineTo(0,  r);
-    ctx.stroke();
-
-    // Upper arc seam
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.6, -r * 0.1);
-    ctx.bezierCurveTo(-r * 0.3, -r * 0.7, r * 0.3, -r * 0.7, r * 0.6, -r * 0.1);
-    ctx.stroke();
-
-    // Lower arc seam
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.6, r * 0.1);
-    ctx.bezierCurveTo(-r * 0.3, r * 0.7, r * 0.3, r * 0.7, r * 0.6, r * 0.1);
-    ctx.stroke();
-
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, -r, -r, r * 2, r * 2);
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = "#E87722";
+      ctx.fill();
+      ctx.strokeStyle = "#7A3500";
+      ctx.lineWidth = Math.max(1, r * 0.09);
+      ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r * 0.6, -r * 0.1); ctx.bezierCurveTo(-r * 0.3, -r * 0.7, r * 0.3, -r * 0.7, r * 0.6, -r * 0.1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r * 0.6,  r * 0.1); ctx.bezierCurveTo(-r * 0.3,  r * 0.7, r * 0.3,  r * 0.7, r * 0.6,  r * 0.1); ctx.stroke();
+    }
     ctx.restore();
   }, []);
 
