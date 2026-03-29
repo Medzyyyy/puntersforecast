@@ -402,13 +402,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             : 1;
           p = 0.5 + 0.5 * tDesc;
         }
-        // Piecewise: hand(p=0)=2.5× → peak(p=0.5)=1.25× → rim(p=1)=1.0×
-        // First half drops quickly (2.5→1.25), second half tapers gently (1.25→1.0)
+        // Piecewise smoothstep — 4 control points:
+        //   p=0 (hand)=2.5× · p=0.25 (mid-ascent)=2.0× · p=0.5 (peak)=1.5× · p=1 (rim)=1.0×
         let scale: number;
         if (p <= 0.5) {
-          scale = 2.5 - 1.25 * ease(p * 2);        // 2.5 → 1.25
+          scale = 2.5 - 1.0 * ease(p * 2);         // 2.5 → 1.5 (midpoint ease = 2.0)
         } else {
-          scale = 1.25 - 0.25 * ease((p - 0.5) * 2); // 1.25 → 1.0
+          scale = 1.5 - 0.5 * ease((p - 0.5) * 2); // 1.5 → 1.0
         }
         renderR = rimR * scale;
       }
