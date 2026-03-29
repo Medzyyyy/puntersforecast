@@ -548,11 +548,11 @@ export default function Play() {
         </div>
 
         {/* Invited rooms */}
-        {isAuthenticated && invitedRooms.length > 0 && (
+        {isAuthenticated && invitedRooms.filter(r => r.status === "waiting").length > 0 && (
           <div className="w-full max-w-xs" data-testid="section-invites">
             <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">Your Invites</p>
             <div className="border">
-              {invitedRooms.map((room) => (
+              {invitedRooms.filter(r => r.status === "waiting").map((room) => (
                 <div
                   key={room.room_code}
                   className="flex items-center gap-3 px-3 py-3 border-b last:border-b-0"
@@ -575,7 +575,7 @@ export default function Play() {
                     }}
                     data-testid={`button-join-invite-${room.room_code}`}
                   >
-                    {room.player_count >= room.max_players ? "Full" : room.status === "playing" ? "Watch" : "Join"}
+                    {room.player_count >= room.max_players ? "Full" : "Join"}
                   </Button>
                 </div>
               ))}
