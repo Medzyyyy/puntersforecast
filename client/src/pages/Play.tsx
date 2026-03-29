@@ -160,10 +160,12 @@ export default function Play() {
       roomSubmittedRef.current = false;
       setFinalScore(0);
       setScreen("lobby");
+      // Re-subscribe to the room on the WS so ghost balls work in round 2
+      joinArcadeRoom(room.room_code);
       // Restart polling for the room
       pollRoom(room.room_code);
     }
-  }, [lastMessage, screen, roomSubmitted, pollRoom]);
+  }, [lastMessage, screen, roomSubmitted, pollRoom, joinArcadeRoom]);
 
   // Receive ghost ball positions + live scores from other players (high-frequency, bypasses React state)
   useEffect(() => {
@@ -178,14 +180,15 @@ export default function Play() {
     const handler = (msg: { userId?: string; x?: number; y?: number; rotation?: number; active?: boolean; score?: number }) => {
       const { userId, x, y, rotation, active, score } = msg;
       if (!userId || userId === user?.id) return;
-      if (x === undefined || y === undefined || rotation === undefined) return;
-      ghostBallsMapRef.current.set(userId, { userId, x, y, rotation, active: active ?? false });
-      ghostBallsRef.current = Array.from(ghostBallsMapRef.current.values());
-      // Update live score only when it changes (avoids redundant re-renders)
+      // Always update live score — decoupled from position so it works even if coords are missing
       if (score !== undefined && liveScoresRef.current.get(userId) !== score) {
         liveScoresRef.current.set(userId, score);
         setLiveScores(Object.fromEntries(liveScoresRef.current));
       }
+      // Only update ghost ball position when full coordinates are present
+      if (x === undefined || y === undefined || rotation === undefined) return;
+      ghostBallsMapRef.current.set(userId, { userId, x, y, rotation, active: active ?? false });
+      ghostBallsRef.current = Array.from(ghostBallsMapRef.current.values());
     };
     addBallUpdateListener(handler as Parameters<typeof addBallUpdateListener>[0]);
     return () => removeBallUpdateListener(handler as Parameters<typeof removeBallUpdateListener>[0]);

@@ -404,8 +404,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       if (ghosts && ghosts.length > 0) {
         const ghostR = Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
         for (const ghost of ghosts) {
-          ctx.globalAlpha = ghost.active ? 0.25 : 0.10;
-          drawBall(ctx, ghost.x, ghost.y, ghostR * 2, ghost.rotation);
+          ctx.globalAlpha = 0.65;
+          // ghost.x / ghost.y are normalized 0-1 fractions — scale to this canvas
+          drawBall(ctx, ghost.x * w, ghost.y * h, ghostR * 2, ghost.rotation);
         }
         ctx.globalAlpha = 1;
       }
@@ -724,11 +725,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     }
 
     // ── Emit ball position to room (throttled to ~15fps) ─────────────────────
+    // Positions are normalized to 0-1 fractions so recipients can scale to their own canvas size
     if (onBallUpdateRef.current && ball) {
       const now = performance.now();
       if (now - lastBallEmitRef.current >= 67) {
         lastBallEmitRef.current = now;
-        onBallUpdateRef.current(ball.x, ball.y, ball.rotation, ball.active, stateRef.current.score);
+        onBallUpdateRef.current(ball.x / w, ball.y / h, ball.rotation, ball.active, stateRef.current.score);
       }
     }
 
