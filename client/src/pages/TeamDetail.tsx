@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar, Users, AlertTriangle, Shield } from "lucide-react";
+import {
+  ArrowLeft, TrendingUp, TrendingDown, Target, Award, Activity, Calendar,
+  Users, AlertTriangle, Shield, Zap, Clock, Home, ArrowLeftRight, Crosshair,
+  CheckCircle2, XCircle
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -92,8 +96,168 @@ interface TeamDetailData {
   }>;
 }
 
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+/** Determine if the team won, lost, or drew a match based on score + venue */
+function getMatchResult(match: TeamDetailData['recentMatches'][0]): 'W' | 'L' | 'D' | null {
+  if (!match.score || match.score === '—' || match.score === '-') return null;
+  const parts = match.score.split('-').map(s => parseInt(s.trim(), 10));
+  if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) return null;
+  const [homeScore, awayScore] = parts;
+  const teamScore = match.wasHome ? homeScore : awayScore;
+  const oppScore = match.wasHome ? awayScore : homeScore;
+  if (teamScore > oppScore) return 'W';
+  if (teamScore < oppScore) return 'L';
+  return 'D';
+}
+
+/** Convert numeric Elo strength value to a human-readable label */
+function oppStrengthLabel(raw: string): string {
+  const val = parseFloat(raw);
+  if (isNaN(val) || val === 0) return 'All Opponents';
+  if (val >= 1650) return 'vs. Elite Opponents';
+  if (val >= 1500) return 'vs. Strong Opponents';
+  if (val >= 1350) return 'vs. Average Opponents';
+  return 'vs. Weaker Opponents';
+}
+
+/** Factor type extracted from insight text */
+type FactorType = 'defense' | 'offense' | 'injuries' | 'rest' | 'home' | 'h2h' | 'form' | 'general';
+
+const FACTOR_PATTERNS: Array<{ factor: FactorType; keywords: string[] }> = [
+  { factor: 'defense',  keywords: ['defense', 'defensive', 'defending', 'conceded', 'clean sheet', 'shutout', 'rim protection', 'perimeter defense'] },
+  { factor: 'offense',  keywords: ['offense', 'offensive', 'attack', 'attacking', 'scoring', 'firepower', 'clinical', 'finishing', 'goals', 'points', 'possession'] },
+  { factor: 'injuries', keywords: ['injur', 'absence', 'missing', 'depleted', 'roster', 'lineup', 'unavailable', 'health', 'healthy'] },
+  { factor: 'rest',     keywords: ['rest', 'fatigue', 'tired', 'exhausted', 'fresh', 'back-to-back', 'schedule', 'days off', 'recovery'] },
+  { factor: 'home',     keywords: ['home court', 'home field', 'home advantage', 'road', 'away', 'traveling', 'venue', 'home crowd', 'home'] },
+  { factor: 'h2h',      keywords: ['head-to-head', 'h2h', 'history', 'past matchups', 'previous games', 'historical', 'rivalry'] },
+  { factor: 'form',     keywords: ['form', 'momentum', 'streak', 'recent results', 'recent performance', 'run of form', 'struggling'] },
+];
+
+function detectFactor(text: string): FactorType {
+  const lower = text.toLowerCase();
+  for (const { factor, keywords } of FACTOR_PATTERNS) {
+    if (keywords.some(k => lower.includes(k))) return factor;
+  }
+  return 'general';
+}
+
+/** Strip known machine-generated prefixes and return clean, readable prose */
+function cleanInsightText(raw: string): string {
+  // Remove patterns like "Underestimated defense: " or "Overestimated offense: "
+  let text = raw
+    .replace(/^(Under|Over)estimated\s+\w+:\s*/i, '')
+    .replace(/^(\w+)\s+was a critical factor in actual outcome:\s*/i, '')
+    .replace(/Factor needs more weight in analysis\.?/gi, 'This factor carried more weight than expected.')
+    .replace(/Factor was given too much weight\.?/gi, 'This factor was less decisive than expected.')
+    .trim();
+
+  // Capitalise first letter
+  if (text.length > 0) text = text[0].toUpperCase() + text.slice(1);
+  // Add period if missing
+  if (text.length > 0 && !/[.!?]$/.test(text)) text += '.';
+  return text || raw;
+}
+
+/** Human-readable label + icon for a factor type */
+function factorMeta(factor: FactorType, league: string): { label: string; Icon: typeof Shield } {
+  const isBasket = league === 'NBA';
+  const map: Record<FactorType, { label: string; Icon: typeof Shield }> = {
+    defense:  { label: isBasket ? 'Defensive Strength' : 'Defensive Organisation', Icon: Shield },
+    offense:  { label: isBasket ? 'Offensive Output' : 'Attacking Threat', Icon: Zap },
+    injuries: { label: 'Injury Impact', Icon: AlertTriangle },
+    rest:     { label: 'Rest & Fatigue', Icon: Clock },
+    home:     { label: isBasket ? 'Home Court Edge' : 'Home Field Advantage', Icon: Home },
+    h2h:      { label: 'Head-to-Head History', Icon: ArrowLeftRight },
+    form:     { label: 'Recent Form & Momentum', Icon: TrendingUp },
+    general:  { label: 'Key Insight', Icon: Crosshair },
+  };
+  return map[factor];
+}
+
+/** Whether a pattern has been tested at all */
+function isTestedPattern(m: TeamDetailData['memories'][0]) {
+  return (m.timesValidated + m.timesInvalidated) > 0;
+}
+
+// ── Pattern Card ────────────────────────────────────────────────────────────
+
+function PatternCard({
+  memory,
+  type,
+  league,
+  testId,
+}: {
+  memory: TeamDetailData['memories'][0];
+  type: 'strength' | 'weakness';
+  league: string;
+  testId: string;
+}) {
+  const factor = detectFactor(memory.insight);
+  const { label, Icon } = factorMeta(factor, league);
+  const cleanText = cleanInsightText(memory.insight);
+  const oppLabel = oppStrengthLabel(memory.avgOpponentStrength);
+  const total = memory.timesValidated + memory.timesInvalidated;
+  const reliabilityPct = total > 0 ? Math.round((memory.timesValidated / total) * 100) : 0;
+  const confidence = parseFloat(memory.confidenceScore) || 0;
+
+  const accentColor = type === 'strength' ? 'text-green-500' : 'text-red-500';
+  const barColor = reliabilityPct >= 70 ? 'bg-green-500' : reliabilityPct >= 50 ? 'bg-yellow-500' : 'bg-red-500';
+
+  return (
+    <div
+      className="p-4 border-2 border-foreground rounded-none hover-elevate space-y-3"
+      data-testid={testId}
+    >
+      {/* Factor label + confidence */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Icon className={`w-4 h-4 shrink-0 ${accentColor}`} />
+          <span className={`text-xs font-mono font-bold uppercase tracking-wide ${accentColor}`}>
+            {label}
+          </span>
+        </div>
+        <span className={`text-xs font-mono font-bold ${accentColor}`}>
+          {confidence.toFixed(0)}% reliable
+        </span>
+      </div>
+
+      {/* Human-readable insight */}
+      <p className="text-sm font-mono leading-relaxed text-foreground">
+        {cleanText}
+      </p>
+
+      {/* Reliability bar + stats */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
+          <span>{oppLabel}</span>
+          {total > 0 && (
+            <span className="flex items-center gap-2">
+              <span className="flex items-center gap-1 text-green-500">
+                <CheckCircle2 className="w-3 h-3" /> {memory.timesValidated}W
+              </span>
+              <span className="flex items-center gap-1 text-red-500">
+                <XCircle className="w-3 h-3" /> {memory.timesInvalidated}L
+              </span>
+            </span>
+          )}
+        </div>
+        {total > 0 && (
+          <div className="h-1.5 w-full bg-muted rounded-none overflow-hidden">
+            <div
+              className={`h-full ${barColor} transition-all`}
+              style={{ width: `${reliabilityPct}%` }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Main Component ──────────────────────────────────────────────────────────
+
 export default function TeamDetail() {
-  // Parse teamName from pathname
   const [location] = useLocation();
   const teamName = decodeURIComponent(
     location.split('/analytics/team/')[1] || ''
@@ -145,8 +309,19 @@ export default function TeamDetail() {
 
   const { team, scoringBreakdown, memories, validationHistory, recentMatches } = teamData;
 
-  const strengthMemories = memories.filter(m => m.type === 'strength');
-  const weaknessMemories = memories.filter(m => m.type === 'weakness');
+  // Machine accuracy for this team
+  const gradedMatches = recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');
+  const correctCount = gradedMatches.filter(m => m.machineResult === 'CORRECT').length;
+  const machineAccuracyPct = gradedMatches.length > 0 ? Math.round((correctCount / gradedMatches.length) * 100) : null;
+
+  // Last-5 form guide (team W/L/D, not machine result)
+  const last5 = recentMatches.slice(0, 5);
+
+  // Filter patterns: only show those with at least 1 tested game
+  const testedMemories = memories.filter(isTestedPattern);
+  const untestedCount = memories.length - testedMemories.length;
+  const strengthMemories = testedMemories.filter(m => m.type === 'strength');
+  const weaknessMemories = testedMemories.filter(m => m.type === 'weakness');
 
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
@@ -164,7 +339,7 @@ export default function TeamDetail() {
         {/* Team Header Card */}
         <Card className="border-2 border-foreground rounded-none">
           <CardHeader>
-            <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div>
                 <CardTitle className="text-3xl font-mono font-bold" data-testid="text-team-name">
                   {team.name}
@@ -172,6 +347,53 @@ export default function TeamDetail() {
                 <p className="text-sm text-muted-foreground font-mono mt-1" data-testid="text-team-league">
                   {team.league}
                 </p>
+              </div>
+
+              {/* Right side: accuracy + form */}
+              <div className="flex flex-wrap items-start gap-4 sm:gap-6">
+                {/* Machine Accuracy */}
+                {machineAccuracyPct !== null && (
+                  <div className="text-center" data-testid="stat-machine-accuracy">
+                    <div className={`text-2xl font-mono font-bold ${
+                      machineAccuracyPct >= 60 ? 'text-green-500' :
+                      machineAccuracyPct >= 45 ? 'text-yellow-500' : 'text-red-500'
+                    }`}>
+                      {machineAccuracyPct}%
+                    </div>
+                    <div className="text-xs text-muted-foreground font-mono">
+                      Machine Accuracy
+                    </div>
+                    <div className="text-xs text-muted-foreground font-mono">
+                      ({correctCount}/{gradedMatches.length} picks)
+                    </div>
+                  </div>
+                )}
+
+                {/* Form guide */}
+                {last5.length > 0 && (
+                  <div>
+                    <div className="text-xs text-muted-foreground font-mono mb-1">LAST {last5.length} RESULTS</div>
+                    <div className="flex gap-1" data-testid="form-guide">
+                      {last5.map((m, i) => {
+                        const result = getMatchResult(m);
+                        const color = result === 'W' ? 'bg-green-500 text-white' :
+                                      result === 'L' ? 'bg-red-500 text-white' :
+                                      result === 'D' ? 'bg-yellow-500 text-black' :
+                                      'bg-muted text-muted-foreground';
+                        return (
+                          <div
+                            key={i}
+                            title={`${m.wasHome ? 'vs' : '@'} ${m.opponent} ${m.score}`}
+                            className={`w-7 h-7 flex items-center justify-center text-xs font-mono font-bold rounded-none ${color}`}
+                            data-testid={`form-block-${i}`}
+                          >
+                            {result ?? '?'}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </CardHeader>
@@ -221,7 +443,7 @@ export default function TeamDetail() {
                     <div className="text-center p-4 border-2 border-foreground rounded-none">
                       <div className="text-xs text-muted-foreground font-mono mb-1">LAST CHANGE</div>
                       <div className={`text-3xl sm:text-4xl font-mono font-bold flex items-center justify-center gap-2 ${
-                        eloData.eloChange7d && eloData.eloChange7d > 0 ? 'text-green-500' : 
+                        eloData.eloChange7d && eloData.eloChange7d > 0 ? 'text-green-500' :
                         eloData.eloChange7d && eloData.eloChange7d < 0 ? 'text-red-500' : 'text-muted-foreground'
                       }`} data-testid="text-elo-change">
                         {eloData.trend === 'rising' && <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8" />}
@@ -236,8 +458,8 @@ export default function TeamDetail() {
 
                   <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-muted/20 border-2 border-muted rounded-none">
                     <p className="text-xs font-mono text-muted-foreground leading-relaxed">
-                      <strong>How Elo Ratings Work:</strong> Elo is a dynamic rating system that adjusts based on match outcomes. 
-                      Teams gain points for wins and lose points for losses, with adjustments weighted by opponent strength. 
+                      <strong>How Elo Ratings Work:</strong> Elo is a dynamic rating system that adjusts based on match outcomes.
+                      Teams gain points for wins and lose points for losses, with adjustments weighted by opponent strength.
                       Higher ratings indicate stronger teams. Average rating is 1500 for most leagues.
                     </p>
                   </div>
@@ -291,7 +513,7 @@ export default function TeamDetail() {
                     <div className="text-center p-4 border-2 border-foreground rounded-none bg-accent/10">
                       <div className="text-xs text-muted-foreground font-mono mb-1">NET RATING</div>
                       <div className={`text-3xl sm:text-4xl font-mono font-bold ${
-                        (bpmData.netRating ?? 0) > 0 ? 'text-green-500' : 
+                        (bpmData.netRating ?? 0) > 0 ? 'text-green-500' :
                         (bpmData.netRating ?? 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
                       }`} data-testid="text-net-rating">
                         {(bpmData.netRating ?? 0) > 0 ? '+' : ''}{bpmData.netRating?.toFixed(1)}
@@ -304,8 +526,8 @@ export default function TeamDetail() {
 
                   <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-muted/20 border-2 border-muted rounded-none">
                     <p className="text-xs font-mono text-muted-foreground leading-relaxed">
-                      <strong>How BPM Works:</strong> Box Plus/Minus measures a team's scoring differential per game. 
-                      Positive net rating means the team outscores opponents on average. 
+                      <strong>How BPM Works:</strong> Box Plus/Minus measures a team's scoring differential per game.
+                      Positive net rating means the team outscores opponents on average.
                       This metric directly influences AI prediction adjustments.
                     </p>
                   </div>
@@ -375,7 +597,7 @@ export default function TeamDetail() {
                     {playerData.players.map((player, idx) => {
                       const isInjured = player.status !== 'ACTIVE' && player.status !== 'active';
                       return (
-                        <div 
+                        <div
                           key={`${player.playerName}-${idx}`}
                           className={`flex items-center justify-between p-3 border-2 rounded-none hover-elevate ${
                             isInjured ? 'border-red-500/50 bg-red-500/5' : 'border-foreground'
@@ -383,7 +605,6 @@ export default function TeamDetail() {
                           data-testid={`player-impact-${idx}`}
                         >
                           <div className="flex items-center gap-3 flex-1 min-w-0">
-                            {/* Importance Rating Badge */}
                             <div className={`w-8 h-8 shrink-0 flex items-center justify-center border-2 rounded-none font-mono font-bold text-sm ${
                               (player.importanceRating ?? 5) >= 8 ? 'border-red-500 text-red-500' :
                               (player.importanceRating ?? 5) >= 6 ? 'border-yellow-500 text-yellow-500' :
@@ -426,7 +647,7 @@ export default function TeamDetail() {
                             <div className="text-right">
                               <div className="font-mono text-xs text-muted-foreground">NET/100</div>
                               <div className={`font-mono font-bold text-sm ${
-                                player.netRating > 0 ? 'text-green-500' : 
+                                player.netRating > 0 ? 'text-green-500' :
                                 player.netRating < 0 ? 'text-red-500' : 'text-muted-foreground'
                               }`} data-testid={`player-net-${idx}`}>
                                 {player.netRating > 0 ? '+' : ''}{player.netRating.toFixed(1)}
@@ -457,47 +678,50 @@ export default function TeamDetail() {
           ═══════════════════════════════════════════════════════════════════════
         </div>
 
-        {/* Team Memories */}
+        {/* Validated Patterns */}
         <div>
-          <div className="flex items-center gap-3 mb-4">
+          <div className="flex items-center gap-3 mb-2">
             <Activity className="w-6 h-6" />
             <h2 className="text-xl sm:text-2xl font-mono font-bold">VALIDATED PATTERNS</h2>
           </div>
+          <p className="text-xs font-mono text-muted-foreground mb-4">
+            Patterns The Machine has learned about {team.name} — tested across real games and ranked by reliability.
+            {untestedCount > 0 && (
+              <span className="ml-1 text-muted-foreground/60">
+                ({untestedCount} pattern{untestedCount !== 1 ? 's' : ''} awaiting first game test not shown.)
+              </span>
+            )}
+          </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             {/* Strengths */}
             <Card className="border-2 border-green-500 rounded-none">
-              <CardHeader>
+              <CardHeader className="pb-2">
                 <CardTitle className="text-lg font-mono flex items-center gap-2">
                   <TrendingUp className="w-5 h-5 text-green-500" />
-                  STRENGTHS ({strengthMemories.length})
+                  PROVEN STRENGTHS
+                  <span className="text-sm font-normal text-muted-foreground">({strengthMemories.length})</span>
                 </CardTitle>
+                <p className="text-xs text-muted-foreground font-mono">
+                  Edges the AI has confirmed hold up in real matches
+                </p>
               </CardHeader>
               <CardContent className="space-y-3 max-h-[600px] overflow-y-auto">
                 {strengthMemories.length === 0 ? (
-                  <div className="text-center p-8 text-muted-foreground font-mono text-sm">
-                    No validated strengths yet
+                  <div className="text-center p-8 text-muted-foreground font-mono text-sm space-y-2">
+                    <TrendingUp className="w-8 h-8 mx-auto opacity-30" />
+                    <p>No confirmed strengths yet.</p>
+                    <p className="text-xs">Patterns are confirmed after The Machine uses them in a prediction and is correct.</p>
                   </div>
                 ) : (
                   strengthMemories.map((memory) => (
-                    <div 
-                      key={memory.id} 
-                      className="p-3 border-2 border-foreground rounded-none hover-elevate"
-                      data-testid={`memory-strength-${memory.id}`}
-                    >
-                      <div className="flex justify-between items-start gap-2 mb-2">
-                        <p className="text-sm font-mono flex-1">{memory.insight}</p>
-                        <div className="text-xs font-mono font-bold text-green-500 whitespace-nowrap">
-                          {memory.confidenceScore}%
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2 text-xs font-mono text-muted-foreground">
-                        <span className="text-green-500">✓ {memory.timesValidated}</span>
-                        <span className="text-red-500">✗ {memory.timesInvalidated}</span>
-                        <span>•</span>
-                        <span>OPP STR: {memory.avgOpponentStrength}</span>
-                      </div>
-                    </div>
+                    <PatternCard
+                      key={memory.id}
+                      memory={memory}
+                      type="strength"
+                      league={team.league}
+                      testId={`memory-strength-${memory.id}`}
+                    />
                   ))
                 )}
               </CardContent>
@@ -505,37 +729,32 @@ export default function TeamDetail() {
 
             {/* Weaknesses */}
             <Card className="border-2 border-red-500 rounded-none">
-              <CardHeader>
+              <CardHeader className="pb-2">
                 <CardTitle className="text-lg font-mono flex items-center gap-2">
                   <TrendingDown className="w-5 h-5 text-red-500" />
-                  WEAKNESSES ({weaknessMemories.length})
+                  KNOWN WEAKNESSES
+                  <span className="text-sm font-normal text-muted-foreground">({weaknessMemories.length})</span>
                 </CardTitle>
+                <p className="text-xs text-muted-foreground font-mono">
+                  Vulnerabilities the AI has identified through post-match analysis
+                </p>
               </CardHeader>
               <CardContent className="space-y-3 max-h-[600px] overflow-y-auto">
                 {weaknessMemories.length === 0 ? (
-                  <div className="text-center p-8 text-muted-foreground font-mono text-sm">
-                    No validated weaknesses yet
+                  <div className="text-center p-8 text-muted-foreground font-mono text-sm space-y-2">
+                    <TrendingDown className="w-8 h-8 mx-auto opacity-30" />
+                    <p>No confirmed weaknesses yet.</p>
+                    <p className="text-xs">Weaknesses are identified when a prediction fails and the post-match analysis finds a pattern.</p>
                   </div>
                 ) : (
                   weaknessMemories.map((memory) => (
-                    <div 
-                      key={memory.id} 
-                      className="p-3 border-2 border-foreground rounded-none hover-elevate"
-                      data-testid={`memory-weakness-${memory.id}`}
-                    >
-                      <div className="flex justify-between items-start gap-2 mb-2">
-                        <p className="text-sm font-mono flex-1">{memory.insight}</p>
-                        <div className="text-xs font-mono font-bold text-red-500 whitespace-nowrap">
-                          {memory.confidenceScore}%
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2 text-xs font-mono text-muted-foreground">
-                        <span className="text-green-500">✓ {memory.timesValidated}</span>
-                        <span className="text-red-500">✗ {memory.timesInvalidated}</span>
-                        <span>•</span>
-                        <span>OPP STR: {memory.avgOpponentStrength}</span>
-                      </div>
-                    </div>
+                    <PatternCard
+                      key={memory.id}
+                      memory={memory}
+                      type="weakness"
+                      league={team.league}
+                      testId={`memory-weakness-${memory.id}`}
+                    />
                   ))
                 )}
               </CardContent>
@@ -564,14 +783,15 @@ export default function TeamDetail() {
                       <th className="p-3 text-left font-bold">DATE</th>
                       <th className="p-3 text-left font-bold">MATCHUP</th>
                       <th className="p-3 text-center font-bold">SCORE</th>
-                      <th className="p-3 text-center font-bold">MACHINE PICK</th>
                       <th className="p-3 text-center font-bold">RESULT</th>
+                      <th className="p-3 text-center font-bold">MACHINE PICK</th>
+                      <th className="p-3 text-center font-bold">MACHINE</th>
                     </tr>
                   </thead>
                   <tbody>
                     {recentMatches.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                        <td colSpan={6} className="p-8 text-center text-muted-foreground">
                           No graded matches yet
                         </td>
                       </tr>
@@ -584,7 +804,9 @@ export default function TeamDetail() {
                         } else if (pickLower === 'away') {
                           predictedTeam = match.wasHome ? match.opponent : team.name;
                         }
-                        
+
+                        const teamResult = getMatchResult(match);
+
                         return (
                           <tr key={match.matchId} className="border-b border-border last:border-b-0 hover-elevate">
                             <td className="p-3 text-muted-foreground">{match.date}</td>
@@ -596,14 +818,27 @@ export default function TeamDetail() {
                               )}
                             </td>
                             <td className="p-3 text-center font-bold">{match.score}</td>
-                            <td className="p-3 text-center text-xs">{predictedTeam}</td>
                             <td className="p-3 text-center">
-                              <span className={`px-3 py-1 rounded-none border-2 font-bold text-xs ${
+                              {teamResult ? (
+                                <span className={`px-2 py-0.5 rounded-none border font-bold text-xs ${
+                                  teamResult === 'W' ? 'border-green-500 text-green-500 bg-green-500/10' :
+                                  teamResult === 'L' ? 'border-red-500 text-red-500 bg-red-500/10' :
+                                  'border-yellow-500 text-yellow-500 bg-yellow-500/10'
+                                }`}>
+                                  {teamResult}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className="p-3 text-center text-xs text-muted-foreground">{predictedTeam}</td>
+                            <td className="p-3 text-center">
+                              <span className={`px-2 py-0.5 rounded-none border font-bold text-xs ${
                                 match.machineResult === 'CORRECT'
                                   ? 'border-green-500 text-green-500 bg-green-500/10'
                                   : 'border-red-500 text-red-500 bg-red-500/10'
                               }`}>
-                                {match.machineResult}
+                                {match.machineResult === 'CORRECT' ? 'CORRECT' : 'WRONG'}
                               </span>
                             </td>
                           </tr>
