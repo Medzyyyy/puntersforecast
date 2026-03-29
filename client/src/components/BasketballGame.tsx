@@ -2,9 +2,10 @@ import { useEffect, useRef, useCallback, memo } from "react";
 import type { RefObject } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 import ballPngUrl  from "@assets/12848-removebg-preview_1774775961464.png";
-import swishUrl    from "@assets/Swish_1774792340252.MP3";
-import rimHitUrl   from "@assets/hit_the_rim_1774792340253.MP3";
-import bounceUrl   from "@assets/Bounce_1774792340253.MP3";
+
+const swishUrl   = "/swish.mp3";
+const rimHitUrl  = "/hit_the_rim.mp3";
+const bounceUrl  = "/bounce.mp3";
 
 interface GameState {
   score: number;
@@ -533,6 +534,14 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
               flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
+            } else {
+              // Ball crossed rim plane but missed — rim rattle sound
+              const nowRM = performance.now();
+              if (nowRM - rimCooldownRef.current > 200) {
+                rimCooldownRef.current = nowRM;
+                const ra = rimAudioRef.current;
+                if (ra) { ra.currentTime = 0; ra.play().catch(() => {}); }
+              }
             }
           }
 
