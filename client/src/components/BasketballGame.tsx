@@ -402,7 +402,15 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             : 1;
           p = 0.5 + 0.5 * tDesc;
         }
-        renderR = rimR * (2.5 - 1.5 * ease(p)); // 2.5× at hand → 1.0× at rim
+        // Piecewise: hand(p=0)=2.5× → peak(p=0.5)=1.25× → rim(p=1)=1.0×
+        // First half drops quickly (2.5→1.25), second half tapers gently (1.25→1.0)
+        let scale: number;
+        if (p <= 0.5) {
+          scale = 2.5 - 1.25 * ease(p * 2);        // 2.5 → 1.25
+        } else {
+          scale = 1.25 - 0.25 * ease((p - 0.5) * 2); // 1.25 → 1.0
+        }
+        renderR = rimR * scale;
       }
 
       // Layering: ball rising → in front of rim; ball falling → rim tips in front (swallow illusion)
