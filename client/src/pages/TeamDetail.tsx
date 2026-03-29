@@ -146,8 +146,8 @@ function detectFactor(text: string): FactorType {
 function cleanInsightText(raw: string): string {
   // Remove patterns like "Underestimated defense: " or "Overestimated offense: "
   let text = raw
-    .replace(/^(Under|Over)estimated\s+\w+:\s*/i, '')
-    .replace(/^(\w+)\s+was a critical factor in actual outcome:\s*/i, '')
+    .replace(/^(Under|Over)estimated\s+[^:]+:\s*/i, '')
+    .replace(/^[^:]+\s+was a critical factor in actual outcome:\s*/i, '')
     .replace(/Factor needs more weight in analysis\.?/gi, 'This factor carried more weight than expected.')
     .replace(/Factor was given too much weight\.?/gi, 'This factor was less decisive than expected.')
     .trim();
@@ -836,9 +836,11 @@ export default function TeamDetail() {
                               <span className={`px-2 py-0.5 rounded-none border font-bold text-xs ${
                                 match.machineResult === 'CORRECT'
                                   ? 'border-green-500 text-green-500 bg-green-500/10'
-                                  : 'border-red-500 text-red-500 bg-red-500/10'
+                                  : match.machineResult === 'WRONG'
+                                  ? 'border-red-500 text-red-500 bg-red-500/10'
+                                  : 'border-muted text-muted-foreground'
                               }`}>
-                                {match.machineResult === 'CORRECT' ? 'CORRECT' : 'WRONG'}
+                                {match.machineResult}
                               </span>
                             </td>
                           </tr>
