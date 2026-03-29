@@ -3,9 +3,11 @@ import type { RefObject } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 import ballPngUrl  from "@assets/12848-removebg-preview_1774775961464.png";
 
-const swishUrl   = "/swish.mp3";
-const rimHitUrl  = "/hit_the_rim.mp3";
-const bounceUrl  = "/bounce.mp3";
+const AUDIO_FILES = {
+  swish:  "/swish.mp3",
+  rim:    "/hit_the_rim.mp3",
+  bounce: "/bounce.mp3",
+} as const;
 
 interface GameState {
   score: number;
@@ -93,13 +95,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const netSwishRef       = useRef<number>(0);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
   const lastBallEmitRef   = useRef<number>(0); // throttle onBallUpdate to ~15fps
-  // Audio refs
-  const swishAudioRef     = useRef<HTMLAudioElement | null>(null);
-  const rimAudioRef       = useRef<HTMLAudioElement | null>(null);
-  const bounceAudioRef    = useRef<HTMLAudioElement | null>(null);
+  // Audio — Web Audio API
+  const audioCtxRef       = useRef<AudioContext | null>(null);
+  const swishBufRef       = useRef<AudioBuffer | null>(null);
+  const rimBufRef         = useRef<AudioBuffer | null>(null);
+  const bounceBufRef      = useRef<AudioBuffer | null>(null);
   const rimCooldownRef    = useRef<number>(0);
   const bounceCooldownRef = useRef<number>(0);
-  const audioUnlockedRef  = useRef<boolean>(false);
   // Stable refs so gameLoop never needs to recreate when parent re-renders with new callbacks
   const onGameEndRef    = useRef(onGameEnd);
   const onBallUpdateRef = useRef(onBallUpdate);
@@ -119,14 +121,29 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     ballImgRef.current = img;
   }, []);
 
-  // ── preload audio ─────────────────────────────────────────────────────────────
+  // ── Web Audio API: create context + decode buffers ───────────────────────────
   useEffect(() => {
-    swishAudioRef.current  = new Audio(swishUrl);
-    rimAudioRef.current    = new Audio(rimHitUrl);
-    bounceAudioRef.current = new Audio(bounceUrl);
-    swishAudioRef.current.load();
-    rimAudioRef.current.load();
-    bounceAudioRef.current.load();
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    audioCtxRef.current = ctx;
+    const load = (url: string) =>
+      fetch(url)
+        .then(r => r.arrayBuffer())
+        .then(ab => ctx.decodeAudioData(ab))
+        .catch(() => null);
+    load(AUDIO_FILES.swish).then(b  => { swishBufRef.current  = b; });
+    load(AUDIO_FILES.rim).then(b    => { rimBufRef.current    = b; });
+    load(AUDIO_FILES.bounce).then(b => { bounceBufRef.current = b; });
+    return () => { ctx.close(); };
+  }, []);
+
+  const playSound = useCallback((buf: AudioBuffer | null) => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || !buf) return;
+    if (ctx.state === "suspended") ctx.resume();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
   }, []);
 
   // ── helpers ───────────────────────────────────────────────────────────────────
@@ -529,8 +546,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               state.streak += 1;
               netSwishRef.current = 1.0;
               // Play swish sound
-              const sw = swishAudioRef.current;
-              if (sw) { sw.currentTime = 0; sw.play().catch(() => {}); }
+              playSound(swishBufRef.current);
               if (state.streak >= 3) {
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
@@ -540,8 +556,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               const nowRM = performance.now();
               if (nowRM - rimCooldownRef.current > 200) {
                 rimCooldownRef.current = nowRM;
-                const ra = rimAudioRef.current;
-                if (ra) { ra.currentTime = 0; ra.play().catch(() => {}); }
+                playSound(rimBufRef.current);
               }
             }
           }
@@ -565,8 +580,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
                 const nowRim = performance.now();
                 if (nowRim - rimCooldownRef.current > 200) {
                   rimCooldownRef.current = nowRim;
-                  const ra = rimAudioRef.current;
-                  if (ra) { ra.currentTime = 0; ra.play().catch(() => {}); }
+                  playSound(rimBufRef.current);
                 }
               }
             }
@@ -597,8 +611,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             const nowBnc = performance.now();
             if (nowBnc - bounceCooldownRef.current > 150) {
               bounceCooldownRef.current = nowBnc;
-              const ba = bounceAudioRef.current;
-              if (ba) { ba.currentTime = 0; ba.play().catch(() => {}); }
+              playSound(bounceBufRef.current);
             }
             if (state.misses >= MAX_MISSES) {
               // Let ball settle briefly then end game
@@ -657,8 +670,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             const nowNF = performance.now();
             if (nowNF - bounceCooldownRef.current > 150) {
               bounceCooldownRef.current = nowNF;
-              const ba = bounceAudioRef.current;
-              if (ba) { ba.currentTime = 0; ba.play().catch(() => {}); }
+              playSound(bounceBufRef.current);
             }
           }
 
@@ -674,8 +686,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               const nowFF = performance.now();
               if (nowFF - bounceCooldownRef.current > 150) {
                 bounceCooldownRef.current = nowFF;
-                const ba = bounceAudioRef.current;
-                if (ba) { ba.currentTime = 0; ba.play().catch(() => {}); }
+                playSound(bounceBufRef.current);
               }
             } else if (ball.vy > 0) {
               // Second contact falling back down — settle and spawn next ball
@@ -718,7 +729,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, isDark, resetBall]);
+  }, [draw, getHoopLayout, isDark, resetBall, playSound]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 
@@ -766,20 +777,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       startY: e.clientY - rect.top,
       active: true,
     };
-    // Unlock audio on first user gesture (required by browser autoplay policy)
-    if (!audioUnlockedRef.current) {
-      audioUnlockedRef.current = true;
-      [swishAudioRef, rimAudioRef, bounceAudioRef].forEach(ref => {
-        const a = ref.current;
-        if (!a) return;
-        a.muted = true;
-        a.play().catch(() => {}).finally(() => {
-          a.pause();
-          a.currentTime = 0;
-          a.muted = false;
-        });
-      });
-    }
+    // Resume AudioContext on first user gesture (browsers suspend it until interaction)
+    const ctx = audioCtxRef.current;
+    if (ctx && ctx.state === "suspended") ctx.resume();
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
