@@ -66,6 +66,7 @@ interface Props {
 }
 
 const GRAVITY         = 0.42;
+const PHYSICS_STEP_MS = 1000 / 60; // cap physics to 60fps — prevents speedup on 90/120Hz displays
 const RIM_THICKNESS   = 8;
 const MAX_MISSES      = 3;
 const POWER_SCALE     = 0.014;
@@ -94,7 +95,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const flashRef          = useRef<{ color: string; alpha: number } | null>(null);
   const netSwishRef       = useRef<number>(0);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
-  const lastBallEmitRef   = useRef<number>(0); // throttle onBallUpdate to ~15fps
+  const lastBallEmitRef       = useRef<number>(0); // throttle onBallUpdate to ~15fps
+  const lastPhysicsTimestamp  = useRef<number>(0); // fixed-timestep: cap physics to 60fps
   // Audio — Web Audio API
   const audioCtxRef       = useRef<AudioContext | null>(null);
   const swishBufRef       = useRef<AudioBuffer | null>(null);
@@ -518,14 +520,22 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
-  const gameLoop = useCallback(() => {
+  const gameLoop = useCallback((timestamp: number) => {
+    // Fixed-timestep guard: on 90/120Hz displays RAF fires faster than 60fps.
+    // Only advance physics when at least one 60fps step has elapsed; always draw.
+    const elapsed = timestamp - lastPhysicsTimestamp.current;
+    const runPhysics = elapsed >= PHYSICS_STEP_MS;
+    if (runPhysics) {
+      lastPhysicsTimestamp.current = timestamp - (elapsed % PHYSICS_STEP_MS);
+    }
+
     const state  = stateRef.current;
     const ball   = ballRef.current;
     const { w, h } = getSize();
     const courtH = w * COURT_H_RATIO;
     const floorY = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
 
-    if (state.phase === "playing") {
+    if (runPhysics && state.phase === "playing") {
 
       if (ball && ball.active) {
         ball.vy       += GRAVITY;
