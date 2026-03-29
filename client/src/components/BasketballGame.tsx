@@ -145,7 +145,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd }: Props) {
     ctx.translate(bx, by);
     ctx.rotate(rot);
     if (img && img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, -r, -r, r * 2, r * 2);
+      ctx.drawImage(img, -r * 2, -r * 2, r * 4, r * 4);
     } else {
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
