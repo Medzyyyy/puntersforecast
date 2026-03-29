@@ -1,7 +1,10 @@
 import { useEffect, useRef, useCallback, memo } from "react";
 import type { RefObject } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
-import ballPngUrl from "@assets/12848-removebg-preview_1774775961464.png";
+import ballPngUrl  from "@assets/12848-removebg-preview_1774775961464.png";
+import swishUrl    from "@assets/Swish_1774792340252.MP3";
+import rimHitUrl   from "@assets/hit_the_rim_1774792340253.MP3";
+import bounceUrl   from "@assets/Bounce_1774792340253.MP3";
 
 interface GameState {
   score: number;
@@ -89,6 +92,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const netSwishRef       = useRef<number>(0);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
   const lastBallEmitRef   = useRef<number>(0); // throttle onBallUpdate to ~15fps
+  // Audio refs
+  const swishAudioRef     = useRef<HTMLAudioElement | null>(null);
+  const rimAudioRef       = useRef<HTMLAudioElement | null>(null);
+  const bounceAudioRef    = useRef<HTMLAudioElement | null>(null);
+  const rimCooldownRef    = useRef<number>(0);
+  const bounceCooldownRef = useRef<number>(0);
   // Stable refs so gameLoop never needs to recreate when parent re-renders with new callbacks
   const onGameEndRef    = useRef(onGameEnd);
   const onBallUpdateRef = useRef(onBallUpdate);
@@ -106,6 +115,16 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const img = new Image();
     img.src = ballPngUrl;
     ballImgRef.current = img;
+  }, []);
+
+  // ── preload audio ─────────────────────────────────────────────────────────────
+  useEffect(() => {
+    swishAudioRef.current  = new Audio(swishUrl);
+    rimAudioRef.current    = new Audio(rimHitUrl);
+    bounceAudioRef.current = new Audio(bounceUrl);
+    swishAudioRef.current.load();
+    rimAudioRef.current.load();
+    bounceAudioRef.current.load();
   }, []);
 
   // ── helpers ───────────────────────────────────────────────────────────────────
@@ -356,7 +375,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       if (ghosts && ghosts.length > 0) {
         const ghostR = Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
         for (const ghost of ghosts) {
-          ctx.globalAlpha = ghost.active ? 0.5 : 0.22;
+          ctx.globalAlpha = ghost.active ? 0.25 : 0.10;
           drawBall(ctx, ghost.x, ghost.y, ghostR * 2, ghost.rotation);
         }
         ctx.globalAlpha = 1;
@@ -507,6 +526,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               state.score  += 1;
               state.streak += 1;
               netSwishRef.current = 1.0;
+              // Play swish sound
+              const sw = swishAudioRef.current;
+              if (sw) { sw.currentTime = 0; sw.play().catch(() => {}); }
               if (state.streak >= 3) {
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
@@ -529,6 +551,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
                 ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
                 // Freeze visual size at first rim contact
                 if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
+                // Play rim sound (cooldown 200ms to avoid double-fires)
+                const nowRim = performance.now();
+                if (nowRim - rimCooldownRef.current > 200) {
+                  rimCooldownRef.current = nowRim;
+                  const ra = rimAudioRef.current;
+                  if (ra) { ra.currentTime = 0; ra.play().catch(() => {}); }
+                }
               }
             }
           }
@@ -554,6 +583,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             ball.missed  = true;
             state.streak = 0;
             state.misses += 1;
+            // Play bounce sound
+            const nowBnc = performance.now();
+            if (nowBnc - bounceCooldownRef.current > 150) {
+              bounceCooldownRef.current = nowBnc;
+              const ba = bounceAudioRef.current;
+              if (ba) { ba.currentTime = 0; ba.play().catch(() => {}); }
+            }
             if (state.misses >= MAX_MISSES) {
               // Let ball settle briefly then end game
               ball.vy  = -Math.abs(ball.vy) * 0.25;
@@ -607,6 +643,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             ball.vx     *= 0.6;
             ball.y       = netFloorY - ball.radius;
             ball.bounces = 1;
+            // Play bounce sound on net floor hit
+            const nowNF = performance.now();
+            if (nowNF - bounceCooldownRef.current > 150) {
+              bounceCooldownRef.current = nowNF;
+              const ba = bounceAudioRef.current;
+              if (ba) { ba.currentTime = 0; ba.play().catch(() => {}); }
+            }
           }
 
           // ── Scored ball: floor bounce then settle ────────────────────────────
@@ -617,6 +660,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               ball.vx     *= 0.65;
               ball.y       = floorY - ball.radius;
               ball.bounces = 1;
+              // Play bounce sound on real floor hit
+              const nowFF = performance.now();
+              if (nowFF - bounceCooldownRef.current > 150) {
+                bounceCooldownRef.current = nowFF;
+                const ba = bounceAudioRef.current;
+                if (ba) { ba.currentTime = 0; ba.play().catch(() => {}); }
+              }
             } else if (ball.vy > 0) {
               // Second contact falling back down — settle and spawn next ball
               ball.vy = 0; ball.vx = 0;
