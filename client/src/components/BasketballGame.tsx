@@ -490,7 +490,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
         if (ball.vy < 0) ball.peakY = Math.min(ball.peakY, ball.y);
 
         const L = getHoopLayout();
-        const { leftRimX, rightRimX, rimY } = L;
+        const { leftRimX, rightRimX, rimY, centerX, rimW } = L;
 
         if (!ball.scored && !ball.missed) {
 
@@ -581,6 +581,17 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           }
 
         } else if (ball.scored && ball.active) {
+          // ── Invisible net-floor wall: damped bounce at net bottom ────────────
+          const netFloorY   = rimY + NET_BASE_H;
+          const netHalfW    = rimW * 0.22 + ball.radius;
+          const inNetColumn = ball.x > centerX - netHalfW && ball.x < centerX + netHalfW;
+          if (ball.bounces === 0 && ball.vy > 0 && inNetColumn && ball.y + ball.radius >= netFloorY) {
+            ball.vy      = -Math.abs(ball.vy) * 0.22;
+            ball.vx     *= 0.6;
+            ball.y       = netFloorY - ball.radius;
+            ball.bounces = 1; // mark net-bounce so floor check uses second-contact logic
+          }
+
           // ── Scored ball: floor bounce then settle ────────────────────────────
           if (ball.y + ball.radius >= floorY) {
             if (ball.bounces === 0) {
