@@ -676,6 +676,46 @@ MATCHUP ANALYSIS:
   • Turnover Battle: ${(analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct || 0) < (analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct || 0) ? homeTeam.name : awayTeam.name} protects ball better (lower TOV%)
   • Shot Quality Edge: ${(analyticsResult.homeAnalytics.advanced?.shotZones?.shotQualityIndex || 0) > (analyticsResult.awayAnalytics.advanced?.shotZones?.shotQualityIndex || 0) ? homeTeam.name : awayTeam.name} has superior shot selection
 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📌 STORY HOOKS (USE THESE — do not invent alternatives):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+These are the pre-computed facts you MUST reference in your Edge and Key Metrics.
+Pick the 2-3 most decisive ones and build your narrative around them.
+${(() => {
+  const hooks: string[] = [];
+  const homeElo = analyticsResult.homeAnalytics.eloRating || 1500;
+  const awayElo = analyticsResult.awayAnalytics.eloRating || 1500;
+  const eloDiff = Math.abs(homeElo - awayElo);
+  const eloLeader = homeElo > awayElo ? homeTeam.name : awayTeam.name;
+  const eloTrailer = homeElo > awayElo ? awayTeam.name : homeTeam.name;
+  if (eloDiff > 30) hooks.push(`🏀 Elo gap: ${eloLeader} rated ${eloDiff.toFixed(0)} points higher than ${eloTrailer} — ${eloDiff > 150 ? 'a dominant talent gap' : eloDiff > 80 ? 'a clear quality edge' : 'a meaningful but closeable gap'}`);
+  
+  const homeEfg = analyticsResult.homeAnalytics.advanced?.fourFactors?.efgPct || 0;
+  const awayEfg = analyticsResult.awayAnalytics.advanced?.fourFactors?.efgPct || 0;
+  const efgDiff = Math.abs(homeEfg - awayEfg);
+  if (efgDiff > 2) hooks.push(`🎯 Shooting efficiency: ${homeEfg > awayEfg ? homeTeam.name : awayTeam.name} eFG% ${Math.max(homeEfg, awayEfg).toFixed(1)}% vs ${Math.min(homeEfg, awayEfg).toFixed(1)}% — ${efgDiff > 5 ? 'a significant shot-making gap' : 'a real but tight efficiency edge'}`);
+  
+  const homeTov = analyticsResult.homeAnalytics.advanced?.fourFactors?.tovPct || 0;
+  const awayTov = analyticsResult.awayAnalytics.advanced?.fourFactors?.tovPct || 0;
+  const tovDiff = Math.abs(homeTov - awayTov);
+  if (tovDiff > 2) hooks.push(`🔄 Turnover rate: ${homeTov < awayTov ? homeTeam.name : awayTeam.name} turns it over on ${Math.min(homeTov, awayTov).toFixed(1)}% of possessions vs ${Math.max(homeTov, awayTov).toFixed(1)}% — ${tovDiff > 4 ? 'a huge ball-security advantage' : 'a meaningful possession edge'}`);
+  
+  const homeForm = analyticsResult.homeAnalytics.recentFormScore || 0;
+  const awayForm = analyticsResult.awayAnalytics.recentFormScore || 0;
+  const formDiff = Math.abs(homeForm - awayForm);
+  if (formDiff > 20) hooks.push(`📈 Form gap: ${homeForm > awayForm ? homeTeam.name : awayTeam.name} is in ${homeForm > awayForm ? homeForm : awayForm > 70 ? 'hot' : 'decent'} form (${Math.max(homeForm, awayForm).toFixed(0)}/100) while ${homeForm > awayForm ? awayTeam.name : homeTeam.name} is ${Math.min(homeForm, awayForm) < 30 ? 'in freefall' : 'struggling'} (${Math.min(homeForm, awayForm).toFixed(0)}/100)`);
+  
+  const homeInjury = analyticsResult.homeAnalytics.injuryImpact || 100;
+  const awayInjury = analyticsResult.awayAnalytics.injuryImpact || 100;
+  if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} health: ${homeInjury.toFixed(0)}/100 — their roster is missing meaningful rotation pieces`);
+  if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} health: ${awayInjury.toFixed(0)}/100 — their roster is missing meaningful rotation pieces`);
+  if (homeInjury < 60) hooks.push(`🚨 ${homeTeam.name} heavily depleted: health score ${homeInjury.toFixed(0)}/100 — this is a major impact on their game`);
+  if (awayInjury < 60) hooks.push(`🚨 ${awayTeam.name} heavily depleted: health score ${awayInjury.toFixed(0)}/100 — this is a major impact on their game`);
+  
+  return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
+})()}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🎯 VALUE OPPORTUNITY ALERT! 🎯
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -690,7 +730,7 @@ This disagreement INCREASES confidence - explain the analytical edge clearly.
 ⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
 The analytics engine ran FIRST and calculated this pick independently.
-Your job: EXPLAIN the analytical reasoning behind this pick.
+Your job: EXPLAIN the analytical reasoning behind this pick using the STORY HOOKS above.
 DO NOT second-guess or override the analytics recommendation.
 ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
 =================================================================
@@ -766,6 +806,45 @@ FOOTBALL-SPECIFIC ANALYSIS:
   • Squad Depth: Impact of injuries on starting XI and tactical flexibility
   • Home Form vs Away Form: How teams perform at home vs on the road
 ${xgSection}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📌 STORY HOOKS (USE THESE — do not invent alternatives):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+These are the pre-computed facts you MUST reference in your Edge and Key Metrics.
+Pick the 2-3 most decisive ones and build your narrative around them.
+${(() => {
+  const hooks: string[] = [];
+  const homeElo = analyticsResult.homeAnalytics.eloRating || 1500;
+  const awayElo = analyticsResult.awayAnalytics.eloRating || 1500;
+  const eloDiff = Math.abs(homeElo - awayElo);
+  const eloLeader = homeElo > awayElo ? homeTeam.name : awayTeam.name;
+  const eloTrailer = homeElo > awayElo ? awayTeam.name : homeTeam.name;
+  if (eloDiff > 30) hooks.push(`⚽ Elo gap: ${eloLeader} rated ${eloDiff.toFixed(0)} points higher than ${eloTrailer} — ${eloDiff > 150 ? 'a significant quality gap' : eloDiff > 80 ? 'a clear class difference' : 'a meaningful but closeable gap'}`);
+  
+  const homeAtk = analyticsResult.homeAnalytics.offensiveRating || 50;
+  const awayAtk = analyticsResult.awayAnalytics.offensiveRating || 50;
+  const atkDiff = Math.abs(homeAtk - awayAtk);
+  if (atkDiff > 10) hooks.push(`🎯 Attack vs Defence: ${homeAtk > awayAtk ? homeTeam.name : awayTeam.name} attacking rating ${Math.max(homeAtk, awayAtk).toFixed(0)}/100 vs ${Math.min(homeAtk, awayAtk).toFixed(0)}/100 — one side creates chances at a meaningfully higher rate`);
+  
+  const homeDef = analyticsResult.homeAnalytics.defensiveRating || 50;
+  const awayDef = analyticsResult.awayAnalytics.defensiveRating || 50;
+  const defDiff = Math.abs(homeDef - awayDef);
+  if (defDiff > 10) hooks.push(`🛡️ Defensive edge: ${homeDef > awayDef ? homeTeam.name : awayTeam.name} defensive rating ${Math.max(homeDef, awayDef).toFixed(0)}/100 — their backline is significantly more organized`);
+  
+  const homeForm = analyticsResult.homeAnalytics.recentFormScore || 0;
+  const awayForm = analyticsResult.awayAnalytics.recentFormScore || 0;
+  const formDiff = Math.abs(homeForm - awayForm);
+  if (formDiff > 20) hooks.push(`📈 Form gap: ${homeForm > awayForm ? homeTeam.name : awayTeam.name} in ${Math.max(homeForm, awayForm) > 70 ? 'strong' : 'decent'} form (${Math.max(homeForm, awayForm).toFixed(0)}/100) vs ${homeForm > awayForm ? awayTeam.name : homeTeam.name} ${Math.min(homeForm, awayForm) < 30 ? 'in poor form' : 'inconsistent'} (${Math.min(homeForm, awayForm).toFixed(0)}/100)`);
+  
+  const homeInjury = analyticsResult.homeAnalytics.injuryImpact || 100;
+  const awayInjury = analyticsResult.awayAnalytics.injuryInjury || analyticsResult.awayAnalytics.injuryImpact || 100;
+  if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} squad: health score ${homeInjury.toFixed(0)}/100 — missing key players from their starting XI`);
+  if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} squad: health score ${awayInjury.toFixed(0)}/100 — missing key players from their starting XI`);
+  
+  return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
+})()}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ⚽ VALUE OPPORTUNITY ALERT! ⚽
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -780,7 +859,7 @@ This disagreement INCREASES confidence - explain the analytical edge clearly.
 ⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
 The analytics engine ran FIRST and calculated this pick independently.
-Your job: EXPLAIN the analytical reasoning behind this pick using FOOTBALL terminology.
+Your job: EXPLAIN the analytical reasoning behind this pick using the STORY HOOKS above.
 DO NOT second-guess or override the analytics recommendation.
 DO NOT use basketball terms (eFG%, turnovers, free throws, etc.).
 USE football-specific language: possession, shots on target, clean sheets, set pieces, etc.
@@ -851,6 +930,34 @@ NFL-SPECIFIC ANALYSIS:
   • Turnover Margin: Ball security vs takeaways
   • Time of Possession: Ball control and tempo
 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📌 STORY HOOKS (USE THESE — do not invent alternatives):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+These are the pre-computed facts you MUST reference in your Edge and Key Metrics.
+${(() => {
+  const hooks: string[] = [];
+  const homeElo = analyticsResult.homeAnalytics.eloRating || 1500;
+  const awayElo = analyticsResult.awayAnalytics.eloRating || 1500;
+  const eloDiff = Math.abs(homeElo - awayElo);
+  const eloLeader = homeElo > awayElo ? homeTeam.name : awayTeam.name;
+  const eloTrailer = homeElo > awayElo ? awayTeam.name : homeTeam.name;
+  if (eloDiff > 30) hooks.push(`🏈 Elo gap: ${eloLeader} rated ${eloDiff.toFixed(0)} points higher than ${eloTrailer} — ${eloDiff > 150 ? 'a dominant talent gap' : eloDiff > 80 ? 'a clear quality edge' : 'a meaningful but closeable gap'}`);
+  const homeOff = analyticsResult.homeAnalytics.offensiveRating || 50;
+  const awayOff = analyticsResult.awayAnalytics.offensiveRating || 50;
+  const offDiff = Math.abs(homeOff - awayOff);
+  if (offDiff > 10) hooks.push(`🎯 Scoring edge: ${homeOff > awayOff ? homeTeam.name : awayTeam.name} offensive rating ${Math.max(homeOff, awayOff).toFixed(0)}/100 vs ${Math.min(homeOff, awayOff).toFixed(0)}/100 — one side moves the ball consistently better`);
+  const homeForm = analyticsResult.homeAnalytics.recentFormScore || 0;
+  const awayForm = analyticsResult.awayAnalytics.recentFormScore || 0;
+  const formDiff = Math.abs(homeForm - awayForm);
+  if (formDiff > 20) hooks.push(`📈 Form gap: ${homeForm > awayForm ? homeTeam.name : awayTeam.name} in ${Math.max(homeForm, awayForm) > 70 ? 'strong' : 'decent'} form (${Math.max(homeForm, awayForm).toFixed(0)}/100) vs ${homeForm > awayForm ? awayTeam.name : homeTeam.name} ${Math.min(homeForm, awayForm) < 30 ? 'struggling' : 'inconsistent'} (${Math.min(homeForm, awayForm).toFixed(0)}/100)`);
+  const homeInjury = analyticsResult.homeAnalytics.injuryImpact || 100;
+  const awayInjury = analyticsResult.awayAnalytics.injuryImpact || 100;
+  if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster health: ${homeInjury.toFixed(0)}/100 — key players missing from their lineup`);
+  if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster health: ${awayInjury.toFixed(0)}/100 — key players missing from their lineup`);
+  return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
+})()}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🏈 VALUE OPPORTUNITY ALERT! 🏈
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -862,7 +969,7 @@ This is a VALUE opportunity where analytics identify an edge the market missed.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
 ⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
-Your job: EXPLAIN the analytical reasoning behind this pick using AMERICAN FOOTBALL terminology.
+Your job: EXPLAIN the analytical reasoning behind this pick using the STORY HOOKS and AMERICAN FOOTBALL terminology.
 DO NOT use basketball or soccer terms.
 USE NFL-specific language: touchdowns, field goals, turnovers, red zone efficiency, etc.
 ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
@@ -931,6 +1038,38 @@ BASEBALL-SPECIFIC ANALYSIS:
   • Run Differential: Season run margin trends
   • Recent Form: Hot/cold streaks, series momentum
 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📌 STORY HOOKS (USE THESE — do not invent alternatives):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+These are the pre-computed facts you MUST reference in your Edge and Key Metrics.
+${(() => {
+  const hooks: string[] = [];
+  const homeElo = analyticsResult.homeAnalytics.eloRating || 1500;
+  const awayElo = analyticsResult.awayAnalytics.eloRating || 1500;
+  const eloDiff = Math.abs(homeElo - awayElo);
+  const eloLeader = homeElo > awayElo ? homeTeam.name : awayTeam.name;
+  const eloTrailer = homeElo > awayElo ? awayTeam.name : homeTeam.name;
+  if (eloDiff > 30) hooks.push(`⚾ Elo gap: ${eloLeader} rated ${eloDiff.toFixed(0)} points higher than ${eloTrailer} — ${eloDiff > 100 ? 'a significant roster quality gap' : eloDiff > 50 ? 'a clear edge in overall talent' : 'a meaningful but closeable gap'}`);
+  const homeOff = analyticsResult.homeAnalytics.offensiveRating || 50;
+  const awayOff = analyticsResult.awayAnalytics.offensiveRating || 50;
+  const offDiff = Math.abs(homeOff - awayOff);
+  if (offDiff > 10) hooks.push(`🎯 Run production: ${homeOff > awayOff ? homeTeam.name : awayTeam.name} offensive rating ${Math.max(homeOff, awayOff).toFixed(0)}/100 vs ${Math.min(homeOff, awayOff).toFixed(0)}/100 — one lineup is generating considerably more run-scoring opportunities`);
+  const homePitch = analyticsResult.homeAnalytics.defensiveRating || 50;
+  const awayPitch = analyticsResult.awayAnalytics.defensiveRating || 50;
+  const pitchDiff = Math.abs(homePitch - awayPitch);
+  if (pitchDiff > 10) hooks.push(`⚾ Pitching edge: ${homePitch > awayPitch ? homeTeam.name : awayTeam.name} pitching rating ${Math.max(homePitch, awayPitch).toFixed(0)}/100 — their rotation and bullpen suppress runs more effectively`);
+  const homeForm = analyticsResult.homeAnalytics.recentFormScore || 0;
+  const awayForm = analyticsResult.awayAnalytics.recentFormScore || 0;
+  const formDiff = Math.abs(homeForm - awayForm);
+  if (formDiff > 20) hooks.push(`📈 Form gap: ${homeForm > awayForm ? homeTeam.name : awayTeam.name} in ${Math.max(homeForm, awayForm) > 70 ? 'hot' : 'decent'} form (${Math.max(homeForm, awayForm).toFixed(0)}/100) vs ${homeForm > awayForm ? awayTeam.name : homeTeam.name} ${Math.min(homeForm, awayForm) < 30 ? 'slumping' : 'inconsistent'} (${Math.min(homeForm, awayForm).toFixed(0)}/100)`);
+  const homeInjury = analyticsResult.homeAnalytics.injuryImpact || 100;
+  const awayInjury = analyticsResult.awayAnalytics.injuryImpact || 100;
+  if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster: health ${homeInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
+  if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster: health ${awayInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
+  return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
+})()}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ⚾ VALUE OPPORTUNITY ALERT! ⚾
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -942,7 +1081,7 @@ This is a VALUE opportunity where analytics identify an edge the market missed.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
 ⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
-Your job: EXPLAIN the analytical reasoning behind this pick using BASEBALL terminology.
+Your job: EXPLAIN the analytical reasoning behind this pick using the STORY HOOKS and BASEBALL terminology.
 DO NOT use basketball, soccer, or football terms.
 USE MLB-specific language: runs, ERA, batting average, bullpen, innings, etc.
 ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No betting odds available - pure analytics-driven prediction.'}
@@ -1631,22 +1770,38 @@ TASK: Generate a prediction with the following structure:
    [Only list teams WITH injuries - omit entirely if both teams are healthy]
 
    🔑 The Edge:
-   [2-3 sentences describing HOW this specific game plays out — not a list of factors but a picture of the actual matchup. Be sport-specific:
-   ${match.league === 'NBA' ? 'NBA: Who controls the pace? Which star player exploits a specific mismatch? Is there foul trouble risk on a key defender? Who dominates the fourth quarter when it matters?' : ''}
-   ${match.league === 'EPL' ? 'EPL: Does the favourite press high and win the ball in dangerous areas? Which wide player exploits the opposing fullback? Is there a set-piece threat that the data shows? Who controls the midfield battle?' : ''}
-   ${match.league === 'NFL' ? 'NFL: Which team wins the turnover battle? Who converts in the red zone? Can the QB stay clean against this pass rush? Which skill position matchup is the biggest mismatch?' : ''}
-   ${match.league === 'MLB' ? 'MLB: How does the starting pitching matchup set the tone? Which lineup has the advantage against this starter\'s arsenal? Is the bullpen rested or overworked? What does the batting order look like with runners on base?' : ''}
-   Name the players that matter. Be vivid and specific. Lead with the decisive factor.]
+   [MANDATORY STRUCTURE — follow this exactly:
+   Sentence 1: Open with ONE concrete number or player name from the analytics/injury data above. Not a general statement — a specific fact. Examples: "Jalen Williams is out and OKC's bench scores 14 fewer points without him." or "Brooklyn's eFG% of 48.3% ranks 27th in the league."
+   Sentence 2: Describe the specific on-court mechanism — HOW does this lead to the outcome? Name positions, matchups, or systems. Examples: "Without Williams as a ball-handler, OKC's half-court offence collapses into Gilgeous-Alexander iso, which Brooklyn's switching defence was built to stop." or "Brooklyn has to switch everything, and that means Nicolas Claxton — a non-shooter — ends up on the perimeter."
+   Sentence 3: Describe the decisive moment or quarter where this plays out. Examples: "The damage comes in the fourth, when Brooklyn can't generate clean looks and fouls their way out of it." or "By the third quarter, the injury mismatch turns into a 12-point run."
+
+   FORBIDDEN PHRASES — if you use any of these, your Edge FAILS:
+   ✗ "team cohesion"
+   ✗ "well-executed game plan"
+   ✗ "exploit defensive weaknesses" (too vague — say WHICH weakness and HOW)
+   ✗ "decisive factor" (don't state it, show it)
+   ✗ "ability to capitalize"
+   ✗ "tactical flexibility"
+   ✗ "strong offense" / "strong defense" (say WHY — eFG%, turnover rate, etc.)
+   ✗ "record-breaking performance" (state the actual record or stat)
+   ✗ "overwhelming advantage" (quantify it)
+   ✗ "well-documented" / "well-known"
+
+   Sport-specific questions to answer in your 3 sentences:
+   ${match.league === 'NBA' ? 'NBA: Which star player creates the key mismatch? What does the turnover/eFG% differential translate to in actual scoring? When does the gap open up (1st half, 4th quarter)?' : ''}
+   ${match.league === 'EPL' ? 'EPL: Which specific player exploits which specific opposing weakness? How does the Elo/form differential translate to chances created? Where on the pitch does the decisive moment happen?' : ''}
+   ${match.league === 'NFL' ? 'NFL: Which QB/receiver matchup wins the day? What does the turnover differential translate to in field position? Which red zone situation matters most?' : ''}
+   ${match.league === 'MLB' ? 'MLB: What does the starting pitcher matchup mean for the first 5 innings? Which lineup weakness gets exposed? How does the bullpen situation affect late-game scoring?' : ''}]
    Projected Score: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
-   ⚡ X-Factor: [1 sentence about the one thing that could flip this game. Be specific — a player returning, a streak ending, a tactical wrinkle.]
+   ⚡ X-Factor: [1 sentence about the one thing that could flip this game. Name a specific player or situation — not a generic "if they play better" statement.]
 
    CRITICAL RULES:
-   - VERDICT: One blunt sentence. Name this specific game's decisive factor. Never use a generic template.
+   - VERDICT: One blunt sentence. Name a specific player OR specific mismatch. Never use "analytical advantage" or "superior quality" as the reason.
    - Key Metrics: 3-5 bullet points with REAL numbers from analytics with sharp context
    - Injuries: List each player individually with their status. If both teams healthy, omit section
-   - The Edge: 2-3 sentences of sport-specific narrative — HOW this game plays out, not just THAT one team is better
-   - X-Factor: 1 sentence about the swing factor. Can go either way.
+   - The Edge: 3 sentences, each one specific — open with a concrete fact, explain the mechanism, describe when it unfolds
+   - X-Factor: 1 sentence naming a specific player or situation.
    - Projected Score: USE THE CALCULATED SCORES: ${projectedScores.awayTeamName} ${projectedScores.awayScore} - ${projectedScores.homeScore} ${projectedScores.homeTeamName}
 
    VOICE RULES (MANDATORY - "The Machine" voice):
@@ -1707,8 +1862,8 @@ Respond in this exact JSON format:
           content: prompt,
         },
       ],
-      temperature: 0.75,
-      max_tokens: 1800,
+      temperature: 0.70,
+      max_tokens: 2200,
     });
 
     const latency = Date.now() - startTime;

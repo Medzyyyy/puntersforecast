@@ -1017,9 +1017,30 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
                 </div>
               ) : (
-                <div className="font-mono text-sm text-muted-foreground whitespace-pre-wrap">
-                  {data.prediction.fullAnalysis}
-                </div>
+                // Old-format predictions: strip markdown markers and render cleanly
+                (() => {
+                  const raw = data.prediction.fullAnalysis || '';
+                  // Strip bold/italic markdown markers and emoji-heavy prefixes
+                  const clean = raw
+                    .replace(/\*\*([^*]+)\*\*/g, '$1')
+                    .replace(/\*([^*]+)\*/g, '$1')
+                    .replace(/_{2}([^_]+)_{2}/g, '$1')
+                    .replace(/_{1}([^_]+)_{1}/g, '$1')
+                    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+                    .replace(/#+\s+/g, '')
+                    .trim();
+                  // Split into sentences and render as paragraphs
+                  const sentences = clean.split(/\n{2,}/).filter(p => p.trim().length > 0);
+                  return (
+                    <div className="space-y-2">
+                      {sentences.map((para, i) => (
+                        <p key={i} className="text-sm text-muted-foreground leading-relaxed">
+                          {para.trim()}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()
               )}
             </div>
           );
