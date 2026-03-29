@@ -602,8 +602,14 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       // ── Hoop movement — runs continuously, not gated by ball.active ──────────
       if (state.hoopSpeed > 0) {
         state.hoopX += state.hoopDir * state.hoopSpeed;
-        if (state.hoopX > 0.62 || state.hoopX < 0.38) {
+        // Bounds: keep backboard (half-width = rimW*1.5/w) just inside each wall
+        const { w: cw } = getSize();
+        const halfBB = (cw * RIM_W_RATIO * BOARD_TO_RIM_RATIO) / 2 / cw; // fraction
+        const minX = halfBB + 0.01;
+        const maxX = 1 - halfBB - 0.01;
+        if (state.hoopX > maxX || state.hoopX < minX) {
           state.hoopDir *= -1;
+          state.hoopX = Math.max(minX, Math.min(maxX, state.hoopX));
         }
       }
     }
