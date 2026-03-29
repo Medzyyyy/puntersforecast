@@ -674,12 +674,6 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             ball.vx     *= 0.6;
             ball.y       = netFloorY - ball.radius;
             ball.bounces = 1;
-            // Play bounce sound on net floor hit
-            const nowNF = performance.now();
-            if (nowNF - bounceCooldownRef.current > 150) {
-              bounceCooldownRef.current = nowNF;
-              playSound(bounceBufRef.current);
-            }
           }
 
           // ── Scored ball: floor bounce then settle ────────────────────────────
