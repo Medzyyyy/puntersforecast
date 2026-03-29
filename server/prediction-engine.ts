@@ -4,7 +4,7 @@ import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { getTeamInfo as getBallDontLieTeamInfo, getNBARecentMatches, getNFLTeamInfo, getNFLRecentMatches, getNFLHeadToHead } from "./services/balldontlie-api";
 import { getEPLRecentMatches } from "./services/epl-form-calculator";
-import { getMatchXGForms, formatXGFormForPrompt, type EPLTeamXGForm } from "./services/understat";
+import { getMatchXGForms, getTeamXGForm, formatXGFormForPrompt, type EPLTeamXGForm } from "./services/understat";
 import { 
   searchMatchNews, 
   searchPlayerNews, 
@@ -19,6 +19,8 @@ import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/esp
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
 import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB } from "./services/mlb-stats";
+import { getNBAAdvancedStats, getNFLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats } from "./services/espn-advanced-stats";
+import { getMLBAdvancedStats, type MLBAdvancedStats } from "./services/mlb-advanced-stats";
 import { 
   fetchNBANews, 
   fetchEPLNews, 
@@ -583,7 +585,7 @@ async function getTeamRankings(league: string): Promise<TeamRanking[]> {
   }
 }
 
-function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -711,7 +713,22 @@ ${(() => {
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} health: ${awayInjury.toFixed(0)}/100 — their roster is missing meaningful rotation pieces`);
   if (homeInjury < 60) hooks.push(`🚨 ${homeTeam.name} heavily depleted: health score ${homeInjury.toFixed(0)}/100 — this is a major impact on their game`);
   if (awayInjury < 60) hooks.push(`🚨 ${awayTeam.name} heavily depleted: health score ${awayInjury.toFixed(0)}/100 — this is a major impact on their game`);
-  
+
+  // ESPN live season advanced stats hooks
+  if (homeAdvanced && awayAdvanced) {
+    const ppgDiff = Math.abs(homeAdvanced.ppg - awayAdvanced.ppg);
+    if (ppgDiff > 3) hooks.push(`📊 Season PPG: ${homeAdvanced.ppg > awayAdvanced.ppg ? homeTeam.name : awayTeam.name} averaging ${Math.max(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} pts/game vs ${Math.min(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} — ${ppgDiff > 8 ? 'a dominant scoring gap this season' : 'a consistent offensive output edge'}`);
+    const tsDiff = Math.abs(homeAdvanced.tsPercent - awayAdvanced.tsPercent);
+    if (tsDiff > 2) hooks.push(`🎯 True Shooting%: ${homeAdvanced.tsPercent > awayAdvanced.tsPercent ? homeTeam.name : awayTeam.name} TS% ${Math.max(homeAdvanced.tsPercent, awayAdvanced.tsPercent).toFixed(1)}% vs ${Math.min(homeAdvanced.tsPercent, awayAdvanced.tsPercent).toFixed(1)}% — ${tsDiff > 5 ? 'a massive scoring efficiency gap' : 'a measurable shot quality edge'}`);
+    const ratDiff = Math.abs(homeAdvanced.astTovRatio - awayAdvanced.astTovRatio);
+    if (ratDiff > 0.3) hooks.push(`🔄 Ball movement: ${homeAdvanced.astTovRatio > awayAdvanced.astTovRatio ? homeTeam.name : awayTeam.name} AST/TOV ratio ${Math.max(homeAdvanced.astTovRatio, awayAdvanced.astTovRatio).toFixed(2)} vs ${Math.min(homeAdvanced.astTovRatio, awayAdvanced.astTovRatio).toFixed(2)} — ${ratDiff > 0.6 ? 'one team moves the ball far more efficiently' : 'a meaningful creation vs turnover edge'}`);
+  } else if (homeAdvanced || awayAdvanced) {
+    const adv = homeAdvanced || awayAdvanced!;
+    const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
+    if (adv.ppg > 115) hooks.push(`📊 ${teamName} season scoring: ${adv.ppg.toFixed(1)} PPG — elite offensive output this season`);
+    if (adv.tsPercent > 60) hooks.push(`🎯 ${teamName} TS% ${adv.tsPercent.toFixed(1)}% — top-tier scoring efficiency`);
+  }
+
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -840,7 +857,24 @@ ${(() => {
   const awayInjury = analyticsResult.awayAnalytics.injuryInjury || analyticsResult.awayAnalytics.injuryImpact || 100;
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} squad: health score ${homeInjury.toFixed(0)}/100 — missing key players from their starting XI`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} squad: health score ${awayInjury.toFixed(0)}/100 — missing key players from their starting XI`);
-  
+
+  // Understat xG story hooks — concrete chance quality differentials
+  if (homeXGForm && awayXGForm) {
+    const xgDiff = Math.abs(homeXGForm.avgXG - awayXGForm.avgXG);
+    if (xgDiff > 0.15) hooks.push(`📐 xG created: ${homeXGForm.avgXG > awayXGForm.avgXG ? homeTeam.name : awayTeam.name} generating ${Math.max(homeXGForm.avgXG, awayXGForm.avgXG).toFixed(2)} xG/game vs ${Math.min(homeXGForm.avgXG, awayXGForm.avgXG).toFixed(2)} — ${xgDiff > 0.40 ? 'a dominant chance-creation gap' : 'a real attacking quality edge based on shot quality, not luck'}`);
+    const xgaDiff = Math.abs(homeXGForm.avgXGA - awayXGForm.avgXGA);
+    if (xgaDiff > 0.15) hooks.push(`🛡️ xG conceded: ${homeXGForm.avgXGA < awayXGForm.avgXGA ? homeTeam.name : awayTeam.name} conceding only ${Math.min(homeXGForm.avgXGA, awayXGForm.avgXGA).toFixed(2)} xGA/game vs ${Math.max(homeXGForm.avgXGA, awayXGForm.avgXGA).toFixed(2)} — ${xgaDiff > 0.35 ? 'a dominant defensive solidity gap' : 'one defence is genuinely better at limiting quality chances'}`);
+    const homeNetXg = homeXGForm.avgXG - homeXGForm.avgXGA;
+    const awayNetXg = awayXGForm.avgXG - awayXGForm.avgXGA;
+    const netDiff = Math.abs(homeNetXg - awayNetXg);
+    if (netDiff > 0.25) hooks.push(`⚽ Net xG (xG minus xGA): ${homeNetXg > awayNetXg ? homeTeam.name : awayTeam.name} net xG ${(Math.max(homeNetXg, awayNetXg) > 0 ? '+' : '')}${Math.max(homeNetXg, awayNetXg).toFixed(2)} vs ${(Math.min(homeNetXg, awayNetXg) > 0 ? '+' : '')}${Math.min(homeNetXg, awayNetXg).toFixed(2)} — overall game control advantage`);
+  } else if (homeXGForm || awayXGForm) {
+    const xgf = homeXGForm || awayXGForm!;
+    const teamName = homeXGForm ? homeTeam.name : awayTeam.name;
+    if (xgf.avgXG > 1.8) hooks.push(`📐 ${teamName} creating ${xgf.avgXG.toFixed(2)} xG/game (last ${xgf.matches.length} games) — elite chance generation`);
+    if (xgf.avgXGA < 0.9) hooks.push(`🛡️ ${teamName} conceding only ${xgf.avgXGA.toFixed(2)} xGA/game — elite defensive structure`);
+  }
+
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -868,7 +902,7 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
-function buildNFLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+function buildNFLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NFLAdvancedStats | null, awayAdvanced?: NFLAdvancedStats | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -954,6 +988,24 @@ ${(() => {
   const awayInjury = analyticsResult.awayAnalytics.injuryImpact || 100;
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster health: ${homeInjury.toFixed(0)}/100 — key players missing from their lineup`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster health: ${awayInjury.toFixed(0)}/100 — key players missing from their lineup`);
+
+  // ESPN live season advanced stats hooks for NFL
+  if (homeAdvanced && awayAdvanced) {
+    const ppgDiff = Math.abs(homeAdvanced.ppg - awayAdvanced.ppg);
+    if (ppgDiff > 3) hooks.push(`📊 Season scoring: ${homeAdvanced.ppg > awayAdvanced.ppg ? homeTeam.name : awayTeam.name} averaging ${Math.max(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} PPG vs ${Math.min(homeAdvanced.ppg, awayAdvanced.ppg).toFixed(1)} — ${ppgDiff > 7 ? 'a dominant touchdown production gap' : 'a consistent offensive output edge'}`);
+    const thirdDiff = Math.abs(homeAdvanced.thirdDownConvPct - awayAdvanced.thirdDownConvPct);
+    if (thirdDiff > 4) hooks.push(`🏈 3rd down efficiency: ${homeAdvanced.thirdDownConvPct > awayAdvanced.thirdDownConvPct ? homeTeam.name : awayTeam.name} converts ${Math.max(homeAdvanced.thirdDownConvPct, awayAdvanced.thirdDownConvPct).toFixed(1)}% vs ${Math.min(homeAdvanced.thirdDownConvPct, awayAdvanced.thirdDownConvPct).toFixed(1)}% — ${thirdDiff > 10 ? 'one offense extends drives far more efficiently' : 'a meaningful sustained-drive advantage'}`);
+    const toDiff = homeAdvanced.turnoverDifferential - awayAdvanced.turnoverDifferential;
+    if (Math.abs(toDiff) >= 4) hooks.push(`🔄 Turnover margin: ${toDiff > 0 ? homeTeam.name : awayTeam.name} has a ${Math.abs(toDiff) >= 0 ? '+' : ''}${toDiff > 0 ? homeAdvanced.turnoverDifferential : awayAdvanced.turnoverDifferential} turnover differential vs ${toDiff > 0 ? awayAdvanced.turnoverDifferential : homeAdvanced.turnoverDifferential} — ${Math.abs(toDiff) >= 8 ? 'a massive ball security and takeaway contrast' : 'a real edge in the turnover battle'}`);
+    const ypgDiff = Math.abs(homeAdvanced.yardsPerGame - awayAdvanced.yardsPerGame);
+    if (ypgDiff > 30) hooks.push(`📏 Total offense: ${homeAdvanced.yardsPerGame > awayAdvanced.yardsPerGame ? homeTeam.name : awayTeam.name} gaining ${Math.max(homeAdvanced.yardsPerGame, awayAdvanced.yardsPerGame).toFixed(0)} yards/game vs ${Math.min(homeAdvanced.yardsPerGame, awayAdvanced.yardsPerGame).toFixed(0)} — ${ypgDiff > 60 ? 'a dominant field advantage' : 'a consistent yardage edge this season'}`);
+  } else if (homeAdvanced || awayAdvanced) {
+    const adv = homeAdvanced || awayAdvanced!;
+    const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
+    if (adv.ppg > 25) hooks.push(`📊 ${teamName}: ${adv.ppg.toFixed(1)} PPG this season — one of the more productive offenses in the league`);
+    if (adv.thirdDownConvPct > 42) hooks.push(`🏈 ${teamName}: ${adv.thirdDownConvPct.toFixed(1)}% 3rd down conversion — elite drive extension`);
+  }
+
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -977,7 +1029,7 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
-function buildMLBAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined): string {
+function buildMLBAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: MLBAdvancedStats | null, awayAdvanced?: MLBAdvancedStats | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -1066,6 +1118,32 @@ ${(() => {
   const awayInjury = analyticsResult.awayAnalytics.injuryImpact || 100;
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster: health ${homeInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster: health ${awayInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
+
+  // MLB Stats API advanced stats hooks (ERA, WHIP, OPS)
+  if (homeAdvanced && awayAdvanced) {
+    const homeOps = parseFloat(homeAdvanced.ops) || 0;
+    const awayOps = parseFloat(awayAdvanced.ops) || 0;
+    const opsDiff = Math.abs(homeOps - awayOps);
+    if (opsDiff > 0.030) hooks.push(`⚾ Lineup OPS: ${homeOps > awayOps ? homeTeam.name : awayTeam.name} batters posting ${Math.max(homeOps, awayOps).toFixed(3)} OPS vs ${Math.min(homeOps, awayOps).toFixed(3)} — ${opsDiff > 0.060 ? 'a dominant run-production advantage' : 'a measurable hitting edge this season'}`);
+    const homeEra = parseFloat(homeAdvanced.era) || 0;
+    const awayEra = parseFloat(awayAdvanced.era) || 0;
+    const eraDiff = Math.abs(homeEra - awayEra);
+    if (eraDiff > 0.40) hooks.push(`🎯 Pitching ERA: ${homeEra < awayEra ? homeTeam.name : awayTeam.name} staff ERA ${Math.min(homeEra, awayEra).toFixed(2)} vs ${Math.max(homeEra, awayEra).toFixed(2)} — ${eraDiff > 1.0 ? 'a massive run prevention gap' : 'a clear pitching quality advantage'}`);
+    const homeWhip = parseFloat(homeAdvanced.whip) || 0;
+    const awayWhip = parseFloat(awayAdvanced.whip) || 0;
+    const whipDiff = Math.abs(homeWhip - awayWhip);
+    if (whipDiff > 0.10) hooks.push(`📏 WHIP: ${homeWhip < awayWhip ? homeTeam.name : awayTeam.name} WHIP ${Math.min(homeWhip, awayWhip).toFixed(2)} vs ${Math.max(homeWhip, awayWhip).toFixed(2)} — ${whipDiff > 0.20 ? 'a dominant baserunner suppression edge' : 'one rotation is keeping runners off base more consistently'}`);
+    const rDiff = Math.abs(homeAdvanced.runsPerGame - awayAdvanced.runsPerGame);
+    if (rDiff > 0.4) hooks.push(`📊 Run production: ${homeAdvanced.runsPerGame > awayAdvanced.runsPerGame ? homeTeam.name : awayTeam.name} averaging ${Math.max(homeAdvanced.runsPerGame, awayAdvanced.runsPerGame).toFixed(1)} runs/game vs ${Math.min(homeAdvanced.runsPerGame, awayAdvanced.runsPerGame).toFixed(1)} — ${rDiff > 1.0 ? 'a significant scoring gap across the season' : 'one lineup is consistently manufacturing more runs'}`);
+  } else if (homeAdvanced || awayAdvanced) {
+    const adv = homeAdvanced || awayAdvanced!;
+    const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
+    const era = parseFloat(adv.era) || 0;
+    if (era > 0 && era < 3.5) hooks.push(`🎯 ${teamName} staff ERA ${adv.era} — elite run prevention this season`);
+    const ops = parseFloat(adv.ops) || 0;
+    if (ops > 0.800) hooks.push(`⚾ ${teamName} batting OPS ${adv.ops} — one of the stronger lineups in the league`);
+  }
+
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1173,7 +1251,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1209,6 +1287,15 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // EPL xG form data from Understat (gold-standard expected goals analytics)
     match.league === 'EPL' ? getTeamXGForm(homeTeam.name, 5) : Promise.resolve(null),
     match.league === 'EPL' ? getTeamXGForm(awayTeam.name, 5) : Promise.resolve(null),
+    // NBA advanced stats from ESPN (TS%, AST/TOV, PPG, defensive metrics)
+    match.league === 'NBA' ? getNBAAdvancedStats(homeTeam.name) : Promise.resolve(null),
+    match.league === 'NBA' ? getNBAAdvancedStats(awayTeam.name) : Promise.resolve(null),
+    // NFL advanced stats from ESPN (PPG, 3rd down %, turnover diff, yards/game)
+    match.league === 'NFL' ? getNFLAdvancedStats(homeTeam.name) : Promise.resolve(null),
+    match.league === 'NFL' ? getNFLAdvancedStats(awayTeam.name) : Promise.resolve(null),
+    // MLB advanced stats from MLB Stats API (ERA, WHIP, OPS, batting avg)
+    match.league === 'MLB' ? getMLBAdvancedStats(homeTeam.name) : Promise.resolve(null),
+    match.league === 'MLB' ? getMLBAdvancedStats(awayTeam.name) : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -1647,15 +1734,15 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
   const getAnalyticsGuidance = () => {
     switch (match.league) {
       case 'NBA':
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced);
       case 'EPL':
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
       case 'NFL':
-        return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+        return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nflHomeAdvanced, nflAwayAdvanced);
       case 'MLB':
-        return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+        return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, mlbHomeAdvanced, mlbAwayAdvanced);
       default:
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
     }
   };
   const analyticsGuidance = getAnalyticsGuidance();
