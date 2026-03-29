@@ -140,12 +140,16 @@ async function getNBAAdvancedStatsUncached(teamName: string): Promise<NBAAdvance
   const gp = getStatValue(cats, 'gamesPlayed') ?? 1;
 
   const ppg = gp > 0 ? points / gp : 0;
-  // Possessions per game approximation (Oliver formula)
+  // Possessions per game approximation (Oliver formula, one team only)
   const possPerGame = gp > 0 ? (fga - oreb + tov + 0.44 * fta) / gp : 0;
   // Offensive Rating (points per 100 possessions)
   const ortg = possPerGame > 0 ? (ppg / possPerGame) * 100 : 0;
-  // Pace = possessions × 2 (we only have one team's possessions)
-  const pace = possPerGame * 2;
+  // Pace = estimated possessions per 48 minutes
+  // NBA game is 48 minutes. possPerGame is already team possessions per game.
+  // League average ~100 possessions/game total, ~50/team. Normalise to 48-min scale.
+  // Pace ≈ possPerGame × (48 / 48) — possPerGame is already per-game, so pace = possPerGame.
+  // Clamp to realistic NBA range (85–110).
+  const pace = Math.min(Math.max(Math.round(possPerGame * 10) / 10, 85), 110);
 
   // TS% = points / (2 × (FGA + 0.44 × FTA))
   const tsPercent = (fga + 0.44 * fta) > 0 ? (points / (2 * (fga + 0.44 * fta))) * 100 : 0;
