@@ -598,6 +598,17 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             }
           }
 
+          // ── Net floor: horizontal wall at net bottom, slows the fall ────────
+          const netFloorY  = rimY + NET_BASE_H;
+          const netHalfW   = rimW * 0.22 + ball.radius;
+          const inNetCol   = ball.x > centerX - netHalfW && ball.x < centerX + netHalfW;
+          if (ball.bounces === 0 && ball.vy > 0 && inNetCol && ball.y + ball.radius >= netFloorY) {
+            ball.vy      = -Math.abs(ball.vy) * 0.22;
+            ball.vx     *= 0.6;
+            ball.y       = netFloorY - ball.radius;
+            ball.bounces = 1;
+          }
+
           // ── Scored ball: floor bounce then settle ────────────────────────────
           if (ball.y + ball.radius >= floorY) {
             if (ball.bounces === 0) {
