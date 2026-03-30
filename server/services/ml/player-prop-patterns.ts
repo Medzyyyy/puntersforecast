@@ -590,11 +590,13 @@ export async function getPlayerPropSignals(
  * first if you want per-signal logging to match the actual nudges applied.
  */
 export function dedupeSignals(signals: PlayerPropPattern[]): PlayerPropPattern[] {
+  // Key by direction+playerName so same-name players on opposing teams are not collapsed
   const bestPerPlayer = new Map<string, PlayerPropPattern>();
   for (const signal of signals) {
-    const existing = bestPerPlayer.get(signal.playerName);
+    const key = `${signal.direction}::${signal.playerName}`;
+    const existing = bestPerPlayer.get(key);
     if (!existing || Math.abs(signal.pctChange) > Math.abs(existing.pctChange)) {
-      bestPerPlayer.set(signal.playerName, signal);
+      bestPerPlayer.set(key, signal);
     }
   }
   return Array.from(bestPerPlayer.values());
