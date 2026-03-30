@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 interface AdminUser {
   id: string;
@@ -53,6 +54,13 @@ interface InstallStats {
   total: number;
 }
 
+interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+}
+
 export default function Admin() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -65,6 +73,7 @@ export default function Admin() {
   const [achievementId, setAchievementId] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "moderator">("moderator");
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
+  const [arcadeConfirmUserId, setArcadeConfirmUserId] = useState<string | null>(null);
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
 
@@ -91,6 +100,10 @@ export default function Admin() {
   const { data: installStats } = useQuery<InstallStats>({
     queryKey: ['/api/admin/stats/installs'],
     refetchInterval: 60000,
+  });
+
+  const { data: achievements } = useQuery<Achievement[]>({
+    queryKey: ['/api/achievements'],
   });
 
   const grantPremiumMutation = useMutation({
@@ -848,9 +861,10 @@ export default function Admin() {
                                       variant="destructive"
                                       className="font-mono"
                                       disabled={removeArcadeScoresMutation.isPending}
-                                      onClick={() => selectedUserId && removeArcadeScoresMutation.mutate(selectedUserId)}
+                                      onClick={() => selectedUserId && setArcadeConfirmUserId(selectedUserId)}
                                       data-testid="button-remove-arcade"
                                     >
+                                      <AlertTriangle className="w-3 h-3 mr-1" />
                                       {removeArcadeScoresMutation.isPending ? "Removing..." : "Clear All Arcade Scores"}
                                     </Button>
                                   </div>
@@ -862,13 +876,28 @@ export default function Admin() {
                                       <Label className="font-mono font-semibold">Grant Achievement</Label>
                                     </div>
                                     <div className="flex gap-2">
-                                      <Input
-                                        value={achievementId}
-                                        onChange={(e) => setAchievementId(e.target.value)}
-                                        className="font-mono flex-1"
-                                        placeholder="Achievement ID"
-                                        data-testid="input-achievement-id"
-                                      />
+                                      {achievements && achievements.length > 0 ? (
+                                        <Select value={achievementId} onValueChange={setAchievementId}>
+                                          <SelectTrigger className="font-mono flex-1" data-testid="select-achievement-id">
+                                            <SelectValue placeholder="Select achievement..." />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {achievements.map((ach) => (
+                                              <SelectItem key={ach.id} value={ach.id} className="font-mono">
+                                                {ach.icon} {ach.name}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      ) : (
+                                        <Input
+                                          value={achievementId}
+                                          onChange={(e) => setAchievementId(e.target.value)}
+                                          className="font-mono flex-1"
+                                          placeholder="Achievement ID"
+                                          data-testid="input-achievement-id"
+                                        />
+                                      )}
                                       <Button
                                         size="sm"
                                         className="font-mono"
@@ -879,6 +908,11 @@ export default function Admin() {
                                         {grantAchievementMutation.isPending ? "Granting..." : "Grant"}
                                       </Button>
                                     </div>
+                                    {achievementId && achievements?.find(a => a.id === achievementId) && (
+                                      <p className="text-xs text-muted-foreground font-mono">
+                                        {achievements.find(a => a.id === achievementId)?.description}
+                                      </p>
+                                    )}
                                   </div>
 
                                 </div>
@@ -1127,6 +1161,34 @@ export default function Admin() {
         <AccuracyReport />
       </div>
     </div>
+
+    {/* Arcade Score Clear Confirmation */}
+    <AlertDialog open={!!arcadeConfirmUserId} onOpenChange={(open) => { if (!open) setArcadeConfirmUserId(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-mono">Clear Arcade Scores?</AlertDialogTitle>
+          <AlertDialogDescription className="font-mono text-sm">
+            This will permanently remove ALL arcade scores for this user from the leaderboard.
+            This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="font-mono">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="font-mono bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => {
+              if (arcadeConfirmUserId) {
+                removeArcadeScoresMutation.mutate(arcadeConfirmUserId);
+                setArcadeConfirmUserId(null);
+              }
+            }}
+            data-testid="button-confirm-clear-arcade"
+          >
+            Clear Scores
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
