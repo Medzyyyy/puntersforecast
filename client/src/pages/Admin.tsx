@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ interface AdminUser {
   email: string;
   displayName: string | null;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   isModerator: boolean;
   subscriptionStatus: string;
   subscriptionTier: string | null;
@@ -30,6 +31,7 @@ interface AdminUser {
   createdAt: string;
   totalStars: number;
   rank: string;
+  stars?: number;
 }
 
 interface SystemStats {
@@ -56,6 +58,13 @@ export default function Admin() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [premiumMonths, setPremiumMonths] = useState("1");
   const [banReason, setBanReason] = useState("");
+  // Power tool state
+  const [starDelta, setStarDelta] = useState("0");
+  const [starReason, setStarReason] = useState("");
+  const [newUsername, setNewUsername] = useState("");
+  const [achievementId, setAchievementId] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "moderator">("moderator");
+  const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
 
@@ -243,6 +252,80 @@ export default function Admin() {
       toast({ title: "xG cache warm-up started for all 20 EPL teams (runs in background)" });
     },
     onError: () => toast({ title: "xG warm-up failed", variant: "destructive" }),
+  });
+
+  const adjustStarsMutation = useMutation({
+    mutationFn: async ({ userId, delta, reason }: { userId: string; delta: number; reason: string }) => {
+      const res = await apiRequest('POST', `/api/admin/users/${userId}/adjust-stars`, { delta, reason });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      toast({ title: "Stars adjusted" });
+      setStarDelta("0");
+      setStarReason("");
+    },
+    onError: (e: any) => toast({ title: e?.message || "Failed to adjust stars", variant: "destructive" }),
+  });
+
+  const updateUsernameMutation = useMutation({
+    mutationFn: async ({ userId, username }: { userId: string; username: string }) => {
+      const res = await apiRequest('PATCH', `/api/admin/users/${userId}/username`, { username });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      toast({ title: "Username updated" });
+      setNewUsername("");
+    },
+    onError: (e: any) => toast({ title: e?.message || "Failed to update username", variant: "destructive" }),
+  });
+
+  const grantAchievementMutation = useMutation({
+    mutationFn: async ({ userId, achId }: { userId: string; achId: string }) => {
+      const res = await apiRequest('POST', `/api/admin/users/${userId}/grant-achievement`, { achievementId: achId });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Achievement granted" });
+      setAchievementId("");
+    },
+    onError: (e: any) => toast({ title: e?.message || "Failed to grant achievement", variant: "destructive" }),
+  });
+
+  const removeLeaderboardMutation = useMutation({
+    mutationFn: async ({ userId, period }: { userId: string; period: 'weekly' | 'monthly' }) => {
+      const res = await apiRequest('DELETE', `/api/admin/users/${userId}/leaderboard/${period}`);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      toast({ title: `Removed ${data.removedEntries} leaderboard entries` });
+    },
+    onError: (e: any) => toast({ title: e?.message || "Failed to remove entries", variant: "destructive" }),
+  });
+
+  const removeArcadeScoresMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const res = await apiRequest('DELETE', `/api/admin/users/${userId}/arcade-scores`);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: `Removed ${data.removedScores} arcade score(s)` });
+    },
+    onError: () => toast({ title: "Failed to remove arcade scores", variant: "destructive" }),
+  });
+
+  const generateInviteMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: "admin" | "moderator" }) => {
+      const res = await apiRequest('POST', '/api/admin/invite-codes', { userId, role });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setGeneratedCode(data.invite?.code ?? null);
+      toast({ title: "Invite code generated" });
+    },
+    onError: (e: any) => toast({ title: e?.message || "Failed to generate invite", variant: "destructive" }),
   });
 
   // Check if current user is admin
@@ -519,7 +602,12 @@ export default function Admin() {
                         <div className="font-mono font-bold" data-testid={`text-username-${user.id}`}>
                           {user.username}
                         </div>
-                        {user.isAdmin && (
+                        {user.isSuperAdmin && (
+                          <Badge className="bg-purple-600 text-white font-mono" data-testid={`badge-super-admin-${user.id}`}>
+                            SUPER ADMIN
+                          </Badge>
+                        )}
+                        {user.isAdmin && !user.isSuperAdmin && (
                           <Badge className="bg-red-500 text-white font-mono" data-testid={`badge-admin-${user.id}`}>
                             ADMIN
                           </Badge>
@@ -572,6 +660,231 @@ export default function Admin() {
                             <UserCog className="w-4 h-4 mr-1" />
                             {user.isModerator ? "Revoke Mod" : "Make Mod"}
                           </Button>
+
+                          {/* Generate Invite Code */}
+                          <Dialog onOpenChange={(open) => { if (!open) { setGeneratedCode(null); setInviteRole("moderator"); } }}>
+                            <DialogTrigger asChild>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="font-mono hover-elevate active-elevate-2"
+                                onClick={() => setSelectedUserId(user.id)}
+                                data-testid={`button-invite-${user.id}`}
+                              >
+                                <Key className="w-4 h-4 mr-1" />
+                                Invite
+                              </Button>
+                            </DialogTrigger>
+                            <DialogContent>
+                              <DialogHeader>
+                                <DialogTitle className="font-mono">Generate Role Invite</DialogTitle>
+                              </DialogHeader>
+                              <div className="space-y-4">
+                                <div className="font-mono text-sm text-muted-foreground">
+                                  Generate a one-time 48h invite code for <strong>{user.username}</strong>.
+                                  They enter it in Settings to activate the role.
+                                </div>
+                                <div className="space-y-2">
+                                  <Label className="font-mono">Role</Label>
+                                  <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as "admin" | "moderator")}>
+                                    <SelectTrigger data-testid="select-invite-role">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {(currentUser as any)?.isSuperAdmin && (
+                                        <SelectItem value="admin">Admin</SelectItem>
+                                      )}
+                                      <SelectItem value="moderator">Moderator</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                {generatedCode && (
+                                  <div className="p-3 border-2 border-foreground bg-muted">
+                                    <div className="font-mono text-xs text-muted-foreground mb-1">INVITE CODE — share with user:</div>
+                                    <div className="font-mono text-xl font-bold tracking-widest" data-testid="text-generated-code">
+                                      {generatedCode}
+                                    </div>
+                                    <div className="font-mono text-xs text-muted-foreground mt-1">Expires in 48 hours. Single use.</div>
+                                  </div>
+                                )}
+                              </div>
+                              <DialogFooter>
+                                <Button
+                                  className="font-mono"
+                                  disabled={generateInviteMutation.isPending}
+                                  onClick={() => {
+                                    if (selectedUserId) {
+                                      generateInviteMutation.mutate({ userId: selectedUserId, role: inviteRole });
+                                    }
+                                  }}
+                                  data-testid="button-confirm-generate-invite"
+                                >
+                                  {generateInviteMutation.isPending ? "Generating..." : generatedCode ? "Regenerate Code" : "Generate Code"}
+                                </Button>
+                              </DialogFooter>
+                            </DialogContent>
+                          </Dialog>
+
+                          {/* Power Tools — super admin only */}
+                          {(currentUser as any)?.isSuperAdmin && (
+                            <Dialog onOpenChange={(open) => { if (!open) { setStarDelta("0"); setStarReason(""); setNewUsername(""); setAchievementId(""); } }}>
+                              <DialogTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="font-mono hover-elevate active-elevate-2"
+                                  onClick={() => setSelectedUserId(user.id)}
+                                  data-testid={`button-power-tools-${user.id}`}
+                                >
+                                  <Shield className="w-4 h-4 mr-1" />
+                                  Power Tools
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent className="max-w-lg">
+                                <DialogHeader>
+                                  <DialogTitle className="font-mono">Power Tools — {user.username}</DialogTitle>
+                                </DialogHeader>
+                                <div className="space-y-5 py-1">
+
+                                  {/* Adjust Stars */}
+                                  <div className="space-y-2 border border-border p-3">
+                                    <div className="flex items-center gap-2">
+                                      <Star className="w-4 h-4" />
+                                      <Label className="font-mono font-semibold">Adjust Stars</Label>
+                                      <span className="text-xs text-muted-foreground font-mono ml-auto">Current: {user.stars ?? user.totalStars}★</span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Input
+                                        type="number"
+                                        value={starDelta}
+                                        onChange={(e) => setStarDelta(e.target.value)}
+                                        className="font-mono w-24"
+                                        placeholder="±0"
+                                        data-testid="input-star-delta"
+                                      />
+                                      <Input
+                                        value={starReason}
+                                        onChange={(e) => setStarReason(e.target.value)}
+                                        className="font-mono flex-1"
+                                        placeholder="Reason (e.g. correction)"
+                                        data-testid="input-star-reason"
+                                      />
+                                    </div>
+                                    <Button
+                                      size="sm"
+                                      className="font-mono"
+                                      disabled={adjustStarsMutation.isPending || !starReason.trim() || starDelta === "0"}
+                                      onClick={() => selectedUserId && adjustStarsMutation.mutate({ userId: selectedUserId, delta: parseInt(starDelta), reason: starReason })}
+                                      data-testid="button-confirm-adjust-stars"
+                                    >
+                                      {adjustStarsMutation.isPending ? "Applying..." : "Apply Adjustment"}
+                                    </Button>
+                                  </div>
+
+                                  {/* Edit Username */}
+                                  <div className="space-y-2 border border-border p-3">
+                                    <div className="flex items-center gap-2">
+                                      <Pencil className="w-4 h-4" />
+                                      <Label className="font-mono font-semibold">Edit Username</Label>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Input
+                                        value={newUsername}
+                                        onChange={(e) => setNewUsername(e.target.value)}
+                                        className="font-mono flex-1"
+                                        placeholder={user.username}
+                                        data-testid="input-new-username"
+                                      />
+                                      <Button
+                                        size="sm"
+                                        className="font-mono"
+                                        disabled={updateUsernameMutation.isPending || newUsername.trim().length < 2}
+                                        onClick={() => selectedUserId && updateUsernameMutation.mutate({ userId: selectedUserId, username: newUsername.trim() })}
+                                        data-testid="button-confirm-update-username"
+                                      >
+                                        {updateUsernameMutation.isPending ? "Saving..." : "Save"}
+                                      </Button>
+                                    </div>
+                                  </div>
+
+                                  {/* Leaderboard Removal */}
+                                  <div className="space-y-2 border border-border p-3">
+                                    <div className="flex items-center gap-2">
+                                      <ListX className="w-4 h-4" />
+                                      <Label className="font-mono font-semibold">Remove from Leaderboard</Label>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="font-mono"
+                                        disabled={removeLeaderboardMutation.isPending}
+                                        onClick={() => selectedUserId && removeLeaderboardMutation.mutate({ userId: selectedUserId, period: 'weekly' })}
+                                        data-testid="button-remove-weekly"
+                                      >
+                                        {removeLeaderboardMutation.isPending ? "..." : "This Week"}
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="font-mono"
+                                        disabled={removeLeaderboardMutation.isPending}
+                                        onClick={() => selectedUserId && removeLeaderboardMutation.mutate({ userId: selectedUserId, period: 'monthly' })}
+                                        data-testid="button-remove-monthly"
+                                      >
+                                        {removeLeaderboardMutation.isPending ? "..." : "This Month"}
+                                      </Button>
+                                    </div>
+                                  </div>
+
+                                  {/* Arcade Score Removal */}
+                                  <div className="space-y-2 border border-border p-3">
+                                    <div className="flex items-center gap-2">
+                                      <Gamepad2 className="w-4 h-4" />
+                                      <Label className="font-mono font-semibold">Remove Arcade Scores</Label>
+                                    </div>
+                                    <Button
+                                      size="sm"
+                                      variant="destructive"
+                                      className="font-mono"
+                                      disabled={removeArcadeScoresMutation.isPending}
+                                      onClick={() => selectedUserId && removeArcadeScoresMutation.mutate(selectedUserId)}
+                                      data-testid="button-remove-arcade"
+                                    >
+                                      {removeArcadeScoresMutation.isPending ? "Removing..." : "Clear All Arcade Scores"}
+                                    </Button>
+                                  </div>
+
+                                  {/* Grant Achievement */}
+                                  <div className="space-y-2 border border-border p-3">
+                                    <div className="flex items-center gap-2">
+                                      <Trophy className="w-4 h-4" />
+                                      <Label className="font-mono font-semibold">Grant Achievement</Label>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Input
+                                        value={achievementId}
+                                        onChange={(e) => setAchievementId(e.target.value)}
+                                        className="font-mono flex-1"
+                                        placeholder="Achievement ID"
+                                        data-testid="input-achievement-id"
+                                      />
+                                      <Button
+                                        size="sm"
+                                        className="font-mono"
+                                        disabled={grantAchievementMutation.isPending || !achievementId.trim()}
+                                        onClick={() => selectedUserId && grantAchievementMutation.mutate({ userId: selectedUserId, achId: achievementId.trim() })}
+                                        data-testid="button-confirm-grant-achievement"
+                                      >
+                                        {grantAchievementMutation.isPending ? "Granting..." : "Grant"}
+                                      </Button>
+                                    </div>
+                                  </div>
+
+                                </div>
+                              </DialogContent>
+                            </Dialog>
+                          )}
 
                           {!(user.subscriptionStatus === "active" && user.subscriptionTier) ? (
                             <Dialog>

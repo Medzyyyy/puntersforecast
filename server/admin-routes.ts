@@ -3,8 +3,9 @@ import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches } from "@shared/schema";
+import { messages, matches, users } from "@shared/schema";
 import { eq, isNotNull, desc, sql } from "drizzle-orm";
+import crypto from "crypto";
 
 async function requireAdmin(req: any, res: any, next: any) {
   const userId = req.session?.userId;
@@ -12,7 +13,22 @@ async function requireAdmin(req: any, res: any, next: any) {
   const user = await storage.getUser(userId);
   if (!user) return res.status(401).json({ error: "User not found" });
   if (!user.isAdmin) return res.status(403).json({ error: "Admin access required" });
+  req.adminUser = user;
   next();
+}
+
+async function requireSuperAdmin(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: "Authentication required" });
+  const user = await storage.getUser(userId);
+  if (!user) return res.status(401).json({ error: "User not found" });
+  if (!user.isSuperAdmin) return res.status(403).json({ error: "Super admin access required" });
+  req.adminUser = user;
+  next();
+}
+
+function generateInviteCode(): string {
+  return crypto.randomBytes(4).toString('hex').toUpperCase(); // e.g. "A1B2C3D4"
 }
 
 export function registerAdminRoutes(app: Express) {
@@ -184,15 +200,19 @@ export function registerAdminRoutes(app: Express) {
   });
   
   /**
-   * DELETE /api/admin/users/:id - Delete a user account (GDPR compliance)
+   * DELETE /api/admin/users/:id - Delete a user account (GDPR compliance) — super admin only
    */
-  app.delete("/api/admin/users/:id", isAuthenticated, requireAdmin, async (req, res) => {
+  app.delete("/api/admin/users/:id", isAuthenticated, requireSuperAdmin, async (req, res) => {
     try {
       const { id } = req.params;
-      
-      // This should delete user and cascade all related data
+
+      // Prevent deleting another super admin
+      const target = await storage.getUser(id);
+      if (!target) return res.status(404).json({ error: "User not found" });
+      if (target.isSuperAdmin) return res.status(403).json({ error: "Cannot delete a super admin account" });
+
       await storage.deleteUser(id);
-      
+
       res.json({
         success: true,
         message: "User account deleted",
@@ -566,6 +586,204 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error fetching projection knowledge base:", error);
       res.status(500).json({ error: "Failed to fetch projection knowledge base" });
+    }
+  });
+
+  // ─── Invite Code Routes ──────────────────────────────────────────────────
+
+  /**
+   * POST /api/admin/invite-codes - Generate invite code for a user (super admin for admin role, admin for moderator)
+   */
+  app.post("/api/admin/invite-codes", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({
+        userId: z.string().min(1),
+        role: z.enum(["admin", "moderator"]),
+      });
+      const { userId, role } = schema.parse(req.body);
+      const callerUser = req.adminUser;
+
+      // Only super admins can generate admin invite codes
+      if (role === "admin" && !callerUser.isSuperAdmin) {
+        return res.status(403).json({ error: "Only super admins can generate admin invite codes" });
+      }
+
+      const target = await storage.getUser(userId);
+      if (!target) return res.status(404).json({ error: "Target user not found" });
+
+      // Revoke any existing active code for this user+role
+      const existing = await storage.getRoleInviteCodeByUser(userId);
+      if (existing) await storage.revokeRoleInviteCode(existing.id);
+
+      const code = generateInviteCode();
+      const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48h
+
+      const invite = await storage.createRoleInviteCode({
+        code,
+        role,
+        assignedToUserId: userId,
+        createdBy: callerUser.id,
+        expiresAt,
+      });
+
+      res.json({ success: true, invite });
+    } catch (error) {
+      console.error("Error generating invite code:", error);
+      res.status(500).json({ error: "Failed to generate invite code" });
+    }
+  });
+
+  /**
+   * DELETE /api/admin/invite-codes/:id - Revoke an invite code
+   */
+  app.delete("/api/admin/invite-codes/:id", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      await storage.revokeRoleInviteCode(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error revoking invite code:", error);
+      res.status(500).json({ error: "Failed to revoke invite code" });
+    }
+  });
+
+  /**
+   * GET /api/admin/invite-codes/user/:userId - Get active invite for a user (admin only)
+   */
+  app.get("/api/admin/invite-codes/user/:userId", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const code = await storage.getRoleInviteCodeByUser(req.params.userId);
+      res.json({ invite: code });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch invite code" });
+    }
+  });
+
+  // ─── Power Tool Routes ───────────────────────────────────────────────────
+
+  /**
+   * POST /api/admin/users/:id/adjust-stars — super admin only
+   */
+  app.post("/api/admin/users/:id/adjust-stars", isAuthenticated, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({
+        delta: z.number().int().min(-10000).max(10000),
+        reason: z.string().min(1).max(200),
+      });
+      const { delta, reason } = schema.parse(req.body);
+      const target = await storage.getUser(req.params.id);
+      if (!target) return res.status(404).json({ error: "User not found" });
+
+      await storage.adminAdjustStars(req.params.id, delta, reason, req.adminUser.id);
+      const updated = await storage.getUser(req.params.id);
+      res.json({ success: true, user: updated });
+    } catch (error) {
+      console.error("Error adjusting stars:", error);
+      res.status(500).json({ error: "Failed to adjust stars" });
+    }
+  });
+
+  /**
+   * PATCH /api/admin/users/:id/username — super admin only
+   */
+  app.patch("/api/admin/users/:id/username", isAuthenticated, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({ username: z.string().min(2).max(30) });
+      const { username } = schema.parse(req.body);
+
+      // Check uniqueness
+      const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1);
+      if (existing && existing.id !== req.params.id) {
+        return res.status(409).json({ error: "Username already taken" });
+      }
+
+      const updated = await storage.updateUser(req.params.id, { username });
+      res.json({ success: true, user: updated });
+    } catch (error) {
+      console.error("Error updating username:", error);
+      res.status(500).json({ error: "Failed to update username" });
+    }
+  });
+
+  /**
+   * POST /api/admin/users/:id/grant-achievement — admin or super admin
+   */
+  app.post("/api/admin/users/:id/grant-achievement", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const schema = z.object({ achievementId: z.string().min(1) });
+      const { achievementId } = schema.parse(req.body);
+      const granted = await storage.adminGrantAchievement(req.params.id, achievementId);
+      if (!granted) return res.status(409).json({ error: "User already has this achievement" });
+      res.json({ success: true, message: "Achievement granted" });
+    } catch (error) {
+      console.error("Error granting achievement:", error);
+      res.status(500).json({ error: "Failed to grant achievement" });
+    }
+  });
+
+  /**
+   * DELETE /api/admin/users/:id/leaderboard/:period — super admin only
+   */
+  app.delete("/api/admin/users/:id/leaderboard/:period", isAuthenticated, requireSuperAdmin, async (req, res) => {
+    try {
+      const period = req.params.period as 'weekly' | 'monthly';
+      if (!['weekly', 'monthly'].includes(period)) {
+        return res.status(400).json({ error: "Period must be 'weekly' or 'monthly'" });
+      }
+      const count = await storage.adminRemoveLeaderboardEntries(req.params.id, period);
+      res.json({ success: true, removedEntries: count });
+    } catch (error) {
+      console.error("Error removing leaderboard entries:", error);
+      res.status(500).json({ error: "Failed to remove leaderboard entries" });
+    }
+  });
+
+  /**
+   * DELETE /api/admin/users/:id/arcade-scores — admin or super admin
+   */
+  app.delete("/api/admin/users/:id/arcade-scores", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const count = await storage.adminRemoveArcadeScores(req.params.id);
+      res.json({ success: true, removedScores: count });
+    } catch (error) {
+      console.error("Error removing arcade scores:", error);
+      res.status(500).json({ error: "Failed to remove arcade scores" });
+    }
+  });
+
+  // ─── User-facing invite code redemption ─────────────────────────────────
+
+  /**
+   * GET /api/user/pending-invite — check if logged-in user has a pending invite
+   */
+  app.get("/api/user/pending-invite", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: "Not authenticated" });
+      const invite = await storage.getRoleInviteCodeByUser(userId);
+      res.json({ invite: invite ? { id: invite.id, role: invite.role, expiresAt: invite.expiresAt } : null });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to check invite" });
+    }
+  });
+
+  /**
+   * POST /api/user/redeem-invite — user redeems their invite code
+   */
+  app.post("/api/user/redeem-invite", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: "Not authenticated" });
+      const schema = z.object({ code: z.string().min(1) });
+      const { code } = schema.parse(req.body);
+      const result = await storage.redeemRoleInviteCode(code.trim().toUpperCase(), userId);
+      if (!result.success) {
+        return res.status(400).json({ error: "Invalid, expired, or already-used code" });
+      }
+      const updatedUser = await storage.getUser(userId);
+      res.json({ success: true, role: result.role, user: updatedUser });
+    } catch (error) {
+      console.error("Error redeeming invite code:", error);
+      res.status(500).json({ error: "Failed to redeem invite code" });
     }
   });
 }

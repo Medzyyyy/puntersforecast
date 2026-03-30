@@ -58,6 +58,7 @@ export const users = pgTable("users", {
   lastBountyCompletionDate: timestamp("last_bounty_completion_date"), // Track when user last completed daily bounty
   lastBountyDateKey: varchar("last_bounty_date_key"), // ET date key (YYYY-MM-DD) for atomic completion check
   isAdmin: boolean("is_admin").notNull().default(false),
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
   isModerator: boolean("is_moderator").notNull().default(false),
   subscriptionStatus: varchar("subscription_status").notNull().default("free"),
   subscriptionTier: varchar("subscription_tier"),
@@ -93,6 +94,23 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
 
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = typeof passwordResetTokens.$inferInsert;
+
+// Role invite codes — admin generates a one-time code for a specific user to claim a role
+export const roleInviteCodes = pgTable("role_invite_codes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  code: varchar("code").notNull().unique(),
+  role: varchar("role").notNull(), // "admin" | "moderator"
+  assignedToUserId: varchar("assigned_to_user_id").notNull().references(() => users.id),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
+  used: boolean("used").notNull().default(false),
+  usedAt: timestamp("used_at"),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type RoleInviteCode = typeof roleInviteCodes.$inferSelect;
+export type InsertRoleInviteCode = typeof roleInviteCodes.$inferInsert;
+export const insertRoleInviteCodeSchema = createInsertSchema(roleInviteCodes).omit({ id: true, createdAt: true });
 
 // Teams table
 export const teams = pgTable("teams", {

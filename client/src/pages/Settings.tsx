@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "wouter";
-import { ExternalLink, Download, Trash2, Smartphone, Share, MoreVertical } from "lucide-react";
+import { ExternalLink, Download, Trash2, Smartphone, Share, MoreVertical, Key } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import {
   AlertDialog,
@@ -37,9 +37,38 @@ export default function Settings() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [inviteCodeInput, setInviteCodeInput] = useState("");
 
   const { data: userData } = useQuery<UserWithPreferences>({
     queryKey: ['/api/auth/user'],
+  });
+
+  const { data: pendingInviteData, refetch: refetchInvite } = useQuery<{ invite: { id: string; role: string; expiresAt: string } | null }>({
+    queryKey: ['/api/user/pending-invite'],
+    enabled: !!userData,
+  });
+
+  const redeemInviteMutation = useMutation({
+    mutationFn: async (code: string) => {
+      const res = await apiRequest('POST', '/api/user/redeem-invite', { code });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setInviteCodeInput("");
+      refetchInvite();
+      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      toast({
+        title: "Role activated!",
+        description: `You now have ${data.role} access.`,
+      });
+    },
+    onError: (e: any) => {
+      toast({
+        title: "Invalid code",
+        description: e?.message || "Code is invalid, expired, or already used.",
+        variant: "destructive",
+      });
+    },
   });
 
   const updatePreferencesMutation = useMutation({
@@ -191,6 +220,8 @@ export default function Settings() {
     }
   };
 
+  const pendingInvite = pendingInviteData?.invite;
+
   return (
     <div className="container mx-auto py-8 px-4 max-w-2xl">
       <h1 className="text-3xl font-mono font-bold mb-6" data-testid="text-page-title">
@@ -198,6 +229,47 @@ export default function Settings() {
       </h1>
 
       <div className="space-y-6">
+
+        {/* Pending Role Invite */}
+        {pendingInvite && (
+          <Card className="border-2 border-foreground">
+            <CardHeader className="pb-3">
+              <CardTitle className="font-mono flex items-center gap-2">
+                <Key className="w-5 h-5" />
+                Role Invitation Pending
+              </CardTitle>
+              <CardDescription>
+                You have been invited to become a <strong>{pendingInvite.role}</strong>.
+                Enter the code you received from the admin to activate it.
+                Expires: {new Date(pendingInvite.expiresAt).toLocaleDateString()}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex gap-2">
+                <Input
+                  value={inviteCodeInput}
+                  onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Enter your invite code"
+                  className="font-mono tracking-widest uppercase"
+                  maxLength={8}
+                  data-testid="input-invite-code"
+                />
+                <Button
+                  className="font-mono shrink-0"
+                  disabled={redeemInviteMutation.isPending || inviteCodeInput.trim().length < 6}
+                  onClick={() => redeemInviteMutation.mutate(inviteCodeInput.trim())}
+                  data-testid="button-redeem-invite"
+                >
+                  {redeemInviteMutation.isPending ? "Activating..." : "Activate Role"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground font-mono">
+                This code is single-use and locked to your account.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle className="font-mono">Appearance</CardTitle>

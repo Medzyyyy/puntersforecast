@@ -132,6 +132,12 @@ import {
   communityPosts,
   type CommunityPost,
   appInstallPings,
+  roleInviteCodes,
+  type RoleInviteCode,
+  arcadeRooms,
+  arcadeRoomEntries,
+  arcadeScores,
+  userPeriodMultipliers,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -426,6 +432,19 @@ export interface IStorage {
   startArcadeRoom(roomId: string): Promise<void>;
   completeArcadeRoom(roomId: string): Promise<void>;
   resetArcadeRoom(roomId: string): Promise<void>;
+
+  // Role invite codes
+  createRoleInviteCode(data: { code: string; role: string; assignedToUserId: string; createdBy: string; expiresAt: Date }): Promise<RoleInviteCode>;
+  getRoleInviteCodeByUser(userId: string): Promise<RoleInviteCode | null>;
+  getRoleInviteCodeById(id: string): Promise<RoleInviteCode | undefined>;
+  revokeRoleInviteCode(id: string): Promise<void>;
+  redeemRoleInviteCode(code: string, userId: string): Promise<{ success: boolean; role: string }>;
+
+  // Admin power tools
+  adminAdjustStars(userId: string, delta: number, reason: string, adminId: string): Promise<void>;
+  adminGrantAchievement(userId: string, achievementId: string): Promise<boolean>;
+  adminRemoveLeaderboardEntries(userId: string, period: 'weekly' | 'monthly'): Promise<number>;
+  adminRemoveArcadeScores(userId: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2589,36 +2608,44 @@ export class DatabaseStorage implements IStorage {
     await db.transaction(async (tx) => {
       // Delete notifications
       await tx.delete(notifications).where(eq(notifications.userId, userId));
-      
-      // Delete follows (both as follower and followee)
-      await tx.delete(follows).where(eq(follows.followerId, userId));
-      await tx.delete(follows).where(eq(follows.followeeId, userId));
-      
+      // Delete follows
+      await tx.delete(follows).where(or(eq(follows.followerId, userId), eq(follows.followeeId, userId)));
       // Delete user achievements
       await tx.delete(userAchievements).where(eq(userAchievements.userId, userId));
-      
       // Delete points ledger
       await tx.delete(pointsLedger).where(eq(pointsLedger.userId, userId));
-      
+      // Delete period multipliers
+      await tx.delete(userPeriodMultipliers).where(eq(userPeriodMultipliers.userId, userId));
       // Delete picks
       await tx.delete(picks).where(eq(picks.userId, userId));
-      
       // Delete seen predictions
       await tx.delete(userSeenPredictions).where(eq(userSeenPredictions.userId, userId));
-      
+      // Delete daily challenge progress
+      await tx.delete(userDailyChallengeProgress).where(eq(userDailyChallengeProgress.userId, userId));
       // Delete messages
       await tx.delete(messages).where(eq(messages.userId, userId));
-      
       // Delete thread participants
       await tx.delete(threadParticipants).where(eq(threadParticipants.userId, userId));
-      
       // Delete password reset tokens
       await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
-      
-      // Delete betting lab data (if these tables have userId columns)
-      // Note: These tables might not have direct user references, skip if they don't exist
-      
-      // Finally, delete the user
+      // Delete prize claims
+      await tx.delete(prizeClaims).where(eq(prizeClaims.userId, userId));
+      // Delete arcade scores
+      await tx.delete(arcadeScores).where(eq(arcadeScores.userId, userId));
+      // Delete arcade room entries for this user
+      await tx.delete(arcadeRoomEntries).where(eq(arcadeRoomEntries.userId, userId));
+      // Delete arcade rooms created by this user (and their entries)
+      const userRooms = await tx.select({ id: arcadeRooms.id }).from(arcadeRooms).where(eq(arcadeRooms.creatorId, userId));
+      if (userRooms.length > 0) {
+        const roomIds = userRooms.map((r: { id: string }) => r.id);
+        await tx.delete(arcadeRoomEntries).where(inArray(arcadeRoomEntries.roomId, roomIds));
+        await tx.delete(arcadeRooms).where(eq(arcadeRooms.creatorId, userId));
+      }
+      // Delete role invite codes assigned to or created by this user
+      await tx.delete(roleInviteCodes).where(
+        or(eq(roleInviteCodes.assignedToUserId, userId), eq(roleInviteCodes.createdBy, userId))
+      );
+      // Finally, delete the user record
       await tx.delete(users).where(eq(users.id, userId));
     });
   }
@@ -4048,6 +4075,140 @@ export class DatabaseStorage implements IStorage {
       `UPDATE arcade_room_entries SET score = NULL, played_at = NULL WHERE room_id = $1`,
       [roomId]
     );
+  }
+
+  // ─── Role Invite Codes ───────────────────────────────────────────────────
+
+  async createRoleInviteCode(data: { code: string; role: string; assignedToUserId: string; createdBy: string; expiresAt: Date }): Promise<RoleInviteCode> {
+    const [result] = await db.insert(roleInviteCodes).values(data).returning();
+    return result;
+  }
+
+  async getRoleInviteCodeByUser(userId: string): Promise<RoleInviteCode | null> {
+    const [code] = await db
+      .select()
+      .from(roleInviteCodes)
+      .where(
+        and(
+          eq(roleInviteCodes.assignedToUserId, userId),
+          eq(roleInviteCodes.used, false),
+          gt(roleInviteCodes.expiresAt, new Date())
+        )
+      )
+      .orderBy(desc(roleInviteCodes.createdAt))
+      .limit(1);
+    return code ?? null;
+  }
+
+  async getRoleInviteCodeById(id: string): Promise<RoleInviteCode | undefined> {
+    const [code] = await db.select().from(roleInviteCodes).where(eq(roleInviteCodes.id, id));
+    return code;
+  }
+
+  async revokeRoleInviteCode(id: string): Promise<void> {
+    await db.delete(roleInviteCodes).where(eq(roleInviteCodes.id, id));
+  }
+
+  async redeemRoleInviteCode(code: string, userId: string): Promise<{ success: boolean; role: string }> {
+    const [invite] = await db
+      .select()
+      .from(roleInviteCodes)
+      .where(
+        and(
+          eq(roleInviteCodes.code, code),
+          eq(roleInviteCodes.assignedToUserId, userId),
+          eq(roleInviteCodes.used, false),
+          gt(roleInviteCodes.expiresAt, new Date())
+        )
+      );
+
+    if (!invite) return { success: false, role: '' };
+
+    // Mark as used
+    await db.update(roleInviteCodes)
+      .set({ used: true, usedAt: new Date() })
+      .where(eq(roleInviteCodes.id, invite.id));
+
+    // Grant role
+    if (invite.role === 'admin') {
+      await db.update(users).set({ isAdmin: true, updatedAt: new Date() }).where(eq(users.id, userId));
+    } else if (invite.role === 'moderator') {
+      await db.update(users).set({ isModerator: true, updatedAt: new Date() }).where(eq(users.id, userId));
+    }
+
+    return { success: true, role: invite.role };
+  }
+
+  // ─── Admin Power Tools ───────────────────────────────────────────────────
+
+  async adminAdjustStars(userId: string, delta: number, reason: string, adminId: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.insert(pointsLedger).values({
+        userId,
+        delta,
+        reason: `admin_adjustment: ${reason}`,
+        metadata: { adminId },
+      });
+      await tx.update(users)
+        .set({ stars: sql`GREATEST(0, ${users.stars} + ${delta})`, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+    });
+  }
+
+  async adminGrantAchievement(userId: string, achievementId: string): Promise<boolean> {
+    // Check if user already has it
+    const existing = await db
+      .select()
+      .from(userAchievements)
+      .where(and(eq(userAchievements.userId, userId), eq(userAchievements.achievementId, achievementId)));
+    if (existing.length > 0) return false;
+
+    await this.createUserAchievement({ userId, achievementId });
+    return true;
+  }
+
+  async adminRemoveLeaderboardEntries(userId: string, period: 'weekly' | 'monthly'): Promise<number> {
+    const now = new Date();
+    let startDate: Date;
+    if (period === 'weekly') {
+      startDate = new Date(now);
+      const day = startDate.getUTCDay();
+      const daysToMonday = day === 0 ? 6 : day - 1;
+      startDate.setUTCDate(startDate.getUTCDate() - daysToMonday);
+      startDate.setUTCHours(4, 0, 0, 0);
+    } else {
+      startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 4, 0, 0, 0));
+    }
+
+    const result = await db
+      .delete(pointsLedger)
+      .where(
+        and(
+          eq(pointsLedger.userId, userId),
+          gte(pointsLedger.createdAt, startDate)
+        )
+      )
+      .returning({ id: pointsLedger.id });
+
+    // Recalculate user's total stars from ledger
+    const [totalResult] = await db
+      .select({ total: sql<number>`COALESCE(SUM(delta), 0)` })
+      .from(pointsLedger)
+      .where(eq(pointsLedger.userId, userId));
+
+    await db.update(users)
+      .set({ stars: totalResult?.total ?? 0, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+
+    return result.length;
+  }
+
+  async adminRemoveArcadeScores(userId: string): Promise<number> {
+    const result = await db
+      .delete(arcadeScores)
+      .where(eq(arcadeScores.userId, userId))
+      .returning({ id: arcadeScores.id });
+    return result.length;
   }
 }
 

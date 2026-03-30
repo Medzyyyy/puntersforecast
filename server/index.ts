@@ -3,6 +3,9 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements, seedDailyChallenges } from "./seed-data";
+import { db } from "./db";
+import { users } from "@shared/schema";
+import { eq, and } from "drizzle-orm";
 
 const app = express();
 
@@ -81,6 +84,39 @@ app.use((req, res, next) => {
     await awardEarlyAdopterAchievements();
   } catch (error) {
     console.error("[STARTUP] Error awarding early adopter achievements:", error);
+  }
+
+  // One-time migration: promote existing admins to super admin if none exist yet
+  try {
+    const [existingSuperAdmin] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.isSuperAdmin, true))
+      .limit(1);
+
+    if (!existingSuperAdmin) {
+      // Promote all current admins to super admin (runs exactly once)
+      const result = await db
+        .update(users)
+        .set({ isSuperAdmin: true })
+        .where(eq(users.isAdmin, true))
+        .returning({ id: users.id });
+
+      // Also promote by env var if set
+      const superAdminId = process.env.SUPER_ADMIN_USER_ID;
+      if (superAdminId) {
+        await db
+          .update(users)
+          .set({ isAdmin: true, isSuperAdmin: true })
+          .where(eq(users.id, superAdminId));
+      }
+
+      if (result.length > 0) {
+        console.log(`[STARTUP] One-time migration: promoted ${result.length} admin(s) to super admin`);
+      }
+    }
+  } catch (error) {
+    console.error("[STARTUP] Error during super admin migration:", error);
   }
 
   // Clean up mock data in production
