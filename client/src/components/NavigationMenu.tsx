@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, Award, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2 } from "lucide-react";
+import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -8,13 +8,14 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Separator } from "@/components/ui/separator";
 
 const navItems = [
-  { href: "/leaderboards", label: "Leaderboards", icon: Trophy, testId: "link-leaderboards" },
-  { href: "/chats", label: "Chats", icon: MessageSquare, testId: "link-chats" },
   { href: "/socials", label: "Socials", icon: Users, testId: "link-socials" },
-  { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
+  { href: "/analytics", label: "Punters Forecast", icon: BarChart3, testId: "link-analytics" },
   { href: "/completed", label: "Live/Completed", icon: CheckSquare, testId: "link-completed" },
+  { href: "/leaderboards", label: "Compete", icon: Trophy, testId: "link-leaderboards" },
+  { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
+  { href: "/chats", label: "Chats", icon: MessageSquare, testId: "link-chats" },
   { href: "/community", label: "Community Board", icon: Lightbulb, testId: "link-community-board" },
-  { href: "/play", label: "PLAY", icon: Gamepad2, testId: "link-arcade" },
+  { href: "/play", label: "Arcade", icon: Gamepad2, testId: "link-arcade" },
 ];
 
 interface NavigationMenuProps {
@@ -82,20 +83,6 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         );
       })}
 
-      <Link href="/analytics">
-        <Button
-          variant="ghost"
-          className={cn(
-            "w-full justify-start gap-3 hover-elevate active-elevate-2",
-            location === "/analytics" && "bg-accent"
-          )}
-          onClick={onNavigate}
-          data-testid="link-analytics"
-        >
-          <BarChart3 className="h-5 w-5" />
-          <span>Punters Forecast</span>
-        </Button>
-      </Link>
     </nav>
   );
 }
