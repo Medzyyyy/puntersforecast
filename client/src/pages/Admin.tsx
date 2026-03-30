@@ -1162,7 +1162,11 @@ export default function Admin() {
             </div>
           </CardContent>
         </Card>
-        ) : null}
+        ) : (
+          <div className="font-mono text-sm text-muted-foreground text-center py-6" data-testid="text-search-prompt">
+            Type to search users
+          </div>
+        )}
 
         {/* Moderator Management */}
         <ModeratorManagement />
