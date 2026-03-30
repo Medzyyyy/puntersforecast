@@ -650,7 +650,6 @@ export function registerAdminRoutes(app: Express) {
         .select({
           id: users.id,
           username: users.username,
-          displayName: users.displayName,
           isAdmin: users.isAdmin,
           isModerator: users.isModerator,
           createdAt: users.createdAt,
@@ -891,10 +890,15 @@ export function registerAdminRoutes(app: Express) {
   // ─── Audit Log ───────────────────────────────────────────────────────────
 
   /**
-   * GET /api/admin/audit-log — paginated audit log (admin only)
+   * GET /api/admin/audit-log — paginated audit log (admin + moderator)
    * Query params: page, limit, performedBy (userId), actionType
    */
-  app.get("/api/admin/audit-log", isAuthenticated, requireAdmin, async (req, res) => {
+  app.get("/api/admin/audit-log", isAuthenticated, async (req: any, res) => {
+    const userId = req.session?.userId;
+    const caller = await storage.getUser(userId);
+    if (!caller || (!caller.isAdmin && !caller.isModerator)) {
+      return res.status(403).json({ error: "Admin or moderator access required" });
+    }
     try {
       const page = Math.max(1, parseInt(req.query.page as string) || 1);
       const limit = Math.min(100, parseInt(req.query.limit as string) || 50);

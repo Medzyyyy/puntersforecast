@@ -109,7 +109,6 @@ export default function Admin() {
   interface StaffMember {
     id: string;
     username: string;
-    displayName: string | null;
     isAdmin: boolean;
     isModerator: boolean;
     createdAt: string;
@@ -390,8 +389,7 @@ export default function Admin() {
 
   const filteredUsers = users?.filter(user =>
     (user.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (user.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (user.displayName && user.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
+    (user.email || '').toLowerCase().includes(searchTerm.toLowerCase())
   ) || [];
 
   if (isLoading) {
@@ -581,6 +579,9 @@ export default function Admin() {
           </CardContent>
         </Card>
 
+        {/* Audit Log */}
+        <AuditLogSection />
+
         {/* Maintenance */}
         <Card>
           <CardHeader className="pb-3">
@@ -650,10 +651,11 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        {/* User List */}
+        {/* User List — only shown when a search is active */}
+        {searchTerm.trim() ? (
         <Card>
           <CardHeader>
-            <CardTitle className="font-mono">USER LIST ({filteredUsers.length})</CardTitle>
+            <CardTitle className="font-mono">RESULTS ({filteredUsers.length})</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -1160,6 +1162,7 @@ export default function Admin() {
             </div>
           </CardContent>
         </Card>
+        ) : null}
 
         {/* Moderator Management */}
         <ModeratorManagement />
@@ -1207,9 +1210,6 @@ export default function Admin() {
             </div>
           </CardContent>
         </Card>
-
-        {/* Audit Log */}
-        <AuditLogSection />
 
         {/* Prediction Accuracy Report */}
         <AccuracyReport />
