@@ -423,9 +423,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
         let svx = gdx * POWER_SCALE * 0.9;
         let svy = -(gMinVy * gPower);
 
-        const DOT_COUNT  = 18;
+        // Dot count grows with swipe power: 15 dots (soft tap) → 18 dots (full power)
+        const DOT_COUNT  = Math.round(15 + 3 * gSwipeFrac);
         const STEP_FRAMES = 4; // physics frames per dot
         const maxAlpha  = 0.6 * Math.min(1, gSwipeFrac * 2); // fade in with swipe size
+        // Base radius also scales with power so harder shots = bigger, more visible dots
+        const baseRadius = 2.5 + 1.5 * gSwipeFrac;
 
         ctx.fillStyle = FG;
         for (let i = 0; i < DOT_COUNT; i++) {
@@ -435,10 +438,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             sy  += svy;
           }
           if (sy > floorY || sx < -20 || sx > w + 20) break;
-          // Dots fade out towards the end of the arc
+          // Dots fade out and shrink towards the end of the arc
           const t = i / (DOT_COUNT - 1);
           const alpha = maxAlpha * (1 - t * 0.65);
-          const radius = Math.max(1.5, 3.5 * (1 - t * 0.4));
+          const radius = Math.max(1.5, baseRadius * (1 - t * 0.4));
           ctx.globalAlpha = alpha;
           ctx.beginPath();
           ctx.arc(sx, sy, radius, 0, Math.PI * 2);
