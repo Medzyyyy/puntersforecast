@@ -1162,14 +1162,7 @@ export default function Admin() {
             </div>
           </CardContent>
         </Card>
-        ) : (
-          <div className="font-mono text-sm text-muted-foreground text-center py-6" data-testid="text-search-prompt">
-            Type to search users
-          </div>
         )}
-
-        {/* Moderator Management */}
-        <ModeratorManagement />
 
         {/* Content Overview Shortcuts */}
         <Card>
@@ -1248,122 +1241,6 @@ export default function Admin() {
       </AlertDialogContent>
     </AlertDialog>
     </>
-  );
-}
-
-function ModeratorManagement() {
-  const { toast } = useToast();
-  const [search, setSearch] = useState("");
-
-  const { data: modsData, isLoading } = useQuery<AdminUser[]>({
-    queryKey: ["/api/admin/moderators"],
-  });
-
-  const { data: usersResponse } = useQuery<{ users: AdminUser[]; pagination: any }>({
-    queryKey: ["/api/admin/users"],
-  });
-
-  const toggleModeratorMutation = useMutation({
-    mutationFn: async (userId: string) => {
-      const response = await apiRequest("PATCH", `/api/admin/users/${userId}/toggle-moderator`, {});
-      return response.json();
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/moderators"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-      toast({ title: data.message || "Moderator role updated" });
-    },
-    onError: () => toast({ title: "Failed to update moderator role", variant: "destructive" }),
-  });
-
-  const allUsers = usersResponse?.users || [];
-  const mods = modsData || [];
-  const filteredUsers = search.trim()
-    ? allUsers.filter((u) => !u.isAdmin && ((u.username || '').toLowerCase().includes(search.toLowerCase()) || (u.email || '').toLowerCase().includes(search.toLowerCase())))
-    : [];
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="font-mono text-sm flex items-center gap-2" data-testid="text-mod-management-title">
-          <UserCog className="w-4 h-4" />
-          MODERATOR MANAGEMENT
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <div className="font-mono text-xs text-muted-foreground">CURRENT MODERATORS ({mods.length})</div>
-          {isLoading ? (
-            <div className="font-mono text-xs text-muted-foreground">Loading...</div>
-          ) : mods.length === 0 ? (
-            <div className="font-mono text-xs text-muted-foreground">No moderators assigned</div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {mods.map((mod) => (
-                <div
-                  key={mod.id}
-                  className="flex items-center gap-2 border border-border px-3 py-1"
-                  data-testid={`mod-chip-${mod.id}`}
-                >
-                  <span className="font-mono text-sm">{mod.username}</span>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => toggleModeratorMutation.mutate(mod.id)}
-                    disabled={toggleModeratorMutation.isPending}
-                    data-testid={`button-revoke-mod-${mod.id}`}
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <div className="font-mono text-xs text-muted-foreground">GRANT MODERATOR ROLE</div>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Search user by name or email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="font-mono"
-              data-testid="input-mod-search"
-            />
-          </div>
-          {filteredUsers.length > 0 && (
-            <div className="border border-border divide-y divide-border">
-              {filteredUsers.slice(0, 8).map((u) => (
-                <div
-                  key={u.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2"
-                  data-testid={`mod-candidate-${u.id}`}
-                >
-                  <div>
-                    <div className="font-mono text-sm font-bold">{u.username}</div>
-                    <div className="font-mono text-xs text-muted-foreground">{u.email}</div>
-                  </div>
-                  {currentUser?.isSuperAdmin && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="font-mono"
-                      onClick={() => toggleModeratorMutation.mutate(u.id)}
-                      disabled={toggleModeratorMutation.isPending}
-                      data-testid={`button-grant-mod-${u.id}`}
-                    >
-                      <UserCog className="w-3 h-3 mr-1" />
-                      {u.isModerator ? "Revoke" : "Make Mod"}
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
