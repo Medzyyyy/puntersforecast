@@ -33,8 +33,9 @@ import {
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
 import { db } from "./db";
-import { teamPerformanceMemory, playerGameStats, teams, matches } from "@shared/schema";
+import { teamPerformanceMemory, playerGameStats, teams, matches, teamScoreBias } from "@shared/schema";
 import { eq, and, desc, sql, or } from "drizzle-orm";
+import { calculateTeamMetrics, type TeamPerformanceMetrics } from "./services/ml/player-stats-aggregator";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
 import { calculateProjectedScores as calculateSpreadPredictionScores } from "./services/spread-prediction-service";
@@ -585,7 +586,12 @@ async function getTeamRankings(league: string): Promise<TeamRanking[]> {
   }
 }
 
-function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null): string {
+interface NBABoxScoreBias {
+  scoreBias: number;
+  sampleSize: number;
+}
+
+function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null, homeBoxScore?: TeamPerformanceMetrics | null, awayBoxScore?: TeamPerformanceMetrics | null, homeScoreBias?: NBABoxScoreBias | null, awayScoreBias?: NBABoxScoreBias | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -600,6 +606,41 @@ ${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${a
 - These rankings reflect PROVEN patterns validated against actual game results
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ` : '';
+
+  // Build box score performance section (NBA only - from player stats aggregator)
+  const buildBoxScoreSection = (): string => {
+    if (!homeBoxScore && !awayBoxScore) return '';
+
+    const formatTeamBoxScore = (metrics: TeamPerformanceMetrics | null | undefined, teamName: string, bias: NBABoxScoreBias | null | undefined, venue: 'HOME' | 'AWAY'): string => {
+      if (!metrics) {
+        return `${teamName} (${venue}): No box score data available (new team or insufficient game history)`;
+      }
+      const biasStr = bias && bias.sampleSize >= 3
+        ? ` | Hist. score bias signal: ${bias.scoreBias >= 0 ? '+' : ''}${bias.scoreBias.toFixed(1)}pt (n=${bias.sampleSize})`
+        : '';
+      const formTrend = metrics.recentFormScore > 2 ? 'HOT' : metrics.recentFormScore < -2 ? 'COLD' : 'NEUTRAL';
+      return [
+        `${teamName} (${venue}) — Last ${metrics.gamesAnalyzed} games:`,
+        `  • OffRtg: ${metrics.offensiveRating.toFixed(1)} | DefRtg: ${metrics.defensiveRating.toFixed(1)} | NetRtg: ${(metrics.offensiveRating - metrics.defensiveRating).toFixed(1)}`,
+        `  • TS%: ${(metrics.trueShootingPct * 100).toFixed(1)}% | eFG%: ${(metrics.effectiveFieldGoalPct * 100).toFixed(1)}% | 3P%: ${(metrics.threePointPct * 100).toFixed(1)}% | Pace: ${metrics.pace.toFixed(1)} poss/game`,
+        `  • Bench contribution: ${(metrics.benchPointsPct * 100).toFixed(0)}% of pts | AST/TO: ${metrics.assistToTurnoverRatio.toFixed(2)}`,
+        `  • Recent form trend: ${formTrend} (${metrics.recentFormScore >= 0 ? '+' : ''}${metrics.recentFormScore.toFixed(1)} net rating vs season avg)${biasStr}`,
+      ].join('\n');
+    };
+
+    return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📦 RECENT BOX SCORE PERFORMANCE (Player Stats Aggregated):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${formatTeamBoxScore(homeBoxScore, homeTeam.name, homeScoreBias, 'HOME')}
+
+${formatTeamBoxScore(awayBoxScore, awayTeam.name, awayScoreBias, 'AWAY')}
+${(homeScoreBias && homeScoreBias.sampleSize >= 3) || (awayScoreBias && awayScoreBias.sampleSize >= 3) ? '⚠️ Per-team 60-day historical score bias signals are factored into projected score totals.' : ''}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+  };
+
+  const boxScoreSection = buildBoxScoreSection();
 
   return `
 =================================================================
@@ -751,7 +792,7 @@ ${(() => {
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
+${boxScoreSection}
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🎯 VALUE OPPORTUNITY ALERT! 🎯
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1576,6 +1617,52 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] 📊 Team rankings: ${homeTeam.name} ${homeRanking ? `#${homeRanking.rank} (${homeRanking.signal})` : 'unranked'} vs ${awayTeam.name} ${awayRanking ? `#${awayRanking.rank} (${awayRanking.signal})` : 'unranked'}`);
   }
 
+  // NBA BOX SCORE METRICS - Fetch aggregated player stats for injection into AI prompt
+  let nbaHomeBoxScore: TeamPerformanceMetrics | null = null;
+  let nbaAwayBoxScore: TeamPerformanceMetrics | null = null;
+  let nbaHomeScoreBias: NBABoxScoreBias | null = null;
+  let nbaAwayScoreBias: NBABoxScoreBias | null = null;
+
+  if (match.league === 'NBA') {
+    try {
+      // Fetch box score metrics and score bias in parallel
+      const [homeMetrics, awayMetrics, homeBiasRows, awayBiasRows] = await Promise.all([
+        calculateTeamMetrics(homeTeam.id, 10).catch(() => null),
+        calculateTeamMetrics(awayTeam.id, 10).catch(() => null),
+        db.select().from(teamScoreBias).where(and(eq(teamScoreBias.teamId, homeTeam.id), eq(teamScoreBias.league, 'NBA'))).limit(1),
+        db.select().from(teamScoreBias).where(and(eq(teamScoreBias.teamId, awayTeam.id), eq(teamScoreBias.league, 'NBA'))).limit(1),
+      ]);
+
+      nbaHomeBoxScore = homeMetrics;
+      nbaAwayBoxScore = awayMetrics;
+
+      if (homeBiasRows.length > 0 && homeBiasRows[0].sampleCount >= 3) {
+        const row = homeBiasRows[0];
+        const homeBias = row.avgHomeBias !== null ? row.avgHomeBias : (row.avgTotalBias / 2);
+        nbaHomeScoreBias = { scoreBias: Math.max(-15, Math.min(15, homeBias)), sampleSize: row.sampleCount };
+      }
+      if (awayBiasRows.length > 0 && awayBiasRows[0].sampleCount >= 3) {
+        const row = awayBiasRows[0];
+        const awayBias = row.avgAwayBias !== null ? row.avgAwayBias : (row.avgTotalBias / 2);
+        nbaAwayScoreBias = { scoreBias: Math.max(-15, Math.min(15, awayBias)), sampleSize: row.sampleCount };
+      }
+
+      // Log injected metrics
+      if (nbaHomeBoxScore) {
+        console.log(`[PRED] Injected box score metrics for ${homeTeam.name}: OffRtg ${nbaHomeBoxScore.offensiveRating}, DefRtg ${nbaHomeBoxScore.defensiveRating}, TS% ${(nbaHomeBoxScore.trueShootingPct * 100).toFixed(1)}%`);
+      } else {
+        console.warn(`[PRED] No box score metrics available for ${homeTeam.name} — insufficient game history`);
+      }
+      if (nbaAwayBoxScore) {
+        console.log(`[PRED] Injected box score metrics for ${awayTeam.name}: OffRtg ${nbaAwayBoxScore.offensiveRating}, DefRtg ${nbaAwayBoxScore.defensiveRating}, TS% ${(nbaAwayBoxScore.trueShootingPct * 100).toFixed(1)}%`);
+      } else {
+        console.warn(`[PRED] No box score metrics available for ${awayTeam.name} — insufficient game history`);
+      }
+    } catch (err) {
+      console.error('[PRED] Non-fatal error fetching NBA box score metrics:', err);
+    }
+  }
+
   // PROJECTED SCORES - Use pre-calculated spread prediction scores if provided
   // This ensures the AI analysis references the SAME scores displayed in the UI
   let projectedScores: ProjectedScores;
@@ -1623,6 +1710,18 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     };
     
     console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
+  }
+
+  // NBA SCORE BIAS — Note: the spread prediction service (calculateSpreadPredictionScores /
+  // calculateProjectedScores) already applies per-team venue-split bias corrections internally.
+  // We log the bias metadata here for observability; no additional correction is applied.
+  if (match.league === 'NBA') {
+    if (nbaHomeScoreBias) {
+      console.log(`[PRED] Score bias for ${homeTeam.name}: ${nbaHomeScoreBias.scoreBias >= 0 ? '+' : ''}${nbaHomeScoreBias.scoreBias.toFixed(1)}pt (n=${nbaHomeScoreBias.sampleSize}) — applied by spread prediction service`);
+    }
+    if (nbaAwayScoreBias) {
+      console.log(`[PRED] Score bias for ${awayTeam.name}: ${nbaAwayScoreBias.scoreBias >= 0 ? '+' : ''}${nbaAwayScoreBias.scoreBias.toFixed(1)}pt (n=${nbaAwayScoreBias.sampleSize}) — applied by spread prediction service`);
+    }
   }
 
   const oddsInfo = hasOdds
@@ -1775,7 +1874,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
   const getAnalyticsGuidance = () => {
     switch (match.league) {
       case 'NBA':
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced);
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias);
       case 'EPL':
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
       case 'NFL':

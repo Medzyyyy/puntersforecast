@@ -29,6 +29,7 @@ export interface TeamPerformanceMetrics {
   offensiveRating: number;        // Points per 100 possessions
   trueShootingPct: number;        // TS% = PTS / (2 * (FGA + 0.44 * FTA))
   effectiveFieldGoalPct: number;  // eFG% = (FG + 0.5 * 3P) / FGA
+  threePointPct: number;          // 3P% = 3PM / 3PA
   
   // Defensive metrics
   defensiveRating: number;        // Points allowed per 100 possessions
@@ -277,6 +278,7 @@ export async function calculateTeamMetrics(
     fieldGoalsMade: acc.fieldGoalsMade + game.fieldGoalsMade,
     fieldGoalsAttempted: acc.fieldGoalsAttempted + game.fieldGoalsAttempted,
     threePointersMade: acc.threePointersMade + game.threePointersMade,
+    threePointersAttempted: acc.threePointersAttempted + game.threePointersAttempted,
     freeThrowsMade: acc.freeThrowsMade + game.freeThrowsMade,
     freeThrowsAttempted: acc.freeThrowsAttempted + game.freeThrowsAttempted,
     totalRebounds: acc.totalRebounds + game.totalRebounds,
@@ -293,6 +295,7 @@ export async function calculateTeamMetrics(
     fieldGoalsMade: 0,
     fieldGoalsAttempted: 0,
     threePointersMade: 0,
+    threePointersAttempted: 0,
     freeThrowsMade: 0,
     freeThrowsAttempted: 0,
     totalRebounds: 0,
@@ -328,6 +331,10 @@ export async function calculateTeamMetrics(
     seasonTotals.threePointersMade,
     seasonTotals.fieldGoalsAttempted
   );
+
+  const threePointPct = seasonTotals.threePointersAttempted > 0
+    ? seasonTotals.threePointersMade / seasonTotals.threePointersAttempted
+    : 0;
   
   const turnoverRate = (seasonTotals.turnovers / seasonTotals.possessions) * 100;
   
@@ -357,6 +364,7 @@ export async function calculateTeamMetrics(
     offensiveRating: Number(offensiveRating.toFixed(2)),
     trueShootingPct: Number(trueShootingPct.toFixed(3)),
     effectiveFieldGoalPct: Number(effectiveFieldGoalPct.toFixed(3)),
+    threePointPct: Number(threePointPct.toFixed(3)),
     defensiveRating: Number(defensiveRating.toFixed(2)),
     offensiveReboundPct: 0.25,  // Placeholder - would need opponent rebounds
     defensiveReboundPct: 0.75,  // Placeholder
