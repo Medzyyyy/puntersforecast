@@ -197,6 +197,11 @@ export function registerAdminRoutes(app: Express) {
   app.post("/api/admin/users/:id/unban", isAuthenticated, requireAdmin, async (req, res) => {
     try {
       const { id } = req.params;
+
+      const target = await storage.getUser(id);
+      if (!target) return res.status(404).json({ error: "User not found" });
+      // Note: isSuperAdminTarget check not needed for unban (super admins cannot be banned)
+      // but we still verify the user exists before modifying
       
       await storage.unbanUser(id);
       
@@ -760,6 +765,9 @@ export function registerAdminRoutes(app: Express) {
     try {
       const schema = z.object({ achievementId: z.string().min(1) });
       const { achievementId } = schema.parse(req.body);
+      const achievementTarget = await storage.getUser(req.params.id);
+      if (!achievementTarget) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(achievementTarget)) return res.status(403).json({ error: "Cannot grant achievements to a super admin account" });
       const granted = await storage.adminGrantAchievement(req.params.id, achievementId);
       if (!granted) return res.status(409).json({ error: "User already has this achievement" });
       res.json({ success: true, message: "Achievement granted" });
@@ -794,6 +802,9 @@ export function registerAdminRoutes(app: Express) {
    */
   app.delete("/api/admin/users/:id/arcade-scores", isAuthenticated, requireAdmin, async (req, res) => {
     try {
+      const arcadeTarget = await storage.getUser(req.params.id);
+      if (!arcadeTarget) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(arcadeTarget)) return res.status(403).json({ error: "Cannot clear arcade scores for a super admin account" });
       const count = await storage.adminRemoveArcadeScores(req.params.id);
       res.json({ success: true, removedScores: count });
     } catch (error) {
