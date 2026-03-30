@@ -1362,6 +1362,12 @@ function ModeratorManagement() {
 function AuditLogSection() {
   const [page, setPage] = useState(1);
   const [actionFilter, setActionFilter] = useState("");
+  const [staffFilter, setStaffFilter] = useState("");
+
+  const { data: roleHierarchyData } = useQuery<{ staff: { id: string; username: string; isAdmin: boolean; isModerator: boolean }[] }>({
+    queryKey: ["/api/admin/role-hierarchy"],
+  });
+  const staffList = roleHierarchyData?.staff ?? [];
 
   const ACTION_LABELS: Record<string, string> = {
     BAN_USER: "Ban User",
@@ -1399,10 +1405,11 @@ function AuditLogSection() {
     entries: AuditEntry[];
     pagination: { page: number; limit: number; total: number; totalPages: number };
   }>({
-    queryKey: ["/api/admin/audit-log", page, actionFilter],
+    queryKey: ["/api/admin/audit-log", page, actionFilter, staffFilter],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: "50" });
       if (actionFilter) params.set("actionType", actionFilter);
+      if (staffFilter) params.set("performedBy", staffFilter);
       const res = await apiRequest("GET", `/api/admin/audit-log?${params}`);
       if (!res.ok) throw new Error("Failed to fetch audit log");
       return res.json();
@@ -1427,20 +1434,38 @@ function AuditLogSection() {
             <Activity className="w-4 h-4" />
             AUDIT LOG
           </CardTitle>
-          <Select
-            value={actionFilter || "all"}
-            onValueChange={(v) => { setActionFilter(v === "all" ? "" : v); setPage(1); }}
-          >
-            <SelectTrigger className="font-mono text-xs" data-testid="select-audit-filter">
-              <SelectValue placeholder="All Actions" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Actions</SelectItem>
-              {Object.entries(ACTION_LABELS).map(([k, v]) => (
-                <SelectItem key={k} value={k}>{v}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex gap-2 flex-wrap">
+            <Select
+              value={staffFilter || "all"}
+              onValueChange={(v) => { setStaffFilter(v === "all" ? "" : v); setPage(1); }}
+            >
+              <SelectTrigger className="font-mono text-xs" data-testid="select-audit-staff">
+                <SelectValue placeholder="All Staff" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Staff</SelectItem>
+                {staffList.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.username}{s.isAdmin ? " (Admin)" : " (Mod)"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={actionFilter || "all"}
+              onValueChange={(v) => { setActionFilter(v === "all" ? "" : v); setPage(1); }}
+            >
+              <SelectTrigger className="font-mono text-xs" data-testid="select-audit-filter">
+                <SelectValue placeholder="All Actions" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Actions</SelectItem>
+                {Object.entries(ACTION_LABELS).map(([k, v]) => (
+                  <SelectItem key={k} value={k}>{v}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-0">
