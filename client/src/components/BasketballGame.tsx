@@ -110,7 +110,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const swishBufRef       = useRef<AudioBuffer | null>(null);
   const rimBufRef         = useRef<AudioBuffer | null>(null);
   const bounceBufRef      = useRef<AudioBuffer | null>(null);
-  const rimCooldownRef    = useRef<number>(0);
+  const rimCooldownRef    = useRef<[number, number]>([0, 0]); // per-post: [left, right]
   const bounceCooldownRef = useRef<number>(0);
   // Stable refs so gameLoop never needs to recreate when parent re-renders with new callbacks
   const onGameEndRef    = useRef(onGameEnd);
@@ -683,7 +683,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
           // ── Rim tip collisions — downward only (no bottom collision going up) ─
           if (ball.vy > 0) {
-            for (const rim of [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }]) {
+            const rimPosts = [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }];
+            for (let ri = 0; ri < rimPosts.length; ri++) {
+              const rim  = rimPosts[ri];
               const dx   = ball.x - rim.x;
               const dy   = ball.y - rim.y;
               const dist = Math.sqrt(dx * dx + dy * dy);
@@ -696,11 +698,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
                 ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
                 // Freeze visual size at first rim contact
                 if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
-                // Play rim sound only when hitting with meaningful speed (|dot| > threshold)
-                // — prevents spam when ball dribbles/rests on the rim at near-zero velocity
+                // Each rim post has its own cooldown so left→right bounces both sound.
+                // Threshold > 1.5 prevents spam when ball rests on the rim at near-zero velocity.
                 const nowRim = performance.now();
-                if (Math.abs(dot) > 3 && nowRim - rimCooldownRef.current > 200) {
-                  rimCooldownRef.current = nowRim;
+                if (Math.abs(dot) > 1.5 && nowRim - rimCooldownRef.current[ri] > 150) {
+                  rimCooldownRef.current[ri] = nowRim;
                   playSound(rimBufRef.current);
                 }
               }
