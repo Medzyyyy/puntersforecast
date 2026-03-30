@@ -2,18 +2,23 @@
  * Player Prop Pattern Recognition Service
  *
  * Detects per-player situational tendencies from historical box score data:
- *   - Hot / cold streaks (last-5 vs last-10 average)
+ *   - Hot / cold streaks (last-5 vs season average, recency-weighted)
  *   - Back-to-back performance drop or boost
  *   - Home / away splits
  *
+ * Signal selection enforces:
+ *   - playerImpact importance >= 6 (falls back to 10+ ppg)
+ *   - Opponent defensive context scales hot/cold reliability
+ *   - Recency weighting in final ranking
+ *
  * Results are used in two places:
  *   1. The NBA LLM prediction prompt (Task #42)
- *   2. Team profile "Player Patterns" section (Task #41, future)
+ *   2. Team profile "Player Patterns" section (Task #41)
  */
 
 import { db } from "../../db";
-import { playerGameStats, matches } from "../../../shared/schema";
-import { eq, and, desc, inArray, or } from "drizzle-orm";
+import { playerGameStats, matches, playerImpact } from "../../../shared/schema";
+import { eq, and, desc, inArray, or, sql } from "drizzle-orm";
 
 export type PatternType = 'hot' | 'cold' | 'btb_decline' | 'btb_boost' | 'home_boost' | 'home_decline' | 'away_boost' | 'away_decline';
 export type StatType = 'points' | 'rebounds' | 'assists' | 'threes';
@@ -30,6 +35,8 @@ export interface PlayerPropPattern {
   patternLabel: string;
   tonightNote: string;
   direction: 'helps_home' | 'helps_away';
+  recencyScore: number;
+  defContextNote?: string;
 }
 
 export interface TeamPlayerPatterns {
@@ -61,6 +68,14 @@ const MIN_SEASON_GAMES = 5;
 const MIN_CONTEXT_GAMES = 3;
 const SIGNIFICANCE_THRESHOLD = 0.12;
 const B2B_WINDOW_HOURS = 28;
+const NBA_AVG_PTS_ALLOWED = 112;
+
+const statLabel: Record<StatType, string> = {
+  points: 'pts',
+  rebounds: 'reb',
+  assists: 'ast',
+  threes: '3PM',
+};
 
 async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayerGameRow[]> {
   const rows = await db
@@ -97,6 +112,74 @@ async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayer
   }));
 }
 
+/**
+ * Returns average points allowed per game (pts the team gave up) over the last 10 games.
+ * Falls back to NBA_AVG_PTS_ALLOWED when insufficient data.
+ */
+async function fetchTeamPointsAllowed(teamId: string): Promise<number> {
+  try {
+    const rows = await db
+      .select({
+        homeTeamId: matches.homeTeamId,
+        scoreHome: matches.scoreHome,
+        scoreAway: matches.scoreAway,
+      })
+      .from(matches)
+      .where(
+        and(
+          or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId)),
+          inArray(matches.status, ['FINAL', 'completed'])
+        )
+      )
+      .orderBy(desc(matches.startTime))
+      .limit(10);
+
+    if (rows.length < 3) return NBA_AVG_PTS_ALLOWED;
+
+    const ptsAllowed = rows.map(r => {
+      const isHome = r.homeTeamId === teamId;
+      return isHome ? (r.scoreAway ?? NBA_AVG_PTS_ALLOWED) : (r.scoreHome ?? NBA_AVG_PTS_ALLOWED);
+    });
+
+    return ptsAllowed.reduce((s, v) => s + v, 0) / ptsAllowed.length;
+  } catch {
+    return NBA_AVG_PTS_ALLOWED;
+  }
+}
+
+/**
+ * Get player importance rating (1-10 scale, matching the formula used in routes.ts).
+ * Returns null if no playerImpact record found.
+ */
+async function fetchPlayerImportance(playerName: string, teamId: string): Promise<number | null> {
+  try {
+    const rows = await db
+      .select({
+        projectedMinutes: playerImpact.projectedMinutes,
+        impactNetPer100: playerImpact.impactNetPer100,
+      })
+      .from(playerImpact)
+      .where(
+        and(
+          sql`lower(${playerImpact.playerName}) like ${`%${playerName.toLowerCase()}%`}`,
+          eq(playerImpact.teamId, teamId)
+        )
+      )
+      .orderBy(desc(playerImpact.gameDate))
+      .limit(1);
+
+    if (rows.length === 0) return null;
+    const p = rows[0];
+    const minutes = p.projectedMinutes ?? 0;
+    const netDelta = p.impactNetPer100 ?? 0;
+    return Math.min(10, Math.max(1,
+      Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
+    ));
+  } catch {
+    return null;
+  }
+}
+
 function getStat(row: RawPlayerGameRow, stat: StatType): number {
   switch (stat) {
     case 'points': return row.points;
@@ -111,9 +194,37 @@ function avg(nums: number[]): number {
   return nums.reduce((s, v) => s + v, 0) / nums.length;
 }
 
+/** Recency-weighted average: more recent games weighted more heavily (linear decay). */
+function weightedAvg(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const weights = nums.map((_, i) => nums.length - i);
+  const totalWeight = weights.reduce((s, w) => s + w, 0);
+  return nums.reduce((s, v, i) => s + v * weights[i], 0) / totalWeight;
+}
+
 function pctChange(base: number, context: number): number {
   if (base === 0) return 0;
   return (context - base) / base;
+}
+
+/**
+ * Opponent defensive strength context note + reliability scaling.
+ * Returns { scale: 0.7-1.3, note: string | null }
+ */
+function getDefContextScaling(opponentPtsAllowed: number): { scale: number; note: string | null } {
+  if (opponentPtsAllowed >= NBA_AVG_PTS_ALLOWED + 4) {
+    return { scale: 1.2, note: `opponent allows ${opponentPtsAllowed.toFixed(0)} pts/g (weak D — scoring patterns more reliable)` };
+  }
+  if (opponentPtsAllowed >= NBA_AVG_PTS_ALLOWED + 1) {
+    return { scale: 1.05, note: null };
+  }
+  if (opponentPtsAllowed <= NBA_AVG_PTS_ALLOWED - 4) {
+    return { scale: 0.75, note: `opponent allows only ${opponentPtsAllowed.toFixed(0)} pts/g (elite D — scoring patterns less reliable)` };
+  }
+  if (opponentPtsAllowed <= NBA_AVG_PTS_ALLOWED - 1) {
+    return { scale: 0.90, note: null };
+  }
+  return { scale: 1.0, note: null };
 }
 
 async function isBackToBackTonight(teamId: string, matchStartTime: Date): Promise<boolean> {
@@ -149,22 +260,23 @@ function detectBackToBackSplit(
 
   const matchEntries = Array.from(matchesByDate.entries())
     .map(([matchId, rows]) => ({ matchId, startTime: rows[0].startTime }))
-    .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+    .sort((a, b) => b.startTime.getTime() - a.startTime.getTime());
 
   const btbValues: number[] = [];
   const restedValues: number[] = [];
 
-  for (let i = 0; i < matchEntries.length; i++) {
+  for (let i = 0; i < matchEntries.length - 1; i++) {
     const curr = matchEntries[i];
-    const prev = matchEntries[i - 1];
-    const isBtb = prev
-      ? curr.startTime.getTime() - prev.startTime.getTime() <= B2B_WINDOW_HOURS * 60 * 60 * 1000
-      : false;
+    const prev = matchEntries[i + 1];
+    const hoursBetween = (curr.startTime.getTime() - prev.startTime.getTime()) / (1000 * 60 * 60);
+    const currRows = matchesByDate.get(curr.matchId) || [];
+    const statVal = avg(currRows.map(r => getStat(r, stat)));
 
-    const row = playerRows.find(r => r.matchId === curr.matchId);
-    if (!row) continue;
-    const val = getStat(row, stat);
-    if (isBtb) btbValues.push(val); else restedValues.push(val);
+    if (hoursBetween <= B2B_WINDOW_HOURS) {
+      btbValues.push(statVal);
+    } else {
+      restedValues.push(statVal);
+    }
   }
 
   return {
@@ -175,53 +287,63 @@ function detectBackToBackSplit(
   };
 }
 
+/**
+ * Analyze a single player's patterns for a given stat.
+ * opponentPtsAllowed is used to scale hot/cold signal reliability.
+ */
 async function analyzePlayer(
   playerName: string,
-  allRows: RawPlayerGameRow[],
+  playerRows: RawPlayerGameRow[],
   isHomeTeam: boolean,
   isToightBackToBack: boolean,
-  stat: StatType
+  stat: StatType,
+  opponentPtsAllowed: number
 ): Promise<PlayerPropPattern[]> {
-  const sorted = [...allRows].sort((a, b) => b.startTime.getTime() - a.startTime.getTime());
+  const sorted = [...playerRows].sort((a, b) => b.startTime.getTime() - a.startTime.getTime());
   if (sorted.length < MIN_SEASON_GAMES) return [];
 
-  const statVals = sorted.map(r => getStat(r, stat));
-  const seasonAvg = avg(statVals);
-  if (seasonAvg < 2) return [];
+  const allValues = sorted.map(r => getStat(r, stat));
+  const seasonAvg = avg(allValues);
+  if (seasonAvg < 1) return [];
 
-  const patterns: PlayerPropPattern[] = [];
   const direction: PlayerPropPattern['direction'] = isHomeTeam ? 'helps_home' : 'helps_away';
+  const patterns: PlayerPropPattern[] = [];
 
-  const statLabel: Record<StatType, string> = {
-    points: 'pts', rebounds: 'reb', assists: 'ast', threes: '3PM',
-  };
+  const defCtx = getDefContextScaling(opponentPtsAllowed);
 
-  const last5 = statVals.slice(0, Math.min(5, statVals.length));
-  const last5Avg = avg(last5);
-  const trendPct = pctChange(seasonAvg, last5Avg);
+  // HOT / COLD STREAK — recency weighted last-5 vs season average
+  const last5Raw = allValues.slice(0, 5);
+  if (last5Raw.length >= 3) {
+    const last5Avg = weightedAvg(last5Raw);
+    const rawTrendPct = pctChange(seasonAvg, last5Avg);
+    const scaledTrendPct = rawTrendPct * (stat === 'points' ? defCtx.scale : 1.0);
 
-  if (Math.abs(trendPct) >= SIGNIFICANCE_THRESHOLD && last5.length >= 3) {
-    const isHot = trendPct > 0;
-    const patternType: PatternType = isHot ? 'hot' : 'cold';
-    const label = isHot
-      ? `running hot — ${last5Avg.toFixed(1)} ${statLabel[stat]} last 5 vs ${seasonAvg.toFixed(1)} season avg (+${(trendPct * 100).toFixed(0)}%)`
-      : `cold — ${last5Avg.toFixed(1)} ${statLabel[stat]} last 5 vs ${seasonAvg.toFixed(1)} season avg (${(trendPct * 100).toFixed(0)}%)`;
+    if (Math.abs(scaledTrendPct) >= SIGNIFICANCE_THRESHOLD) {
+      const isHot = scaledTrendPct > 0;
+      const patternType: PatternType = isHot ? 'hot' : 'cold';
+      const label = isHot
+        ? `running hot — ${last5Avg.toFixed(1)} ${statLabel[stat]} last 5 vs ${seasonAvg.toFixed(1)} season avg (+${(rawTrendPct * 100).toFixed(0)}%)`
+        : `cold — ${last5Avg.toFixed(1)} ${statLabel[stat]} last 5 vs ${seasonAvg.toFixed(1)} season avg (${(rawTrendPct * 100).toFixed(0)}%)`;
 
-    patterns.push({
-      playerName,
-      statType: stat,
-      patternType,
-      seasonAvg,
-      contextAvg: last5Avg,
-      pctChange: trendPct,
-      sampleSize: last5.length,
-      isActiveTonight: true,
-      patternLabel: label,
-      tonightNote: `TONIGHT: streak active`,
-      direction: isHot ? direction : (direction === 'helps_home' ? 'helps_away' : 'helps_home'),
-    });
+      patterns.push({
+        playerName,
+        statType: stat,
+        patternType,
+        seasonAvg,
+        contextAvg: last5Avg,
+        pctChange: scaledTrendPct,
+        sampleSize: last5Raw.length,
+        isActiveTonight: true,
+        patternLabel: label,
+        tonightNote: `TONIGHT: streak active`,
+        direction: isHot ? direction : (direction === 'helps_home' ? 'helps_away' : 'helps_home'),
+        recencyScore: last5Raw.length / 5,
+        defContextNote: defCtx.note ?? undefined,
+      });
+    }
   }
 
+  // BACK-TO-BACK SPLIT
   const btb = detectBackToBackSplit(sorted, stat);
   if (
     isToightBackToBack &&
@@ -250,15 +372,17 @@ async function analyzePlayer(
         direction: isBtbDecline
           ? (direction === 'helps_home' ? 'helps_away' : 'helps_home')
           : direction,
+        recencyScore: 1.0,
       });
     }
   }
 
-  const homeRows = sorted.filter(r => r.isHome);
-  const awayRows = sorted.filter(r => !r.isHome);
-  if (homeRows.length >= MIN_CONTEXT_GAMES && awayRows.length >= MIN_CONTEXT_GAMES) {
-    const homeAvg = avg(homeRows.map(r => getStat(r, stat)));
-    const awayAvgVal = avg(awayRows.map(r => getStat(r, stat)));
+  // HOME / AWAY SPLIT
+  const homeRowsStat = sorted.filter(r => r.isHome);
+  const awayRowsStat = sorted.filter(r => !r.isHome);
+  if (homeRowsStat.length >= MIN_CONTEXT_GAMES && awayRowsStat.length >= MIN_CONTEXT_GAMES) {
+    const homeAvg = avg(homeRowsStat.map(r => getStat(r, stat)));
+    const awayAvgVal = avg(awayRowsStat.map(r => getStat(r, stat)));
     const splitPct = pctChange(awayAvgVal, homeAvg);
 
     const isPlayingHome = isHomeTeam;
@@ -268,7 +392,7 @@ async function analyzePlayer(
     if (Math.abs(splitPct) >= 0.18) {
       const isHomeBoost = homeAvg > awayAvgVal;
       const patternType: PatternType = isHomeBoost ? 'home_boost' : 'home_decline';
-      const activeContext = isPlayingHome ? (isHomeBoost ? 'home_boost' : 'home_decline') : (isHomeBoost ? 'away_decline' : 'away_boost');
+      const isActivePositive = (isPlayingHome && isHomeBoost) || (!isPlayingHome && !isHomeBoost);
 
       const label = isPlayingHome
         ? (isHomeBoost
@@ -278,8 +402,6 @@ async function analyzePlayer(
           ? `road drop: ${awayAvgVal.toFixed(1)} vs ${homeAvg.toFixed(1)} ${statLabel[stat]} at home (${(splitPct * 100).toFixed(0)}%)`
           : `better on the road: ${awayAvgVal.toFixed(1)} vs ${homeAvg.toFixed(1)} ${statLabel[stat]} at home`);
 
-      const isActivePositive = (isPlayingHome && isHomeBoost) || (!isPlayingHome && !isHomeBoost);
-
       patterns.push({
         playerName,
         statType: stat,
@@ -287,11 +409,12 @@ async function analyzePlayer(
         seasonAvg,
         contextAvg,
         pctChange: contextPct,
-        sampleSize: isPlayingHome ? homeRows.length : awayRows.length,
+        sampleSize: isPlayingHome ? homeRowsStat.length : awayRowsStat.length,
         isActiveTonight: true,
         patternLabel: label,
         tonightNote: `TONIGHT: ${isPlayingHome ? 'home game' : 'road game'}`,
         direction: isActivePositive ? direction : (direction === 'helps_home' ? 'helps_away' : 'helps_home'),
+        recencyScore: 0.7,
       });
     }
   }
@@ -312,11 +435,15 @@ export async function getPlayerPropSignals(
       awayRows,
       homeB2b,
       awayB2b,
+      homePtsAllowed,
+      awayPtsAllowed,
     ] = await Promise.all([
       fetchPlayerHistory(homeTeamId),
       fetchPlayerHistory(awayTeamId),
       isBackToBackTonight(homeTeamId, matchStartTime),
       isBackToBackTonight(awayTeamId, matchStartTime),
+      fetchTeamPointsAllowed(homeTeamId),
+      fetchTeamPointsAllowed(awayTeamId),
     ]);
 
     if (homeRows.length === 0 && awayRows.length === 0) {
@@ -335,47 +462,102 @@ export async function getPlayerPropSignals(
     const homePlayers = groupByPlayer(homeRows);
     const awayPlayers = groupByPlayer(awayRows);
 
-    const getTopPlayers = (players: Map<string, RawPlayerGameRow[]>, topN = 5): string[] => {
-      return Array.from(players.entries())
-        .map(([name, rows]) => ({ name, avgPts: avg(rows.map(r => r.points)) }))
-        .filter(p => p.avgPts >= 5)
-        .sort((a, b) => b.avgPts - a.avgPts)
+    /**
+     * Select top players:
+     * 1. Prefer players with playerImpact importance >= 6
+     * 2. Fall back to avg points >= 10 if no playerImpact record
+     * 3. Take top 5 by importance rating (or avg points)
+     */
+    const getTopPlayers = async (
+      players: Map<string, RawPlayerGameRow[]>,
+      teamId: string,
+      topN = 5
+    ): Promise<string[]> => {
+      const withImportance = await Promise.all(
+        Array.from(players.entries())
+          .filter(([, rows]) => avg(rows.map(r => r.points)) >= 5)
+          .map(async ([name, rows]) => {
+            const importance = await fetchPlayerImportance(name, teamId);
+            const avgPts = avg(rows.map(r => r.points));
+            return { name, importance, avgPts };
+          })
+      );
+
+      const qualified = withImportance
+        .filter(p => {
+          if (p.importance !== null) return p.importance >= 6;
+          return p.avgPts >= 10;
+        })
+        .sort((a, b) => {
+          const aScore = a.importance ?? (a.avgPts / 2);
+          const bScore = b.importance ?? (b.avgPts / 2);
+          return bScore - aScore;
+        })
         .slice(0, topN)
         .map(p => p.name);
+
+      // If nothing passes importance filter, fall back to top-5 by avgPts
+      if (qualified.length === 0) {
+        return Array.from(players.entries())
+          .map(([name, rows]) => ({ name, avgPts: avg(rows.map(r => r.points)) }))
+          .filter(p => p.avgPts >= 10)
+          .sort((a, b) => b.avgPts - a.avgPts)
+          .slice(0, topN)
+          .map(p => p.name);
+      }
+
+      return qualified;
     };
 
-    const homeTopPlayers = getTopPlayers(homePlayers);
-    const awayTopPlayers = getTopPlayers(awayPlayers);
+    const [homeTopPlayers, awayTopPlayers] = await Promise.all([
+      getTopPlayers(homePlayers, homeTeamId),
+      getTopPlayers(awayPlayers, awayTeamId),
+    ]);
 
+    /**
+     * Analyze patterns for all top players on a team.
+     * opponentPtsAllowed is the OPPONENT's defensive avg (used to scale scoring hot/cold signals).
+     */
     const analyzeTeamPatterns = async (
       topPlayers: string[],
       allPlayers: Map<string, RawPlayerGameRow[]>,
       isHome: boolean,
-      isB2b: boolean
+      isB2b: boolean,
+      opponentPtsAllowed: number
     ): Promise<PlayerPropPattern[]> => {
       const results: PlayerPropPattern[] = [];
       for (const playerName of topPlayers) {
         const rows = allPlayers.get(playerName);
         if (!rows || rows.length < MIN_SEASON_GAMES) continue;
-        const patterns = await analyzePlayer(playerName, rows, isHome, isB2b, 'points');
+        const patterns = await analyzePlayer(playerName, rows, isHome, isB2b, 'points', opponentPtsAllowed);
         results.push(...patterns);
         if (rows.some(r => r.rebounds > 4)) {
-          const rebPatterns = await analyzePlayer(playerName, rows, isHome, isB2b, 'rebounds');
+          const rebPatterns = await analyzePlayer(playerName, rows, isHome, isB2b, 'rebounds', NBA_AVG_PTS_ALLOWED);
           results.push(...rebPatterns);
         }
       }
       return results;
     };
 
+    // Home team faces the away team's defense; away team faces the home team's defense
     const [homePatternsList, awayPatternsList] = await Promise.all([
-      analyzeTeamPatterns(homeTopPlayers, homePlayers, true, homeB2b),
-      analyzeTeamPatterns(awayTopPlayers, awayPlayers, false, awayB2b),
+      analyzeTeamPatterns(homeTopPlayers, homePlayers, true, homeB2b, awayPtsAllowed),
+      analyzeTeamPatterns(awayTopPlayers, awayPlayers, false, awayB2b, homePtsAllowed),
     ]);
 
+    /**
+     * Select top patterns per team:
+     * Sort by a composite score: magnitude × recencyScore
+     * This gives recent strong patterns priority over older moderate ones.
+     */
     const selectTopPatterns = (patterns: PlayerPropPattern[], maxPerTeam = 3): PlayerPropPattern[] => {
       return patterns
         .filter(p => Math.abs(p.pctChange) >= SIGNIFICANCE_THRESHOLD && p.isActiveTonight)
-        .sort((a, b) => Math.abs(b.pctChange) - Math.abs(a.pctChange))
+        .sort((a, b) => {
+          const scoreA = Math.abs(a.pctChange) * a.recencyScore;
+          const scoreB = Math.abs(b.pctChange) * b.recencyScore;
+          return scoreB - scoreA;
+        })
         .slice(0, maxPerTeam);
     };
 
@@ -383,7 +565,7 @@ export async function getPlayerPropSignals(
     const awayTop = selectTopPatterns(awayPatternsList);
     const allActive = [...homeTop, ...awayTop];
 
-    const promptBlock = buildPromptBlock(homeTeamName, awayTeamName, homeTop, awayTop, homeB2b, awayB2b);
+    const promptBlock = buildPromptBlock(homeTeamName, awayTeamName, homeTop, awayTop, homeB2b, awayB2b, homePtsAllowed, awayPtsAllowed);
 
     return {
       homePatterns: { teamId: homeTeamId, teamName: homeTeamName, isHome: true, patterns: homeTop },
@@ -397,14 +579,34 @@ export async function getPlayerPropSignals(
   }
 }
 
+/**
+ * Apply per-signal tiered nudges to confidence (±5% total cap).
+ *
+ * Tiered nudges (applied AFTER calibration):
+ *   Strong signal  (|pctChange| >= 0.30): ±2.0%
+ *   Medium signal  (|pctChange| >= 0.20): ±1.5%
+ *   Weak signal    (|pctChange| >= 0.12): ±1.0%
+ *
+ * Aligned signals (direction matches pick) strengthen the edge;
+ * opposing signals flatten it.
+ */
 export function computePropEdgeAdjustment(signals: PlayerPropPattern[], pick: 'HOME' | 'AWAY'): number {
   let adjustment = 0;
   const pickDirection: PlayerPropPattern['direction'] = pick === 'HOME' ? 'helps_home' : 'helps_away';
 
   for (const signal of signals) {
+    const absChange = Math.abs(signal.pctChange);
+    let nudge: number;
+    if (absChange >= 0.30) {
+      nudge = 2.0;
+    } else if (absChange >= 0.20) {
+      nudge = 1.5;
+    } else {
+      nudge = 1.0;
+    }
+
     const isAligned = signal.direction === pickDirection;
-    const magnitude = Math.min(Math.abs(signal.pctChange) * 0.1, 2.0);
-    adjustment += isAligned ? magnitude : -magnitude;
+    adjustment += isAligned ? nudge : -nudge;
   }
 
   return Math.max(-5, Math.min(5, adjustment));
@@ -416,36 +618,45 @@ function buildPromptBlock(
   homePatterns: PlayerPropPattern[],
   awayPatterns: PlayerPropPattern[],
   homeB2b: boolean,
-  awayB2b: boolean
+  awayB2b: boolean,
+  homePtsAllowed: number,
+  awayPtsAllowed: number
 ): string {
   if (homePatterns.length === 0 && awayPatterns.length === 0) return '';
 
   const lines: string[] = [
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-    '📈 PLAYER PROP SIGNALS (Pattern Recognition — Box Score Data):',
+    'PLAYER PROP SIGNALS (Pattern Recognition — Box Score Data):',
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
   ];
 
-  if (homeB2b) lines.push(`⚡ ${homeTeamName} on a BACK-TO-BACK tonight.`);
-  if (awayB2b) lines.push(`⚡ ${awayTeamName} on a BACK-TO-BACK tonight.`);
+  if (homeB2b) lines.push(`* ${homeTeamName} on a BACK-TO-BACK tonight.`);
+  if (awayB2b) lines.push(`* ${awayTeamName} on a BACK-TO-BACK tonight.`);
+
+  const homeDef = homePtsAllowed.toFixed(0);
+  const awayDef = awayPtsAllowed.toFixed(0);
+  lines.push(`Defensive context: ${homeTeamName} allows ${homeDef} pts/g | ${awayTeamName} allows ${awayDef} pts/g (NBA avg: ${NBA_AVG_PTS_ALLOWED})`);
 
   if (homePatterns.length > 0) {
     lines.push(`\n${homeTeamName} (HOME) — Player Tendencies:`);
     for (const p of homePatterns) {
-      lines.push(`  • ${p.playerName}: ${p.patternLabel}. ${p.tonightNote}.`);
+      const defNote = p.defContextNote ? ` [${p.defContextNote}]` : '';
+      lines.push(`  • ${p.playerName}: ${p.patternLabel}. ${p.tonightNote}.${defNote}`);
     }
   }
 
   if (awayPatterns.length > 0) {
     lines.push(`\n${awayTeamName} (AWAY) — Player Tendencies:`);
     for (const p of awayPatterns) {
-      lines.push(`  • ${p.playerName}: ${p.patternLabel}. ${p.tonightNote}.`);
+      const defNote = p.defContextNote ? ` [${p.defContextNote}]` : '';
+      lines.push(`  • ${p.playerName}: ${p.patternLabel}. ${p.tonightNote}.${defNote}`);
     }
   }
 
   lines.push(
-    '\n⚠️ INSTRUCTION: Incorporate these player prop signals into your verdict and Edge.',
+    '\nINSTRUCTION: Incorporate these player prop signals into your verdict and edge.',
     'Patterns that align with your pick STRENGTHEN the edge. Contradicting patterns INTRODUCE RISK.',
+    'Adjust for defensive context — hot scoring streaks are worth less vs elite defenses.',
     'Reference specific players and their situational tendencies in your analysis.',
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
   );
