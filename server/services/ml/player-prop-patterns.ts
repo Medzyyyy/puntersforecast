@@ -583,6 +583,22 @@ export async function getPlayerPropSignals(
 }
 
 /**
+ * De-duplicate signals to one per player (strongest by |pctChange|).
+ * This is the exact set used by computePropEdgeAdjustment — call this
+ * first if you want per-signal logging to match the actual nudges applied.
+ */
+export function dedupeSignals(signals: PlayerPropPattern[]): PlayerPropPattern[] {
+  const bestPerPlayer = new Map<string, PlayerPropPattern>();
+  for (const signal of signals) {
+    const existing = bestPerPlayer.get(signal.playerName);
+    if (!existing || Math.abs(signal.pctChange) > Math.abs(existing.pctChange)) {
+      bestPerPlayer.set(signal.playerName, signal);
+    }
+  }
+  return Array.from(bestPerPlayer.values());
+}
+
+/**
  * Apply per-signal tiered nudges to confidence (±5% total cap).
  *
  * Tiered nudges (applied AFTER calibration):
@@ -592,22 +608,14 @@ export async function getPlayerPropSignals(
  *
  * Aligned signals (direction matches pick) strengthen the edge;
  * opposing signals flatten it.
+ * Internally calls dedupeSignals() — pass raw activeSignals.
  */
 export function computePropEdgeAdjustment(signals: PlayerPropPattern[], pick: 'HOME' | 'AWAY'): number {
   const pickDirection: PlayerPropPattern['direction'] = pick === 'HOME' ? 'helps_home' : 'helps_away';
-
-  // De-duplicate per player: retain the single strongest signal per player
-  // (prevents a player appearing in multiple patterns from stacking unfairly)
-  const bestPerPlayer = new Map<string, PlayerPropPattern>();
-  for (const signal of signals) {
-    const existing = bestPerPlayer.get(signal.playerName);
-    if (!existing || Math.abs(signal.pctChange) > Math.abs(existing.pctChange)) {
-      bestPerPlayer.set(signal.playerName, signal);
-    }
-  }
+  const deduped = dedupeSignals(signals);
 
   let adjustment = 0;
-  for (const signal of Array.from(bestPerPlayer.values())) {
+  for (const signal of deduped) {
     const absChange = Math.abs(signal.pctChange);
     let nudge: number;
     if (absChange >= 0.30) {

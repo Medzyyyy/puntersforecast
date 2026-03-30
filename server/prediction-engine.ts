@@ -38,7 +38,7 @@ import { eq, and, desc, sql, or } from "drizzle-orm";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
 import { calculateProjectedScores as calculateSpreadPredictionScores } from "./services/spread-prediction-service";
-import { getPlayerPropSignals, computePropEdgeAdjustment, type PropSignalsResult } from "./services/ml/player-prop-patterns";
+import { getPlayerPropSignals, computePropEdgeAdjustment, dedupeSignals, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 
 interface ProjectedScores {
   homeScore: number;
@@ -2204,21 +2204,24 @@ Respond in this exact JSON format:
     // Aligned player patterns sharpen the edge; conflicting ones flatten it (±5% cap)
     const llmPick = parsed.pick === "HOME" ? "HOME" : "AWAY";
     if (propSignals && propSignals.activeSignals.length > 0) {
-      const edgeAdj = computePropEdgeAdjustment(propSignals.activeSignals, llmPick);
       const pickDir = llmPick === 'HOME' ? 'helps_home' : 'helps_away';
 
+      // De-duplicate once so logging and adjustment use the identical signal set
+      const signalsForAdjustment = dedupeSignals(propSignals.activeSignals);
+
       // Per-signal alignment trace for downstream calibration analysis
-      for (const sig of propSignals.activeSignals) {
+      for (const sig of signalsForAdjustment) {
         const aligned = sig.direction === pickDir;
         console.log(`[PROP-PATTERNS] signal=${sig.playerName}(${sig.patternType}) pctChange=${(sig.pctChange * 100).toFixed(1)}% direction=${sig.direction} aligned=${aligned} pick=${llmPick}`);
       }
 
+      const edgeAdj = computePropEdgeAdjustment(propSignals.activeSignals, llmPick);
       if (edgeAdj !== 0) {
-        const alignedCount = propSignals.activeSignals.filter(s => s.direction === pickDir).length;
-        const opposingCount = propSignals.activeSignals.length - alignedCount;
+        const alignedCount = signalsForAdjustment.filter(s => s.direction === pickDir).length;
+        const opposingCount = signalsForAdjustment.length - alignedCount;
         const before = calibratedConfidencePct;
         calibratedConfidencePct = Math.max(35, Math.min(85, Math.round(calibratedConfidencePct + edgeAdj)));
-        console.log(`[PROP-PATTERNS] Edge adjustment: ${edgeAdj > 0 ? '+' : ''}${edgeAdj.toFixed(1)}% (${before}% → ${calibratedConfidencePct}%) — ${alignedCount} aligned, ${opposingCount} opposing signals`);
+        console.log(`[PROP-PATTERNS] Edge adjustment: ${edgeAdj > 0 ? '+' : ''}${edgeAdj.toFixed(1)}% (${before}% → ${calibratedConfidencePct}%) — ${alignedCount} aligned, ${opposingCount} opposing (${signalsForAdjustment.length} total after dedup)`);
       }
     }
 
