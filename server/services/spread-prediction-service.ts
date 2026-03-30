@@ -800,7 +800,7 @@ export async function calculateProjectedScores(
       try {
         const injuryData = await getESPNInjuries(homeTeamName ?? '', awayTeamName ?? '');
         for (const inj of injuryData) {
-          injuries.push({ player: inj.playerName, team: inj.teamName, status: inj.status });
+          injuries.push({ player: inj.playerName, team: inj.teamName ?? '', status: inj.status });
         }
 
         const homeInjuries = injuries.filter(i => i.team === homeTeamName);
