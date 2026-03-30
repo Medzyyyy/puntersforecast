@@ -390,7 +390,7 @@ export function registerAdminRoutes(app: Express) {
           awayTeamId: matches.awayTeamId,
           league: matches.league,
           sport: matches.sport,
-          matchDate: matches.matchDate,
+          startTime: matches.startTime,
           status: matches.status,
           roomThreadId: matches.roomThreadId,
           messageCount: sql<number>`(SELECT COUNT(*) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})::int`,
