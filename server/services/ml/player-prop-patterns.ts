@@ -295,7 +295,7 @@ async function analyzePlayer(
   playerName: string,
   playerRows: RawPlayerGameRow[],
   isHomeTeam: boolean,
-  isToightBackToBack: boolean,
+  isBackToBack: boolean,
   stat: StatType,
   opponentPtsAllowed: number
 ): Promise<PlayerPropPattern[]> {
@@ -346,7 +346,7 @@ async function analyzePlayer(
   // BACK-TO-BACK SPLIT
   const btb = detectBackToBackSplit(sorted, stat);
   if (
-    isToightBackToBack &&
+    isBackToBack &&
     btb.btbGames >= MIN_CONTEXT_GAMES &&
     btb.restedGames >= MIN_CONTEXT_GAMES
   ) {
@@ -391,7 +391,10 @@ async function analyzePlayer(
 
     if (Math.abs(splitPct) >= 0.18) {
       const isHomeBoost = homeAvg > awayAvgVal;
-      const patternType: PatternType = isHomeBoost ? 'home_boost' : 'home_decline';
+      // Use semantically correct enum based on tonight's context
+      const patternType: PatternType = isPlayingHome
+        ? (isHomeBoost ? 'home_boost' : 'home_decline')
+        : (isHomeBoost ? 'away_decline' : 'away_boost');
       const isActivePositive = (isPlayingHome && isHomeBoost) || (!isPlayingHome && !isHomeBoost);
 
       const label = isPlayingHome

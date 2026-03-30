@@ -1413,7 +1413,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   }
 
-  // PLAYER PROP SIGNALS — NBA only, fetched in parallel with historical odds
+  // PLAYER PROP SIGNALS — NBA only, fetched before the LLM call
   let propSignals: PropSignalsResult | null = null;
   if (match.league === 'NBA') {
     try {
@@ -2206,9 +2206,12 @@ Respond in this exact JSON format:
     if (propSignals && propSignals.activeSignals.length > 0) {
       const edgeAdj = computePropEdgeAdjustment(propSignals.activeSignals, llmPick);
       if (edgeAdj !== 0) {
+        const pickDir = llmPick === 'HOME' ? 'helps_home' : 'helps_away';
+        const alignedCount = propSignals.activeSignals.filter(s => s.direction === pickDir).length;
+        const opposingCount = propSignals.activeSignals.length - alignedCount;
         const before = calibratedConfidencePct;
         calibratedConfidencePct = Math.max(35, Math.min(85, Math.round(calibratedConfidencePct + edgeAdj)));
-        console.log(`[PROP-PATTERNS] Edge adjustment: ${edgeAdj > 0 ? '+' : ''}${edgeAdj.toFixed(1)}% (${before}% → ${calibratedConfidencePct}%) — ${propSignals.activeSignals.length} aligned player signals`);
+        console.log(`[PROP-PATTERNS] Edge adjustment: ${edgeAdj > 0 ? '+' : ''}${edgeAdj.toFixed(1)}% (${before}% → ${calibratedConfidencePct}%) — ${alignedCount} aligned, ${opposingCount} opposing signals`);
       }
     }
 
