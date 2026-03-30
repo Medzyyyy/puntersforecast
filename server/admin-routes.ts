@@ -909,18 +909,21 @@ export function registerAdminRoutes(app: Express) {
         actionType: actionType || undefined,
       });
 
-      // Enrich with performer username
-      const enriched = await Promise.all(
-        entries.map(async (e) => {
-          const performer = await storage.getUser(e.performedBy);
-          const target = e.targetUserId ? await storage.getUser(e.targetUserId) : null;
-          return {
-            ...e,
-            performerUsername: performer?.username ?? e.performedBy,
-            targetUsername: target?.username ?? e.targetUserId ?? null,
-          };
-        })
-      );
+      // Collect all unique user IDs and batch-fetch in a single query
+      const userIds = [...new Set([
+        ...entries.map(e => e.performedBy),
+        ...entries.map(e => e.targetUserId).filter(Boolean) as string[],
+      ])];
+      const userMap = new Map<string, string>();
+      if (userIds.length > 0) {
+        const batchedUsers = await Promise.all(userIds.map(uid => storage.getUser(uid)));
+        batchedUsers.forEach(u => { if (u) userMap.set(u.id, u.username ?? u.id); });
+      }
+      const enriched = entries.map(e => ({
+        ...e,
+        performerUsername: userMap.get(e.performedBy) ?? e.performedBy,
+        targetUsername: e.targetUserId ? (userMap.get(e.targetUserId) ?? e.targetUserId) : null,
+      }));
 
       res.json({
         entries: enriched,
