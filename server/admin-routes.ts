@@ -31,6 +31,15 @@ function generateInviteCode(): string {
   return crypto.randomBytes(4).toString('hex').toUpperCase(); // e.g. "A1B2C3D4"
 }
 
+/**
+ * Returns true if the given user should be treated as a super admin.
+ * Combines DB flag and optional SUPER_ADMIN_USER_ID env var as a safety net.
+ */
+function isSuperAdminTarget(user: { id: string; isSuperAdmin: boolean }): boolean {
+  const envId = process.env.SUPER_ADMIN_USER_ID;
+  return user.isSuperAdmin || (!!envId && user.id === envId);
+}
+
 export function registerAdminRoutes(app: Express) {
   
   /**
@@ -161,7 +170,12 @@ export function registerAdminRoutes(app: Express) {
       });
       
       const validated = schema.parse(req.body);
-      
+
+      // Prevent banning super admin accounts
+      const target = await storage.getUser(id);
+      if (!target) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot ban a super admin account" });
+
       await storage.banUser(id, validated.reason);
       
       const updatedUser = await storage.getUser(id);
@@ -206,10 +220,10 @@ export function registerAdminRoutes(app: Express) {
     try {
       const { id } = req.params;
 
-      // Prevent deleting another super admin
+      // Prevent deleting super admin accounts (by DB flag or env-var safety net)
       const target = await storage.getUser(id);
       if (!target) return res.status(404).json({ error: "User not found" });
-      if (target.isSuperAdmin) return res.status(403).json({ error: "Cannot delete a super admin account" });
+      if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot delete a super admin account" });
 
       await storage.deleteUser(id);
 
@@ -702,6 +716,7 @@ export function registerAdminRoutes(app: Express) {
       const { delta, reason } = schema.parse(req.body);
       const target = await storage.getUser(req.params.id);
       if (!target) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot adjust stars for a super admin account" });
 
       await storage.adminAdjustStars(req.params.id, delta, reason, req.adminUser.id);
       const updated = await storage.getUser(req.params.id);
@@ -719,6 +734,10 @@ export function registerAdminRoutes(app: Express) {
     try {
       const schema = z.object({ username: z.string().min(2).max(30) });
       const { username } = schema.parse(req.body);
+
+      const targetUser = await storage.getUser(req.params.id);
+      if (!targetUser) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(targetUser)) return res.status(403).json({ error: "Cannot edit username of a super admin account" });
 
       // Check uniqueness
       const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1);
@@ -759,6 +778,9 @@ export function registerAdminRoutes(app: Express) {
       if (!['weekly', 'monthly'].includes(period)) {
         return res.status(400).json({ error: "Period must be 'weekly' or 'monthly'" });
       }
+      const leaderboardTarget = await storage.getUser(req.params.id);
+      if (!leaderboardTarget) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(leaderboardTarget)) return res.status(403).json({ error: "Cannot remove leaderboard entries for a super admin account" });
       const count = await storage.adminRemoveLeaderboardEntries(req.params.id, period);
       res.json({ success: true, removedEntries: count });
     } catch (error) {

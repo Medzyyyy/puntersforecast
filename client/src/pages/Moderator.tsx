@@ -33,7 +33,7 @@ interface MatchChat {
   awayTeamName: string;
   league: string;
   sport: string;
-  matchDate: string;
+  startTime: string;
   status: string;
   roomThreadId: string | null;
   messageCount: number;
@@ -570,7 +570,7 @@ export default function Moderator() {
                           </div>
                         </div>
                         <div className="text-xs text-muted-foreground mt-1">
-                          {new Date(match.matchDate).toLocaleDateString()} · Status: {match.status}
+                          {new Date(match.startTime).toLocaleDateString()} · Status: {match.status}
                         </div>
                       </button>
                     ))}
