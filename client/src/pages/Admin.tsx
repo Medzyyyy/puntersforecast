@@ -711,17 +711,19 @@ export default function Admin() {
                     <div className="flex flex-wrap gap-2">
                       {!user.isAdmin && (
                         <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="font-mono hover-elevate active-elevate-2"
-                            onClick={() => toggleModeratorMutation.mutate(user.id)}
-                            disabled={toggleModeratorMutation.isPending}
-                            data-testid={`button-toggle-mod-${user.id}`}
-                          >
-                            <UserCog className="w-4 h-4 mr-1" />
-                            {user.isModerator ? "Revoke Mod" : "Make Mod"}
-                          </Button>
+                          {currentUser?.isSuperAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="font-mono hover-elevate active-elevate-2"
+                              onClick={() => toggleModeratorMutation.mutate(user.id)}
+                              disabled={toggleModeratorMutation.isPending}
+                              data-testid={`button-toggle-mod-${user.id}`}
+                            >
+                              <UserCog className="w-4 h-4 mr-1" />
+                              {user.isModerator ? "Revoke Mod" : "Make Mod"}
+                            </Button>
+                          )}
 
                           {/* Generate Invite Code */}
                           <Dialog onOpenChange={(open) => { if (!open) { setGeneratedCode(null); setInviteRole("moderator"); } }}>
@@ -753,7 +755,7 @@ export default function Admin() {
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      {(currentUser as any)?.isSuperAdmin && (
+                                      {currentUser?.isSuperAdmin && (
                                         <SelectItem value="admin">Admin</SelectItem>
                                       )}
                                       <SelectItem value="moderator">Moderator</SelectItem>
@@ -1338,17 +1340,19 @@ function ModeratorManagement() {
                     <div className="font-mono text-sm font-bold">{u.username}</div>
                     <div className="font-mono text-xs text-muted-foreground">{u.email}</div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="font-mono"
-                    onClick={() => toggleModeratorMutation.mutate(u.id)}
-                    disabled={toggleModeratorMutation.isPending}
-                    data-testid={`button-grant-mod-${u.id}`}
-                  >
-                    <UserCog className="w-3 h-3 mr-1" />
-                    {u.isModerator ? "Revoke" : "Make Mod"}
-                  </Button>
+                  {currentUser?.isSuperAdmin && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="font-mono"
+                      onClick={() => toggleModeratorMutation.mutate(u.id)}
+                      disabled={toggleModeratorMutation.isPending}
+                      data-testid={`button-grant-mod-${u.id}`}
+                    >
+                      <UserCog className="w-3 h-3 mr-1" />
+                      {u.isModerator ? "Revoke" : "Make Mod"}
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>

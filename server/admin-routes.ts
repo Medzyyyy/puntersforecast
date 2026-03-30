@@ -363,9 +363,9 @@ export function registerAdminRoutes(app: Express) {
   });
 
   /**
-   * PATCH /api/admin/users/:id/toggle-moderator - Toggle moderator role
+   * PATCH /api/admin/users/:id/toggle-moderator - Toggle moderator role (super admin only)
    */
-  app.patch("/api/admin/users/:id/toggle-moderator", isAuthenticated, requireAdmin, async (req: any, res) => {
+  app.patch("/api/admin/users/:id/toggle-moderator", isAuthenticated, requireSuperAdmin, async (req: any, res) => {
     try {
       const { id } = req.params;
       const user = await storage.getUser(id);
