@@ -1551,7 +1551,7 @@ export const arcadeScores = pgTable("arcade_scores", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
   score: integer("score").notNull(),
-  mode: varchar("mode").notNull().default("solo"), // "solo"|"room"
+  mode: varchar("mode").notNull().default("solo"), // canonical: "solo" (classic solo), "timed" (solo timed), "room-classic", "room-timed"; legacy values "solo"|"room" treated as classic
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_arcade_scores_user").on(table.userId),
