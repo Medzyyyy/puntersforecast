@@ -236,7 +236,9 @@ async function isBackToBackTonight(teamId: string, matchStartTime: Date): Promis
     .where(
       and(
         or(eq(matches.homeTeamId, teamId), eq(matches.awayTeamId, teamId)),
-        inArray(matches.status, ['FINAL', 'completed'])
+        inArray(matches.status, ['FINAL', 'completed']),
+        // Strictly before tonight's match to avoid misclassification in historical runs
+        sql`${matches.startTime} < ${matchStartTime.toISOString()}`
       )
     )
     .orderBy(desc(matches.startTime))
@@ -244,7 +246,7 @@ async function isBackToBackTonight(teamId: string, matchStartTime: Date): Promis
 
   if (recent.length === 0) return false;
   const lastGame = new Date(recent[0].startTime);
-  return lastGame >= cutoff && lastGame < matchStartTime;
+  return lastGame >= cutoff;
 }
 
 function detectBackToBackSplit(
