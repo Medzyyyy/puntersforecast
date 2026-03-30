@@ -257,9 +257,8 @@ export function registerAdminRoutes(app: Express) {
       if (!target) return res.status(404).json({ error: "User not found" });
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot delete a super admin account" });
 
-      // Log before deleting so performedBy still exists
-      await logAdminAction({ performedBy: req.adminUser.id, actionType: "DELETE_USER", targetUserId: id, detail: `username=${target.username}` });
       await storage.deleteUser(id);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "DELETE_USER", targetUserId: id, detail: `username=${target.username}` });
 
       res.json({
         success: true,
