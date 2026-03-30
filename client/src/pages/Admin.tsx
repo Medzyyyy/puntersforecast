@@ -110,7 +110,6 @@ export default function Admin() {
     id: string;
     username: string;
     displayName: string | null;
-    isSuperAdmin: boolean;
     isAdmin: boolean;
     isModerator: boolean;
     createdAt: string;
@@ -564,12 +563,7 @@ export default function Admin() {
                   >
                     <span className="font-mono text-sm font-semibold">{member.username}</span>
                     <div className="flex gap-1 flex-wrap justify-end">
-                      {member.isSuperAdmin && (
-                        <Badge className="font-mono text-xs bg-purple-600 text-white no-default-hover-elevate" data-testid={`badge-superadmin-${member.id}`}>
-                          SUPER ADMIN
-                        </Badge>
-                      )}
-                      {member.isAdmin && !member.isSuperAdmin && (
+                      {member.isAdmin && (
                         <Badge className="font-mono text-xs bg-red-600 text-white no-default-hover-elevate" data-testid={`badge-admin-${member.id}`}>
                           ADMIN
                         </Badge>
@@ -675,12 +669,7 @@ export default function Admin() {
                         <div className="font-mono font-bold" data-testid={`text-username-${user.id}`}>
                           {user.username}
                         </div>
-                        {user.isSuperAdmin && (
-                          <Badge className="bg-purple-600 text-white font-mono" data-testid={`badge-super-admin-${user.id}`}>
-                            SUPER ADMIN
-                          </Badge>
-                        )}
-                        {user.isAdmin && !user.isSuperAdmin && (
+                        {user.isAdmin && (
                           <Badge className="bg-red-500 text-white font-mono" data-testid={`badge-admin-${user.id}`}>
                             ADMIN
                           </Badge>
