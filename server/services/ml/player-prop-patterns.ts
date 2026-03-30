@@ -603,6 +603,10 @@ export function dedupeSignals(signals: PlayerPropPattern[]): PlayerPropPattern[]
 /**
  * Apply per-signal tiered nudges to confidence (±5% total cap).
  *
+ * IMPORTANT: Pass the output of dedupeSignals() — NOT raw activeSignals.
+ * This ensures the set used for logging is identical to the set that drives
+ * the confidence adjustment, preventing future drift.
+ *
  * Tiered nudges (applied AFTER calibration):
  *   Strong signal  (|pctChange| >= 0.30): ±2.0%
  *   Medium signal  (|pctChange| >= 0.20): ±1.5%
@@ -610,14 +614,12 @@ export function dedupeSignals(signals: PlayerPropPattern[]): PlayerPropPattern[]
  *
  * Aligned signals (direction matches pick) strengthen the edge;
  * opposing signals flatten it.
- * Internally calls dedupeSignals() — pass raw activeSignals.
  */
-export function computePropEdgeAdjustment(signals: PlayerPropPattern[], pick: 'HOME' | 'AWAY'): number {
+export function computePropEdgeAdjustment(dedupedSignals: PlayerPropPattern[], pick: 'HOME' | 'AWAY'): number {
   const pickDirection: PlayerPropPattern['direction'] = pick === 'HOME' ? 'helps_home' : 'helps_away';
-  const deduped = dedupeSignals(signals);
 
   let adjustment = 0;
-  for (const signal of deduped) {
+  for (const signal of dedupedSignals) {
     const absChange = Math.abs(signal.pctChange);
     let nudge: number;
     if (absChange >= 0.30) {

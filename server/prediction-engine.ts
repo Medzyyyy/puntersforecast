@@ -2215,7 +2215,8 @@ Respond in this exact JSON format:
         console.log(`[PROP-PATTERNS] signal=${sig.playerName}(${sig.patternType}) pctChange=${(sig.pctChange * 100).toFixed(1)}% direction=${sig.direction} aligned=${aligned} pick=${llmPick}`);
       }
 
-      const edgeAdj = computePropEdgeAdjustment(propSignals.activeSignals, llmPick);
+      // Pass the already-deduped set so adjustment and logging use the exact same signals
+      const edgeAdj = computePropEdgeAdjustment(signalsForAdjustment, llmPick);
       if (edgeAdj !== 0) {
         const alignedCount = signalsForAdjustment.filter(s => s.direction === pickDir).length;
         const opposingCount = signalsForAdjustment.length - alignedCount;
