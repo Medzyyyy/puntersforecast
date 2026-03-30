@@ -142,6 +142,9 @@ export default function Play() {
       // Ignore updates that don't belong to the room we're currently in
       const inRoomScreen = ["lobby", "playing-room", "room-results"].includes(screen);
       if (!inRoomScreen) return;
+      // Ignore stale broadcasts from a different room (e.g. a previous completed room
+      // firing its "complete" event after the user has already created a new one).
+      if (roomCode && room.room_code !== roomCode) return;
       setCurrentRoom(room);
       // Only move to playing-room if the user hasn't submitted their score yet
       if (room.status === "playing" && screen !== "playing-room" && !roomSubmitted) setScreen("playing-room");
@@ -151,6 +154,8 @@ export default function Play() {
       }
     }
     if (lastMessage.type === "arcade_room_start" && screen === "lobby") {
+      // Guard: only react to the start signal for the room we're actually in
+      if (lastMessage.roomCode && lastMessage.roomCode !== roomCode) return;
       setScreen("playing-room");
     }
     // Host triggered rematch — bring everyone back to lobby with reset room state
@@ -202,7 +207,18 @@ export default function Play() {
       }
       // Only update ghost ball position when full coordinates are present
       if (x === undefined || y === undefined || rotation === undefined) return;
-      ghostBallsMapRef.current.set(userId, { userId, x, y, rotation, active: active ?? false });
+      // Preserve renderX/Y/renderRotation from the existing object so the lerp in
+      // BasketballGame can interpolate smoothly between frames.  Creating a brand-new
+      // object on every WS message reset those fields to undefined, causing the ball
+      // to snap on every update and making the 3rd+ player's ghost invisible during
+      // rapid interleaved updates.
+      const existing = ghostBallsMapRef.current.get(userId);
+      ghostBallsMapRef.current.set(userId, {
+        userId, x, y, rotation, active: active ?? false,
+        renderX: existing?.renderX,
+        renderY: existing?.renderY,
+        renderRotation: existing?.renderRotation,
+      });
       ghostBallsRef.current = Array.from(ghostBallsMapRef.current.values());
     };
     addBallUpdateListener(handler as Parameters<typeof addBallUpdateListener>[0]);
