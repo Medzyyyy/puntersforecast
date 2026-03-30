@@ -359,12 +359,9 @@ export default function Play() {
     }
   };
 
-  // Room game mode chosen at creation time (separate from solo mode selection)
-  const [roomCreateMode, setRoomCreateMode] = useState<"classic" | "timed">("classic");
-
-  // Create room mutation
+  // Create room mutation — uses the same mode that was selected on the attract screen
   const createRoomMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/arcade/room", { maxPlayers: 6, gameMode: roomCreateMode }),
+    mutationFn: () => apiRequest("POST", "/api/arcade/room", { maxPlayers: 6, gameMode: soloGameMode }),
     onSuccess: async (data) => {
       const room = await data.json() as RoomData;
       setRoomSubmitted(false);
@@ -644,21 +641,12 @@ export default function Play() {
           </div>
         )}
 
-        {/* Room mode selection */}
-        <div className="w-full max-w-xs">
-          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">Room Mode</p>
-          <div className="flex border">
-            <button
-              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest border-r transition-colors ${roomCreateMode === "classic" ? "bg-foreground text-background" : "text-muted-foreground"}`}
-              onClick={() => setRoomCreateMode("classic")}
-              data-testid="button-room-mode-classic"
-            >Classic</button>
-            <button
-              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest transition-colors ${roomCreateMode === "timed" ? "bg-foreground text-background" : "text-muted-foreground"}`}
-              onClick={() => setRoomCreateMode("timed")}
-              data-testid="button-room-mode-timed"
-            >{TIMED_SECONDS}s Timed</button>
-          </div>
+        {/* Mode indicator — mirrors the mode selected on the attract screen */}
+        <div className="w-full max-w-xs flex items-center justify-between gap-2 px-1" data-testid="section-room-mode-indicator">
+          <span className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Room Mode</span>
+          <span className="font-mono text-xs font-bold uppercase tracking-widest" data-testid="text-room-create-mode">
+            {soloGameMode === "timed" ? `${TIMED_SECONDS}s Timed` : "Classic"}
+          </span>
         </div>
 
         <div className="flex flex-col gap-3 w-full max-w-xs">
