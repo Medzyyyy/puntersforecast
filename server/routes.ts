@@ -15,7 +15,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, playerImpact, spreadPredictions, valueBets } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -4334,6 +4334,221 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching team player impact data:", error);
       res.status(500).json({ message: "Failed to fetch player impact data" });
+    }
+  });
+
+  // Player Prop Patterns - per-player statistical tendencies for NBA teams
+  app.get('/api/analytics/team/:teamName/player-patterns', async (req, res) => {
+    try {
+      const { teamName } = req.params;
+
+      // Find the team
+      const team = await db
+        .select()
+        .from(teams)
+        .where(eq(teams.name, teamName))
+        .limit(1);
+
+      if (team.length === 0) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+
+      const teamData = team[0];
+
+      // This section is NBA-only (box score data is NBA-only)
+      if (teamData.league !== 'NBA') {
+        return res.json({
+          hasData: false,
+          league: teamData.league,
+          message: "Player patterns are only available for NBA teams",
+          players: [],
+        });
+      }
+
+      // Limit to current NBA season: Oct 1 of current/previous year to Sep 30 next year
+      // NBA season: October through June; use a rolling 12-month window for safety
+      const now = new Date();
+      const seasonCutoff = new Date(now);
+      seasonCutoff.setMonth(seasonCutoff.getMonth() - 12); // Max 12 months back (covers a full season)
+
+      // Fetch player game stats for this team joined with match info (current season only)
+      const rawStats = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          points: playerGameStats.points,
+          rebounds: playerGameStats.rebounds,
+          assists: playerGameStats.assists,
+          minutes: playerGameStats.minutes,
+          isStarter: playerGameStats.isStarter,
+          matchId: playerGameStats.matchId,
+          startTime: matches.startTime,
+          isHome: sql<boolean>`(${matches.homeTeamId} = ${teamData.id})`,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(and(
+          eq(playerGameStats.teamId, teamData.id),
+          inArray(matches.status, ['FINAL', 'completed']),
+          gte(matches.startTime, seasonCutoff)
+        ))
+        .orderBy(desc(matches.startTime));
+
+      if (rawStats.length === 0) {
+        return res.json({
+          hasData: false,
+          league: teamData.league,
+          message: "No box score data available yet for this team",
+          players: [],
+        });
+      }
+
+      // Group stats by player
+      const playerMap = new Map<string, typeof rawStats>();
+      for (const row of rawStats) {
+        const existing = playerMap.get(row.playerName) ?? [];
+        existing.push(row);
+        playerMap.set(row.playerName, existing);
+      }
+
+      // Parse minutes string (e.g. "32:15" or "32") into numeric value
+      function parseMinutes(m: string | null | undefined): number {
+        if (!m) return 0;
+        const parts = String(m).split(':');
+        return parseInt(parts[0], 10) || 0;
+      }
+
+      // Calculate variance (standard deviation)
+      function calcStdDev(values: number[]): number {
+        if (values.length === 0) return 0;
+        const mean = values.reduce((a, b) => a + b, 0) / values.length;
+        const variance = values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / values.length;
+        return Math.sqrt(variance);
+      }
+
+      // Determine if a game is back-to-back by checking if the previous game for this team
+      // was the day before. We approximate by checking the sorted match dates for the team.
+      // Build a sorted list of all match dates for the team
+      const teamMatchDates = Array.from(new Set(rawStats.map(r => r.startTime.getTime())))
+        .sort((a, b) => a - b)
+        .map(t => new Date(t));
+
+      function isBackToBack(date: Date): boolean {
+        const idx = teamMatchDates.findIndex(
+          d => Math.abs(d.getTime() - date.getTime()) < 1000 * 60 * 60 // within 1 hour
+        );
+        if (idx <= 0) return false;
+        const prevDate = teamMatchDates[idx - 1];
+        const diffDays = (date.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24);
+        return diffDays <= 1.5; // next-day game = B2B
+      }
+
+      const playerPatterns = [];
+
+      for (const [playerName, games] of playerMap.entries()) {
+        // Only include players with at least 3 games of data (starters + bench contributors)
+        if (games.length < 3) continue;
+
+        // Only include starters or players averaging meaningful minutes
+        const avgMinAll = games.reduce((sum, g) => sum + parseMinutes(g.minutes), 0) / games.length;
+        const hasStarterRecord = games.some(g => g.isStarter);
+        if (!hasStarterRecord && avgMinAll < 10) continue;
+
+        const last10 = games.slice(0, 10);
+        const last5 = games.slice(0, 5);
+
+        // Season averages (all games)
+        const seasonAvgPts = games.reduce((s, g) => s + (g.points ?? 0), 0) / games.length;
+        const seasonAvgReb = games.reduce((s, g) => s + (g.rebounds ?? 0), 0) / games.length;
+        const seasonAvgAst = games.reduce((s, g) => s + (g.assists ?? 0), 0) / games.length;
+        const seasonAvgMin = games.reduce((s, g) => s + parseMinutes(g.minutes), 0) / games.length;
+
+        // Last-10 averages
+        const last10AvgPts = last10.reduce((s, g) => s + (g.points ?? 0), 0) / last10.length;
+        const last10AvgReb = last10.reduce((s, g) => s + (g.rebounds ?? 0), 0) / last10.length;
+        const last10AvgAst = last10.reduce((s, g) => s + (g.assists ?? 0), 0) / last10.length;
+        const last10AvgMin = last10.reduce((s, g) => s + parseMinutes(g.minutes), 0) / last10.length;
+
+        // Last-5 trend vs season avg (hot/cold indicator)
+        const last5AvgPts = last5.reduce((s, g) => s + (g.points ?? 0), 0) / last5.length;
+        const trendDelta = last5AvgPts - seasonAvgPts;
+
+        // Home vs away splits
+        const homeGames = games.filter(g => g.isHome);
+        const awayGames = games.filter(g => !g.isHome);
+        const homeAvgPts = homeGames.length > 0
+          ? homeGames.reduce((s, g) => s + (g.points ?? 0), 0) / homeGames.length
+          : null;
+        const awayAvgPts = awayGames.length > 0
+          ? awayGames.reduce((s, g) => s + (g.points ?? 0), 0) / awayGames.length
+          : null;
+
+        // Back-to-back vs rested splits (using match dates)
+        const b2bGames = games.filter(g => isBackToBack(g.startTime));
+        const restedGames = games.filter(g => !isBackToBack(g.startTime));
+        const b2bAvgPts = b2bGames.length > 0
+          ? b2bGames.reduce((s, g) => s + (g.points ?? 0), 0) / b2bGames.length
+          : null;
+        const restedAvgPts = restedGames.length > 0
+          ? restedGames.reduce((s, g) => s + (g.points ?? 0), 0) / restedGames.length
+          : null;
+
+        // Consistency score: lower variance = more consistent (0-100 scale)
+        // Use last-10 points std dev relative to mean; cap at reasonable range
+        const last10Points = last10.map(g => g.points ?? 0);
+        const stdDevPts = calcStdDev(last10Points);
+        const consistencyScore = Math.max(0, Math.min(100, Math.round(100 - (stdDevPts / Math.max(last10AvgPts, 1)) * 50)));
+
+        playerPatterns.push({
+          playerName,
+          gamesAnalyzed: games.length,
+          isStarter: hasStarterRecord,
+          seasonAvg: {
+            points: parseFloat(seasonAvgPts.toFixed(1)),
+            rebounds: parseFloat(seasonAvgReb.toFixed(1)),
+            assists: parseFloat(seasonAvgAst.toFixed(1)),
+            minutes: parseFloat(seasonAvgMin.toFixed(1)),
+          },
+          last10Avg: {
+            points: parseFloat(last10AvgPts.toFixed(1)),
+            rebounds: parseFloat(last10AvgReb.toFixed(1)),
+            assists: parseFloat(last10AvgAst.toFixed(1)),
+            minutes: parseFloat(last10AvgMin.toFixed(1)),
+          },
+          last5AvgPts: parseFloat(last5AvgPts.toFixed(1)),
+          trendDelta: parseFloat(trendDelta.toFixed(1)),
+          trendLabel: trendDelta >= 3 ? 'HOT' : trendDelta <= -3 ? 'COLD' : 'NEUTRAL',
+          homeAvgPts: homeAvgPts !== null ? parseFloat(homeAvgPts.toFixed(1)) : null,
+          awayAvgPts: awayAvgPts !== null ? parseFloat(awayAvgPts.toFixed(1)) : null,
+          b2bAvgPts: b2bAvgPts !== null ? parseFloat(b2bAvgPts.toFixed(1)) : null,
+          restedAvgPts: restedAvgPts !== null ? parseFloat(restedAvgPts.toFixed(1)) : null,
+          b2bGamesCount: b2bGames.length,
+          homeGamesCount: homeGames.length,
+          awayGamesCount: awayGames.length,
+          consistencyScore,
+          stdDevPts: parseFloat(stdDevPts.toFixed(1)),
+        });
+      }
+
+      // Sort: starters first, then by season avg points desc
+      playerPatterns.sort((a, b) => {
+        if (a.isStarter !== b.isStarter) return a.isStarter ? -1 : 1;
+        return b.seasonAvg.points - a.seasonAvg.points;
+      });
+
+      // Cap to top 12 players for predictable UI density and relevance
+      const topPlayers = playerPatterns.slice(0, 12);
+
+      res.json({
+        hasData: topPlayers.length > 0,
+        teamId: teamData.id,
+        teamName: teamData.name,
+        league: teamData.league,
+        players: topPlayers,
+        message: topPlayers.length === 0 ? "No player pattern data available for this team" : undefined,
+      });
+    } catch (error) {
+      console.error("Error fetching player patterns:", error);
+      res.status(500).json({ message: "Failed to fetch player patterns" });
     }
   });
 
