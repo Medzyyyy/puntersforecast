@@ -498,17 +498,6 @@ async function captureMonthlyWinner() {
   }
 }
 
-async function runBettingLabAnalysis() {
-  console.log("[CRON] Running betting lab analysis");
-  
-  try {
-    const { analyzeValueBets } = await import('./services/betting-lab');
-    await analyzeValueBets();
-  } catch (error) {
-    console.error("[CRON] Error in betting lab analysis:", error);
-  }
-}
-
 async function runScoreProjectionBiasAndMetrics() {
   console.log("[CRON] Running nightly score projection bias computation and daily metrics");
   try {
@@ -959,11 +948,6 @@ export function initializeCronJobs() {
     timezone: "America/New_York",
   });
   console.log("[CRON] Scheduled: Monthly winner capture on last day of month at 11:59 PM ET");
-
-  cron.schedule("30 10 * * *", runBettingLabAnalysis, {
-    timezone: "America/New_York",
-  });
-  console.log("[CRON] Scheduled: Betting lab analysis daily at 10:30 AM ET");
 
   cron.schedule("0 2 * * *", runScoreProjectionBiasAndMetrics, {
     timezone: "UTC",

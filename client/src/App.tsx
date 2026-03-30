@@ -39,7 +39,6 @@ import Privacy from "@/pages/Privacy";
 import Terms from "@/pages/Terms";
 import MachineFeed from "@/pages/MachineFeed";
 import Analytics from "@/pages/Analytics";
-import BettingLab from "@/pages/BettingLab";
 import TeamDetail from "@/pages/TeamDetail";
 import Whitepaper from "@/pages/Whitepaper";
 import Admin from "@/pages/Admin";
@@ -79,14 +78,9 @@ function Router() {
   
   // Hidden pages - no header, no navigation
   const isHiddenFeed = location === "/m7k9p2x8q4n6w3j5";
-  const isBettingLab = location === "/betting-lab-9k7m4x2p8q6n3j5r1v0c8z";
 
   if (isHiddenFeed) {
     return <MachineFeed />;
-  }
-
-  if (isBettingLab) {
-    return <BettingLab />;
   }
 
   return (

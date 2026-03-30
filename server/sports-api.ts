@@ -1053,10 +1053,6 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     // Send notifications
     await notifyMatchEnded(matchId);
 
-    // Grade betting lab bets
-    const { gradeBettingLabBets } = await import("./services/betting-lab-grader");
-    await gradeBettingLabBets(matchId);
-
     // Auto-grade spread predictions (AI Lines)
     const { autoGradeSpreadPrediction } = await import("./services/spread-prediction-service");
     await autoGradeSpreadPrediction(matchId);

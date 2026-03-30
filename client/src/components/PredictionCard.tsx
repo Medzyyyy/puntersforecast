@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { MessageSquare, AlertCircle, Share2, Check, Zap, BarChart3, Lightbulb } from "lucide-react";
+import { MessageSquare, AlertCircle, Share2, Check, BarChart3, Lightbulb } from "lucide-react";
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
@@ -429,17 +429,6 @@ interface InjuryReport {
   minutes?: number;
 }
 
-interface PropTip {
-  playerName: string;
-  market: string;
-  line: number;
-  pick: string;
-  odds: number;
-  confidence: number;
-  rationale: string;
-  playerRecentAvg?: number;
-}
-
 interface PredictionData {
   match: {
     id: string;
@@ -465,7 +454,6 @@ interface PredictionData {
       isLive?: boolean;
     };
   };
-  propTip?: PropTip | null;
   isGold: boolean;
   userPick?: {
     choice: string;
@@ -822,42 +810,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           </div>
         )}
         
-        {/* Prop Tip Section - NBA only */}
-        {data.propTip && data.match.league === 'NBA' && (
-          <div className="pt-4 border-t border-border" data-testid="prop-tip-section">
-            <div className="font-mono text-sm font-bold mb-2 flex items-center gap-2">
-              <Zap className="w-4 h-4 text-yellow-500" />
-              <span>PROP TIP</span>
-              <Badge variant="outline" className="text-xs">
-                {data.propTip.confidence}% CONFIDENCE
-              </Badge>
-            </div>
-            <div className="bg-muted/50 p-3 space-y-2">
-              <div className="flex items-center gap-2 font-mono" data-testid="prop-tip-pick">
-                <span className="text-sm font-bold">{data.propTip.playerName}</span>
-                <Badge 
-                  variant={data.propTip.pick === 'OVER' ? 'default' : 'secondary'}
-                  className="text-xs"
-                >
-                  {data.propTip.pick} {data.propTip.line}
-                </Badge>
-                <span className="text-xs text-muted-foreground uppercase">
-                  {data.propTip.market}
-                </span>
-              </div>
-              {data.propTip.playerRecentAvg && (
-                <div className="text-xs text-muted-foreground font-mono">
-                  Recent avg: {data.propTip.playerRecentAvg} | Line: {data.propTip.line} | Odds: {data.propTip.odds > 0 ? '+' : ''}{data.propTip.odds}
-                </div>
-              )}
-              <div className="text-xs text-muted-foreground font-mono" data-testid="prop-tip-rationale">
-                {data.propTip.rationale}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* AI Analysis Section - Always visible for all users (free betting tips) */}
+        {/* AI Analysis Section - Always visible for all users */}
         {data.prediction.fullAnalysis && (() => {
           const parsed = parseFullAnalysis(data.prediction.fullAnalysis);
           const hasParsedContent = parsed.keyMetrics.length > 0 || parsed.analysis.length > 0 || parsed.verdict.length > 0;
