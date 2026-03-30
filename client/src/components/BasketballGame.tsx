@@ -696,9 +696,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
                 ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
                 // Freeze visual size at first rim contact
                 if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
-                // Play rim sound (cooldown 200ms to avoid double-fires)
+                // Play rim sound only when hitting with meaningful speed (|dot| > threshold)
+                // — prevents spam when ball dribbles/rests on the rim at near-zero velocity
                 const nowRim = performance.now();
-                if (nowRim - rimCooldownRef.current > 200) {
+                if (Math.abs(dot) > 3 && nowRim - rimCooldownRef.current > 200) {
                   rimCooldownRef.current = nowRim;
                   playSound(rimBufRef.current);
                 }
