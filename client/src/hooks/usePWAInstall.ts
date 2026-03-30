@@ -7,9 +7,18 @@ interface BeforeInstallPromptEvent extends Event {
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 
+function detectIOS(): boolean {
+  return (
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    // iPad on iOS 13+ reports as MacIntel with touch support
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
 export function usePWAInstall() {
   const [canInstall, setCanInstall] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isIOS] = useState<boolean>(() => detectIOS());
 
   useEffect(() => {
     const isStandalone =
@@ -52,7 +61,6 @@ export function usePWAInstall() {
       deferredPrompt = null;
       setCanInstall(false);
       setIsInstalled(true);
-      // Record the PWA install ping (fire-and-forget)
       fetch("/api/stats/app-install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -62,5 +70,5 @@ export function usePWAInstall() {
     return outcome === "accepted";
   };
 
-  return { canInstall, isInstalled, promptInstall };
+  return { canInstall, isInstalled, isIOS, promptInstall };
 }

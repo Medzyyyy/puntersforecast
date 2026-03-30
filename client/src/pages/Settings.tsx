@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "wouter";
-import { ExternalLink, Download, Trash2, Smartphone } from "lucide-react";
+import { ExternalLink, Download, Trash2, Smartphone, Share, MoreVertical } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import {
   AlertDialog,
@@ -174,15 +174,20 @@ export default function Settings() {
   };
 
   const canChangePassword = userData?.canChangePassword ?? false;
-  const { canInstall, isInstalled, promptInstall } = usePWAInstall();
+  const { canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const handleInstall = async () => {
-    const accepted = await promptInstall();
-    if (accepted) {
-      toast({
-        title: "App installed!",
-        description: "PuntersForecast has been added to your home screen.",
-      });
+    if (canInstall) {
+      const accepted = await promptInstall();
+      if (accepted) {
+        toast({
+          title: "App installed!",
+          description: "PuntersForecast has been added to your home screen.",
+        });
+      }
+    } else {
+      setShowInstallGuide(prev => !prev);
     }
   };
 
@@ -218,30 +223,76 @@ export default function Settings() {
 
             <>
               <Separator />
-              <div className="flex items-center justify-between gap-4">
-                <div className="space-y-0.5">
-                  <Label className="font-mono flex items-center gap-2">
-                    <Smartphone className="h-4 w-4" />
-                    Install App
-                  </Label>
-                  <div className="text-sm text-muted-foreground">
-                    {isInstalled
-                      ? "PuntersForecast is installed on this device"
-                      : canInstall
-                      ? "Add PuntersForecast to your home screen"
-                      : "On Chrome/Edge: tap Menu → Add to Home Screen. On Safari: tap Share → Add to Home Screen"}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label className="font-mono flex items-center gap-2">
+                      <Smartphone className="h-4 w-4" />
+                      Install App
+                    </Label>
+                    <div className="text-sm text-muted-foreground">
+                      {isInstalled
+                        ? "PuntersForecast is installed on this device"
+                        : canInstall
+                        ? "Add PuntersForecast to your home screen"
+                        : "Get the full app experience on your home screen"}
+                    </div>
                   </div>
+                  <Button
+                    size="sm"
+                    variant={isInstalled ? "secondary" : "destructive"}
+                    onClick={handleInstall}
+                    disabled={isInstalled}
+                    className="font-mono shrink-0"
+                    data-testid="button-install-pwa"
+                  >
+                    {isInstalled ? "Installed" : canInstall ? "Install" : "How to Install"}
+                  </Button>
                 </div>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  onClick={handleInstall}
-                  disabled={isInstalled || !canInstall}
-                  className="font-mono shrink-0"
-                  data-testid="button-install-pwa"
-                >
-                  {isInstalled ? "Installed" : "Install"}
-                </Button>
+
+                {showInstallGuide && !isInstalled && (
+                  <div className="rounded-md border p-4 space-y-3 bg-muted/40">
+                    {isIOS ? (
+                      <>
+                        <p className="text-sm font-mono font-semibold">Install on iPhone / iPad</p>
+                        <ol className="space-y-2 text-sm text-muted-foreground">
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">1.</span>
+                            <span>Tap the <Share className="inline h-4 w-4 mx-0.5 text-foreground" /> Share button at the bottom of Safari</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">2.</span>
+                            <span>Scroll down and tap <strong className="text-foreground">Add to Home Screen</strong></span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">3.</span>
+                            <span>Tap <strong className="text-foreground">Add</strong> in the top right</span>
+                          </li>
+                        </ol>
+                        <p className="text-xs text-muted-foreground">Must be opened in Safari, not Chrome or another browser.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-mono font-semibold">Install on Android</p>
+                        <ol className="space-y-2 text-sm text-muted-foreground">
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">1.</span>
+                            <span>Tap the <MoreVertical className="inline h-4 w-4 mx-0.5 text-foreground" /> menu in the top-right of Chrome</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">2.</span>
+                            <span>Tap <strong className="text-foreground">Add to Home screen</strong></span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">3.</span>
+                            <span>Tap <strong className="text-foreground">Add</strong> to confirm</span>
+                          </li>
+                        </ol>
+                        <p className="text-xs text-muted-foreground">If the install prompt doesn't appear automatically, use the menu steps above.</p>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           </CardContent>

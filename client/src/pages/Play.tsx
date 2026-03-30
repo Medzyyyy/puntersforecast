@@ -93,7 +93,7 @@ export default function Play() {
   const queryClient = useQueryClient();
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [, setLocation] = useLocation();
-  const { lastMessage, joinArcadeRoom, leaveArcadeRoom, sendMessage, addBallUpdateListener, removeBallUpdateListener } = useWebSocket();
+  const { lastMessage, joinArcadeRoom, leaveArcadeRoom, sendMessage, addBallUpdateListener, removeBallUpdateListener, isConnected } = useWebSocket();
 
   // Ghost balls: other players' ball positions received via WS (never causes re-renders)
   const ghostBallsMapRef = useRef<Map<string, GhostBall>>(new Map());
@@ -166,6 +166,17 @@ export default function Play() {
       pollRoom(room.room_code);
     }
   }, [lastMessage, screen, roomSubmitted, pollRoom, joinArcadeRoom]);
+
+  // Re-subscribe to the arcade room whenever the WebSocket reconnects.
+  // Mobile networks and screen lock can silently drop and re-establish the WS
+  // connection, wiping the server's arcadeRoomCode for this client.  The host
+  // is most affected (long lobby wait = more reconnect windows) — without this
+  // they receive no ghost ball updates from other players once the game starts.
+  useEffect(() => {
+    if (!isConnected || !roomCode) return;
+    const inRoom = ["lobby", "playing-room", "room-results"].includes(screen);
+    if (inRoom) joinArcadeRoom(roomCode);
+  }, [isConnected, roomCode, screen, joinArcadeRoom]);
 
   // Receive ghost ball positions + live scores from other players (high-frequency, bypasses React state)
   useEffect(() => {
