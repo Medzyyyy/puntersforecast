@@ -138,6 +138,9 @@ import {
   arcadeRoomEntries,
   arcadeScores,
   userPeriodMultipliers,
+  adminActionLog,
+  type AdminActionLog,
+  type InsertAdminActionLog,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -445,6 +448,10 @@ export interface IStorage {
   adminGrantAchievement(userId: string, achievementId: string): Promise<boolean>;
   adminRemoveLeaderboardEntries(userId: string, period: 'weekly' | 'monthly'): Promise<number>;
   adminRemoveArcadeScores(userId: string): Promise<number>;
+
+  // Audit log
+  insertAdminActionLog(entry: InsertAdminActionLog): Promise<void>;
+  getAdminActionLog(opts: { limit: number; offset: number; performedBy?: string; actionType?: string }): Promise<{ entries: AdminActionLog[]; total: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4209,6 +4216,34 @@ export class DatabaseStorage implements IStorage {
       .where(eq(arcadeScores.userId, userId))
       .returning({ id: arcadeScores.id });
     return result.length;
+  }
+
+  async insertAdminActionLog(entry: InsertAdminActionLog): Promise<void> {
+    await db.insert(adminActionLog).values(entry);
+  }
+
+  async getAdminActionLog(opts: { limit: number; offset: number; performedBy?: string; actionType?: string }): Promise<{ entries: AdminActionLog[]; total: number }> {
+    const conditions: any[] = [];
+    if (opts.performedBy) conditions.push(eq(adminActionLog.performedBy, opts.performedBy));
+    if (opts.actionType) conditions.push(eq(adminActionLog.actionType, opts.actionType));
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [entries, countResult] = await Promise.all([
+      db
+        .select()
+        .from(adminActionLog)
+        .where(whereClause)
+        .orderBy(desc(adminActionLog.createdAt))
+        .limit(opts.limit)
+        .offset(opts.offset),
+      db
+        .select({ count: sql<number>`COUNT(*)::int` })
+        .from(adminActionLog)
+        .where(whereClause),
+    ]);
+
+    return { entries, total: countResult[0]?.count ?? 0 };
   }
 }
 

@@ -3,9 +3,31 @@ import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users } from "@shared/schema";
+import { messages, matches, users, adminActionLog } from "@shared/schema";
 import { eq, isNotNull, desc, sql } from "drizzle-orm";
 import crypto from "crypto";
+
+/**
+ * Fire-and-forget helper — logs an admin/mod action to the audit log.
+ * Never throws; failures are silently swallowed.
+ */
+async function logAdminAction(opts: {
+  performedBy: string;
+  actionType: string;
+  targetUserId?: string;
+  detail?: string;
+}): Promise<void> {
+  try {
+    await db.insert(adminActionLog).values({
+      performedBy: opts.performedBy,
+      actionType: opts.actionType,
+      targetUserId: opts.targetUserId ?? null,
+      detail: opts.detail ?? null,
+    });
+  } catch (err) {
+    console.error("[audit] Failed to log admin action:", err);
+  }
+}
 
 async function requireAdmin(req: any, res: any, next: any) {
   const userId = req.session?.userId;
@@ -116,6 +138,8 @@ export function registerAdminRoutes(app: Express) {
         subscriptionTier: validated.tier,
         subscriptionExpiresAt: expiresAt,
       });
+
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "GRANT_PREMIUM", targetUserId: id, detail: `tier=${validated.tier} expires=${expiresAt?.toISOString() ?? "never"}` });
       
       const updatedUser = await storage.getUser(id);
       
@@ -144,6 +168,8 @@ export function registerAdminRoutes(app: Express) {
         subscriptionTier: null,
         subscriptionExpiresAt: null,
       });
+
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "REVOKE_PREMIUM", targetUserId: id });
       
       const updatedUser = await storage.getUser(id);
       
@@ -177,6 +203,7 @@ export function registerAdminRoutes(app: Express) {
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot ban a super admin account" });
 
       await storage.banUser(id, validated.reason);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "BAN_USER", targetUserId: id, detail: validated.reason });
       
       const updatedUser = await storage.getUser(id);
       
@@ -203,6 +230,7 @@ export function registerAdminRoutes(app: Express) {
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot modify a super admin account" });
       
       await storage.unbanUser(id);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "UNBAN_USER", targetUserId: id });
       
       const updatedUser = await storage.getUser(id);
       
@@ -229,6 +257,8 @@ export function registerAdminRoutes(app: Express) {
       if (!target) return res.status(404).json({ error: "User not found" });
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot delete a super admin account" });
 
+      // Log before deleting so performedBy still exists
+      await logAdminAction({ performedBy: req.adminUser.id, actionType: "DELETE_USER", targetUserId: id, detail: `username=${target.username}` });
       await storage.deleteUser(id);
 
       res.json({
@@ -343,6 +373,7 @@ export function registerAdminRoutes(app: Express) {
       if (!user) return res.status(404).json({ error: "User not found" });
 
       const updatedUser = await storage.updateUser(id, { isModerator: !user.isModerator });
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "TOGGLE_MODERATOR", targetUserId: id, detail: updatedUser?.isModerator ? "granted" : "revoked" });
 
       res.json({
         success: true,
@@ -480,6 +511,7 @@ export function registerAdminRoutes(app: Express) {
       }
 
       await db.delete(messages).where(eq(messages.id, req.params.id));
+      logAdminAction({ performedBy: userId, actionType: "DELETE_CHAT_MESSAGE", detail: `messageId=${req.params.id}` });
       res.json({ success: true, message: "Message deleted" });
     } catch (error) {
       console.error("Error deleting message:", error);
@@ -674,6 +706,7 @@ export function registerAdminRoutes(app: Express) {
         expiresAt,
       });
 
+      logAdminAction({ performedBy: callerUser.id, actionType: "GENERATE_INVITE_CODE", targetUserId: userId, detail: `role=${role} code=${code}` });
       res.json({ success: true, invite });
     } catch (error) {
       console.error("Error generating invite code:", error);
@@ -687,6 +720,7 @@ export function registerAdminRoutes(app: Express) {
   app.delete("/api/admin/invite-codes/:id", isAuthenticated, requireAdmin, async (req, res) => {
     try {
       await storage.revokeRoleInviteCode(req.params.id);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "REVOKE_INVITE_CODE", detail: `codeId=${req.params.id}` });
       res.json({ success: true });
     } catch (error) {
       console.error("Error revoking invite code:", error);
@@ -723,6 +757,7 @@ export function registerAdminRoutes(app: Express) {
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot adjust stars for a super admin account" });
 
       await storage.adminAdjustStars(req.params.id, delta, reason, req.adminUser.id);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "ADJUST_STARS", targetUserId: req.params.id, detail: `delta=${delta >= 0 ? "+" : ""}${delta} reason=${reason}` });
       const updated = await storage.getUser(req.params.id);
       res.json({ success: true, user: updated });
     } catch (error) {
@@ -750,6 +785,7 @@ export function registerAdminRoutes(app: Express) {
       }
 
       const updated = await storage.updateUser(req.params.id, { username });
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "EDIT_USERNAME", targetUserId: req.params.id, detail: `newUsername=${username}` });
       res.json({ success: true, user: updated });
     } catch (error) {
       console.error("Error updating username:", error);
@@ -769,6 +805,7 @@ export function registerAdminRoutes(app: Express) {
       if (isSuperAdminTarget(achievementTarget)) return res.status(403).json({ error: "Cannot grant achievements to a super admin account" });
       const granted = await storage.adminGrantAchievement(req.params.id, achievementId);
       if (!granted) return res.status(409).json({ error: "User already has this achievement" });
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "GRANT_ACHIEVEMENT", targetUserId: req.params.id, detail: `achievementId=${achievementId}` });
       res.json({ success: true, message: "Achievement granted" });
     } catch (error) {
       console.error("Error granting achievement:", error);
@@ -789,6 +826,7 @@ export function registerAdminRoutes(app: Express) {
       if (!leaderboardTarget) return res.status(404).json({ error: "User not found" });
       if (isSuperAdminTarget(leaderboardTarget)) return res.status(403).json({ error: "Cannot remove leaderboard entries for a super admin account" });
       const count = await storage.adminRemoveLeaderboardEntries(req.params.id, period);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "REMOVE_LEADERBOARD_ENTRIES", targetUserId: req.params.id, detail: `period=${period} removed=${count}` });
       res.json({ success: true, removedEntries: count });
     } catch (error) {
       console.error("Error removing leaderboard entries:", error);
@@ -805,6 +843,7 @@ export function registerAdminRoutes(app: Express) {
       if (!arcadeTarget) return res.status(404).json({ error: "User not found" });
       if (isSuperAdminTarget(arcadeTarget)) return res.status(403).json({ error: "Cannot clear arcade scores for a super admin account" });
       const count = await storage.adminRemoveArcadeScores(req.params.id);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "CLEAR_ARCADE_SCORES", targetUserId: req.params.id, detail: `removed=${count}` });
       res.json({ success: true, removedScores: count });
     } catch (error) {
       console.error("Error removing arcade scores:", error);
@@ -841,11 +880,56 @@ export function registerAdminRoutes(app: Express) {
       if (!result.success) {
         return res.status(400).json({ error: "Invalid, expired, or already-used code" });
       }
+      logAdminAction({ performedBy: userId, actionType: "REDEEM_INVITE_CODE", detail: `role=${result.role}` });
       const updatedUser = await storage.getUser(userId);
       res.json({ success: true, role: result.role, user: updatedUser });
     } catch (error) {
       console.error("Error redeeming invite code:", error);
       res.status(500).json({ error: "Failed to redeem invite code" });
+    }
+  });
+
+  // ─── Audit Log ───────────────────────────────────────────────────────────
+
+  /**
+   * GET /api/admin/audit-log — paginated audit log (admin only)
+   * Query params: page, limit, performedBy (userId), actionType
+   */
+  app.get("/api/admin/audit-log", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const page = Math.max(1, parseInt(req.query.page as string) || 1);
+      const limit = Math.min(100, parseInt(req.query.limit as string) || 50);
+      const offset = (page - 1) * limit;
+      const performedBy = req.query.performedBy as string | undefined;
+      const actionType = req.query.actionType as string | undefined;
+
+      const { entries, total } = await storage.getAdminActionLog({
+        limit,
+        offset,
+        performedBy: performedBy || undefined,
+        actionType: actionType || undefined,
+      });
+
+      // Enrich with performer username
+      const enriched = await Promise.all(
+        entries.map(async (e) => {
+          const performer = await storage.getUser(e.performedBy);
+          const target = e.targetUserId ? await storage.getUser(e.targetUserId) : null;
+          return {
+            ...e,
+            performerUsername: performer?.username ?? e.performedBy,
+            targetUsername: target?.username ?? e.targetUserId ?? null,
+          };
+        })
+      );
+
+      res.json({
+        entries: enriched,
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      });
+    } catch (error) {
+      console.error("Error fetching audit log:", error);
+      res.status(500).json({ error: "Failed to fetch audit log" });
     }
   });
 }

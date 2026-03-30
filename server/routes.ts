@@ -3670,6 +3670,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       const tip = await storage.createModeratorTip(validatedData);
+      storage.insertAdminActionLog({ performedBy: req.user.id, actionType: "CREATE_MOD_TIP", detail: `tipId=${tip.id} desc=${validatedData.description?.slice(0, 80)}` }).catch(() => {});
       res.status(201).json(tip);
     } catch (error: any) {
       console.error("Error creating moderator tip:", error);
@@ -3700,7 +3701,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!tip) {
         return res.status(404).json({ message: "Tip not found" });
       }
-      
+      storage.insertAdminActionLog({ performedBy: req.user.id, actionType: "GRADE_MOD_TIP", detail: `tipId=${id} status=${status}` }).catch(() => {});
       res.json(tip);
     } catch (error) {
       console.error("Error grading moderator tip:", error);
@@ -7280,6 +7281,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const reason = validation.success ? validation.data.reason : undefined;
 
       await storage.deleteSocialPost(postId, userId, reason);
+      storage.insertAdminActionLog({ performedBy: userId, actionType: "DELETE_SOCIAL_POST", detail: `postId=${postId}${reason ? ` reason=${reason}` : ""}` }).catch(() => {});
 
       res.json({ success: true, message: "Post deleted successfully" });
     } catch (error: any) {

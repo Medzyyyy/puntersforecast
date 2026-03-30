@@ -1556,3 +1556,19 @@ export const arcadeScores = pgTable("arcade_scores", {
   index("idx_arcade_scores_user").on(table.userId),
   index("idx_arcade_scores_date").on(table.createdAt),
 ]);
+
+// Admin Action Log — immutable audit trail for all admin/mod actions
+export const adminActionLog = pgTable("admin_action_log", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  performedBy: varchar("performed_by").notNull().references(() => users.id),
+  actionType: varchar("action_type").notNull(), // e.g. BAN_USER, DELETE_SOCIAL_POST
+  targetUserId: varchar("target_user_id"),       // optional: affected user
+  detail: text("detail"),                        // optional: free-text context
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_admin_action_log_by").on(table.performedBy),
+  index("idx_admin_action_log_date").on(table.createdAt),
+]);
+
+export type AdminActionLog = typeof adminActionLog.$inferSelect;
+export type InsertAdminActionLog = typeof adminActionLog.$inferInsert;

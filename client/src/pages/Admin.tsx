@@ -1206,6 +1206,9 @@ export default function Admin() {
           </CardContent>
         </Card>
 
+        {/* Audit Log */}
+        <AuditLogSection />
+
         {/* Prediction Accuracy Report */}
         <AccuracyReport />
       </div>
@@ -1351,6 +1354,171 @@ function ModeratorManagement() {
             </div>
           )}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AuditLogSection() {
+  const [page, setPage] = useState(1);
+  const [actionFilter, setActionFilter] = useState("");
+
+  const ACTION_LABELS: Record<string, string> = {
+    BAN_USER: "Ban User",
+    UNBAN_USER: "Unban User",
+    DELETE_USER: "Delete User",
+    GRANT_PREMIUM: "Grant Premium",
+    REVOKE_PREMIUM: "Revoke Premium",
+    TOGGLE_MODERATOR: "Toggle Mod",
+    DELETE_CHAT_MESSAGE: "Delete Chat Msg",
+    GENERATE_INVITE_CODE: "Gen Invite",
+    REVOKE_INVITE_CODE: "Revoke Invite",
+    REDEEM_INVITE_CODE: "Redeem Invite",
+    ADJUST_STARS: "Adjust Stars",
+    EDIT_USERNAME: "Edit Username",
+    GRANT_ACHIEVEMENT: "Grant Achievement",
+    REMOVE_LEADERBOARD_ENTRIES: "Remove Leaderboard",
+    CLEAR_ARCADE_SCORES: "Clear Arcade",
+    CREATE_MOD_TIP: "Create Tip",
+    GRADE_MOD_TIP: "Grade Tip",
+    DELETE_SOCIAL_POST: "Delete Post",
+  };
+
+  interface AuditEntry {
+    id: string;
+    performedBy: string;
+    performerUsername: string;
+    actionType: string;
+    targetUserId: string | null;
+    targetUsername: string | null;
+    detail: string | null;
+    createdAt: string;
+  }
+
+  const { data, isLoading } = useQuery<{
+    entries: AuditEntry[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }>({
+    queryKey: ["/api/admin/audit-log", page, actionFilter],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), limit: "50" });
+      if (actionFilter) params.set("actionType", actionFilter);
+      const res = await apiRequest("GET", `/api/admin/audit-log?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch audit log");
+      return res.json();
+    },
+  });
+
+  function formatDate(dateStr: string) {
+    return new Date(dateStr).toLocaleString("en-GB", {
+      day: "2-digit", month: "short", year: "2-digit",
+      hour: "2-digit", minute: "2-digit",
+    });
+  }
+
+  const entries = data?.entries ?? [];
+  const pagination = data?.pagination;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <CardTitle className="font-mono text-sm flex items-center gap-2" data-testid="text-audit-log-title">
+            <Activity className="w-4 h-4" />
+            AUDIT LOG
+          </CardTitle>
+          <Select
+            value={actionFilter || "all"}
+            onValueChange={(v) => { setActionFilter(v === "all" ? "" : v); setPage(1); }}
+          >
+            <SelectTrigger className="font-mono text-xs" data-testid="select-audit-filter">
+              <SelectValue placeholder="All Actions" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Actions</SelectItem>
+              {Object.entries(ACTION_LABELS).map(([k, v]) => (
+                <SelectItem key={k} value={k}>{v}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {isLoading ? (
+          <div className="font-mono text-xs text-muted-foreground px-6 py-4">Loading...</div>
+        ) : entries.length === 0 ? (
+          <div className="font-mono text-xs text-muted-foreground px-6 py-4">No audit log entries yet.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full font-mono text-xs" data-testid="table-audit-log">
+              <thead>
+                <tr className="border-b border-border bg-muted/30">
+                  <th className="text-left px-4 py-2 font-normal text-muted-foreground whitespace-nowrap">TIME</th>
+                  <th className="text-left px-4 py-2 font-normal text-muted-foreground whitespace-nowrap">STAFF</th>
+                  <th className="text-left px-4 py-2 font-normal text-muted-foreground whitespace-nowrap">ACTION</th>
+                  <th className="text-left px-4 py-2 font-normal text-muted-foreground whitespace-nowrap">TARGET</th>
+                  <th className="text-left px-4 py-2 font-normal text-muted-foreground">DETAIL</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr
+                    key={entry.id}
+                    className="border-b border-border/40"
+                    data-testid={`row-audit-${entry.id}`}
+                  >
+                    <td className="px-4 py-2 text-muted-foreground whitespace-nowrap">
+                      {formatDate(entry.createdAt)}
+                    </td>
+                    <td className="px-4 py-2 font-semibold whitespace-nowrap">
+                      {entry.performerUsername}
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      <Badge variant="outline" className="font-mono text-xs no-default-hover-elevate">
+                        {ACTION_LABELS[entry.actionType] ?? entry.actionType}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground whitespace-nowrap">
+                      {entry.targetUsername ?? "—"}
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground max-w-xs truncate">
+                      {entry.detail ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {pagination && pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-border flex-wrap gap-2">
+            <span className="font-mono text-xs text-muted-foreground">
+              {pagination.total} entries · page {pagination.page}/{pagination.totalPages}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-xs"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                data-testid="button-audit-prev"
+              >
+                Prev
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-xs"
+                disabled={page >= pagination.totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                data-testid="button-audit-next"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
