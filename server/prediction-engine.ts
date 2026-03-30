@@ -2205,8 +2205,15 @@ Respond in this exact JSON format:
     const llmPick = parsed.pick === "HOME" ? "HOME" : "AWAY";
     if (propSignals && propSignals.activeSignals.length > 0) {
       const edgeAdj = computePropEdgeAdjustment(propSignals.activeSignals, llmPick);
+      const pickDir = llmPick === 'HOME' ? 'helps_home' : 'helps_away';
+
+      // Per-signal alignment trace for downstream calibration analysis
+      for (const sig of propSignals.activeSignals) {
+        const aligned = sig.direction === pickDir;
+        console.log(`[PROP-PATTERNS] signal=${sig.playerName}(${sig.patternType}) pctChange=${(sig.pctChange * 100).toFixed(1)}% direction=${sig.direction} aligned=${aligned} pick=${llmPick}`);
+      }
+
       if (edgeAdj !== 0) {
-        const pickDir = llmPick === 'HOME' ? 'helps_home' : 'helps_away';
         const alignedCount = propSignals.activeSignals.filter(s => s.direction === pickDir).length;
         const opposingCount = propSignals.activeSignals.length - alignedCount;
         const before = calibratedConfidencePct;

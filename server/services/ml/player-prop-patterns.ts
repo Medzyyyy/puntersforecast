@@ -594,10 +594,20 @@ export async function getPlayerPropSignals(
  * opposing signals flatten it.
  */
 export function computePropEdgeAdjustment(signals: PlayerPropPattern[], pick: 'HOME' | 'AWAY'): number {
-  let adjustment = 0;
   const pickDirection: PlayerPropPattern['direction'] = pick === 'HOME' ? 'helps_home' : 'helps_away';
 
+  // De-duplicate per player: retain the single strongest signal per player
+  // (prevents a player appearing in multiple patterns from stacking unfairly)
+  const bestPerPlayer = new Map<string, PlayerPropPattern>();
   for (const signal of signals) {
+    const existing = bestPerPlayer.get(signal.playerName);
+    if (!existing || Math.abs(signal.pctChange) > Math.abs(existing.pctChange)) {
+      bestPerPlayer.set(signal.playerName, signal);
+    }
+  }
+
+  let adjustment = 0;
+  for (const signal of Array.from(bestPerPlayer.values())) {
     const absChange = Math.abs(signal.pctChange);
     let nudge: number;
     if (absChange >= 0.30) {
