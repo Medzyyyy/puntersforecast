@@ -11,7 +11,7 @@ import crypto from "crypto";
  * Fire-and-forget helper — logs an admin/mod action to the audit log.
  * Never throws; failures are silently swallowed.
  */
-async function logAdminAction(opts: {
+export async function logAdminAction(opts: {
   performedBy: string;
   actionType: string;
   targetUserId?: string;
