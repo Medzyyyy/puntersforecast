@@ -56,6 +56,10 @@ export interface GhostBall {
   y: number;
   rotation: number;
   active: boolean;
+  // Client-side interpolated render positions — mutated each frame by the game loop
+  renderX?: number;
+  renderY?: number;
+  renderRotation?: number;
 }
 
 interface Props {
@@ -456,10 +460,26 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       const ghosts = ghostBallsRef.current;
       if (ghosts && ghosts.length > 0) {
         const ghostR = Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
+        // Lerp factor per frame: ~0.25 at 60fps means ≈97% catch-up within 4 frames (one update interval)
+        const GHOST_LERP = 0.25;
         for (const ghost of ghosts) {
+          // Snap render position on first appearance OR when ball resets to idle
+          if (ghost.renderX === undefined || !ghost.active) {
+            ghost.renderX = ghost.x;
+            ghost.renderY = ghost.y;
+            ghost.renderRotation = ghost.rotation;
+          } else {
+            ghost.renderX = ghost.renderX + (ghost.x - ghost.renderX) * GHOST_LERP;
+            ghost.renderY = ghost.renderY + (ghost.y - (ghost.renderY ?? ghost.y)) * GHOST_LERP;
+            // Lerp rotation via shortest angular path
+            let dr = ghost.rotation - ghost.renderRotation!;
+            while (dr >  Math.PI) dr -= 2 * Math.PI;
+            while (dr < -Math.PI) dr += 2 * Math.PI;
+            ghost.renderRotation = ghost.renderRotation! + dr * GHOST_LERP;
+          }
           ctx.globalAlpha = 0.65;
-          // ghost.x / ghost.y are normalized 0-1 fractions — scale to this canvas
-          drawBall(ctx, ghost.x * w, ghost.y * h, ghostR * 2, ghost.rotation);
+          // Use interpolated position for smooth rendering
+          drawBall(ctx, ghost.renderX * w, ghost.renderY! * h, ghostR * 2, ghost.renderRotation!);
         }
         ctx.globalAlpha = 1;
       }
@@ -777,11 +797,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       }
     }
 
-    // ── Emit ball position to room (throttled to ~15fps) ─────────────────────
+    // ── Emit ball position to room (throttled to ~20fps) ─────────────────────
     // Positions are normalized to 0-1 fractions so recipients can scale to their own canvas size
     if (onBallUpdateRef.current && ball) {
       const now = performance.now();
-      if (now - lastBallEmitRef.current >= 67) {
+      if (now - lastBallEmitRef.current >= 50) {
         lastBallEmitRef.current = now;
         onBallUpdateRef.current(ball.x / w, ball.y / h, ball.rotation, ball.active, stateRef.current.score);
       }
