@@ -579,6 +579,45 @@ export default function Admin() {
           </CardContent>
         </Card>
 
+        {/* Moderator Management — quick revoke panel for super admins */}
+        {currentUser?.isSuperAdmin && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="font-mono flex items-center gap-2">
+                <UserCog className="w-5 h-5" />
+                MODERATOR MANAGEMENT
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const mods = (roleHierarchy?.staff ?? []).filter(m => m.isModerator && !m.isAdmin);
+                if (mods.length === 0) {
+                  return <div className="font-mono text-xs text-muted-foreground">No active moderators.</div>;
+                }
+                return (
+                  <div className="space-y-2">
+                    {mods.map((mod) => (
+                      <div key={mod.id} className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0" data-testid={`row-mod-${mod.id}`}>
+                        <span className="font-mono text-sm">{mod.username}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="font-mono"
+                          onClick={() => toggleModeratorMutation.mutate(mod.id)}
+                          disabled={toggleModeratorMutation.isPending}
+                          data-testid={`button-revoke-mod-${mod.id}`}
+                        >
+                          Revoke Mod
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Audit Log */}
         <AuditLogSection />
 

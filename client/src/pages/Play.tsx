@@ -43,6 +43,7 @@ interface RoomData {
   max_players: number;
   status: string;
   expires_at: string;
+  game_mode?: string; // "classic" | "timed"
   creator_username?: string;
   entries?: RoomEntry[];
 }
@@ -69,9 +70,13 @@ interface InviteRoom {
   inviter?: string;
 }
 
+const TIMED_SECONDS = 60;
+
 export default function Play() {
   const [screen, setScreen] = useState<Screen>("attract");
   const [leaderTab, setLeaderTab] = useState<"alltime" | "today">("alltime");
+  const [modeTab, setModeTab] = useState<"classic" | "timed">("classic");
+  const [soloGameMode, setSoloGameMode] = useState<"classic" | "timed">("classic");
   const [finalScore, setFinalScore] = useState(0);
   const [roomSubmitted, setRoomSubmitted] = useState(false);
   const roomSubmittedRef = useRef(false);
@@ -276,14 +281,15 @@ export default function Play() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
 
-  // Leaderboard
+  // Leaderboard — filtered by mode (classic vs timed) and time tab (all time vs today)
   const { data: leaderboard = [], isLoading: lbLoading } = useQuery<LeaderboardEntry[]>({
-    queryKey: ["/api/arcade/leaderboard", leaderTab],
-    queryFn: () => fetch(buildUrl(`/api/arcade/leaderboard?tab=${leaderTab}`), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/arcade/leaderboard", leaderTab, modeTab],
+    queryFn: () => fetch(buildUrl(`/api/arcade/leaderboard?tab=${leaderTab}&mode=${modeTab}`), { credentials: "include" }).then(r => r.json()),
   });
 
   const { data: meData } = useQuery<{ best: number }>({
-    queryKey: ["/api/arcade/me"],
+    queryKey: ["/api/arcade/me", modeTab],
+    queryFn: () => fetch(buildUrl(`/api/arcade/me?mode=${modeTab}`), { credentials: "include" }).then(r => r.json()),
     enabled: isAuthenticated,
   });
 
@@ -353,9 +359,12 @@ export default function Play() {
     }
   };
 
+  // Room game mode chosen at creation time (separate from solo mode selection)
+  const [roomCreateMode, setRoomCreateMode] = useState<"classic" | "timed">("classic");
+
   // Create room mutation
   const createRoomMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/arcade/room", { maxPlayers: 6 }),
+    mutationFn: () => apiRequest("POST", "/api/arcade/room", { maxPlayers: 6, gameMode: roomCreateMode }),
     onSuccess: async (data) => {
       const room = await data.json() as RoomData;
       setRoomSubmitted(false);
@@ -424,19 +433,24 @@ export default function Play() {
     onError: () => toast({ title: "Failed to restart room", variant: "destructive" }),
   });
 
-  // Submit solo score
+  // Submit solo score — mode mirrors the game mode the user just played
   const submitSoloScore = useMutation({
-    mutationFn: (score: number) => apiRequest("POST", "/api/arcade/score", { score, mode: "solo" }),
+    mutationFn: ({ score, mode }: { score: number; mode: "classic" | "timed" }) =>
+      apiRequest("POST", "/api/arcade/score", { score, mode: mode === "timed" ? "timed" : "solo" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/arcade/leaderboard"] });
       queryClient.invalidateQueries({ queryKey: ["/api/arcade/me"] });
     },
   });
 
+  // soloGameModeRef so handleSoloGameEnd always reads the mode the user actually played
+  const soloGameModeRef = useRef<"classic" | "timed">("classic");
+  useEffect(() => { soloGameModeRef.current = soloGameMode; }, [soloGameMode]);
+
   const handleSoloGameEnd = (score: number) => {
     setFinalScore(score);
     setScreen("game-over");
-    if (isAuthenticated) submitSoloScore.mutate(score);
+    if (isAuthenticated) submitSoloScore.mutate({ score, mode: soloGameModeRef.current });
   };
 
   const handleRoomGameEnd = (score: number) => {
@@ -484,9 +498,16 @@ export default function Play() {
               <X className="w-4 h-4" />
             </Button>
             <span className="font-mono text-sm uppercase tracking-widest">Solo Game</span>
+            <span className="ml-auto font-mono text-xs border px-2 py-0.5 uppercase tracking-widest" data-testid="badge-solo-mode">
+              {soloGameMode === "timed" ? `${TIMED_SECONDS}s` : "Classic"}
+            </span>
           </div>
           <div className="flex-1 overflow-hidden">
-            <BasketballGame onGameEnd={handleSoloGameEnd} />
+            <BasketballGame
+              onGameEnd={handleSoloGameEnd}
+              gameMode={soloGameMode}
+              timeLimitSeconds={TIMED_SECONDS}
+            />
           </div>
         </div>
       </div>
@@ -508,6 +529,8 @@ export default function Play() {
               roomMode
               ghostBallsRef={ghostBallsRef}
               onBallUpdate={handleBallUpdate}
+              gameMode={(currentRoom?.game_mode === "timed" ? "timed" : "classic")}
+              timeLimitSeconds={TIMED_SECONDS}
             />
 
             {/* Mini scoreboard — top-left corner, live points during room play */}
@@ -621,6 +644,23 @@ export default function Play() {
           </div>
         )}
 
+        {/* Room mode selection */}
+        <div className="w-full max-w-xs">
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">Room Mode</p>
+          <div className="flex border">
+            <button
+              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest border-r transition-colors ${roomCreateMode === "classic" ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => setRoomCreateMode("classic")}
+              data-testid="button-room-mode-classic"
+            >Classic</button>
+            <button
+              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest transition-colors ${roomCreateMode === "timed" ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => setRoomCreateMode("timed")}
+              data-testid="button-room-mode-timed"
+            >{TIMED_SECONDS}s Timed</button>
+          </div>
+        </div>
+
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <Button
             className="w-full font-mono"
@@ -731,9 +771,14 @@ export default function Play() {
         <div className="text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-1">Room Lobby</p>
           <p className="font-mono text-3xl font-bold tracking-widest">{roomCode}</p>
-          <p className="font-mono text-xs text-muted-foreground mt-1">
-            {entryCount} / {currentRoom?.max_players ?? 6} players
-          </p>
+          <div className="flex items-center justify-center gap-2 mt-1">
+            <p className="font-mono text-xs text-muted-foreground">
+              {entryCount} / {currentRoom?.max_players ?? 6} players
+            </p>
+            <span className="font-mono text-xs border px-2 py-0.5 uppercase tracking-widest" data-testid="badge-room-mode">
+              {currentRoom?.game_mode === "timed" ? `${TIMED_SECONDS}s Timed` : "Classic"}
+            </span>
+          </div>
         </div>
         <div className="w-full max-w-xs border">
           {entries.length === 0 && (
@@ -894,8 +939,25 @@ export default function Play() {
         <div className="border p-6 text-center space-y-4">
           <div className="font-mono text-xs text-muted-foreground uppercase tracking-widest">PuntersForecast</div>
           <div className="font-mono text-3xl font-bold tracking-tight">HOOP SHOT</div>
+
+          {/* Mode selection */}
+          <div className="flex border">
+            <button
+              className={`flex-1 py-1.5 font-mono text-xs uppercase tracking-widest border-r transition-colors ${soloGameMode === "classic" ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => { setSoloGameMode("classic"); setModeTab("classic"); }}
+              data-testid="button-mode-classic"
+            >Classic</button>
+            <button
+              className={`flex-1 py-1.5 font-mono text-xs uppercase tracking-widest transition-colors ${soloGameMode === "timed" ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => { setSoloGameMode("timed"); setModeTab("timed"); }}
+              data-testid="button-mode-timed"
+            >{TIMED_SECONDS}s Timed</button>
+          </div>
+
           <div className="font-mono text-xs text-muted-foreground">
-            Swipe up to shoot · streak = moving hoop · 3 misses = game over
+            {soloGameMode === "timed"
+              ? `Score as many as you can in ${TIMED_SECONDS} seconds`
+              : "Swipe up to shoot · streak = moving hoop · 3 misses = game over"}
           </div>
           {meData && (
             <div className="font-mono text-xs text-muted-foreground">
@@ -909,7 +971,7 @@ export default function Play() {
               data-testid="button-start-game"
             >
               <PlayIcon className="w-4 h-4 mr-2" />
-              Start Game
+              {soloGameMode === "timed" ? `Start (${TIMED_SECONDS}s)` : "Start Game"}
             </Button>
             <Button
               variant="outline"
@@ -924,16 +986,30 @@ export default function Play() {
         </div>
 
         <div className="border">
+          {/* Mode tabs (Classic / Timed) */}
           <div className="flex border-b">
             <button
-              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest border-r transition-colors ${leaderTab === "alltime" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
+              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest border-r transition-colors ${modeTab === "classic" ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => setModeTab("classic")}
+              data-testid="tab-mode-classic"
+            >Classic</button>
+            <button
+              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest transition-colors ${modeTab === "timed" ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => setModeTab("timed")}
+              data-testid="tab-mode-timed"
+            >Timed</button>
+          </div>
+          {/* Time tabs (All Time / Today) */}
+          <div className="flex border-b">
+            <button
+              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest border-r transition-colors ${leaderTab === "alltime" ? "bg-foreground/80 text-background" : "text-muted-foreground hover:text-foreground"}`}
               onClick={() => setLeaderTab("alltime")}
               data-testid="tab-alltime"
             >
               All Time
             </button>
             <button
-              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest transition-colors ${leaderTab === "today" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
+              className={`flex-1 py-2 font-mono text-xs uppercase tracking-widest transition-colors ${leaderTab === "today" ? "bg-foreground/80 text-background" : "text-muted-foreground hover:text-foreground"}`}
               onClick={() => setLeaderTab("today")}
               data-testid="tab-today"
             >

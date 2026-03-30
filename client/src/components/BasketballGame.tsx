@@ -706,34 +706,40 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             }
           }
 
-          // ── Side exit: immediate miss ────────────────────────────────────────
+          // ── Side exit: miss (classic ends on MAX_MISSES; timed just resets) ──
           if (ball.x < -50 || ball.x > w + 50) {
             ball.missed  = true;
             ball.active  = false;
             state.streak = 0;
-            state.misses += 1;
-            if (state.misses >= MAX_MISSES) {
-              state.phase = "ended";
-              draw();
-              onGameEndRef.current(state.score);
-              return;
+            if (gameModeRef.current !== "timed") {
+              state.misses += 1;
+              if (state.misses >= MAX_MISSES) {
+                state.phase = "ended";
+                draw();
+                onGameEndRef.current(state.score);
+                return;
+              }
             }
             setTimeout(() => resetBall(), 350);
           }
 
-          // ── Floor contact: register miss + small bounce ──────────────────────
+          // ── Floor contact: miss + small bounce ───────────────────────────────
+          // Timed mode: no miss count, no game-over — just bounce and reset.
           if (!ball.missed && ball.y + ball.radius >= floorY) {
             if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
             ball.missed  = true;
             state.streak = 0;
-            state.misses += 1;
             // Play bounce sound
             const nowBnc = performance.now();
             if (nowBnc - bounceCooldownRef.current > 150) {
               bounceCooldownRef.current = nowBnc;
               playSound(bounceBufRef.current);
             }
-            if (state.misses >= MAX_MISSES) {
+            if (gameModeRef.current !== "timed") {
+              state.misses += 1;
+            }
+            const isLastMiss = gameModeRef.current !== "timed" && state.misses >= MAX_MISSES;
+            if (isLastMiss) {
               // Let ball settle briefly then end game
               ball.vy  = -Math.abs(ball.vy) * 0.25;
               ball.vx *= 0.5;
@@ -851,6 +857,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   // ── controls ─────────────────────────────────────────────────────────────────
 
   const startGame = useCallback(() => {
+    // Reset timed-mode refs before entering "playing" so the first physics frame
+    // reads a valid start time instead of 0 (which would compute a huge elapsed).
+    gameStartMsRef.current  = performance.now();
+    timeLeftMsRef.current   = timeLimitSecRef.current * 1000;
     stateRef.current = { score: 0, streak: 0, misses: 0, phase: "playing", hoopX: 0.5, hoopDir: 1, hoopSpeed: 0 };
     resetBall();
   }, [resetBall]);
