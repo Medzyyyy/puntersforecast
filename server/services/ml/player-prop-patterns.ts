@@ -25,6 +25,7 @@ export type StatType = 'points' | 'rebounds' | 'assists' | 'threes';
 
 export interface PlayerPropPattern {
   playerName: string;
+  teamSide: 'home' | 'away';
   statType: StatType;
   patternType: PatternType;
   seasonAvg: number;
@@ -329,6 +330,7 @@ async function analyzePlayer(
 
       patterns.push({
         playerName,
+        teamSide: isHomeTeam ? 'home' : 'away',
         statType: stat,
         patternType,
         seasonAvg,
@@ -362,6 +364,7 @@ async function analyzePlayer(
 
       patterns.push({
         playerName,
+        teamSide: isHomeTeam ? 'home' : 'away',
         statType: stat,
         patternType,
         seasonAvg: btb.restedAvg,
@@ -409,6 +412,7 @@ async function analyzePlayer(
 
       patterns.push({
         playerName,
+        teamSide: isHomeTeam ? 'home' : 'away',
         statType: stat,
         patternType,
         seasonAvg,
@@ -590,10 +594,13 @@ export async function getPlayerPropSignals(
  * first if you want per-signal logging to match the actual nudges applied.
  */
 export function dedupeSignals(signals: PlayerPropPattern[]): PlayerPropPattern[] {
-  // Key by direction+playerName so same-name players on opposing teams are not collapsed
+  // Key by teamSide+playerName for true per-player-per-team deduplication.
+  // This prevents same-name players on opposing teams from colliding, and also
+  // prevents a single player with conflicting-direction patterns (e.g., hot + away_decline)
+  // from contributing multiple nudges — only the strongest pattern survives.
   const bestPerPlayer = new Map<string, PlayerPropPattern>();
   for (const signal of signals) {
-    const key = `${signal.direction}::${signal.playerName}`;
+    const key = `${signal.teamSide}::${signal.playerName}`;
     const existing = bestPerPlayer.get(key);
     if (!existing || Math.abs(signal.pctChange) > Math.abs(existing.pctChange)) {
       bestPerPlayer.set(key, signal);
