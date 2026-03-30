@@ -200,8 +200,7 @@ export function registerAdminRoutes(app: Express) {
 
       const target = await storage.getUser(id);
       if (!target) return res.status(404).json({ error: "User not found" });
-      // Note: isSuperAdminTarget check not needed for unban (super admins cannot be banned)
-      // but we still verify the user exists before modifying
+      if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot modify a super admin account" });
       
       await storage.unbanUser(id);
       
