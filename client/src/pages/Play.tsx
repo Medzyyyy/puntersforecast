@@ -98,6 +98,8 @@ export default function Play() {
   // Ghost balls: other players' ball positions received via WS (never causes re-renders)
   const ghostBallsMapRef = useRef<Map<string, GhostBall>>(new Map());
   const ghostBallsRef = useRef<GhostBall[]>([]);
+  // Track previous WS connection state to detect false→true reconnect edges
+  const prevIsConnectedRef = useRef<boolean>(isConnected);
 
   // screenRef lets the poll interval read the current screen without being in its dep-array,
   // preventing a stale closure while also not recreating the interval on every render.
@@ -167,13 +169,15 @@ export default function Play() {
     }
   }, [lastMessage, screen, roomSubmitted, pollRoom, joinArcadeRoom]);
 
-  // Re-subscribe to the arcade room whenever the WebSocket reconnects.
-  // Mobile networks and screen lock can silently drop and re-establish the WS
-  // connection, wiping the server's arcadeRoomCode for this client.  The host
-  // is most affected (long lobby wait = more reconnect windows) — without this
-  // they receive no ghost ball updates from other players once the game starts.
+  // Re-subscribe to the arcade room when the WebSocket reconnects (false→true edge only).
+  // Mobile networks and screen lock can silently drop and re-establish the WS connection,
+  // wiping the server's arcadeRoomCode for this client.  The host is most affected
+  // (long lobby wait = more reconnect windows) — without this they receive no ghost
+  // ball updates from other players once the game starts.
   useEffect(() => {
-    if (!isConnected || !roomCode) return;
+    const wasDisconnected = !prevIsConnectedRef.current;
+    prevIsConnectedRef.current = isConnected;
+    if (!isConnected || !wasDisconnected || !roomCode) return;
     const inRoom = ["lobby", "playing-room", "room-results"].includes(screen);
     if (inRoom) joinArcadeRoom(roomCode);
   }, [isConnected, roomCode, screen, joinArcadeRoom]);
