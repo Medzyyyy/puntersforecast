@@ -38,6 +38,7 @@ import { eq, and, desc, sql, or } from "drizzle-orm";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
 import { calculateProjectedScores as calculateSpreadPredictionScores } from "./services/spread-prediction-service";
+import { getPlayerPropSignals, computePropEdgeAdjustment, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 
 interface ProjectedScores {
   homeScore: number;
@@ -1412,6 +1413,27 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   }
 
+  // PLAYER PROP SIGNALS — NBA only, fetched in parallel with historical odds
+  let propSignals: PropSignalsResult | null = null;
+  if (match.league === 'NBA') {
+    try {
+      propSignals = await getPlayerPropSignals(
+        homeTeam.id,
+        awayTeam.id,
+        homeTeam.name,
+        awayTeam.name,
+        new Date(match.startTime)
+      );
+      if (propSignals.activeSignals.length > 0) {
+        console.log(`[PROP-PATTERNS] ${propSignals.activeSignals.length} active player signals for ${homeTeam.name} vs ${awayTeam.name}: ${propSignals.activeSignals.map(s => `${s.playerName}(${s.patternType})`).join(', ')}`);
+      } else {
+        console.log(`[PROP-PATTERNS] No significant player patterns found (insufficient box score history)`);
+      }
+    } catch (err) {
+      console.error('[PROP-PATTERNS] Non-fatal error fetching prop signals:', err);
+    }
+  }
+
   // Historical odds - only for NBA/EPL
   const historicalOdds = oddsData && (match.league === 'NBA' || match.league === 'EPL')
     ? await getHistoricalOdds(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1825,8 +1847,10 @@ ${formatTeamMemories(homeTeamMemories, homeTeam.name)}${formatTeamMemories(awayT
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ` : '';
 
+  const propSignalsBlock = (propSignals && propSignals.promptBlock) ? `\n${propSignals.promptBlock}\n` : '';
+
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${teamMemoriesSection}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${propSignalsBlock}${teamMemoriesSection}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
@@ -2174,6 +2198,18 @@ Respond in this exact JSON format:
       console.log(`[PREDICTION ENGINE] 📊 Calibration applied: raw=${rawConfidencePct}% → calibrated=${calibratedConfidencePct}%`);
     } catch (error) {
       console.error("[PREDICTION ENGINE] Failed to apply calibration, using raw confidence:", error);
+    }
+
+    // PROP SIGNALS EDGE ADJUSTMENT — NBA only, applied after calibration
+    // Aligned player patterns sharpen the edge; conflicting ones flatten it (±5% cap)
+    const llmPick = parsed.pick === "HOME" ? "HOME" : "AWAY";
+    if (propSignals && propSignals.activeSignals.length > 0) {
+      const edgeAdj = computePropEdgeAdjustment(propSignals.activeSignals, llmPick);
+      if (edgeAdj !== 0) {
+        const before = calibratedConfidencePct;
+        calibratedConfidencePct = Math.max(35, Math.min(85, Math.round(calibratedConfidencePct + edgeAdj)));
+        console.log(`[PROP-PATTERNS] Edge adjustment: ${edgeAdj > 0 ? '+' : ''}${edgeAdj.toFixed(1)}% (${before}% → ${calibratedConfidencePct}%) — ${propSignals.activeSignals.length} aligned player signals`);
+      }
     }
 
     // Store extracted features for ML training (Phase 4)
