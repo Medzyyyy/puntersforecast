@@ -91,6 +91,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const ballRef           = useRef<Ball | null>(null);
   const ballImgRef        = useRef<HTMLImageElement | null>(null);
   const dragRef           = useRef({ startX: 0, startY: 0, active: false });
+  const currentPointerRef = useRef({ x: 0, y: 0 }); // current finger position during drag (for guide)
   const rafRef            = useRef<number>(0);
   const flashRef          = useRef<{ color: string; alpha: number } | null>(null);
   const netSwishRef       = useRef<number>(0);
@@ -397,6 +398,55 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     // Floor line
     drawFloor(ctx, w, floorY);
+
+    // ── Trajectory guide — dotted arc while player is dragging ───────────────
+    // Shown when: drag is active, ball is not yet in flight, game is active/idle.
+    // Dots are computed using the same velocity formula as shoot() so the guide
+    // matches actual ball flight exactly. Opacity and count grow with swipe distance.
+    if (dragRef.current.active && ball && !ball.active &&
+        (state.phase === "playing" || state.phase === "idle")) {
+      const { startX, startY } = dragRef.current;
+      const ex = currentPointerRef.current.x;
+      const ey = currentPointerRef.current.y;
+      const gdx = ex - startX;
+      const gdy = startY - ey; // positive = swiped upward
+
+      if (Math.abs(gdy) >= 15) {
+        const rimY_     = h - courtH * (1 - BB_TOP_RATIO - BB_HEIGHT_RATIO);
+        const distToRim = floorY - rimY_;
+        const gMinVy    = Math.sqrt(2 * GRAVITY * distToRim);
+        const gSwipeFrac = Math.min(1, Math.max(0, Math.abs(gdy) / (courtH * 0.5)));
+        const gPower    = 1.05 + gSwipeFrac * 0.35;
+
+        let sx  = ball.x;
+        let sy  = ball.y;
+        let svx = gdx * POWER_SCALE * 0.9;
+        let svy = -(gMinVy * gPower);
+
+        const DOT_COUNT  = 18;
+        const STEP_FRAMES = 4; // physics frames per dot
+        const maxAlpha  = 0.6 * Math.min(1, gSwipeFrac * 2); // fade in with swipe size
+
+        ctx.fillStyle = FG;
+        for (let i = 0; i < DOT_COUNT; i++) {
+          for (let s = 0; s < STEP_FRAMES; s++) {
+            svy += GRAVITY;
+            sx  += svx;
+            sy  += svy;
+          }
+          if (sy > floorY || sx < -20 || sx > w + 20) break;
+          // Dots fade out towards the end of the arc
+          const t = i / (DOT_COUNT - 1);
+          const alpha = maxAlpha * (1 - t * 0.65);
+          const radius = Math.max(1.5, 3.5 * (1 - t * 0.4));
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
 
     // ── Ghost balls (other players in room mode) ──────────────────────────────
     if (ghostBallsRef) {
@@ -752,7 +802,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const { startX, startY } = dragRef.current;
     const dx = endX - startX;
     const dy = startY - endY;
-    if (Math.abs(dy) < 5) return;
+    if (Math.abs(dy) < 15) return;
 
     // Screen-height-aware launch power so ball always arcs above the rim.
     // minVy = exact speed needed to reach rim height from floor (continuous kinematics).
@@ -770,7 +820,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     ball.active        = true;
     ball.launchY       = ball.y;
-    ball.vx            = dx * POWER_SCALE * 1.25 * 1.15;
+    ball.vx            = dx * POWER_SCALE * 0.9; // reduced from 1.25×1.15 — less wild on sideways nudges
     ball.vy            = -(minVy * power);
     // Estimate peak from kinematics so the size formula can use a single continuous curve
     ball.peakYEstimate = ball.launchY - (ball.vy * ball.vy) / (2 * GRAVITY);
@@ -779,14 +829,22 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
     // Game uses CSS pixel coords — no DPR scaling needed here
-    dragRef.current = {
-      startX: e.clientX - rect.left,
-      startY: e.clientY - rect.top,
-      active: true,
-    };
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    dragRef.current = { startX: x, startY: y, active: true };
+    currentPointerRef.current = { x, y };
     // Resume AudioContext on first user gesture (browsers suspend it until interaction)
     const ctx = audioCtxRef.current;
     if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+  }, []);
+
+  const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current.active) return;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    currentPointerRef.current = {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -834,6 +892,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       className="w-full touch-none cursor-crosshair select-none"
       style={{ display: "block" }}
       onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerLeave={onPointerUp}
       data-testid="canvas-basketball-game"
