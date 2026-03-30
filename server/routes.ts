@@ -7825,11 +7825,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return code;
   }
 
-  // GET /api/arcade/leaderboard?tab=alltime|today
+  // GET /api/arcade/leaderboard?tab=alltime|today&mode=classic|timed
   app.get('/api/arcade/leaderboard', async (req: any, res) => {
     try {
       const tab = (req.query.tab === 'today' ? 'today' : 'alltime') as 'alltime' | 'today';
-      const entries = await storage.getArcadeLeaderboard(tab);
+      const mode = (req.query.mode === 'timed' ? 'timed' : 'classic') as 'classic' | 'timed';
+      const entries = await storage.getArcadeLeaderboard(tab, mode);
       res.json(entries);
     } catch (error) {
       console.error('Arcade leaderboard error:', error);
@@ -7837,12 +7838,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // GET /api/arcade/me — personal best (requires auth)
+  // GET /api/arcade/me — personal best (requires auth)?mode=classic|timed
   app.get('/api/arcade/me', async (req: any, res) => {
     const userId: string | undefined = req.session?.userId;
     if (!userId) return res.status(401).json({ error: 'Login required' });
     try {
-      const best = await storage.getArcadePersonalBest(userId);
+      const mode = (req.query.mode === 'timed' ? 'timed' : 'classic') as 'classic' | 'timed';
+      const best = await storage.getArcadePersonalBest(userId, mode);
       res.json({ best });
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch personal best' });
@@ -7856,10 +7858,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { score, mode } = req.body as { score: unknown; mode: unknown };
       if (typeof score !== 'number' || score < 0 || score > 9999) return res.status(400).json({ error: 'Invalid score' });
-      const validModes = ['solo', 'room'];
-      const safeMode = validModes.includes(mode as string) ? (mode as string) : 'solo';
+      const validModes = ['classic', 'timed', 'solo', 'room'];
+      const safeMode = validModes.includes(mode as string) ? (mode as string) : 'classic';
       await storage.submitArcadeScore({ userId, score, mode: safeMode });
-      const best = await storage.getArcadePersonalBest(userId);
+      const modeForBest = safeMode === 'timed' ? 'timed' : 'classic';
+      const best = await storage.getArcadePersonalBest(userId, modeForBest);
       res.json({ ok: true, best });
     } catch (error) {
       console.error('Submit arcade score error:', error);
@@ -7872,17 +7875,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const userId: string | undefined = req.session?.userId;
     if (!userId) return res.status(401).json({ error: 'Login required' });
     try {
-      const { maxPlayers: rawMaxPlayers } = req.body as { maxPlayers?: unknown };
+      const { maxPlayers: rawMaxPlayers, gameMode: rawGameMode } = req.body as { maxPlayers?: unknown; gameMode?: unknown };
       const maxPlayers = typeof rawMaxPlayers === 'number'
         ? Math.min(6, Math.max(2, Math.round(rawMaxPlayers)))
         : 6;
+      const gameMode = rawGameMode === 'timed' ? 'timed' : 'classic';
       let roomCode = generateRoomCode();
       for (let i = 0; i < 5; i++) {
         const existing = await storage.getArcadeRoom(roomCode);
         if (!existing) break;
         roomCode = generateRoomCode();
       }
-      const room = await storage.createArcadeRoom({ creatorId: userId, roomCode, maxPlayers: maxPlayers ?? 6 });
+      const room = await storage.createArcadeRoom({ creatorId: userId, roomCode, maxPlayers: maxPlayers ?? 6, gameMode });
       await storage.joinArcadeRoom(room.id, userId);
       res.json(room);
     } catch (error) {
@@ -7951,7 +7955,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const entries = await storage.getArcadeRoomEntries(room.id);
       if (entries.length < 2) return res.status(400).json({ error: 'Need at least 2 players to start' });
       await storage.startArcadeRoom(room.id);
-      broadcastArcadeRoom(room.room_code, { type: 'arcade_room_start', roomCode: room.room_code });
+      broadcastArcadeRoom(room.room_code, { type: 'arcade_room_start', roomCode: room.room_code, gameMode: room.game_mode ?? 'classic' });
       res.json({ ok: true });
     } catch (error) {
       console.error('Start arcade room error:', error);
@@ -8000,7 +8004,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!isMember) return res.status(403).json({ error: 'Not a member of this room' });
       const { score } = req.body as { score: unknown };
       if (typeof score !== 'number' || score < 0) return res.status(400).json({ error: 'Invalid score' });
-      await storage.submitArcadeScore({ userId, score, mode: 'room', roomId: room.id });
+      const roomScoreMode = room.game_mode === 'timed' ? 'room-timed' : 'room-classic';
+      await storage.submitArcadeScore({ userId, score, mode: roomScoreMode, roomId: room.id });
       const updatedEntries = await storage.getArcadeRoomEntries(room.id);
       const updatedRoom = await storage.getArcadeRoomById(room.id);
       broadcastArcadeRoom(room.room_code, { type: 'arcade_room_update', room: { ...updatedRoom, entries: updatedEntries } });

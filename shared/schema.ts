@@ -1520,6 +1520,7 @@ export const arcadeRooms = pgTable("arcade_rooms", {
   roomCode: varchar("room_code", { length: 8 }).notNull().unique(),
   maxPlayers: integer("max_players").notNull().default(6),
   status: varchar("status").notNull().default("waiting"), // "waiting"|"playing"|"complete"
+  gameMode: varchar("game_mode").notNull().default("classic"), // "classic"|"timed"
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [

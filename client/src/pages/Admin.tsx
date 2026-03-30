@@ -652,7 +652,7 @@ export default function Admin() {
         </Card>
 
         {/* User List — only shown when a search is active */}
-        {searchTerm.trim() ? (
+        {searchTerm.trim() && (
         <Card>
           <CardHeader>
             <CardTitle className="font-mono">RESULTS ({filteredUsers.length})</CardTitle>

@@ -424,14 +424,14 @@ export interface IStorage {
   deleteCommunityPost(postId: string): Promise<void>;
 
   // Arcade
-  createArcadeRoom(data: { creatorId: string; roomCode: string; maxPlayers?: number }): Promise<any>;
+  createArcadeRoom(data: { creatorId: string; roomCode: string; maxPlayers?: number; gameMode?: string }): Promise<any>;
   getArcadeRoom(roomCode: string): Promise<any | undefined>;
   getArcadeRoomById(id: string): Promise<any | undefined>;
   joinArcadeRoom(roomId: string, userId: string): Promise<void>;
   getArcadeRoomEntries(roomId: string): Promise<any[]>;
   submitArcadeScore(data: { userId: string; score: number; mode: string; roomId?: string }): Promise<void>;
-  getArcadeLeaderboard(tab: 'alltime' | 'today'): Promise<any[]>;
-  getArcadePersonalBest(userId: string): Promise<number>;
+  getArcadeLeaderboard(tab: 'alltime' | 'today', mode?: 'classic' | 'timed'): Promise<any[]>;
+  getArcadePersonalBest(userId: string, mode?: 'classic' | 'timed'): Promise<number>;
   startArcadeRoom(roomId: string): Promise<void>;
   completeArcadeRoom(roomId: string): Promise<void>;
   resetArcadeRoom(roomId: string): Promise<void>;
@@ -3960,12 +3960,13 @@ export class DatabaseStorage implements IStorage {
 
   // ===== ARCADE IMPLEMENTATIONS =====
 
-  async createArcadeRoom(data: { creatorId: string; roomCode: string; maxPlayers?: number }): Promise<any> {
+  async createArcadeRoom(data: { creatorId: string; roomCode: string; maxPlayers?: number; gameMode?: string }): Promise<any> {
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const safeMode = data.gameMode === 'timed' ? 'timed' : 'classic';
     const res = await pool.query(
-      `INSERT INTO arcade_rooms (creator_id, room_code, max_players, status, expires_at)
-       VALUES ($1, $2, $3, 'waiting', $4) RETURNING *`,
-      [data.creatorId, data.roomCode, data.maxPlayers ?? 6, expiresAt]
+      `INSERT INTO arcade_rooms (creator_id, room_code, max_players, status, game_mode, expires_at)
+       VALUES ($1, $2, $3, 'waiting', $4, $5) RETURNING *`,
+      [data.creatorId, data.roomCode, data.maxPlayers ?? 6, safeMode, expiresAt]
     );
     return res.rows[0];
   }
@@ -4033,13 +4034,17 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async getArcadeLeaderboard(tab: 'alltime' | 'today'): Promise<any[]> {
+  async getArcadeLeaderboard(tab: 'alltime' | 'today', mode?: 'classic' | 'timed'): Promise<any[]> {
+    // Classic = classic/room-classic/solo/room (legacy). Timed = timed/room-timed.
+    const modeClause = mode === 'timed'
+      ? `AND s.mode IN ('timed', 'room-timed')`
+      : `AND s.mode IN ('classic', 'room-classic', 'solo', 'room')`;
     if (tab === 'today') {
       const res = await pool.query(
         `SELECT s.user_id, u.username, MAX(s.score) as best_score, u.rank
          FROM arcade_scores s
          LEFT JOIN users u ON u.id = s.user_id
-         WHERE s.created_at >= NOW() - INTERVAL '1 day'
+         WHERE s.created_at >= NOW() - INTERVAL '1 day' ${modeClause}
          GROUP BY s.user_id, u.username, u.rank
          ORDER BY best_score DESC LIMIT 20`
       );
@@ -4049,6 +4054,7 @@ export class DatabaseStorage implements IStorage {
         `SELECT s.user_id, u.username, MAX(s.score) as best_score, u.rank
          FROM arcade_scores s
          LEFT JOIN users u ON u.id = s.user_id
+         WHERE 1=1 ${modeClause}
          GROUP BY s.user_id, u.username, u.rank
          ORDER BY best_score DESC LIMIT 20`
       );
@@ -4056,9 +4062,12 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async getArcadePersonalBest(userId: string): Promise<number> {
+  async getArcadePersonalBest(userId: string, mode?: 'classic' | 'timed'): Promise<number> {
+    const modeClause = mode === 'timed'
+      ? `AND mode IN ('timed', 'room-timed')`
+      : `AND mode IN ('classic', 'room-classic', 'solo', 'room')`;
     const res = await pool.query(
-      `SELECT MAX(score) as best FROM arcade_scores WHERE user_id = $1`,
+      `SELECT MAX(score) as best FROM arcade_scores WHERE user_id = $1 ${modeClause}`,
       [userId]
     );
     return parseInt(res.rows[0]?.best ?? '0') || 0;

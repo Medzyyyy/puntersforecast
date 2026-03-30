@@ -17,6 +17,7 @@ interface GameState {
   hoopX: number;
   hoopDir: number;
   hoopSpeed: number;
+  timeLeft?: number; // ms remaining in timed mode (updated each frame)
 }
 
 interface Ball {
@@ -67,6 +68,8 @@ interface Props {
   roomMode?: boolean;
   ghostBallsRef?: RefObject<GhostBall[]>;
   onBallUpdate?: (x: number, y: number, rotation: number, active: boolean, score: number) => void;
+  gameMode?: "classic" | "timed";
+  timeLimitSeconds?: number;
 }
 
 const GRAVITY         = 0.42;
@@ -85,7 +88,7 @@ const BOARD_TO_RIM_RATIO = 3.0;  // board is 3× the rim width (proportional)
 const BB_HEIGHT_RATIO   = 0.22;
 const BB_TOP_RATIO      = 0.06;
 
-const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, onBallUpdate }: Props) {
+const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, onBallUpdate, gameMode = "classic", timeLimitSeconds = 60 }: Props) {
   const canvasRef   = useRef<HTMLCanvasElement>(null);
   const stateRef    = useRef<GameState>({
     score: 0, streak: 0, misses: 0,
@@ -114,6 +117,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const onBallUpdateRef = useRef(onBallUpdate);
   useEffect(() => { onGameEndRef.current    = onGameEnd;    }, [onGameEnd]);
   useEffect(() => { onBallUpdateRef.current = onBallUpdate; }, [onBallUpdate]);
+  // Timed mode refs — stored as refs to avoid gameLoop recreation on prop change
+  const gameModeRef      = useRef<"classic" | "timed">(gameMode);
+  const timeLimitSecRef  = useRef<number>(timeLimitSeconds);
+  const gameStartMsRef   = useRef<number>(0);
+  const timeLeftMsRef    = useRef<number>(timeLimitSeconds * 1000);
+  useEffect(() => { gameModeRef.current     = gameMode;         }, [gameMode]);
+  useEffect(() => { timeLimitSecRef.current = timeLimitSeconds; }, [timeLimitSeconds]);
   const { theme }   = useTheme();
 
   const isDark = theme === "dark";
@@ -478,8 +488,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             ghost.renderRotation = ghost.renderRotation! + dr * GHOST_LERP;
           }
           ctx.globalAlpha = 0.65;
-          // Use interpolated position for smooth rendering
-          drawBall(ctx, ghost.renderX * w, ghost.renderY! * h, ghostR * 2, ghost.renderRotation!);
+          // Use interpolated position for smooth rendering.
+          // Y is stored as (ball.y - rimY) / w so we invert: rimY + renderY * w
+          drawBall(ctx, ghost.renderX * w, L.rimY + ghost.renderY! * w, ghostR, ghost.renderRotation!);
         }
         ctx.globalAlpha = 1;
       }
@@ -572,16 +583,28 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       ctx.globalAlpha = 1;
     }
 
-    // Miss indicators (top-right)
-    for (let i = 0; i < MAX_MISSES; i++) {
-      const filled = i < state.misses;
-      ctx.strokeStyle = FG;
-      ctx.lineWidth   = 1.5;
-      ctx.globalAlpha = filled ? 0.9 : 0.22;
-      ctx.strokeRect(w - 18 - i * 16, 12, 10, 10);
-      if (filled) { ctx.fillStyle = FG; ctx.fillRect(w - 17 - i * 16, 13, 8, 8); }
+    // Timed mode: countdown clock instead of miss dots
+    if (gameModeRef.current === "timed") {
+      const secsLeft = Math.ceil(timeLeftMsRef.current / 1000);
+      const urgent   = secsLeft <= 10;
+      ctx.fillStyle   = urgent ? "#e63c3c" : FG;
+      ctx.globalAlpha = urgent ? 1.0 : 0.85;
+      ctx.font        = `bold 13px 'Courier New', monospace`;
+      ctx.textAlign   = "right";
+      ctx.fillText(`${secsLeft}s`, w - 10, 24);
+      ctx.globalAlpha = 1;
+    } else {
+      // Classic mode: miss indicators (top-right)
+      for (let i = 0; i < MAX_MISSES; i++) {
+        const filled = i < state.misses;
+        ctx.strokeStyle = FG;
+        ctx.lineWidth   = 1.5;
+        ctx.globalAlpha = filled ? 0.9 : 0.22;
+        ctx.strokeRect(w - 18 - i * 16, 12, 10, 10);
+        if (filled) { ctx.fillStyle = FG; ctx.fillRect(w - 17 - i * 16, 13, 8, 8); }
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
 
     // Score display
     const scoreY = L.bbBottom + (floorY - L.bbBottom) * 0.35;
@@ -610,6 +633,18 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const floorY = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
 
     if (runPhysics && state.phase === "playing") {
+
+      // ── Timed mode: update countdown and end game when it hits zero ──────────
+      if (gameModeRef.current === "timed") {
+        const elapsed = performance.now() - gameStartMsRef.current;
+        timeLeftMsRef.current = Math.max(0, timeLimitSecRef.current * 1000 - elapsed);
+        if (timeLeftMsRef.current === 0) {
+          state.phase = "ended";
+          draw();
+          onGameEndRef.current(state.score);
+          return;
+        }
+      }
 
       if (ball && ball.active) {
         ball.vy       += GRAVITY;
@@ -798,12 +833,14 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     }
 
     // ── Emit ball position to room (throttled to ~20fps) ─────────────────────
-    // Positions are normalized to 0-1 fractions so recipients can scale to their own canvas size
+    // X is normalised by width (0-1).  Y is stored as (ball.y - rimY) / w so ghost
+    // receivers can reconstruct it as rimY + y * w, making it canvas-size-independent.
     if (onBallUpdateRef.current && ball) {
       const now = performance.now();
       if (now - lastBallEmitRef.current >= 50) {
         lastBallEmitRef.current = now;
-        onBallUpdateRef.current(ball.x / w, ball.y / h, ball.rotation, ball.active, stateRef.current.score);
+        const emitLayout = getHoopLayout();
+        onBallUpdateRef.current(ball.x / w, (ball.y - emitLayout.rimY) / w, ball.rotation, ball.active, stateRef.current.score);
       }
     }
 
