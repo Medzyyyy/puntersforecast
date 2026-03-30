@@ -589,6 +589,36 @@ export function registerAdminRoutes(app: Express) {
     }
   });
 
+  // ─── Role Hierarchy ──────────────────────────────────────────────────────
+
+  /**
+   * GET /api/admin/role-hierarchy — returns all super admins, admins, and mods (admin only)
+   */
+  app.get("/api/admin/role-hierarchy", isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const allPrivileged = await db
+        .select({
+          id: users.id,
+          username: users.username,
+          displayName: users.displayName,
+          isSuperAdmin: users.isSuperAdmin,
+          isAdmin: users.isAdmin,
+          isModerator: users.isModerator,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(
+          sql`${users.isSuperAdmin} = true OR ${users.isAdmin} = true OR ${users.isModerator} = true`
+        )
+        .orderBy(desc(users.isSuperAdmin), desc(users.isAdmin), desc(users.isModerator), users.username);
+
+      res.json({ staff: allPrivileged });
+    } catch (error) {
+      console.error("Error fetching role hierarchy:", error);
+      res.status(500).json({ error: "Failed to fetch role hierarchy" });
+    }
+  });
+
   // ─── Invite Code Routes ──────────────────────────────────────────────────
 
   /**

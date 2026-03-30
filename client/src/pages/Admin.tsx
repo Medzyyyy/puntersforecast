@@ -106,6 +106,19 @@ export default function Admin() {
     queryKey: ['/api/achievements'],
   });
 
+  interface StaffMember {
+    id: string;
+    username: string;
+    displayName: string | null;
+    isSuperAdmin: boolean;
+    isAdmin: boolean;
+    isModerator: boolean;
+    createdAt: string;
+  }
+  const { data: roleHierarchy } = useQuery<{ staff: StaffMember[] }>({
+    queryKey: ['/api/admin/role-hierarchy'],
+  });
+
   const grantPremiumMutation = useMutation({
     mutationFn: async ({ userId, months }: { userId: string; months: number }) => {
       let expiresAt: string | null = null;
@@ -395,6 +408,7 @@ export default function Admin() {
   }
 
   return (
+    <>
     <div className="min-h-screen bg-background p-4 sm:p-6">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
@@ -524,6 +538,52 @@ export default function Admin() {
                 </div>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Role Hierarchy */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="font-mono flex items-center gap-2">
+              <Crown className="w-5 h-5" />
+              STAFF ROLE HIERARCHY
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!roleHierarchy ? (
+              <div className="font-mono text-xs text-muted-foreground">Loading...</div>
+            ) : roleHierarchy.staff.length === 0 ? (
+              <div className="font-mono text-xs text-muted-foreground">No staff members found.</div>
+            ) : (
+              <div className="space-y-2">
+                {roleHierarchy.staff.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0"
+                    data-testid={`row-staff-${member.id}`}
+                  >
+                    <span className="font-mono text-sm font-semibold">{member.username}</span>
+                    <div className="flex gap-1 flex-wrap justify-end">
+                      {member.isSuperAdmin && (
+                        <Badge className="font-mono text-xs bg-purple-600 text-white no-default-hover-elevate" data-testid={`badge-superadmin-${member.id}`}>
+                          SUPER ADMIN
+                        </Badge>
+                      )}
+                      {member.isAdmin && !member.isSuperAdmin && (
+                        <Badge className="font-mono text-xs bg-red-600 text-white no-default-hover-elevate" data-testid={`badge-admin-${member.id}`}>
+                          ADMIN
+                        </Badge>
+                      )}
+                      {member.isModerator && (
+                        <Badge className="font-mono text-xs bg-blue-600 text-white no-default-hover-elevate" data-testid={`badge-mod-${member.id}`}>
+                          MOD
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -1189,6 +1249,7 @@ export default function Admin() {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    </>
   );
 }
 
