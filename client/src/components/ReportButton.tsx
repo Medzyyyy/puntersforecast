@@ -48,28 +48,25 @@ export function ReportButton({ contentType, contentId, matchId, size = "sm" }: R
     }
     setSubmitting(true);
     try {
-      const res = await apiRequest("POST", "/api/reports", {
+      await apiRequest("POST", "/api/reports", {
         contentType,
         contentId,
         matchId,
         reason: selectedReason,
       });
-      if (res.status === 409) {
-        toast({ title: "Already reported", description: "You have already reported this content." });
-        setReported(true);
-        setOpen(false);
-        return;
-      }
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to submit report");
-      }
       toast({ title: "Report submitted", description: "Moderators will review it shortly." });
       setReported(true);
       setOpen(false);
       setSelectedReason(null);
     } catch (err: any) {
-      toast({ title: "Error", description: err.message || "Failed to submit report", variant: "destructive" });
+      // apiRequest throws with message "409: ..." for duplicate reports
+      if (err?.message?.startsWith("409")) {
+        toast({ title: "Already reported", description: "You have already reported this content." });
+        setReported(true);
+        setOpen(false);
+      } else {
+        toast({ title: "Error", description: err.message || "Failed to submit report", variant: "destructive" });
+      }
     } finally {
       setSubmitting(false);
     }

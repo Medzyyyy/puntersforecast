@@ -3,7 +3,7 @@ import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants } from "@shared/schema";
+import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams } from "@shared/schema";
 import { eq, isNotNull, desc, sql, and, gte, lte, lt } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -983,6 +983,7 @@ export function registerAdminRoutes(app: Express) {
         isBanned: u.isBanned,
         bannedReason: u.bannedReason,
         stars: u.stars,
+        rank: u.rank,
         createdAt: u.createdAt,
       })));
     } catch (error) {
@@ -1213,13 +1214,20 @@ export function registerAdminRoutes(app: Express) {
     try {
       const { id: targetUserId } = req.params;
 
-      // Last 10 picks
-      const userPicksList = await db
-        .select({ id: picks.id, matchId: picks.matchId, choice: picks.choice, createdAt: picks.createdAt })
-        .from(picks)
-        .where(eq(picks.userId, targetUserId))
-        .orderBy(desc(picks.createdAt))
-        .limit(10);
+      // Last 10 picks with match context (raw SQL to allow double-join on teams)
+      const picksRaw = await db.execute(sql`
+        SELECT p.id, p.match_id AS "matchId", p.choice, p.is_correct AS "isCorrect", p.created_at AS "createdAt",
+               ht.name AS "homeTeamName", at.name AS "awayTeamName",
+               m.official_result AS "officialResult", m.league
+        FROM picks p
+        LEFT JOIN matches m ON m.id = p.match_id
+        LEFT JOIN teams ht ON ht.id = m.home_team_id
+        LEFT JOIN teams at ON at.id = m.away_team_id
+        WHERE p.user_id = ${targetUserId}
+        ORDER BY p.created_at DESC
+        LIMIT 10
+      `);
+      const userPicksList = picksRaw.rows as any[];
 
       // Last 10 social posts (non-deleted)
       const posts = await db
@@ -1237,15 +1245,23 @@ export function registerAdminRoutes(app: Express) {
         .orderBy(desc(communityPosts.createdAt))
         .limit(10);
 
-      // Last 10 chat messages
-      const chatMessages = await db
-        .select({ id: messages.id, text: messages.text, threadId: messages.threadId, createdAt: messages.createdAt })
-        .from(messages)
-        .where(and(eq(messages.userId, targetUserId), sql`${messages.kind} != 'SYSTEM'`))
-        .orderBy(desc(messages.createdAt))
-        .limit(10);
+      // Last 10 chat messages with match context via matches.room_thread_id
+      const chatRaw = await db.execute(sql`
+        SELECT msg.id, msg.text, msg.thread_id AS "threadId", msg.created_at AS "createdAt",
+               m.id AS "matchId", ht.name AS "homeTeamName", at.name AS "awayTeamName", m.league
+        FROM messages msg
+        LEFT JOIN matches m ON m.room_thread_id = msg.thread_id
+        LEFT JOIN teams ht ON ht.id = m.home_team_id
+        LEFT JOIN teams at ON at.id = m.away_team_id
+        WHERE msg.user_id = ${targetUserId}
+          AND msg.kind != 'SYSTEM'
+        ORDER BY msg.created_at DESC
+        LIMIT 10
+      `);
+      const chatMessages = chatRaw.rows as any[];
 
-      // DM aggregate stats: count DMs sent + unique recipients
+      // DM aggregate stats (last 30 days): count DMs sent + unique recipients
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
       const dmStats = await db.execute(sql`
         SELECT
           COUNT(m.id)::int AS sent_count,
@@ -1255,6 +1271,7 @@ export function registerAdminRoutes(app: Express) {
         JOIN thread_participants tp ON tp.thread_id = t.id AND tp.user_id != ${targetUserId}
         WHERE m.user_id = ${targetUserId}
           AND m.kind = 'USER'
+          AND m.created_at >= ${thirtyDaysAgo}::timestamptz
       `);
       const dmRow = (dmStats.rows as any[])[0] || {};
 

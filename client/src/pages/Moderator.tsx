@@ -83,6 +83,7 @@ interface UserSearchResult {
   isBanned: boolean;
   bannedReason: string | null;
   stars: number;
+  rank: string | null;
   createdAt: string;
 }
 
@@ -220,10 +221,10 @@ export default function Moderator() {
   const pendingReportCount = pendingReportsData?.pagination?.total ?? 0;
 
   interface UserActivity {
-    picks: { id: string; matchId: string; choice: string; isCorrect: boolean | null; createdAt: string }[];
+    picks: { id: string; matchId: string; choice: string; isCorrect: boolean | null; createdAt: string; homeTeamName: string | null; awayTeamName: string | null; officialResult: string | null; league: string | null }[];
     posts: { id: string; content: string; createdAt: string; isAnonymous: boolean }[];
     communityPosts: { id: string; content: string; createdAt: string }[];
-    chatMessages: { id: string; text: string; threadId: string; createdAt: string }[];
+    chatMessages: { id: string; text: string; threadId: string; createdAt: string; matchId: string | null; homeTeamName: string | null; awayTeamName: string | null; league: string | null }[];
     dmStats: { sentCount: number; uniqueRecipients: number };
   }
 
@@ -737,6 +738,19 @@ export default function Moderator() {
                               Content ID: {report.contentId} (content may have been deleted)
                             </p>
                           )}
+                          {report.contentType === "chat_message" && report.matchId && (
+                            <div>
+                              <a
+                                href={`/match-chat/${report.matchId}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-xs text-blue-500 underline"
+                                data-testid={`link-view-match-chat-${report.id}`}
+                              >
+                                View full match chat
+                              </a>
+                            </div>
+                          )}
                           {report.contentType === "chat_message" && report.contextMessages && report.contextMessages.length > 0 && (
                             <div className="border border-border p-2 space-y-1 bg-muted/20">
                               <p className="font-mono text-xs font-bold uppercase text-muted-foreground mb-1">Message Context</p>
@@ -874,7 +888,7 @@ export default function Moderator() {
                                 {u.isBanned && <Badge variant="destructive" className="font-mono text-xs">BANNED</Badge>}
                               </div>
                               <div className="font-mono text-xs text-muted-foreground">
-                                {u.email} · {u.stars} stars · Joined {new Date(u.createdAt).toLocaleDateString()}
+                                {u.email} · {u.stars} stars · Rank: {u.rank || "—"} · Joined {new Date(u.createdAt).toLocaleDateString()}
                               </div>
                               {u.isBanned && u.bannedReason && (
                                 <div className="font-mono text-xs text-destructive">
@@ -949,9 +963,23 @@ export default function Moderator() {
                                       <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Recent Picks ({userActivity.picks.length})</p>
                                       <div className="space-y-1">
                                         {userActivity.picks.map((p) => (
-                                          <div key={p.id} className="font-mono text-xs flex gap-2">
-                                            <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
-                                            <span className="font-bold">{p.choice}</span>
+                                          <div key={p.id} className="font-mono text-xs space-y-0.5">
+                                            <div className="flex gap-2 items-center">
+                                              <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
+                                              {p.league && <span className="text-muted-foreground">[{p.league}]</span>}
+                                              {p.homeTeamName && p.awayTeamName && (
+                                                <span className="font-bold">{p.homeTeamName} vs {p.awayTeamName}</span>
+                                              )}
+                                            </div>
+                                            <div className="flex gap-2 items-center ml-4">
+                                              <span>Pick: <span className="font-bold">{p.choice}</span></span>
+                                              {p.isCorrect !== null && (
+                                                <span className={p.isCorrect ? "text-green-600 font-bold" : "text-destructive font-bold"}>
+                                                  {p.isCorrect ? "CORRECT" : "WRONG"}
+                                                </span>
+                                              )}
+                                              {p.officialResult && <span className="text-muted-foreground">Result: {p.officialResult}</span>}
+                                            </div>
                                           </div>
                                         ))}
                                       </div>
@@ -989,9 +1017,16 @@ export default function Moderator() {
                                       <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Recent Chat Messages ({userActivity.chatMessages.length})</p>
                                       <div className="space-y-1">
                                         {userActivity.chatMessages.map((m) => (
-                                          <div key={m.id} className="font-mono text-xs">
-                                            <span className="text-muted-foreground">{new Date(m.createdAt).toLocaleDateString()}</span>
-                                            <span className="ml-2">{m.text.slice(0, 80)}{m.text.length > 80 ? "..." : ""}</span>
+                                          <div key={m.id} className="font-mono text-xs space-y-0.5">
+                                            <div className="flex gap-2 text-muted-foreground">
+                                              <span>{new Date(m.createdAt).toLocaleDateString()}</span>
+                                              {m.homeTeamName && m.awayTeamName ? (
+                                                <span>{m.homeTeamName} vs {m.awayTeamName} {m.league ? `[${m.league}]` : ""}</span>
+                                              ) : (
+                                                <span>DM or general thread</span>
+                                              )}
+                                            </div>
+                                            <div className="ml-4">{m.text.slice(0, 100)}{m.text.length > 100 ? "..." : ""}</div>
                                           </div>
                                         ))}
                                       </div>
