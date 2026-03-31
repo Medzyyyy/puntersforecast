@@ -16,6 +16,7 @@ import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-job
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { applyCalibratedProb } from "./services/ml/calibration";
+import { computeSeason } from "./services/ml/metrics";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
@@ -601,10 +602,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Compute calibrated v3.0-analytics confidence (server-side isotonic regression) — gated
       let confidenceV3Pct: number | null = null;
       if (showConfidenceData && prediction.analyticsWinProb != null) {
-        const md = new Date(randomMatch.startTime);
-        const yr = md.getFullYear();
-        const mo = md.getMonth() + 1;
-        const season = mo >= 8 ? `${yr}-${String((yr + 1) % 100).padStart(2, '0')}` : `${yr - 1}-${String(yr % 100).padStart(2, '0')}`;
+        const season = computeSeason(new Date(randomMatch.startTime));
         const calibrated = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
         confidenceV3Pct = Math.round(calibrated * 100);
       }
@@ -5442,11 +5440,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Compute calibrated v3.0-analytics confidence for MatchDetail display (gated)
       let overviewConfidenceV3Pct: number | null = null;
       if (overviewShowConfidence && prediction?.analyticsWinProb != null) {
-        const omd = new Date(match.startTime);
-        const oyr = omd.getFullYear();
-        const omo = omd.getMonth() + 1;
-        const oseason = omo >= 8 ? `${oyr}-${String((oyr + 1) % 100).padStart(2, '0')}` : `${oyr - 1}-${String(oyr % 100).padStart(2, '0')}`;
-        const cal = await applyCalibratedProb('v3.0-analytics', oseason, prediction.analyticsWinProb);
+        const cal = await applyCalibratedProb('v3.0-analytics', computeSeason(new Date(match.startTime)), prediction.analyticsWinProb);
         overviewConfidenceV3Pct = Math.round(cal * 100);
       }
 
@@ -6466,9 +6460,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         try {
           const { logRawPrediction } = await import("./services/ml/metrics");
           const matchForLog = await storage.getMatch(matchId);
-          const mts = matchForLog?.startTime ? new Date(matchForLog.startTime) : new Date();
-          const myr = mts.getFullYear(); const mmo = mts.getMonth() + 1;
-          const mseason = mmo >= 8 ? `${myr}-${String((myr + 1) % 100).padStart(2, '0')}` : `${myr - 1}-${String(myr % 100).padStart(2, '0')}`;
+          const mseason = computeSeason(matchForLog?.startTime ? new Date(matchForLog.startTime) : new Date());
           await logRawPrediction(matchId, 'v3.0-analytics', mseason, prediction.analyticsWinProb, null);
         } catch (mlErr) { console.warn('[ADMIN GEN] Failed to log v3 pRaw:', mlErr); }
       }
@@ -6574,10 +6566,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (prediction.analyticsWinProb != null) {
             try {
               const { logRawPrediction } = await import("./services/ml/metrics");
-              const rts = new Date(match.startTime);
-              const ryr = rts.getFullYear(); const rmo = rts.getMonth() + 1;
-              const rseason = rmo >= 8 ? `${ryr}-${String((ryr + 1) % 100).padStart(2, '0')}` : `${ryr - 1}-${String(ryr % 100).padStart(2, '0')}`;
-              await logRawPrediction(match.id, 'v3.0-analytics', rseason, prediction.analyticsWinProb, null);
+              await logRawPrediction(match.id, 'v3.0-analytics', computeSeason(new Date(match.startTime)), prediction.analyticsWinProb, null);
             } catch (mlErr) { console.warn('[ADMIN REGEN] Failed to log v3 pRaw:', mlErr); }
           }
           
@@ -6854,10 +6843,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             if (prediction.analyticsWinProb != null) {
               try {
                 const { logRawPrediction } = await import("./services/ml/metrics");
-                const fts = new Date(match.startTime);
-                const fyr = fts.getFullYear(); const fmo = fts.getMonth() + 1;
-                const fseason = fmo >= 8 ? `${fyr}-${String((fyr + 1) % 100).padStart(2, '0')}` : `${fyr - 1}-${String(fyr % 100).padStart(2, '0')}`;
-                await logRawPrediction(match.id, 'v3.0-analytics', fseason, prediction.analyticsWinProb, null);
+                await logRawPrediction(match.id, 'v3.0-analytics', computeSeason(new Date(match.startTime)), prediction.analyticsWinProb, null);
               } catch (mlErr) { console.warn('[ADMIN FORCE] Failed to log v3 pRaw:', mlErr); }
             }
 

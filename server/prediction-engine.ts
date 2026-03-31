@@ -2486,11 +2486,9 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
       // Log v3.0-analytics pRaw at generation time (yActual=null — will be set when match is graded)
       if (prediction.analyticsWinProb != null) {
         try {
-          const { logRawPrediction } = await import('./services/ml/metrics');
-          const matchDate = new Date(); // Use now since match hasn't started yet
-          const year = matchDate.getFullYear();
-          const month = matchDate.getMonth() + 1;
-          const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
+          const { logRawPrediction, computeSeason } = await import('./services/ml/metrics');
+          const batchMatch = await storage.getMatch(matchId);
+          const season = computeSeason(batchMatch?.startTime ? new Date(batchMatch.startTime) : new Date());
           await logRawPrediction(matchId, 'v3.0-analytics', season, prediction.analyticsWinProb, null);
           console.log(`[PREDICTION ENGINE] Logged v3.0-analytics pRaw=${prediction.analyticsWinProb.toFixed(3)} at generation time`);
         } catch (mlErr) {
