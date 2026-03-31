@@ -757,7 +757,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           </div>
           {showConfidence && (
             <div className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-confidence-pct">
-              {data.prediction.confidencePct}% confidence
+              {(data.prediction as any).confidenceV3Pct ?? data.prediction.confidencePct}% confidence
             </div>
           )}
         </div>

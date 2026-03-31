@@ -15,6 +15,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
+import { applyCalibratedProb } from "./services/ml/calibration";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
@@ -591,6 +592,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Compute live factor weights for this match
       const factorWeights = await getFactorWeightsForMatch(randomMatch.startTime);
+
+      // Compute calibrated v3.0-analytics confidence (server-side isotonic regression)
+      let confidenceV3Pct: number | null = null;
+      if (prediction.analyticsWinProb != null) {
+        const md = new Date(randomMatch.startTime);
+        const yr = md.getFullYear();
+        const mo = md.getMonth() + 1;
+        const season = mo >= 8 ? `${yr}-${String((yr + 1) % 100).padStart(2, '0')}` : `${yr - 1}-${String(yr % 100).padStart(2, '0')}`;
+        const calibrated = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
+        confidenceV3Pct = Math.round(calibrated * 100);
+      }
       
       // Community stats are now public once n≥10 picks exist (shown before and after picking)
       res.json({
@@ -607,6 +619,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           rawConfidencePct: prediction.rawConfidencePct,
+          analyticsWinProb: prediction.analyticsWinProb ?? null,
+          confidenceV3Pct, // Calibrated v3.0-analytics confidence %
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
           factorWeights, // Live factor weights for this match
@@ -5410,6 +5424,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const edge = edgeParts.length > 0 ? edgeParts.join('; ') : 'Closely matched teams — could go either way';
 
+      // Compute calibrated v3.0-analytics confidence for MatchDetail display
+      let overviewConfidenceV3Pct: number | null = null;
+      if (prediction?.analyticsWinProb != null) {
+        const omd = new Date(match.startTime);
+        const oyr = omd.getFullYear();
+        const omo = omd.getMonth() + 1;
+        const oseason = omo >= 8 ? `${oyr}-${String((oyr + 1) % 100).padStart(2, '0')}` : `${oyr - 1}-${String(oyr % 100).padStart(2, '0')}`;
+        const cal = await applyCalibratedProb('v3.0-analytics', oseason, prediction.analyticsWinProb);
+        overviewConfidenceV3Pct = Math.round(cal * 100);
+      }
+
       res.json({
         match: {
           id: match.id,
@@ -5428,6 +5453,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           analyticsWinProb: prediction.analyticsWinProb ?? null, // v3.0-analytics ELO-derived probability (0-1)
+          confidenceV3Pct: overviewConfidenceV3Pct, // Calibrated v3.0-analytics %
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis ?? null,
           projectedHomeScore: spread?.predictedHomeScore ?? null,
@@ -6417,6 +6443,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const prediction = await generatePrediction(matchId);
       await storage.createPrediction(prediction);
 
+      // Log v3.0-analytics pRaw at generation time
+      if (prediction.analyticsWinProb != null) {
+        try {
+          const { logRawPrediction } = await import("./services/ml/metrics");
+          const matchForLog = await storage.getMatch(matchId);
+          const mts = matchForLog?.startTime ? new Date(matchForLog.startTime) : new Date();
+          const myr = mts.getFullYear(); const mmo = mts.getMonth() + 1;
+          const mseason = mmo >= 8 ? `${myr}-${String((myr + 1) % 100).padStart(2, '0')}` : `${myr - 1}-${String(myr % 100).padStart(2, '0')}`;
+          await logRawPrediction(matchId, 'v3.0-analytics', mseason, prediction.analyticsWinProb, null);
+        } catch (mlErr) { console.warn('[ADMIN GEN] Failed to log v3 pRaw:', mlErr); }
+      }
+
       await storage.updateCommunityCounter(matchId, {
         agreeCount: 0,
         disagreeCount: 0,
@@ -6513,6 +6551,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Regenerate prediction
           const prediction = await generatePrediction(match.id);
           await storage.createPrediction(prediction);
+
+          // Log v3.0-analytics pRaw at generation time
+          if (prediction.analyticsWinProb != null) {
+            try {
+              const { logRawPrediction } = await import("./services/ml/metrics");
+              const rts = new Date(match.startTime);
+              const ryr = rts.getFullYear(); const rmo = rts.getMonth() + 1;
+              const rseason = rmo >= 8 ? `${ryr}-${String((ryr + 1) % 100).padStart(2, '0')}` : `${ryr - 1}-${String(ryr % 100).padStart(2, '0')}`;
+              await logRawPrediction(match.id, 'v3.0-analytics', rseason, prediction.analyticsWinProb, null);
+            } catch (mlErr) { console.warn('[ADMIN REGEN] Failed to log v3 pRaw:', mlErr); }
+          }
           
           // Reset community counter
           await storage.updateCommunityCounter(match.id, {
@@ -6782,6 +6831,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             const prediction = await generatePrediction(match.id);
             await storage.createPrediction(prediction);
+
+            // Log v3.0-analytics pRaw at generation time
+            if (prediction.analyticsWinProb != null) {
+              try {
+                const { logRawPrediction } = await import("./services/ml/metrics");
+                const fts = new Date(match.startTime);
+                const fyr = fts.getFullYear(); const fmo = fts.getMonth() + 1;
+                const fseason = fmo >= 8 ? `${fyr}-${String((fyr + 1) % 100).padStart(2, '0')}` : `${fyr - 1}-${String(fyr % 100).padStart(2, '0')}`;
+                await logRawPrediction(match.id, 'v3.0-analytics', fseason, prediction.analyticsWinProb, null);
+              } catch (mlErr) { console.warn('[ADMIN FORCE] Failed to log v3 pRaw:', mlErr); }
+            }
+
             generated++;
             
             console.log(`[ADMIN] ✓ Generated: ${homeTeam?.name} vs ${awayTeam?.name} - ${prediction.machinePick}`);
@@ -8386,7 +8447,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const calibrationPoints = Number(calibRows[0]?.count ?? 0);
       const isTrained = calibrationPoints > 0;
 
-      // Compute simple accuracy: among samples, what % did pRaw > 0.5 match yActual?
+      // Compute simple accuracy: among GRADED samples, what % did pRaw > 0.5 match yActual?
       let accuracy: number | null = null;
       if (sampleCount > 0) {
         const accRows = await db
@@ -8395,19 +8456,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
             total: sql<number>`COUNT(*)`,
           })
           .from(modelPredictionsRaw)
-          .where(eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'));
+          .where(
+            and(
+              eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'),
+              sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+            )
+          );
         if (accRows[0] && Number(accRows[0].total) > 0) {
           accuracy = Math.round((Number(accRows[0].correct) / Number(accRows[0].total)) * 1000) / 10;
         }
       }
 
-      // Brier score
+      // Brier score (graded samples only)
       let brierScore: number | null = null;
       if (sampleCount > 0) {
         const brierRows = await db
           .select({ brier: sql<number>`AVG(POWER(p_raw - CASE WHEN y_actual = true THEN 1.0 ELSE 0.0 END, 2))` })
           .from(modelPredictionsRaw)
-          .where(eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'));
+          .where(
+            and(
+              eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'),
+              sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+            )
+          );
         if (brierRows[0]?.brier != null) {
           brierScore = Math.round(Number(brierRows[0].brier) * 1000) / 1000;
         }

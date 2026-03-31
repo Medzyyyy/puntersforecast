@@ -22,7 +22,8 @@ interface OverviewData {
   prediction: {
     machinePick: string;
     confidencePct: number;
-    analyticsWinProb: number | null; // v3.0-analytics ELO-derived home win probability (0-1)
+    analyticsWinProb: number | null;
+    confidenceV3Pct: number | null; // Calibrated v3.0-analytics confidence (isotonic regression applied)
     rationaleBullets: string[] | null;
     fullAnalysis: string | null;
     projectedHomeScore: number | null;
@@ -214,10 +215,13 @@ export default function MatchDetail() {
 
   // Confidence display is gated: only super admin can see until the system is trained and made public
   const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
-  // Use analyticsWinProb (v3.0-analytics ELO-derived probability) when available, fall back to confidencePct
-  const confidenceDisplayPct = prediction?.analyticsWinProb != null
-    ? Math.round(prediction.analyticsWinProb * 100)
-    : prediction?.confidencePct ?? null;
+  // Use calibrated v3.0-analytics confidence (server-side isotonic regression applied to analyticsWinProb)
+  // Falls back to raw analyticsWinProb*100 then confidencePct if calibration not available
+  const confidenceDisplayPct = prediction?.confidenceV3Pct != null
+    ? prediction.confidenceV3Pct
+    : prediction?.analyticsWinProb != null
+      ? Math.round(prediction.analyticsWinProb * 100)
+      : prediction?.confidencePct ?? null;
 
   return (
     <div className="min-h-screen bg-background">
