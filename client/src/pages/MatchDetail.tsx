@@ -88,19 +88,25 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel }: {
 
   return (
     <div className="w-full">
-      {/* Tug-of-war bar: 50% of container width, centered. Center tick is fixed at midpoint. */}
-      <div className="w-1/2 mx-auto relative h-5 flex overflow-hidden">
-        <div
-          className={`h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-          style={{ width: `${homePct}%` }}
-          data-testid="split-bar-home"
-        />
-        <div
-          className={`h-full transition-all flex-1 ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-          data-testid="split-bar-away"
-        />
-        {/* Center tick — fixed at the bar midpoint, marks where 50/50 falls */}
-        <div className="absolute inset-y-0 left-1/2 w-px bg-background z-10 pointer-events-none" />
+      <div className="w-1/2 mx-auto relative h-5 flex">
+        {/* Left half-lane: home grows rightward toward center (right-aligned) */}
+        <div className="w-1/2 h-full flex justify-end overflow-hidden">
+          <div
+            className={`h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+            style={{ width: `${homePct}%` }}
+            data-testid="split-bar-home"
+          />
+        </div>
+        {/* Right half-lane: away grows leftward toward center (left-aligned) */}
+        <div className="w-1/2 h-full flex justify-start overflow-hidden">
+          <div
+            className={`h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+            style={{ width: `${awayPct}%` }}
+            data-testid="split-bar-away"
+          />
+        </div>
+        {/* Center tick — fixed anchor at bar midpoint, marks the 50/50 equal point */}
+        <div className="absolute inset-y-0 left-1/2 -translate-x-px w-0.5 bg-muted-foreground/50 z-10 pointer-events-none" />
       </div>
       <div className="w-1/2 mx-auto flex justify-between mt-1">
         <span className="font-mono text-xs text-muted-foreground">{homeLabel}</span>
