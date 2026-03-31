@@ -21,7 +21,7 @@ interface OverviewData {
   prediction: {
     machinePick: string;
     confidencePct: number;
-    rationaleBullets: string[];
+    rationaleBullets: string[] | null;
     fullAnalysis: string | null;
     projectedHomeScore: number | null;
     projectedAwayScore: number | null;
@@ -287,11 +287,11 @@ export default function MatchDetail() {
               </div>
 
               {/* Rationale bullets */}
-              {prediction.rationaleBullets.length > 0 && (
+              {(prediction.rationaleBullets ?? []).length > 0 && (
                 <div>
                   <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">KEY FACTORS</div>
                   <ul className="space-y-1.5">
-                    {prediction.rationaleBullets.map((bullet, i) => (
+                    {(prediction.rationaleBullets ?? []).map((bullet, i) => (
                       <li key={i} className="flex items-start gap-2 font-mono text-xs">
                         <span className="text-muted-foreground/50 shrink-0 mt-0.5">›</span>
                         <span data-testid={`text-bullet-${i}`}>{bullet}</span>
