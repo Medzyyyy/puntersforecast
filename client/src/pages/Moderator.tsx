@@ -42,6 +42,7 @@ interface ChatMessage {
   id: string;
   threadId: string;
   userId: string | null;
+  senderId: string | null;
   kind: string;
   text: string;
   isGuest: boolean;
@@ -50,6 +51,7 @@ interface ChatMessage {
   createdAt: string;
   username: string;
   displayName: string | null;
+  isBanned: boolean;
 }
 
 interface ContentReport {
@@ -58,12 +60,16 @@ interface ContentReport {
   reporterUsername: string;
   contentType: string;
   contentId: string;
+  matchId: string | null;
   reason: string;
   status: string;
   reviewedBy: string | null;
   reviewerUsername: string | null;
   reviewedAt: string | null;
   createdAt: string;
+  contentSnippet: string | null;
+  contentAuthorId: string | null;
+  contentAuthorUsername: string | null;
 }
 
 interface UserSearchResult {
@@ -92,6 +98,7 @@ export default function Moderator() {
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [userSearchInput, setUserSearchInput] = useState("");
   const [banReason, setBanReason] = useState<Record<string, string>>({});
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
   const isMod = user?.isModerator || user?.isAdmin;
 
@@ -198,16 +205,50 @@ export default function Moderator() {
     enabled: activeSection === "users" && isMod && userSearchQuery.trim().length >= 2,
   });
 
-  const reviewReportMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: "reviewed" | "dismissed" }) => {
-      const res = await apiRequest("PATCH", `/api/admin/reports/${id}`, { status });
+  // Pending report count for badge (always loaded when mod is logged in)
+  const { data: pendingReportsData } = useQuery<{ reports: ContentReport[]; pagination: { total: number } }>({
+    queryKey: ["/api/admin/reports", "pending", 1],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/admin/reports?status=pending&page=1`);
+      if (!res.ok) return { reports: [], pagination: { total: 0 } };
       return res.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/reports"] });
-      toast({ title: "Report updated" });
+    enabled: !!isMod,
+    refetchInterval: 60000,
+  });
+  const pendingReportCount = pendingReportsData?.pagination?.total ?? 0;
+
+  interface UserActivity {
+    picks: { id: string; matchId: string; pick: string; isCorrect: boolean | null; createdAt: string }[];
+    posts: { id: string; content: string; createdAt: string; isAnonymous: boolean }[];
+    communityPosts: { id: string; content: string; createdAt: string }[];
+    chatMessages: { id: string; text: string; threadId: string; createdAt: string }[];
+  }
+
+  const { data: userActivity, isLoading: activityLoading } = useQuery<UserActivity>({
+    queryKey: ["/api/admin/users", expandedUserId, "activity"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/admin/users/${expandedUserId}/activity`);
+      if (!res.ok) throw new Error("Failed to fetch activity");
+      return res.json();
     },
-    onError: () => toast({ title: "Failed to update report", variant: "destructive" }),
+    enabled: !!expandedUserId && activeSection === "users" && isMod,
+  });
+
+  const reviewReportMutation = useMutation({
+    mutationFn: async ({ id, status, deleteContent }: { id: string; status: "reviewed" | "dismissed"; deleteContent?: boolean }) => {
+      const res = await apiRequest("PATCH", `/api/admin/reports/${id}`, { status, deleteContent: !!deleteContent });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to update report");
+      }
+      return res.json();
+    },
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/reports"] });
+      toast({ title: vars.deleteContent ? "Content deleted and report dismissed" : "Report updated" });
+    },
+    onError: (err: any) => toast({ title: err.message || "Failed to update report", variant: "destructive" }),
   });
 
   const banUserMutation = useMutation({
@@ -403,6 +444,11 @@ export default function Moderator() {
           >
             <Flag className="w-4 h-4 mr-2" />
             REPORTS
+            {pendingReportCount > 0 && (
+              <Badge variant="destructive" className="ml-2 font-mono text-xs px-1.5 py-0" data-testid="badge-pending-reports">
+                {pendingReportCount}
+              </Badge>
+            )}
           </Button>
           <Button
             variant={activeSection === "users" ? "default" : "outline"}
@@ -477,13 +523,13 @@ export default function Moderator() {
           <div className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="font-mono text-sm">SELECT MATCH CHAT</CardTitle>
+                <CardTitle className="font-mono text-sm">TODAY'S MATCH CHATS</CardTitle>
               </CardHeader>
               <CardContent>
                 {chatsLoading ? (
                   <div className="font-mono text-sm text-muted-foreground py-2">Loading chats...</div>
                 ) : !matchChats || matchChats.length === 0 ? (
-                  <div className="font-mono text-sm text-muted-foreground py-2">No active match chats found</div>
+                  <div className="font-mono text-sm text-muted-foreground py-2">No match chats today yet.</div>
                 ) : (
                   <div className="space-y-2">
                     {matchChats.map((match) => (
@@ -527,31 +573,80 @@ export default function Moderator() {
                       {chatMessages.map((msg) => (
                         <div
                           key={msg.id}
-                          className="border border-border p-3 flex items-start justify-between gap-3"
+                          className="border border-border p-3 space-y-2"
                           data-testid={`msg-row-${msg.id}`}
                         >
-                          <div className="flex-1 space-y-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-bold">
-                                {msg.postAsRole ? `[${msg.postAsRole.toUpperCase()}] ` : ""}{msg.username}
-                                {msg.isGuest && <Badge variant="outline" className="text-xs ml-1">GUEST</Badge>}
-                              </span>
-                              <span className="font-mono text-xs text-muted-foreground">
-                                {new Date(msg.createdAt).toLocaleString()}
-                              </span>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex-1 space-y-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-xs font-bold">
+                                  {msg.postAsRole ? `[${msg.postAsRole.toUpperCase()}] ` : ""}{msg.username}
+                                </span>
+                                {msg.isGuest && <Badge variant="outline" className="font-mono text-xs">GUEST</Badge>}
+                                {msg.isBanned && <Badge variant="destructive" className="font-mono text-xs">BANNED</Badge>}
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {new Date(msg.createdAt).toLocaleString()}
+                                </span>
+                              </div>
+                              <div className="font-mono text-sm break-words">{msg.text}</div>
                             </div>
-                            <div className="font-mono text-sm break-words">{msg.text}</div>
+                            <div className="flex gap-1.5 shrink-0">
+                              {msg.kind !== "SYSTEM" && (
+                                <Button
+                                  size="icon"
+                                  variant="destructive"
+                                  onClick={() => deleteMessageMutation.mutate(msg.id)}
+                                  disabled={deleteMessageMutation.isPending}
+                                  data-testid={`button-delete-msg-${msg.id}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              )}
+                            </div>
                           </div>
-                          {msg.kind !== "SYSTEM" && (
-                            <Button
-                              size="icon"
-                              variant="destructive"
-                              onClick={() => deleteMessageMutation.mutate(msg.id)}
-                              disabled={deleteMessageMutation.isPending}
-                              data-testid={`button-delete-msg-${msg.id}`}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                          {msg.senderId && !msg.isGuest && msg.kind !== "SYSTEM" && (
+                            <div className="flex gap-2 flex-wrap pt-1">
+                              {!msg.isBanned ? (
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    placeholder="Ban reason..."
+                                    value={banReason[msg.senderId] || ""}
+                                    onChange={(e) => setBanReason(prev => ({ ...prev, [msg.senderId!]: e.target.value }))}
+                                    className="font-mono text-xs h-7 w-36"
+                                    data-testid={`input-chat-ban-reason-${msg.id}`}
+                                  />
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="font-mono text-xs text-destructive border-destructive h-7"
+                                    onClick={() => {
+                                      if (!banReason[msg.senderId!]?.trim()) {
+                                        toast({ title: "Enter a ban reason", variant: "destructive" });
+                                        return;
+                                      }
+                                      banUserMutation.mutate({ id: msg.senderId!, reason: banReason[msg.senderId!] });
+                                    }}
+                                    disabled={banUserMutation.isPending}
+                                    data-testid={`button-chat-ban-${msg.id}`}
+                                  >
+                                    <UserX className="w-3 h-3 mr-1" />
+                                    Ban Sender
+                                  </Button>
+                                </div>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="font-mono text-xs h-7"
+                                  onClick={() => unbanUserMutation.mutate(msg.senderId!)}
+                                  disabled={unbanUserMutation.isPending}
+                                  data-testid={`button-chat-unban-${msg.id}`}
+                                >
+                                  <UserCheck className="w-3 h-3 mr-1" />
+                                  Unban Sender
+                                </Button>
+                              )}
+                            </div>
                           )}
                         </div>
                       ))}
@@ -595,12 +690,12 @@ export default function Moderator() {
               ) : (
                 <div className="space-y-0 divide-y divide-border">
                   {reportsData.reports.map((report) => (
-                    <div key={report.id} className="px-4 py-3 space-y-2" data-testid={`report-row-${report.id}`}>
+                    <div key={report.id} className="px-4 py-3 space-y-3" data-testid={`report-row-${report.id}`}>
                       <div className="flex items-start justify-between gap-3 flex-wrap">
-                        <div className="space-y-1 min-w-0">
+                        <div className="space-y-1.5 min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <Badge variant="outline" className="font-mono text-xs capitalize">
-                              {report.contentType.replace("_", " ")}
+                              {report.contentType.replace(/_/g, " ")}
                             </Badge>
                             <Badge
                               variant="outline"
@@ -615,20 +710,38 @@ export default function Moderator() {
                               {report.status.toUpperCase()}
                             </Badge>
                             <span className="font-mono text-xs text-muted-foreground">
-                              by {report.reporterUsername} · {new Date(report.createdAt).toLocaleString()}
+                              Reported by {report.reporterUsername} · {new Date(report.createdAt).toLocaleString()}
                             </span>
                           </div>
-                          <p className="font-mono text-sm">{report.reason}</p>
-                          <p className="font-mono text-xs text-muted-foreground">
-                            Content ID: <span className="font-bold">{report.contentId}</span>
-                          </p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs font-bold">Reason:</span>
+                            <span className="font-mono text-xs">{report.reason}</span>
+                          </div>
+                          {report.contentAuthorUsername && (
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs text-muted-foreground">Author:</span>
+                              <span className="font-mono text-xs font-bold">{report.contentAuthorUsername}</span>
+                            </div>
+                          )}
+                          {report.contentSnippet && (
+                            <div className="border border-border p-2 bg-muted/30">
+                              <p className="font-mono text-xs text-muted-foreground break-words line-clamp-3">
+                                "{report.contentSnippet}"
+                              </p>
+                            </div>
+                          )}
+                          {!report.contentSnippet && (
+                            <p className="font-mono text-xs text-muted-foreground italic">
+                              Content ID: {report.contentId} (content may have been deleted)
+                            </p>
+                          )}
                         </div>
                         {report.status === "pending" && (
-                          <div className="flex gap-2 shrink-0">
+                          <div className="flex flex-col gap-2 shrink-0 items-end">
                             <Button
                               size="sm"
                               variant="outline"
-                              className="font-mono text-xs"
+                              className="font-mono text-xs w-full"
                               onClick={() => reviewReportMutation.mutate({ id: report.id, status: "reviewed" })}
                               disabled={reviewReportMutation.isPending}
                               data-testid={`button-review-report-${report.id}`}
@@ -637,8 +750,19 @@ export default function Moderator() {
                             </Button>
                             <Button
                               size="sm"
+                              variant="outline"
+                              className="font-mono text-xs w-full text-destructive border-destructive"
+                              onClick={() => reviewReportMutation.mutate({ id: report.id, status: "dismissed", deleteContent: true })}
+                              disabled={reviewReportMutation.isPending}
+                              data-testid={`button-delete-dismiss-report-${report.id}`}
+                            >
+                              <Trash2 className="w-3 h-3 mr-1" />
+                              Delete &amp; Dismiss
+                            </Button>
+                            <Button
+                              size="sm"
                               variant="ghost"
-                              className="font-mono text-xs text-muted-foreground"
+                              className="font-mono text-xs w-full text-muted-foreground"
                               onClick={() => reviewReportMutation.mutate({ id: report.id, status: "dismissed" })}
                               disabled={reviewReportMutation.isPending}
                               data-testid={`button-dismiss-report-${report.id}`}
@@ -724,14 +848,23 @@ export default function Moderator() {
                                 </div>
                               )}
                             </div>
-                            <div className="flex gap-2 shrink-0">
+                            <div className="flex gap-2 shrink-0 flex-wrap">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="font-mono text-xs"
+                                onClick={() => setExpandedUserId(expandedUserId === u.id ? null : u.id)}
+                                data-testid={`button-activity-${u.id}`}
+                              >
+                                {expandedUserId === u.id ? "Hide" : "Activity"}
+                              </Button>
                               {!u.isBanned && !u.isAdmin && !u.isModerator && !u.isSuperAdmin && (
                                 <div className="flex items-center gap-2">
                                   <Input
                                     placeholder="Ban reason..."
                                     value={banReason[u.id] || ""}
                                     onChange={(e) => setBanReason(prev => ({ ...prev, [u.id]: e.target.value }))}
-                                    className="font-mono text-xs w-40"
+                                    className="font-mono text-xs w-36"
                                     data-testid={`input-ban-reason-${u.id}`}
                                   />
                                   <Button
@@ -768,6 +901,75 @@ export default function Moderator() {
                               )}
                             </div>
                           </div>
+
+                          {expandedUserId === u.id && (
+                            <div className="border-t border-border pt-3 space-y-3">
+                              {activityLoading ? (
+                                <div className="font-mono text-xs text-muted-foreground">Loading activity...</div>
+                              ) : !userActivity ? (
+                                <div className="font-mono text-xs text-muted-foreground">No activity data.</div>
+                              ) : (
+                                <div className="space-y-3">
+                                  {userActivity.picks.length > 0 && (
+                                    <div>
+                                      <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Recent Picks ({userActivity.picks.length})</p>
+                                      <div className="space-y-1">
+                                        {userActivity.picks.map((p) => (
+                                          <div key={p.id} className="font-mono text-xs flex gap-2">
+                                            <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
+                                            <span className="font-bold">{p.choice}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {userActivity.posts.length > 0 && (
+                                    <div>
+                                      <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Recent Social Posts ({userActivity.posts.length})</p>
+                                      <div className="space-y-1">
+                                        {userActivity.posts.map((p) => (
+                                          <div key={p.id} className="font-mono text-xs">
+                                            <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
+                                            {p.isAnonymous && <span className="ml-1 italic">[anon]</span>}
+                                            <span className="ml-2">{p.content.slice(0, 80)}{p.content.length > 80 ? "..." : ""}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {userActivity.communityPosts.length > 0 && (
+                                    <div>
+                                      <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Recent Community Posts ({userActivity.communityPosts.length})</p>
+                                      <div className="space-y-1">
+                                        {userActivity.communityPosts.map((p) => (
+                                          <div key={p.id} className="font-mono text-xs">
+                                            <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
+                                            <span className="ml-2">{p.content.slice(0, 80)}{p.content.length > 80 ? "..." : ""}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {userActivity.chatMessages.length > 0 && (
+                                    <div>
+                                      <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Recent Chat Messages ({userActivity.chatMessages.length})</p>
+                                      <div className="space-y-1">
+                                        {userActivity.chatMessages.map((m) => (
+                                          <div key={m.id} className="font-mono text-xs">
+                                            <span className="text-muted-foreground">{new Date(m.createdAt).toLocaleDateString()}</span>
+                                            <span className="ml-2">{m.text.slice(0, 80)}{m.text.length > 80 ? "..." : ""}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {userActivity.picks.length === 0 && userActivity.posts.length === 0 && userActivity.communityPosts.length === 0 && userActivity.chatMessages.length === 0 && (
+                                    <div className="font-mono text-xs text-muted-foreground">No recent activity found.</div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

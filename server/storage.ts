@@ -456,7 +456,7 @@ export interface IStorage {
   getAdminActionLog(opts: { limit: number; offset: number; performedBy?: string; actionType?: string }): Promise<{ entries: AdminActionLog[]; total: number }>;
 
   // Content reports
-  createContentReport(data: { reporterId: string; contentType: string; contentId: string; reason: string }): Promise<ContentReport>;
+  createContentReport(data: { reporterId: string; contentType: string; contentId: string; matchId?: string; reason: string }): Promise<ContentReport>;
   hasUserReported(reporterId: string, contentType: string, contentId: string): Promise<boolean>;
   getContentReports(opts: { status?: string; limit?: number; offset?: number }): Promise<{ reports: ContentReport[]; total: number }>;
   updateContentReport(id: string, data: { status: string; reviewedBy: string }): Promise<ContentReport | undefined>;
@@ -4263,11 +4263,12 @@ export class DatabaseStorage implements IStorage {
     return { entries, total: countResult[0]?.count ?? 0 };
   }
 
-  async createContentReport(data: { reporterId: string; contentType: string; contentId: string; reason: string }): Promise<ContentReport> {
+  async createContentReport(data: { reporterId: string; contentType: string; contentId: string; matchId?: string; reason: string }): Promise<ContentReport> {
     const [report] = await db.insert(contentReports).values({
       reporterId: data.reporterId,
       contentType: data.contentType,
       contentId: data.contentId,
+      matchId: data.matchId || null,
       reason: data.reason,
       status: "pending",
     }).returning();

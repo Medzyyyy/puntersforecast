@@ -1580,6 +1580,7 @@ export const contentReports = pgTable("content_reports", {
   reporterId: varchar("reporter_id").notNull().references(() => users.id),
   contentType: varchar("content_type").notNull(), // "social_post" | "community_post" | "chat_message"
   contentId: varchar("content_id").notNull(),
+  matchId: varchar("match_id"), // for chat_message reports: the match id for context
   reason: text("reason").notNull(),
   status: varchar("status").notNull().default("pending"), // "pending" | "reviewed" | "dismissed"
   reviewedBy: varchar("reviewed_by").references(() => users.id),

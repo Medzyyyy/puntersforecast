@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -14,18 +13,22 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
+const REPORT_REASONS = ["Spam", "Harassment", "Misinformation", "Inappropriate", "Other"] as const;
+type ReportReason = typeof REPORT_REASONS[number];
+
 interface ReportButtonProps {
   contentType: "social_post" | "community_post" | "chat_message";
   contentId: string;
+  matchId?: string;
   size?: "sm" | "default";
 }
 
-export function ReportButton({ contentType, contentId, size = "sm" }: ReportButtonProps) {
+export function ReportButton({ contentType, contentId, matchId, size = "sm" }: ReportButtonProps) {
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
+  const [selectedReason, setSelectedReason] = useState<ReportReason | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reported, setReported] = useState(false);
 
@@ -39,8 +42,8 @@ export function ReportButton({ contentType, contentId, size = "sm" }: ReportButt
   };
 
   const handleSubmit = async () => {
-    if (!reason.trim() || reason.trim().length < 3) {
-      toast({ title: "Please enter a reason", variant: "destructive" });
+    if (!selectedReason) {
+      toast({ title: "Select a reason", variant: "destructive" });
       return;
     }
     setSubmitting(true);
@@ -48,7 +51,8 @@ export function ReportButton({ contentType, contentId, size = "sm" }: ReportButt
       const res = await apiRequest("POST", "/api/reports", {
         contentType,
         contentId,
-        reason: reason.trim(),
+        matchId,
+        reason: selectedReason,
       });
       if (res.status === 409) {
         toast({ title: "Already reported", description: "You have already reported this content." });
@@ -63,7 +67,7 @@ export function ReportButton({ contentType, contentId, size = "sm" }: ReportButt
       toast({ title: "Report submitted", description: "Moderators will review it shortly." });
       setReported(true);
       setOpen(false);
-      setReason("");
+      setSelectedReason(null);
     } catch (err: any) {
       toast({ title: "Error", description: err.message || "Failed to submit report", variant: "destructive" });
     } finally {
@@ -71,47 +75,60 @@ export function ReportButton({ contentType, contentId, size = "sm" }: ReportButt
     }
   };
 
+  if (reported) {
+    return (
+      <span
+        className="font-mono text-xs text-muted-foreground/60 flex items-center gap-1 px-2 h-7 select-none"
+        data-testid={`report-submitted-${contentType}-${contentId}`}
+      >
+        <Flag className="w-3 h-3" />
+        Reported
+      </span>
+    );
+  }
+
   return (
     <>
       <Button
         size={size}
         variant="ghost"
-        className={`h-7 px-2 ${reported ? "text-muted-foreground/40" : "text-muted-foreground hover:text-destructive"}`}
+        className="h-7 px-2 text-muted-foreground hover:text-destructive"
         onClick={handleClick}
-        disabled={reported}
-        title={reported ? "Already reported" : "Report this content"}
+        title="Report this content"
         data-testid={`button-report-${contentType}-${contentId}`}
       >
         <Flag className="w-3.5 h-3.5" />
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-xs">
           <DialogHeader>
-            <DialogTitle className="font-mono">Report Content</DialogTitle>
+            <DialogTitle className="font-mono text-sm">Report Content</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <p className="text-sm font-mono text-muted-foreground">
-              Briefly explain why this content violates community rules.
-            </p>
-            <Textarea
-              placeholder="e.g. Spam, harassment, inappropriate content..."
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              maxLength={500}
-              rows={3}
-              className="resize-none font-mono text-sm"
-              data-testid="textarea-report-reason"
-            />
-            <p className="text-xs font-mono text-muted-foreground text-right">{reason.length}/500</p>
+          <div className="space-y-2">
+            <p className="text-xs font-mono text-muted-foreground">Why are you reporting this?</p>
+            {REPORT_REASONS.map((reason) => (
+              <button
+                key={reason}
+                className={`w-full text-left font-mono text-sm px-3 py-2 border transition-colors ${
+                  selectedReason === reason
+                    ? "border-foreground bg-muted"
+                    : "border-border hover-elevate"
+                }`}
+                onClick={() => setSelectedReason(reason)}
+                data-testid={`report-reason-${reason.toLowerCase()}`}
+              >
+                {reason}
+              </button>
+            ))}
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setSelectedReason(null); }}>Cancel</Button>
             <Button
               size="sm"
               variant="destructive"
               onClick={handleSubmit}
-              disabled={submitting || reason.trim().length < 3}
+              disabled={submitting || !selectedReason}
               data-testid="button-report-submit"
             >
               {submitting ? "Submitting..." : "Submit Report"}

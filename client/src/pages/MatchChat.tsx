@@ -350,7 +350,7 @@ export default function MatchChat() {
                   </div>
                   {currentUser && currentUser.id !== msg.userId && !currentUser.isAdmin && !currentUser.isModerator && (
                     <div className="shrink-0">
-                      <ReportButton contentType="chat_message" contentId={msg.id} />
+                      <ReportButton contentType="chat_message" contentId={msg.id} matchId={params?.matchId} />
                     </div>
                   )}
                 </div>

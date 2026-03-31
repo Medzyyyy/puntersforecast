@@ -3,8 +3,8 @@ import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users, adminActionLog } from "@shared/schema";
-import { eq, isNotNull, desc, sql, and, gte } from "drizzle-orm";
+import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports } from "@shared/schema";
+import { eq, isNotNull, desc, sql, and, gte, lte, lt } from "drizzle-orm";
 import crypto from "crypto";
 
 /**
@@ -447,10 +447,11 @@ export function registerAdminRoutes(app: Express) {
         return res.status(403).json({ error: "Admin or moderator access required" });
       }
 
-      // Today = from 2 hours ago (midnight UTC minus 2h lookback) to end of day
+      // Today = from 2 hours before midnight UTC (to catch late-night games) to end of tomorrow UTC
       const todayStart = new Date();
       todayStart.setUTCHours(0, 0, 0, 0);
-      const lookback = new Date(todayStart.getTime() - 2 * 60 * 60 * 1000);
+      const lookback = new Date(todayStart.getTime() - 2 * 60 * 60 * 1000); // 2h before today midnight
+      const tomorrowEnd = new Date(todayStart.getTime() + 2 * 24 * 60 * 60 * 1000); // end of tomorrow
 
       const matchesWithChats = await db
         .select({
@@ -466,7 +467,7 @@ export function registerAdminRoutes(app: Express) {
           lastMessageAt: sql<string>`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`,
         })
         .from(matches)
-        .where(and(isNotNull(matches.roomThreadId), gte(matches.startTime, lookback)))
+        .where(and(isNotNull(matches.roomThreadId), gte(matches.startTime, lookback), lt(matches.startTime, tomorrowEnd)))
         .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`))
         .limit(30);
 
@@ -508,6 +509,8 @@ export function registerAdminRoutes(app: Express) {
             ...msg,
             username: sender?.username || msg.guestUsername || "Unknown",
             displayName: sender?.displayName || null,
+            isBanned: sender?.isBanned || false,
+            senderId: sender?.id || null,
           };
         })
       );
@@ -999,10 +1002,23 @@ export function registerAdminRoutes(app: Express) {
       const schema = z.object({
         contentType: z.enum(["social_post", "community_post", "chat_message"]),
         contentId: z.string().min(1),
-        reason: z.string().min(3, "Please provide a brief reason").max(500),
+        matchId: z.string().optional(),
+        reason: z.enum(["Spam", "Harassment", "Misinformation", "Inappropriate", "Other"]),
       });
 
       const validated = schema.parse(req.body);
+
+      // Verify content exists for the given type
+      if (validated.contentType === "social_post") {
+        const [post] = await db.select({ id: socialPosts.id }).from(socialPosts).where(eq(socialPosts.id, validated.contentId));
+        if (!post) return res.status(404).json({ error: "Content not found" });
+      } else if (validated.contentType === "community_post") {
+        const [post] = await db.select({ id: communityPosts.id }).from(communityPosts).where(eq(communityPosts.id, validated.contentId));
+        if (!post) return res.status(404).json({ error: "Content not found" });
+      } else if (validated.contentType === "chat_message") {
+        const [msg] = await db.select({ id: messages.id }).from(messages).where(eq(messages.id, validated.contentId));
+        if (!msg) return res.status(404).json({ error: "Content not found" });
+      }
 
       // Check for duplicate report
       const alreadyReported = await storage.hasUserReported(userId, validated.contentType, validated.contentId);
@@ -1014,6 +1030,7 @@ export function registerAdminRoutes(app: Express) {
         reporterId: userId,
         contentType: validated.contentType,
         contentId: validated.contentId,
+        matchId: validated.matchId,
         reason: validated.reason,
       });
 
@@ -1041,15 +1058,58 @@ export function registerAdminRoutes(app: Express) {
         offset,
       });
 
-      // Enrich with reporter username
+      // Enrich with reporter username + content snippet + author
       const enriched = await Promise.all(
         reports.map(async (r) => {
           const reporter = await storage.getUser(r.reporterId);
           const reviewer = r.reviewedBy ? await storage.getUser(r.reviewedBy) : null;
+
+          // Fetch content snippet and author for context
+          let contentSnippet: string | null = null;
+          let contentAuthorId: string | null = null;
+          let contentAuthorUsername: string | null = null;
+
+          try {
+            if (r.contentType === "social_post") {
+              const [post] = await db.select({ content: socialPosts.content, authorId: socialPosts.authorId }).from(socialPosts).where(eq(socialPosts.id, r.contentId));
+              if (post) {
+                contentSnippet = post.content?.slice(0, 200) || null;
+                contentAuthorId = post.authorId;
+                if (post.authorId) {
+                  const author = await storage.getUser(post.authorId);
+                  contentAuthorUsername = author?.username || null;
+                }
+              }
+            } else if (r.contentType === "community_post") {
+              const [post] = await db.select({ content: communityPosts.content, authorId: communityPosts.authorId }).from(communityPosts).where(eq(communityPosts.id, r.contentId));
+              if (post) {
+                contentSnippet = post.content?.slice(0, 200) || null;
+                contentAuthorId = post.authorId;
+                if (post.authorId) {
+                  const author = await storage.getUser(post.authorId);
+                  contentAuthorUsername = author?.username || null;
+                }
+              }
+            } else if (r.contentType === "chat_message") {
+              const [msg] = await db.select({ text: messages.text, userId: messages.userId }).from(messages).where(eq(messages.id, r.contentId));
+              if (msg) {
+                contentSnippet = msg.text?.slice(0, 200) || null;
+                contentAuthorId = msg.userId;
+                if (msg.userId) {
+                  const author = await storage.getUser(msg.userId);
+                  contentAuthorUsername = author?.username || null;
+                }
+              }
+            }
+          } catch (_) {}
+
           return {
             ...r,
             reporterUsername: reporter?.username || "Unknown",
             reviewerUsername: reviewer?.username || null,
+            contentSnippet,
+            contentAuthorId,
+            contentAuthorUsername,
           };
         })
       );
@@ -1072,16 +1132,36 @@ export function registerAdminRoutes(app: Express) {
       const { id } = req.params;
       const schema = z.object({
         status: z.enum(["reviewed", "dismissed"]),
+        deleteContent: z.boolean().optional(), // delete the flagged content before dismissing
       });
-      const { status } = schema.parse(req.body);
+      const { status, deleteContent } = schema.parse(req.body);
 
-      const updated = await storage.updateContentReport(id, { status, reviewedBy: req.adminUser.id });
-      if (!updated) return res.status(404).json({ error: "Report not found" });
+      const reviewerId = req.session?.userId;
+      const [report] = await db.select().from(contentReports).where(eq(contentReports.id, id));
+      if (!report) return res.status(404).json({ error: "Report not found" });
+
+      // Optionally delete the flagged content first
+      if (deleteContent) {
+        try {
+          if (report.contentType === "social_post") {
+            await db.update(socialPosts).set({ deletedAt: new Date() } as any).where(eq(socialPosts.id, report.contentId));
+          } else if (report.contentType === "community_post") {
+            await db.update(communityPosts).set({ deletedAt: new Date() } as any).where(eq(communityPosts.id, report.contentId));
+          } else if (report.contentType === "chat_message") {
+            await db.delete(messages).where(eq(messages.id, report.contentId));
+          }
+          logAdminAction({ performedBy: reviewerId, actionType: "DELETE_REPORTED_CONTENT", detail: `Deleted ${report.contentType} ${report.contentId} via report ${id}` });
+        } catch (deleteErr) {
+          console.error("Error deleting content during report action:", deleteErr);
+        }
+      }
+
+      const updated = await storage.updateContentReport(id, { status, reviewedBy: reviewerId });
 
       logAdminAction({
-        performedBy: req.adminUser.id,
+        performedBy: reviewerId,
         actionType: "REVIEW_REPORT",
-        detail: `Report ${id} marked as ${status}`,
+        detail: `Report ${id} marked as ${status}${deleteContent ? " + content deleted" : ""}`,
       });
 
       res.json({ success: true, report: updated });
@@ -1089,6 +1169,52 @@ export function registerAdminRoutes(app: Express) {
       if (error?.name === "ZodError") return res.status(400).json({ error: error.errors[0].message });
       console.error("Error updating report:", error);
       res.status(500).json({ error: "Failed to update report" });
+    }
+  });
+
+  /**
+   * GET /api/admin/users/:id/activity - Get recent activity for a user (last 10 picks, posts, community posts, chat)
+   */
+  app.get("/api/admin/users/:id/activity", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+    try {
+      const { id: targetUserId } = req.params;
+
+      // Last 10 picks
+      const userPicksList = await db
+        .select({ id: picks.id, matchId: picks.matchId, choice: picks.choice, createdAt: picks.createdAt })
+        .from(picks)
+        .where(eq(picks.userId, targetUserId))
+        .orderBy(desc(picks.createdAt))
+        .limit(10);
+
+      // Last 10 social posts (non-deleted)
+      const posts = await db
+        .select({ id: socialPosts.id, content: socialPosts.content, createdAt: socialPosts.createdAt, isAnonymous: socialPosts.isAnonymous })
+        .from(socialPosts)
+        .where(and(eq(socialPosts.authorId, targetUserId), sql`${socialPosts.deletedAt} IS NULL`))
+        .orderBy(desc(socialPosts.createdAt))
+        .limit(10);
+
+      // Last 10 community posts
+      const communityPostsList = await db
+        .select({ id: communityPosts.id, content: communityPosts.content, createdAt: communityPosts.createdAt })
+        .from(communityPosts)
+        .where(and(eq(communityPosts.authorId, targetUserId), sql`${communityPosts.deletedAt} IS NULL`))
+        .orderBy(desc(communityPosts.createdAt))
+        .limit(10);
+
+      // Last 10 chat messages
+      const chatMessages = await db
+        .select({ id: messages.id, text: messages.text, threadId: messages.threadId, createdAt: messages.createdAt })
+        .from(messages)
+        .where(and(eq(messages.userId, targetUserId), sql`${messages.kind} != 'SYSTEM'`))
+        .orderBy(desc(messages.createdAt))
+        .limit(10);
+
+      res.json({ picks: userPicksList, posts, communityPosts: communityPostsList, chatMessages });
+    } catch (error) {
+      console.error("Error fetching user activity:", error);
+      res.status(500).json({ error: "Failed to fetch user activity" });
     }
   });
 }
