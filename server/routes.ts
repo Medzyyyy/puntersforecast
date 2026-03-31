@@ -5343,15 +5343,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } catch { /* H2H is best-effort */ }
 
       // ── Injuries ──
-      const injuriesRaw = (prediction?.leagueInjuries as any[]) ?? [];
-      const homeInjuries = injuriesRaw.filter((i: any) =>
-        i.team?.toLowerCase().includes(homeTeamName.toLowerCase().split(' ')[0]) ||
-        homeTeamName.toLowerCase().includes((i.team ?? '').toLowerCase().split(' ')[0])
-      );
-      const awayInjuries = injuriesRaw.filter((i: any) =>
-        i.team?.toLowerCase().includes(awayTeamName.toLowerCase().split(' ')[0]) ||
-        awayTeamName.toLowerCase().includes((i.team ?? '').toLowerCase().split(' ')[0])
-      );
+      interface NormalizedInjury {
+        playerName: string;
+        status: string;
+        description: string;
+        teamName: string;
+        tier?: 'HIGH' | 'MEDIUM' | 'LOW';
+        returnDate?: string;
+      }
+      const injuriesRaw = ((prediction?.leagueInjuries ?? []) as Array<Record<string, unknown>>);
+      const normalizedInjuries: NormalizedInjury[] = injuriesRaw.map(i => ({
+        playerName: (i.playerName ?? i.player ?? '') as string,
+        status: (i.status ?? '') as string,
+        description: (i.description ?? '') as string,
+        teamName: (i.teamName ?? i.team ?? '') as string,
+        tier: i.tier as 'HIGH' | 'MEDIUM' | 'LOW' | undefined,
+        returnDate: i.returnDate as string | undefined,
+      }));
+
+      const matchesTeam = (injTeamName: string, checkTeam: string): boolean => {
+        const inj = injTeamName.toLowerCase();
+        const chk = checkTeam.toLowerCase();
+        return inj.includes(chk.split(' ')[0]) || chk.includes(inj.split(' ')[0]);
+      };
+
+      const homeInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, homeTeamName));
+      const awayInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, awayTeamName));
 
       // ── Community consensus ──
       const community = await getCommunityStatsWithAuth(matchId);

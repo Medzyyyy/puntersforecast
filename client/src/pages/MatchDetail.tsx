@@ -57,8 +57,8 @@ interface OverviewData {
     }>;
   } | null;
   injuries: {
-    home: Array<{ player: string; status: string; type?: string; team?: string }>;
-    away: Array<{ player: string; status: string; type?: string; team?: string }>;
+    home: Array<{ playerName: string; status: string; description: string; teamName: string; tier?: 'HIGH' | 'MEDIUM' | 'LOW'; returnDate?: string }>;
+    away: Array<{ playerName: string; status: string; description: string; teamName: string; tier?: 'HIGH' | 'MEDIUM' | 'LOW'; returnDate?: string }>;
   };
   community: {
     agreeCount: number;
@@ -481,13 +481,21 @@ export default function MatchDetail() {
                   {injuries.away.length === 0 ? (
                     <span className="font-mono text-xs text-muted-foreground">No reported injuries</span>
                   ) : (
-                    <ul className="space-y-1.5">
-                      {injuries.away.slice(0, 5).map((inj, i) => (
-                        <li key={i} className="font-mono text-xs" data-testid={`injury-away-${i}`}>
-                          <span className="font-bold">{inj.player || (inj as any).playerName}</span>
-                          <span className="text-muted-foreground ml-1 uppercase text-[10px]">{inj.status}</span>
-                        </li>
-                      ))}
+                    <ul className="space-y-2">
+                      {injuries.away.slice(0, 5).map((inj, i) => {
+                        const isHighImpact = inj.tier === 'HIGH';
+                        return (
+                          <li key={i} className="font-mono text-xs" data-testid={`injury-away-${i}`}>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`font-bold ${isHighImpact ? 'text-red-500' : ''}`}>{inj.playerName}</span>
+                              <span className="text-muted-foreground uppercase text-[10px]">{inj.status}</span>
+                              {isHighImpact && (
+                                <span className="font-mono text-[9px] font-bold text-red-500 border border-red-500/50 px-1">HIGH IMPACT</span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -496,13 +504,21 @@ export default function MatchDetail() {
                   {injuries.home.length === 0 ? (
                     <span className="font-mono text-xs text-muted-foreground">No reported injuries</span>
                   ) : (
-                    <ul className="space-y-1.5">
-                      {injuries.home.slice(0, 5).map((inj, i) => (
-                        <li key={i} className="font-mono text-xs" data-testid={`injury-home-${i}`}>
-                          <span className="font-bold">{inj.player || (inj as any).playerName}</span>
-                          <span className="text-muted-foreground ml-1 uppercase text-[10px]">{inj.status}</span>
-                        </li>
-                      ))}
+                    <ul className="space-y-2">
+                      {injuries.home.slice(0, 5).map((inj, i) => {
+                        const isHighImpact = inj.tier === 'HIGH';
+                        return (
+                          <li key={i} className="font-mono text-xs" data-testid={`injury-home-${i}`}>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`font-bold ${isHighImpact ? 'text-red-500' : ''}`}>{inj.playerName}</span>
+                              <span className="text-muted-foreground uppercase text-[10px]">{inj.status}</span>
+                              {isHighImpact && (
+                                <span className="font-mono text-[9px] font-bold text-red-500 border border-red-500/50 px-1">HIGH IMPACT</span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>

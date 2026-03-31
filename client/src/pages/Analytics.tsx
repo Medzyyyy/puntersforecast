@@ -277,7 +277,6 @@ function UnlockedPredictionsSection() {
       ) : (
         <div className="space-y-2">
           {data.predictions.map((item) => {
-            const isExpanded = expandedId === item.matchId;
             const { match, prediction, userPick } = item;
             const machinePickLabel = pickLabel(prediction.machinePick, match.homeTeam, match.awayTeam);
             const isGraded = userPick.wasCorrect !== null;
