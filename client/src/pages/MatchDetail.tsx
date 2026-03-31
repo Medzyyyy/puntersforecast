@@ -495,6 +495,9 @@ export default function MatchDetail() {
                               {isHighImpact && (
                                 <span className="font-mono text-[9px] font-bold text-red-500 border border-red-500/50 px-1">HIGH IMPACT</span>
                               )}
+                              {inj.tier === 'MEDIUM' && (
+                                <span className="font-mono text-[9px] text-muted-foreground border border-muted-foreground/30 px-1">MED IMPACT</span>
+                              )}
                             </div>
                           </li>
                         );
@@ -517,6 +520,9 @@ export default function MatchDetail() {
                               <span className="text-muted-foreground uppercase text-[10px]">{inj.status}</span>
                               {isHighImpact && (
                                 <span className="font-mono text-[9px] font-bold text-red-500 border border-red-500/50 px-1">HIGH IMPACT</span>
+                              )}
+                              {inj.tier === 'MEDIUM' && (
+                                <span className="font-mono text-[9px] text-muted-foreground border border-muted-foreground/30 px-1">MED IMPACT</span>
                               )}
                             </div>
                           </li>
