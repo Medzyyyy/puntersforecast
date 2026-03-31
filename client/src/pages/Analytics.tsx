@@ -221,14 +221,11 @@ interface UnlockedPrediction {
 
 function UnlockedPredictionsSection() {
   const { user } = useAuth();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery<{ predictions: UnlockedPrediction[] }>({
     queryKey: ['/api/predictions/unlocked'],
     enabled: !!user,
   });
-
-  const toggle = (id: string) => setExpandedId(prev => prev === id ? null : id);
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -289,125 +286,68 @@ function UnlockedPredictionsSection() {
             const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
 
             return (
-              <Card key={item.matchId} className="border-2 border-foreground rounded-none" data-testid={`prediction-card-${item.matchId}`}>
-                {/* Header row — always visible */}
-                <button
-                  className="w-full text-left p-3 sm:p-4"
-                  onClick={() => toggle(item.matchId)}
-                  data-testid={`button-expand-prediction-${item.matchId}`}
+              <Link key={item.matchId} href={`/match/${item.matchId}`}>
+                <Card
+                  className="border-2 border-foreground rounded-none hover-elevate cursor-pointer"
+                  data-testid={`prediction-card-${item.matchId}`}
                 >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    {/* Left: match info */}
-                    <div className="flex items-center gap-2 flex-wrap min-w-0">
-                      <Badge variant="outline" className="font-mono text-xs shrink-0">{match.league}</Badge>
-                      <span className="font-mono font-bold text-sm truncate">
-                        {match.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {match.awayTeam}
-                      </span>
-                      {isLive && (
-                        <span className="flex items-center gap-1 font-mono text-xs text-green-500 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
-                          LIVE
+                  <div className="p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      {/* Left: match info */}
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <Badge variant="outline" className="font-mono text-xs shrink-0">{match.league}</Badge>
+                        <span className="font-mono font-bold text-sm truncate">
+                          {match.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {match.awayTeam}
                         </span>
-                      )}
-                      {isFinal && match.scoreHome !== null && match.scoreAway !== null && (
-                        <span className="font-mono text-xs text-muted-foreground shrink-0">
-                          {match.scoreAway}–{match.scoreHome} FT
-                        </span>
-                      )}
+                        {isLive && (
+                          <span className="flex items-center gap-1 font-mono text-xs text-green-500 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+                            LIVE
+                          </span>
+                        )}
+                        {isFinal && match.scoreHome !== null && match.scoreAway !== null && (
+                          <span className="font-mono text-xs text-muted-foreground shrink-0">
+                            {match.scoreAway}–{match.scoreHome} FT
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Right: pick result + date + arrow */}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-xs text-muted-foreground">{formatDate(match.startTime)}</span>
+                        {isGraded ? (
+                          isCorrect ? (
+                            <CheckCircle2 className="w-4 h-4 text-green-500" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-red-500" />
+                          )
+                        ) : (
+                          <span className="font-mono text-xs text-muted-foreground">PENDING</span>
+                        )}
+                        <ChevronDown className="w-4 h-4 text-muted-foreground -rotate-90" />
+                      </div>
                     </div>
 
-                    {/* Right: result + expand */}
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono text-xs text-muted-foreground">{formatDate(match.startTime)}</span>
-                      {isGraded ? (
-                        isCorrect ? (
-                          <CheckCircle2 className="w-4 h-4 text-green-500" />
-                        ) : (
-                          <XCircle className="w-4 h-4 text-red-500" />
-                        )
-                      ) : (
-                        <span className="font-mono text-xs text-muted-foreground">PENDING</span>
-                      )}
-                      {isExpanded
-                        ? <ChevronUp className="w-4 h-4 text-muted-foreground" />
-                        : <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                      }
+                    {/* Teaser: machine pick + your pick */}
+                    <div className="mt-3 flex items-center gap-4 flex-wrap">
+                      <div>
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest">MACHINE</div>
+                        <div className="font-mono text-xs font-bold">{machinePickLabel} · {prediction.confidencePct}%</div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest">YOUR PICK</div>
+                        <div className={`font-mono text-xs font-bold ${isGraded ? (isCorrect ? 'text-green-500' : 'text-red-500') : ''}`}>
+                          {pickLabel(userPick.choice, match.homeTeam, match.awayTeam)}
+                          {isGraded && <span className="ml-1">{isCorrect ? '✓' : '✗'}</span>}
+                        </div>
+                      </div>
+                      <div className="ml-auto font-mono text-[10px] text-muted-foreground tracking-widest">
+                        DEEP DIVE →
+                      </div>
                     </div>
                   </div>
-                </button>
-
-                {/* Expanded content */}
-                {isExpanded && (
-                  <CardContent className="border-t border-border pt-4 pb-4 px-3 sm:px-4 space-y-4">
-                    {/* Machine pick + your pick side by side */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="p-3 border border-border">
-                        <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">THE MACHINE PICKED</div>
-                        <div className="font-mono font-bold text-sm">{machinePickLabel}</div>
-                        <div className="font-mono text-xs text-muted-foreground mt-1">{prediction.confidencePct}% confidence</div>
-                      </div>
-                      <div className={`p-3 border ${isGraded ? (isCorrect ? 'border-green-500/40 bg-green-500/5' : 'border-red-500/40 bg-red-500/5') : 'border-border'}`}>
-                        <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">YOUR PICK</div>
-                        <div className="font-mono font-bold text-sm">{pickLabel(userPick.choice, match.homeTeam, match.awayTeam)}</div>
-                        <div className={`font-mono text-xs mt-1 ${isGraded ? (isCorrect ? 'text-green-500' : 'text-red-500') : 'text-muted-foreground'}`}>
-                          {isGraded ? (isCorrect ? '+1★ Correct' : 'Wrong') : 'Awaiting result'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Projected scores */}
-                    {(prediction.projectedHomeScore !== null || prediction.projectedAwayScore !== null) && (
-                      <div className="p-3 border border-border">
-                        <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">PROJECTED SCORE</div>
-                        <div className="font-mono text-sm font-bold">
-                          {match.awayTeam} <span className="text-muted-foreground font-normal">–</span> {match.homeTeam}
-                        </div>
-                        <div className="font-mono text-lg font-bold mt-1">
-                          {prediction.projectedAwayScore !== null ? prediction.projectedAwayScore.toFixed(0) : '–'}
-                          <span className="text-muted-foreground mx-2">vs</span>
-                          {prediction.projectedHomeScore !== null ? prediction.projectedHomeScore.toFixed(0) : '–'}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Key factors */}
-                    {prediction.rationaleBullets?.length > 0 && (
-                      <div>
-                        <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">KEY FACTORS</div>
-                        <ul className="space-y-1">
-                          {prediction.rationaleBullets.map((bullet, i) => (
-                            <li key={i} className="flex items-start gap-2 font-mono text-xs text-muted-foreground">
-                              <span className="text-foreground/40 shrink-0 mt-0.5">›</span>
-                              <span>{bullet}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {/* Full analysis */}
-                    {prediction.fullAnalysis && (
-                      <div className="border-t border-border pt-4">
-                        <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">THE MACHINE'S ANALYSIS</div>
-                        <p className="font-mono text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                          {prediction.fullAnalysis}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Link to full detail */}
-                    {(isFinal || isLive) && (
-                      <div className="border-t border-border pt-3">
-                        <Link href={`/completed/${item.matchId}`}>
-                          <Button variant="outline" size="sm" className="font-mono text-xs">
-                            VIEW FULL MATCH RECAP
-                          </Button>
-                        </Link>
-                      </div>
-                    )}
-                  </CardContent>
-                )}
-              </Card>
+                </Card>
+              </Link>
             );
           })}
         </div>

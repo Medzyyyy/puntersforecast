@@ -47,6 +47,7 @@ import Socials from "@/pages/Socials";
 import CommunityBoard from "@/pages/CommunityBoard";
 import Chats from "@/pages/Chats";
 import Play from "@/pages/Play";
+import MatchDetail from "@/pages/MatchDetail";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import NotFound from "@/pages/not-found";
 
@@ -114,6 +115,7 @@ function Router() {
           <Route path="/messages/:threadId" component={DMThread} />
           <Route path="/settings" component={Settings} />
           <Route path="/match-chat/:matchId" component={MatchChat} />
+          <Route path="/match/:matchId" component={MatchDetail} />
           <Route path="/privacy" component={Privacy} />
           <Route path="/terms" component={Terms} />
           <Route path="/analytics" component={Analytics} />

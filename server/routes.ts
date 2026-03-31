@@ -5192,6 +5192,243 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ===== MATCH OVERVIEW ENDPOINT (for matchup detail page) =====
+  app.get('/api/matches/:matchId/overview', async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+
+      const match = await storage.getMatch(matchId);
+      if (!match) return res.status(404).json({ message: 'Match not found' });
+
+      const [homeTeam, awayTeam] = await Promise.all([
+        storage.getTeam(match.homeTeamId),
+        storage.getTeam(match.awayTeamId),
+      ]);
+
+      const homeTeamName = homeTeam?.name || '';
+      const awayTeamName = awayTeam?.name || '';
+      const league = match.league;
+
+      // ── Prediction + spread (no auth required – free AI analysis) ──
+      const [prediction, spreadRow] = await Promise.all([
+        storage.getPredictionByMatchId(matchId),
+        db.select().from(spreadPredictions).where(eq(spreadPredictions.matchId, matchId)).limit(1),
+      ]);
+      const spread = spreadRow[0] ?? null;
+
+      // ── ELO ratings ──
+      async function getTeamElo(teamId: string): Promise<number | null> {
+        const rows = await db
+          .select({ eloPost: teamEloDaily.eloPost })
+          .from(teamEloDaily)
+          .where(eq(teamEloDaily.teamId, teamId))
+          .orderBy(sql`${teamEloDaily.date} DESC`)
+          .limit(1);
+        return rows[0]?.eloPost ?? null;
+      }
+
+      const [homeElo, awayElo] = await Promise.all([
+        getTeamElo(match.homeTeamId),
+        getTeamElo(match.awayTeamId),
+      ]);
+
+      // ── Recent form (last 5) ──
+      async function getRecentFormFromDB(teamId: string): Promise<{ form: string[]; wins: number; losses: number }> {
+        const recent = await db
+          .select({
+            homeTeamId: matches.homeTeamId,
+            awayTeamId: matches.awayTeamId,
+            scoreHome: matches.scoreHome,
+            scoreAway: matches.scoreAway,
+          })
+          .from(matches)
+          .where(
+            sql`(${matches.homeTeamId} = ${teamId} OR ${matches.awayTeamId} = ${teamId})
+              AND ${matches.status} IN ('FINAL', 'COMPLETED')
+              AND ${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`
+          )
+          .orderBy(sql`${matches.startTime} DESC`)
+          .limit(5);
+
+        const form: string[] = [];
+        let wins = 0, losses = 0, draws = 0;
+        for (const r of recent) {
+          const isHome = r.homeTeamId === teamId;
+          const myScore = isHome ? (r.scoreHome ?? 0) : (r.scoreAway ?? 0);
+          const oppScore = isHome ? (r.scoreAway ?? 0) : (r.scoreHome ?? 0);
+          if (myScore > oppScore) { form.push('W'); wins++; }
+          else if (myScore < oppScore) { form.push('L'); losses++; }
+          else { form.push('D'); draws++; }
+        }
+        return { form, wins, losses };
+      }
+
+      let homeForm: string[] = [];
+      let awayForm: string[] = [];
+      let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
+
+      if (league === 'NBA') {
+        const { getNBATeamInfo } = await import('./services/espn-team-stats');
+        const [hi, ai] = await Promise.all([getNBATeamInfo(homeTeamName), getNBATeamInfo(awayTeamName)]);
+        homeForm = (hi?.recentForm ?? []).slice(0, 5);
+        awayForm = (ai?.recentForm ?? []).slice(0, 5);
+        homeWins = hi?.wins ?? 0; homeLosses = hi?.losses ?? 0;
+        awayWins = ai?.wins ?? 0; awayLosses = ai?.losses ?? 0;
+      } else if (league === 'NFL') {
+        const { getNFLTeamStats } = await import('./services/espn-team-stats');
+        const [hs, as_] = await Promise.all([getNFLTeamStats(homeTeamName), getNFLTeamStats(awayTeamName)]);
+        homeForm = (hs?.recentForm ?? []).slice(0, 5);
+        awayForm = (as_?.recentForm ?? []).slice(0, 5);
+        homeWins = hs?.wins ?? 0; homeLosses = hs?.losses ?? 0;
+        awayWins = as_?.wins ?? 0; awayLosses = as_?.losses ?? 0;
+      } else {
+        const [hf, af] = await Promise.all([
+          getRecentFormFromDB(match.homeTeamId),
+          getRecentFormFromDB(match.awayTeamId),
+        ]);
+        homeForm = hf.form; homeWins = hf.wins; homeLosses = hf.losses;
+        awayForm = af.form; awayWins = af.wins; awayLosses = af.losses;
+      }
+
+      // ── Head-to-head ──
+      let h2h: any = null;
+      try {
+        if (league === 'EPL') {
+          const { getHeadToHead } = await import('./football-json-service');
+          h2h = await getHeadToHead(homeTeamName, awayTeamName, 5);
+        } else {
+          // Build H2H from DB matches
+          const dbH2H = await db
+            .select({
+              homeTeamId: matches.homeTeamId,
+              awayTeamId: matches.awayTeamId,
+              homeTeam: matches.homeTeam,
+              awayTeam: matches.awayTeam,
+              scoreHome: matches.scoreHome,
+              scoreAway: matches.scoreAway,
+              startTime: matches.startTime,
+            })
+            .from(matches)
+            .where(
+              sql`((${matches.homeTeamId} = ${match.homeTeamId} AND ${matches.awayTeamId} = ${match.awayTeamId})
+                OR (${matches.homeTeamId} = ${match.awayTeamId} AND ${matches.awayTeamId} = ${match.homeTeamId}))
+                AND ${matches.status} IN ('FINAL', 'COMPLETED')
+                AND ${matches.scoreHome} IS NOT NULL`
+            )
+            .orderBy(sql`${matches.startTime} DESC`)
+            .limit(5);
+
+          if (dbH2H.length > 0) {
+            let hW = 0, aW = 0, dW = 0;
+            const h2hMatches = dbH2H.map(r => {
+              const homeIsHome = r.homeTeamId === match.homeTeamId;
+              const h = homeIsHome ? (r.scoreHome ?? 0) : (r.scoreAway ?? 0);
+              const a = homeIsHome ? (r.scoreAway ?? 0) : (r.scoreHome ?? 0);
+              let winner: string;
+              if (h > a) { winner = homeTeamName; hW++; }
+              else if (a > h) { winner = awayTeamName; aW++; }
+              else { winner = 'DRAW'; dW++; }
+              return {
+                date: r.startTime,
+                homeTeam: homeTeamName,
+                awayTeam: awayTeamName,
+                homeScore: h,
+                awayScore: a,
+                winner,
+              };
+            });
+            h2h = { homeWins: hW, awayWins: aW, draws: dW, matches: h2hMatches };
+          }
+        }
+      } catch { /* H2H is best-effort */ }
+
+      // ── Injuries ──
+      const injuriesRaw = (prediction?.leagueInjuries as any[]) ?? [];
+      const homeInjuries = injuriesRaw.filter((i: any) =>
+        i.team?.toLowerCase().includes(homeTeamName.toLowerCase().split(' ')[0]) ||
+        homeTeamName.toLowerCase().includes((i.team ?? '').toLowerCase().split(' ')[0])
+      );
+      const awayInjuries = injuriesRaw.filter((i: any) =>
+        i.team?.toLowerCase().includes(awayTeamName.toLowerCase().split(' ')[0]) ||
+        awayTeamName.toLowerCase().includes((i.team ?? '').toLowerCase().split(' ')[0])
+      );
+
+      // ── Community consensus ──
+      const community = await getCommunityStatsWithAuth(matchId);
+
+      // ── "The Edge" statement ──
+      const eloDelta = (homeElo ?? 1500) - (awayElo ?? 1500);
+      const homeFormWins = homeForm.filter(f => f === 'W').length;
+      const awayFormWins = awayForm.filter(f => f === 'W').length;
+
+      let edgeParts: string[] = [];
+      const strongerTeam = eloDelta > 0 ? homeTeamName : eloDelta < 0 ? awayTeamName : null;
+      const absEloDelta = Math.abs(Math.round(eloDelta));
+      if (strongerTeam && absEloDelta >= 20) {
+        edgeParts.push(`${strongerTeam} hold a +${absEloDelta} ELO rating advantage`);
+      }
+      if (homeForm.length >= 3 && awayForm.length >= 3) {
+        if (homeFormWins > awayFormWins + 1) {
+          edgeParts.push(`${homeTeamName} are in better recent form (${homeFormWins}/${homeForm.length} last games)`);
+        } else if (awayFormWins > homeFormWins + 1) {
+          edgeParts.push(`${awayTeamName} are in better recent form (${awayFormWins}/${awayForm.length} last games)`);
+        }
+      }
+      const edge = edgeParts.length > 0 ? edgeParts.join('; ') : 'Closely matched teams — could go either way';
+
+      res.json({
+        match: {
+          id: match.id,
+          homeTeam: homeTeamName,
+          awayTeam: awayTeamName,
+          homeTeamId: match.homeTeamId,
+          awayTeamId: match.awayTeamId,
+          league: match.league,
+          sport: match.sport,
+          startTime: match.startTime,
+          status: match.status,
+          scoreHome: match.scoreHome ?? null,
+          scoreAway: match.scoreAway ?? null,
+        },
+        prediction: prediction ? {
+          machinePick: prediction.machinePick,
+          confidencePct: prediction.confidencePct,
+          rationaleBullets: prediction.rationaleBullets as string[],
+          fullAnalysis: prediction.fullAnalysis ?? null,
+          projectedHomeScore: spread?.predictedHomeScore ?? null,
+          projectedAwayScore: spread?.predictedAwayScore ?? null,
+        } : null,
+        comparison: {
+          home: {
+            eloRating: homeElo ? Math.round(homeElo) : null,
+            recentForm: homeForm,
+            wins: homeWins,
+            losses: homeLosses,
+            winPct: homeWins + homeLosses > 0 ? homeWins / (homeWins + homeLosses) : null,
+          },
+          away: {
+            eloRating: awayElo ? Math.round(awayElo) : null,
+            recentForm: awayForm,
+            wins: awayWins,
+            losses: awayLosses,
+            winPct: awayWins + awayLosses > 0 ? awayWins / (awayWins + awayLosses) : null,
+          },
+          eloDelta: Math.round(eloDelta),
+        },
+        headToHead: h2h,
+        injuries: {
+          home: homeInjuries,
+          away: awayInjuries,
+        },
+        community,
+        edge,
+      });
+    } catch (error: any) {
+      console.error('Error fetching match overview:', error);
+      res.status(500).json({ message: 'Failed to fetch match overview' });
+    }
+  });
+
   app.get('/api/matches/next-scheduled', async (req, res) => {
     try {
       const match = await storage.getNextScheduledMatch();

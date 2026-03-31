@@ -998,6 +998,15 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             </div>
           );
         })()}
+
+        {/* DEEP DIVE link */}
+        <div className="mt-4 pt-3 border-t border-border flex justify-end">
+          <Link href={`/match/${data.match.id}`} onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+            <Button variant="outline" size="sm" className="font-mono text-xs" data-testid={`button-deep-dive-${data.match.id}`}>
+              DEEP DIVE →
+            </Button>
+          </Link>
+        </div>
       </CardContent>
     </Card>
   );
