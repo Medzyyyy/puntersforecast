@@ -1020,10 +1020,8 @@ export default function Moderator() {
                                           <div key={m.id} className="font-mono text-xs space-y-0.5">
                                             <div className="flex gap-2 text-muted-foreground">
                                               <span>{new Date(m.createdAt).toLocaleDateString()}</span>
-                                              {m.homeTeamName && m.awayTeamName ? (
+                                              {m.homeTeamName && m.awayTeamName && (
                                                 <span>{m.homeTeamName} vs {m.awayTeamName} {m.league ? `[${m.league}]` : ""}</span>
-                                              ) : (
-                                                <span>DM or general thread</span>
                                               )}
                                             </div>
                                             <div className="ml-4">{m.text.slice(0, 100)}{m.text.length > 100 ? "..." : ""}</div>

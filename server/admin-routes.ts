@@ -1245,12 +1245,12 @@ export function registerAdminRoutes(app: Express) {
         .orderBy(desc(communityPosts.createdAt))
         .limit(10);
 
-      // Last 10 chat messages with match context via matches.room_thread_id
+      // Last 10 match chat messages only (INNER JOIN ensures only match-linked threads; DMs excluded)
       const chatRaw = await db.execute(sql`
         SELECT msg.id, msg.text, msg.thread_id AS "threadId", msg.created_at AS "createdAt",
                m.id AS "matchId", ht.name AS "homeTeamName", at.name AS "awayTeamName", m.league
         FROM messages msg
-        LEFT JOIN matches m ON m.room_thread_id = msg.thread_id
+        INNER JOIN matches m ON m.room_thread_id = msg.thread_id
         LEFT JOIN teams ht ON ht.id = m.home_team_id
         LEFT JOIN teams at ON at.id = m.away_team_id
         WHERE msg.user_id = ${targetUserId}
