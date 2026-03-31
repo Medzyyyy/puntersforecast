@@ -2,6 +2,7 @@ import { useState, useEffect, memo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MatchupDrawer } from "@/components/MatchupDrawer";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { MessageSquare, AlertCircle, Share2, Check, BarChart3, Lightbulb } from "lucide-react";
@@ -511,6 +512,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
   const [linkCopied, setLinkCopied] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   // Track prediction view on mount
@@ -637,7 +639,11 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             <div className="text-base font-mono text-muted-foreground" data-testid="text-countdown">
               {countdown}
             </div>
-            <CardTitle className="text-2xl font-mono" data-testid="text-match-title">
+            <CardTitle
+              className="text-2xl font-mono cursor-pointer"
+              data-testid="text-match-title"
+              onClick={() => setDrawerOpen(true)}
+            >
               {data.match.awayTeam} @ {data.match.homeTeam}
             </CardTitle>
           </div>
@@ -1008,6 +1014,12 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           </Link>
         </div>
       </CardContent>
+
+      <MatchupDrawer
+        matchId={data.match.id}
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+      />
     </Card>
   );
 });
