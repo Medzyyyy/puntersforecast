@@ -642,7 +642,10 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
             <CardTitle
               className="text-2xl font-mono cursor-pointer"
               data-testid="text-match-title"
+              role="button"
+              tabIndex={0}
               onClick={() => setDrawerOpen(true)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDrawerOpen(true); } }}
             >
               {data.match.awayTeam} @ {data.match.homeTeam}
             </CardTitle>

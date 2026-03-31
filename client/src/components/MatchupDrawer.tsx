@@ -107,7 +107,7 @@ interface MatchupDrawerProps {
 }
 
 export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
-  const { data, isLoading } = useQuery<OverviewData>({
+  const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
     queryFn: () => fetch(`/api/matches/${matchId}/overview`).then(r => {
       if (!r.ok) throw new Error(`Failed: ${r.status}`);
@@ -149,6 +149,12 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
               <div className="h-16 bg-muted" />
               <div className="h-24 bg-muted" />
             </div>
+          )}
+
+          {error && !isLoading && (
+            <p className="font-mono text-xs text-muted-foreground">
+              Failed to load matchup overview.
+            </p>
           )}
 
           {data && (
