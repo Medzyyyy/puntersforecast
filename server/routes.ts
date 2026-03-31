@@ -5303,13 +5303,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const { getHeadToHead } = await import('./football-json-service');
           h2h = await getHeadToHead(homeTeamName, awayTeamName, 5);
         } else {
-          // Build H2H from DB matches
+          // Build H2H from DB matches — only select valid schema columns
           const dbH2H = await db
             .select({
               homeTeamId: matches.homeTeamId,
               awayTeamId: matches.awayTeamId,
-              homeTeam: matches.homeTeam,
-              awayTeam: matches.awayTeam,
               scoreHome: matches.scoreHome,
               scoreAway: matches.scoreAway,
               startTime: matches.startTime,
@@ -5346,7 +5344,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             h2h = { homeWins: hW, awayWins: aW, draws: dW, matches: h2hMatches };
           }
         }
-      } catch { /* H2H is best-effort */ }
+      } catch (h2hErr) {
+        console.error(`[OVERVIEW] H2H lookup failed for match ${matchId} (${league}):`, h2hErr);
+      }
 
       // ── Injuries ──
       interface NormalizedInjury {
