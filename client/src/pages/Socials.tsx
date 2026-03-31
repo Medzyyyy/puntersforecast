@@ -309,7 +309,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                 </AlertDialogContent>
               </AlertDialog>
             )}
-            {!isAuthor && !user?.isAdmin && !user?.isModerator && !post.deletedAt && (
+            {!isAuthor && !post.deletedAt && user && (
               <ReportButton contentType="social_post" contentId={post.id} />
             )}
           </div>

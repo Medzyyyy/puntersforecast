@@ -224,7 +224,7 @@ export default function CommunityBoard() {
                     </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    {!isAdmin && !isModerator && isAuthenticated && user?.id !== post.authorId && (
+                    {isAuthenticated && user?.id !== post.authorId && (
                       <ReportButton contentType="community_post" contentId={post.id} />
                     )}
                     {(isAdmin || isModerator) && (

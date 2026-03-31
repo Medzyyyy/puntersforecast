@@ -70,6 +70,7 @@ interface ContentReport {
   contentSnippet: string | null;
   contentAuthorId: string | null;
   contentAuthorUsername: string | null;
+  contextMessages?: { id: string; text: string; username: string; createdAt: string; isFlagged: boolean }[];
 }
 
 interface UserSearchResult {
@@ -219,10 +220,11 @@ export default function Moderator() {
   const pendingReportCount = pendingReportsData?.pagination?.total ?? 0;
 
   interface UserActivity {
-    picks: { id: string; matchId: string; pick: string; isCorrect: boolean | null; createdAt: string }[];
+    picks: { id: string; matchId: string; choice: string; isCorrect: boolean | null; createdAt: string }[];
     posts: { id: string; content: string; createdAt: string; isAnonymous: boolean }[];
     communityPosts: { id: string; content: string; createdAt: string }[];
     chatMessages: { id: string; text: string; threadId: string; createdAt: string }[];
+    dmStats: { sentCount: number; uniqueRecipients: number };
   }
 
   const { data: userActivity, isLoading: activityLoading } = useQuery<UserActivity>({
@@ -735,6 +737,20 @@ export default function Moderator() {
                               Content ID: {report.contentId} (content may have been deleted)
                             </p>
                           )}
+                          {report.contentType === "chat_message" && report.contextMessages && report.contextMessages.length > 0 && (
+                            <div className="border border-border p-2 space-y-1 bg-muted/20">
+                              <p className="font-mono text-xs font-bold uppercase text-muted-foreground mb-1">Message Context</p>
+                              {report.contextMessages.map((ctx) => (
+                                <div
+                                  key={ctx.id}
+                                  className={`font-mono text-xs px-2 py-1 rounded-sm ${ctx.isFlagged ? "bg-destructive/10 border border-destructive/40" : ""}`}
+                                >
+                                  <span className="font-bold text-muted-foreground">{ctx.username}:</span>{" "}
+                                  <span className={ctx.isFlagged ? "text-destructive" : ""}>{ctx.text}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                         {report.status === "pending" && (
                           <div className="flex flex-col gap-2 shrink-0 items-end">
@@ -759,6 +775,24 @@ export default function Moderator() {
                               <Trash2 className="w-3 h-3 mr-1" />
                               Delete &amp; Dismiss
                             </Button>
+                            {report.contentType === "chat_message" && report.contentAuthorId && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="font-mono text-xs w-full text-orange-600 border-orange-400"
+                                onClick={() => {
+                                  if (confirm(`Ban sender @${report.contentAuthorUsername || report.contentAuthorId}?`)) {
+                                    banUserMutation.mutate({ id: report.contentAuthorId!, reason: `Banned via report: ${report.reason}` });
+                                    reviewReportMutation.mutate({ id: report.id, status: "reviewed" });
+                                  }
+                                }}
+                                disabled={banUserMutation.isPending}
+                                data-testid={`button-ban-sender-report-${report.id}`}
+                              >
+                                <UserX className="w-3 h-3 mr-1" />
+                                Ban Sender
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="ghost"
@@ -963,7 +997,18 @@ export default function Moderator() {
                                       </div>
                                     </div>
                                   )}
-                                  {userActivity.picks.length === 0 && userActivity.posts.length === 0 && userActivity.communityPosts.length === 0 && userActivity.chatMessages.length === 0 && (
+                                  {userActivity.dmStats && (userActivity.dmStats.sentCount > 0 || userActivity.dmStats.uniqueRecipients > 0) && (
+                                    <div>
+                                      <p className="font-mono text-xs font-bold uppercase mb-1 text-muted-foreground">Direct Messages</p>
+                                      <div className="font-mono text-xs">
+                                        <span className="text-muted-foreground">Sent:</span>{" "}
+                                        <span className="font-bold">{userActivity.dmStats.sentCount}</span>
+                                        <span className="text-muted-foreground ml-3">Unique recipients:</span>{" "}
+                                        <span className="font-bold">{userActivity.dmStats.uniqueRecipients}</span>
+                                      </div>
+                                    </div>
+                                  )}
+                                  {userActivity.picks.length === 0 && userActivity.posts.length === 0 && userActivity.communityPosts.length === 0 && userActivity.chatMessages.length === 0 && !userActivity.dmStats?.sentCount && (
                                     <div className="font-mono text-xs text-muted-foreground">No recent activity found.</div>
                                   )}
                                 </div>

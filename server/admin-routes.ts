@@ -3,7 +3,7 @@ import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports } from "@shared/schema";
+import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants } from "@shared/schema";
 import { eq, isNotNull, desc, sql, and, gte, lte, lt } from "drizzle-orm";
 import crypto from "crypto";
 
@@ -447,11 +447,11 @@ export function registerAdminRoutes(app: Express) {
         return res.status(403).json({ error: "Admin or moderator access required" });
       }
 
-      // Today = from 2 hours before midnight UTC (to catch late-night games) to end of tomorrow UTC
+      // Today = from 2 hours before midnight UTC (to catch late-night games) to next midnight UTC
       const todayStart = new Date();
       todayStart.setUTCHours(0, 0, 0, 0);
       const lookback = new Date(todayStart.getTime() - 2 * 60 * 60 * 1000); // 2h before today midnight
-      const tomorrowEnd = new Date(todayStart.getTime() + 2 * 24 * 60 * 60 * 1000); // end of tomorrow
+      const tomorrowEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000); // next midnight UTC
 
       const matchesWithChats = await db
         .select({
@@ -1103,6 +1103,39 @@ export function registerAdminRoutes(app: Express) {
             }
           } catch (_) {}
 
+          // For chat_message reports: fetch ±5 message context in the same thread
+          let contextMessages: { id: string; text: string; username: string; createdAt: Date; isFlagged: boolean }[] = [];
+          if (r.contentType === "chat_message") {
+            try {
+              const [flaggedMsg] = await db.select({ threadId: messages.threadId, createdAt: messages.createdAt }).from(messages).where(eq(messages.id, r.contentId));
+              if (flaggedMsg && flaggedMsg.createdAt) {
+                const flaggedAt = flaggedMsg.createdAt as Date;
+                // Get 5 messages before and 6 after (sorted by createdAt)
+                const [before, after] = await Promise.all([
+                  db.select({ id: messages.id, text: messages.text, userId: messages.userId, guestUsername: messages.guestUsername, createdAt: messages.createdAt })
+                    .from(messages)
+                    .where(and(eq(messages.threadId, flaggedMsg.threadId), lt(messages.createdAt, flaggedAt), sql`${messages.kind} != 'SYSTEM'`))
+                    .orderBy(desc(messages.createdAt)).limit(5),
+                  db.select({ id: messages.id, text: messages.text, userId: messages.userId, guestUsername: messages.guestUsername, createdAt: messages.createdAt })
+                    .from(messages)
+                    .where(and(eq(messages.threadId, flaggedMsg.threadId), gte(messages.createdAt, flaggedAt), sql`${messages.kind} != 'SYSTEM'`))
+                    .orderBy(messages.createdAt).limit(6),
+                ]);
+                const allCtx = [...before.reverse(), ...after];
+                contextMessages = await Promise.all(allCtx.map(async (m) => {
+                  const sender = m.userId ? await storage.getUser(m.userId) : null;
+                  return {
+                    id: m.id,
+                    text: m.text,
+                    username: sender?.username || m.guestUsername || "Unknown",
+                    createdAt: m.createdAt as unknown as Date,
+                    isFlagged: m.id === r.contentId,
+                  };
+                }));
+              }
+            } catch (_) {}
+          }
+
           return {
             ...r,
             reporterUsername: reporter?.username || "Unknown",
@@ -1110,6 +1143,7 @@ export function registerAdminRoutes(app: Express) {
             contentSnippet,
             contentAuthorId,
             contentAuthorUsername,
+            contextMessages,
           };
         })
       );
@@ -1144,9 +1178,9 @@ export function registerAdminRoutes(app: Express) {
       if (deleteContent) {
         try {
           if (report.contentType === "social_post") {
-            await db.update(socialPosts).set({ deletedAt: new Date() } as any).where(eq(socialPosts.id, report.contentId));
+            await db.update(socialPosts).set({ deletedAt: new Date() }).where(eq(socialPosts.id, report.contentId));
           } else if (report.contentType === "community_post") {
-            await db.update(communityPosts).set({ deletedAt: new Date() } as any).where(eq(communityPosts.id, report.contentId));
+            await db.update(communityPosts).set({ deletedAt: new Date() }).where(eq(communityPosts.id, report.contentId));
           } else if (report.contentType === "chat_message") {
             await db.delete(messages).where(eq(messages.id, report.contentId));
           }
@@ -1211,7 +1245,29 @@ export function registerAdminRoutes(app: Express) {
         .orderBy(desc(messages.createdAt))
         .limit(10);
 
-      res.json({ picks: userPicksList, posts, communityPosts: communityPostsList, chatMessages });
+      // DM aggregate stats: count DMs sent + unique recipients
+      const dmStats = await db.execute(sql`
+        SELECT
+          COUNT(m.id)::int AS sent_count,
+          COUNT(DISTINCT tp.user_id)::int AS unique_recipients
+        FROM messages m
+        JOIN threads t ON t.id = m.thread_id AND t.is_dm = true
+        JOIN thread_participants tp ON tp.thread_id = t.id AND tp.user_id != ${targetUserId}
+        WHERE m.user_id = ${targetUserId}
+          AND m.kind = 'USER'
+      `);
+      const dmRow = (dmStats.rows as any[])[0] || {};
+
+      res.json({
+        picks: userPicksList,
+        posts,
+        communityPosts: communityPostsList,
+        chatMessages,
+        dmStats: {
+          sentCount: dmRow.sent_count ?? 0,
+          uniqueRecipients: dmRow.unique_recipients ?? 0,
+        },
+      });
     } catch (error) {
       console.error("Error fetching user activity:", error);
       res.status(500).json({ error: "Failed to fetch user activity" });
