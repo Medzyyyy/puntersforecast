@@ -8,33 +8,66 @@
 
 import { db } from "../../db";
 import { modelPredictionsRaw, modelMetricsDaily } from "@shared/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 /**
- * Log a raw prediction for later evaluation
- * 
- * @param matchId - Match identifier
- * @param modelVersion - Model version
- * @param season - Season (e.g., "2024-25")
- * @param pRaw - Raw home win probability (0-1)
- * @param yActual - Actual outcome (true = home won)
+ * Log a raw prediction at generation time (yActual=null until match is graded).
+ * Call setRawPredictionOutcome() when the match result is known.
  */
 export async function logRawPrediction(
   matchId: string,
   modelVersion: string,
   season: string,
   pRaw: number,
-  yActual: boolean
+  yActual?: boolean | null
 ): Promise<void> {
   await db.insert(modelPredictionsRaw).values({
     matchId,
     modelVersion,
     season,
     pRaw,
-    yActual,
+    yActual: yActual ?? null,
   });
   
-  console.log(`[METRICS] Logged prediction for match ${matchId}: p=${pRaw.toFixed(3)}, y=${yActual}`);
+  console.log(`[METRICS] Logged prediction for match ${matchId}: p=${pRaw.toFixed(3)}, y=${yActual ?? 'pending'}`);
+}
+
+/**
+ * Set the actual outcome for a previously logged raw prediction.
+ * Updates the row where yActual is still null for this match+modelVersion.
+ * If no pending row exists, inserts a new complete record.
+ */
+export async function setRawPredictionOutcome(
+  matchId: string,
+  modelVersion: string,
+  season: string,
+  pRaw: number,
+  yActual: boolean
+): Promise<void> {
+  // Try to update existing pending row first
+  const existingRows = await db
+    .select({ id: modelPredictionsRaw.id })
+    .from(modelPredictionsRaw)
+    .where(
+      and(
+        eq(modelPredictionsRaw.matchId, matchId),
+        eq(modelPredictionsRaw.modelVersion, modelVersion),
+        isNull(modelPredictionsRaw.yActual)
+      )
+    )
+    .limit(1);
+
+  if (existingRows.length > 0) {
+    await db
+      .update(modelPredictionsRaw)
+      .set({ yActual })
+      .where(eq(modelPredictionsRaw.id, existingRows[0].id));
+    console.log(`[METRICS] Updated outcome for match ${matchId} model ${modelVersion}: y=${yActual}`);
+  } else {
+    // No pending row — insert complete record (handles legacy predictions before generation-time logging)
+    await db.insert(modelPredictionsRaw).values({ matchId, modelVersion, season, pRaw, yActual });
+    console.log(`[METRICS] Logged outcome for match ${matchId} model ${modelVersion}: p=${pRaw.toFixed(3)}, y=${yActual}`);
+  }
 }
 
 /**
@@ -103,19 +136,20 @@ export async function computeDailyMetrics(
       and(
         eq(modelPredictionsRaw.modelVersion, modelVersion),
         eq(modelPredictionsRaw.season, season),
-        sql`DATE(${modelPredictionsRaw.createdAt}) = ${dateISO}`
+        sql`DATE(${modelPredictionsRaw.createdAt}) = ${dateISO}`,
+        sql`${modelPredictionsRaw.yActual} IS NOT NULL` // Only use graded samples
       )
     );
   
   if (rows.length === 0) {
-    console.log(`[METRICS] No predictions for ${dateISO}`);
+    console.log(`[METRICS] No graded predictions for ${dateISO}`);
     return;
   }
   
-  // Convert to format for metrics calculation
+  // Convert to format for metrics calculation (yActual guaranteed non-null by WHERE clause)
   const predictions = rows.map(r => ({
     p: r.pRaw,
-    y: r.yActual ? 1 : 0,
+    y: r.yActual! ? 1 : 0,
   }));
   
   // Calculate metrics
@@ -212,6 +246,7 @@ export async function getAggregatedMetrics(
       and(
         eq(modelPredictionsRaw.modelVersion, modelVersion),
         eq(modelPredictionsRaw.season, season),
+        sql`${modelPredictionsRaw.yActual} IS NOT NULL`, // Only use graded samples
         startDate ? sql`DATE(${modelPredictionsRaw.createdAt}) >= ${startDate}` : undefined,
         endDate ? sql`DATE(${modelPredictionsRaw.createdAt}) <= ${endDate}` : undefined
       )
@@ -223,9 +258,10 @@ export async function getAggregatedMetrics(
     return { brier: 0, logloss: 0, n: 0 };
   }
   
+  // yActual guaranteed non-null by WHERE clause
   const predictions = rows.map(r => ({
     p: r.pRaw,
-    y: r.yActual ? 1 : 0,
+    y: r.yActual! ? 1 : 0,
   }));
   
   return {

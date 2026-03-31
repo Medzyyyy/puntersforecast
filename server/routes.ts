@@ -5427,6 +5427,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prediction: prediction ? {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
+          analyticsWinProb: prediction.analyticsWinProb ?? null, // v3.0-analytics ELO-derived probability (0-1)
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis ?? null,
           projectedHomeScore: spread?.predictedHomeScore ?? null,
@@ -8365,11 +8366,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await storage.getUser(userId);
       if (!user?.isSuperAdmin) return res.status(403).json({ error: 'Super admin access required' });
 
-      // Count samples in v3.0-analytics model
+      // Count graded samples in v3.0-analytics model (yActual IS NOT NULL = fully resolved)
       const sampleRows = await db
         .select({ count: sql<number>`COUNT(*)` })
         .from(modelPredictionsRaw)
-        .where(eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'));
+        .where(
+          and(
+            eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'),
+            sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+          )
+        );
       const sampleCount = Number(sampleRows[0]?.count ?? 0);
 
       // Check if calibration curve is trained
@@ -8407,6 +8413,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Win-rate-by-bucket: group graded v3.0-analytics samples by pRaw bucket
+      const bucketRows = await db.execute(sql`
+        SELECT
+          CASE
+            WHEN p_raw >= 0.8 THEN '80-100%'
+            WHEN p_raw >= 0.7 THEN '70-79%'
+            WHEN p_raw >= 0.6 THEN '60-69%'
+            WHEN p_raw >= 0.5 THEN '50-59%'
+            ELSE '<50%'
+          END AS bucket,
+          COUNT(*) AS total,
+          SUM(CASE WHEN y_actual = true THEN 1 ELSE 0 END) AS wins
+        FROM model_predictions_raw
+        WHERE model_version = 'v3.0-analytics' AND y_actual IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket DESC
+      `);
+      const winRateByBucket = (bucketRows.rows as Array<{ bucket: string; total: string; wins: string }>).map(r => ({
+        bucket: r.bucket,
+        total: parseInt(r.total),
+        wins: parseInt(r.wins),
+        winRate: parseInt(r.total) > 0 ? Math.round((parseInt(r.wins) / parseInt(r.total)) * 1000) / 10 : 0,
+      }));
+
+      // Last retrain date: most recent calibration_isotonic entry for v3.0-analytics
+      const lastRetrainRows = await db.execute(sql`
+        SELECT MAX(created_at) AS last_retrain FROM calibration_isotonic WHERE model_version = 'v3.0-analytics'
+      `);
+      const lastRetrainDate = (lastRetrainRows.rows[0] as any)?.last_retrain ?? null;
+
       // Get settings
       const settingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
       const confidencePublic = settingRows.length > 0 ? (settingRows[0].value as boolean) : false;
@@ -8419,6 +8455,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         brierScore,
         minSamplesNeeded: 30,
         confidencePublic,
+        winRateByBucket,
+        lastRetrainDate,
       });
     } catch (error: any) {
       console.error('Error fetching confidence training stats:', error);

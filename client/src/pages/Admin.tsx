@@ -1763,6 +1763,8 @@ function ConfidenceTrainingSection() {
     brierScore: number | null;
     minSamplesNeeded: number;
     confidencePublic: boolean;
+    winRateByBucket: Array<{ bucket: string; total: number; wins: number; winRate: number }>;
+    lastRetrainDate: string | null;
   }>({ queryKey: ['/api/admin/confidence-training/stats'] });
 
   const toggleMutation = useMutation({
@@ -1785,7 +1787,7 @@ function ConfidenceTrainingSection() {
     },
     onSuccess: (d) => {
       refetch();
-      toast({ title: d.trained ? 'Calibration model retrained successfully' : `Insufficient samples — need ${data?.minSamplesNeeded ?? 30}+` });
+      toast({ title: d.trained ? 'Calibration model retrained successfully' : `Insufficient samples — need ${data?.minSamplesNeeded ?? 30}+ graded` });
     },
     onError: () => toast({ title: 'Retrain failed', variant: 'destructive' }),
   });
@@ -1798,7 +1800,9 @@ function ConfidenceTrainingSection() {
     </Card>
   );
 
-  const pctFull = data ? Math.min((data.sampleCount / Math.max(data.minSamplesNeeded, 1)) * 100, 100) : 0;
+  if (!data) return null;
+
+  const pctFull = Math.min((data.sampleCount / Math.max(data.minSamplesNeeded, 1)) * 100, 100);
 
   return (
     <Card data-testid="card-confidence-training">
@@ -1821,13 +1825,13 @@ function ConfidenceTrainingSection() {
           </Button>
           <Button
             size="sm"
-            variant={data?.confidencePublic ? 'default' : 'secondary'}
+            variant={data.confidencePublic ? 'default' : 'secondary'}
             className="font-mono text-xs"
-            onClick={() => toggleMutation.mutate(!data?.confidencePublic)}
+            onClick={() => toggleMutation.mutate(!data.confidencePublic)}
             disabled={toggleMutation.isPending}
             data-testid="button-toggle-confidence-public"
           >
-            {data?.confidencePublic ? 'Public: ON' : 'Public: OFF'}
+            {data.confidencePublic ? 'Public: ON' : 'Public: OFF'}
           </Button>
         </div>
       </CardHeader>
@@ -1841,7 +1845,7 @@ function ConfidenceTrainingSection() {
           <div className="flex items-center justify-between mb-1">
             <span className="font-mono text-xs text-muted-foreground">SAMPLE COLLECTION</span>
             <span className="font-mono text-xs font-bold" data-testid="text-sample-count">
-              {data?.sampleCount ?? 0} / {data?.minSamplesNeeded ?? 30} needed
+              {data.sampleCount} / {data.minSamplesNeeded} needed
             </span>
           </div>
           <div className="h-2 w-full bg-muted overflow-hidden">
@@ -1851,7 +1855,7 @@ function ConfidenceTrainingSection() {
               data-testid="progress-samples"
             />
           </div>
-          {data && data.sampleCount >= data.minSamplesNeeded && (
+          {data.sampleCount >= data.minSamplesNeeded && (
             <p className="font-mono text-[10px] text-muted-foreground mt-1">Sufficient samples collected — calibration can be trained.</p>
           )}
         </div>
@@ -1860,37 +1864,73 @@ function ConfidenceTrainingSection() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="border border-border p-3">
             <div className="font-mono text-[10px] text-muted-foreground mb-1">TRAINED</div>
-            <div className={`font-mono text-sm font-bold ${data?.isTrained ? '' : 'text-muted-foreground'}`} data-testid="text-is-trained">
-              {data?.isTrained ? 'YES' : 'NO'}
+            <div className={`font-mono text-sm font-bold ${data.isTrained ? '' : 'text-muted-foreground'}`} data-testid="text-is-trained">
+              {data.isTrained ? 'YES' : 'NO'}
             </div>
-            <div className="font-mono text-[10px] text-muted-foreground mt-0.5">{data?.calibrationPoints ?? 0} cal pts</div>
+            <div className="font-mono text-[10px] text-muted-foreground mt-0.5">{data.calibrationPoints} cal pts</div>
           </div>
           <div className="border border-border p-3">
             <div className="font-mono text-[10px] text-muted-foreground mb-1">ACCURACY</div>
             <div className="font-mono text-sm font-bold" data-testid="text-accuracy">
-              {data?.accuracy != null ? `${data.accuracy}%` : '—'}
+              {data.accuracy != null ? `${data.accuracy}%` : '—'}
             </div>
             <div className="font-mono text-[10px] text-muted-foreground mt-0.5">correct picks</div>
           </div>
           <div className="border border-border p-3">
             <div className="font-mono text-[10px] text-muted-foreground mb-1">BRIER SCORE</div>
             <div className="font-mono text-sm font-bold" data-testid="text-brier">
-              {data?.brierScore != null ? data.brierScore : '—'}
+              {data.brierScore != null ? data.brierScore : '—'}
             </div>
             <div className="font-mono text-[10px] text-muted-foreground mt-0.5">lower = better</div>
           </div>
           <div className="border border-border p-3">
             <div className="font-mono text-[10px] text-muted-foreground mb-1">PUBLIC</div>
-            <div className={`font-mono text-sm font-bold ${data?.confidencePublic ? '' : 'text-muted-foreground'}`} data-testid="text-confidence-public">
-              {data?.confidencePublic ? 'ENABLED' : 'HIDDEN'}
+            <div className={`font-mono text-sm font-bold ${data.confidencePublic ? '' : 'text-muted-foreground'}`} data-testid="text-confidence-public">
+              {data.confidencePublic ? 'ENABLED' : 'HIDDEN'}
             </div>
             <div className="font-mono text-[10px] text-muted-foreground mt-0.5">visibility</div>
           </div>
         </div>
 
+        {/* Win-rate by bucket table */}
+        {data.winRateByBucket && data.winRateByBucket.length > 0 && (
+          <div>
+            <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">WIN RATE BY CONFIDENCE BUCKET</div>
+            <div className="border border-border overflow-hidden">
+              <table className="w-full text-xs font-mono">
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="text-left px-3 py-2 text-muted-foreground">BUCKET</th>
+                    <th className="text-right px-3 py-2 text-muted-foreground">SAMPLES</th>
+                    <th className="text-right px-3 py-2 text-muted-foreground">WINS</th>
+                    <th className="text-right px-3 py-2 text-muted-foreground">WIN RATE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.winRateByBucket.map((row) => (
+                    <tr key={row.bucket} className="border-b border-border last:border-0">
+                      <td className="px-3 py-2">{row.bucket}</td>
+                      <td className="px-3 py-2 text-right text-muted-foreground">{row.total}</td>
+                      <td className="px-3 py-2 text-right text-muted-foreground">{row.wins}</td>
+                      <td className="px-3 py-2 text-right font-bold">{row.winRate.toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Last retrain date */}
+        {data.lastRetrainDate && (
+          <div className="font-mono text-[10px] text-muted-foreground">
+            Last calibration retrain: <span className="text-foreground">{new Date(data.lastRetrainDate).toLocaleString()}</span>
+          </div>
+        )}
+
         <div className="border border-border p-3 bg-muted/20">
           <p className="font-mono text-[10px] text-muted-foreground">
-            <span className="font-bold text-foreground">How it works:</span> Each time a graded match has an <code>analyticsWinProb</code>, it's logged as a v3.0-analytics sample. The nightly cron (3 AM UTC) trains isotonic calibration once ≥30 samples exist. Enable public display once Brier Score &lt; 0.25 and Accuracy &gt; 55%.
+            <span className="font-bold text-foreground">How it works:</span> When a prediction is generated, the analytics engine win probability (pRaw) is logged immediately. When the match is graded, the outcome (yActual) is resolved. The nightly cron (3 AM UTC) trains isotonic calibration once ≥30 graded samples exist. Enable public display once Brier Score &lt; 0.25 and Accuracy &gt; 55%.
           </p>
         </div>
       </CardContent>

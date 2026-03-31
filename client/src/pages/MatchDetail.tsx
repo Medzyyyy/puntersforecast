@@ -22,6 +22,7 @@ interface OverviewData {
   prediction: {
     machinePick: string;
     confidencePct: number;
+    analyticsWinProb: number | null; // v3.0-analytics ELO-derived home win probability (0-1)
     rationaleBullets: string[] | null;
     fullAnalysis: string | null;
     projectedHomeScore: number | null;
@@ -212,7 +213,11 @@ export default function MatchDetail() {
   const awayElo = comparison.away.eloRating ?? 1500;
 
   // Confidence display is gated: only super admin can see until the system is trained and made public
-  const showConfidence = !!(user as any)?.isSuperAdmin || !!(confSetting?.confidencePublic);
+  const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
+  // Use analyticsWinProb (v3.0-analytics ELO-derived probability) when available, fall back to confidencePct
+  const confidenceDisplayPct = prediction?.analyticsWinProb != null
+    ? Math.round(prediction.analyticsWinProb * 100)
+    : prediction?.confidencePct ?? null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -288,12 +293,12 @@ export default function MatchDetail() {
               </div>
 
               {/* Confidence meter — gated: super admin only until made public */}
-              {showConfidence && (
+              {showConfidence && confidenceDisplayPct != null && (
                 <div>
-                  {(user as any)?.isSuperAdmin && !confSetting?.confidencePublic && (
+                  {user?.isSuperAdmin && !confSetting?.confidencePublic && (
                     <div className="font-mono text-[9px] text-muted-foreground/50 mb-1 tracking-widest">[SUPER ADMIN VIEW — NOT YET PUBLIC]</div>
                   )}
-                  <ConfidenceMeter pct={prediction.confidencePct} />
+                  <ConfidenceMeter pct={confidenceDisplayPct} />
                 </div>
               )}
 

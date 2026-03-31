@@ -511,9 +511,16 @@ function useCountdown(targetDate: string) {
 export const PredictionCard = memo(function PredictionCard({ data, isAuthenticated, onPickSuccess }: { data: PredictionData; isAuthenticated: boolean; onPickSuccess?: () => void }) {
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
+  const { user } = useAuth();
   const [linkCopied, setLinkCopied] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const countdown = useCountdown(data.match.startTime);
+
+  const { data: confSetting } = useQuery<{ confidencePublic: boolean }>({
+    queryKey: ['/api/system/confidence-public'],
+    staleTime: 5 * 60 * 1000,
+  });
+  const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
 
   // Track prediction view on mount
   useEffect(() => {
@@ -748,7 +755,11 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
              data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
              "DRAW"}
           </div>
-
+          {showConfidence && (
+            <div className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-confidence-pct">
+              {data.prediction.confidencePct}% confidence
+            </div>
+          )}
         </div>
 
         {/* Community Consensus Bar — shown pre-pick and post-pick */}

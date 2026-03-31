@@ -134,7 +134,8 @@ export async function trainAndSaveIsotonic(
     .where(
       and(
         eq(modelPredictionsRaw.modelVersion, modelVersion),
-        eq(modelPredictionsRaw.season, season)
+        eq(modelPredictionsRaw.season, season),
+        sql`${modelPredictionsRaw.yActual} IS NOT NULL` // Only use graded samples
       )
     );
   
@@ -143,9 +144,9 @@ export async function trainAndSaveIsotonic(
     return false;
   }
   
-  // Prepare data
+  // Prepare data (yActual is guaranteed non-null by the WHERE clause above)
   const p = rows.map(r => r.pRaw);
-  const y = rows.map(r => (r.yActual ? 1 : 0));
+  const y = rows.map(r => (r.yActual! ? 1 : 0));
   
   // Train isotonic regression
   const iso = trainIsotonicPAV(p, y);

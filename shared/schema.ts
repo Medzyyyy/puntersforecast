@@ -965,7 +965,7 @@ export const modelPredictionsRaw = pgTable("model_predictions_raw", {
   modelVersion: varchar("model_version").notNull(),
   season: varchar("season").notNull(), // e.g., "2024-25"
   pRaw: real("p_raw").notNull(), // Pre-calibration home win probability (0-1)
-  yActual: boolean("y_actual").notNull(), // Actual outcome: true = home won, false = away won
+  yActual: boolean("y_actual"), // Actual outcome: true = home won, false = away won. Null until match is graded.
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_predictions_raw_model_season").on(table.modelVersion, table.season),

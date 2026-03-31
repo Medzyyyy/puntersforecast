@@ -970,7 +970,7 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
 
     // Log prediction outcome for ML metrics tracking
     try {
-      const { logRawPrediction } = await import("./services/ml/metrics");
+      const { logRawPrediction, setRawPredictionOutcome } = await import("./services/ml/metrics");
       const yActual = officialResult === "HOME"; // true if home won, false otherwise
       
       // Extract season from match date (e.g., "2024-25")
@@ -984,10 +984,10 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       const pRaw = rawConfidencePct / 100.0;
       await logRawPrediction(matchId, prediction.modelVersion, season, pRaw, yActual);
 
-      // Log v3.0-analytics (ELO-derived analytics engine win probability) — new calibration pipeline
+      // v3.0-analytics: update existing generation-time row with yActual, or insert if not found
       if (prediction.analyticsWinProb != null) {
-        await logRawPrediction(matchId, "v3.0-analytics", season, prediction.analyticsWinProb, yActual);
-        console.log(`[AUTO-GRADE] Logged v3.0-analytics: analyticsWinProb=${prediction.analyticsWinProb.toFixed(3)}, yActual=${yActual}`);
+        await setRawPredictionOutcome(matchId, "v3.0-analytics", season, prediction.analyticsWinProb, yActual);
+        console.log(`[AUTO-GRADE] Resolved v3.0-analytics outcome: analyticsWinProb=${prediction.analyticsWinProb.toFixed(3)}, yActual=${yActual}`);
       }
     } catch (error) {
       console.error("[AUTO-GRADE] Failed to log ML metrics:", error);
