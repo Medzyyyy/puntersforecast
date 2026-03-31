@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import session from "express-session";
@@ -5193,7 +5193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ===== MATCH OVERVIEW ENDPOINT (for matchup detail page) =====
-  app.get('/api/matches/:matchId/overview', async (req: any, res) => {
+  app.get('/api/matches/:matchId/overview', async (req: Request, res) => {
     try {
       const { matchId } = req.params;
 
@@ -5291,7 +5291,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // ── Head-to-head ──
-      let h2h: any = null;
+      interface H2HResult {
+        homeWins: number;
+        awayWins: number;
+        draws: number;
+        matches: Array<{ date: Date | string; homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; winner: string }>;
+      }
+      let h2h: H2HResult | null = null;
       try {
         if (league === 'EPL') {
           const { getHeadToHead } = await import('./football-json-service');
