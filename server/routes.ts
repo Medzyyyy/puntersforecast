@@ -5362,9 +5362,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }));
 
       const matchesTeam = (injTeamName: string, checkTeam: string): boolean => {
-        const inj = injTeamName.toLowerCase();
-        const chk = checkTeam.toLowerCase();
-        return inj.includes(chk.split(' ')[0]) || chk.includes(inj.split(' ')[0]);
+        const inj = injTeamName.toLowerCase().trim();
+        const chk = checkTeam.toLowerCase().trim();
+        if (!inj) return false;
+        // 1. Exact match
+        if (inj === chk) return true;
+        // 2. One fully contains the other
+        if (chk.includes(inj) || inj.includes(chk)) return true;
+        // 3. Team nickname (last word) match — e.g. "Lakers", "Clippers", "Warriors"
+        const injNickname = inj.split(' ').at(-1) ?? '';
+        const chkNickname = chk.split(' ').at(-1) ?? '';
+        if (injNickname.length > 3 && chkNickname.length > 3 && injNickname === chkNickname) return true;
+        // 4. Any significant word (> 3 chars) from the full team name appears in injury teamName
+        const chkWords = chk.split(' ').filter(w => w.length > 3);
+        return chkWords.some(w => inj.includes(w));
       };
 
       const homeInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, homeTeamName));

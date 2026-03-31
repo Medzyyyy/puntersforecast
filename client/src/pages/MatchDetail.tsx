@@ -162,7 +162,10 @@ export default function MatchDetail() {
 
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
-    queryFn: () => fetch(`/api/matches/${matchId}/overview`).then(r => r.json()),
+    queryFn: () => fetch(`/api/matches/${matchId}/overview`).then(r => {
+      if (!r.ok) throw new Error(`Failed to load match: ${r.status}`);
+      return r.json() as Promise<OverviewData>;
+    }),
     enabled: !!matchId,
   });
 
