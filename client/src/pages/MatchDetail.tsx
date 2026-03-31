@@ -88,21 +88,35 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel }: {
 
   return (
     <div className="w-full">
-      {/* Tug-of-war bar: always 50% of container width, centered. Center tick anchors the 50/50 mark. */}
-      <div className="w-1/2 mx-auto relative h-5 flex overflow-hidden">
-        <div
-          className={`h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-          style={{ width: `${homePct}%` }}
-          data-testid="split-bar-home"
-        />
-        <div className="w-px h-full bg-background shrink-0" />
-        <div
-          className={`h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-          style={{ width: `${awayPct}%` }}
-          data-testid="split-bar-away"
-        />
-        {/* Fixed center tick — always at the exact midpoint, shows where 50/50 falls */}
-        <div className="absolute inset-y-0 left-1/2 w-0.5 bg-background z-10 pointer-events-none" />
+      {/*
+        Tug-of-war bar — total width is 50% of container, centered.
+        Two independent half-tracks: left half belongs to home, right half to away.
+        Home segment is right-aligned in its half-track (grows leftward from center).
+        Away segment is left-aligned in its half-track (grows rightward from center).
+        Each segment max = 100% of its half-track (= 25% of container).
+        Center tick is a fixed anchor showing the 50/50 equal point.
+      */}
+      <div className="w-1/2 mx-auto relative h-5">
+        <div className="flex h-full">
+          {/* Left half-track — home extends leftward from center (right-aligned) */}
+          <div className="w-1/2 h-full flex justify-end">
+            <div
+              className={`h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+              style={{ width: `${homePct}%` }}
+              data-testid="split-bar-home"
+            />
+          </div>
+          {/* Right half-track — away extends rightward from center (left-aligned) */}
+          <div className="w-1/2 h-full flex justify-start">
+            <div
+              className={`h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+              style={{ width: `${awayPct}%` }}
+              data-testid="split-bar-away"
+            />
+          </div>
+        </div>
+        {/* Fixed center tick — always anchored at 50%, independent of segment widths */}
+        <div className="absolute inset-y-0 left-1/2 -translate-x-px w-0.5 bg-muted-foreground/60 z-10 pointer-events-none" />
       </div>
       <div className="w-1/2 mx-auto flex justify-between mt-1">
         <span className="font-mono text-xs text-muted-foreground">{homeLabel}</span>
