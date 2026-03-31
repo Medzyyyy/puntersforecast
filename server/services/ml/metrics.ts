@@ -11,7 +11,23 @@ import { modelPredictionsRaw, modelMetricsDaily } from "@shared/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 /**
+ * Compute the sports season identifier from a date.
+ * Seasons run August–July: e.g. Aug 2024 → "2024-25", Feb 2025 → "2024-25".
+ */
+export function computeSeason(date: Date): string {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1; // 1-indexed
+  if (month >= 8) {
+    return `${year}-${String((year + 1) % 100).padStart(2, '0')}`;
+  }
+  return `${year - 1}-${String(year % 100).padStart(2, '0')}`;
+}
+
+/**
  * Log a raw prediction at generation time (yActual=null until match is graded).
+ * Idempotent: if a pending row already exists for (matchId, modelVersion), it is
+ * updated in place (pRaw refreshed) rather than inserting a duplicate. This handles
+ * regeneration scenarios where the prediction is deleted and re-created.
  * Call setRawPredictionOutcome() when the match result is known.
  */
 export async function logRawPrediction(
@@ -21,15 +37,36 @@ export async function logRawPrediction(
   pRaw: number,
   yActual?: boolean | null
 ): Promise<void> {
-  await db.insert(modelPredictionsRaw).values({
-    matchId,
-    modelVersion,
-    season,
-    pRaw,
-    yActual: yActual ?? null,
-  });
-  
-  console.log(`[METRICS] Logged prediction for match ${matchId}: p=${pRaw.toFixed(3)}, y=${yActual ?? 'pending'}`);
+  // Check for an existing pending row (yActual IS NULL) for this match+model
+  const existing = await db
+    .select({ id: modelPredictionsRaw.id })
+    .from(modelPredictionsRaw)
+    .where(
+      and(
+        eq(modelPredictionsRaw.matchId, matchId),
+        eq(modelPredictionsRaw.modelVersion, modelVersion),
+        isNull(modelPredictionsRaw.yActual)
+      )
+    )
+    .limit(1);
+
+  if (existing.length > 0) {
+    // Update the existing pending row with the fresh pRaw
+    await db
+      .update(modelPredictionsRaw)
+      .set({ pRaw, season })
+      .where(eq(modelPredictionsRaw.id, existing[0].id));
+    console.log(`[METRICS] Updated pending prediction for match ${matchId}: p=${pRaw.toFixed(3)}`);
+  } else {
+    await db.insert(modelPredictionsRaw).values({
+      matchId,
+      modelVersion,
+      season,
+      pRaw,
+      yActual: yActual ?? null,
+    });
+    console.log(`[METRICS] Logged prediction for match ${matchId}: p=${pRaw.toFixed(3)}, y=${yActual ?? 'pending'}`);
+  }
 }
 
 /**
