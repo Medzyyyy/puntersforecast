@@ -103,6 +103,36 @@ export function registerAdminRoutes(app: Express) {
   });
   
   /**
+   * GET /api/admin/users/search - Search users (mod or admin)
+   * NOTE: must be registered BEFORE /api/admin/users/:id to avoid Express route shadowing
+   */
+  app.get("/api/admin/users/search", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+    try {
+      const query = (req.query.q as string) || "";
+      if (!query || query.trim().length < 2) {
+        return res.json([]);
+      }
+      const results = await storage.searchUsers(query.trim());
+      res.json(results.map((u) => ({
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        isAdmin: u.isAdmin,
+        isModerator: u.isModerator,
+        isSuperAdmin: u.isSuperAdmin,
+        isBanned: u.isBanned,
+        bannedReason: u.bannedReason,
+        stars: u.stars,
+        rank: u.rank,
+        createdAt: u.createdAt,
+      })));
+    } catch (error) {
+      console.error("Error searching users:", error);
+      res.status(500).json({ error: "Failed to search users" });
+    }
+  });
+
+  /**
    * GET /api/admin/users/:id - Get user details by ID
    */
   app.get("/api/admin/users/:id", isAuthenticated, requireAdmin, async (req, res) => {
@@ -960,35 +990,6 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error fetching audit log:", error);
       res.status(500).json({ error: "Failed to fetch audit log" });
-    }
-  });
-
-  /**
-   * GET /api/admin/users/search - Search users (mod or admin)
-   */
-  app.get("/api/admin/users/search", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
-    try {
-      const query = (req.query.q as string) || "";
-      if (!query || query.trim().length < 2) {
-        return res.json([]);
-      }
-      const results = await storage.searchUsers(query.trim());
-      res.json(results.map((u) => ({
-        id: u.id,
-        username: u.username,
-        email: u.email,
-        isAdmin: u.isAdmin,
-        isModerator: u.isModerator,
-        isSuperAdmin: u.isSuperAdmin,
-        isBanned: u.isBanned,
-        bannedReason: u.bannedReason,
-        stars: u.stars,
-        rank: u.rank,
-        createdAt: u.createdAt,
-      })));
-    } catch (error) {
-      console.error("Error searching users:", error);
-      res.status(500).json({ error: "Failed to search users" });
     }
   });
 
