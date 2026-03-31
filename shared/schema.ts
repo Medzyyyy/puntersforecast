@@ -1573,3 +1573,23 @@ export const adminActionLog = pgTable("admin_action_log", {
 
 export type AdminActionLog = typeof adminActionLog.$inferSelect;
 export type InsertAdminActionLog = typeof adminActionLog.$inferInsert;
+
+// Content Reports — users can flag social posts, community posts, or chat messages for mod review
+export const contentReports = pgTable("content_reports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  reporterId: varchar("reporter_id").notNull().references(() => users.id),
+  contentType: varchar("content_type").notNull(), // "social_post" | "community_post" | "chat_message"
+  contentId: varchar("content_id").notNull(),
+  reason: text("reason").notNull(),
+  status: varchar("status").notNull().default("pending"), // "pending" | "reviewed" | "dismissed"
+  reviewedBy: varchar("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_content_reports_status").on(table.status),
+  index("idx_content_reports_type_id").on(table.contentType, table.contentId),
+  unique("uq_content_report_user_content").on(table.reporterId, table.contentType, table.contentId),
+]);
+
+export type ContentReport = typeof contentReports.$inferSelect;
+export type InsertContentReport = typeof contentReports.$inferInsert;

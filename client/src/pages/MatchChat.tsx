@@ -9,6 +9,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Send, Share2, Check } from "lucide-react";
+import { ReportButton } from "@/components/ReportButton";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { GuestUsernameModal } from "@/components/GuestUsernameModal";
 import { useAuthModal } from "@/contexts/AuthModalContext";
@@ -326,24 +327,31 @@ export default function MatchChat() {
               userMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className="p-2 border border-border font-mono text-sm break-words"
+                  className="p-2 border border-border font-mono text-sm break-words flex items-start justify-between gap-2"
                   data-testid={`chat-message-${msg.id}`}
                 >
-                  {msg.isGuest ? (
-                    <>
-                      <span className="text-muted-foreground">[Guest]</span> {msg.guestUsername}: {msg.text}
-                    </>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 flex-wrap">
-                      {msg.postAsRole && <RoleBadge role={msg.postAsRole} />}
-                      [{msg.rank}] <UsernameBadge 
-                        username={msg.username || "Unknown"} 
-                        isPremium={msg.isPremium || false}
-                        currentWeeklyChampion={msg.currentWeeklyChampion}
-                        currentMonthlyChampion={msg.currentMonthlyChampion}
-                      />
-                      : {msg.text}
-                    </span>
+                  <div className="flex-1 min-w-0">
+                    {msg.isGuest ? (
+                      <>
+                        <span className="text-muted-foreground">[Guest]</span> {msg.guestUsername}: {msg.text}
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 flex-wrap">
+                        {msg.postAsRole && <RoleBadge role={msg.postAsRole} />}
+                        [{msg.rank}] <UsernameBadge 
+                          username={msg.username || "Unknown"} 
+                          isPremium={msg.isPremium || false}
+                          currentWeeklyChampion={msg.currentWeeklyChampion}
+                          currentMonthlyChampion={msg.currentMonthlyChampion}
+                        />
+                        : {msg.text}
+                      </span>
+                    )}
+                  </div>
+                  {currentUser && currentUser.id !== msg.userId && !currentUser.isAdmin && !currentUser.isModerator && (
+                    <div className="shrink-0">
+                      <ReportButton contentType="chat_message" contentId={msg.id} />
+                    </div>
                   )}
                 </div>
               ))

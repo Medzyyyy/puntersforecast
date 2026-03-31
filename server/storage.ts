@@ -141,6 +141,8 @@ import {
   adminActionLog,
   type AdminActionLog,
   type InsertAdminActionLog,
+  contentReports,
+  type ContentReport,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
@@ -452,6 +454,12 @@ export interface IStorage {
   // Audit log
   insertAdminActionLog(entry: InsertAdminActionLog): Promise<void>;
   getAdminActionLog(opts: { limit: number; offset: number; performedBy?: string; actionType?: string }): Promise<{ entries: AdminActionLog[]; total: number }>;
+
+  // Content reports
+  createContentReport(data: { reporterId: string; contentType: string; contentId: string; reason: string }): Promise<ContentReport>;
+  hasUserReported(reporterId: string, contentType: string, contentId: string): Promise<boolean>;
+  getContentReports(opts: { status?: string; limit?: number; offset?: number }): Promise<{ reports: ContentReport[]; total: number }>;
+  updateContentReport(id: string, data: { status: string; reviewedBy: string }): Promise<ContentReport | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4253,6 +4261,56 @@ export class DatabaseStorage implements IStorage {
     ]);
 
     return { entries, total: countResult[0]?.count ?? 0 };
+  }
+
+  async createContentReport(data: { reporterId: string; contentType: string; contentId: string; reason: string }): Promise<ContentReport> {
+    const [report] = await db.insert(contentReports).values({
+      reporterId: data.reporterId,
+      contentType: data.contentType,
+      contentId: data.contentId,
+      reason: data.reason,
+      status: "pending",
+    }).returning();
+    return report;
+  }
+
+  async hasUserReported(reporterId: string, contentType: string, contentId: string): Promise<boolean> {
+    const [existing] = await db
+      .select({ id: contentReports.id })
+      .from(contentReports)
+      .where(
+        and(
+          eq(contentReports.reporterId, reporterId),
+          eq(contentReports.contentType, contentType),
+          eq(contentReports.contentId, contentId)
+        )
+      )
+      .limit(1);
+    return !!existing;
+  }
+
+  async getContentReports(opts: { status?: string; limit?: number; offset?: number }): Promise<{ reports: ContentReport[]; total: number }> {
+    const limit = opts.limit ?? 50;
+    const offset = opts.offset ?? 0;
+    const conditions: any[] = [];
+    if (opts.status) conditions.push(eq(contentReports.status, opts.status));
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [reports, countResult] = await Promise.all([
+      db.select().from(contentReports).where(whereClause).orderBy(desc(contentReports.createdAt)).limit(limit).offset(offset),
+      db.select({ count: sql<number>`COUNT(*)::int` }).from(contentReports).where(whereClause),
+    ]);
+
+    return { reports, total: countResult[0]?.count ?? 0 };
+  }
+
+  async updateContentReport(id: string, data: { status: string; reviewedBy: string }): Promise<ContentReport | undefined> {
+    const [updated] = await db
+      .update(contentReports)
+      .set({ status: data.status, reviewedBy: data.reviewedBy, reviewedAt: new Date() })
+      .where(eq(contentReports.id, id))
+      .returning();
+    return updated;
   }
 }
 

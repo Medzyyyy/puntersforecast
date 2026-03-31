@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowUp, ArrowDown, MessageSquare, Trash2 } from "lucide-react";
+import { ReportButton } from "@/components/ReportButton";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -307,6 +308,9 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
+            )}
+            {!isAuthor && !user?.isAdmin && !user?.isModerator && !post.deletedAt && (
+              <ReportButton contentType="social_post" contentId={post.id} />
             )}
           </div>
 

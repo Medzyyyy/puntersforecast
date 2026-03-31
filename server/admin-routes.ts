@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { z } from "zod";
 import { db } from "./db";
 import { messages, matches, users, adminActionLog } from "@shared/schema";
-import { eq, isNotNull, desc, sql } from "drizzle-orm";
+import { eq, isNotNull, desc, sql, and, gte } from "drizzle-orm";
 import crypto from "crypto";
 
 /**
@@ -45,6 +45,16 @@ async function requireSuperAdmin(req: any, res: any, next: any) {
   const user = await storage.getUser(userId);
   if (!user) return res.status(401).json({ error: "User not found" });
   if (!user.isSuperAdmin) return res.status(403).json({ error: "Super admin access required" });
+  req.adminUser = user;
+  next();
+}
+
+async function requireAdminOrModerator(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: "Authentication required" });
+  const user = await storage.getUser(userId);
+  if (!user) return res.status(401).json({ error: "User not found" });
+  if (!user.isAdmin && !user.isModerator) return res.status(403).json({ error: "Admin or moderator access required" });
   req.adminUser = user;
   next();
 }
@@ -185,9 +195,9 @@ export function registerAdminRoutes(app: Express) {
   });
   
   /**
-   * POST /api/admin/users/:id/ban - Ban a user
+   * POST /api/admin/users/:id/ban - Ban a user (admin or moderator)
    */
-  app.post("/api/admin/users/:id/ban", isAuthenticated, requireAdmin, async (req, res) => {
+  app.post("/api/admin/users/:id/ban", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
     try {
       const { id } = req.params;
       
@@ -197,10 +207,13 @@ export function registerAdminRoutes(app: Express) {
       
       const validated = schema.parse(req.body);
 
-      // Prevent banning super admin accounts
+      // Prevent banning super admin accounts or other admins/mods (mods can only ban regular users)
       const target = await storage.getUser(id);
       if (!target) return res.status(404).json({ error: "User not found" });
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot ban a super admin account" });
+      if (!req.adminUser.isAdmin && (target.isAdmin || target.isModerator)) {
+        return res.status(403).json({ error: "Moderators cannot ban admins or other moderators" });
+      }
 
       await storage.banUser(id, validated.reason);
       logAdminAction({ performedBy: req.adminUser.id, actionType: "BAN_USER", targetUserId: id, detail: validated.reason });
@@ -219,15 +232,18 @@ export function registerAdminRoutes(app: Express) {
   });
   
   /**
-   * POST /api/admin/users/:id/unban - Unban a user
+   * POST /api/admin/users/:id/unban - Unban a user (admin or moderator)
    */
-  app.post("/api/admin/users/:id/unban", isAuthenticated, requireAdmin, async (req, res) => {
+  app.post("/api/admin/users/:id/unban", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
     try {
       const { id } = req.params;
 
       const target = await storage.getUser(id);
       if (!target) return res.status(404).json({ error: "User not found" });
       if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot modify a super admin account" });
+      if (!req.adminUser.isAdmin && (target.isAdmin || target.isModerator)) {
+        return res.status(403).json({ error: "Moderators cannot unban admins or other moderators" });
+      }
       
       await storage.unbanUser(id);
       logAdminAction({ performedBy: req.adminUser.id, actionType: "UNBAN_USER", targetUserId: id });
@@ -431,6 +447,11 @@ export function registerAdminRoutes(app: Express) {
         return res.status(403).json({ error: "Admin or moderator access required" });
       }
 
+      // Today = from 2 hours ago (midnight UTC minus 2h lookback) to end of day
+      const todayStart = new Date();
+      todayStart.setUTCHours(0, 0, 0, 0);
+      const lookback = new Date(todayStart.getTime() - 2 * 60 * 60 * 1000);
+
       const matchesWithChats = await db
         .select({
           id: matches.id,
@@ -445,7 +466,7 @@ export function registerAdminRoutes(app: Express) {
           lastMessageAt: sql<string>`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`,
         })
         .from(matches)
-        .where(isNotNull(matches.roomThreadId))
+        .where(and(isNotNull(matches.roomThreadId), gte(matches.startTime, lookback)))
         .orderBy(desc(sql`(SELECT MAX(created_at) FROM ${messages} WHERE thread_id = ${matches.roomThreadId})`))
         .limit(30);
 
@@ -936,6 +957,138 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error fetching audit log:", error);
       res.status(500).json({ error: "Failed to fetch audit log" });
+    }
+  });
+
+  /**
+   * GET /api/admin/users/search - Search users (mod or admin)
+   */
+  app.get("/api/admin/users/search", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+    try {
+      const query = (req.query.q as string) || "";
+      if (!query || query.trim().length < 2) {
+        return res.json([]);
+      }
+      const results = await storage.searchUsers(query.trim());
+      res.json(results.map((u) => ({
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        isAdmin: u.isAdmin,
+        isModerator: u.isModerator,
+        isSuperAdmin: u.isSuperAdmin,
+        isBanned: u.isBanned,
+        bannedReason: u.bannedReason,
+        stars: u.stars,
+        createdAt: u.createdAt,
+      })));
+    } catch (error) {
+      console.error("Error searching users:", error);
+      res.status(500).json({ error: "Failed to search users" });
+    }
+  });
+
+  /**
+   * POST /api/reports - Submit a content report (any authenticated user)
+   */
+  app.post("/api/reports", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: "Authentication required" });
+
+      const schema = z.object({
+        contentType: z.enum(["social_post", "community_post", "chat_message"]),
+        contentId: z.string().min(1),
+        reason: z.string().min(3, "Please provide a brief reason").max(500),
+      });
+
+      const validated = schema.parse(req.body);
+
+      // Check for duplicate report
+      const alreadyReported = await storage.hasUserReported(userId, validated.contentType, validated.contentId);
+      if (alreadyReported) {
+        return res.status(409).json({ error: "You have already reported this content" });
+      }
+
+      const report = await storage.createContentReport({
+        reporterId: userId,
+        contentType: validated.contentType,
+        contentId: validated.contentId,
+        reason: validated.reason,
+      });
+
+      res.json({ success: true, reportId: report.id });
+    } catch (error: any) {
+      if (error?.name === "ZodError") return res.status(400).json({ error: error.errors[0].message });
+      console.error("Error creating report:", error);
+      res.status(500).json({ error: "Failed to submit report" });
+    }
+  });
+
+  /**
+   * GET /api/admin/reports - List content reports (mod or admin)
+   */
+  app.get("/api/admin/reports", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+    try {
+      const status = (req.query.status as string) || "";
+      const page = Math.max(1, parseInt(String(req.query.page)) || 1);
+      const limit = 50;
+      const offset = (page - 1) * limit;
+
+      const { reports, total } = await storage.getContentReports({
+        status: status || undefined,
+        limit,
+        offset,
+      });
+
+      // Enrich with reporter username
+      const enriched = await Promise.all(
+        reports.map(async (r) => {
+          const reporter = await storage.getUser(r.reporterId);
+          const reviewer = r.reviewedBy ? await storage.getUser(r.reviewedBy) : null;
+          return {
+            ...r,
+            reporterUsername: reporter?.username || "Unknown",
+            reviewerUsername: reviewer?.username || null,
+          };
+        })
+      );
+
+      res.json({
+        reports: enriched,
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      });
+    } catch (error) {
+      console.error("Error fetching reports:", error);
+      res.status(500).json({ error: "Failed to fetch reports" });
+    }
+  });
+
+  /**
+   * PATCH /api/admin/reports/:id - Update report status (mod or admin)
+   */
+  app.patch("/api/admin/reports/:id", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const schema = z.object({
+        status: z.enum(["reviewed", "dismissed"]),
+      });
+      const { status } = schema.parse(req.body);
+
+      const updated = await storage.updateContentReport(id, { status, reviewedBy: req.adminUser.id });
+      if (!updated) return res.status(404).json({ error: "Report not found" });
+
+      logAdminAction({
+        performedBy: req.adminUser.id,
+        actionType: "REVIEW_REPORT",
+        detail: `Report ${id} marked as ${status}`,
+      });
+
+      res.json({ success: true, report: updated });
+    } catch (error: any) {
+      if (error?.name === "ZodError") return res.status(400).json({ error: error.errors[0].message });
+      console.error("Error updating report:", error);
+      res.status(500).json({ error: "Failed to update report" });
     }
   });
 }

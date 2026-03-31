@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, FileText, Activity, Users } from "lucide-react";
+import { Shield, Trash2, MessageSquare, FileText, Activity, Users, Flag, Search, UserX, UserCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -51,14 +52,46 @@ interface ChatMessage {
   displayName: string | null;
 }
 
+interface ContentReport {
+  id: string;
+  reporterId: string;
+  reporterUsername: string;
+  contentType: string;
+  contentId: string;
+  reason: string;
+  status: string;
+  reviewedBy: string | null;
+  reviewerUsername: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+interface UserSearchResult {
+  id: string;
+  username: string | null;
+  email: string;
+  isAdmin: boolean;
+  isModerator: boolean;
+  isSuperAdmin: boolean;
+  isBanned: boolean;
+  bannedReason: string | null;
+  stars: number;
+  createdAt: string;
+}
+
 export default function Moderator() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [activeSection, setActiveSection] = useState<"social" | "chat" | "log">("social");
+  const [activeSection, setActiveSection] = useState<"social" | "chat" | "log" | "reports" | "users">("social");
   const [auditPage, setAuditPage] = useState(1);
   const [auditActionFilter, setAuditActionFilter] = useState("");
   const [auditStaffFilter, setAuditStaffFilter] = useState("");
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [reportStatusFilter, setReportStatusFilter] = useState("pending");
+  const [reportPage, setReportPage] = useState(1);
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [userSearchInput, setUserSearchInput] = useState("");
+  const [banReason, setBanReason] = useState<Record<string, string>>({});
 
   const isMod = user?.isModerator || user?.isAdmin;
 
@@ -66,7 +99,7 @@ export default function Moderator() {
   useEffect(() => {
     const params = new URLSearchParams(searchString);
     const section = params.get("section");
-    if (section === "social" || section === "chat" || section === "log") {
+    if (section === "social" || section === "chat" || section === "log" || section === "reports" || section === "users") {
       setActiveSection(section);
     }
   }, [searchString]);
@@ -137,6 +170,76 @@ export default function Moderator() {
   const { data: roleHierarchyData } = useQuery<{ staff: { id: string; username: string; isAdmin: boolean; isModerator: boolean }[] }>({
     queryKey: ["/api/admin/role-hierarchy"],
     enabled: activeSection === "log",
+  });
+
+  const { data: reportsData, isLoading: reportsLoading } = useQuery<{
+    reports: ContentReport[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }>({
+    queryKey: ["/api/admin/reports", reportStatusFilter, reportPage],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(reportPage) });
+      if (reportStatusFilter) params.set("status", reportStatusFilter);
+      const res = await apiRequest("GET", `/api/admin/reports?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch reports");
+      return res.json();
+    },
+    enabled: activeSection === "reports" && isMod,
+  });
+
+  const { data: userSearchResults, isLoading: userSearchLoading } = useQuery<UserSearchResult[]>({
+    queryKey: ["/api/admin/users/search", userSearchQuery],
+    queryFn: async () => {
+      if (!userSearchQuery || userSearchQuery.trim().length < 2) return [];
+      const res = await apiRequest("GET", `/api/admin/users/search?q=${encodeURIComponent(userSearchQuery)}`);
+      if (!res.ok) throw new Error("Failed to search users");
+      return res.json();
+    },
+    enabled: activeSection === "users" && isMod && userSearchQuery.trim().length >= 2,
+  });
+
+  const reviewReportMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: "reviewed" | "dismissed" }) => {
+      const res = await apiRequest("PATCH", `/api/admin/reports/${id}`, { status });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/reports"] });
+      toast({ title: "Report updated" });
+    },
+    onError: () => toast({ title: "Failed to update report", variant: "destructive" }),
+  });
+
+  const banUserMutation = useMutation({
+    mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
+      const res = await apiRequest("POST", `/api/admin/users/${id}/ban`, { reason });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to ban user");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users/search", userSearchQuery] });
+      toast({ title: "User banned" });
+    },
+    onError: (err: any) => toast({ title: err.message || "Failed to ban user", variant: "destructive" }),
+  });
+
+  const unbanUserMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("POST", `/api/admin/users/${id}/unban`, {});
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to unban user");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users/search", userSearchQuery] });
+      toast({ title: "User unbanned" });
+    },
+    onError: (err: any) => toast({ title: err.message || "Failed to unban user", variant: "destructive" }),
   });
 
   const staffList = roleHierarchyData?.staff ?? [];
@@ -293,6 +396,24 @@ export default function Moderator() {
             MATCH CHAT
           </Button>
           <Button
+            variant={activeSection === "reports" ? "default" : "outline"}
+            className="font-mono"
+            onClick={() => { setActiveSection("reports"); setReportPage(1); }}
+            data-testid="button-section-reports"
+          >
+            <Flag className="w-4 h-4 mr-2" />
+            REPORTS
+          </Button>
+          <Button
+            variant={activeSection === "users" ? "default" : "outline"}
+            className="font-mono"
+            onClick={() => setActiveSection("users")}
+            data-testid="button-section-users"
+          >
+            <Search className="w-4 h-4 mr-2" />
+            USER SEARCH
+          </Button>
+          <Button
             variant={activeSection === "log" ? "default" : "outline"}
             className="font-mono"
             onClick={() => setActiveSection("log")}
@@ -432,6 +553,221 @@ export default function Moderator() {
                               <Trash2 className="w-4 h-4" />
                             </Button>
                           )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {activeSection === "reports" && (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <CardTitle className="font-mono text-sm flex items-center gap-2">
+                  <Flag className="w-4 h-4" />
+                  CONTENT REPORTS
+                </CardTitle>
+                <Select
+                  value={reportStatusFilter || "all"}
+                  onValueChange={(v) => { setReportStatusFilter(v === "all" ? "" : v); setReportPage(1); }}
+                >
+                  <SelectTrigger className="font-mono text-xs w-36" data-testid="select-report-status">
+                    <SelectValue placeholder="Filter" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Reports</SelectItem>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="reviewed">Reviewed</SelectItem>
+                    <SelectItem value="dismissed">Dismissed</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {reportsLoading ? (
+                <div className="font-mono text-xs text-muted-foreground px-6 py-4">Loading...</div>
+              ) : !reportsData?.reports.length ? (
+                <div className="font-mono text-xs text-muted-foreground px-6 py-4">No reports found.</div>
+              ) : (
+                <div className="space-y-0 divide-y divide-border">
+                  {reportsData.reports.map((report) => (
+                    <div key={report.id} className="px-4 py-3 space-y-2" data-testid={`report-row-${report.id}`}>
+                      <div className="flex items-start justify-between gap-3 flex-wrap">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant="outline" className="font-mono text-xs capitalize">
+                              {report.contentType.replace("_", " ")}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className={`font-mono text-xs ${
+                                report.status === "pending"
+                                  ? "border-yellow-500 text-yellow-600"
+                                  : report.status === "reviewed"
+                                  ? "border-green-500 text-green-600"
+                                  : "border-muted-foreground"
+                              }`}
+                            >
+                              {report.status.toUpperCase()}
+                            </Badge>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              by {report.reporterUsername} · {new Date(report.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="font-mono text-sm">{report.reason}</p>
+                          <p className="font-mono text-xs text-muted-foreground">
+                            Content ID: <span className="font-bold">{report.contentId}</span>
+                          </p>
+                        </div>
+                        {report.status === "pending" && (
+                          <div className="flex gap-2 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="font-mono text-xs"
+                              onClick={() => reviewReportMutation.mutate({ id: report.id, status: "reviewed" })}
+                              disabled={reviewReportMutation.isPending}
+                              data-testid={`button-review-report-${report.id}`}
+                            >
+                              Mark Reviewed
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="font-mono text-xs text-muted-foreground"
+                              onClick={() => reviewReportMutation.mutate({ id: report.id, status: "dismissed" })}
+                              disabled={reviewReportMutation.isPending}
+                              data-testid={`button-dismiss-report-${report.id}`}
+                            >
+                              Dismiss
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {reportsData?.pagination && reportsData.pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-border">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    Page {reportsData.pagination.page} of {reportsData.pagination.totalPages} ({reportsData.pagination.total} total)
+                  </span>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" className="font-mono text-xs" disabled={reportPage <= 1} onClick={() => setReportPage(p => p - 1)}>Prev</Button>
+                    <Button size="sm" variant="outline" className="font-mono text-xs" disabled={reportPage >= reportsData.pagination.totalPages} onClick={() => setReportPage(p => p + 1)}>Next</Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {activeSection === "users" && (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="font-mono text-sm flex items-center gap-2">
+                  <Search className="w-4 h-4" />
+                  USER SEARCH
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={(e) => { e.preventDefault(); setUserSearchQuery(userSearchInput); }}
+                  className="flex gap-2"
+                >
+                  <Input
+                    value={userSearchInput}
+                    onChange={(e) => setUserSearchInput(e.target.value)}
+                    placeholder="Search by username or email..."
+                    className="font-mono text-sm flex-1"
+                    data-testid="input-user-search"
+                  />
+                  <Button type="submit" size="sm" className="font-mono" data-testid="button-user-search-submit">
+                    Search
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            {userSearchQuery.length >= 2 && (
+              <Card>
+                <CardContent className="pt-4">
+                  {userSearchLoading ? (
+                    <div className="font-mono text-xs text-muted-foreground py-2">Searching...</div>
+                  ) : !userSearchResults?.length ? (
+                    <div className="font-mono text-xs text-muted-foreground py-2">No users found for "{userSearchQuery}"</div>
+                  ) : (
+                    <div className="space-y-3">
+                      {userSearchResults.map((u) => (
+                        <div key={u.id} className="border border-border p-3 space-y-3" data-testid={`user-result-${u.id}`}>
+                          <div className="flex items-start justify-between gap-3 flex-wrap">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-bold text-sm">{u.username || u.email}</span>
+                                {u.isSuperAdmin && <Badge className="font-mono text-xs">SUPER ADMIN</Badge>}
+                                {u.isAdmin && !u.isSuperAdmin && <Badge variant="outline" className="font-mono text-xs">ADMIN</Badge>}
+                                {u.isModerator && <Badge variant="outline" className="font-mono text-xs">MOD</Badge>}
+                                {u.isBanned && <Badge variant="destructive" className="font-mono text-xs">BANNED</Badge>}
+                              </div>
+                              <div className="font-mono text-xs text-muted-foreground">
+                                {u.email} · {u.stars} stars · Joined {new Date(u.createdAt).toLocaleDateString()}
+                              </div>
+                              {u.isBanned && u.bannedReason && (
+                                <div className="font-mono text-xs text-destructive">
+                                  Ban reason: {u.bannedReason}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                              {!u.isBanned && !u.isAdmin && !u.isModerator && !u.isSuperAdmin && (
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    placeholder="Ban reason..."
+                                    value={banReason[u.id] || ""}
+                                    onChange={(e) => setBanReason(prev => ({ ...prev, [u.id]: e.target.value }))}
+                                    className="font-mono text-xs w-40"
+                                    data-testid={`input-ban-reason-${u.id}`}
+                                  />
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    className="font-mono text-xs shrink-0"
+                                    onClick={() => {
+                                      if (!banReason[u.id]?.trim()) {
+                                        toast({ title: "Enter a ban reason", variant: "destructive" });
+                                        return;
+                                      }
+                                      banUserMutation.mutate({ id: u.id, reason: banReason[u.id] });
+                                    }}
+                                    disabled={banUserMutation.isPending}
+                                    data-testid={`button-ban-user-${u.id}`}
+                                  >
+                                    <UserX className="w-3.5 h-3.5 mr-1" />
+                                    Ban
+                                  </Button>
+                                </div>
+                              )}
+                              {u.isBanned && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="font-mono text-xs"
+                                  onClick={() => unbanUserMutation.mutate(u.id)}
+                                  disabled={unbanUserMutation.isPending}
+                                  data-testid={`button-unban-user-${u.id}`}
+                                >
+                                  <UserCheck className="w-3.5 h-3.5 mr-1" />
+                                  Unban
+                                </Button>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>

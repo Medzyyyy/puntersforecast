@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Trash2, Users } from "lucide-react";
 import { RoleIdentityPicker, RoleBadge } from "@/components/RoleIdentityPicker";
+import { ReportButton } from "@/components/ReportButton";
 
 interface CommunityBoardPost {
   id: string;
@@ -222,17 +223,22 @@ export default function CommunityBoard() {
                       {post.content}
                     </p>
                   </div>
-                  {(isAdmin || isModerator) && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => deletePostMutation.mutate(post.id)}
-                      disabled={deletePostMutation.isPending}
-                      data-testid={`button-delete-community-post-${post.id}`}
-                    >
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!isAdmin && !isModerator && isAuthenticated && user?.id !== post.authorId && (
+                      <ReportButton contentType="community_post" contentId={post.id} />
+                    )}
+                    {(isAdmin || isModerator) && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => deletePostMutation.mutate(post.id)}
+                        disabled={deletePostMutation.isPending}
+                        data-testid={`button-delete-community-post-${post.id}`}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </CardContent>
             </Card>
