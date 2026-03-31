@@ -88,7 +88,8 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel }: {
 
   return (
     <div className="w-full">
-      <div className="flex items-center gap-0 h-5 w-full overflow-hidden">
+      {/* Tug-of-war bar: always 50% of container width, centered. Center tick anchors the 50/50 mark. */}
+      <div className="w-1/2 mx-auto relative h-5 flex overflow-hidden">
         <div
           className={`h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
           style={{ width: `${homePct}%` }}
@@ -100,8 +101,10 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel }: {
           style={{ width: `${awayPct}%` }}
           data-testid="split-bar-away"
         />
+        {/* Fixed center tick — always at the exact midpoint, shows where 50/50 falls */}
+        <div className="absolute inset-y-0 left-1/2 w-0.5 bg-background z-10 pointer-events-none" />
       </div>
-      <div className="flex justify-between mt-1">
+      <div className="w-1/2 mx-auto flex justify-between mt-1">
         <span className="font-mono text-xs text-muted-foreground">{homeLabel}</span>
         <span className="font-mono text-xs text-muted-foreground">{awayLabel}</span>
       </div>
@@ -262,79 +265,6 @@ export default function MatchDetail() {
             )}
           </CardContent>
         </Card>
-
-        {/* ── Machine Verdict ── */}
-        {prediction && (
-          <Card className="border-2 border-foreground rounded-none" data-testid="machine-verdict">
-            <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
-              <div className="font-mono text-[10px] tracking-widest text-muted-foreground flex items-center gap-1.5">
-                <Activity className="w-3 h-3" />
-                THE MACHINE'S VERDICT
-              </div>
-            </CardHeader>
-            <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-4">
-
-              {/* Pick + confidence */}
-              <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-6">
-                <div className="flex-1">
-                  <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PICK</div>
-                  <div className="font-mono font-bold text-xl sm:text-2xl" data-testid="text-machine-pick">{machinePickLabel}</div>
-                </div>
-                {prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
-                  <div className="flex-1">
-                    <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PROJECTED SCORE</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-projected-score">
-                      {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}
-                      <span className="text-muted-foreground font-normal"> – </span>
-                      {match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Confidence meter — gated: super admin only until made public */}
-              {showConfidence && confidenceDisplayPct != null && (
-                <div>
-                  {user?.isSuperAdmin && !confSetting?.confidencePublic && (
-                    <div className="font-mono text-[9px] text-muted-foreground/50 mb-1 tracking-widest">[SUPER ADMIN VIEW — NOT YET PUBLIC]</div>
-                  )}
-                  <ConfidenceMeter pct={confidenceDisplayPct} />
-                </div>
-              )}
-
-              {/* The Edge */}
-              <div className="border border-border p-3">
-                <div className="font-mono text-[10px] text-muted-foreground mb-1.5 tracking-widest">THE EDGE</div>
-                <p className="font-mono text-xs" data-testid="text-the-edge">{edge}</p>
-              </div>
-
-              {/* Rationale bullets */}
-              {(prediction.rationaleBullets ?? []).length > 0 && (
-                <div>
-                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">KEY FACTORS</div>
-                  <ul className="space-y-1.5">
-                    {(prediction.rationaleBullets ?? []).map((bullet, i) => (
-                      <li key={i} className="flex items-start gap-2 font-mono text-xs">
-                        <span className="text-muted-foreground/50 shrink-0 mt-0.5">›</span>
-                        <span data-testid={`text-bullet-${i}`}>{bullet}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Full analysis */}
-              {prediction.fullAnalysis && (
-                <div className="border-t border-border pt-3">
-                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">FULL ANALYSIS</div>
-                  <p className="font-mono text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap" data-testid="text-full-analysis">
-                    {prediction.fullAnalysis}
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
 
         {/* ── Team Comparison ── */}
         <Card className="border-2 border-foreground rounded-none" data-testid="team-comparison">
@@ -595,6 +525,79 @@ export default function MatchDetail() {
                   data-testid="consensus-disagree-bar"
                 />
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── Machine Verdict ── */}
+        {prediction && (
+          <Card className="border-2 border-foreground rounded-none" data-testid="machine-verdict">
+            <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground flex items-center gap-1.5">
+                <Activity className="w-3 h-3" />
+                THE MACHINE'S VERDICT
+              </div>
+            </CardHeader>
+            <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-4">
+
+              {/* Pick + confidence */}
+              <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-6">
+                <div className="flex-1">
+                  <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PICK</div>
+                  <div className="font-mono font-bold text-xl sm:text-2xl" data-testid="text-machine-pick">{machinePickLabel}</div>
+                </div>
+                {prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
+                  <div className="flex-1">
+                    <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PROJECTED SCORE</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-projected-score">
+                      {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}
+                      <span className="text-muted-foreground font-normal"> – </span>
+                      {match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Confidence meter — gated: super admin only until made public */}
+              {showConfidence && confidenceDisplayPct != null && (
+                <div>
+                  {user?.isSuperAdmin && !confSetting?.confidencePublic && (
+                    <div className="font-mono text-[9px] text-muted-foreground/50 mb-1 tracking-widest">[SUPER ADMIN VIEW — NOT YET PUBLIC]</div>
+                  )}
+                  <ConfidenceMeter pct={confidenceDisplayPct} />
+                </div>
+              )}
+
+              {/* The Edge */}
+              <div className="border border-border p-3">
+                <div className="font-mono text-[10px] text-muted-foreground mb-1.5 tracking-widest">THE EDGE</div>
+                <p className="font-mono text-xs" data-testid="text-the-edge">{edge}</p>
+              </div>
+
+              {/* Rationale bullets */}
+              {(prediction.rationaleBullets ?? []).length > 0 && (
+                <div>
+                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">KEY FACTORS</div>
+                  <ul className="space-y-1.5">
+                    {(prediction.rationaleBullets ?? []).map((bullet, i) => (
+                      <li key={i} className="flex items-start gap-2 font-mono text-xs">
+                        <span className="text-muted-foreground/50 shrink-0 mt-0.5">›</span>
+                        <span data-testid={`text-bullet-${i}`}>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Full analysis */}
+              {prediction.fullAnalysis && (
+                <div className="border-t border-border pt-3">
+                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">FULL ANALYSIS</div>
+                  <p className="font-mono text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap" data-testid="text-full-analysis">
+                    {prediction.fullAnalysis}
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
