@@ -444,6 +444,8 @@ interface PredictionData {
     machinePick: string;
     confidencePct: number;
     rawConfidencePct?: number;
+    analyticsWinProb?: number | null;
+    confidenceV3Pct?: number | null; // Calibrated v3.0-analytics confidence — gated server-side
     rationaleBullets: string[];
     fullAnalysis?: string | null;
     leagueInjuries?: InjuryReport[];
@@ -755,9 +757,9 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
              data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
              "DRAW"}
           </div>
-          {showConfidence && (
+          {showConfidence && data.prediction.confidenceV3Pct != null && (
             <div className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-confidence-pct">
-              {(data.prediction as any).confidenceV3Pct ?? data.prediction.confidencePct}% confidence
+              {data.prediction.confidenceV3Pct}% confidence
             </div>
           )}
         </div>

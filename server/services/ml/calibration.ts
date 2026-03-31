@@ -10,7 +10,7 @@
 
 import { db } from "../../db";
 import { calibrationIsotonic, modelPredictionsRaw } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 
 interface Pair {
   x: number;  // Input probability

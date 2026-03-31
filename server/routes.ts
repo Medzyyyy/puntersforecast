@@ -593,9 +593,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Compute live factor weights for this match
       const factorWeights = await getFactorWeightsForMatch(randomMatch.startTime);
 
-      // Compute calibrated v3.0-analytics confidence (server-side isotonic regression)
+      // Server-side confidence gating: only expose analytics fields to super admin or when public
+      const confSettingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
+      const confidencePublicSetting = confSettingRows.length > 0 ? (confSettingRows[0].value as boolean) : false;
+      const showConfidenceData = !!(user?.isSuperAdmin) || confidencePublicSetting;
+
+      // Compute calibrated v3.0-analytics confidence (server-side isotonic regression) — gated
       let confidenceV3Pct: number | null = null;
-      if (prediction.analyticsWinProb != null) {
+      if (showConfidenceData && prediction.analyticsWinProb != null) {
         const md = new Date(randomMatch.startTime);
         const yr = md.getFullYear();
         const mo = md.getMonth() + 1;
@@ -619,8 +624,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           rawConfidencePct: prediction.rawConfidencePct,
-          analyticsWinProb: prediction.analyticsWinProb ?? null,
-          confidenceV3Pct, // Calibrated v3.0-analytics confidence %
+          // Gated fields — only returned for super admin or when confidence_public=true
+          ...(showConfidenceData ? {
+            analyticsWinProb: prediction.analyticsWinProb ?? null,
+            confidenceV3Pct,
+          } : {}),
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
           factorWeights, // Live factor weights for this match
@@ -5424,9 +5432,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const edge = edgeParts.length > 0 ? edgeParts.join('; ') : 'Closely matched teams — could go either way';
 
-      // Compute calibrated v3.0-analytics confidence for MatchDetail display
+      // Server-side confidence gating for match overview: only expose to super admin or when public
+      const overviewCallerUserId = (req as any).session?.userId;
+      const overviewCallerUser = overviewCallerUserId ? await storage.getUser(overviewCallerUserId) : null;
+      const overviewConfSettingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
+      const overviewConfidencePublic = overviewConfSettingRows.length > 0 ? (overviewConfSettingRows[0].value as boolean) : false;
+      const overviewShowConfidence = !!(overviewCallerUser?.isSuperAdmin) || overviewConfidencePublic;
+
+      // Compute calibrated v3.0-analytics confidence for MatchDetail display (gated)
       let overviewConfidenceV3Pct: number | null = null;
-      if (prediction?.analyticsWinProb != null) {
+      if (overviewShowConfidence && prediction?.analyticsWinProb != null) {
         const omd = new Date(match.startTime);
         const oyr = omd.getFullYear();
         const omo = omd.getMonth() + 1;
@@ -5452,8 +5467,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prediction: prediction ? {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
-          analyticsWinProb: prediction.analyticsWinProb ?? null, // v3.0-analytics ELO-derived probability (0-1)
-          confidenceV3Pct: overviewConfidenceV3Pct, // Calibrated v3.0-analytics %
+          // Gated fields — only returned for super admin or when confidence_public=true
+          ...(overviewShowConfidence ? {
+            analyticsWinProb: prediction.analyticsWinProb ?? null,
+            confidenceV3Pct: overviewConfidenceV3Pct,
+          } : {}),
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis ?? null,
           projectedHomeScore: spread?.predictedHomeScore ?? null,
@@ -8509,10 +8527,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }));
 
       // Last retrain date: most recent calibration_isotonic entry for v3.0-analytics
-      const lastRetrainRows = await db.execute(sql`
-        SELECT MAX(created_at) AS last_retrain FROM calibration_isotonic WHERE model_version = 'v3.0-analytics'
-      `);
-      const lastRetrainDate = (lastRetrainRows.rows[0] as any)?.last_retrain ?? null;
+      const lastRetrainRows = await db
+        .select({ lastRetrain: sql<string | null>`MAX(created_at)` })
+        .from(calibrationIsotonic)
+        .where(eq(calibrationIsotonic.modelVersion, 'v3.0-analytics'));
+      const lastRetrainDate = lastRetrainRows[0]?.lastRetrain ?? null;
 
       // Get settings
       const settingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);

@@ -215,13 +215,9 @@ export default function MatchDetail() {
 
   // Confidence display is gated: only super admin can see until the system is trained and made public
   const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
-  // Use calibrated v3.0-analytics confidence (server-side isotonic regression applied to analyticsWinProb)
-  // Falls back to raw analyticsWinProb*100 then confidencePct if calibration not available
-  const confidenceDisplayPct = prediction?.confidenceV3Pct != null
-    ? prediction.confidenceV3Pct
-    : prediction?.analyticsWinProb != null
-      ? Math.round(prediction.analyticsWinProb * 100)
-      : prediction?.confidencePct ?? null;
+  // confidenceV3Pct is server-side gated: only included in payload when showConfidence is appropriate.
+  // applyCalibratedProb falls through to raw analyticsWinProb when no calibration curve is trained yet.
+  const confidenceDisplayPct = prediction?.confidenceV3Pct ?? null;
 
   return (
     <div className="min-h-screen bg-background">
