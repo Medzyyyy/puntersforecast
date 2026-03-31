@@ -15,7 +15,7 @@ import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -8341,6 +8341,135 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(stats);
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch install stats' });
+    }
+  });
+
+  // ==== Confidence Training Routes (super admin only + public status) ====
+
+  // GET /api/system/confidence-public — public endpoint to check if confidence display is enabled
+  app.get('/api/system/confidence-public', async (req: any, res) => {
+    try {
+      const rows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
+      const isPublic = rows.length > 0 ? (rows[0].value as boolean) : false;
+      res.json({ confidencePublic: isPublic });
+    } catch (error) {
+      res.json({ confidencePublic: false });
+    }
+  });
+
+  // GET /api/admin/confidence-training/stats — super admin only: training data stats
+  app.get('/api/admin/confidence-training/stats', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user?.isSuperAdmin) return res.status(403).json({ error: 'Super admin access required' });
+
+      // Count samples in v3.0-analytics model
+      const sampleRows = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(modelPredictionsRaw)
+        .where(eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'));
+      const sampleCount = Number(sampleRows[0]?.count ?? 0);
+
+      // Check if calibration curve is trained
+      const calibRows = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(calibrationIsotonic)
+        .where(eq(calibrationIsotonic.modelVersion, 'v3.0-analytics'));
+      const calibrationPoints = Number(calibRows[0]?.count ?? 0);
+      const isTrained = calibrationPoints > 0;
+
+      // Compute simple accuracy: among samples, what % did pRaw > 0.5 match yActual?
+      let accuracy: number | null = null;
+      if (sampleCount > 0) {
+        const accRows = await db
+          .select({
+            correct: sql<number>`SUM(CASE WHEN (p_raw > 0.5 AND y_actual = true) OR (p_raw < 0.5 AND y_actual = false) THEN 1 ELSE 0 END)`,
+            total: sql<number>`COUNT(*)`,
+          })
+          .from(modelPredictionsRaw)
+          .where(eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'));
+        if (accRows[0] && Number(accRows[0].total) > 0) {
+          accuracy = Math.round((Number(accRows[0].correct) / Number(accRows[0].total)) * 1000) / 10;
+        }
+      }
+
+      // Brier score
+      let brierScore: number | null = null;
+      if (sampleCount > 0) {
+        const brierRows = await db
+          .select({ brier: sql<number>`AVG(POWER(p_raw - CASE WHEN y_actual = true THEN 1.0 ELSE 0.0 END, 2))` })
+          .from(modelPredictionsRaw)
+          .where(eq(modelPredictionsRaw.modelVersion, 'v3.0-analytics'));
+        if (brierRows[0]?.brier != null) {
+          brierScore = Math.round(Number(brierRows[0].brier) * 1000) / 1000;
+        }
+      }
+
+      // Get settings
+      const settingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
+      const confidencePublic = settingRows.length > 0 ? (settingRows[0].value as boolean) : false;
+
+      res.json({
+        sampleCount,
+        isTrained,
+        calibrationPoints,
+        accuracy,
+        brierScore,
+        minSamplesNeeded: 30,
+        confidencePublic,
+      });
+    } catch (error: any) {
+      console.error('Error fetching confidence training stats:', error);
+      res.status(500).json({ error: 'Failed to fetch stats' });
+    }
+  });
+
+  // PATCH /api/admin/confidence-training/settings — super admin only: toggle confidencePublic
+  app.patch('/api/admin/confidence-training/settings', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user?.isSuperAdmin) return res.status(403).json({ error: 'Super admin access required' });
+
+      const { confidencePublic } = req.body;
+      if (typeof confidencePublic !== 'boolean') {
+        return res.status(400).json({ error: 'confidencePublic must be a boolean' });
+      }
+
+      await db
+        .insert(systemSettings)
+        .values({ key: 'confidence_public', value: confidencePublic })
+        .onConflictDoUpdate({ target: systemSettings.key, set: { value: confidencePublic, updatedAt: new Date() } });
+
+      res.json({ success: true, confidencePublic });
+    } catch (error: any) {
+      console.error('Error updating confidence settings:', error);
+      res.status(500).json({ error: 'Failed to update settings' });
+    }
+  });
+
+  // POST /api/admin/confidence-training/retrain — super admin only: manually trigger retrain
+  app.post('/api/admin/confidence-training/retrain', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user?.isSuperAdmin) return res.status(403).json({ error: 'Super admin access required' });
+
+      const { trainAndSaveIsotonic } = await import('./services/ml/calibration');
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
+      const trained = await trainAndSaveIsotonic('v3.0-analytics', season, 30);
+
+      res.json({ success: true, trained, season });
+    } catch (error: any) {
+      console.error('Error retraining confidence model:', error);
+      res.status(500).json({ error: 'Failed to retrain' });
     }
   });
 

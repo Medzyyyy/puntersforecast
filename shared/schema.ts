@@ -347,6 +347,7 @@ export const predictions = pgTable("predictions", {
   machinePick: varchar("machine_pick").notNull(),
   confidencePct: integer("confidence_pct").notNull(), // Calibrated confidence shown to users
   rawConfidencePct: integer("raw_confidence_pct"), // Pre-calibration confidence for ML training
+  analyticsWinProb: real("analytics_win_prob"), // Analytics engine home win probability (0-1), stored for v3.0-analytics training
   analysisAt: timestamp("analysis_at").notNull(),
   modelVersion: varchar("model_version").notNull(),
   rationaleBullets: jsonb("rationale_bullets").notNull(),
@@ -1594,3 +1595,13 @@ export const contentReports = pgTable("content_reports", {
 
 export type ContentReport = typeof contentReports.$inferSelect;
 export type InsertContentReport = typeof contentReports.$inferInsert;
+
+// System Settings table — key/value store for platform configuration
+export const systemSettings = pgTable("system_settings", {
+  key: varchar("key").primaryKey(), // e.g., "confidence_public"
+  value: jsonb("value").notNull(),  // JSON value, e.g., true / false / number / string
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type SystemSetting = typeof systemSettings.$inferSelect;
+export type InsertSystemSetting = typeof systemSettings.$inferInsert;

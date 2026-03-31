@@ -1247,6 +1247,11 @@ export default function Admin() {
           </CardContent>
         </Card>
 
+        {/* Confidence Training System — super admin only */}
+        {currentUser?.isSuperAdmin && (
+          <ConfidenceTrainingSection />
+        )}
+
         {/* Prediction Accuracy Report */}
         <AccuracyReport />
       </div>
@@ -1745,6 +1750,152 @@ interface ScoreProjectionMetrics {
     windowDays: number;
   }[];
   cacheLastUpdated: string | null;
+}
+
+function ConfidenceTrainingSection() {
+  const { toast } = useToast();
+
+  const { data, isLoading, refetch } = useQuery<{
+    sampleCount: number;
+    isTrained: boolean;
+    calibrationPoints: number;
+    accuracy: number | null;
+    brierScore: number | null;
+    minSamplesNeeded: number;
+    confidencePublic: boolean;
+  }>({ queryKey: ['/api/admin/confidence-training/stats'] });
+
+  const toggleMutation = useMutation({
+    mutationFn: async (confidencePublic: boolean) => {
+      const res = await apiRequest('PATCH', '/api/admin/confidence-training/settings', { confidencePublic });
+      return res.json();
+    },
+    onSuccess: (d) => {
+      refetch();
+      queryClient.invalidateQueries({ queryKey: ['/api/system/confidence-public'] });
+      toast({ title: d.confidencePublic ? 'Confidence display enabled for all users' : 'Confidence display hidden from public' });
+    },
+    onError: () => toast({ title: 'Failed to update setting', variant: 'destructive' }),
+  });
+
+  const retrainMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/confidence-training/retrain', {});
+      return res.json();
+    },
+    onSuccess: (d) => {
+      refetch();
+      toast({ title: d.trained ? 'Calibration model retrained successfully' : `Insufficient samples — need ${data?.minSamplesNeeded ?? 30}+` });
+    },
+    onError: () => toast({ title: 'Retrain failed', variant: 'destructive' }),
+  });
+
+  if (isLoading) return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="font-mono text-sm text-muted-foreground">Loading confidence training stats...</div>
+      </CardContent>
+    </Card>
+  );
+
+  const pctFull = data ? Math.min((data.sampleCount / Math.max(data.minSamplesNeeded, 1)) * 100, 100) : 0;
+
+  return (
+    <Card data-testid="card-confidence-training">
+      <CardHeader className="flex flex-row items-center gap-3 flex-wrap justify-between pb-2">
+        <div className="flex items-center gap-2">
+          <Activity className="w-5 h-5 text-muted-foreground" />
+          <CardTitle className="font-mono text-base">CONFIDENCE TRAINING SYSTEM</CardTitle>
+          <Badge variant="outline" className="font-mono text-xs">SUPER ADMIN</Badge>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            size="sm"
+            variant="outline"
+            className="font-mono text-xs"
+            onClick={() => retrainMutation.mutate()}
+            disabled={retrainMutation.isPending}
+            data-testid="button-retrain-confidence"
+          >
+            {retrainMutation.isPending ? 'Retraining...' : 'Retrain Now'}
+          </Button>
+          <Button
+            size="sm"
+            variant={data?.confidencePublic ? 'default' : 'secondary'}
+            className="font-mono text-xs"
+            onClick={() => toggleMutation.mutate(!data?.confidencePublic)}
+            disabled={toggleMutation.isPending}
+            data-testid="button-toggle-confidence-public"
+          >
+            {data?.confidencePublic ? 'Public: ON' : 'Public: OFF'}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="font-mono text-xs text-muted-foreground">
+          The v3.0-analytics model uses ELO-derived win probabilities calibrated with isotonic regression. Once 30+ graded samples are collected and accuracy is acceptable, enable public display.
+        </p>
+
+        {/* Sample collection progress */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-mono text-xs text-muted-foreground">SAMPLE COLLECTION</span>
+            <span className="font-mono text-xs font-bold" data-testid="text-sample-count">
+              {data?.sampleCount ?? 0} / {data?.minSamplesNeeded ?? 30} needed
+            </span>
+          </div>
+          <div className="h-2 w-full bg-muted overflow-hidden">
+            <div
+              className={`h-full transition-all ${pctFull >= 100 ? 'bg-foreground' : 'bg-muted-foreground/50'}`}
+              style={{ width: `${pctFull}%` }}
+              data-testid="progress-samples"
+            />
+          </div>
+          {data && data.sampleCount >= data.minSamplesNeeded && (
+            <p className="font-mono text-[10px] text-muted-foreground mt-1">Sufficient samples collected — calibration can be trained.</p>
+          )}
+        </div>
+
+        {/* Training status grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="border border-border p-3">
+            <div className="font-mono text-[10px] text-muted-foreground mb-1">TRAINED</div>
+            <div className={`font-mono text-sm font-bold ${data?.isTrained ? '' : 'text-muted-foreground'}`} data-testid="text-is-trained">
+              {data?.isTrained ? 'YES' : 'NO'}
+            </div>
+            <div className="font-mono text-[10px] text-muted-foreground mt-0.5">{data?.calibrationPoints ?? 0} cal pts</div>
+          </div>
+          <div className="border border-border p-3">
+            <div className="font-mono text-[10px] text-muted-foreground mb-1">ACCURACY</div>
+            <div className="font-mono text-sm font-bold" data-testid="text-accuracy">
+              {data?.accuracy != null ? `${data.accuracy}%` : '—'}
+            </div>
+            <div className="font-mono text-[10px] text-muted-foreground mt-0.5">correct picks</div>
+          </div>
+          <div className="border border-border p-3">
+            <div className="font-mono text-[10px] text-muted-foreground mb-1">BRIER SCORE</div>
+            <div className="font-mono text-sm font-bold" data-testid="text-brier">
+              {data?.brierScore != null ? data.brierScore : '—'}
+            </div>
+            <div className="font-mono text-[10px] text-muted-foreground mt-0.5">lower = better</div>
+          </div>
+          <div className="border border-border p-3">
+            <div className="font-mono text-[10px] text-muted-foreground mb-1">PUBLIC</div>
+            <div className={`font-mono text-sm font-bold ${data?.confidencePublic ? '' : 'text-muted-foreground'}`} data-testid="text-confidence-public">
+              {data?.confidencePublic ? 'ENABLED' : 'HIDDEN'}
+            </div>
+            <div className="font-mono text-[10px] text-muted-foreground mt-0.5">visibility</div>
+          </div>
+        </div>
+
+        <div className="border border-border p-3 bg-muted/20">
+          <p className="font-mono text-[10px] text-muted-foreground">
+            <span className="font-bold text-foreground">How it works:</span> Each time a graded match has an <code>analyticsWinProb</code>, it's logged as a v3.0-analytics sample. The nightly cron (3 AM UTC) trains isotonic calibration once ≥30 samples exist. Enable public display once Brier Score &lt; 0.25 and Accuracy &gt; 55%.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 function ScoreProjectionSection() {

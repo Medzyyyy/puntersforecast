@@ -971,9 +971,6 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     // Log prediction outcome for ML metrics tracking
     try {
       const { logRawPrediction } = await import("./services/ml/metrics");
-      // Use raw confidence (pre-calibration) for ML training, fall back to calibrated if unavailable
-      const rawConfidencePct = prediction.rawConfidencePct ?? prediction.confidencePct;
-      const pRaw = rawConfidencePct / 100.0; // Convert percentage to probability
       const yActual = officialResult === "HOME"; // true if home won, false otherwise
       
       // Extract season from match date (e.g., "2024-25")
@@ -982,13 +979,16 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       const month = matchDate.getMonth() + 1; // 0-indexed
       const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
       
-      await logRawPrediction(
-        matchId,
-        prediction.modelVersion,
-        season,
-        pRaw,
-        yActual
-      );
+      // Log v2.0 (AI self-confidence) — existing ML pipeline
+      const rawConfidencePct = prediction.rawConfidencePct ?? prediction.confidencePct;
+      const pRaw = rawConfidencePct / 100.0;
+      await logRawPrediction(matchId, prediction.modelVersion, season, pRaw, yActual);
+
+      // Log v3.0-analytics (ELO-derived analytics engine win probability) — new calibration pipeline
+      if (prediction.analyticsWinProb != null) {
+        await logRawPrediction(matchId, "v3.0-analytics", season, prediction.analyticsWinProb, yActual);
+        console.log(`[AUTO-GRADE] Logged v3.0-analytics: analyticsWinProb=${prediction.analyticsWinProb.toFixed(3)}, yActual=${yActual}`);
+      }
     } catch (error) {
       console.error("[AUTO-GRADE] Failed to log ML metrics:", error);
     }

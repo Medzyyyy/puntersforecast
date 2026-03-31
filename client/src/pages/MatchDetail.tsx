@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ArrowLeft, Activity, MessageSquare, TrendingUp, AlertTriangle, Users } from "lucide-react";
 import { format } from "date-fns";
+import { useAuth } from "@/hooks/useAuth";
 
 interface OverviewData {
   match: {
@@ -159,6 +160,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
+  const { user } = useAuth();
 
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
@@ -167,6 +169,11 @@ export default function MatchDetail() {
       return r.json() as Promise<OverviewData>;
     }),
     enabled: !!matchId,
+  });
+
+  const { data: confSetting } = useQuery<{ confidencePublic: boolean }>({
+    queryKey: ['/api/system/confidence-public'],
+    staleTime: 5 * 60 * 1000,
   });
 
   if (isLoading) {
@@ -203,6 +210,9 @@ export default function MatchDetail() {
 
   const homeElo = comparison.home.eloRating ?? 1500;
   const awayElo = comparison.away.eloRating ?? 1500;
+
+  // Confidence display is gated: only super admin can see until the system is trained and made public
+  const showConfidence = !!(user as any)?.isSuperAdmin || !!(confSetting?.confidencePublic);
 
   return (
     <div className="min-h-screen bg-background">
@@ -277,8 +287,15 @@ export default function MatchDetail() {
                 )}
               </div>
 
-              {/* Confidence meter */}
-              <ConfidenceMeter pct={prediction.confidencePct} />
+              {/* Confidence meter — gated: super admin only until made public */}
+              {showConfidence && (
+                <div>
+                  {(user as any)?.isSuperAdmin && !confSetting?.confidencePublic && (
+                    <div className="font-mono text-[9px] text-muted-foreground/50 mb-1 tracking-widest">[SUPER ADMIN VIEW — NOT YET PUBLIC]</div>
+                  )}
+                  <ConfidenceMeter pct={prediction.confidencePct} />
+                </div>
+              )}
 
               {/* The Edge */}
               <div className="border border-border p-3">

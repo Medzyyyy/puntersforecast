@@ -426,6 +426,7 @@ interface PredictionResult {
   machinePick: "HOME" | "AWAY" | "DRAW";
   confidencePct: number; // Calibrated confidence shown to users
   rawConfidencePct: number; // Raw pre-calibration confidence for ML training
+  analyticsWinProb?: number; // Analytics engine home win probability (0-1) for v3.0-analytics training
   rationaleBullets: string[];
   fullAnalysis: string;
   sources: Array<{
@@ -2377,6 +2378,7 @@ Respond in this exact JSON format:
       machinePick,
       confidencePct: calibratedConfidencePct, // Calibrated confidence shown to users
       rawConfidencePct, // Raw confidence preserved for ML training
+      analyticsWinProb: analyticsResult.homeWinProbability / 100, // Analytics engine home win prob for v3.0-analytics
       rationaleBullets: parsed.rationale.slice(0, 4),
       fullAnalysis: finalAnalysis,
       sources,
@@ -2455,6 +2457,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     machinePick: result.machinePick,
     confidencePct: result.confidencePct,
     rawConfidencePct: result.rawConfidencePct, // Store raw confidence for ML training
+    analyticsWinProb: result.analyticsWinProb, // Analytics engine home win prob for v3.0-analytics calibration
     analysisAt: new Date(),
     modelVersion: "v2.0", // Align with ML metrics system
     rationaleBullets: result.rationaleBullets,

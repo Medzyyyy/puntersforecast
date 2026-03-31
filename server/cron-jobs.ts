@@ -529,14 +529,21 @@ async function runMLMetricsAndCalibration() {
     // Compute and store daily metrics (Brier Score, Log Loss)
     await computeDailyMetrics(modelVersion, season, dateISO);
     
-    // Train isotonic calibration if we have enough samples (200+)
-    // This only trains if sufficient data exists
+    // Train isotonic calibration for v2.0 if we have enough samples (200+)
     const trained = await trainAndSaveIsotonic(modelVersion, season, 200);
     
     if (trained) {
       console.log(`[CRON] Successfully trained calibration model for ${season}`);
     } else {
-      console.log(`[CRON] Insufficient data for calibration training (need 200+ samples)`);
+      console.log(`[CRON] Insufficient data for v2.0 calibration training (need 200+ samples)`);
+    }
+
+    // Train v3.0-analytics (ELO-derived) isotonic calibration — lower threshold since it's newer
+    const trainedAnalytics = await trainAndSaveIsotonic("v3.0-analytics", season, 30);
+    if (trainedAnalytics) {
+      console.log(`[CRON] Successfully trained v3.0-analytics calibration model for ${season}`);
+    } else {
+      console.log(`[CRON] Insufficient data for v3.0-analytics calibration (need 30+ samples)`);
     }
     
     console.log(`[CRON] ML metrics and calibration complete for ${dateISO}`);
