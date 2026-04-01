@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { motion, AnimatePresence } from "framer-motion";
 
-type LeagueFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
+type LeagueFilter = 'ALL' | 'AFL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
@@ -76,7 +76,7 @@ export default function Home() {
   };
 
   const handleLeagueFilterChange = (value: string) => {
-    if (value && ['ALL', 'NBA', 'EPL', 'NFL', 'MLB'].includes(value)) {
+    if (value && ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'].includes(value)) {
       setLeagueFilter(value as LeagueFilter);
       setRefreshKey(prev => prev + 1);
     }
@@ -125,6 +125,13 @@ export default function Home() {
                 data-testid="toggle-filter-all"
               >
                 ALL
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="AFL" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-afl"
+              >
+                AFL
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="NBA" 
@@ -216,6 +223,13 @@ export default function Home() {
                 data-testid="toggle-filter-all"
               >
                 ALL
+              </ToggleGroupItem>
+              <ToggleGroupItem 
+                value="AFL" 
+                className="font-mono text-sm px-4"
+                data-testid="toggle-filter-afl"
+              >
+                AFL
               </ToggleGroupItem>
               <ToggleGroupItem 
                 value="NBA" 
