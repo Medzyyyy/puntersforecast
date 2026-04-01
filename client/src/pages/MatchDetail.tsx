@@ -605,8 +605,8 @@ export default function MatchDetail() {
                                 <span className="font-mono text-xs font-bold">{fmt2(hs?.teamEra ?? null)}</span>
                               </div>
                               <SplitBar
-                                homeValue={hs?.teamEra != null ? 1 / hs.teamEra : 0}
-                                awayValue={as_?.teamEra != null ? 1 / as_.teamEra : 0}
+                                homeValue={hs?.teamEra != null && hs.teamEra > 0 ? 1 / hs.teamEra : 0}
+                                awayValue={as_?.teamEra != null && as_.teamEra > 0 ? 1 / as_.teamEra : 0}
                                 homeLabel=""
                                 awayLabel=""
                               />
@@ -620,8 +620,8 @@ export default function MatchDetail() {
                                 <span className="font-mono text-xs font-bold">{fmt2(hs?.teamWhip ?? null)}</span>
                               </div>
                               <SplitBar
-                                homeValue={hs?.teamWhip != null ? 1 / hs.teamWhip : 0}
-                                awayValue={as_?.teamWhip != null ? 1 / as_.teamWhip : 0}
+                                homeValue={hs?.teamWhip != null && hs.teamWhip > 0 ? 1 / hs.teamWhip : 0}
+                                awayValue={as_?.teamWhip != null && as_.teamWhip > 0 ? 1 / as_.teamWhip : 0}
                                 homeLabel=""
                                 awayLabel=""
                               />
@@ -660,8 +660,8 @@ export default function MatchDetail() {
                             </div>
                             {hs?.pitcherXEra != null && as_?.pitcherXEra != null && (
                               <SplitBar
-                                homeValue={1 / hs.pitcherXEra}
-                                awayValue={1 / as_.pitcherXEra}
+                                homeValue={hs.pitcherXEra > 0 ? 1 / hs.pitcherXEra : 0}
+                                awayValue={as_.pitcherXEra > 0 ? 1 / as_.pitcherXEra : 0}
                                 homeLabel=""
                                 awayLabel=""
                               />
