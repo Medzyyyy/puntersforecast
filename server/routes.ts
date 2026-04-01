@@ -6974,18 +6974,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin endpoint to force generate predictions for all scheduled matches
+  // Admin endpoint to force generate predictions for all scheduled matches (no time-window restriction)
   app.post('/api/admin/generate-all-predictions', async (req: any, res) => {
     try {
       console.log("[ADMIN] Force generating predictions for all scheduled matches...");
-      
-      // Get all scheduled matches
+
+      // Sync match data for today + next 7 days so recently-scheduled games are included
+      const now = new Date();
+      const datesToSync: string[] = [];
+      for (let i = -1; i <= 7; i++) {
+        const d = new Date(now);
+        d.setDate(d.getDate() + i);
+        datesToSync.push(d.toISOString().split('T')[0].replace(/-/g, ''));
+      }
+      console.log(`[ADMIN] Syncing match data for ${datesToSync.length}-day window...`);
+      try {
+        const { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches } = await import('./sports-api');
+        await syncNBAMatches(datesToSync);
+        await syncEPLMatches(datesToSync);
+        await syncNFLMatches(datesToSync);
+        await syncMLBMatches(datesToSync);
+        console.log("[ADMIN] Match sync complete");
+      } catch (syncErr: any) {
+        console.warn("[ADMIN] Match sync encountered errors (continuing):", syncErr.message);
+      }
+
+      // Get all scheduled future matches
       const allMatches = await storage.getMatches();
       const scheduledMatches = allMatches.filter(m => 
         m.status === 'SCHEDULED' && new Date(m.startTime).getTime() > Date.now()
       );
       
-      console.log(`[ADMIN] Found ${scheduledMatches.length} scheduled matches`);
+      console.log(`[ADMIN] Found ${scheduledMatches.length} scheduled future matches`);
       
       // Filter matches that don't have predictions yet
       const matchesNeedingPredictions = [];
@@ -7002,7 +7022,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({ 
           success: true, 
           message: "All scheduled matches already have predictions",
-          count: 0
+          count: 0,
+          synced: scheduledMatches.length
         });
       }
       
@@ -7027,7 +7048,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
 
             generated++;
-            
             console.log(`[ADMIN] ✓ Generated: ${homeTeam?.name} vs ${awayTeam?.name} - ${prediction.machinePick}`);
           } catch (err: any) {
             console.error(`[ADMIN] ✗ Failed to generate prediction for match ${match.id}:`, err.message);
@@ -7038,8 +7058,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({
         success: true,
-        message: `Started generating predictions for ${matchesNeedingPredictions.length} matches. Check logs for progress.`,
-        count: matchesNeedingPredictions.length
+        message: `Generating predictions for ${matchesNeedingPredictions.length} match${matchesNeedingPredictions.length === 1 ? '' : 'es'}. Runs in background — check back shortly.`,
+        count: matchesNeedingPredictions.length,
+        synced: scheduledMatches.length
       });
     } catch (error: any) {
       console.error("[ADMIN] Error generating predictions:", error);

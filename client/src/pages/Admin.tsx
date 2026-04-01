@@ -280,13 +280,24 @@ export default function Admin() {
 
   const generateMissingMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest('POST', '/api/admin/generate-predictions', {});
+      const res = await apiRequest('POST', '/api/admin/generate-all-predictions', {});
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to generate predictions");
+      }
       return res.json();
     },
     onSuccess: (data: any) => {
-      toast({ title: data?.message || "Prediction generation started" });
+      if (data?.count === 0) {
+        toast({ title: "All caught up", description: data.message });
+      } else {
+        toast({
+          title: `Generating ${data?.count ?? "?"} prediction${data?.count === 1 ? "" : "s"}`,
+          description: data?.message || "Running in background — check back shortly.",
+        });
+      }
     },
-    onError: () => toast({ title: "Failed to generate predictions", variant: "destructive" }),
+    onError: (err: any) => toast({ title: "Failed to generate predictions", description: err.message, variant: "destructive" }),
   });
 
   const adjustStarsMutation = useMutation({
@@ -682,7 +693,7 @@ export default function Admin() {
                 <div className="space-y-0.5">
                   <p className="font-mono text-sm font-semibold">Generate Missing Predictions</p>
                   <p className="text-xs text-muted-foreground font-mono">
-                    Same logic as the hourly cron — NBA/EPL/MLB within 16h, NFL within 72h. Skips matches already predicted.
+                    Syncs matches for the next 7 days, then generates predictions for all scheduled matches that don't have one yet. No time-window restriction.
                   </p>
                 </div>
                 <Button
