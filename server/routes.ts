@@ -470,8 +470,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.setHeader('Expires', '0');
 
     try {
-      const matchId = parseInt(req.params.matchId);
-      if (isNaN(matchId)) {
+      const matchId = req.params.matchId;
+      if (!matchId) {
         return res.status(400).json({ message: "Invalid match ID" });
       }
 
