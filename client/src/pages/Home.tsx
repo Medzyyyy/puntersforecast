@@ -52,6 +52,15 @@ export default function Home() {
 
   const { data: prediction, isLoading, error } = useQuery<any>({
     queryKey: [queryUrl],
+    queryFn: async () => {
+      const res = await fetch(queryUrl, { credentials: 'include' });
+      // 404 on by-match endpoint means match not found / not pickable — show end-of-day UI
+      if (!res.ok) {
+        if (res.status === 404) return { endOfDay: true };
+        throw new Error(`${res.status}`);
+      }
+      return res.json();
+    },
     enabled: true, // Always enabled, works for both auth and non-auth users
     staleTime: 0, // Override global staleTime - always fetch fresh predictions
     refetchOnMount: true, // Refetch when component mounts
