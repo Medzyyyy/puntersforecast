@@ -2,7 +2,6 @@ import { useState, useEffect, memo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MatchupDrawer } from "@/components/MatchupDrawer";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { MessageSquare, AlertCircle, Share2, Check } from "lucide-react";
@@ -248,7 +247,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const { showLoginModal } = useAuthModal();
   const { user } = useAuth();
   const [linkCopied, setLinkCopied] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
   // Fetch overview for machine accuracy (cached; shared with MatchDetail if user navigated from there)
@@ -382,12 +380,8 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
               {countdown}
             </div>
             <CardTitle
-              className="text-2xl font-mono cursor-pointer"
+              className="text-2xl font-mono"
               data-testid="text-match-title"
-              role="button"
-              tabIndex={0}
-              onClick={() => setDrawerOpen(true)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDrawerOpen(true); } }}
             >
               {data.match.awayTeam} @ {data.match.homeTeam}
             </CardTitle>
@@ -579,11 +573,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         </div>
       </CardContent>
 
-      <MatchupDrawer
-        matchId={data.match.id}
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-      />
     </Card>
   );
 });
