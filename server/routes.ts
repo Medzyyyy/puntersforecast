@@ -764,8 +764,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userPick = await storage.getUserPickForMatch(userId, scheduledMatch.id);
       
       const goldDate = getETDateKey();
-      const dailyGold = await storage.getDailyGold(goldDate);
-      const isGold = dailyGold?.winnerId === userId && dailyGold?.claimedMatchId === scheduledMatch.id;
+      let isGold = false;
+      if (userId) {
+        const dailyGold = await storage.getDailyGold(goldDate);
+        if (dailyGold && dailyGold.winnerId === userId) {
+          if (!dailyGold.claimed) {
+            isGold = true;
+            console.log(`[GOLD] User ${userId} claiming gold via deep-link for match ${scheduledMatch.id}`);
+            await storage.updateDailyGold(goldDate, {
+              claimed: true,
+              claimedAt: new Date(),
+              claimedMatchId: scheduledMatch.id,
+            });
+          } else if (dailyGold.claimedMatchId === scheduledMatch.id) {
+            isGold = true;
+            console.log(`[GOLD] User ${userId} viewing gold match ${scheduledMatch.id} via deep-link - isGold=true`);
+          } else {
+            console.log(`[GOLD] User ${userId} NOT gold via deep-link - claimedMatchId: ${dailyGold.claimedMatchId}, currentMatch: ${scheduledMatch.id}`);
+          }
+        }
+      }
 
       // Fetch community stats — public once n≥10 picks exist
       const communityStats = await getCommunityStatsWithAuth(scheduledMatch.id);
