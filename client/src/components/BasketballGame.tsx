@@ -565,11 +565,20 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     // Swipe hint
     if (state.phase === "idle" && ball && !ball.active) {
-      ctx.fillStyle   = FG;
-      ctx.globalAlpha = 0.32;
-      ctx.font        = `12px 'Courier New', monospace`;
+      const hintY = floorY * 0.62;
       ctx.textAlign   = "center";
-      ctx.fillText("SWIPE UP TO SHOOT", w / 2, floorY + 22);
+
+      // Arrow
+      ctx.fillStyle   = FG;
+      ctx.globalAlpha = 0.75;
+      ctx.font        = `bold 22px 'Courier New', monospace`;
+      ctx.fillText("↑", w / 2, hintY - 10);
+
+      // Main instruction
+      ctx.font        = `bold 15px 'Courier New', monospace`;
+      ctx.globalAlpha = 0.90;
+      ctx.fillText("HOLD & SWIPE UP TO SHOOT", w / 2, hintY + 18);
+
       ctx.globalAlpha = 1;
     }
 
