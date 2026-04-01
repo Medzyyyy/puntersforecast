@@ -8,10 +8,36 @@ import { useLocation, useSearch } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { motion, AnimatePresence } from "framer-motion";
+import { cn } from "@/lib/utils";
 
 type LeagueFilter = 'ALL' | 'AFL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
+
+const LEAGUES: LeagueFilter[] = ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'];
+
+function SportFilterBar({ value, onChange }: { value: LeagueFilter; onChange: (v: string) => void }) {
+  return (
+    <div className="w-full overflow-x-auto scrollbar-none">
+      <div className="flex justify-center gap-1.5 px-4 py-1 min-w-max mx-auto">
+        {LEAGUES.map(league => (
+          <button
+            key={league}
+            data-testid={`toggle-filter-${league.toLowerCase()}`}
+            onClick={() => onChange(league)}
+            className={cn(
+              "font-mono text-xs px-3 py-1.5 rounded-full border transition-colors whitespace-nowrap",
+              value === league
+                ? "bg-foreground text-background border-foreground"
+                : "bg-transparent text-muted-foreground border-border hover:text-foreground hover:border-foreground/50"
+            )}
+          >
+            {league}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   const { isAuthenticated } = useAuth();
@@ -111,57 +137,8 @@ export default function Home() {
 
         <div className="flex-1 flex flex-col">
           {/* Sport Filter Toggle - Always visible */}
-          <div className="flex justify-center pt-8 pb-4">
-            <ToggleGroup 
-              type="single" 
-              value={leagueFilter}
-              onValueChange={handleLeagueFilterChange}
-              className="border border-border flex-wrap"
-              data-testid="toggle-sport-filter"
-            >
-              <ToggleGroupItem 
-                value="ALL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-all"
-              >
-                ALL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="AFL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-afl"
-              >
-                AFL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="NBA" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-nba"
-              >
-                NBA
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="EPL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-epl"
-              >
-                EPL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="NFL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-nfl"
-              >
-                NFL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="MLB" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-mlb"
-              >
-                MLB
-              </ToggleGroupItem>
-            </ToggleGroup>
+          <div className="pt-8 pb-4">
+            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
           </div>
 
           <div className="flex-1 flex items-center justify-center">
@@ -209,57 +186,8 @@ export default function Home() {
 
         <div className="flex-1 flex flex-col">
           {/* Sport Filter Toggle - Always visible */}
-          <div className="flex justify-center pt-8 pb-4">
-            <ToggleGroup 
-              type="single" 
-              value={leagueFilter}
-              onValueChange={handleLeagueFilterChange}
-              className="border border-border flex-wrap"
-              data-testid="toggle-sport-filter"
-            >
-              <ToggleGroupItem 
-                value="ALL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-all"
-              >
-                ALL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="AFL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-afl"
-              >
-                AFL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="NBA" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-nba"
-              >
-                NBA
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="EPL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-epl"
-              >
-                EPL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="NFL" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-nfl"
-              >
-                NFL
-              </ToggleGroupItem>
-              <ToggleGroupItem 
-                value="MLB" 
-                className="font-mono text-sm px-4"
-                data-testid="toggle-filter-mlb"
-              >
-                MLB
-              </ToggleGroupItem>
-            </ToggleGroup>
+          <div className="pt-8 pb-4">
+            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
           </div>
 
           <div className="flex-1 flex items-center justify-center">
@@ -354,58 +282,7 @@ export default function Home() {
                 )}
 
                 {/* Sport Filter Toggle */}
-                <div className="flex justify-center">
-                  <ToggleGroup 
-                    type="single" 
-                    value={leagueFilter}
-                    onValueChange={handleLeagueFilterChange}
-                    className="border border-border flex-wrap"
-                    data-testid="toggle-sport-filter"
-                  >
-                    <ToggleGroupItem 
-                      value="ALL" 
-                      className="font-mono text-sm px-4"
-                      data-testid="toggle-filter-all"
-                    >
-                      ALL
-                    </ToggleGroupItem>
-                    <ToggleGroupItem 
-                      value="AFL" 
-                      className="font-mono text-sm px-4"
-                      data-testid="toggle-filter-afl"
-                    >
-                      AFL
-                    </ToggleGroupItem>
-                    <ToggleGroupItem 
-                      value="NBA" 
-                      className="font-mono text-sm px-4"
-                      data-testid="toggle-filter-nba"
-                    >
-                      NBA
-                    </ToggleGroupItem>
-                    <ToggleGroupItem 
-                      value="EPL" 
-                      className="font-mono text-sm px-4"
-                      data-testid="toggle-filter-epl"
-                    >
-                      EPL
-                    </ToggleGroupItem>
-                    <ToggleGroupItem 
-                      value="NFL" 
-                      className="font-mono text-sm px-4"
-                      data-testid="toggle-filter-nfl"
-                    >
-                      NFL
-                    </ToggleGroupItem>
-                    <ToggleGroupItem 
-                      value="MLB" 
-                      className="font-mono text-sm px-4"
-                      data-testid="toggle-filter-mlb"
-                    >
-                      MLB
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
+                <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
 
                 {/* Assist Mode Banner - Bottom 50% players get extra tools */}
                 {isAuthenticated && utilityData && utilityData.tier === 'assist' && (
