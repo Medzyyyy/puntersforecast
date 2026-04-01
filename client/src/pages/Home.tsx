@@ -370,6 +370,13 @@ export default function Home() {
                       ALL
                     </ToggleGroupItem>
                     <ToggleGroupItem 
+                      value="AFL" 
+                      className="font-mono text-sm px-4"
+                      data-testid="toggle-filter-afl"
+                    >
+                      AFL
+                    </ToggleGroupItem>
+                    <ToggleGroupItem 
                       value="NBA" 
                       className="font-mono text-sm px-4"
                       data-testid="toggle-filter-nba"
