@@ -118,28 +118,28 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
   return (
     <div className="w-full">
       <div className="w-1/2 mx-auto h-5 flex">
-        {/* Left half-lane — home grows leftward from center (right-aligned) */}
+        {/* Left half-lane — away grows leftward from center (right-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 right-0 h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-            style={{ width: `${homePct}%` }}
-            data-testid="split-bar-home"
-          />
-        </div>
-        {/* Center tick — fixed divider between the two half-lanes */}
-        <div className="w-0.5 h-full flex-shrink-0 bg-muted-foreground/50 z-10" />
-        {/* Right half-lane — away grows rightward from center (left-aligned) */}
-        <div className="relative w-1/2 h-full overflow-hidden">
-          <div
-            className={`absolute inset-y-0 left-0 h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+            className={`absolute inset-y-0 right-0 h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
             style={{ width: `${awayPct}%` }}
             data-testid="split-bar-away"
           />
         </div>
+        {/* Center tick — fixed divider between the two half-lanes */}
+        <div className="w-0.5 h-full flex-shrink-0 bg-muted-foreground/50 z-10" />
+        {/* Right half-lane — home grows rightward from center (left-aligned) */}
+        <div className="relative w-1/2 h-full overflow-hidden">
+          <div
+            className={`absolute inset-y-0 left-0 h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+            style={{ width: `${homePct}%` }}
+            data-testid="split-bar-home"
+          />
+        </div>
       </div>
       <div className="w-1/2 mx-auto flex justify-between mt-1">
-        <span className="font-mono text-xs text-muted-foreground">{homeLabel}</span>
         <span className="font-mono text-xs text-muted-foreground">{awayLabel}</span>
+        <span className="font-mono text-xs text-muted-foreground">{homeLabel}</span>
       </div>
     </div>
   );
@@ -240,12 +240,14 @@ export default function MatchDetail() {
       <div className="max-w-3xl mx-auto px-4 py-4 sm:px-6 sm:py-6 space-y-4">
 
         {/* Back nav */}
-        <Link href="/analytics">
-          <button className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover-elevate" data-testid="button-back-analytics">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Analytics
-          </button>
-        </Link>
+        <button
+          onClick={() => window.history.back()}
+          className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover-elevate"
+          data-testid="button-back"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back
+        </button>
 
         {/* ── Match Header ── */}
         <Card className="border-2 border-foreground rounded-none" data-testid="match-header">
@@ -662,7 +664,7 @@ export default function MatchDetail() {
 
         {/* ── CTAs ── */}
         <div className="flex gap-3 flex-wrap pb-6">
-          <Link href="/">
+          <Link href={`/?matchId=${match.id}`}>
             <Button variant="default" className="font-mono text-xs rounded-none" data-testid="button-make-pick">
               MAKE YOUR PICK
             </Button>

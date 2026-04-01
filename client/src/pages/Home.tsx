@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp, Gamepad2 } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,6 +16,8 @@ type LeagueFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
+  const searchString = useSearch();
+  const targetMatchId = new URLSearchParams(searchString).get("matchId");
   const [refreshKey, setRefreshKey] = useState(0);
   const [leagueFilter, setLeagueFilter] = useState<LeagueFilter>('ALL');
   const [showHowItWorks, setShowHowItWorks] = useState(() => {
@@ -43,15 +45,25 @@ export default function Home() {
     return `/api/predictions/random/${refreshKey}${queryString ? `?${queryString}` : ''}`;
   };
 
+  // If a specific matchId is in the URL, fetch that match; otherwise fetch random
+  const queryUrl = targetMatchId
+    ? `/api/predictions/by-match/${targetMatchId}`
+    : buildQueryUrl();
+
   const { data: prediction, isLoading, error } = useQuery<any>({
-    queryKey: [buildQueryUrl()],
+    queryKey: [queryUrl],
     enabled: true, // Always enabled, works for both auth and non-auth users
     staleTime: 0, // Override global staleTime - always fetch fresh predictions
     refetchOnMount: true, // Refetch when component mounts
   });
 
   const handleRefresh = () => {
-    setRefreshKey(prev => prev + 1);
+    if (targetMatchId) {
+      // Clear the matchId deep-link and return to random feed
+      setLocation('/');
+    } else {
+      setRefreshKey(prev => prev + 1);
+    }
   };
 
   const handleLeagueFilterChange = (value: string) => {

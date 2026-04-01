@@ -463,6 +463,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
     };
   }
 
+  // Fetch prediction for a specific match (used by "MAKE YOUR PICK" deep link from MatchDetail)
+  app.get('/api/predictions/by-match/:matchId', async (req: any, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    try {
+      const matchId = parseInt(req.params.matchId);
+      if (isNaN(matchId)) {
+        return res.status(400).json({ message: "Invalid match ID" });
+      }
+
+      const userId = req.session?.userId;
+      const todayUTC = getETDateKey();
+
+      const allMatches = await storage.getMatches();
+      const match = allMatches.find(m => m.id === matchId);
+
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      if (match.status !== 'SCHEDULED') {
+        return res.json({ endOfDay: true, message: "This match is no longer accepting picks." });
+      }
+
+      const prediction = await storage.getPredictionByMatchId(match.id);
+      if (!prediction) {
+        return res.status(404).json({ message: "No prediction available for this match" });
+      }
+
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
+
+      let isGold = false;
+      if (userId) {
+        const dailyGold = await storage.getDailyGold(todayUTC);
+        if (dailyGold && dailyGold.winnerId === userId && dailyGold.claimedMatchId === match.id) {
+          isGold = true;
+        }
+      }
+
+      const user = userId ? await storage.getUser(userId) : null;
+      const factorWeights = await getFactorWeightsForMatch(match.startTime);
+
+      const confSettingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
+      const confidencePublicSetting = confSettingRows.length > 0 ? (confSettingRows[0].value as boolean) : false;
+      const showConfidenceData = !!(user?.isSuperAdmin) || confidencePublicSetting;
+
+      let confidenceV3Pct: number | null = null;
+      if (showConfidenceData && prediction.analyticsWinProb != null) {
+        const season = computeSeason(new Date(match.startTime));
+        const calibrated = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
+        confidenceV3Pct = Math.round(calibrated * 100);
+      }
+
+      res.json({
+        match: {
+          id: match.id,
+          sport: match.sport,
+          league: match.league,
+          homeTeam: homeTeam?.name || "",
+          awayTeam: awayTeam?.name || "",
+          startTime: match.startTime,
+          status: match.status,
+        },
+        prediction: {
+          machinePick: prediction.machinePick,
+          confidencePct: prediction.confidencePct,
+          rawConfidencePct: prediction.rawConfidencePct,
+          ...(showConfidenceData ? {
+            analyticsWinProb: prediction.analyticsWinProb ?? null,
+            confidenceV3Pct,
+          } : {}),
+          rationaleBullets: prediction.rationaleBullets as string[],
+          fullAnalysis: prediction.fullAnalysis,
+          factorWeights,
+        },
+        isGold,
+        userPick: userPick ? {
+          choice: userPick.choice,
+          usedSecondChance: userPick.usedSecondChance || false,
+        } : undefined,
+        communityStats: await getCommunityStatsWithAuth(match.id),
+      });
+    } catch (error) {
+      console.error("Error fetching prediction by match:", error);
+      res.status(500).json({ message: "Failed to fetch prediction" });
+    }
+  });
+
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {

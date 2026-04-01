@@ -548,17 +548,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   });
   const commentCount = comments.length;
 
-  // Fetch spread prediction with caching to reduce refetches
-  const { data: spreadPrediction } = useQuery<{
-    predictedHomeScore: number;
-    predictedAwayScore: number;
-    predictedSpread: number;
-    predictedTotal: number;
-  }>({
-    queryKey: ['/api/spread-predictions/match', data.match.id],
-    staleTime: 300000, // Cache for 5 minutes - spread predictions rarely change
-  });
-
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
       showLoginModal();
@@ -847,9 +836,8 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           </div>
         )}
         
-        {/* AI Analysis Section - Always visible for all users */}
-        {data.prediction.fullAnalysis && (() => {
-          const parsed = parseFullAnalysis(data.prediction.fullAnalysis);
+        {false && (() => {
+          const parsed = parseFullAnalysis(data.prediction.fullAnalysis || '');
           const hasParsedContent = parsed.keyMetrics.length > 0 || parsed.analysis.length > 0 || parsed.verdict.length > 0;
           
           return (
