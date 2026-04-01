@@ -491,7 +491,7 @@ export default function MatchDetail() {
               {/* Probable Starters */}
               {mlbEnrichment.probablePitchers && (mlbEnrichment.probablePitchers.home || mlbEnrichment.probablePitchers.away) && (
                 <div data-testid="mlb-probable-pitchers">
-                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROBABLE STARTERS</div>
+                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PITCHING MATCHUP</div>
                   <div className="flex justify-between items-start gap-4">
                     {/* Away pitcher */}
                     <div className="flex-1 text-left">
