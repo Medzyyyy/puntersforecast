@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { useParams, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { ArrowLeft, Activity, TrendingUp, AlertTriangle, Users } from "lucide-react";
+import { ArrowLeft, Activity, TrendingUp, AlertTriangle, Users, ChevronDown, ChevronUp } from "lucide-react";
 import { format } from "date-fns";
 
 interface OverviewData {
@@ -194,6 +195,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
+  const [showStatcast, setShowStatcast] = useState(false);
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
     queryFn: () => fetch(`/api/matches/${matchId}/overview`).then(r => {
@@ -536,12 +538,12 @@ export default function MatchDetail() {
                 </div>
               )}
 
-              {/* Team Season Stats */}
+              {/* Team Season Stats — comparison bars */}
               {(mlbEnrichment.teamStats.home || mlbEnrichment.teamStats.away) && (() => {
                 const hs = mlbEnrichment.teamStats.home;
                 const as_ = mlbEnrichment.teamStats.away;
-                const hasOffense = (hs?.battingAvg != null || as_?.battingAvg != null);
-                const hasPitching = (hs?.teamEra != null || as_?.teamEra != null);
+                const hasOffense = hs?.battingAvg != null || as_?.battingAvg != null || hs?.ops != null || as_?.ops != null;
+                const hasPitching = hs?.teamEra != null || as_?.teamEra != null;
                 const fmt3 = (v: number | null) => v != null ? v.toFixed(3) : '—';
                 const fmt2 = (v: number | null) => v != null ? v.toFixed(2) : '—';
                 const fmtN = (v: number | null) => v != null ? String(v) : '—';
@@ -549,40 +551,82 @@ export default function MatchDetail() {
                   <>
                     {hasOffense && (
                       <div data-testid="mlb-team-offense">
-                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">TEAM OFFENSE</div>
-                        <div className="space-y-2">
-                          <div className="flex justify-between items-center">
-                            <span className="font-mono text-xs font-bold">{fmt3(as_?.battingAvg ?? null)}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">AVG</span>
-                            <span className="font-mono text-xs font-bold">{fmt3(hs?.battingAvg ?? null)}</span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="font-mono text-xs font-bold">{fmt3(as_?.ops ?? null)}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">OPS</span>
-                            <span className="font-mono text-xs font-bold">{fmt3(hs?.ops ?? null)}</span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="font-mono text-xs font-bold">{fmtN(as_?.homeRuns ?? null)}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">HR</span>
-                            <span className="font-mono text-xs font-bold">{fmtN(hs?.homeRuns ?? null)}</span>
-                          </div>
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-3">TEAM OFFENSE</div>
+                        <div className="space-y-3">
+                          {(hs?.battingAvg != null || as_?.battingAvg != null) && (
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{fmt3(as_?.battingAvg ?? null)}</span>
+                                <span className="font-mono text-[10px] text-muted-foreground tracking-widest">AVG</span>
+                                <span className="font-mono text-xs font-bold">{fmt3(hs?.battingAvg ?? null)}</span>
+                              </div>
+                              <SplitBar
+                                homeValue={(hs?.battingAvg ?? 0) * 1000}
+                                awayValue={(as_?.battingAvg ?? 0) * 1000}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            </div>
+                          )}
+                          {(hs?.ops != null || as_?.ops != null) && (
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{fmt3(as_?.ops ?? null)}</span>
+                                <span className="font-mono text-[10px] text-muted-foreground tracking-widest">OPS</span>
+                                <span className="font-mono text-xs font-bold">{fmt3(hs?.ops ?? null)}</span>
+                              </div>
+                              <SplitBar
+                                homeValue={(hs?.ops ?? 0) * 1000}
+                                awayValue={(as_?.ops ?? 0) * 1000}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            </div>
+                          )}
+                          {(hs?.homeRuns != null || as_?.homeRuns != null) && (
+                            <div className="flex justify-between items-center">
+                              <span className="font-mono text-xs font-bold">{fmtN(as_?.homeRuns ?? null)}</span>
+                              <span className="font-mono text-[10px] text-muted-foreground tracking-widest">HR</span>
+                              <span className="font-mono text-xs font-bold">{fmtN(hs?.homeRuns ?? null)}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
                     {hasPitching && (
                       <div data-testid="mlb-team-pitching">
-                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">TEAM PITCHING</div>
-                        <div className="space-y-2">
-                          <div className="flex justify-between items-center">
-                            <span className="font-mono text-xs font-bold">{fmt2(as_?.teamEra ?? null)}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">TEAM ERA</span>
-                            <span className="font-mono text-xs font-bold">{fmt2(hs?.teamEra ?? null)}</span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="font-mono text-xs font-bold">{fmt2(as_?.teamWhip ?? null)}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">TEAM WHIP</span>
-                            <span className="font-mono text-xs font-bold">{fmt2(hs?.teamWhip ?? null)}</span>
-                          </div>
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-3">TEAM PITCHING</div>
+                        <div className="space-y-3">
+                          {(hs?.teamEra != null || as_?.teamEra != null) && (
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{fmt2(as_?.teamEra ?? null)}</span>
+                                <span className="font-mono text-[10px] text-muted-foreground tracking-widest">TEAM ERA</span>
+                                <span className="font-mono text-xs font-bold">{fmt2(hs?.teamEra ?? null)}</span>
+                              </div>
+                              <SplitBar
+                                homeValue={hs?.teamEra != null ? 1 / hs.teamEra : 0}
+                                awayValue={as_?.teamEra != null ? 1 / as_.teamEra : 0}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            </div>
+                          )}
+                          {(hs?.teamWhip != null || as_?.teamWhip != null) && (
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{fmt2(as_?.teamWhip ?? null)}</span>
+                                <span className="font-mono text-[10px] text-muted-foreground tracking-widest">TEAM WHIP</span>
+                                <span className="font-mono text-xs font-bold">{fmt2(hs?.teamWhip ?? null)}</span>
+                              </div>
+                              <SplitBar
+                                homeValue={hs?.teamWhip != null ? 1 / hs.teamWhip : 0}
+                                awayValue={as_?.teamWhip != null ? 1 / as_.teamWhip : 0}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
@@ -590,34 +634,80 @@ export default function MatchDetail() {
                 );
               })()}
 
-              {/* Baseball Savant (xStats) */}
-              {(mlbEnrichment.savant.home || mlbEnrichment.savant.away) && (() => {
-                const hs = mlbEnrichment.savant.home;
-                const as_ = mlbEnrichment.savant.away;
-                return (
-                  <div data-testid="mlb-savant-stats">
-                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">STATCAST (xSTATS)</div>
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-center">
-                        <span className="font-mono text-xs font-bold">{as_?.pitcherXEra != null ? as_.pitcherXEra.toFixed(2) : '—'}</span>
-                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">xERA</span>
-                        <span className="font-mono text-xs font-bold">{hs?.pitcherXEra != null ? hs.pitcherXEra.toFixed(2) : '—'}</span>
+              {/* Statcast / Advanced Stats — collapsible */}
+              {(mlbEnrichment.savant.home || mlbEnrichment.savant.away) && (
+                <div data-testid="mlb-savant-stats">
+                  <button
+                    className="w-full flex items-center justify-between font-mono text-[10px] text-muted-foreground tracking-widest py-1 hover-elevate"
+                    onClick={() => setShowStatcast(v => !v)}
+                    data-testid="button-toggle-statcast"
+                    aria-expanded={showStatcast}
+                  >
+                    <span>ADVANCED STATS (STATCAST)</span>
+                    {showStatcast ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </button>
+                  {showStatcast && (() => {
+                    const hs = mlbEnrichment.savant.home;
+                    const as_ = mlbEnrichment.savant.away;
+                    return (
+                      <div className="mt-3 space-y-3">
+                        {(hs?.pitcherXEra != null || as_?.pitcherXEra != null) && (
+                          <div>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-mono text-xs font-bold">{as_?.pitcherXEra != null ? as_.pitcherXEra.toFixed(2) : '—'}</span>
+                              <span className="font-mono text-[10px] text-muted-foreground tracking-widest">xERA</span>
+                              <span className="font-mono text-xs font-bold">{hs?.pitcherXEra != null ? hs.pitcherXEra.toFixed(2) : '—'}</span>
+                            </div>
+                            {hs?.pitcherXEra != null && as_?.pitcherXEra != null && (
+                              <SplitBar
+                                homeValue={1 / hs.pitcherXEra}
+                                awayValue={1 / as_.pitcherXEra}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            )}
+                          </div>
+                        )}
+                        {(hs?.batterXwOba != null || as_?.batterXwOba != null) && (
+                          <div>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-mono text-xs font-bold">{as_?.batterXwOba != null ? as_.batterXwOba.toFixed(3) : '—'}</span>
+                              <span className="font-mono text-[10px] text-muted-foreground tracking-widest">xwOBA</span>
+                              <span className="font-mono text-xs font-bold">{hs?.batterXwOba != null ? hs.batterXwOba.toFixed(3) : '—'}</span>
+                            </div>
+                            {hs?.batterXwOba != null && as_?.batterXwOba != null && (
+                              <SplitBar
+                                homeValue={hs.batterXwOba * 1000}
+                                awayValue={as_.batterXwOba * 1000}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            )}
+                          </div>
+                        )}
+                        {(hs?.barrelPct != null || as_?.barrelPct != null) && (
+                          <div>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-mono text-xs font-bold">{as_?.barrelPct != null ? `${as_.barrelPct.toFixed(1)}%` : '—'}</span>
+                              <span className="font-mono text-[10px] text-muted-foreground tracking-widest">BARREL%</span>
+                              <span className="font-mono text-xs font-bold">{hs?.barrelPct != null ? `${hs.barrelPct.toFixed(1)}%` : '—'}</span>
+                            </div>
+                            {hs?.barrelPct != null && as_?.barrelPct != null && (
+                              <SplitBar
+                                homeValue={hs.barrelPct}
+                                awayValue={as_.barrelPct}
+                                homeLabel=""
+                                awayLabel=""
+                              />
+                            )}
+                          </div>
+                        )}
+                        <div className="font-mono text-[9px] text-muted-foreground/50">Source: Baseball Savant / MLB Stats API</div>
                       </div>
-                      <div className="flex justify-between items-center">
-                        <span className="font-mono text-xs font-bold">{as_?.batterXwOba != null ? as_.batterXwOba.toFixed(3) : '—'}</span>
-                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">xwOBA</span>
-                        <span className="font-mono text-xs font-bold">{hs?.batterXwOba != null ? hs.batterXwOba.toFixed(3) : '—'}</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="font-mono text-xs font-bold">{as_?.barrelPct != null ? `${as_.barrelPct.toFixed(1)}%` : '—'}</span>
-                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">BARREL%</span>
-                        <span className="font-mono text-xs font-bold">{hs?.barrelPct != null ? `${hs.barrelPct.toFixed(1)}%` : '—'}</span>
-                      </div>
-                    </div>
-                    <div className="font-mono text-[9px] text-muted-foreground/50 mt-2">Source: Baseball Savant / MLB Stats API</div>
-                  </div>
-                );
-              })()}
+                    );
+                  })()}
+                </div>
+              )}
 
             </CardContent>
           </Card>

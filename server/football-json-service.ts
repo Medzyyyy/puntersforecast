@@ -241,6 +241,73 @@ export async function getHeadToHead(team1: string, team2: string, limit: number 
 }
 
 /**
+ * EPL multi-season head-to-head: last 3 available seasons (2022-23, 2023-24, 2024-25).
+ * Deduplicates by (homeTeam|awayTeam|date), sorts descending, caps at `limit` (default 8).
+ */
+const EPL_H2H_SEASONS = new Set(['2022-23', '2023-24', '2024-25']);
+
+export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, limit: number = 8): Promise<{
+  matches: { date: Date; homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; season: string }[];
+  team1Wins: number;
+  team2Wins: number;
+  draws: number;
+}> {
+  // Pull a generous window from DB so we can filter to the 3 target seasons
+  const allMatches = await storage.getHistoricalHeadToHead(team1, team2, 200);
+
+  // Filter to target seasons
+  const filtered = allMatches.filter(m => EPL_H2H_SEASONS.has(m.season));
+
+  // Deduplicate by home+away+date key
+  const seen = new Set<string>();
+  const deduped = filtered.filter(m => {
+    const key = `${m.homeTeam}|${m.awayTeam}|${new Date(m.matchDate).toISOString().slice(0, 10)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // Sort descending by date and cap
+  deduped.sort((a, b) => new Date(b.matchDate).getTime() - new Date(a.matchDate).getTime());
+  const capped = deduped.slice(0, limit);
+
+  let team1Wins = 0;
+  let team2Wins = 0;
+  let draws = 0;
+
+  for (const match of capped) {
+    const isTeam1Home =
+      match.homeTeam.toLowerCase().includes(team1.toLowerCase()) ||
+      team1.toLowerCase().includes(match.homeTeam.toLowerCase());
+
+    if (match.homeScore === match.awayScore) {
+      draws++;
+    } else if (
+      (isTeam1Home && match.homeScore! > match.awayScore!) ||
+      (!isTeam1Home && match.awayScore! > match.homeScore!)
+    ) {
+      team1Wins++;
+    } else {
+      team2Wins++;
+    }
+  }
+
+  return {
+    matches: capped.map(m => ({
+      date: m.matchDate as Date,
+      homeTeam: m.homeTeam,
+      awayTeam: m.awayTeam,
+      homeScore: m.homeScore!,
+      awayScore: m.awayScore!,
+      season: m.season,
+    })),
+    team1Wins,
+    team2Wins,
+    draws,
+  };
+}
+
+/**
  * Get recent form for a team (last N matches)
  */
 export async function getTeamForm(teamName: string, limit: number = 5): Promise<{

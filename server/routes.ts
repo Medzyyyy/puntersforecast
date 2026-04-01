@@ -5591,8 +5591,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let h2h: H2HResult | null = null;
       try {
         if (league === 'EPL') {
-          const { getHeadToHead } = await import('./football-json-service');
-          h2h = await getHeadToHead(homeTeamName, awayTeamName, 5);
+          const { getEPLMultiSeasonHeadToHead } = await import('./football-json-service');
+          const eplH2H = await getEPLMultiSeasonHeadToHead(homeTeamName, awayTeamName, 8);
+          h2h = {
+            homeWins: eplH2H.team1Wins,
+            awayWins: eplH2H.team2Wins,
+            draws: eplH2H.draws,
+            matches: eplH2H.matches.map(m => ({
+              date: m.date,
+              homeTeam: m.homeTeam,
+              awayTeam: m.awayTeam,
+              homeScore: m.homeScore,
+              awayScore: m.awayScore,
+              winner: m.homeScore > m.awayScore ? m.homeTeam : m.awayScore > m.homeScore ? m.awayTeam : 'DRAW',
+            })),
+          };
         } else {
           // Build H2H from DB matches — only select valid schema columns
           const dbH2H = await db
@@ -5675,17 +5688,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return chkWords.some(w => inj.includes(w));
       };
 
-      const homeInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, homeTeamName));
-      const awayInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, awayTeamName));
+      let homeInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, homeTeamName));
+      let awayInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, awayTeamName));
 
-      // ── MLB enrichment (probable pitchers, team stats, Baseball Savant) ──
-      let mlbEnrichment: any = null;
+      // ── MLB enrichment (probable pitchers, team stats, Baseball Savant, direct injuries) ──
+      interface MLBEnrichmentPitcherStats {
+        era: number | null;
+        whip: number | null;
+        wins: number;
+        losses: number;
+        strikeOuts: number;
+        inningsPitched: string;
+      }
+      interface MLBEnrichmentPitcher {
+        id: number;
+        name: string;
+        throws: string;
+        stats: MLBEnrichmentPitcherStats | null;
+      }
+      interface MLBTeamStatsEnrichment {
+        battingAvg: number | null;
+        ops: number | null;
+        homeRuns: number | null;
+        runsScored: number | null;
+        gamesPlayed: number | null;
+        teamEra: number | null;
+        teamWhip: number | null;
+      }
+      interface MLBSavantEnrichment {
+        teamName: string;
+        pitcherXEra: number;
+        pitcherXwOba: number;
+        batterXwOba: number;
+        barrelPct: number;
+        pitcherSampleSize: number;
+        batterSampleSize: number;
+      }
+      interface MLBEnrichmentData {
+        probablePitchers: {
+          home: MLBEnrichmentPitcher | null;
+          away: MLBEnrichmentPitcher | null;
+        } | null;
+        teamStats: {
+          home: MLBTeamStatsEnrichment | null;
+          away: MLBTeamStatsEnrichment | null;
+        };
+        savant: {
+          home: MLBSavantEnrichment | null;
+          away: MLBSavantEnrichment | null;
+        };
+      }
+
+      let mlbEnrichment: MLBEnrichmentData | null = null;
       if (league === 'MLB') {
         try {
           const {
             getMLBProbablePitchers,
             getMLBPitcherSeasonStats,
             getMLBTeamSeasonStats,
+            getMLBInjuries,
             MLB_TEAM_ID_MAPPING,
           } = await import('./services/mlb-stats');
           const { getBaseballSavantStats } = await import('./services/baseball-savant');
@@ -5697,16 +5758,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ? parseInt(match.externalId.slice(4))
             : null;
 
-          const [pitchers, homeTeamMLBStats, awayTeamMLBStats, homeSavant, awaySavant] = await Promise.all([
+          const [pitchers, homeTeamMLBStats, awayTeamMLBStats, homeSavant, awaySavant, mlbInjuryList] = await Promise.all([
             gamePk ? getMLBProbablePitchers(gamePk) : Promise.resolve(null),
             homeMLBId ? getMLBTeamSeasonStats(homeMLBId, mlbSeason) : Promise.resolve(null),
             awayMLBId ? getMLBTeamSeasonStats(awayMLBId, mlbSeason) : Promise.resolve(null),
             getBaseballSavantStats(homeTeamName),
             getBaseballSavantStats(awayTeamName),
+            getMLBInjuries(homeTeamName, awayTeamName),
           ]);
 
-          let homePitcherStats = null;
-          let awayPitcherStats = null;
+          // Merge direct MLB injuries (dedupe by playerName)
+          const existingHomeNames = new Set(homeInjuries.map(i => i.playerName.toLowerCase()));
+          const existingAwayNames = new Set(awayInjuries.map(i => i.playerName.toLowerCase()));
+          for (const inj of mlbInjuryList) {
+            const norm: NormalizedInjury = {
+              playerName: inj.playerName,
+              status: inj.status,
+              description: inj.description,
+              teamName: inj.teamName ?? '',
+            };
+            if (matchesTeam(norm.teamName, homeTeamName) && !existingHomeNames.has(norm.playerName.toLowerCase())) {
+              homeInjuries = [...homeInjuries, norm];
+              existingHomeNames.add(norm.playerName.toLowerCase());
+            } else if (matchesTeam(norm.teamName, awayTeamName) && !existingAwayNames.has(norm.playerName.toLowerCase())) {
+              awayInjuries = [...awayInjuries, norm];
+              existingAwayNames.add(norm.playerName.toLowerCase());
+            }
+          }
+
+          let homePitcherStats: MLBEnrichmentPitcherStats | null = null;
+          let awayPitcherStats: MLBEnrichmentPitcherStats | null = null;
           if (pitchers?.home?.id || pitchers?.away?.id) {
             const [hps, aps] = await Promise.all([
               pitchers?.home?.id ? getMLBPitcherSeasonStats(pitchers.home.id, mlbSeason) : Promise.resolve(null),
