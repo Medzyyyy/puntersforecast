@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { ArrowLeft, Activity, MessageSquare, TrendingUp, AlertTriangle, Users } from "lucide-react";
+import { ArrowLeft, Activity, TrendingUp, AlertTriangle, Users } from "lucide-react";
 import { format } from "date-fns";
 
 interface OverviewData {
@@ -239,15 +239,15 @@ export default function MatchDetail() {
     <div className="min-h-screen bg-background">
       <div className="max-w-3xl mx-auto px-4 py-4 sm:px-6 sm:py-6 space-y-4">
 
-        {/* Back nav */}
-        <button
-          onClick={() => window.history.back()}
+        {/* Back nav — routes to home feed pre-loaded with this match */}
+        <Link
+          href={`/?matchId=${match.id}`}
           className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover-elevate"
           data-testid="button-back"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back
-        </button>
+        </Link>
 
         {/* ── Match Header ── */}
         <Card className="border-2 border-foreground rounded-none" data-testid="match-header">
@@ -661,21 +661,6 @@ export default function MatchDetail() {
             </CardContent>
           </Card>
         )}
-
-        {/* ── CTAs ── */}
-        <div className="flex gap-3 flex-wrap pb-6">
-          <Link href={`/?matchId=${match.id}`}>
-            <Button variant="default" className="font-mono text-xs rounded-none" data-testid="button-make-pick">
-              MAKE YOUR PICK
-            </Button>
-          </Link>
-          <Link href={`/match-chat/${match.id}`}>
-            <Button variant="outline" className="font-mono text-xs rounded-none gap-1.5" data-testid="button-match-chat">
-              <MessageSquare className="w-3.5 h-3.5" />
-              MATCH CHAT
-            </Button>
-          </Link>
-        </div>
 
       </div>
     </div>
