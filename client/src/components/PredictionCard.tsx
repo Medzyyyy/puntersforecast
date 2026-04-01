@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { MessageSquare, AlertCircle, Share2, Check } from "lucide-react";
+import { MessageSquare, AlertCircle, Share2, Check, Info } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
@@ -485,12 +486,20 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
              "DRAW"}
           </div>
           {pickedTeamAccuracy && (
-            <div className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-machine-accuracy">
+            <div className="mt-1 font-mono text-xs text-muted-foreground flex items-center justify-center gap-1" data-testid="text-machine-accuracy">
               Machine: <span className={
                 pickedTeamAccuracy.pct >= 60 ? 'text-green-500 font-bold' :
                 pickedTeamAccuracy.pct >= 45 ? 'text-yellow-500 font-bold' :
                 'text-red-500 font-bold'
               }>{pickedTeamAccuracy.pct}%</span> on this team ({pickedTeamAccuracy.correct}/{pickedTeamAccuracy.total})
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Info className="w-3 h-3 text-muted-foreground/50 shrink-0 cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-52 text-center font-mono text-xs">
+                  How often the Machine has correctly predicted results when picking this team — correct picks out of total picks.
+                </TooltipContent>
+              </Tooltip>
             </div>
           )}
         </div>
