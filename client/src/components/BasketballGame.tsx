@@ -571,13 +571,14 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       // Arrow
       ctx.fillStyle   = FG;
       ctx.globalAlpha = 0.75;
-      ctx.font        = `bold 22px 'Courier New', monospace`;
-      ctx.fillText("↑", w / 2, hintY - 10);
+      ctx.font        = `bold 66px 'Courier New', monospace`;
+      ctx.fillText("↑", w / 2, hintY - 20);
 
       // Main instruction
-      ctx.font        = `bold 15px 'Courier New', monospace`;
+      ctx.font        = `bold 45px 'Courier New', monospace`;
       ctx.globalAlpha = 0.90;
-      ctx.fillText("HOLD & SWIPE UP TO SHOOT", w / 2, hintY + 18);
+      ctx.fillText("HOLD & SWIPE UP", w / 2, hintY + 55);
+      ctx.fillText("TO SHOOT", w / 2, hintY + 108);
 
       ctx.globalAlpha = 1;
     }
