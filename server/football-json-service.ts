@@ -241,10 +241,18 @@ export async function getHeadToHead(team1: string, team2: string, limit: number 
 }
 
 /**
- * EPL multi-season head-to-head: last 3 available seasons (2022-23, 2023-24, 2024-25).
- * Deduplicates by (homeTeam|awayTeam|date), sorts descending, caps at `limit` (default 8).
+ * EPL multi-season head-to-head: fetches last 3 seasons directly from openfootball
+ * raw GitHub endpoints (2022-23, 2023-24, 2024-25), normalizes team names, filters
+ * to the target pair, deduplicates, sorts descending, and caps at `limit` (default 8).
+ * Falls back to DB if GitHub fetch fails for a season.
  */
-const EPL_H2H_SEASONS = new Set(['2022-23', '2023-24', '2024-25']);
+const EPL_H2H_SEASONS = ['2022-23', '2023-24', '2024-25'] as const;
+
+function teamsMatch(raw: string, query: string): boolean {
+  const r = raw.toLowerCase();
+  const q = query.toLowerCase();
+  return r.includes(q) || q.includes(r);
+}
 
 export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, limit: number = 8): Promise<{
   matches: { date: Date; homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; season: string }[];
@@ -252,23 +260,69 @@ export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, 
   team2Wins: number;
   draws: number;
 }> {
-  // Pull a generous window from DB so we can filter to the 3 target seasons
-  const allMatches = await storage.getHistoricalHeadToHead(team1, team2, 200);
+  type RawH2HMatch = {
+    date: Date;
+    homeTeam: string;
+    awayTeam: string;
+    homeScore: number;
+    awayScore: number;
+    season: string;
+  };
 
-  // Filter to target seasons
-  const filtered = allMatches.filter(m => EPL_H2H_SEASONS.has(m.season));
+  const rawResults: RawH2HMatch[] = [];
+
+  // Fetch each season directly from openfootball GitHub raw URLs
+  for (const season of EPL_H2H_SEASONS) {
+    try {
+      const matches = await fetchSeasonData(season);
+      for (const m of matches) {
+        if (!m.score?.ft) continue;
+        const home = normalizeTeamName(m.team1);
+        const away = normalizeTeamName(m.team2);
+        const isH2H =
+          (teamsMatch(home, team1) && teamsMatch(away, team2)) ||
+          (teamsMatch(home, team2) && teamsMatch(away, team1));
+        if (!isH2H) continue;
+        rawResults.push({
+          date: new Date(m.date),
+          homeTeam: home,
+          awayTeam: away,
+          homeScore: m.score.ft[0],
+          awayScore: m.score.ft[1],
+          season,
+        });
+      }
+    } catch (err) {
+      // Fall back to DB for this season if fetch fails
+      console.warn(`[EPL-H2H] GitHub fetch failed for ${season}, falling back to DB:`, err);
+      try {
+        const dbMatches = await storage.getHistoricalHeadToHead(team1, team2, 50);
+        for (const m of dbMatches) {
+          if (m.season !== season) continue;
+          rawResults.push({
+            date: m.matchDate as Date,
+            homeTeam: m.homeTeam,
+            awayTeam: m.awayTeam,
+            homeScore: m.homeScore ?? 0,
+            awayScore: m.awayScore ?? 0,
+            season: m.season,
+          });
+        }
+      } catch { /* ignore DB fallback errors */ }
+    }
+  }
 
   // Deduplicate by home+away+date key
   const seen = new Set<string>();
-  const deduped = filtered.filter(m => {
-    const key = `${m.homeTeam}|${m.awayTeam}|${new Date(m.matchDate).toISOString().slice(0, 10)}`;
+  const deduped = rawResults.filter(m => {
+    const key = `${m.homeTeam}|${m.awayTeam}|${m.date.toISOString().slice(0, 10)}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 
   // Sort descending by date and cap
-  deduped.sort((a, b) => new Date(b.matchDate).getTime() - new Date(a.matchDate).getTime());
+  deduped.sort((a, b) => b.date.getTime() - a.date.getTime());
   const capped = deduped.slice(0, limit);
 
   let team1Wins = 0;
@@ -276,15 +330,12 @@ export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, 
   let draws = 0;
 
   for (const match of capped) {
-    const isTeam1Home =
-      match.homeTeam.toLowerCase().includes(team1.toLowerCase()) ||
-      team1.toLowerCase().includes(match.homeTeam.toLowerCase());
-
+    const isTeam1Home = teamsMatch(match.homeTeam, team1);
     if (match.homeScore === match.awayScore) {
       draws++;
     } else if (
-      (isTeam1Home && match.homeScore! > match.awayScore!) ||
-      (!isTeam1Home && match.awayScore! > match.homeScore!)
+      (isTeam1Home && match.homeScore > match.awayScore) ||
+      (!isTeam1Home && match.awayScore > match.homeScore)
     ) {
       team1Wins++;
     } else {
@@ -293,14 +344,7 @@ export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, 
   }
 
   return {
-    matches: capped.map(m => ({
-      date: m.matchDate as Date,
-      homeTeam: m.homeTeam,
-      awayTeam: m.awayTeam,
-      homeScore: m.homeScore!,
-      awayScore: m.awayScore!,
-      season: m.season,
-    })),
+    matches: capped,
     team1Wins,
     team2Wins,
     draws,
