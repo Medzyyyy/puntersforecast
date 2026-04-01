@@ -294,6 +294,9 @@ export default function Moderator() {
     isAnonymous: boolean;
     category: string;
     status: string;
+    resolvedBy: string | null;
+    resolvedAt: string | null;
+    resolvedByUsername: string | null;
     createdAt: string;
   }
 
@@ -1145,6 +1148,12 @@ export default function Moderator() {
                             </span>
                           </div>
                           <p className="font-mono text-sm break-words">{req.content}</p>
+                          {req.status === "resolved" && req.resolvedByUsername && (
+                            <p className="font-mono text-xs text-muted-foreground" data-testid={`text-resolved-by-${req.id}`}>
+                              Resolved by {req.resolvedByUsername}
+                              {req.resolvedAt ? ` on ${new Date(req.resolvedAt).toLocaleString()}` : ""}
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <Select

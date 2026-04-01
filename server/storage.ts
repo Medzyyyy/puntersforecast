@@ -3954,10 +3954,13 @@ export class DatabaseStorage implements IStorage {
     return post;
   }
 
-  async getCommunityPosts(options?: { limit?: number; offset?: number; status?: string }): Promise<CommunityPost[]> {
+  async getCommunityPosts(options?: { limit?: number; offset?: number; status?: string; excludeResolved?: boolean }): Promise<CommunityPost[]> {
     const conditions = [sql`${communityPosts.deletedAt} IS NULL`];
     if (options?.status) {
       conditions.push(eq(communityPosts.status, options.status));
+    }
+    if (options?.excludeResolved) {
+      conditions.push(sql`${communityPosts.status} != 'resolved'`);
     }
     return await db.select()
       .from(communityPosts)
@@ -3967,9 +3970,14 @@ export class DatabaseStorage implements IStorage {
       .offset(options?.offset ?? 0);
   }
 
-  async updateCommunityPostStatus(postId: string, status: string): Promise<CommunityPost> {
+  async updateCommunityPostStatus(postId: string, status: string, resolvedByUserId?: string): Promise<CommunityPost> {
+    const isResolving = status === "resolved";
     const [post] = await db.update(communityPosts)
-      .set({ status })
+      .set({
+        status,
+        resolvedBy: isResolving ? (resolvedByUserId ?? null) : null,
+        resolvedAt: isResolving ? new Date() : null,
+      })
       .where(eq(communityPosts.id, postId))
       .returning();
     return post;

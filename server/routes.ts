@@ -8771,7 +8771,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const limit = parseInt(req.query.limit as string) || 50;
       const offset = parseInt(req.query.offset as string) || 0;
-      const posts = await storage.getCommunityPosts({ limit, offset });
+      const posts = await storage.getCommunityPosts({ limit, offset, excludeResolved: true });
       // Enrich with author username
       const enriched = await Promise.all(posts.map(async (post) => {
         let authorUsername: string | null = null;
@@ -8842,7 +8842,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!validStatuses.includes(status)) {
         return res.status(400).json({ error: 'Invalid status' });
       }
-      const post = await storage.updateCommunityPostStatus(req.params.postId, status);
+      const post = await storage.updateCommunityPostStatus(req.params.postId, status, userId);
       res.json(post);
     } catch (error: any) {
       console.error('Error updating community post status:', error);

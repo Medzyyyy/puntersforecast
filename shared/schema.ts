@@ -1452,6 +1452,8 @@ export const communityPosts = pgTable("community_posts", {
   postAsRole: varchar("post_as_role"),
   category: varchar("category").notNull().default("general"), // 'bug' | 'feature' | 'question' | 'other' | 'general'
   status: varchar("status").notNull().default("open"), // 'open' | 'in_progress' | 'resolved'
+  resolvedBy: varchar("resolved_by").references(() => users.id), // mod/admin who resolved it
+  resolvedAt: timestamp("resolved_at"), // when it was resolved
   upvotes: integer("upvotes").notNull().default(0),
   downvotes: integer("downvotes").notNull().default(0),
   deletedAt: timestamp("deleted_at"),

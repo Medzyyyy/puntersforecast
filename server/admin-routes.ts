@@ -500,24 +500,28 @@ export function registerAdminRoutes(app: Express) {
         return res.status(403).json({ error: "Admin or moderator access required" });
       }
 
-      const posts = await db
-        .select({
-          id: communityPosts.id,
-          authorId: communityPosts.authorId,
-          realUsername: users.username,
-          content: communityPosts.content,
-          isAnonymous: communityPosts.isAnonymous,
-          category: communityPosts.category,
-          status: communityPosts.status,
-          createdAt: communityPosts.createdAt,
-        })
-        .from(communityPosts)
-        .leftJoin(users, eq(communityPosts.authorId, users.id))
-        .where(sql`${communityPosts.deletedAt} IS NULL`)
-        .orderBy(desc(communityPosts.createdAt))
-        .limit(100);
+      const posts = await db.execute(sql`
+        SELECT
+          cp.id,
+          cp.author_id AS "authorId",
+          au.username AS "realUsername",
+          cp.content,
+          cp.is_anonymous AS "isAnonymous",
+          cp.category,
+          cp.status,
+          cp.resolved_by AS "resolvedBy",
+          cp.resolved_at AS "resolvedAt",
+          ru.username AS "resolvedByUsername",
+          cp.created_at AS "createdAt"
+        FROM community_posts cp
+        LEFT JOIN users au ON cp.author_id = au.id
+        LEFT JOIN users ru ON cp.resolved_by = ru.id
+        WHERE cp.deleted_at IS NULL
+        ORDER BY cp.created_at DESC
+        LIMIT 100
+      `);
 
-      res.json(posts);
+      res.json(posts.rows);
     } catch (error) {
       console.error("Error fetching bulletin requests for moderation:", error);
       res.status(500).json({ error: "Failed to fetch requests" });
