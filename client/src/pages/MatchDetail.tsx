@@ -229,7 +229,7 @@ export default function MatchDetail() {
   }
 
   const { match, prediction, comparison, headToHead, injuries, community, edge, mlbEnrichment } = data;
-  const isMLB = match.sport === 'BASEBALL';
+  const isMLB = match.league === 'MLB';
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';
   const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
 
