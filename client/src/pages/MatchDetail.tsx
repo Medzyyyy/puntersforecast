@@ -481,7 +481,13 @@ export default function MatchDetail() {
         )}
 
         {/* ── MLB Deep Dive ── */}
-        {isMLB && mlbEnrichment && (
+        {isMLB && mlbEnrichment && (() => {
+          const hasMlbContent =
+            (mlbEnrichment.probablePitchers?.home || mlbEnrichment.probablePitchers?.away) ||
+            (mlbEnrichment.teamStats.home || mlbEnrichment.teamStats.away) ||
+            (mlbEnrichment.savant.home || mlbEnrichment.savant.away);
+          if (!hasMlbContent) return null;
+          return (
           <Card className="border-2 border-foreground rounded-none" data-testid="mlb-deep-dive">
             <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
               <div className="font-mono text-[10px] tracking-widest text-muted-foreground">MLB DEEP DIVE</div>
@@ -711,7 +717,8 @@ export default function MatchDetail() {
 
             </CardContent>
           </Card>
-        )}
+          );
+        })()}
 
         {/* ── Injury Report ── */}
         {(injuries.home.length > 0 || injuries.away.length > 0) && (

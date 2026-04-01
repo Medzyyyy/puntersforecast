@@ -5758,6 +5758,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ? parseInt(match.externalId.slice(4))
             : null;
 
+          // getBaseballSavantStats is memoized (24h TTL) so this reuses the
+          // prediction-engine's cached result rather than making a new fetch.
           const [pitchers, homeTeamMLBStats, awayTeamMLBStats, homeSavant, awaySavant, mlbInjuryList] = await Promise.all([
             gamePk ? getMLBProbablePitchers(gamePk) : Promise.resolve(null),
             homeMLBId ? getMLBTeamSeasonStats(homeMLBId, mlbSeason) : Promise.resolve(null),
