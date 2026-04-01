@@ -241,7 +241,7 @@ export default function MatchDetail() {
 
         {/* Back nav — routes to home feed pre-loaded with this match */}
         <Link
-          href={`/?matchId=${match.id}`}
+          href={!isLive && !isFinal ? `/?matchId=${match.id}` : '/'}
           className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover-elevate"
           data-testid="button-back"
         >
