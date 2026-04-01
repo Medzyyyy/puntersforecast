@@ -435,7 +435,7 @@ export default function TeamDetail() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* Elo Power Rating */}
@@ -505,7 +505,7 @@ export default function TeamDetail() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* Team BPM (Box Plus/Minus) */}
@@ -573,7 +573,7 @@ export default function TeamDetail() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* Player Impact */}
@@ -709,7 +709,7 @@ export default function TeamDetail() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* Player Patterns — NBA only */}
@@ -876,7 +876,7 @@ export default function TeamDetail() {
 
             {/* ASCII Divider */}
             <div className="font-mono text-muted-foreground text-xs">
-              ═══════════════════════════════════════════════════════════════════════
+              <div className="border-t border-border" />
             </div>
           </>
         )}
@@ -967,7 +967,7 @@ export default function TeamDetail() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* Recent Matches */}

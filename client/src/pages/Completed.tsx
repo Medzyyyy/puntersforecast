@@ -171,7 +171,7 @@ export default function Completed() {
     <div className="container mx-auto py-8 px-4">
       <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 mb-6">
         <h1 className="text-2xl sm:text-3xl font-mono font-bold" data-testid="text-page-title">
-          Live/Completed
+          Matches
         </h1>
         
         {machineStats && (
@@ -215,9 +215,7 @@ export default function Completed() {
         {renderSection('LIVE', liveMatches, true)}
         
         {liveMatches.length > 0 && completedMatches.length > 0 && (
-          <div className="font-mono text-muted-foreground text-xs">
-            ═══════════════════════════════════════════════════════════════════════
-          </div>
+          <div className="border-t border-border" />
         )}
         
         {renderSection('COMPLETED', completedMatches, false)}

@@ -1373,9 +1373,6 @@ function AnalyticsContent() {
           </p>
         </div>
 
-        {/* MY PREDICTIONS — unlocked by making picks */}
-        <UnlockedPredictionsSection />
-
         {/* TEAM POWER RANKINGS */}
         <div>
           <div
@@ -1723,7 +1720,7 @@ function AnalyticsContent() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* TRACK RECORD - DAILY PERFORMANCE */}
@@ -1813,7 +1810,7 @@ function AnalyticsContent() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* CROWD vs MACHINE */}
@@ -1995,7 +1992,7 @@ function AnalyticsContent() {
 
         {/* ASCII Divider */}
         <div className="font-mono text-muted-foreground text-xs">
-          ═══════════════════════════════════════════════════════════════════════
+          <div className="border-t border-border" />
         </div>
 
         {/* LIVE INJURY REPORT */}
