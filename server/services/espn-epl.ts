@@ -30,8 +30,17 @@ const TEAM_ESPN_ID_MAPPING: Record<string, string> = {
   'Southampton': '376',
   'Spurs': '367',
   'Tottenham': '367',
+  'Tottenham Hotspur': '367',
   'West Ham': '371',
+  'West Ham United': '371',
   'Wolves': '380',
+  'Wolverhampton Wanderers': '380',
+  'AFC Bournemouth': '349',
+  'Brighton & Hove Albion': '365',
+  'Leeds United': '357',
+  'Leicester City': '375',
+  'Newcastle United': '361',
+  'Sunderland': '455',
 };
 
 interface PlayerInfo {

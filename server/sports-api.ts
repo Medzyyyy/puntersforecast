@@ -424,7 +424,11 @@ export async function syncNFLMatches(dates?: string[]): Promise<number> {
 
 export async function fetchMLBScoreboard(date?: string): Promise<any[]> {
   try {
-    const dateStr = date || new Date().toISOString().split('T')[0];
+    const raw = date || new Date().toISOString().split('T')[0];
+    // Convert YYYYMMDD → YYYY-MM-DD; MLB Stats API requires dashes
+    const dateStr = /^\d{8}$/.test(raw)
+      ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
+      : raw;
     const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${dateStr}&hydrate=team,linescore`;
     
     const response = await fetch(url);

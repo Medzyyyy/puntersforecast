@@ -71,23 +71,20 @@ export async function hourlyPredictionGeneration() {
   console.log("[CRON] Running hourly prediction generation");
 
   try {
-    // Sync matches for yesterday, today, and tomorrow
+    // Sync matches for yesterday through +6 days (8 days total)
     const now = new Date();
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const today = new Date(now);
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const datesToSync: string[] = [];
+    for (let i = -1; i <= 6; i++) {
+      const d = new Date(now);
+      d.setDate(d.getDate() + i);
+      datesToSync.push(d.toISOString().split('T')[0].replace(/-/g, ''));
+    }
 
-    const yesterdayStr = yesterday.toISOString().split('T')[0].replace(/-/g, '');
-    const todayStr = today.toISOString().split('T')[0].replace(/-/g, '');
-    const tomorrowStr = tomorrow.toISOString().split('T')[0].replace(/-/g, '');
-
-    console.log("[CRON] Syncing match data from APIs for 3-day range...");
-    await syncNBAMatches([yesterdayStr, todayStr, tomorrowStr]);
-    await syncEPLMatches([yesterdayStr, todayStr, tomorrowStr]);
-    await syncNFLMatches([yesterdayStr, todayStr, tomorrowStr]);
-    await syncMLBMatches([yesterdayStr, todayStr, tomorrowStr]);
+    console.log("[CRON] Syncing match data from APIs for 8-day range...");
+    await syncNBAMatches(datesToSync);
+    await syncEPLMatches(datesToSync);
+    await syncNFLMatches(datesToSync);
+    await syncMLBMatches(datesToSync);
 
     // Find scheduled games within prediction window
     // Different windows per sport: NFL gets 72h (sparse schedule), others get 16h
