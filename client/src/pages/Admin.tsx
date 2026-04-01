@@ -278,6 +278,22 @@ export default function Admin() {
     onError: () => toast({ title: "xG warm-up failed", variant: "destructive" }),
   });
 
+  const syncAFLMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/sync-afl', {});
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || 'AFL sync failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: 'AFL Sync Complete', description: data.message });
+      queryClient.invalidateQueries({ queryKey: ['/api/matches'] });
+    },
+    onError: (err: any) => toast({ title: 'AFL sync failed', description: err.message, variant: 'destructive' }),
+  });
+
   const generateMissingMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest('POST', '/api/admin/generate-all-predictions', {});
@@ -687,6 +703,24 @@ export default function Admin() {
                   data-testid="button-warmup-xg-cache"
                 >
                   {warmupXGMutation.isPending ? "Starting…" : "Warm Cache"}
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Sync AFL Matches</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Fetches the 2026 AFL season from api.squiggle.com.au and syncs all games into the database. Creates teams if missing.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono shrink-0"
+                  disabled={syncAFLMutation.isPending}
+                  onClick={() => syncAFLMutation.mutate()}
+                  data-testid="button-sync-afl"
+                >
+                  {syncAFLMutation.isPending ? "Syncing…" : "Sync AFL"}
                 </Button>
               </div>
               <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">

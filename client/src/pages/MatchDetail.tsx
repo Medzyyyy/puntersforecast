@@ -103,6 +103,18 @@ interface OverviewData {
       away: { teamName: string; pitcherXEra: number; pitcherXwOba: number; batterXwOba: number; barrelPct: number; pitcherSampleSize: number; batterSampleSize: number } | null;
     };
   } | null;
+  aflEnrichment: {
+    homeStanding: { rank: number; wins: number; losses: number; draws: number; played: number; pts: number; percentage: number; goalsFor: number; goalsAgainst: number } | null;
+    awayStanding: { rank: number; wins: number; losses: number; draws: number; played: number; pts: number; percentage: number; goalsFor: number; goalsAgainst: number } | null;
+    round: number | null;
+    roundName: string | null;
+    venue: string | null;
+    consensusHomeConfidence: number | null;
+    consensusTipTeam: string | null;
+    predictedHomeMargin: number | null;
+    tips: Array<{ source: string; tip: string; confidence: number; margin: number | null }>;
+    h2h: { homeWins: number; awayWins: number; draws: number; homeAvgScore: number; awayAvgScore: number; gamesConsidered: number } | null;
+  } | null;
 }
 
 function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = false }: {
@@ -228,8 +240,9 @@ export default function MatchDetail() {
     );
   }
 
-  const { match, prediction, comparison, headToHead, injuries, community, edge, mlbEnrichment } = data;
+  const { match, prediction, comparison, headToHead, injuries, community, edge, mlbEnrichment, aflEnrichment } = data;
   const isMLB = match.league === 'MLB';
+  const isAFL = match.league === 'AFL';
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';
   const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
 
@@ -717,6 +730,200 @@ export default function MatchDetail() {
 
             </CardContent>
           </Card>
+          );
+        })()}
+
+        {/* ── AFL Deep Dive ── */}
+        {isAFL && aflEnrichment && (() => {
+          const hs = aflEnrichment.homeStanding;
+          const as_ = aflEnrichment.awayStanding;
+          const hasAflContent = hs || as_ || aflEnrichment.tips.length > 0 || aflEnrichment.h2h;
+          if (!hasAflContent) return null;
+
+          const consensusConfidence = aflEnrichment.consensusHomeConfidence;
+          const tipTeam = aflEnrichment.consensusTipTeam;
+
+          return (
+            <Card className="border-2 border-foreground rounded-none" data-testid="afl-deep-dive">
+              <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
+                <div className="flex items-center justify-between flex-wrap gap-1.5">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                    AFL DEEP DIVE
+                  </div>
+                  {aflEnrichment.roundName && (
+                    <div className="font-mono text-[10px] text-muted-foreground" data-testid="afl-round-name">
+                      {aflEnrichment.roundName}
+                      {aflEnrichment.venue && ` · ${aflEnrichment.venue}`}
+                    </div>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-5">
+
+                {/* Ladder Standings Comparison */}
+                {(hs || as_) && (
+                  <div data-testid="afl-standings">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">LADDER STANDINGS</div>
+                    <div className="space-y-2.5">
+                      {/* Ladder Rank */}
+                      {hs?.rank != null && as_?.rank != null && (
+                        <div>
+                          <div className="flex justify-between mb-1">
+                            <span className="font-mono text-xs font-bold" data-testid="afl-away-rank">#{as_.rank}</span>
+                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">LADDER RANK</span>
+                            <span className="font-mono text-xs font-bold" data-testid="afl-home-rank">#{hs.rank}</span>
+                          </div>
+                          {/* Lower rank = better, so invert for SplitBar */}
+                          <SplitBar
+                            homeValue={19 - hs.rank}
+                            awayValue={19 - as_.rank}
+                            homeLabel=""
+                            awayLabel=""
+                          />
+                        </div>
+                      )}
+                      {/* Win % / Percentage */}
+                      {hs?.percentage != null && as_?.percentage != null && (
+                        <div>
+                          <div className="flex justify-between mb-1">
+                            <span className="font-mono text-xs font-bold" data-testid="afl-away-pct">{as_.percentage.toFixed(1)}%</span>
+                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">PERCENTAGE</span>
+                            <span className="font-mono text-xs font-bold" data-testid="afl-home-pct">{hs.percentage.toFixed(1)}%</span>
+                          </div>
+                          <SplitBar homeValue={hs.percentage} awayValue={as_.percentage} homeLabel="" awayLabel="" />
+                        </div>
+                      )}
+                      {/* W/L Record */}
+                      {(hs || as_) && (
+                        <div className="flex justify-between">
+                          <span className="font-mono text-xs text-muted-foreground" data-testid="afl-away-record">
+                            {as_ ? `${as_.wins}W ${as_.losses}L${as_.draws > 0 ? ` ${as_.draws}D` : ''}` : '—'}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest">RECORD</span>
+                          <span className="font-mono text-xs text-muted-foreground" data-testid="afl-home-record">
+                            {hs ? `${hs.wins}W ${hs.losses}L${hs.draws > 0 ? ` ${hs.draws}D` : ''}` : '—'}
+                          </span>
+                        </div>
+                      )}
+                      {/* Goals For */}
+                      {hs?.goalsFor != null && as_?.goalsFor != null && (
+                        <div>
+                          <div className="flex justify-between mb-1">
+                            <span className="font-mono text-xs font-bold" data-testid="afl-away-goals-for">{as_.goalsFor}</span>
+                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">GOALS FOR</span>
+                            <span className="font-mono text-xs font-bold" data-testid="afl-home-goals-for">{hs.goalsFor}</span>
+                          </div>
+                          <SplitBar homeValue={hs.goalsFor} awayValue={as_.goalsFor} homeLabel="" awayLabel="" />
+                        </div>
+                      )}
+                      {/* Goals Against */}
+                      {hs?.goalsAgainst != null && as_?.goalsAgainst != null && (
+                        <div>
+                          <div className="flex justify-between mb-1">
+                            <span className="font-mono text-xs font-bold" data-testid="afl-away-goals-against">{as_.goalsAgainst}</span>
+                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">GOALS AGAINST</span>
+                            <span className="font-mono text-xs font-bold" data-testid="afl-home-goals-against">{hs.goalsAgainst}</span>
+                          </div>
+                          {/* Lower goals against = better, so invert */}
+                          <SplitBar homeValue={1000 - hs.goalsAgainst} awayValue={1000 - as_.goalsAgainst} homeLabel="" awayLabel="" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Squiggle Consensus Tips */}
+                {aflEnrichment.tips.length > 0 && (
+                  <div data-testid="afl-tips">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">
+                      SQUIGGLE MODEL TIPS ({aflEnrichment.tips.length} MODELS)
+                    </div>
+                    {/* Consensus bar */}
+                    {consensusConfidence != null && (
+                      <div className="mb-3">
+                        <div className="flex justify-between mb-1">
+                          <span className="font-mono text-xs font-bold" data-testid="afl-away-confidence">
+                            {(100 - consensusConfidence).toFixed(1)}%
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
+                            {tipTeam ? `CONSENSUS TIP: ${tipTeam.split(' ').pop()}` : 'CONSENSUS'}
+                          </span>
+                          <span className="font-mono text-xs font-bold" data-testid="afl-home-confidence">
+                            {consensusConfidence.toFixed(1)}%
+                          </span>
+                        </div>
+                        <SplitBar
+                          homeValue={consensusConfidence}
+                          awayValue={100 - consensusConfidence}
+                          homeLabel=""
+                          awayLabel=""
+                          independent
+                        />
+                      </div>
+                    )}
+                    {/* Predicted margin */}
+                    {aflEnrichment.predictedHomeMargin != null && (
+                      <div className="font-mono text-xs text-muted-foreground text-center mb-3" data-testid="afl-predicted-margin">
+                        {aflEnrichment.predictedHomeMargin > 0
+                          ? `${match.homeTeam?.split(' ').pop()} favoured by ${Math.abs(aflEnrichment.predictedHomeMargin).toFixed(1)} pts (avg)`
+                          : aflEnrichment.predictedHomeMargin < 0
+                          ? `${match.awayTeam?.split(' ').pop()} favoured by ${Math.abs(aflEnrichment.predictedHomeMargin).toFixed(1)} pts (avg)`
+                          : 'Too close to call'}
+                      </div>
+                    )}
+                    {/* Individual model tips */}
+                    <div className="space-y-1">
+                      {aflEnrichment.tips.map((tip, i) => (
+                        <div key={i} className="flex justify-between items-center" data-testid={`afl-tip-source-${i}`}>
+                          <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[40%]">{tip.source}</span>
+                          <span className="font-mono text-[10px] font-bold">
+                            {tip.tip?.split(' ').pop()} — {tip.confidence.toFixed(1)}%
+                            {tip.margin != null && ` (${tip.margin > 0 ? '+' : ''}${tip.margin.toFixed(0)})`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="font-mono text-[9px] text-muted-foreground/50 mt-2">Source: api.squiggle.com.au</div>
+                  </div>
+                )}
+
+                {/* H2H Record */}
+                {aflEnrichment.h2h && aflEnrichment.h2h.gamesConsidered > 0 && (
+                  <div data-testid="afl-h2h">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">
+                      HEAD TO HEAD (LAST {aflEnrichment.h2h.gamesConsidered} MEETINGS)
+                    </div>
+                    <div className="space-y-2">
+                      {/* Win record bar */}
+                      <div>
+                        <div className="flex justify-between mb-1">
+                          <span className="font-mono text-xs font-bold" data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
+                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
+                            H2H WINS{aflEnrichment.h2h.draws > 0 ? ` · ${aflEnrichment.h2h.draws}D` : ''}
+                          </span>
+                          <span className="font-mono text-xs font-bold" data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
+                        </div>
+                        {(aflEnrichment.h2h.homeWins + aflEnrichment.h2h.awayWins) > 0 && (
+                          <SplitBar
+                            homeValue={aflEnrichment.h2h.homeWins}
+                            awayValue={aflEnrichment.h2h.awayWins}
+                            homeLabel=""
+                            awayLabel=""
+                          />
+                        )}
+                      </div>
+                      {/* Avg score */}
+                      <div className="flex justify-between">
+                        <span className="font-mono text-xs text-muted-foreground" data-testid="afl-h2h-away-avg">{aflEnrichment.h2h.awayAvgScore} pts avg</span>
+                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">AVG SCORE</span>
+                        <span className="font-mono text-xs text-muted-foreground" data-testid="afl-h2h-home-avg">{aflEnrichment.h2h.homeAvgScore} pts avg</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+              </CardContent>
+            </Card>
           );
         })()}
 

@@ -30,7 +30,7 @@ interface CompletedMatch {
   isUserCorrect?: boolean;
 }
 
-type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
+type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL';
 
 export default function Completed() {
   const [sportFilter, setSportFilter] = useState<SportFilter>('ALL');
@@ -59,7 +59,7 @@ export default function Completed() {
   const liveMatches = filteredMatches.filter(m => m.status === 'LIVE');
   const completedMatches = filteredMatches.filter(m => m.status !== 'LIVE');
 
-  const sportOrder: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB'];
+  const sportOrder: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
 
   const groupBySport = (matchList: CompletedMatch[]) => {
     const grouped: Record<string, CompletedMatch[]> = {};
@@ -187,7 +187,7 @@ export default function Completed() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-6">
-        {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB'] as SportFilter[]).map((sport) => (
+        {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL'] as SportFilter[]).map((sport) => (
           <Button
             key={sport}
             size="sm"

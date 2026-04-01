@@ -543,6 +543,112 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
   return synced;
 }
 
+export async function syncAFLMatches(): Promise<number> {
+  const year = new Date().getFullYear();
+  console.log(`[SYNC] Syncing AFL matches for ${year} season...`);
+
+  const { getAFLGames, getAFLTeams } = await import('./services/squiggle-api');
+
+  const [games, teams] = await Promise.all([
+    getAFLGames(year),
+    getAFLTeams(),
+  ]);
+
+  if (!games.length) {
+    console.log('[SYNC] No AFL games found for current year.');
+    return 0;
+  }
+
+  const teamMap = new Map(teams.map(t => [t.id, t]));
+  let synced = 0;
+
+  for (const game of games) {
+    try {
+      const squiggleHome = teamMap.get(game.hteamid);
+      const squiggleAway = teamMap.get(game.ateamid);
+      const homeTeamName = game.hteam;
+      const awayTeamName = game.ateam;
+      const homeAbbrev = squiggleHome?.abbrev ?? homeTeamName.substring(0, 3).toUpperCase();
+      const awayAbbrev = squiggleAway?.abbrev ?? awayTeamName.substring(0, 3).toUpperCase();
+
+      let homeTeam = await storage.getTeamByName(homeTeamName);
+      if (!homeTeam) {
+        const teamData: InsertTeam = {
+          name: homeTeamName,
+          shortCode: homeAbbrev,
+          abbreviation: homeAbbrev,
+          logo: '',
+          league: 'AFL',
+        };
+        await storage.createTeam(teamData);
+        homeTeam = await storage.getTeamByName(homeTeamName);
+      }
+
+      let awayTeam = await storage.getTeamByName(awayTeamName);
+      if (!awayTeam) {
+        const teamData: InsertTeam = {
+          name: awayTeamName,
+          shortCode: awayAbbrev,
+          abbreviation: awayAbbrev,
+          logo: '',
+          league: 'AFL',
+        };
+        await storage.createTeam(teamData);
+        awayTeam = await storage.getTeamByName(awayTeamName);
+      }
+
+      if (!homeTeam || !awayTeam) continue;
+
+      const externalId = `afl-${game.id}`;
+      const existingMatch = await storage.getMatchByExternalId(externalId);
+
+      const matchStatus: 'SCHEDULED' | 'LIVE' | 'FINAL' =
+        game.complete === 100 ? 'FINAL'
+        : game.complete > 0   ? 'LIVE'
+        : 'SCHEDULED';
+
+      // Parse the game date — Squiggle uses "YYYY-MM-DD HH:MM:SS" with an offset tz field
+      const startTime = new Date(game.unixtime * 1000);
+
+      const matchData: InsertMatch = {
+        externalId,
+        sport: 'AFL',
+        league: 'AFL',
+        homeTeamId: homeTeam.id,
+        awayTeamId: awayTeam.id,
+        startTime,
+        status: matchStatus,
+        scoreHome: game.hscore ?? 0,
+        scoreAway: game.ascore ?? 0,
+      };
+
+      if (existingMatch) {
+        await storage.updateMatch(existingMatch.id, matchData);
+
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] Auto-grading FINAL AFL match: ${awayTeamName} @ ${homeTeamName}`);
+              await autoGradeMatch(existingMatch.id);
+            }
+          }
+        }
+      } else {
+        await storage.createMatch(matchData);
+      }
+
+      synced++;
+    } catch (error) {
+      console.error(`[SYNC] Error syncing AFL game ${game.id}:`, error);
+    }
+  }
+
+  console.log(`[SYNC] Successfully synced ${synced} AFL matches`);
+  return synced;
+}
+
 export async function updateLiveScores(): Promise<void> {
   console.log("[SYNC] Updating live scores from ESPN play-by-play...");
 
@@ -568,11 +674,17 @@ export async function updateLiveScores(): Promise<void> {
       await syncMLBMatches();
     }
 
+    // AFL uses the Squiggle API — sync once if any live AFL matches exist
+    const hasLiveAFL = liveMatches.some(m => m.league === "AFL");
+    if (hasLiveAFL) {
+      await syncAFLMatches();
+    }
+
     // Update each live match from ESPN play-by-play
     for (const match of liveMatches) {
       try {
-        // Skip MLB — already handled above
-        if (match.league === "MLB") {
+        // Skip MLB and AFL — already handled above via their own sync functions
+        if (match.league === "MLB" || match.league === "AFL") {
           continue;
         }
         

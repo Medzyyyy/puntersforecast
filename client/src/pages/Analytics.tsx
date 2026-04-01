@@ -778,7 +778,7 @@ function AILinesSection() {
           >
             ALL ({allPending.length + allGraded.length})
           </Button>
-          {['NBA', 'EPL', 'NFL', 'MLB'].map(league => {
+          {['NBA', 'EPL', 'NFL', 'MLB', 'AFL'].map(league => {
             const count = [...allPending, ...allGraded].filter(p => p.league === league).length;
             if (count === 0 && !availableLeagues.includes(league)) return null;
             return (
@@ -1220,9 +1220,9 @@ export default function Analytics() {
 function AnalyticsContent() {
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
-  const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
-  const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
-  const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB'>('ALL');
+  const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
+  const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
+  const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
   const [rankingsCollapsed, setRankingsCollapsed] = useState(false);
   const [trackRecordCollapsed, setTrackRecordCollapsed] = useState(false);
   const [injuryCollapsed, setInjuryCollapsed] = useState(false);
@@ -1430,6 +1430,15 @@ function AnalyticsContent() {
                 data-testid="button-filter-mlb"
               >
                 MLB
+              </Button>
+              <Button
+                size="sm"
+                variant={sportFilter === 'AFL' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('AFL')}
+                className="font-mono text-xs"
+                data-testid="button-filter-afl"
+              >
+                AFL
               </Button>
             </div>
             {rankingsCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
@@ -1735,7 +1744,7 @@ function AnalyticsContent() {
             </div>
             <div className="flex items-center gap-2">
             <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
-              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB'] as const).map((league) => (
+              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL'] as const).map((league) => (
                 <Button
                   key={league}
                   size="sm"
@@ -2007,7 +2016,7 @@ function AnalyticsContent() {
             </div>
             <div className="flex items-center gap-2">
             <div className="flex flex-wrap gap-1" onClick={e => e.stopPropagation()}>
-              {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB'] as const).map(l => (
+              {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL'] as const).map(l => (
                 <Button
                   key={l}
                   size="sm"

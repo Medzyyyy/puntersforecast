@@ -194,6 +194,7 @@ function getLeagueDefaultScore(league: string): number {
     case 'EPL': return 1.5;
     case 'NFL': return 23;
     case 'MLB': return 4.5;
+    case 'AFL': return 88; // Average AFL score ~88 pts (goals × 6 + behinds)
     default: return 100;
   }
 }
@@ -319,6 +320,9 @@ async function calculateProjectedScores(
     case 'MLB':
       homeScore += 0.2; // MLB home field advantage ~0.2 runs
       break;
+    case 'AFL':
+      homeScore += 5; // AFL home ground advantage ~5 points
+      break;
   }
   
   // Adjust for significant injuries (OUT players)
@@ -329,6 +333,7 @@ async function calculateProjectedScores(
       case 'NFL': return { multiplier: 0.5, cap: 14 };
       case 'EPL': return { multiplier: 0.02, cap: 0.5 };
       case 'MLB': return { multiplier: 0.015, cap: 0.4 };
+      case 'AFL': return { multiplier: 1.5, cap: 15 }; // AFL ~7.5 PPG per player, cap at 15
       default: return { multiplier: 1, cap: 25 };
     }
   };

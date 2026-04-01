@@ -1,7 +1,7 @@
 # PuntersForecast
 
 ### Overview
-PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily predictions for NBA, EPL, NFL, and MLB matches. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
+PuntersForecast is a minimalist, terminal-inspired sports prediction platform that uses an AI system ("The Machine") to provide daily predictions for NBA, EPL, NFL, MLB, and Australian AFL matches. Its core purpose is to engage users through gamified features such as earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform features a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
 
 ### User Preferences
 Preferred communication style: Simple, everyday language.
@@ -23,7 +23,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 
 #### Feature Specifications
 *   **Gamification:** Fully flat and fair star system. Correct pick = +1★, wrong pick = 0★ — identical for all users, no exceptions. No rank multipliers, no streak protection, no power-up inventory. If a user falls behind, they catch up in the next competition on equal footing.
-*   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, and MLB with sport-specific analysis. Users can filter predictions by sport. Projected scores are calculated using sport-specific defaults and injury adjustments. Each sport has tailored AI prompts with appropriate terminology.
+*   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, MLB, and Australian AFL with sport-specific analysis. Users can filter predictions by sport. Projected scores are calculated using sport-specific defaults and injury adjustments. Each sport has tailored AI prompts with appropriate terminology.
 *   **Competitions:** Weekly and Monthly competitions with automated winner capture and leaderboard tracking.
 *   **Daily Bounty:** A single daily task rewarding 1-3 bonus stars on completion. No power-ups.
 *   **Social Interaction:** Real-time public match chat, direct messaging, notifications, and a public social feed ("Socials") with anonymous posting, threaded discussions, voting, and admin moderation. The social feed supports sorting by Newest, Oldest, and Most Liked Today.
@@ -65,6 +65,7 @@ The platform utilizes a retro monochrome, terminal-inspired design with monospac
 *   **Brave Search API:** Web search and news aggregation for all four sports.
 *   **ESPN Injury API:** Fallback for NBA injury data, primary for NFL injuries.
 *   **Stripe:** Payment processing for subscriptions.
+*   **Squiggle AFL API (api.squiggle.com.au):** Official AFL data source providing Australian football game results, ladder standings, team info, and multi-model tipping predictions. Used for syncing AFL 2026 season games, enriching match detail pages with ladder standings, H2H records (3-season lookback), and consensus win confidence from 10+ predictive models. AFL scoring uses goals × 6 + behinds format. Home advantage set at 5 points. Average team score default: 88 points.
 *   **OpenFootball football.json:** Historical EPL match data from openfootball/football.json GitHub repo. Provides 15 seasons (2010-2025) of EPL results for enhanced head-to-head analysis. Data synced via admin endpoint and stored in `historical_matches` table. Prediction engine blends current season (60%) with historical data (40%) for EPL score projections.
 
 #### Mobile App

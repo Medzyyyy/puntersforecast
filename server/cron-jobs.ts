@@ -4,7 +4,7 @@ import { db } from "./db";
 import { users, messages, matches } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
-import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
+import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
@@ -85,6 +85,8 @@ export async function hourlyPredictionGeneration() {
     await syncEPLMatches(datesToSync);
     await syncNFLMatches(datesToSync);
     await syncMLBMatches(datesToSync);
+    // AFL sync fetches the entire current season from Squiggle (date params not needed)
+    await syncAFLMatches();
 
     // Find scheduled games within prediction window
     // Different windows per sport: NFL gets 72h (sparse schedule), others get 16h

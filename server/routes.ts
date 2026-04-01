@@ -3203,7 +3203,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // TEAM POWER RANKINGS - ELO-BASED SYSTEM (SIMPLIFIED)
       // Get all teams (all four sports)
       const allTeams = await db.query.teams.findMany({
-        where: (teams, { inArray }) => inArray(teams.league, ['NBA', 'EPL', 'NFL', 'MLB']),
+        where: (teams, { inArray }) => inArray(teams.league, ['NBA', 'EPL', 'NFL', 'MLB', 'AFL']),
       });
       
       // Get all Elo ratings for all teams (latest)
@@ -4835,7 +4835,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Sort leagues in standard order
-      const leagueOrder = ['NBA', 'NFL', 'EPL', 'MLB'];
+      const leagueOrder = ['NBA', 'NFL', 'EPL', 'MLB', 'AFL'];
       results.sort((a, b) => {
         const ai = leagueOrder.indexOf(a.league);
         const bi = leagueOrder.indexOf(b.league);
@@ -5818,6 +5818,110 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // ── AFL enrichment (Squiggle standings, H2H, consensus tips) ──
+      interface AFLStandingEnrichment {
+        rank: number;
+        wins: number;
+        losses: number;
+        draws: number;
+        played: number;
+        pts: number;
+        percentage: number;
+        goalsFor: number;
+        goalsAgainst: number;
+      }
+      interface AFLEnrichmentData {
+        homeStanding: AFLStandingEnrichment | null;
+        awayStanding: AFLStandingEnrichment | null;
+        round: number | null;
+        roundName: string | null;
+        venue: string | null;
+        consensusHomeConfidence: number | null;
+        consensusTipTeam: string | null;
+        predictedHomeMargin: number | null;
+        tips: Array<{ source: string; tip: string; confidence: number; margin: number | null }>;
+        h2h: {
+          homeWins: number;
+          awayWins: number;
+          draws: number;
+          homeAvgScore: number;
+          awayAvgScore: number;
+          gamesConsidered: number;
+        } | null;
+      }
+
+      let aflEnrichment: AFLEnrichmentData | null = null;
+      if (league === 'AFL') {
+        try {
+          const {
+            getAFLStandings,
+            getAFLGames,
+            getAFLGameTips,
+            getAFLH2H,
+            findStanding,
+          } = await import('./services/squiggle-api');
+
+          const currentYear = new Date().getFullYear();
+
+          // Find the specific Squiggle game to get round/venue
+          const allGames = await getAFLGames(currentYear);
+          const squiggleGame = allGames.find(g => match.externalId === `afl-${g.id}`);
+
+          const round = squiggleGame?.round ?? null;
+          const roundName = squiggleGame?.roundname ?? null;
+          const venue = squiggleGame?.venue ?? null;
+
+          const [standings, h2hData] = await Promise.all([
+            getAFLStandings(currentYear),
+            getAFLH2H(homeTeamName, awayTeamName, 3),
+          ]);
+
+          const homeStanding = findStanding(standings, homeTeamName);
+          const awayStanding = findStanding(standings, awayTeamName);
+
+          const tipData = round !== null
+            ? await getAFLGameTips(currentYear, round, homeTeamName, awayTeamName)
+            : null;
+
+          const toStanding = (s: typeof homeStanding): AFLStandingEnrichment | null => {
+            if (!s) return null;
+            return {
+              rank: s.rank,
+              wins: s.wins,
+              losses: s.losses,
+              draws: s.draws,
+              played: s.played,
+              pts: s.pts,
+              percentage: Math.round(s.percentage * 10) / 10,
+              goalsFor: s.goals_for,
+              goalsAgainst: s.goals_against,
+            };
+          };
+
+          aflEnrichment = {
+            homeStanding: toStanding(homeStanding),
+            awayStanding: toStanding(awayStanding),
+            round,
+            roundName,
+            venue,
+            consensusHomeConfidence: tipData?.consensusHomeConfidence ?? null,
+            consensusTipTeam: tipData?.consensusTipTeam ?? null,
+            predictedHomeMargin: tipData?.predictedHomeMargin ?? null,
+            tips: tipData?.tips ?? [],
+            h2h: h2hData ? {
+              homeWins: h2hData.team1Wins,
+              awayWins: h2hData.team2Wins,
+              draws: h2hData.draws,
+              homeAvgScore: h2hData.team1AvgScore,
+              awayAvgScore: h2hData.team2AvgScore,
+              gamesConsidered: h2hData.recentGames.length,
+            } : null,
+          };
+        } catch (aflErr) {
+          console.error('[OVERVIEW] AFL enrichment failed:', aflErr);
+        }
+      }
+
       // ── Community consensus ──
       const community = await getCommunityStatsWithAuth(matchId);
 
@@ -5925,6 +6029,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         community,
         edge,
         mlbEnrichment,
+        aflEnrichment,
       });
     } catch (error: any) {
       console.error('Error fetching match overview:', error);
@@ -6920,6 +7025,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/admin/sync-afl', isAuthenticated, async (req: any, res) => {
+    try {
+      const user = await storage.getUser((req as any).session?.userId);
+      if (!user?.isSuperAdmin) return res.status(403).json({ message: 'Super admin only' });
+
+      console.log('[ADMIN] Manually triggering AFL sync...');
+      const { syncAFLMatches } = await import('./sports-api');
+      const synced = await syncAFLMatches();
+      res.json({ success: true, synced, message: `AFL sync complete. ${synced} matches synced.` });
+    } catch (error) {
+      console.error('[ADMIN] AFL sync error:', error);
+      res.status(500).json({ message: 'AFL sync failed' });
+    }
+  });
+
   app.post('/api/admin/generate-predictions', async (req: any, res) => {
     try {
       console.log("[ADMIN] Manually triggering prediction generation...");
@@ -7051,8 +7171,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { league, limitPerTeam } = req.body;
       
-      if (!league || !['NBA', 'EPL', 'NFL', 'MLB'].includes(league)) {
-        return res.status(400).json({ message: "Invalid league. Must be 'NBA', 'EPL', 'NFL', or 'MLB'" });
+      if (!league || !['NBA', 'EPL', 'NFL', 'MLB', 'AFL'].includes(league)) {
+        return res.status(400).json({ message: "Invalid league. Must be 'NBA', 'EPL', 'NFL', 'MLB', or 'AFL'" });
       }
       
       const limit = limitPerTeam || 5;
