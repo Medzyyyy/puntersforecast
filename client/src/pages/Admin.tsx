@@ -693,7 +693,7 @@ export default function Admin() {
                 <div className="space-y-0.5">
                   <p className="font-mono text-sm font-semibold">Generate Missing Predictions</p>
                   <p className="text-xs text-muted-foreground font-mono">
-                    Syncs matches for the next 7 days, then generates predictions for all scheduled matches that don't have one yet. No time-window restriction.
+                    Pulls the latest schedule from ESPN, then generates predictions for games starting within 16h (NFL: 72h). Same window as the hourly cron.
                   </p>
                 </div>
                 <Button

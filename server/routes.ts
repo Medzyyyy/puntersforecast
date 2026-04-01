@@ -6999,34 +6999,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.warn("[ADMIN] Match sync encountered errors (continuing):", syncErr.message);
       }
 
-      // Get all scheduled future matches
+      // Apply same window as the hourly cron: 16h for NBA/EPL/MLB, 72h for NFL
+      const currentTime = now.getTime();
+      const DEFAULT_WINDOW_MS = 16 * 60 * 60 * 1000;
+      const NFL_WINDOW_MS = 72 * 60 * 60 * 1000;
+
       const allMatches = await storage.getMatches();
-      const scheduledMatches = allMatches.filter(m => 
-        m.status === 'SCHEDULED' && new Date(m.startTime).getTime() > Date.now()
-      );
-      
-      console.log(`[ADMIN] Found ${scheduledMatches.length} scheduled future matches`);
-      
+      const matchesInWindow = allMatches.filter(m => {
+        if (m.status !== 'SCHEDULED') return false;
+        const matchTime = new Date(m.startTime).getTime();
+        const timeUntilMatch = matchTime - currentTime;
+        const windowMs = m.league === 'NFL' ? NFL_WINDOW_MS : DEFAULT_WINDOW_MS;
+        return matchTime >= currentTime && timeUntilMatch <= windowMs;
+      });
+
+      console.log(`[ADMIN] Found ${matchesInWindow.length} matches within prediction window (NFL: 72h, others: 16h)`);
+
       // Filter matches that don't have predictions yet
       const matchesNeedingPredictions = [];
-      for (const match of scheduledMatches) {
+      for (const match of matchesInWindow) {
         const existingPrediction = await storage.getPredictionByMatchId(match.id);
         if (!existingPrediction) {
           matchesNeedingPredictions.push(match);
         }
       }
-      
+
       console.log(`[ADMIN] ${matchesNeedingPredictions.length} matches need predictions`);
-      
+
       if (matchesNeedingPredictions.length === 0) {
-        return res.json({ 
-          success: true, 
-          message: "All scheduled matches already have predictions",
+        return res.json({
+          success: true,
+          message: matchesInWindow.length === 0
+            ? "No games scheduled within the next 16 hours (NFL: 72h)"
+            : "All upcoming games already have predictions",
           count: 0,
-          synced: scheduledMatches.length
+          inWindow: matchesInWindow.length
         });
       }
-      
+
       // Generate predictions asynchronously
       (async () => {
         let generated = 0;
@@ -7035,7 +7045,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const homeTeam = await storage.getTeam(match.homeTeamId);
             const awayTeam = await storage.getTeam(match.awayTeamId);
             console.log(`[ADMIN] Generating prediction for ${match.league}: ${homeTeam?.name} vs ${awayTeam?.name}`);
-            
+
             const prediction = await generatePrediction(match.id);
             await storage.createPrediction(prediction);
 
@@ -7053,14 +7063,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
             console.error(`[ADMIN] ✗ Failed to generate prediction for match ${match.id}:`, err.message);
           }
         }
-        console.log(`[ADMIN] Force prediction generation complete: ${generated}/${matchesNeedingPredictions.length}`);
+        console.log(`[ADMIN] Prediction generation complete: ${generated}/${matchesNeedingPredictions.length}`);
       })();
-      
+
       res.json({
         success: true,
-        message: `Generating predictions for ${matchesNeedingPredictions.length} match${matchesNeedingPredictions.length === 1 ? '' : 'es'}. Runs in background — check back shortly.`,
+        message: `Generating ${matchesNeedingPredictions.length} prediction${matchesNeedingPredictions.length === 1 ? '' : 's'} for games in the next 16h (NFL: 72h). Runs in background.`,
         count: matchesNeedingPredictions.length,
-        synced: scheduledMatches.length
+        inWindow: matchesInWindow.length
       });
     } catch (error: any) {
       console.error("[ADMIN] Error generating predictions:", error);
