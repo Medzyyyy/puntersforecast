@@ -16,11 +16,11 @@ interface SocialPost {
   id: string;
   content: string;
   authorId: string | null;
-  authorUsername: string;
+  username: string | null;
+  realUsername: string | null;
   isAnonymous: boolean;
-  likeCount: number;
-  replyCount: number;
-  isDeleted: boolean;
+  upvotes: number;
+  downvotes: number;
   deletedAt: string | null;
   createdAt: string;
 }
@@ -494,7 +494,9 @@ export default function Moderator() {
                       <div className="flex-1 space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono text-xs font-bold">
-                            {post.isAnonymous ? "ANON" : (post.authorUsername || "Unknown")}
+                            {post.isAnonymous
+                              ? `Anonymous (${post.realUsername || post.authorId || "unknown"})`
+                              : (post.realUsername || post.username || "Unknown")}
                           </span>
                           <span className="font-mono text-xs text-muted-foreground">
                             {new Date(post.createdAt).toLocaleString()}
@@ -992,7 +994,7 @@ export default function Moderator() {
                                         {userActivity.posts.map((p) => (
                                           <div key={p.id} className="font-mono text-xs">
                                             <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
-                                            {p.isAnonymous && <span className="ml-1 italic">[anon]</span>}
+                                            {p.isAnonymous && <span className="ml-1 italic text-muted-foreground">[Anonymous]</span>}
                                             <span className="ml-2">{p.content.slice(0, 80)}{p.content.length > 80 ? "..." : ""}</span>
                                           </div>
                                         ))}

@@ -457,7 +457,30 @@ export function registerAdminRoutes(app: Express) {
         return res.status(403).json({ error: "Admin or moderator access required" });
       }
 
-      const posts = await storage.getSocialPosts({ limit: 50, sort: "newest" });
+      const posts = await db
+        .select({
+          id: socialPosts.id,
+          authorId: socialPosts.authorId,
+          username: socialPosts.username,
+          realUsername: users.username,
+          content: socialPosts.content,
+          upvotes: socialPosts.upvotes,
+          downvotes: socialPosts.downvotes,
+          parentId: socialPosts.parentId,
+          matchId: socialPosts.matchId,
+          isAnonymous: socialPosts.isAnonymous,
+          postAsRole: socialPosts.postAsRole,
+          createdAt: socialPosts.createdAt,
+          deletedAt: socialPosts.deletedAt,
+          deletedBy: socialPosts.deletedBy,
+          deletionReason: socialPosts.deletionReason,
+        })
+        .from(socialPosts)
+        .leftJoin(users, eq(socialPosts.authorId, users.id))
+        .where(sql`${socialPosts.parentId} IS NULL AND ${socialPosts.matchId} IS NULL`)
+        .orderBy(desc(socialPosts.createdAt))
+        .limit(50);
+
       res.json(posts);
     } catch (error) {
       console.error("Error fetching social posts for moderation:", error);

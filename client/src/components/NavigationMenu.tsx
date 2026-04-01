@@ -8,7 +8,7 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Separator } from "@/components/ui/separator";
 
 const navItems = [
-  { href: "/socials", label: "The Wire", icon: Users, testId: "link-socials" },
+  { href: "/socials", label: "Social Feed", icon: Users, testId: "link-socials" },
   { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics" },
   { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
   { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },
