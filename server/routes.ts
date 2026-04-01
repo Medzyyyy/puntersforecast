@@ -5275,7 +5275,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('[OVERVIEW] Elo range query failed:', e);
       }
 
-      // ── Recent form (last 10 from DB for streak accuracy) ──
+      // ── Recent form (last 5) — unchanged semantics for wins/losses/winPct ──
       async function getRecentFormFromDB(teamId: string): Promise<{ form: string[]; wins: number; losses: number }> {
         const recent = await db
           .select({
@@ -5291,7 +5291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               AND ${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`
           )
           .orderBy(sql`${matches.startTime} DESC`)
-          .limit(10);
+          .limit(5);
 
         const form: string[] = [];
         let wins = 0, losses = 0, draws = 0;
@@ -5306,7 +5306,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return { form, wins, losses };
       }
 
-      // ── Season stats for EPL/MLB: ppg, oppPpg, home/away splits ──
+      // ── Season stats for EPL/MLB: ppg, oppPpg, home/away splits, streak form ──
+      // Limit 200 covers a full MLB season (162 games) plus buffer; no season boundary needed.
       async function getTeamSeasonStatsFromDB(teamId: string): Promise<{
         ppg: number | null;
         oppPpg: number | null;
@@ -5314,6 +5315,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         homeLosses: number;
         awayWins: number;
         awayLosses: number;
+        streakForm: string[];
       }> {
         const allMatches = await db
           .select({
@@ -5329,12 +5331,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
               AND ${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`
           )
           .orderBy(sql`${matches.startTime} DESC`)
-          .limit(50);
+          .limit(200);
 
-        if (allMatches.length === 0) return { ppg: null, oppPpg: null, homeWins: 0, homeLosses: 0, awayWins: 0, awayLosses: 0 };
+        if (allMatches.length === 0) return { ppg: null, oppPpg: null, homeWins: 0, homeLosses: 0, awayWins: 0, awayLosses: 0, streakForm: [] };
 
         let totalFor = 0, totalAgainst = 0;
         let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
+        const streakForm: string[] = [];
 
         for (const r of allMatches) {
           const isHome = r.homeTeamId === teamId;
@@ -5342,8 +5345,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const oppScore = isHome ? (r.scoreAway ?? 0) : (r.scoreHome ?? 0);
           totalFor += myScore;
           totalAgainst += oppScore;
-          if (myScore > oppScore) { if (isHome) homeWins++; else awayWins++; }
-          else if (myScore < oppScore) { if (isHome) homeLosses++; else awayLosses++; }
+          if (myScore > oppScore) {
+            if (isHome) homeWins++; else awayWins++;
+            streakForm.push('W');
+          } else if (myScore < oppScore) {
+            if (isHome) homeLosses++; else awayLosses++;
+            streakForm.push('L');
+          } else {
+            streakForm.push('D');
+          }
         }
 
         const gp = allMatches.length;
@@ -5354,6 +5364,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           homeLosses,
           awayWins,
           awayLosses,
+          streakForm,
         };
       }
 
@@ -5376,12 +5387,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let awayPpg: number | null = null, awayOppPpg: number | null = null;
       let homeTeamHomeWins = 0, homeTeamHomeLosses = 0, homeTeamAwayWins = 0, homeTeamAwayLosses = 0;
       let awayTeamHomeWins = 0, awayTeamHomeLosses = 0, awayTeamAwayWins = 0, awayTeamAwayLosses = 0;
+      // Streak form may differ from display form (ESPN returns up to 10; DB returns up to 200 season games)
+      let homeStreakForm: string[] = [];
+      let awayStreakForm: string[] = [];
 
       if (league === 'NBA') {
         const { getNBATeamInfo } = await import('./services/espn-team-stats');
         const [hi, ai] = await Promise.all([getNBATeamInfo(homeTeamName), getNBATeamInfo(awayTeamName)]);
-        homeForm = (hi?.recentForm ?? []).slice(0, 10);
-        awayForm = (ai?.recentForm ?? []).slice(0, 10);
+        homeForm = (hi?.recentForm ?? []).slice(0, 5);
+        awayForm = (ai?.recentForm ?? []).slice(0, 5);
+        homeStreakForm = hi?.recentForm ?? [];
+        awayStreakForm = ai?.recentForm ?? [];
         homeWins = hi?.wins ?? 0; homeLosses = hi?.losses ?? 0;
         awayWins = ai?.wins ?? 0; awayLosses = ai?.losses ?? 0;
         homePpg = hi?.ppg ?? null; homeOppPpg = hi?.oppPpg ?? null;
@@ -5393,8 +5409,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else if (league === 'NFL') {
         const { getNFLTeamStats } = await import('./services/espn-team-stats');
         const [hs, as_] = await Promise.all([getNFLTeamStats(homeTeamName), getNFLTeamStats(awayTeamName)]);
-        homeForm = (hs?.recentForm ?? []).slice(0, 10);
-        awayForm = (as_?.recentForm ?? []).slice(0, 10);
+        homeForm = (hs?.recentForm ?? []).slice(0, 5);
+        awayForm = (as_?.recentForm ?? []).slice(0, 5);
+        homeStreakForm = hs?.recentForm ?? [];
+        awayStreakForm = as_?.recentForm ?? [];
         homeWins = hs?.wins ?? 0; homeLosses = hs?.losses ?? 0;
         awayWins = as_?.wins ?? 0; awayLosses = as_?.losses ?? 0;
         homePpg = hs?.ppg ?? null; homeOppPpg = hs?.oppPpg ?? null;
@@ -5412,6 +5430,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ]);
         homeForm = hf.form; homeWins = hf.wins; homeLosses = hf.losses;
         awayForm = af.form; awayWins = af.wins; awayLosses = af.losses;
+        // Use season-long form for streak (not just the 5-game window)
+        homeStreakForm = hs.streakForm;
+        awayStreakForm = as_.streakForm;
         homePpg = hs.ppg; homeOppPpg = hs.oppPpg;
         awayPpg = as_.ppg; awayOppPpg = as_.oppPpg;
         homeTeamHomeWins = hs.homeWins; homeTeamHomeLosses = hs.homeLosses;
@@ -5420,9 +5441,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         awayTeamAwayWins = as_.awayWins; awayTeamAwayLosses = as_.awayLosses;
       }
 
-      // Compute streaks from full form array
-      const homeStreak = computeStreak(homeForm);
-      const awayStreak = computeStreak(awayForm);
+      // Compute streaks from dedicated streak form arrays (not sliced display form)
+      const homeStreak = computeStreak(homeStreakForm);
+      const awayStreak = computeStreak(awayStreakForm);
 
       // ── Head-to-head ──
       interface H2HResult {
