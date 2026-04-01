@@ -278,6 +278,17 @@ export default function Admin() {
     onError: () => toast({ title: "xG warm-up failed", variant: "destructive" }),
   });
 
+  const generateMissingMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/generate-all-predictions', {});
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: data?.message || "Prediction generation started" });
+    },
+    onError: () => toast({ title: "Failed to generate predictions", variant: "destructive" }),
+  });
+
   const adjustStarsMutation = useMutation({
     mutationFn: async ({ userId, delta, reason }: { userId: string; delta: number; reason: string }) => {
       const res = await apiRequest('POST', `/api/admin/users/${userId}/adjust-stars`, { delta, reason });
@@ -665,6 +676,24 @@ export default function Admin() {
                   data-testid="button-warmup-xg-cache"
                 >
                   {warmupXGMutation.isPending ? "Starting…" : "Warm Cache"}
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Generate Missing Predictions</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Run The Machine on all scheduled upcoming matches that have no prediction yet. Skips matches already predicted.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono shrink-0"
+                  disabled={generateMissingMutation.isPending}
+                  onClick={() => generateMissingMutation.mutate()}
+                  data-testid="button-generate-missing-predictions"
+                >
+                  {generateMissingMutation.isPending ? "Running…" : "Run Machine"}
                 </Button>
               </div>
             </div>
