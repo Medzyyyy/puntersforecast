@@ -565,26 +565,29 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     // Swipe hint
     if (state.phase === "idle" && ball && !ball.active) {
-      const hintY = floorY * 0.62;
+      const hintY     = floorY * 0.62;
+      const arrowSize = Math.round(w * 0.13);
+      const textSize  = Math.round(w * 0.075);
+      const lineGap   = textSize * 1.3;
       ctx.textAlign   = "center";
 
       // Arrow
       ctx.fillStyle   = FG;
       ctx.globalAlpha = 0.75;
-      ctx.font        = `bold 66px 'Courier New', monospace`;
-      ctx.fillText("↑", w / 2, hintY - 20);
+      ctx.font        = `bold ${arrowSize}px 'Courier New', monospace`;
+      ctx.fillText("↑", w / 2, hintY - textSize * 0.5);
 
-      // Main instruction
-      ctx.font        = `bold 45px 'Courier New', monospace`;
+      // Main instruction — two lines sized to fit
+      ctx.font        = `bold ${textSize}px 'Courier New', monospace`;
       ctx.globalAlpha = 0.90;
-      ctx.fillText("HOLD & SWIPE UP", w / 2, hintY + 55);
-      ctx.fillText("TO SHOOT", w / 2, hintY + 108);
+      ctx.fillText("HOLD & SWIPE UP", w / 2, hintY + lineGap * 0.6);
+      ctx.fillText("TO SHOOT", w / 2, hintY + lineGap * 0.6 + lineGap);
 
       ctx.globalAlpha = 1;
     }
 
-    // Streak badge
-    if (state.streak > 0) {
+    // Streak badge — only once playing
+    if (state.phase !== "idle" && state.streak > 0) {
       ctx.fillStyle   = FG;
       ctx.globalAlpha = 0.6;
       ctx.font        = `bold 11px 'Courier New', monospace`;
@@ -616,12 +619,14 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       ctx.globalAlpha = 1;
     }
 
-    // Score display
-    const scoreY = L.bbBottom + (floorY - L.bbBottom) * 0.35;
-    ctx.fillStyle = FG;
-    ctx.font      = `bold 44px 'Courier New', monospace`;
-    ctx.textAlign = "center";
-    ctx.fillText(String(state.score), w / 2, scoreY);
+    // Score display — only once playing
+    if (state.phase !== "idle") {
+      const scoreY = L.bbBottom + (floorY - L.bbBottom) * 0.35;
+      ctx.fillStyle = FG;
+      ctx.font      = `bold 44px 'Courier New', monospace`;
+      ctx.textAlign = "center";
+      ctx.fillText(String(state.score), w / 2, scoreY);
+    }
 
   }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
 
