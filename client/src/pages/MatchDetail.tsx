@@ -42,7 +42,7 @@ interface OverviewData {
       homeLosses: number;
       awayWins: number;
       awayLosses: number;
-      streak: { type: string; count: number } | null;
+      streak: { type: 'W' | 'L' | 'D' | 'T'; count: number } | null;
     };
     away: {
       eloRating: number | null;
@@ -56,7 +56,7 @@ interface OverviewData {
       homeLosses: number;
       awayWins: number;
       awayLosses: number;
-      streak: { type: string; count: number } | null;
+      streak: { type: 'W' | 'L' | 'D' | 'T'; count: number } | null;
     };
     eloDelta: number;
     eloMin: number | null;
