@@ -575,37 +575,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       const textSize  = Math.min(Math.round(gapH * 0.18), Math.round(w * 0.065));
       const lineGap   = textSize * 1.35;
 
-      // Vertical layout: arrow (top 45% of gap) then two lines of text (lower 55%)
-      const arrowCY   = gapTop + gapH * 0.22;
-      const arrowH    = Math.round(gapH * 0.30);
-      const arrowW    = Math.round(arrowH * 0.55);
-      const shaftW    = Math.round(arrowW * 0.32);
-      const headH     = Math.round(arrowH * 0.42);
-
       ctx.globalAlpha = 0.85;
       ctx.fillStyle   = FG;
 
-      // Draw thick upward arrow with filled arrowhead + shaft
-      const arrowTop    = arrowCY - arrowH / 2;
-      const arrowBottom = arrowCY + arrowH / 2;
-      const headTop     = arrowTop;
-      const shaftTop    = headTop + headH;
-
-      ctx.beginPath();
-      // Arrowhead (triangle)
-      ctx.moveTo(cx,             headTop);
-      ctx.lineTo(cx + arrowW / 2, shaftTop);
-      ctx.lineTo(cx + shaftW / 2, shaftTop);
-      // Shaft
-      ctx.lineTo(cx + shaftW / 2, arrowBottom);
-      ctx.lineTo(cx - shaftW / 2, arrowBottom);
-      ctx.lineTo(cx - shaftW / 2, shaftTop);
-      ctx.lineTo(cx - arrowW / 2, shaftTop);
-      ctx.closePath();
-      ctx.fill();
-
-      // Text lines below arrow
-      const textY1 = gapTop + gapH * 0.62;
+      // Text centered in gap
+      const textY1 = gapTop + gapH * 0.45;
       ctx.font        = `bold ${textSize}px 'Courier New', monospace`;
       ctx.textAlign   = "center";
       ctx.fillText("HOLD & SWIPE UP", cx, textY1);
