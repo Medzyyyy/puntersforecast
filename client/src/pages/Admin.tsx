@@ -280,7 +280,7 @@ export default function Admin() {
 
   const generateMissingMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest('POST', '/api/admin/generate-all-predictions', {});
+      const res = await apiRequest('POST', '/api/admin/generate-predictions', {});
       return res.json();
     },
     onSuccess: (data: any) => {
@@ -682,7 +682,7 @@ export default function Admin() {
                 <div className="space-y-0.5">
                   <p className="font-mono text-sm font-semibold">Generate Missing Predictions</p>
                   <p className="text-xs text-muted-foreground font-mono">
-                    Run The Machine on all scheduled upcoming matches that have no prediction yet. Skips matches already predicted.
+                    Same logic as the hourly cron — NBA/EPL/MLB within 16h, NFL within 72h. Skips matches already predicted.
                   </p>
                 </div>
                 <Button
