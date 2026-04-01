@@ -271,10 +271,15 @@ export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, 
 
   const rawResults: RawH2HMatch[] = [];
 
-  // Fetch each season directly from openfootball GitHub raw URLs
+  // Fetch each season directly from openfootball GitHub raw URLs (own fetch so errors propagate to DB fallback)
   for (const season of EPL_H2H_SEASONS) {
+    let fetched = false;
     try {
-      const matches = await fetchSeasonData(season);
+      const url = `${BASE_URL}/${season}/en.1.json`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json() as FootballJsonResponse;
+      const matches: FootballJsonMatch[] = data.matches || [];
       for (const m of matches) {
         if (!m.score?.ft) continue;
         const home = normalizeTeamName(m.team1);
@@ -292,9 +297,12 @@ export async function getEPLMultiSeasonHeadToHead(team1: string, team2: string, 
           season,
         });
       }
+      fetched = true;
     } catch (err) {
-      // Fall back to DB for this season if fetch fails
       console.warn(`[EPL-H2H] GitHub fetch failed for ${season}, falling back to DB:`, err);
+    }
+    // DB fallback: used when GitHub fetch throws (network error, non-200, parse error)
+    if (!fetched) {
       try {
         const dbMatches = await storage.getHistoricalHeadToHead(team1, team2, 50);
         for (const m of dbMatches) {
