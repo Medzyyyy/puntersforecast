@@ -47,7 +47,7 @@ export default function Chats() {
   return (
     <div className="container mx-auto px-4 py-6 max-w-2xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-mono font-black tracking-wider">MATCH CHATS</h1>
+        <h1 className="text-2xl font-mono font-black tracking-wider">COMMS</h1>
         <p className="text-sm text-muted-foreground font-mono mt-1">
           Live group chats for active and upcoming matches
         </p>

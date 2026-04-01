@@ -101,7 +101,7 @@ export default function CommunityBoard() {
       <div className="flex items-center gap-3">
         <Users className="h-5 w-5 text-muted-foreground" />
         <div>
-          <h1 className="text-xl font-mono font-bold">Community Board</h1>
+          <h1 className="text-xl font-mono font-bold">Bulletin</h1>
           <p className="text-sm font-mono text-muted-foreground">
             Public notices, tips, and discussion from the community.
           </p>

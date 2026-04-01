@@ -1310,7 +1310,7 @@ function AnalyticsContent() {
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-7xl mx-auto">
           <div className="p-8 text-center font-mono text-muted-foreground" data-testid="text-loading">
-            LOADING PUNTERS FORECAST...
+            LOADING INTEL...
           </div>
         </div>
       </div>
@@ -1322,7 +1322,7 @@ function AnalyticsContent() {
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-7xl mx-auto">
           <div className="p-8 text-center font-mono text-muted-foreground">
-            FAILED TO LOAD PUNTERS FORECAST
+            FAILED TO LOAD INTEL
           </div>
         </div>
       </div>
@@ -1338,7 +1338,7 @@ function AnalyticsContent() {
             <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
               <Brain className="w-5 h-5 sm:w-6 sm:h-6 lg:w-8 lg:h-8" />
               <h1 className="text-lg sm:text-2xl lg:text-3xl font-mono font-bold" data-testid="text-page-title">
-                PUNTERS FORECAST
+                INTEL
               </h1>
             </div>
             {isAdmin && (

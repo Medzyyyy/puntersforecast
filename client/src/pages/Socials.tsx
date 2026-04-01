@@ -598,7 +598,7 @@ export default function Socials() {
 
   return (
     <div className="container mx-auto px-4 py-6 max-w-7xl overflow-x-hidden">
-      <h1 className="font-mono text-2xl font-bold mb-6">SOCIALS</h1>
+      <h1 className="font-mono text-2xl font-bold mb-6">THE WIRE</h1>
 
       <Tabs defaultValue="feed" className="w-full">
         <TabsList className="font-mono mb-6">

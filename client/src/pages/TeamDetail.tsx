@@ -365,7 +365,7 @@ export default function TeamDetail() {
           <Link href="/analytics">
             <Button variant="ghost" className="font-mono" data-testid="button-back">
               <ArrowLeft className="w-4 h-4 mr-2" />
-              BACK TO PUNTERS FORECAST
+              BACK TO INTEL
             </Button>
           </Link>
         </div>
