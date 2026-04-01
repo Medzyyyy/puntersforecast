@@ -5275,7 +5275,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('[OVERVIEW] Elo range query failed:', e);
       }
 
-      // ── Recent form (last 5) ──
+      // ── Recent form (last 10 from DB for streak accuracy) ──
       async function getRecentFormFromDB(teamId: string): Promise<{ form: string[]; wins: number; losses: number }> {
         const recent = await db
           .select({
@@ -5291,7 +5291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               AND ${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`
           )
           .orderBy(sql`${matches.startTime} DESC`)
-          .limit(5);
+          .limit(10);
 
         const form: string[] = [];
         let wins = 0, losses = 0, draws = 0;
@@ -5306,32 +5306,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return { form, wins, losses };
       }
 
+      // ── Season stats for EPL/MLB: ppg, oppPpg, home/away splits ──
+      async function getTeamSeasonStatsFromDB(teamId: string): Promise<{
+        ppg: number | null;
+        oppPpg: number | null;
+        homeWins: number;
+        homeLosses: number;
+        awayWins: number;
+        awayLosses: number;
+      }> {
+        const allMatches = await db
+          .select({
+            homeTeamId: matches.homeTeamId,
+            awayTeamId: matches.awayTeamId,
+            scoreHome: matches.scoreHome,
+            scoreAway: matches.scoreAway,
+          })
+          .from(matches)
+          .where(
+            sql`(${matches.homeTeamId} = ${teamId} OR ${matches.awayTeamId} = ${teamId})
+              AND ${matches.status} IN ('FINAL', 'COMPLETED')
+              AND ${matches.scoreHome} IS NOT NULL AND ${matches.scoreAway} IS NOT NULL`
+          )
+          .orderBy(sql`${matches.startTime} DESC`)
+          .limit(50);
+
+        if (allMatches.length === 0) return { ppg: null, oppPpg: null, homeWins: 0, homeLosses: 0, awayWins: 0, awayLosses: 0 };
+
+        let totalFor = 0, totalAgainst = 0;
+        let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
+
+        for (const r of allMatches) {
+          const isHome = r.homeTeamId === teamId;
+          const myScore = isHome ? (r.scoreHome ?? 0) : (r.scoreAway ?? 0);
+          const oppScore = isHome ? (r.scoreAway ?? 0) : (r.scoreHome ?? 0);
+          totalFor += myScore;
+          totalAgainst += oppScore;
+          if (myScore > oppScore) { if (isHome) homeWins++; else awayWins++; }
+          else if (myScore < oppScore) { if (isHome) homeLosses++; else awayLosses++; }
+        }
+
+        const gp = allMatches.length;
+        return {
+          ppg: Math.round((totalFor / gp) * 10) / 10,
+          oppPpg: Math.round((totalAgainst / gp) * 10) / 10,
+          homeWins,
+          homeLosses,
+          awayWins,
+          awayLosses,
+        };
+      }
+
+      // ── Streak helper ──
+      function computeStreak(form: string[]): { type: string; count: number } | null {
+        if (!form.length) return null;
+        const type = form[0];
+        let count = 0;
+        for (const r of form) {
+          if (r === type) count++;
+          else break;
+        }
+        return { type, count };
+      }
+
       let homeForm: string[] = [];
       let awayForm: string[] = [];
       let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
+      let homePpg: number | null = null, homeOppPpg: number | null = null;
+      let awayPpg: number | null = null, awayOppPpg: number | null = null;
+      let homeTeamHomeWins = 0, homeTeamHomeLosses = 0, homeTeamAwayWins = 0, homeTeamAwayLosses = 0;
+      let awayTeamHomeWins = 0, awayTeamHomeLosses = 0, awayTeamAwayWins = 0, awayTeamAwayLosses = 0;
 
       if (league === 'NBA') {
         const { getNBATeamInfo } = await import('./services/espn-team-stats');
         const [hi, ai] = await Promise.all([getNBATeamInfo(homeTeamName), getNBATeamInfo(awayTeamName)]);
-        homeForm = (hi?.recentForm ?? []).slice(0, 5);
-        awayForm = (ai?.recentForm ?? []).slice(0, 5);
+        homeForm = (hi?.recentForm ?? []).slice(0, 10);
+        awayForm = (ai?.recentForm ?? []).slice(0, 10);
         homeWins = hi?.wins ?? 0; homeLosses = hi?.losses ?? 0;
         awayWins = ai?.wins ?? 0; awayLosses = ai?.losses ?? 0;
+        homePpg = hi?.ppg ?? null; homeOppPpg = hi?.oppPpg ?? null;
+        awayPpg = ai?.ppg ?? null; awayOppPpg = ai?.oppPpg ?? null;
+        homeTeamHomeWins = hi?.homeWins ?? 0; homeTeamHomeLosses = hi?.homeLosses ?? 0;
+        homeTeamAwayWins = hi?.awayWins ?? 0; homeTeamAwayLosses = hi?.awayLosses ?? 0;
+        awayTeamHomeWins = ai?.homeWins ?? 0; awayTeamHomeLosses = ai?.homeLosses ?? 0;
+        awayTeamAwayWins = ai?.awayWins ?? 0; awayTeamAwayLosses = ai?.awayLosses ?? 0;
       } else if (league === 'NFL') {
         const { getNFLTeamStats } = await import('./services/espn-team-stats');
         const [hs, as_] = await Promise.all([getNFLTeamStats(homeTeamName), getNFLTeamStats(awayTeamName)]);
-        homeForm = (hs?.recentForm ?? []).slice(0, 5);
-        awayForm = (as_?.recentForm ?? []).slice(0, 5);
+        homeForm = (hs?.recentForm ?? []).slice(0, 10);
+        awayForm = (as_?.recentForm ?? []).slice(0, 10);
         homeWins = hs?.wins ?? 0; homeLosses = hs?.losses ?? 0;
         awayWins = as_?.wins ?? 0; awayLosses = as_?.losses ?? 0;
+        homePpg = hs?.ppg ?? null; homeOppPpg = hs?.oppPpg ?? null;
+        awayPpg = as_?.ppg ?? null; awayOppPpg = as_?.oppPpg ?? null;
+        homeTeamHomeWins = hs?.homeWins ?? 0; homeTeamHomeLosses = hs?.homeLosses ?? 0;
+        homeTeamAwayWins = hs?.awayWins ?? 0; homeTeamAwayLosses = hs?.awayLosses ?? 0;
+        awayTeamHomeWins = as_?.homeWins ?? 0; awayTeamHomeLosses = as_?.homeLosses ?? 0;
+        awayTeamAwayWins = as_?.awayWins ?? 0; awayTeamAwayLosses = as_?.awayLosses ?? 0;
       } else {
-        const [hf, af] = await Promise.all([
+        const [hf, af, hs, as_] = await Promise.all([
           getRecentFormFromDB(match.homeTeamId),
           getRecentFormFromDB(match.awayTeamId),
+          getTeamSeasonStatsFromDB(match.homeTeamId),
+          getTeamSeasonStatsFromDB(match.awayTeamId),
         ]);
         homeForm = hf.form; homeWins = hf.wins; homeLosses = hf.losses;
         awayForm = af.form; awayWins = af.wins; awayLosses = af.losses;
+        homePpg = hs.ppg; homeOppPpg = hs.oppPpg;
+        awayPpg = as_.ppg; awayOppPpg = as_.oppPpg;
+        homeTeamHomeWins = hs.homeWins; homeTeamHomeLosses = hs.homeLosses;
+        homeTeamAwayWins = hs.awayWins; homeTeamAwayLosses = hs.awayLosses;
+        awayTeamHomeWins = as_.homeWins; awayTeamHomeLosses = as_.homeLosses;
+        awayTeamAwayWins = as_.awayWins; awayTeamAwayLosses = as_.awayLosses;
       }
+
+      // Compute streaks from full form array
+      const homeStreak = computeStreak(homeForm);
+      const awayStreak = computeStreak(awayForm);
 
       // ── Head-to-head ──
       interface H2HResult {
@@ -5497,17 +5588,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
         comparison: {
           home: {
             eloRating: homeElo ? Math.round(homeElo) : null,
-            recentForm: homeForm,
+            recentForm: homeForm.slice(0, 5),
             wins: homeWins,
             losses: homeLosses,
             winPct: homeWins + homeLosses > 0 ? homeWins / (homeWins + homeLosses) : null,
+            ppg: homePpg,
+            oppPpg: homeOppPpg,
+            homeWins: homeTeamHomeWins,
+            homeLosses: homeTeamHomeLosses,
+            awayWins: homeTeamAwayWins,
+            awayLosses: homeTeamAwayLosses,
+            streak: homeStreak,
           },
           away: {
             eloRating: awayElo ? Math.round(awayElo) : null,
-            recentForm: awayForm,
+            recentForm: awayForm.slice(0, 5),
             wins: awayWins,
             losses: awayLosses,
             winPct: awayWins + awayLosses > 0 ? awayWins / (awayWins + awayLosses) : null,
+            ppg: awayPpg,
+            oppPpg: awayOppPpg,
+            homeWins: awayTeamHomeWins,
+            homeLosses: awayTeamHomeLosses,
+            awayWins: awayTeamAwayWins,
+            awayLosses: awayTeamAwayLosses,
+            streak: awayStreak,
           },
           eloDelta: Math.round(eloDelta),
           eloMin,

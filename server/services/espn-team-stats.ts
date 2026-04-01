@@ -18,6 +18,12 @@ export interface NFLTeamStats {
   pointsAgainst: number;
   pointDifferential: number;
   winPct: number;
+  ppg: number;
+  oppPpg: number;
+  homeWins: number;
+  homeLosses: number;
+  awayWins: number;
+  awayLosses: number;
   recentForm: string[];
 }
 
@@ -28,6 +34,10 @@ export interface NBATeamInfo {
   winPct: number;
   ppg: number;
   oppPpg: number;
+  homeWins: number;
+  homeLosses: number;
+  awayWins: number;
+  awayLosses: number;
   recentForm: string[];
   conference: string;
 }
@@ -73,6 +83,7 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
   let wins = 0, losses = 0, pf = 0, pa = 0;
+  let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
   const recentForm: string[] = [];
 
   const sortedCompleted = [...completed].sort((a: any, b: any) => {
@@ -90,10 +101,18 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     const oppScore = getScore(opp);
     if (myScore === 0) continue;
 
+    const isHome = me.homeAway === 'home';
     pf += myScore;
     pa += oppScore;
-    if (myScore > oppScore) { wins++; if (recentForm.length < 10) recentForm.push('W'); }
-    else { losses++; if (recentForm.length < 10) recentForm.push('L'); }
+    if (myScore > oppScore) {
+      wins++;
+      if (isHome) homeWins++; else awayWins++;
+      if (recentForm.length < 10) recentForm.push('W');
+    } else {
+      losses++;
+      if (isHome) homeLosses++; else awayLosses++;
+      if (recentForm.length < 10) recentForm.push('L');
+    }
   }
 
   const gp = wins + losses;
@@ -107,6 +126,10 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     winPct: gp > 0 ? wins / gp : 0,
     ppg: Math.round(ppg * 10) / 10,
     oppPpg: Math.round(oppPpg * 10) / 10,
+    homeWins,
+    homeLosses,
+    awayWins,
+    awayLosses,
     recentForm,
     conference: '',
   };
@@ -157,6 +180,7 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
   let wins = 0, losses = 0, ties = 0, pf = 0, pa = 0;
+  let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
   const recentForm: string[] = [];
 
   const sorted = [...completed].sort((a: any, b: any) => {
@@ -174,14 +198,26 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
     const oppScore = getScore(opp);
     if (myScore === 0 && oppScore === 0) continue;
 
+    const isHome = me.homeAway === 'home';
     pf += myScore;
     pa += oppScore;
-    if (myScore > oppScore) { wins++; if (recentForm.length < 10) recentForm.push('W'); }
-    else if (myScore < oppScore) { losses++; if (recentForm.length < 10) recentForm.push('L'); }
-    else { ties++; if (recentForm.length < 10) recentForm.push('T'); }
+    if (myScore > oppScore) {
+      wins++;
+      if (isHome) homeWins++; else awayWins++;
+      if (recentForm.length < 10) recentForm.push('W');
+    } else if (myScore < oppScore) {
+      losses++;
+      if (isHome) homeLosses++; else awayLosses++;
+      if (recentForm.length < 10) recentForm.push('L');
+    } else {
+      ties++;
+      if (recentForm.length < 10) recentForm.push('T');
+    }
   }
 
   const gp = wins + losses + ties;
+  const ppg = gp > 0 ? Math.round((pf / gp) * 10) / 10 : 0;
+  const oppPpg = gp > 0 ? Math.round((pa / gp) * 10) / 10 : 0;
 
   return {
     teamId: parseInt(espnId),
@@ -195,6 +231,12 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
     pointsAgainst: pa,
     pointDifferential: pf - pa,
     winPct: gp > 0 ? wins / gp : 0,
+    ppg,
+    oppPpg,
+    homeWins,
+    homeLosses,
+    awayWins,
+    awayLosses,
     recentForm,
   };
 }

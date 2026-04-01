@@ -36,6 +36,13 @@ interface OverviewData {
       wins: number;
       losses: number;
       winPct: number | null;
+      ppg: number | null;
+      oppPpg: number | null;
+      homeWins: number;
+      homeLosses: number;
+      awayWins: number;
+      awayLosses: number;
+      streak: { type: string; count: number } | null;
     };
     away: {
       eloRating: number | null;
@@ -43,6 +50,13 @@ interface OverviewData {
       wins: number;
       losses: number;
       winPct: number | null;
+      ppg: number | null;
+      oppPpg: number | null;
+      homeWins: number;
+      homeLosses: number;
+      awayWins: number;
+      awayLosses: number;
+      streak: { type: string; count: number } | null;
     };
     eloDelta: number;
     eloMin: number | null;
@@ -360,26 +374,85 @@ export default function MatchDetail() {
               </div>
             )}
 
+            {/* Home/Away split */}
+            {(comparison.home.homeWins + comparison.home.homeLosses + comparison.home.awayWins + comparison.home.awayLosses > 0 ||
+              comparison.away.homeWins + comparison.away.homeLosses + comparison.away.awayWins + comparison.away.awayLosses > 0) && (
+              <div data-testid="home-away-split" className="flex justify-between items-start">
+                <div className="text-left">
+                  <div className="font-mono text-xs text-muted-foreground">
+                    {comparison.away.homeWins}-{comparison.away.homeLosses} <span className="text-[10px]">HOME</span>
+                  </div>
+                  <div className="font-mono text-xs text-muted-foreground">
+                    {comparison.away.awayWins}-{comparison.away.awayLosses} <span className="text-[10px]">AWAY</span>
+                  </div>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground tracking-widest self-center">SPLITS</span>
+                <div className="text-right">
+                  <div className="font-mono text-xs text-muted-foreground">
+                    <span className="text-[10px]">HOME</span> {comparison.home.homeWins}-{comparison.home.homeLosses}
+                  </div>
+                  <div className="font-mono text-xs text-muted-foreground">
+                    <span className="text-[10px]">AWAY</span> {comparison.home.awayWins}-{comparison.home.awayLosses}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Scoring average */}
+            {(comparison.home.ppg !== null || comparison.away.ppg !== null) && (
+              <div data-testid="scoring-avg" className="flex justify-between items-center">
+                <div className="text-left">
+                  <div className="font-mono text-xs font-bold">{comparison.away.ppg ?? '—'}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground">{comparison.away.oppPpg ?? '—'} OPP</div>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground tracking-widest">PTS AVG</span>
+                <div className="text-right">
+                  <div className="font-mono text-xs font-bold">{comparison.home.ppg ?? '—'}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground">OPP {comparison.home.oppPpg ?? '—'}</div>
+                </div>
+              </div>
+            )}
+
             {/* Last 5 form */}
             {(comparison.home.recentForm.length > 0 || comparison.away.recentForm.length > 0) && (
               <div data-testid="form-comparison">
                 <div className="flex justify-between mb-2">
-                  <div className="flex gap-1">
-                    {comparison.away.recentForm.slice(0, 5).map((r, i) => (
-                      <FormDot key={i} result={r} />
-                    ))}
-                    {comparison.away.recentForm.length === 0 && (
-                      <span className="font-mono text-xs text-muted-foreground">—</span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex gap-1">
+                      {comparison.away.recentForm.slice(0, 5).map((r, i) => (
+                        <FormDot key={i} result={r} />
+                      ))}
+                      {comparison.away.recentForm.length === 0 && (
+                        <span className="font-mono text-xs text-muted-foreground">—</span>
+                      )}
+                    </div>
+                    {comparison.away.streak && (
+                      <span
+                        className={`font-mono text-[10px] font-bold ${comparison.away.streak.type === 'W' ? 'text-foreground' : 'text-muted-foreground'}`}
+                        data-testid="away-streak"
+                      >
+                        {comparison.away.streak.type}{comparison.away.streak.count}
+                      </span>
                     )}
                   </div>
                   <span className="font-mono text-[10px] text-muted-foreground tracking-widest self-center">LAST 5</span>
-                  <div className="flex gap-1">
-                    {comparison.home.recentForm.slice(0, 5).map((r, i) => (
-                      <FormDot key={i} result={r} />
-                    ))}
-                    {comparison.home.recentForm.length === 0 && (
-                      <span className="font-mono text-xs text-muted-foreground">—</span>
+                  <div className="flex items-center gap-2">
+                    {comparison.home.streak && (
+                      <span
+                        className={`font-mono text-[10px] font-bold ${comparison.home.streak.type === 'W' ? 'text-foreground' : 'text-muted-foreground'}`}
+                        data-testid="home-streak"
+                      >
+                        {comparison.home.streak.type}{comparison.home.streak.count}
+                      </span>
                     )}
+                    <div className="flex gap-1">
+                      {comparison.home.recentForm.slice(0, 5).map((r, i) => (
+                        <FormDot key={i} result={r} />
+                      ))}
+                      {comparison.home.recentForm.length === 0 && (
+                        <span className="font-mono text-xs text-muted-foreground">—</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
