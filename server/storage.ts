@@ -422,8 +422,8 @@ export interface IStorage {
 
   // Community Board
   createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null; category?: string }): Promise<CommunityPost>;
-  getCommunityPosts(options?: { limit?: number; offset?: number; status?: string }): Promise<CommunityPost[]>;
-  updateCommunityPostStatus(postId: string, status: string): Promise<CommunityPost>;
+  getCommunityPosts(options?: { limit?: number; offset?: number; status?: string; excludeResolved?: boolean }): Promise<CommunityPost[]>;
+  updateCommunityPostStatus(postId: string, status: string, resolvedByUserId?: string): Promise<CommunityPost>;
   deleteCommunityPost(postId: string): Promise<void>;
 
   // Arcade
