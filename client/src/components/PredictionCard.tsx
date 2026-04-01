@@ -518,11 +518,22 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const [drawerOpen, setDrawerOpen] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
-  const { data: confSetting } = useQuery<{ confidencePublic: boolean }>({
-    queryKey: ['/api/system/confidence-public'],
+  // Fetch overview for machine accuracy (cached; shared with MatchDetail if user navigated from there)
+  const { data: overviewData } = useQuery<{
+    comparison: {
+      home: { machineAccuracy: { correct: number; total: number; pct: number } | null };
+      away: { machineAccuracy: { correct: number; total: number; pct: number } | null };
+    };
+  }>({
+    queryKey: ['/api/matches', data.match.id, 'overview'],
     staleTime: 5 * 60 * 1000,
   });
-  const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
+
+  const pickedTeamAccuracy = data.prediction.machinePick === 'HOME'
+    ? overviewData?.comparison.home.machineAccuracy ?? null
+    : data.prediction.machinePick === 'AWAY'
+    ? overviewData?.comparison.away.machineAccuracy ?? null
+    : null;
 
   // Track prediction view on mount
   useEffect(() => {
@@ -757,9 +768,13 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
              data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
              "DRAW"}
           </div>
-          {showConfidence && data.prediction.confidenceV3Pct != null && (
-            <div className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-confidence-pct">
-              {data.prediction.confidenceV3Pct}% confidence
+          {pickedTeamAccuracy && (
+            <div className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-machine-accuracy">
+              Machine: <span className={
+                pickedTeamAccuracy.pct >= 60 ? 'text-green-500 font-bold' :
+                pickedTeamAccuracy.pct >= 45 ? 'text-yellow-500 font-bold' :
+                'text-red-500 font-bold'
+              }>{pickedTeamAccuracy.pct}%</span> on this team ({pickedTeamAccuracy.correct}/{pickedTeamAccuracy.total})
             </div>
           )}
         </div>

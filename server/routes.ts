@@ -5247,9 +5247,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return rows[0]?.eloPost ?? null;
       }
 
-      const [homeElo, awayElo] = await Promise.all([
+      // ── Machine accuracy per team (grading table) ──
+      interface AccuracyRow { correct: string; total: string; }
+      async function getMachineAccuracy(teamId: string): Promise<{ correct: number; total: number; pct: number } | null> {
+        try {
+          const result = await pool.query<AccuracyRow>(
+            `SELECT
+               COUNT(*) FILTER (WHERE g.is_machine_correct = true) AS correct,
+               COUNT(*) AS total
+             FROM grading g
+             JOIN matches m ON m.id = g.match_id
+             WHERE m.home_team_id = $1 OR m.away_team_id = $1`,
+            [teamId]
+          );
+          const row = result.rows[0];
+          const total = Number(row?.total ?? 0);
+          if (total < 3) return null;
+          const correct = Number(row.correct);
+          return { correct, total, pct: Math.round((correct / total) * 100) };
+        } catch {
+          return null;
+        }
+      }
+
+      const [homeElo, awayElo, homeMachineAccuracy, awayMachineAccuracy] = await Promise.all([
         getTeamElo(match.homeTeamId),
         getTeamElo(match.awayTeamId),
+        getMachineAccuracy(match.homeTeamId),
+        getMachineAccuracy(match.awayTeamId),
       ]);
 
       // ── Global Elo range for the league (for scaled bar display) ──
@@ -5620,6 +5645,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             awayWins: homeTeamAwayWins,
             awayLosses: homeTeamAwayLosses,
             streak: homeStreak,
+            machineAccuracy: homeMachineAccuracy,
           },
           away: {
             eloRating: awayElo ? Math.round(awayElo) : null,
@@ -5634,6 +5660,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             awayWins: awayTeamAwayWins,
             awayLosses: awayTeamAwayLosses,
             streak: awayStreak,
+            machineAccuracy: awayMachineAccuracy,
           },
           eloDelta: Math.round(eloDelta),
           eloMin,

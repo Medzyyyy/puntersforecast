@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ArrowLeft, Activity, MessageSquare, TrendingUp, AlertTriangle, Users } from "lucide-react";
 import { format } from "date-fns";
-import { useAuth } from "@/hooks/useAuth";
 
 interface OverviewData {
   match: {
@@ -43,6 +42,7 @@ interface OverviewData {
       awayWins: number;
       awayLosses: number;
       streak: { type: 'W' | 'L' | 'D' | 'T'; count: number } | null;
+      machineAccuracy: { correct: number; total: number; pct: number } | null;
     };
     away: {
       eloRating: number | null;
@@ -57,6 +57,7 @@ interface OverviewData {
       awayWins: number;
       awayLosses: number;
       streak: { type: 'W' | 'L' | 'D' | 'T'; count: number } | null;
+      machineAccuracy: { correct: number; total: number; pct: number } | null;
     };
     eloDelta: number;
     eloMin: number | null;
@@ -161,24 +162,6 @@ function FormDot({ result }: { result: string }) {
   );
 }
 
-function ConfidenceMeter({ pct }: { pct: number }) {
-  return (
-    <div className="space-y-1">
-      <div className="h-2 w-full bg-muted overflow-hidden">
-        <div
-          className="h-full bg-foreground transition-all"
-          style={{ width: `${pct}%` }}
-          data-testid="confidence-meter"
-        />
-      </div>
-      <div className="flex justify-between">
-        <span className="font-mono text-xs text-muted-foreground">0%</span>
-        <span className="font-mono text-xs font-bold">{pct}% confidence</span>
-        <span className="font-mono text-xs text-muted-foreground">100%</span>
-      </div>
-    </div>
-  );
-}
 
 function StatusBadge({ status }: { status: string }) {
   if (status === 'LIVE' || status === 'IN_PROGRESS') {
@@ -197,8 +180,6 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
-  const { user } = useAuth();
-
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
     queryFn: () => fetch(`/api/matches/${matchId}/overview`).then(r => {
@@ -206,11 +187,6 @@ export default function MatchDetail() {
       return r.json() as Promise<OverviewData>;
     }),
     enabled: !!matchId,
-  });
-
-  const { data: confSetting } = useQuery<{ confidencePublic: boolean }>({
-    queryKey: ['/api/system/confidence-public'],
-    staleTime: 5 * 60 * 1000,
   });
 
   if (isLoading) {
@@ -254,11 +230,10 @@ export default function MatchDetail() {
   const homeEloPct = hasEloRange ? Math.round(((homeElo - eloMin!) / (eloMax! - eloMin!)) * 100) : null;
   const awayEloPct = hasEloRange ? Math.round(((awayElo - eloMin!) / (eloMax! - eloMin!)) * 100) : null;
 
-  // Confidence display is gated: only super admin can see until the system is trained and made public
-  const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
-  // confidenceV3Pct is server-side gated: only included in payload when showConfidence is appropriate.
-  // applyCalibratedProb falls through to raw analyticsWinProb when no calibration curve is trained yet.
-  const confidenceDisplayPct = prediction?.confidenceV3Pct ?? null;
+  // Machine accuracy colour coding (same thresholds as Team Profile)
+  function accuracyColor(pct: number) {
+    return pct >= 60 ? 'text-green-500' : pct >= 45 ? 'text-yellow-500' : 'text-red-500';
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -624,13 +599,30 @@ export default function MatchDetail() {
                 )}
               </div>
 
-              {/* Confidence meter — gated: super admin only until made public */}
-              {showConfidence && confidenceDisplayPct != null && (
+              {/* Machine accuracy per team */}
+              {(comparison.home.machineAccuracy || comparison.away.machineAccuracy) && (
                 <div>
-                  {user?.isSuperAdmin && !confSetting?.confidencePublic && (
-                    <div className="font-mono text-[9px] text-muted-foreground/50 mb-1 tracking-widest">[SUPER ADMIN VIEW — NOT YET PUBLIC]</div>
-                  )}
-                  <ConfidenceMeter pct={confidenceDisplayPct} />
+                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">MACHINE ACCURACY</div>
+                  <div className="flex gap-4 flex-wrap">
+                    {comparison.home.machineAccuracy && (
+                      <div data-testid="stat-home-machine-accuracy">
+                        <span className="font-mono text-xs text-muted-foreground">{match.homeTeam}: </span>
+                        <span className={`font-mono text-xs font-bold ${accuracyColor(comparison.home.machineAccuracy.pct)}`}>
+                          {comparison.home.machineAccuracy.pct}%
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground"> ({comparison.home.machineAccuracy.correct}/{comparison.home.machineAccuracy.total})</span>
+                      </div>
+                    )}
+                    {comparison.away.machineAccuracy && (
+                      <div data-testid="stat-away-machine-accuracy">
+                        <span className="font-mono text-xs text-muted-foreground">{match.awayTeam}: </span>
+                        <span className={`font-mono text-xs font-bold ${accuracyColor(comparison.away.machineAccuracy.pct)}`}>
+                          {comparison.away.machineAccuracy.pct}%
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground"> ({comparison.away.machineAccuracy.correct}/{comparison.away.machineAccuracy.total})</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
