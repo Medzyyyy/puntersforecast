@@ -45,6 +45,8 @@ interface OverviewData {
       winPct: number | null;
     };
     eloDelta: number;
+    eloMin: number | null;
+    eloMax: number | null;
   };
   headToHead: {
     homeWins: number;
@@ -73,45 +75,49 @@ interface OverviewData {
   edge: string;
 }
 
-function SplitBar({ homeValue, awayValue, homeLabel, awayLabel }: {
+function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = false }: {
   homeValue: number;
   awayValue: number;
   homeLabel: string;
   awayLabel: string;
+  independent?: boolean;
 }) {
-  const total = homeValue + awayValue;
-  if (total === 0) return null;
-  const homePct = Math.round((homeValue / total) * 100);
-  const awayPct = 100 - homePct;
   const homeWins = homeValue > awayValue;
   const awayWins = awayValue > homeValue;
 
-  // Each segment's width is computed against the full 50%-wide bar (not the half-lane).
-  // Capped at 100% of the half-lane so segments can never cross the center.
-  // 50/50 → each = 100% of half-lane = 25% of container.
-  // 100/0 → dominant = 100% of half-lane; weaker = 0%.
-  // 70/30 → dominant = 100% (full half); weaker = 60% of half-lane.
-  const homeHalfPct = Math.min(homePct * 2, 100);
-  const awayHalfPct = Math.min(awayPct * 2, 100);
+  let homePct: number;
+  let awayPct: number;
+
+  if (independent) {
+    // Independent mode: values are already 0–100 percentages for each half-lane
+    homePct = Math.min(Math.max(Math.round(homeValue), 0), 100);
+    awayPct = Math.min(Math.max(Math.round(awayValue), 0), 100);
+  } else {
+    // Ratio mode: derive each team's share of the combined total
+    const total = homeValue + awayValue;
+    if (total === 0) return null;
+    homePct = Math.round((homeValue / total) * 100);
+    awayPct = 100 - homePct;
+  }
 
   return (
     <div className="w-full">
       <div className="w-1/2 mx-auto h-5 flex">
-        {/* Left half-lane — home extends rightward toward center, right-aligned */}
+        {/* Left half-lane — home grows leftward from center (right-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
             className={`absolute inset-y-0 right-0 h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-            style={{ width: `${homeHalfPct}%` }}
+            style={{ width: `${homePct}%` }}
             data-testid="split-bar-home"
           />
         </div>
-        {/* Center tick — 2px divider fixed between the two half-lanes */}
+        {/* Center tick — fixed divider between the two half-lanes */}
         <div className="w-0.5 h-full flex-shrink-0 bg-muted-foreground/50 z-10" />
-        {/* Right half-lane — away extends leftward toward center, left-aligned */}
+        {/* Right half-lane — away grows rightward from center (left-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
             className={`absolute inset-y-0 left-0 h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-            style={{ width: `${awayHalfPct}%` }}
+            style={{ width: `${awayPct}%` }}
             data-testid="split-bar-away"
           />
         </div>
@@ -227,6 +233,12 @@ export default function MatchDetail() {
 
   const homeElo = comparison.home.eloRating ?? 1500;
   const awayElo = comparison.away.eloRating ?? 1500;
+  const eloMin = comparison.eloMin;
+  const eloMax = comparison.eloMax;
+  // Normalize each team's Elo to 0–100 within the league's range
+  const hasEloRange = eloMin !== null && eloMax !== null && eloMax > eloMin;
+  const homeEloPct = hasEloRange ? Math.round(((homeElo - eloMin!) / (eloMax! - eloMin!)) * 100) : null;
+  const awayEloPct = hasEloRange ? Math.round(((awayElo - eloMin!) / (eloMax! - eloMin!)) * 100) : null;
 
   // Confidence display is gated: only super admin can see until the system is trained and made public
   const showConfidence = !!user?.isSuperAdmin || !!(confSetting?.confidencePublic);
@@ -307,12 +319,22 @@ export default function MatchDetail() {
                     {homeElo}
                   </span>
                 </div>
-                <SplitBar
-                  homeValue={homeElo}
-                  awayValue={awayElo}
-                  homeLabel={homeElo > awayElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
-                  awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
-                />
+                {hasEloRange && homeEloPct !== null && awayEloPct !== null ? (
+                  <SplitBar
+                    homeValue={homeEloPct}
+                    awayValue={awayEloPct}
+                    homeLabel={homeElo > awayElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
+                    awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
+                    independent
+                  />
+                ) : (
+                  <SplitBar
+                    homeValue={homeElo}
+                    awayValue={awayElo}
+                    homeLabel={homeElo > awayElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
+                    awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
+                  />
+                )}
               </div>
             )}
 
@@ -329,10 +351,10 @@ export default function MatchDetail() {
                   </span>
                 </div>
                 <SplitBar
-                  homeValue={comparison.home.wins || 0}
-                  awayValue={comparison.away.wins || 0}
-                  homeLabel={comparison.home.winPct !== null ? `${Math.round((comparison.home.winPct) * 100)}%` : ''}
-                  awayLabel={comparison.away.winPct !== null ? `${Math.round((comparison.away.winPct) * 100)}%` : ''}
+                  homeValue={comparison.home.winPct !== null ? comparison.home.winPct * 100 : 0}
+                  awayValue={comparison.away.winPct !== null ? comparison.away.winPct * 100 : 0}
+                  homeLabel={comparison.home.winPct !== null ? `${Math.round(comparison.home.winPct * 100)}%` : ''}
+                  awayLabel={comparison.away.winPct !== null ? `${Math.round(comparison.away.winPct * 100)}%` : ''}
                 />
               </div>
             )}
@@ -359,75 +381,33 @@ export default function MatchDetail() {
                     )}
                   </div>
                 </div>
-                {/* Form bar */}
-                {comparison.home.recentForm.length > 0 && comparison.away.recentForm.length > 0 && (
-                  <SplitBar
-                    homeValue={comparison.home.recentForm.filter(r => r === 'W').length}
-                    awayValue={comparison.away.recentForm.filter(r => r === 'W').length}
-                    homeLabel={`${comparison.home.recentForm.filter(r => r === 'W').length}/${comparison.home.recentForm.length} W`}
-                    awayLabel={`${comparison.away.recentForm.filter(r => r === 'W').length}/${comparison.away.recentForm.length} W`}
-                  />
-                )}
               </div>
             )}
           </CardContent>
         </Card>
 
         {/* ── Head-to-Head ── */}
-        {headToHead && (
+        {headToHead && headToHead.matches?.length > 0 && (
           <Card className="border-2 border-foreground rounded-none" data-testid="head-to-head">
             <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
               <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HEAD-TO-HEAD</div>
             </CardHeader>
-            <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-3">
-              {/* H2H tally */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-center">
-                  <div className="font-mono text-2xl font-bold" data-testid="text-away-h2h-wins">{headToHead.awayWins}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground truncate max-w-20">{match.awayTeam.split(' ').pop()}</div>
-                </div>
-                {headToHead.draws > 0 && (
-                  <div className="text-center">
-                    <div className="font-mono text-2xl font-bold text-muted-foreground">{headToHead.draws}</div>
-                    <div className="font-mono text-[10px] text-muted-foreground">DRAWS</div>
+            <CardContent className="px-4 sm:px-5 pb-4 pt-3">
+              <div className="space-y-1">
+                {headToHead.matches.slice(0, 3).map((m, i) => (
+                  <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0" data-testid={`h2h-match-${i}`}>
+                    <span className="font-mono text-xs text-muted-foreground w-16 shrink-0">
+                      {format(new Date(m.date), 'MMM d')}
+                    </span>
+                    <span className="font-mono text-xs font-bold flex-1 text-center">
+                      {m.awayTeam?.split(' ').pop()} {m.awayScore} – {m.homeScore} {m.homeTeam?.split(' ').pop()}
+                    </span>
+                    <span className="font-mono text-xs text-muted-foreground w-20 text-right shrink-0">
+                      {m.winner?.split(' ').pop()} W
+                    </span>
                   </div>
-                )}
-                <div className="font-mono text-xs text-muted-foreground">LAST {headToHead.matches?.length ?? 0}</div>
-                <div className="text-center">
-                  <div className="font-mono text-2xl font-bold" data-testid="text-home-h2h-wins">{headToHead.homeWins}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground truncate max-w-20">{match.homeTeam.split(' ').pop()}</div>
-                </div>
+                ))}
               </div>
-
-              {/* H2H split bar */}
-              {(headToHead.homeWins + headToHead.awayWins) > 0 && (
-                <SplitBar
-                  homeValue={headToHead.homeWins}
-                  awayValue={headToHead.awayWins}
-                  homeLabel=""
-                  awayLabel=""
-                />
-              )}
-
-              {/* Recent H2H meetings */}
-              {headToHead.matches?.length > 0 && (
-                <div className="space-y-1 pt-1">
-                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">RECENT MEETINGS</div>
-                  {headToHead.matches.slice(0, 5).map((m, i) => (
-                    <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0" data-testid={`h2h-match-${i}`}>
-                      <span className="font-mono text-xs text-muted-foreground w-20 shrink-0">
-                        {format(new Date(m.date), 'MMM d')}
-                      </span>
-                      <span className="font-mono text-xs font-bold flex-1 text-center">
-                        {m.awayTeam?.split(' ').pop()} {m.awayScore} – {m.homeScore} {m.homeTeam?.split(' ').pop()}
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground w-20 text-right shrink-0">
-                        {m.winner?.split(' ').pop()} W
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </CardContent>
           </Card>
         )}

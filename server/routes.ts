@@ -5252,6 +5252,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         getTeamElo(match.awayTeamId),
       ]);
 
+      // ── Global Elo range for the league (for scaled bar display) ──
+      let eloMin: number | null = null;
+      let eloMax: number | null = null;
+      try {
+        const eloRangeRows = await db.execute(sql`
+          SELECT MIN(latest_elo) AS elo_min, MAX(latest_elo) AS elo_max
+          FROM (
+            SELECT DISTINCT ON (ted.team_id) ted.elo_post AS latest_elo
+            FROM team_elo_daily ted
+            JOIN teams t ON t.id = ted.team_id
+            WHERE t.league = ${league}
+            ORDER BY ted.team_id, ted.date DESC
+          ) sub
+        `);
+        const row = (eloRangeRows as any).rows?.[0] ?? eloRangeRows[0];
+        if (row?.elo_min != null) eloMin = Math.round(Number(row.elo_min));
+        if (row?.elo_max != null) eloMax = Math.round(Number(row.elo_max));
+      } catch (e) {
+        console.error('[OVERVIEW] Elo range query failed:', e);
+      }
+
       // ── Recent form (last 5) ──
       async function getRecentFormFromDB(teamId: string): Promise<{ form: string[]; wins: number; losses: number }> {
         const recent = await db
@@ -5487,6 +5508,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             winPct: awayWins + awayLosses > 0 ? awayWins / (awayWins + awayLosses) : null,
           },
           eloDelta: Math.round(eloDelta),
+          eloMin,
+          eloMax,
         },
         headToHead: h2h,
         injuries: {
