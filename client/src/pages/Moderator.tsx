@@ -495,7 +495,7 @@ export default function Moderator() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono text-xs font-bold">
                             {post.isAnonymous
-                              ? `Anonymous (${post.realUsername || post.authorId || "unknown"})`
+                              ? `Anonymous (${post.realUsername || post.username || "unknown"})`
                               : (post.realUsername || post.username || "Unknown")}
                           </span>
                           <span className="font-mono text-xs text-muted-foreground">
