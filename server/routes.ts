@@ -5265,7 +5265,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (total < 3) return null;
           const correct = Number(row.correct);
           return { correct, total, pct: Math.round((correct / total) * 100) };
-        } catch {
+        } catch (err) {
+          console.warn(`[OVERVIEW] getMachineAccuracy failed for team ${teamId}:`, err);
           return null;
         }
       }
