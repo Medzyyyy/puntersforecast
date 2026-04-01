@@ -5678,6 +5678,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const homeInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, homeTeamName));
       const awayInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, awayTeamName));
 
+      // ── MLB enrichment (probable pitchers, team stats, Baseball Savant) ──
+      let mlbEnrichment: any = null;
+      if (league === 'MLB') {
+        try {
+          const {
+            getMLBProbablePitchers,
+            getMLBPitcherSeasonStats,
+            getMLBTeamSeasonStats,
+            MLB_TEAM_ID_MAPPING,
+          } = await import('./services/mlb-stats');
+          const { getBaseballSavantStats } = await import('./services/baseball-savant');
+
+          const mlbSeason = new Date().getFullYear();
+          const homeMLBId = MLB_TEAM_ID_MAPPING[homeTeamName] ?? null;
+          const awayMLBId = MLB_TEAM_ID_MAPPING[awayTeamName] ?? null;
+          const gamePk = match.externalId?.startsWith('mlb-')
+            ? parseInt(match.externalId.slice(4))
+            : null;
+
+          const [pitchers, homeTeamMLBStats, awayTeamMLBStats, homeSavant, awaySavant] = await Promise.all([
+            gamePk ? getMLBProbablePitchers(gamePk) : Promise.resolve(null),
+            homeMLBId ? getMLBTeamSeasonStats(homeMLBId, mlbSeason) : Promise.resolve(null),
+            awayMLBId ? getMLBTeamSeasonStats(awayMLBId, mlbSeason) : Promise.resolve(null),
+            getBaseballSavantStats(homeTeamName),
+            getBaseballSavantStats(awayTeamName),
+          ]);
+
+          let homePitcherStats = null;
+          let awayPitcherStats = null;
+          if (pitchers?.home?.id || pitchers?.away?.id) {
+            const [hps, aps] = await Promise.all([
+              pitchers?.home?.id ? getMLBPitcherSeasonStats(pitchers.home.id, mlbSeason) : Promise.resolve(null),
+              pitchers?.away?.id ? getMLBPitcherSeasonStats(pitchers.away.id, mlbSeason) : Promise.resolve(null),
+            ]);
+            homePitcherStats = hps;
+            awayPitcherStats = aps;
+          }
+
+          mlbEnrichment = {
+            probablePitchers: pitchers ? {
+              home: pitchers.home ? { ...pitchers.home, stats: homePitcherStats } : null,
+              away: pitchers.away ? { ...pitchers.away, stats: awayPitcherStats } : null,
+            } : null,
+            teamStats: {
+              home: homeTeamMLBStats,
+              away: awayTeamMLBStats,
+            },
+            savant: {
+              home: homeSavant,
+              away: awaySavant,
+            },
+          };
+        } catch (mlbErr) {
+          console.error('[OVERVIEW] MLB enrichment failed:', mlbErr);
+        }
+      }
+
       // ── Community consensus ──
       const community = await getCommunityStatsWithAuth(matchId);
 
@@ -5784,6 +5841,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
         community,
         edge,
+        mlbEnrichment,
       });
     } catch (error: any) {
       console.error('Error fetching match overview:', error);

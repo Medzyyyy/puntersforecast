@@ -225,3 +225,121 @@ export async function getMLBStandings(): Promise<any> {
   const data = await makeApiRequest(`${MLB_STATS_API}/standings?leagueId=103,104`);
   return data;
 }
+
+export interface MLBProbablePitchers {
+  home: { id: number; name: string; throws: string } | null;
+  away: { id: number; name: string; throws: string } | null;
+}
+
+export interface MLBPitcherStats {
+  era: number | null;
+  whip: number | null;
+  wins: number;
+  losses: number;
+  strikeOuts: number;
+  inningsPitched: string;
+}
+
+export interface MLBTeamSeasonStats {
+  battingAvg: number | null;
+  ops: number | null;
+  homeRuns: number | null;
+  runsScored: number | null;
+  gamesPlayed: number | null;
+  teamEra: number | null;
+  teamWhip: number | null;
+}
+
+async function getMLBProbablePitchersUncached(gamePk: number): Promise<MLBProbablePitchers> {
+  const data = await makeApiRequest(
+    `${MLB_STATS_API}/schedule?gamePk=${gamePk}&hydrate=probablePitcher(note),person`
+  );
+  const game = data?.dates?.[0]?.games?.[0];
+  if (!game) return { home: null, away: null };
+
+  function extractPitcher(side: any): { id: number; name: string; throws: string } | null {
+    const pp = side?.probablePitcher;
+    if (!pp) return null;
+    return {
+      id: pp.id,
+      name: pp.fullName || pp.lastName || 'Unknown',
+      throws: pp.pitchHand?.code || '?',
+    };
+  }
+
+  return {
+    home: extractPitcher(game.teams?.home),
+    away: extractPitcher(game.teams?.away),
+  };
+}
+
+export const getMLBProbablePitchers = memoizee(getMLBProbablePitchersUncached, {
+  promise: true,
+  maxAge: 60 * 60 * 1000, // 1 hour
+  normalizer: (args) => String(args[0]),
+});
+
+async function getMLBPitcherSeasonStatsUncached(pitcherId: number, season: number): Promise<MLBPitcherStats | null> {
+  const data = await makeApiRequest(
+    `${MLB_STATS_API}/people/${pitcherId}/stats?stats=season&group=pitching&season=${season}`
+  );
+  const stat = data?.stats?.[0]?.splits?.[0]?.stat;
+  if (!stat) return null;
+
+  const parseNum = (v: any): number | null => {
+    const n = parseFloat(v);
+    return isNaN(n) ? null : Math.round(n * 100) / 100;
+  };
+
+  return {
+    era: parseNum(stat.era),
+    whip: parseNum(stat.whip),
+    wins: parseInt(stat.wins ?? 0),
+    losses: parseInt(stat.losses ?? 0),
+    strikeOuts: parseInt(stat.strikeOuts ?? 0),
+    inningsPitched: stat.inningsPitched ?? '0.0',
+  };
+}
+
+export const getMLBPitcherSeasonStats = memoizee(getMLBPitcherSeasonStatsUncached, {
+  promise: true,
+  maxAge: 60 * 60 * 1000,
+  normalizer: (args) => `${args[0]}-${args[1]}`,
+});
+
+async function getMLBTeamSeasonStatsUncached(mlbTeamId: string, season: number): Promise<MLBTeamSeasonStats | null> {
+  const [hittingData, pitchingData] = await Promise.all([
+    makeApiRequest(`${MLB_STATS_API}/teams/${mlbTeamId}/stats?stats=season&season=${season}&group=hitting`),
+    makeApiRequest(`${MLB_STATS_API}/teams/${mlbTeamId}/stats?stats=season&season=${season}&group=pitching`),
+  ]);
+
+  const hStat = hittingData?.stats?.[0]?.splits?.[0]?.stat ?? null;
+  const pStat = pitchingData?.stats?.[0]?.splits?.[0]?.stat ?? null;
+
+  if (!hStat && !pStat) return null;
+
+  const parseNum = (v: any): number | null => {
+    const n = parseFloat(v);
+    return isNaN(n) ? null : Math.round(n * 1000) / 1000;
+  };
+  const parseInt2 = (v: any): number | null => {
+    const n = parseInt(v ?? '');
+    return isNaN(n) ? null : n;
+  };
+
+  return {
+    battingAvg: parseNum(hStat?.avg),
+    ops: parseNum(hStat?.ops),
+    homeRuns: parseInt2(hStat?.homeRuns),
+    runsScored: parseInt2(hStat?.runs),
+    gamesPlayed: parseInt2(hStat?.gamesPlayed),
+    teamEra: parseNum(pStat?.era),
+    teamWhip: parseNum(pStat?.whip),
+  };
+}
+
+export const getMLBTeamSeasonStats = memoizee(getMLBTeamSeasonStatsUncached, {
+  promise: true,
+  maxAge: 60 * 60 * 1000,
+  normalizer: (args) => `${args[0]}-${args[1]}`,
+});
