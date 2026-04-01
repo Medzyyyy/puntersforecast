@@ -563,25 +563,53 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       drawRimFront(ctx, L);
     }
 
-    // Swipe hint
+    // Swipe hint — sits in the gap between bottom-of-net and top-of-ball
     if (state.phase === "idle" && ball && !ball.active) {
-      const hintY     = floorY * 0.62;
-      const arrowSize = Math.round(w * 0.13);
-      const textSize  = Math.round(w * 0.075);
-      const lineGap   = textSize * 1.3;
-      ctx.textAlign   = "center";
+      const ballR     = getBallRadius(L);
+      const gapTop    = L.rimY + NET_BASE_H + 4;
+      const gapBottom = floorY - ballR * 2 - 4;
+      const gapH      = gapBottom - gapTop;
+      const cx        = w / 2;
 
-      // Arrow
+      // Text size scales with available gap height, capped so it always fits width
+      const textSize  = Math.min(Math.round(gapH * 0.18), Math.round(w * 0.065));
+      const lineGap   = textSize * 1.35;
+
+      // Vertical layout: arrow (top 45% of gap) then two lines of text (lower 55%)
+      const arrowCY   = gapTop + gapH * 0.22;
+      const arrowH    = Math.round(gapH * 0.30);
+      const arrowW    = Math.round(arrowH * 0.55);
+      const shaftW    = Math.round(arrowW * 0.32);
+      const headH     = Math.round(arrowH * 0.42);
+
+      ctx.globalAlpha = 0.85;
       ctx.fillStyle   = FG;
-      ctx.globalAlpha = 0.75;
-      ctx.font        = `bold ${arrowSize}px 'Courier New', monospace`;
-      ctx.fillText("↑", w / 2, hintY - textSize * 0.5);
 
-      // Main instruction — two lines sized to fit
+      // Draw thick upward arrow with filled arrowhead + shaft
+      const arrowTop    = arrowCY - arrowH / 2;
+      const arrowBottom = arrowCY + arrowH / 2;
+      const headTop     = arrowTop;
+      const shaftTop    = headTop + headH;
+
+      ctx.beginPath();
+      // Arrowhead (triangle)
+      ctx.moveTo(cx,             headTop);
+      ctx.lineTo(cx + arrowW / 2, shaftTop);
+      ctx.lineTo(cx + shaftW / 2, shaftTop);
+      // Shaft
+      ctx.lineTo(cx + shaftW / 2, arrowBottom);
+      ctx.lineTo(cx - shaftW / 2, arrowBottom);
+      ctx.lineTo(cx - shaftW / 2, shaftTop);
+      ctx.lineTo(cx - arrowW / 2, shaftTop);
+      ctx.closePath();
+      ctx.fill();
+
+      // Text lines below arrow
+      const textY1 = gapTop + gapH * 0.62;
       ctx.font        = `bold ${textSize}px 'Courier New', monospace`;
-      ctx.globalAlpha = 0.90;
-      ctx.fillText("HOLD & SWIPE UP", w / 2, hintY + lineGap * 0.6);
-      ctx.fillText("TO SHOOT", w / 2, hintY + lineGap * 0.6 + lineGap);
+      ctx.textAlign   = "center";
+      ctx.fillText("HOLD & SWIPE UP", cx, textY1);
+      ctx.fillText("TO SHOOT", cx, textY1 + lineGap);
 
       ctx.globalAlpha = 1;
     }
