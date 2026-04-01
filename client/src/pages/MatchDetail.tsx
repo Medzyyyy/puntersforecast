@@ -355,6 +355,7 @@ export default function MatchDetail() {
                   awayValue={comparison.away.winPct !== null ? comparison.away.winPct * 100 : 0}
                   homeLabel={comparison.home.winPct !== null ? `${Math.round(comparison.home.winPct * 100)}%` : ''}
                   awayLabel={comparison.away.winPct !== null ? `${Math.round(comparison.away.winPct * 100)}%` : ''}
+                  independent
                 />
               </div>
             )}
