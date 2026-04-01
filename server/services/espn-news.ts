@@ -228,6 +228,29 @@ export const fetchEPLTeamInfo = memoizee(fetchEPLTeamInfoUncached, {
   promise: true,
 });
 
+async function fetchMLBTeamInfoUncached(abbr: string): Promise<ESPNTeamInfo | null> {
+  try {
+    const url = `${ESPN_BASE_URL}/baseball/mlb/teams/${abbr}`;
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      console.error(`[ESPN-TEAM] MLB team info fetch failed for ${abbr}: ${response.status}`);
+      return null;
+    }
+
+    const data: ESPNTeamInfo = await response.json();
+    return data;
+  } catch (error) {
+    console.error(`[ESPN-TEAM] Error fetching MLB team ${abbr}:`, error);
+    return null;
+  }
+}
+
+export const fetchMLBTeamInfo = memoizee(fetchMLBTeamInfoUncached, {
+  maxAge: 60 * 60 * 1000,
+  promise: true,
+});
+
 export const fetchNBAGameSummary = memoizee(fetchNBAGameSummaryUncached, {
   maxAge: 60 * 60 * 1000,
   promise: true,

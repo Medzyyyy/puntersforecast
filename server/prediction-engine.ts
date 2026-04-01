@@ -17,7 +17,7 @@ import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryR
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
-import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB } from "./services/mlb-stats";
+import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB, MLB_TEAM_ABBR_MAP } from "./services/mlb-stats";
 import { getNBAAdvancedStats, getNFLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats } from "./services/espn-advanced-stats";
 import { getBaseballSavantStats, type BaseballSavantStats } from "./services/baseball-savant";
 import { 
@@ -25,6 +25,7 @@ import {
   fetchEPLNews, 
   fetchNBATeamInfo, 
   fetchEPLTeamInfo,
+  fetchMLBTeamInfo,
   fetchNBAGameSummary,
   fetchEPLGameSummary,
   type ESPNArticle,
@@ -1333,10 +1334,18 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // ESPN team info for applicable sports
     match.league === 'NBA' 
       ? fetchNBATeamInfo(homeTeam.abbreviation || homeTeam.shortCode) 
-      : (match.league === 'EPL' && homeTeam.espnTeamId ? fetchEPLTeamInfo(homeTeam.espnTeamId) : Promise.resolve(null)),
+      : match.league === 'EPL' && homeTeam.espnTeamId 
+        ? fetchEPLTeamInfo(homeTeam.espnTeamId) 
+        : match.league === 'MLB' && MLB_TEAM_ABBR_MAP[homeTeam.name]
+          ? fetchMLBTeamInfo(MLB_TEAM_ABBR_MAP[homeTeam.name])
+          : Promise.resolve(null),
     match.league === 'NBA' 
       ? fetchNBATeamInfo(awayTeam.abbreviation || awayTeam.shortCode) 
-      : (match.league === 'EPL' && awayTeam.espnTeamId ? fetchEPLTeamInfo(awayTeam.espnTeamId) : Promise.resolve(null)),
+      : match.league === 'EPL' && awayTeam.espnTeamId 
+        ? fetchEPLTeamInfo(awayTeam.espnTeamId) 
+        : match.league === 'MLB' && MLB_TEAM_ABBR_MAP[awayTeam.name]
+          ? fetchMLBTeamInfo(MLB_TEAM_ABBR_MAP[awayTeam.name])
+          : Promise.resolve(null),
     match.externalId && (match.league === 'NBA' || match.league === 'EPL')
       ? (match.league === 'NBA' ? fetchNBAGameSummary(match.externalId) : fetchEPLGameSummary(match.externalId)) 
       : Promise.resolve(null),
@@ -1506,29 +1515,25 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const awayFormDisplay = convertMatchesToForm(awayRecentResults, awayTeam.name);
 
   // DATA QUALITY CHECK - Require minimum data to make meaningful predictions
-  // NBA: Requires ESPN team info + recent results
-  // EPL/NFL: Can use ESPN team info (standings) as fallback when no recent results stored
-  // MLB: Requires recent results from database
+  // All sports: prefer recent game results; fall back to ESPN standings/record when unavailable (e.g. Opening Day)
   // Odds are optional (0% weight in analytics) but shown for transparency when available
   const hasOdds = !!(oddsData && oddsData.bookmakers.length > 0);
   
-  // EPL and NFL can use ESPN team info as fallback since it includes standings/record
+  // All sports can use ESPN team info as fallback since it includes standings/record
   const hasEspnHomeData = !!(espnHomeTeamInfo?.team?.standingSummary || espnHomeTeamInfo?.team?.record);
   const hasEspnAwayData = !!(espnAwayTeamInfo?.team?.standingSummary || espnAwayTeamInfo?.team?.record);
   
   // NFL also has injuries data which is valuable for predictions
   const hasNflInjuryData = match.league === 'NFL' && injuryData && injuryData.length > 0;
   
+  // NBA: prefer BallDontLie team info + recent results; ESPN team info is a valid Opening Day fallback
+  // EPL/NFL/MLB: ESPN standings are an acceptable fallback when no DB game history exists yet
   const hasHomeStats = match.league === 'NBA' 
-    ? !!(homeTeamInfo && homeRecentResults.length > 0)
-    : (match.league === 'EPL' || match.league === 'NFL')
-      ? homeRecentResults.length > 0 || hasEspnHomeData || hasNflInjuryData
-      : homeRecentResults.length > 0; // MLB needs recent results
+    ? !!(homeTeamInfo && homeRecentResults.length > 0) || hasEspnHomeData
+    : homeRecentResults.length > 0 || hasEspnHomeData || hasNflInjuryData;
   const hasAwayStats = match.league === 'NBA'
-    ? !!(awayTeamInfo && awayRecentResults.length > 0)
-    : (match.league === 'EPL' || match.league === 'NFL')
-      ? awayRecentResults.length > 0 || hasEspnAwayData || hasNflInjuryData
-      : awayRecentResults.length > 0; // MLB needs recent results
+    ? !!(awayTeamInfo && awayRecentResults.length > 0) || hasEspnAwayData
+    : awayRecentResults.length > 0 || hasEspnAwayData || hasNflInjuryData;
   const hasBothTeamStats = hasHomeStats && hasAwayStats;
   
   if (!hasBothTeamStats) {
@@ -1538,13 +1543,13 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     throw new Error("INSUFFICIENT_DATA: Require both teams' stats for balanced analytics. Will retry when data is available.");
   }
   
-  // Log when using ESPN fallback for EPL
-  if (match.league === 'EPL' && (hasEspnHomeData || hasEspnAwayData)) {
+  // Log when using ESPN fallback (Opening Day or season-start with no DB game history)
+  if (hasEspnHomeData || hasEspnAwayData) {
     const usingFallback = [];
     if (homeRecentResults.length === 0 && hasEspnHomeData) usingFallback.push(homeTeam.name);
     if (awayRecentResults.length === 0 && hasEspnAwayData) usingFallback.push(awayTeam.name);
     if (usingFallback.length > 0) {
-      console.log(`[PREDICTION ENGINE] ℹ️ Using ESPN standings fallback for: ${usingFallback.join(', ')}`);
+      console.log(`[PREDICTION ENGINE] ℹ️ Using ESPN standings fallback for: ${usingFallback.join(', ')} (${match.league})`);
     }
   }
   

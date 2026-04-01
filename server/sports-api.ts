@@ -562,12 +562,17 @@ export async function updateLiveScores(): Promise<void> {
     
     console.log(`[SYNC] Found ${liveMatches.length} LIVE/potentially-live matches to update`);
     
+    // MLB uses its own API — sync once up-front if any live MLB matches exist, then skip them in the loop
+    const hasLiveMLB = liveMatches.some(m => m.league === "MLB");
+    if (hasLiveMLB) {
+      await syncMLBMatches();
+    }
+
     // Update each live match from ESPN play-by-play
     for (const match of liveMatches) {
       try {
-        // Skip MLB matches - they use a different API
+        // Skip MLB — already handled above
         if (match.league === "MLB") {
-          await syncMLBMatches();
           continue;
         }
         
