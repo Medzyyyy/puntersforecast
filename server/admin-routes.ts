@@ -489,6 +489,42 @@ export function registerAdminRoutes(app: Express) {
   });
 
   /**
+   * GET /api/admin/requests - All bulletin requests for moderation
+   * Accessible to admins and moderators
+   */
+  app.get("/api/admin/requests", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: "Admin or moderator access required" });
+      }
+
+      const posts = await db
+        .select({
+          id: communityPosts.id,
+          authorId: communityPosts.authorId,
+          realUsername: users.username,
+          content: communityPosts.content,
+          isAnonymous: communityPosts.isAnonymous,
+          category: communityPosts.category,
+          status: communityPosts.status,
+          createdAt: communityPosts.createdAt,
+        })
+        .from(communityPosts)
+        .leftJoin(users, eq(communityPosts.authorId, users.id))
+        .where(sql`${communityPosts.deletedAt} IS NULL`)
+        .orderBy(desc(communityPosts.createdAt))
+        .limit(100);
+
+      res.json(posts);
+    } catch (error) {
+      console.error("Error fetching bulletin requests for moderation:", error);
+      res.status(500).json({ error: "Failed to fetch requests" });
+    }
+  });
+
+  /**
    * GET /api/admin/match-chats - Matches with active chat threads for moderation
    * Accessible to admins and moderators
    */

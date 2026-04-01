@@ -4,73 +4,74 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { useSessionRole } from "@/hooks/useSessionRole";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2, Users } from "lucide-react";
-import { RoleIdentityPicker, RoleBadge } from "@/components/RoleIdentityPicker";
-import { ReportButton } from "@/components/ReportButton";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Inbox, Bug, Lightbulb, HelpCircle, MessageSquare } from "lucide-react";
 
-interface CommunityBoardPost {
+interface BulletinRequest {
   id: string;
   authorId: string | null;
   authorUsername: string | null;
   content: string;
   isAnonymous: boolean;
-  postAsRole: string | null;
+  category: string;
+  status: string;
   upvotes: number;
   downvotes: number;
   createdAt: string;
 }
+
+const CATEGORIES = [
+  { value: "bug", label: "Bug Report", icon: Bug },
+  { value: "feature", label: "Feature Request", icon: Lightbulb },
+  { value: "question", label: "Question", icon: HelpCircle },
+  { value: "other", label: "Other", icon: MessageSquare },
+];
+
+const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
+  open: { label: "Open", variant: "default" },
+  in_progress: { label: "In Progress", variant: "secondary" },
+  resolved: { label: "Resolved", variant: "outline" },
+};
 
 export default function CommunityBoard() {
   const { user, isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [content, setContent] = useState("");
+  const [category, setCategory] = useState("bug");
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [postAsRole, setPostAsRole] = useSessionRole();
 
-  const isAdmin = !!user?.isAdmin;
-  const isModerator = !!user?.isModerator;
-
-  const { data: posts = [], isLoading } = useQuery<CommunityBoardPost[]>({
+  const { data: requests = [], isLoading } = useQuery<BulletinRequest[]>({
     queryKey: ["/api/community-board"],
   });
 
-  const createPostMutation = useMutation({
+  const createRequestMutation = useMutation({
     mutationFn: async () => {
       const response = await apiRequest("POST", "/api/community-board", {
         content: content.trim(),
         isAnonymous,
-        postAsRole: postAsRole !== "self" ? postAsRole : null,
+        category,
       });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to submit request");
+      }
       return await response.json();
     },
     onSuccess: () => {
-      toast({ title: "Posted", description: "Your message was added to the board." });
+      toast({ title: "Request submitted", description: "A moderator will look into it." });
       setContent("");
       setIsAnonymous(false);
+      setCategory("bug");
       queryClient.invalidateQueries({ queryKey: ["/api/community-board"] });
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to post message.", variant: "destructive" });
-    },
-  });
-
-  const deletePostMutation = useMutation({
-    mutationFn: async (postId: string) => {
-      const response = await apiRequest("DELETE", `/api/community-board/${postId}`);
-      return await response.json();
-    },
-    onSuccess: () => {
-      toast({ title: "Deleted", description: "Post removed." });
-      queryClient.invalidateQueries({ queryKey: ["/api/community-board"] });
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to delete post.", variant: "destructive" });
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message || "Failed to submit request.", variant: "destructive" });
     },
   });
 
@@ -80,14 +81,14 @@ export default function CommunityBoard() {
       return;
     }
     if (content.trim().length < 10) {
-      toast({ title: "Error", description: "Message must be at least 10 characters.", variant: "destructive" });
+      toast({ title: "Too short", description: "Request must be at least 10 characters.", variant: "destructive" });
       return;
     }
     if (content.trim().length > 1000) {
-      toast({ title: "Error", description: "Message must be 1000 characters or less.", variant: "destructive" });
+      toast({ title: "Too long", description: "Request must be 1000 characters or less.", variant: "destructive" });
       return;
     }
-    createPostMutation.mutate();
+    createRequestMutation.mutate();
   };
 
   const formatTimestamp = (ts: string) => {
@@ -96,77 +97,78 @@ export default function CommunityBoard() {
       " " + d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit" });
   };
 
+  const getCategoryLabel = (cat: string) => CATEGORIES.find(c => c.value === cat)?.label ?? cat;
+
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
       <div className="flex items-center gap-3">
-        <Users className="h-5 w-5 text-muted-foreground" />
+        <Inbox className="h-5 w-5 text-muted-foreground" />
         <div>
           <h1 className="text-xl font-mono font-bold">Bulletin</h1>
           <p className="text-sm font-mono text-muted-foreground">
-            Public notices, tips, and discussion from the community.
+            Submit a bug report, feature request, or question. Our team will review and respond.
           </p>
         </div>
       </div>
 
-      {/* Post creation form */}
+      {/* Submission form */}
       <Card>
         <CardContent className="pt-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger className="font-mono text-xs w-44" data-testid="select-request-category">
+                <SelectValue placeholder="Select type" />
+              </SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map((cat) => (
+                  <SelectItem key={cat.value} value={cat.value} className="font-mono text-xs">
+                    {cat.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <Textarea
-            placeholder={isAuthenticated ? "Share something with the community... (10–1000 characters)" : "Sign in to post a message."}
+            placeholder={isAuthenticated
+              ? "Describe your request in detail... (10–1000 characters)"
+              : "Sign in to submit a request."}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             maxLength={1000}
-            rows={3}
+            rows={4}
             disabled={!isAuthenticated}
             className="resize-none font-mono text-sm"
             data-testid="textarea-community-post"
           />
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
               {isAuthenticated && (
                 <>
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="community-anonymous"
-                      checked={isAnonymous}
-                      onCheckedChange={(checked) => {
-                        const val = checked === true;
-                        setIsAnonymous(val);
-                        if (val) setPostAsRole("self");
-                      }}
-                      data-testid="checkbox-community-anonymous"
-                    />
-                    <label
-                      htmlFor="community-anonymous"
-                      className="text-xs font-mono text-muted-foreground cursor-pointer"
-                    >
-                      Post anonymously
-                    </label>
-                  </div>
-                  {(isAdmin || isModerator) && !isAnonymous && (
-                    <RoleIdentityPicker
-                      currentRole={postAsRole}
-                      onChange={setPostAsRole}
-                      username={user?.username || ""}
-                      isAdmin={isAdmin}
-                      isModerator={isModerator}
-                    />
-                  )}
+                  <Checkbox
+                    id="bulletin-anonymous"
+                    checked={isAnonymous}
+                    onCheckedChange={(checked) => setIsAnonymous(checked === true)}
+                    data-testid="checkbox-community-anonymous"
+                  />
+                  <label
+                    htmlFor="bulletin-anonymous"
+                    className="text-xs font-mono text-muted-foreground cursor-pointer"
+                  >
+                    Submit anonymously
+                  </label>
                 </>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono text-muted-foreground">
-                {content.length}/1000
-              </span>
+              <span className="text-xs font-mono text-muted-foreground">{content.length}/1000</span>
               {isAuthenticated ? (
                 <Button
                   size="sm"
                   onClick={handleSubmit}
-                  disabled={createPostMutation.isPending || !content.trim()}
+                  disabled={createRequestMutation.isPending || !content.trim()}
                   data-testid="button-community-post-submit"
                 >
-                  Post
+                  Submit Request
                 </Button>
               ) : (
                 <Button
@@ -174,7 +176,7 @@ export default function CommunityBoard() {
                   onClick={showLoginModal}
                   data-testid="button-community-sign-in"
                 >
-                  Sign In to Post
+                  Sign In to Submit
                 </Button>
               )}
             </div>
@@ -182,7 +184,7 @@ export default function CommunityBoard() {
         </CardContent>
       </Card>
 
-      {/* Posts list */}
+      {/* Requests list */}
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
@@ -193,56 +195,44 @@ export default function CommunityBoard() {
             </Card>
           ))}
         </div>
-      ) : posts.length === 0 ? (
+      ) : requests.length === 0 ? (
         <Card>
           <CardContent className="pt-6 pb-6 text-center">
             <p className="text-sm font-mono text-muted-foreground">
-              No posts yet. Be the first to share something.
+              No requests yet. Be the first to submit one.
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
-          {posts.map((post) => (
-            <Card key={post.id} data-testid={`card-community-post-${post.id}`}>
-              <CardContent className="pt-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-2">
-                      <span className="text-xs font-mono font-semibold" data-testid={`text-community-author-${post.id}`}>
-                        {post.isAnonymous ? "Anonymous" : (post.authorUsername || "User")}
+          {requests.map((req) => {
+            const statusCfg = STATUS_CONFIG[req.status] ?? { label: req.status, variant: "outline" as const };
+            return (
+              <Card key={req.id} data-testid={`card-community-post-${req.id}`}>
+                <CardContent className="pt-4">
+                  <div className="flex items-start justify-between gap-2 mb-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-mono font-semibold" data-testid={`text-community-author-${req.id}`}>
+                        {req.isAnonymous ? "Anonymous" : (req.authorUsername || "User")}
                       </span>
-                      {post.postAsRole && (
-                        <RoleBadge role={post.postAsRole} />
-                      )}
+                      <Badge variant="outline" className="font-mono text-xs capitalize">
+                        {getCategoryLabel(req.category)}
+                      </Badge>
+                      <Badge variant={statusCfg.variant} className="font-mono text-xs" data-testid={`badge-request-status-${req.id}`}>
+                        {statusCfg.label}
+                      </Badge>
                       <span className="text-xs font-mono text-muted-foreground">
-                        {post.createdAt ? formatTimestamp(post.createdAt) : ""}
+                        {req.createdAt ? formatTimestamp(req.createdAt) : ""}
                       </span>
                     </div>
-                    <p className="text-sm font-mono whitespace-pre-wrap break-words" data-testid={`text-community-content-${post.id}`}>
-                      {post.content}
-                    </p>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {isAuthenticated && user?.id !== post.authorId && (
-                      <ReportButton contentType="community_post" contentId={post.id} />
-                    )}
-                    {(isAdmin || isModerator) && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => deletePostMutation.mutate(post.id)}
-                        disabled={deletePostMutation.isPending}
-                        data-testid={`button-delete-community-post-${post.id}`}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  <p className="text-sm font-mono whitespace-pre-wrap break-words" data-testid={`text-community-content-${req.id}`}>
+                    {req.content}
+                  </p>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, FileText, Activity, Users, Flag, Search, UserX, UserCheck } from "lucide-react";
+import { Shield, Trash2, MessageSquare, FileText, Activity, Users, Flag, Search, UserX, UserCheck, Inbox } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -90,7 +90,7 @@ interface UserSearchResult {
 export default function Moderator() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [activeSection, setActiveSection] = useState<"social" | "chat" | "log" | "reports" | "users">("social");
+  const [activeSection, setActiveSection] = useState<"social" | "chat" | "log" | "reports" | "users" | "requests">("social");
   const [auditPage, setAuditPage] = useState(1);
   const [auditActionFilter, setAuditActionFilter] = useState("");
   const [auditStaffFilter, setAuditStaffFilter] = useState("");
@@ -286,6 +286,48 @@ export default function Moderator() {
     onError: (err: any) => toast({ title: err.message || "Failed to unban user", variant: "destructive" }),
   });
 
+  interface BulletinRequest {
+    id: string;
+    authorId: string | null;
+    realUsername: string | null;
+    content: string;
+    isAnonymous: boolean;
+    category: string;
+    status: string;
+    createdAt: string;
+  }
+
+  const { data: bulletinRequests = [], isLoading: requestsLoading } = useQuery<BulletinRequest[]>({
+    queryKey: ["/api/admin/requests"],
+    enabled: activeSection === "requests" && isMod,
+  });
+
+  const updateRequestStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      const res = await apiRequest("PATCH", `/api/community-board/${id}/status`, { status });
+      if (!res.ok) throw new Error("Failed to update status");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/requests"] });
+      toast({ title: "Request status updated" });
+    },
+    onError: () => toast({ title: "Failed to update status", variant: "destructive" }),
+  });
+
+  const deleteRequestMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("DELETE", `/api/community-board/${id}`);
+      if (!res.ok) throw new Error("Failed to delete request");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/requests"] });
+      toast({ title: "Request removed" });
+    },
+    onError: () => toast({ title: "Failed to remove request", variant: "destructive" }),
+  });
+
   const staffList = roleHierarchyData?.staff ?? [];
 
   const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -461,6 +503,15 @@ export default function Moderator() {
           >
             <Search className="w-4 h-4 mr-2" />
             USER SEARCH
+          </Button>
+          <Button
+            variant={activeSection === "requests" ? "default" : "outline"}
+            className="font-mono"
+            onClick={() => setActiveSection("requests")}
+            data-testid="button-section-requests"
+          >
+            <Inbox className="w-4 h-4 mr-2" />
+            REQUESTS
           </Button>
           <Button
             variant={activeSection === "log" ? "default" : "outline"}
@@ -1058,6 +1109,74 @@ export default function Moderator() {
               </Card>
             )}
           </div>
+        )}
+
+        {activeSection === "requests" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-mono text-sm">BULLETIN REQUESTS — ALL</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {requestsLoading ? (
+                <div className="font-mono text-sm text-muted-foreground py-4 text-center">Loading requests...</div>
+              ) : bulletinRequests.length === 0 ? (
+                <div className="font-mono text-sm text-muted-foreground py-4 text-center">No requests submitted yet.</div>
+              ) : (
+                <div className="space-y-3">
+                  {bulletinRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="border border-border p-3 space-y-2"
+                      data-testid={`request-row-${req.id}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs font-bold">
+                              {req.isAnonymous
+                                ? `Anonymous (${req.realUsername || "unknown"})`
+                                : (req.realUsername || "Unknown")}
+                            </span>
+                            <Badge variant="outline" className="font-mono text-xs capitalize">
+                              {req.category}
+                            </Badge>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {new Date(req.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="font-mono text-sm break-words">{req.content}</p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Select
+                            value={req.status}
+                            onValueChange={(val) => updateRequestStatusMutation.mutate({ id: req.id, status: val })}
+                          >
+                            <SelectTrigger className="font-mono text-xs h-8 w-36" data-testid={`select-request-status-${req.id}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="open">Open</SelectItem>
+                              <SelectItem value="in_progress">In Progress</SelectItem>
+                              <SelectItem value="resolved">Resolved</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            size="icon"
+                            variant="destructive"
+                            onClick={() => deleteRequestMutation.mutate(req.id)}
+                            disabled={deleteRequestMutation.isPending}
+                            data-testid={`button-delete-request-${req.id}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
         {activeSection === "log" && (

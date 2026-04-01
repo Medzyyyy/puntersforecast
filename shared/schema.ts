@@ -1450,6 +1450,8 @@ export const communityPosts = pgTable("community_posts", {
   content: text("content").notNull(),
   isAnonymous: boolean("is_anonymous").notNull().default(false),
   postAsRole: varchar("post_as_role"),
+  category: varchar("category").notNull().default("general"), // 'bug' | 'feature' | 'question' | 'other' | 'general'
+  status: varchar("status").notNull().default("open"), // 'open' | 'in_progress' | 'resolved'
   upvotes: integer("upvotes").notNull().default(0),
   downvotes: integer("downvotes").notNull().default(0),
   deletedAt: timestamp("deleted_at"),
@@ -1457,11 +1459,12 @@ export const communityPosts = pgTable("community_posts", {
 }, (table) => [
   index("idx_community_posts_author").on(table.authorId),
   index("idx_community_posts_created").on(table.createdAt),
+  index("idx_community_posts_status").on(table.status),
 ]);
 
 export type CommunityPost = typeof communityPosts.$inferSelect;
 export type InsertCommunityPost = typeof communityPosts.$inferInsert;
-export const insertCommunityPostSchema = createInsertSchema(communityPosts).omit({ id: true, createdAt: true, deletedAt: true, upvotes: true, downvotes: true });
+export const insertCommunityPostSchema = createInsertSchema(communityPosts).omit({ id: true, createdAt: true, deletedAt: true, upvotes: true, downvotes: true, status: true });
 
 // App install pings — lightweight anonymous install tracking (no PII)
 export const appInstallPings = pgTable("app_install_pings", {

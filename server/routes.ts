@@ -8794,13 +8794,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) {
         return res.status(401).json({ error: 'Authentication required' });
       }
-      const { content, isAnonymous, postAsRole } = req.body;
+      const { content, isAnonymous, postAsRole, category } = req.body;
       if (!content || typeof content !== 'string' || content.trim().length < 10) {
         return res.status(400).json({ error: 'Content must be at least 10 characters' });
       }
       if (content.trim().length > 1000) {
         return res.status(400).json({ error: 'Content must be 1000 characters or less' });
       }
+
+      const validCategories = ['bug', 'feature', 'question', 'other', 'general'];
+      const validatedCategory = validCategories.includes(category) ? category : 'general';
 
       let validatedRole: string | null = null;
       if (postAsRole && userId) {
@@ -8817,11 +8820,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         content: content.trim(),
         isAnonymous: !!isAnonymous,
         postAsRole: validatedRole,
+        category: validatedCategory,
       });
       res.status(201).json(post);
     } catch (error: any) {
       console.error('Error creating community board post:', error);
       res.status(500).json({ error: 'Failed to create post' });
+    }
+  });
+
+  app.patch('/api/community-board/:postId/status', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user?.isAdmin && !user?.isModerator) {
+        return res.status(403).json({ error: 'Admin or moderator access required' });
+      }
+      const { status } = req.body;
+      const validStatuses = ['open', 'in_progress', 'resolved'];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ error: 'Invalid status' });
+      }
+      const post = await storage.updateCommunityPostStatus(req.params.postId, status);
+      res.json(post);
+    } catch (error: any) {
+      console.error('Error updating community post status:', error);
+      res.status(500).json({ error: 'Failed to update status' });
     }
   });
 

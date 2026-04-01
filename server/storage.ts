@@ -421,8 +421,9 @@ export interface IStorage {
   tryCompleteReferral(referralId: string, referrerId: string): Promise<{ completed: boolean; reason?: string }>;
 
   // Community Board
-  createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null }): Promise<CommunityPost>;
-  getCommunityPosts(options?: { limit?: number; offset?: number }): Promise<CommunityPost[]>;
+  createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null; category?: string }): Promise<CommunityPost>;
+  getCommunityPosts(options?: { limit?: number; offset?: number; status?: string }): Promise<CommunityPost[]>;
+  updateCommunityPostStatus(postId: string, status: string): Promise<CommunityPost>;
   deleteCommunityPost(postId: string): Promise<void>;
 
   // Arcade
@@ -3941,23 +3942,37 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Community Board implementations
-  async createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null }): Promise<CommunityPost> {
+  async createCommunityPost(data: { authorId: string | null; content: string; isAnonymous: boolean; postAsRole?: string | null; category?: string }): Promise<CommunityPost> {
     const [post] = await db.insert(communityPosts).values({
       authorId: data.authorId,
       content: data.content,
       isAnonymous: data.isAnonymous,
       postAsRole: data.postAsRole ?? null,
+      category: data.category ?? "general",
+      status: "open",
     }).returning();
     return post;
   }
 
-  async getCommunityPosts(options?: { limit?: number; offset?: number }): Promise<CommunityPost[]> {
+  async getCommunityPosts(options?: { limit?: number; offset?: number; status?: string }): Promise<CommunityPost[]> {
+    const conditions = [sql`${communityPosts.deletedAt} IS NULL`];
+    if (options?.status) {
+      conditions.push(eq(communityPosts.status, options.status));
+    }
     return await db.select()
       .from(communityPosts)
-      .where(sql`${communityPosts.deletedAt} IS NULL`)
+      .where(and(...conditions))
       .orderBy(desc(communityPosts.createdAt))
       .limit(options?.limit ?? 50)
       .offset(options?.offset ?? 0);
+  }
+
+  async updateCommunityPostStatus(postId: string, status: string): Promise<CommunityPost> {
+    const [post] = await db.update(communityPosts)
+      .set({ status })
+      .where(eq(communityPosts.id, postId))
+      .returning();
+    return post;
   }
 
   async deleteCommunityPost(postId: string): Promise<void> {
