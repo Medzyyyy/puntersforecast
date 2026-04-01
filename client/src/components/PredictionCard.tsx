@@ -492,11 +492,11 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 pickedTeamAccuracy.pct >= 45 ? 'text-yellow-500 font-bold' :
                 'text-red-500 font-bold'
               }>{pickedTeamAccuracy.pct}%</span> on this team ({pickedTeamAccuracy.correct}/{pickedTeamAccuracy.total})
-              <Tooltip>
+              <Tooltip delayDuration={0}>
                 <TooltipTrigger asChild>
-                  <Info className="w-3 h-3 text-muted-foreground/50 shrink-0 cursor-help" />
+                  <Info className="w-3.5 h-3.5 text-muted-foreground shrink-0 cursor-help" />
                 </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-52 text-center font-mono text-xs">
+                <TooltipContent side="top" className="max-w-52 text-center font-mono text-xs animate-none">
                   How often the Machine has correctly predicted results when picking this team — correct picks out of total picks.
                 </TooltipContent>
               </Tooltip>
