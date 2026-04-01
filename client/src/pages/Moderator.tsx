@@ -502,7 +502,7 @@ export default function Moderator() {
                             {new Date(post.createdAt).toLocaleString()}
                           </span>
                           <span className="font-mono text-xs text-muted-foreground">
-                            {post.likeCount} likes · {post.replyCount} replies
+                            {post.upvotes} likes
                           </span>
                         </div>
                         <div className="font-mono text-sm break-words">{post.content}</div>
@@ -994,7 +994,7 @@ export default function Moderator() {
                                         {userActivity.posts.map((p) => (
                                           <div key={p.id} className="font-mono text-xs">
                                             <span className="text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
-                                            {p.isAnonymous && <span className="ml-1 italic text-muted-foreground">[Anonymous]</span>}
+                                            {p.isAnonymous && <span className="ml-1 italic text-muted-foreground">Anonymous</span>}
                                             <span className="ml-2">{p.content.slice(0, 80)}{p.content.length > 80 ? "..." : ""}</span>
                                           </div>
                                         ))}
