@@ -362,7 +362,7 @@ export default function Moderator() {
     );
   }
 
-  const posts = (socialPosts || []).filter((p) => !p.isDeleted);
+  const posts = (socialPosts || []).filter((p) => !p.deletedAt);
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-6">
