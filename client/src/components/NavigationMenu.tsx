@@ -13,7 +13,7 @@ const navItems = [
   { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
   { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },
   { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
-  { href: "/chats", label: "Comms", icon: MessageSquare, testId: "link-chats" },
+  { href: "/chats", label: "Match Chats", icon: MessageSquare, testId: "link-chats" },
   { href: "/community", label: "Bulletin", icon: Lightbulb, testId: "link-community-board" },
   { href: "/play", label: "Arcade", icon: Gamepad2, testId: "link-arcade" },
 ];
