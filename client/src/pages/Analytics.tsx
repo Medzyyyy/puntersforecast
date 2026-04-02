@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
+import { format } from "date-fns";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -1220,6 +1221,21 @@ export default function Analytics() {
 function AnalyticsContent() {
   const [teamA, setTeamA] = useState<string>("");
   const [teamB, setTeamB] = useState<string>("");
+  const [teamASearch, setTeamASearch] = useState<string>("");
+  const [teamBSearch, setTeamBSearch] = useState<string>("");
+  const [teamAOpen, setTeamAOpen] = useState(false);
+  const [teamBOpen, setTeamBOpen] = useState(false);
+  const teamARef = useRef<HTMLDivElement>(null);
+  const teamBRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (teamARef.current && !teamARef.current.contains(e.target as Node)) setTeamAOpen(false);
+      if (teamBRef.current && !teamBRef.current.contains(e.target as Node)) setTeamBOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
   const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
   const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
@@ -1303,6 +1319,32 @@ function AnalyticsContent() {
   const { data: injuryReport, isLoading: injuryLoading } = useQuery<InjuryReportData>({
     queryKey: ['/api/analytics/injuries'],
     staleTime: 1000 * 60 * 30, // cache 30 min
+  });
+
+  interface H2HData {
+    teamAName: string;
+    teamBName: string;
+    teamAWins: number;
+    teamBWins: number;
+    draws: number;
+    total: number;
+    recentMatches: Array<{
+      date: string;
+      teamAScore: number;
+      teamBScore: number;
+      winner: 'A' | 'B' | 'DRAW';
+      league: string;
+    }>;
+  }
+  const { data: h2hData, isLoading: h2hLoading } = useQuery<H2HData>({
+    queryKey: ['/api/analytics/h2h', teamA, teamB],
+    queryFn: async () => {
+      const res = await fetch(`/api/analytics/h2h?teamA=${encodeURIComponent(teamA)}&teamB=${encodeURIComponent(teamB)}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch H2H data');
+      return res.json();
+    },
+    enabled: !!(teamA && teamB && teamA !== teamB),
+    staleTime: 1000 * 60 * 5,
   });
 
   if (isLoading) {
@@ -1600,128 +1642,237 @@ function AnalyticsContent() {
           
           {/* Head-to-Head Comparison Tool */}
           <Card className="border-2 border-foreground rounded-none mt-4">
-            <CardHeader>
-              <CardTitle className="text-sm font-mono">HEAD-TO-HEAD COMPARISON</CardTitle>
-              <p className="text-xs text-muted-foreground font-mono mt-2">
-                Compare two teams to see who has the betting edge based on validated patterns
-              </p>
+            <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HEAD-TO-HEAD COMPARISON</div>
             </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div>
-                  <label className="text-xs font-mono font-bold mb-2 block">TEAM A</label>
-                  <select 
-                    value={teamA}
-                    onChange={(e) => setTeamA(e.target.value)}
-                    className="w-full p-2 border-2 border-foreground rounded-none bg-background font-mono text-sm"
-                    data-testid="select-team-a"
+            <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-4">
+
+              {/* Team pickers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Team A combobox */}
+                <div ref={teamARef} className="relative">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">TEAM A</div>
+                  <div
+                    className={`flex items-center border ${teamAOpen ? 'border-foreground' : 'border-border'} bg-background px-3 py-2 gap-2 cursor-text`}
+                    onClick={() => { setTeamAOpen(true); }}
                   >
-                    <option value="">Select Team...</option>
-                    {analytics.teamRankings.map((team, idx) => (
-                      <option key={idx} value={team.teamName}>
-                        {team.teamName} ({team.league})
-                      </option>
-                    ))}
-                  </select>
+                    <input
+                      data-testid="input-team-a"
+                      className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
+                      placeholder="Search team..."
+                      value={teamAOpen ? teamASearch : teamA}
+                      onChange={e => { setTeamASearch(e.target.value); setTeamAOpen(true); }}
+                      onFocus={() => { setTeamASearch(''); setTeamAOpen(true); }}
+                    />
+                    {teamA && (
+                      <button onClick={e => { e.stopPropagation(); setTeamA(''); setTeamASearch(''); }} className="text-muted-foreground hover:text-foreground">
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  {teamAOpen && (
+                    <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
+                      {analytics.teamRankings
+                        .filter(t => {
+                          const q = teamASearch.toLowerCase();
+                          return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
+                        })
+                        .map((t, i) => (
+                          <button
+                            key={i}
+                            data-testid={`option-team-a-${i}`}
+                            className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
+                            onMouseDown={e => { e.preventDefault(); setTeamA(t.teamName); setTeamASearch(''); setTeamAOpen(false); }}
+                          >
+                            <span>{t.teamName}</span>
+                            <span className="text-muted-foreground text-[10px]">{t.league}</span>
+                          </button>
+                        ))}
+                      {analytics.teamRankings.filter(t => { const q = teamASearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
+                        <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                
-                <div>
-                  <label className="text-xs font-mono font-bold mb-2 block">TEAM B</label>
-                  <select 
-                    value={teamB}
-                    onChange={(e) => setTeamB(e.target.value)}
-                    className="w-full p-2 border-2 border-foreground rounded-none bg-background font-mono text-sm"
-                    data-testid="select-team-b"
+
+                {/* Team B combobox */}
+                <div ref={teamBRef} className="relative">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">TEAM B</div>
+                  <div
+                    className={`flex items-center border ${teamBOpen ? 'border-foreground' : 'border-border'} bg-background px-3 py-2 gap-2 cursor-text`}
+                    onClick={() => { setTeamBOpen(true); }}
                   >
-                    <option value="">Select Team...</option>
-                    {analytics.teamRankings.map((team, idx) => (
-                      <option key={idx} value={team.teamName}>
-                        {team.teamName} ({team.league})
-                      </option>
-                    ))}
-                  </select>
+                    <input
+                      data-testid="input-team-b"
+                      className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
+                      placeholder="Search team..."
+                      value={teamBOpen ? teamBSearch : teamB}
+                      onChange={e => { setTeamBSearch(e.target.value); setTeamBOpen(true); }}
+                      onFocus={() => { setTeamBSearch(''); setTeamBOpen(true); }}
+                    />
+                    {teamB && (
+                      <button onClick={e => { e.stopPropagation(); setTeamB(''); setTeamBSearch(''); }} className="text-muted-foreground hover:text-foreground">
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  {teamBOpen && (
+                    <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
+                      {analytics.teamRankings
+                        .filter(t => {
+                          const q = teamBSearch.toLowerCase();
+                          return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
+                        })
+                        .map((t, i) => (
+                          <button
+                            key={i}
+                            data-testid={`option-team-b-${i}`}
+                            className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
+                            onMouseDown={e => { e.preventDefault(); setTeamB(t.teamName); setTeamBSearch(''); setTeamBOpen(false); }}
+                          >
+                            <span>{t.teamName}</span>
+                            <span className="text-muted-foreground text-[10px]">{t.league}</span>
+                          </button>
+                        ))}
+                      {analytics.teamRankings.filter(t => { const q = teamBSearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
+                        <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-              
-              {teamA && teamB && (() => {
+
+              {/* Results */}
+              {teamA && teamB && teamA !== teamB && (() => {
                 const teamAData = analytics.teamRankings.find(t => t.teamName === teamA);
                 const teamBData = analytics.teamRankings.find(t => t.teamName === teamB);
-                
                 if (!teamAData || !teamBData) return null;
-                
-                const winner = teamAData.eloRating > teamBData.eloRating ? teamA : 
-                               teamBData.eloRating > teamAData.eloRating ? teamB : 
-                               'TIE';
+
+                const eloTotal = teamAData.eloRating + teamBData.eloRating;
+                const eloWinner = teamAData.eloRating > teamBData.eloRating ? 'A' : teamBData.eloRating > teamAData.eloRating ? 'B' : 'TIE';
                 const eloDiff = Math.abs(teamAData.eloRating - teamBData.eloRating);
-                
+
+                const teamAWins = teamAData.wins;
+                const teamBWins = teamBData.wins;
+                const winPctA = teamAData.wins + teamAData.losses > 0 ? teamAData.wins / (teamAData.wins + teamAData.losses) : 0;
+                const winPctB = teamBData.wins + teamBData.losses > 0 ? teamBData.wins / (teamBData.wins + teamBData.losses) : 0;
+
+                const SplitBar = ({ a, b }: { a: number; b: number }) => {
+                  const total = a + b;
+                  if (total === 0) return <div className="w-full h-1.5 bg-border" />;
+                  return (
+                    <div className="flex w-full h-1.5 gap-px">
+                      <div className="h-full bg-sky-500 transition-all" style={{ width: `${(a / total) * 100}%` }} />
+                      <div className="h-full bg-amber-500 transition-all" style={{ width: `${(b / total) * 100}%` }} />
+                    </div>
+                  );
+                };
+
                 return (
-                  <div className="border-2 border-foreground rounded-none p-4 bg-muted/10">
-                    <div className="text-center mb-4">
-                      <div className="text-xs text-muted-foreground font-mono mb-1">POWER ADVANTAGE</div>
-                      <div className={`text-3xl font-mono font-bold ${
-                        winner === teamA ? 'text-green-500' : 
-                        winner === teamB ? 'text-green-500' : 
-                        'text-yellow-500'
-                      }`}>
-                        {winner === 'TIE' ? 'EVENLY MATCHED' : `FAVOR ${winner}`}
-                      </div>
+                  <div className="space-y-4">
+                    {/* Team name header */}
+                    <div className="flex justify-between items-center">
+                      <span className="font-mono text-sm font-bold text-sky-500" data-testid="h2h-team-a-name">{teamA.split(' ').pop()}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">VS</span>
+                      <span className="font-mono text-sm font-bold text-amber-500" data-testid="h2h-team-b-name">{teamB.split(' ').pop()}</span>
                     </div>
-                    
-                    <div className="grid grid-cols-2 gap-4 font-mono text-sm">
-                      <div className="text-center p-3 border-2 border-foreground rounded-none">
-                        <div className="font-bold mb-2">{teamA}</div>
-                        <div className="text-xs text-muted-foreground mb-1">ELO RATING</div>
-                        <div className="text-2xl font-bold text-blue-500">
-                          {teamAData.eloRating}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-2">RECORD</div>
-                        <div className="text-xl font-bold">{teamAData.record}</div>
-                        <div className="text-xs mt-2">
-                          <span className={`font-bold ${
-                            teamAData.eloChange > 0 ? 'text-green-500' : 
-                            teamAData.eloChange < 0 ? 'text-red-500' : 
-                            'text-muted-foreground'
-                          }`}>
-                            {teamAData.eloChange > 0 ? '+' : ''}{teamAData.eloChange} (LAST)
-                          </span>
-                        </div>
+
+                    {/* ELO Rating */}
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-sky-500' : 'text-muted-foreground'}`} data-testid="h2h-elo-a">{teamAData.eloRating}</span>
+                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">ELO RATING</span>
+                        <span className={`font-mono text-xs font-bold ${eloWinner === 'B' ? 'text-amber-500' : 'text-muted-foreground'}`} data-testid="h2h-elo-b">{teamBData.eloRating}</span>
                       </div>
-                      
-                      <div className="text-center p-3 border-2 border-foreground rounded-none">
-                        <div className="font-bold mb-2">{teamB}</div>
-                        <div className="text-xs text-muted-foreground mb-1">ELO RATING</div>
-                        <div className="text-2xl font-bold text-blue-500">
-                          {teamBData.eloRating}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-2">RECORD</div>
-                        <div className="text-xl font-bold">{teamBData.record}</div>
-                        <div className="text-xs mt-2">
-                          <span className={`font-bold ${
-                            teamBData.eloChange > 0 ? 'text-green-500' : 
-                            teamBData.eloChange < 0 ? 'text-red-500' : 
-                            'text-muted-foreground'
-                          }`}>
-                            {teamBData.eloChange > 0 ? '+' : ''}{teamBData.eloChange} (LAST)
-                          </span>
-                        </div>
-                      </div>
+                      <SplitBar a={teamAData.eloRating} b={teamBData.eloRating} />
                     </div>
-                    
-                    <div className="text-center mt-4 p-3 border-t-2 border-foreground">
-                      <div className="text-xs font-mono">
-                        {winner === 'TIE' ? (
-                          <span className="text-muted-foreground">Both teams have identical Elo ratings. No statistical edge.</span>
-                        ) : (
-                          <span>
-                            <span className="font-bold text-green-500">{winner}</span> has a{' '}
-                            <span className="font-bold text-blue-500">{eloDiff}</span> point Elo advantage
+
+                    {/* Win % */}
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className={`font-mono text-xs font-bold ${winPctA >= winPctB ? 'text-sky-500' : 'text-muted-foreground'}`} data-testid="h2h-winpct-a">{Math.round(winPctA * 100)}%</span>
+                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">WIN %</span>
+                        <span className={`font-mono text-xs font-bold ${winPctB > winPctA ? 'text-amber-500' : 'text-muted-foreground'}`} data-testid="h2h-winpct-b">{Math.round(winPctB * 100)}%</span>
+                      </div>
+                      <SplitBar a={winPctA * 100} b={winPctB * 100} />
+                    </div>
+
+                    {/* W-L Record */}
+                    <div className="flex justify-between">
+                      <span className="font-mono text-xs text-muted-foreground">{teamAData.record}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">RECORD</span>
+                      <span className="font-mono text-xs text-muted-foreground">{teamBData.record}</span>
+                    </div>
+
+                    {/* ELO change */}
+                    <div className="flex justify-between">
+                      <span className={`font-mono text-xs ${teamAData.eloChange > 0 ? 'text-green-500' : teamAData.eloChange < 0 ? 'text-red-500' : 'text-muted-foreground'}`}>
+                        {teamAData.eloChange > 0 ? '+' : ''}{teamAData.eloChange}
+                      </span>
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">ELO TREND</span>
+                      <span className={`font-mono text-xs ${teamBData.eloChange > 0 ? 'text-green-500' : teamBData.eloChange < 0 ? 'text-red-500' : 'text-muted-foreground'}`}>
+                        {teamBData.eloChange > 0 ? '+' : ''}{teamBData.eloChange}
+                      </span>
+                    </div>
+
+                    {/* Power advantage summary */}
+                    <div className="border-t border-border pt-3 text-center">
+                      <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">POWER ADVANTAGE</div>
+                      {eloWinner === 'TIE' ? (
+                        <div className="font-mono text-sm font-bold text-muted-foreground">EVENLY MATCHED</div>
+                      ) : (
+                        <div className={`font-mono text-sm font-bold ${eloWinner === 'A' ? 'text-sky-500' : 'text-amber-500'}`}>
+                          {eloWinner === 'A' ? teamA : teamB} +{eloDiff} ELO
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Head-to-head match history from DB */}
+                    {h2hLoading && (
+                      <div className="border-t border-border pt-3 font-mono text-xs text-muted-foreground text-center">Loading H2H history...</div>
+                    )}
+                    {h2hData && h2hData.total > 0 && (
+                      <div className="border-t border-border pt-3 space-y-2">
+                        <div className="flex justify-between mb-2">
+                          <span className="font-mono text-xs font-bold text-sky-500" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
+                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
+                            H2H WINS{h2hData.draws > 0 ? ` · ${h2hData.draws}D` : ''}
                           </span>
+                          <span className="font-mono text-xs font-bold text-amber-500" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
+                        </div>
+                        {(h2hData.teamAWins + h2hData.teamBWins) > 0 && (
+                          <SplitBar a={h2hData.teamAWins} b={h2hData.teamBWins} />
                         )}
+                        <div className="space-y-1 pt-1">
+                          {h2hData.recentMatches.slice(0, 5).map((m, i) => {
+                            const aWon = m.winner === 'A';
+                            const bWon = m.winner === 'B';
+                            return (
+                              <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0 text-xs font-mono" data-testid={`h2h-row-${i}`}>
+                                <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
+                                <span className="flex-1 text-center">
+                                  <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>{teamA.split(' ').pop()} {m.teamAScore}</span>
+                                  <span className="text-muted-foreground"> – </span>
+                                  <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>{m.teamBScore} {teamB.split(' ').pop()}</span>
+                                </span>
+                                <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                                  {aWon ? `${teamA.split(' ').pop()} W` : bWon ? `${teamB.split(' ').pop()} W` : 'DRAW'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
+                    )}
+                    {h2hData && h2hData.total === 0 && (
+                      <div className="border-t border-border pt-3 font-mono text-xs text-muted-foreground text-center" data-testid="h2h-no-data">
+                        No completed matches found between these teams yet
+                      </div>
+                    )}
                   </div>
                 );
               })()}
+
             </CardContent>
           </Card>
           </>}

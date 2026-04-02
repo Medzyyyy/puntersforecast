@@ -4864,6 +4864,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Head-to-Head comparison between two teams (by name)
+  app.get('/api/analytics/h2h', async (req, res) => {
+    try {
+      const { teamA: teamAName, teamB: teamBName } = req.query as { teamA?: string; teamB?: string };
+      if (!teamAName || !teamBName) {
+        return res.status(400).json({ message: 'teamA and teamB query params required' });
+      }
+
+      // Resolve team IDs
+      const [teamARow] = await db.select().from(teams).where(eq(teams.name, teamAName)).limit(1);
+      const [teamBRow] = await db.select().from(teams).where(eq(teams.name, teamBName)).limit(1);
+      if (!teamARow || !teamBRow) {
+        return res.status(404).json({ message: 'One or both teams not found' });
+      }
+
+      const teamAId = teamARow.id;
+      const teamBId = teamBRow.id;
+
+      // Fetch completed head-to-head matches between the two teams (any direction)
+      const h2hMatches = await db
+        .select({
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
+          scoreHome: matches.scoreHome,
+          scoreAway: matches.scoreAway,
+          startTime: matches.startTime,
+          league: matches.league,
+        })
+        .from(matches)
+        .where(
+          sql`((${matches.homeTeamId} = ${teamAId} AND ${matches.awayTeamId} = ${teamBId})
+            OR (${matches.homeTeamId} = ${teamBId} AND ${matches.awayTeamId} = ${teamAId}))
+            AND ${matches.status} IN ('FINAL', 'COMPLETED')
+            AND ${matches.scoreHome} IS NOT NULL`
+        )
+        .orderBy(sql`${matches.startTime} DESC`)
+        .limit(10);
+
+      let teamAWins = 0;
+      let teamBWins = 0;
+      let draws = 0;
+      const recentMatches = h2hMatches.map(m => {
+        const aIsHome = m.homeTeamId === teamAId;
+        const aScore = aIsHome ? (m.scoreHome ?? 0) : (m.scoreAway ?? 0);
+        const bScore = aIsHome ? (m.scoreAway ?? 0) : (m.scoreHome ?? 0);
+        let winner: 'A' | 'B' | 'DRAW';
+        if (aScore > bScore) { winner = 'A'; teamAWins++; }
+        else if (bScore > aScore) { winner = 'B'; teamBWins++; }
+        else { winner = 'DRAW'; draws++; }
+        return {
+          date: m.startTime,
+          teamAScore: aScore,
+          teamBScore: bScore,
+          winner,
+          league: m.league,
+        };
+      });
+
+      return res.json({
+        teamAName,
+        teamBName,
+        teamAWins,
+        teamBWins,
+        draws,
+        total: h2hMatches.length,
+        recentMatches,
+      });
+    } catch (error) {
+      console.error('[ANALYTICS H2H] Error:', error);
+      res.status(500).json({ message: 'Failed to fetch H2H data' });
+    }
+  });
+
   // Crowd vs Machine case study analytics
   app.get('/api/analytics/crowd-vs-machine', async (req, res) => {
     try {
