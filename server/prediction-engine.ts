@@ -1567,6 +1567,8 @@ function buildAFLAnalyticsGuidance(
   aflTips: AFLGameTipsResult,
   aflStandings: any[],
   aflH2H: any | null,
+  aflHomeForm: Array<{ homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string }>,
+  aflAwayForm: Array<{ homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string }>,
 ): string {
   const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
   const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
@@ -1636,7 +1638,8 @@ function buildAFLAnalyticsGuidance(
     goalsBehindNote = `Projected: ${homeTeam.name} ${homeG}.${homeB} (${homeScore}) vs ${awayTeam.name} ${awayG}.${awayB} (${awayScore})`;
   }
 
-  // Interstate travel note
+  // Interstate travel note — the TRAVELLING team is always the VISITOR at a Perth venue
+  // (Perth home: away team travels west; Perth away: home team travels east to Perth)
   const PERTH_TEAMS = ['west coast', 'fremantle', 'dockers', 'eagles'];
   const GC_TEAMS = ['gold coast', 'suns'];
   const isHomePerth = PERTH_TEAMS.some(t => homeTeam.name.toLowerCase().includes(t));
@@ -1644,12 +1647,75 @@ function buildAFLAnalyticsGuidance(
   const isHomeGC = GC_TEAMS.some(t => homeTeam.name.toLowerCase().includes(t));
   const isAwayGC = GC_TEAMS.some(t => awayTeam.name.toLowerCase().includes(t));
   let travelNote = '';
-  if ((isHomePerth || isAwayPerth) && homeAdv > 0) {
-    const travelTeam = isAwayPerth ? awayTeam.name : homeTeam.name;
-    const direction = isAwayPerth ? 'travelling east' : 'travelling west';
-    travelNote = `TRAVEL FACTOR: ${travelTeam} ${direction} — 5-hour time zone shift; Perth travel is the hardest in the AFL (fatigue + crowd isolation).`;
+  // At a Perth venue (homeAdv >= 8), the AWAY team is always the traveller flying west
+  if (homeAdv >= 8 && isHomePerth) {
+    travelNote = `TRAVEL FACTOR: ${awayTeam.name} travelling west to Perth — 5-hour time zone shift; arriving at the AFL's most isolated venue. Perth home teams have the largest home-ground advantage in the competition.`;
+  } else if (isAwayPerth && homeAdv > 0) {
+    // Perth team travelling east to play
+    travelNote = `TRAVEL FACTOR: ${awayTeam.name} (Perth) travelling east — 5-hour time zone shift disadvantage on the road; Perth teams are strongest at home.`;
   } else if (isHomeGC || isAwayGC) {
     travelNote = 'TRAVEL FACTOR: Gold Coast fixture — interstate travel involved; mid-sized crowd base.';
+  }
+
+  // AFL recent form helper: calculate W/L/D and scoring stats from last 5 results
+  type AFLRecentFormEntry = { homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string };
+  function getAFLFormBlock(teamName: string, recentMatches: AFLRecentFormEntry[]): string {
+    if (recentMatches.length === 0) return `${teamName}: No recent AFL form data available`;
+    let wins = 0, losses = 0, draws = 0;
+    let totalScored = 0, totalConceded = 0;
+    // Goals:Behinds accuracy ratio tracking (goals / (goals+behinds) = kicking accuracy %)
+    // We don't have individual goals/behinds breakdown, but can note per-game score pattern
+    const results: string[] = [];
+    for (const m of recentMatches) {
+      const hs = parseFloat(m.homeScore), as = parseFloat(m.awayScore);
+      const isHome = m.homeTeam.toLowerCase().includes(teamName.split(' ').pop()?.toLowerCase() ?? '') || m.homeTeam.toLowerCase() === teamName.toLowerCase();
+      const scored = isHome ? hs : as;
+      const conceded = isHome ? as : hs;
+      totalScored += scored;
+      totalConceded += conceded;
+      const outcome = scored > conceded ? 'W' : scored < conceded ? 'L' : 'D';
+      if (outcome === 'W') wins++;
+      else if (outcome === 'L') losses++;
+      else draws++;
+      const date = new Date(m.dateEvent).toLocaleDateString('en-AU', { month: 'short', day: 'numeric' });
+      const opp = isHome ? m.awayTeam : m.homeTeam;
+      results.push(`${outcome} ${scored.toFixed(0)}-${conceded.toFixed(0)} vs ${opp} (${date})`);
+    }
+    const n = recentMatches.length;
+    const avgScored = (totalScored / n).toFixed(1);
+    const avgConceded = (totalConceded / n).toFixed(1);
+    const formString = `${wins}W-${losses}L-${draws}D`;
+    return `${teamName} [Last ${n}]: ${formString} | Avg: ${avgScored} scored / ${avgConceded} conceded | ${results.join(', ')}`;
+  }
+
+  const homeFormBlock = getAFLFormBlock(homeTeam.name, aflHomeForm);
+  const awayFormBlock = getAFLFormBlock(awayTeam.name, aflAwayForm);
+
+  // Goals:Behinds scoring accuracy note
+  // AFL kicking accuracy ratio: goals / (goals + behinds). If we have recent avg scores,
+  // we approximate: for avg score S, a typical accuracy ratio is ~55-65%.
+  // We use the formula: goals ≈ S / (6 + behinds_per_goal) where typical G:B ≈ 12:8 → accuracy 60%
+  // If scoring avg > 90: efficient team; 70-90: average; <70: struggling
+  let scoringNote = '';
+  if (aflHomeForm.length > 0 || aflAwayForm.length > 0) {
+    const calcAvgScore = (form: AFLRecentFormEntry[], tName: string): number | null => {
+      if (form.length === 0) return null;
+      let total = 0;
+      for (const m of form) {
+        const isH = m.homeTeam.toLowerCase() === tName.toLowerCase() || m.homeTeam.toLowerCase().includes(tName.split(' ').pop()?.toLowerCase() ?? '');
+        total += parseFloat(isH ? m.homeScore : m.awayScore);
+      }
+      return total / form.length;
+    };
+    const homeAvg = calcAvgScore(aflHomeForm, homeTeam.name);
+    const awayAvg = calcAvgScore(aflAwayForm, awayTeam.name);
+    const scoreLabel = (avg: number | null): string => {
+      if (avg == null) return 'N/A';
+      if (avg >= 95) return `${avg.toFixed(1)} (high-scoring, efficient)`;
+      if (avg >= 75) return `${avg.toFixed(1)} (average scoring)`;
+      return `${avg.toFixed(1)} (low-scoring, accuracy concerns)`;
+    };
+    scoringNote = `Scoring Accuracy Context: ${homeTeam.name} avg ${scoreLabel(homeAvg)} | ${awayTeam.name} avg ${scoreLabel(awayAvg)}`;
   }
 
   return `
@@ -1673,6 +1739,11 @@ LADDER STANDINGS (${match.startTime.getFullYear()} season):
   ${formatAFLStanding(homeStanding, homeTeam.name)}
   ${formatAFLStanding(awayStanding, awayTeam.name)}
 
+RECENT FORM (last 5 completed AFL matches — Win/Loss/Draw with scores):
+  ${homeFormBlock}
+  ${awayFormBlock}
+
+${scoringNote ? `SCORING EFFICIENCY (Goals:Behinds ratio proxy — higher avg = better accuracy):\n  ${scoringNote}\n` : ''}
 VENUE PROFILE:
   ${venueProfile}
 ${travelNote ? `\n  ${travelNote}` : ''}
@@ -1688,10 +1759,11 @@ PROJECTED SCORES:
 
 AFL-SPECIFIC RULES REMINDER:
   • AFL draws ARE valid outcomes (rare but genuinely possible — include DRAW in options)
-  • Scores expressed as goals.behinds (e.g. 12.8 = 12×6 + 8 = 80 pts)
-  • Margin >30 pts = comfortable win, 10-30 pts = competitive, <10 pts = tight
+  • Scores expressed as goals.behinds (e.g. 12.8 = 12×6 + 8 = 80 pts; G×6+B = total pts)
+  • Goals:Behinds accuracy = goals / (goals+behinds); elite teams >60%, poor teams <50%
+  • Margin >30 pts = comfortable win, 10-30 pts = competitive, <10 pts = very tight
   • Finals series uses different travel/venue dynamics — neutral venues common
-  • 4 quarters of 20+ minutes each; game length varies due to stoppages (no clock stop)
+  • 4 quarters of ~20+ minutes play each; game length varies (no clock stoppage)
 ${hasOdds ? '\nBetting market odds are provided below for comparison ONLY — do not weight them over the analytics.' : '\nNo betting odds available for AFL — prediction is purely analytics-driven.'}
 =================================================================
 `;
@@ -1772,7 +1844,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1851,6 +1923,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.league === 'AFL' ? getAFLStandings(match.startTime.getFullYear()) : Promise.resolve([]),
     // AFL: H2H record for last 3 seasons
     match.league === 'AFL' ? getAFLH2H(homeTeam.name, awayTeam.name, 3) : Promise.resolve(null),
+    // AFL: recent form (last 5 completed matches per team from database)
+    match.league === 'AFL' ? getEPLRecentMatches(storage, homeTeam.id, homeTeam.name, 5, 'AFL') : Promise.resolve([]),
+    match.league === 'AFL' ? getEPLRecentMatches(storage, awayTeam.id, awayTeam.name, 5, 'AFL') : Promise.resolve([]),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -2374,7 +2449,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'MLB':
         return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, mlbHomeAdvanced, mlbAwayAdvanced);
       case 'AFL':
-        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H);
+        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? []);
       default:
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
     }
