@@ -187,7 +187,7 @@ export async function getBackfillProgress(): Promise<{
   // Count matches where BOTH teams have player stats (fully-covered matches only).
   // A match is "covered" when at least 2 distinct team_id values exist in player_game_stats
   // for that matchId, ensuring neither team's box score was skipped.
-  const fullCoverageRows = await db.execute(sql`
+  const fullCoverageResult = await db.execute(sql`
     SELECT COUNT(*) AS count
     FROM (
       SELECT pgs.match_id
@@ -199,7 +199,7 @@ export async function getBackfillProgress(): Promise<{
     ) AS fully_covered
   `);
 
-  const firstRow = fullCoverageRows[0];
+  const firstRow = fullCoverageResult.rows[0];
   const rawCount = firstRow && typeof firstRow === 'object' && 'count' in firstRow
     ? firstRow.count
     : null;
