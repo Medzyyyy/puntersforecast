@@ -19,6 +19,7 @@
 import { db } from "../../db";
 import { playerGameStats, matches, playerImpact } from "../../../shared/schema";
 import { eq, and, desc, inArray, or, sql } from "drizzle-orm";
+import { getTeamPlayerImpacts } from "./player-impact-calculator";
 
 export type PatternType = 'hot' | 'cold' | 'btb_decline' | 'btb_boost' | 'home_boost' | 'home_decline' | 'away_boost' | 'away_decline';
 export type StatType = 'points' | 'rebounds' | 'assists' | 'threes';
@@ -149,36 +150,55 @@ async function fetchTeamPointsAllowed(teamId: string): Promise<number> {
 }
 
 /**
- * Get player importance rating (1-10 scale, matching the formula used in routes.ts).
- * Returns null if no playerImpact record found.
+ * Build a name→importanceRating map for a team using box score data.
+ * Uses getTeamPlayerImpacts() (reads playerGameStats) as the primary source,
+ * falling back to the playerImpact table if box scores are unavailable.
  */
-async function fetchPlayerImportance(playerName: string, teamId: string): Promise<number | null> {
+async function buildImportanceMap(teamId: string): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+
+  // Primary: compute from box score data (playerGameStats)
+  try {
+    const metrics = await getTeamPlayerImpacts(teamId);
+    for (const m of metrics) {
+      const importanceRating = Math.min(10, Math.max(1,
+        Math.round(
+          (m.avgMinutes / 40) * 6.0 +
+          Math.max(m.estimatedBPM * 0.35, 0)
+        )
+      ));
+      map.set(m.playerName.toLowerCase().trim(), importanceRating);
+    }
+    if (map.size > 0) return map;
+  } catch { /* fall through */ }
+
+  // Fallback: playerImpact table (legacy, may be empty)
   try {
     const rows = await db
       .select({
+        playerName: playerImpact.playerName,
         projectedMinutes: playerImpact.projectedMinutes,
         impactNetPer100: playerImpact.impactNetPer100,
       })
       .from(playerImpact)
-      .where(
-        and(
-          sql`lower(${playerImpact.playerName}) like ${`%${playerName.toLowerCase()}%`}`,
-          eq(playerImpact.teamId, teamId)
-        )
-      )
+      .where(eq(playerImpact.teamId, teamId))
       .orderBy(desc(playerImpact.gameDate))
-      .limit(1);
+      .limit(20);
 
-    if (rows.length === 0) return null;
-    const p = rows[0];
-    const minutes = p.projectedMinutes ?? 0;
-    const netDelta = p.impactNetPer100 ?? 0;
-    return Math.min(10, Math.max(1,
-      Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
-    ));
-  } catch {
-    return null;
-  }
+    for (const p of rows) {
+      const key = p.playerName.toLowerCase().trim();
+      if (!map.has(key)) {
+        const minutes = p.projectedMinutes ?? 0;
+        const netDelta = p.impactNetPer100 ?? 0;
+        const rating = Math.min(10, Math.max(1,
+          Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
+        ));
+        map.set(key, rating);
+      }
+    }
+  } catch { /* ignore */ }
+
+  return map;
 }
 
 function getStat(row: RawPlayerGameRow, stat: StatType): number {
@@ -473,24 +493,22 @@ export async function getPlayerPropSignals(
 
     /**
      * Select top players:
-     * 1. Prefer players with playerImpact importance >= 6
-     * 2. Fall back to avg points >= 10 if no playerImpact record
+     * 1. Prefer players with computed importance >= 6 (from box scores via buildImportanceMap)
+     * 2. Fall back to avg points >= 10 if no importance record
      * 3. Take top 5 by importance rating (or avg points)
      */
-    const getTopPlayers = async (
+    const getTopPlayers = (
       players: Map<string, RawPlayerGameRow[]>,
-      teamId: string,
+      importanceMap: Map<string, number>,
       topN = 5
-    ): Promise<string[]> => {
-      const withImportance = await Promise.all(
-        Array.from(players.entries())
-          .filter(([, rows]) => avg(rows.map(r => r.points)) >= 5)
-          .map(async ([name, rows]) => {
-            const importance = await fetchPlayerImportance(name, teamId);
-            const avgPts = avg(rows.map(r => r.points));
-            return { name, importance, avgPts };
-          })
-      );
+    ): string[] => {
+      const withImportance = Array.from(players.entries())
+        .filter(([, rows]) => avg(rows.map(r => r.points)) >= 5)
+        .map(([name, rows]) => {
+          const importance = importanceMap.get(name.toLowerCase().trim()) ?? null;
+          const avgPts = avg(rows.map(r => r.points));
+          return { name, importance, avgPts };
+        });
 
       const qualified = withImportance
         .filter(p => {
@@ -505,7 +523,7 @@ export async function getPlayerPropSignals(
         .slice(0, topN)
         .map(p => p.name);
 
-      // If nothing passes importance filter, fall back to top-5 by avgPts
+      // If nothing passes importance filter, fall back to top-N by avgPts
       if (qualified.length === 0) {
         return Array.from(players.entries())
           .map(([name, rows]) => ({ name, avgPts: avg(rows.map(r => r.points)) }))
@@ -518,10 +536,14 @@ export async function getPlayerPropSignals(
       return qualified;
     };
 
-    const [homeTopPlayers, awayTopPlayers] = await Promise.all([
-      getTopPlayers(homePlayers, homeTeamId),
-      getTopPlayers(awayPlayers, awayTeamId),
+    // Pre-fetch importance maps for both teams once (uses box score data from playerGameStats)
+    const [homeImportanceMap, awayImportanceMap] = await Promise.all([
+      buildImportanceMap(homeTeamId),
+      buildImportanceMap(awayTeamId),
     ]);
+
+    const homeTopPlayers = getTopPlayers(homePlayers, homeImportanceMap);
+    const awayTopPlayers = getTopPlayers(awayPlayers, awayImportanceMap);
 
     /**
      * Analyze patterns for all top players on a team.
