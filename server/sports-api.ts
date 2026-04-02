@@ -568,6 +568,8 @@ export async function syncAFLMatches(): Promise<number> {
       const squiggleAway = teamMap.get(game.ateamid);
       const homeTeamName = game.hteam;
       const awayTeamName = game.ateam;
+      // Skip games with no team names (e.g. unscheduled finals with TBD opponents)
+      if (!homeTeamName || !awayTeamName) continue;
       const homeAbbrev = squiggleHome?.abbrev ?? homeTeamName.substring(0, 3).toUpperCase();
       const awayAbbrev = squiggleAway?.abbrev ?? awayTeamName.substring(0, 3).toUpperCase();
 

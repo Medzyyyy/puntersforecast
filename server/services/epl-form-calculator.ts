@@ -17,7 +17,8 @@ export async function getEPLRecentMatches(
   storage: IStorage,
   teamId: string,
   teamName: string,
-  limit: number = 5
+  limit: number = 5,
+  league: string = 'EPL'
 ): Promise<RecentMatch[]> {
   try {
     const allMatches = await storage.getMatches();
@@ -39,7 +40,7 @@ export async function getEPLRecentMatches(
     const teamMatches = allMatches
       .filter(m => 
         (m.homeTeamId === teamId || m.awayTeamId === teamId) && 
-        m.league === 'EPL' &&
+        m.league === league &&
         m.status === 'FINAL' &&
         m.scoreHome !== null &&
         m.scoreAway !== null

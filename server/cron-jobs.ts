@@ -89,13 +89,15 @@ export async function hourlyPredictionGeneration() {
     await syncAFLMatches();
 
     // Find scheduled games within prediction window
-    // Different windows per sport: NFL gets 72h (sparse schedule), others get 16h
+    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), others get 16h
     const currentTime = now.getTime();
     const DEFAULT_WINDOW_HOURS = 16;
-    const NFL_WINDOW_HOURS = 72; // NFL games are sparse (Thu/Sun/Mon only)
+    const NFL_WINDOW_HOURS = 72;  // NFL games are sparse (Thu/Sun/Mon only)
+    const AFL_WINDOW_HOURS = 168; // AFL rounds span Thu-Sun, next round always ~7 days away
     
     const defaultWindowMs = DEFAULT_WINDOW_HOURS * 60 * 60 * 1000;
     const nflWindowMs = NFL_WINDOW_HOURS * 60 * 60 * 1000;
+    const aflWindowMs = AFL_WINDOW_HOURS * 60 * 60 * 1000;
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
@@ -104,8 +106,10 @@ export async function hourlyPredictionGeneration() {
         const matchTime = new Date(match.startTime).getTime();
         const timeUntilMatch = matchTime - currentTime;
         
-        // Use longer window for NFL since games are less frequent
-        const windowMs = match.league === 'NFL' ? nflWindowMs : defaultWindowMs;
+        // Use sport-appropriate prediction windows
+        let windowMs = defaultWindowMs;
+        if (match.league === 'NFL') windowMs = nflWindowMs;
+        if (match.league === 'AFL') windowMs = aflWindowMs;
         
         // Only predict matches that:
         // 1. Haven't started yet (matchTime >= currentTime)
@@ -114,7 +118,7 @@ export async function hourlyPredictionGeneration() {
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (NFL: ${NFL_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (AFL: ${AFL_WINDOW_HOURS}h, NFL: ${NFL_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
 
     const matchIdsNeedingPredictions = [];
     
@@ -991,4 +995,16 @@ export function initializeCronJobs() {
   console.log("[CRON] Scheduled: Phase 1/2 multiplier freeze daily at 00:05 ET");
 
   console.log("[CRON] All cron jobs initialized successfully");
+
+  // Run a full sync + prediction generation at startup so all sports (including AFL)
+  // have fresh matches and predictions without waiting for the first hourly cron tick.
+  setTimeout(async () => {
+    try {
+      console.log("[CRON] Startup: running initial sync and prediction generation...");
+      await hourlyPredictionGeneration();
+      console.log("[CRON] Startup: initial sync complete");
+    } catch (err) {
+      console.error("[CRON] Startup sync failed:", err);
+    }
+  }, 5000);
 }

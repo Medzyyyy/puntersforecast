@@ -1421,8 +1421,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       case 'NFL':
         return getNFLRecentMatches(teamName, limit);
       default:
-        // EPL, MLB use database matches  
-        return getEPLRecentMatches(storage, teamId, teamName, limit);
+        // EPL, MLB, AFL and others use database matches — pass the league so only
+        // same-sport matches are returned (avoids EPL hardcode for AFL teams)
+        return getEPLRecentMatches(storage, teamId, teamName, limit, league);
     }
   };
   
