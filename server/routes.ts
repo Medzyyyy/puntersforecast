@@ -5550,8 +5550,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           getTeamSeasonStatsFromDB(match.homeTeamId),
           getTeamSeasonStatsFromDB(match.awayTeamId),
         ]);
-        homeForm = hf.form; homeWins = hf.wins; homeLosses = hf.losses;
-        awayForm = af.form; awayWins = af.wins; awayLosses = af.losses;
+        homeForm = hf.form;
+        awayForm = af.form;
+        // Use full-season totals for WIN RECORD (not just the last-5 window)
+        homeWins = hs.homeWins + hs.awayWins;
+        homeLosses = hs.homeLosses + hs.awayLosses;
+        awayWins = as_.homeWins + as_.awayWins;
+        awayLosses = as_.homeLosses + as_.awayLosses;
         // Use season-long form for streak (not just the 5-game window)
         homeStreakForm = hs.streakForm;
         awayStreakForm = as_.streakForm;
