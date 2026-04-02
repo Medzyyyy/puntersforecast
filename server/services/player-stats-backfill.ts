@@ -184,17 +184,22 @@ export async function getBackfillProgress(): Promise<{
   
   const totalCompleted = Number(totalResult?.count || 0);
   
-  // Count matches with player stats
-  const matchesWithStats = await db
-    .selectDistinct({ matchId: playerGameStats.matchId })
-    .from(playerGameStats)
-    .innerJoin(matches, eq(matches.id, playerGameStats.matchId))
-    .where(and(
-      eq(matches.league, "NBA"),
-      eq(matches.status, "FINAL")
-    ));
-  
-  const withPlayerStats = matchesWithStats.length;
+  // Count matches where BOTH teams have player stats (fully-covered matches only).
+  // A match is "covered" when at least 2 distinct team_id values exist in player_game_stats
+  // for that matchId, ensuring neither team's box score was skipped.
+  const [fullCoverageResult] = await db.execute(sql`
+    SELECT COUNT(*) AS count
+    FROM (
+      SELECT pgs.match_id
+      FROM player_game_stats pgs
+      INNER JOIN matches m ON m.id = pgs.match_id
+      WHERE m.league = 'NBA' AND m.status = 'FINAL'
+      GROUP BY pgs.match_id
+      HAVING COUNT(DISTINCT pgs.team_id) >= 2
+    ) AS fully_covered
+  `);
+
+  const withPlayerStats = Number((fullCoverageResult as any)?.count || 0);
   const withoutPlayerStats = totalCompleted - withPlayerStats;
   const coverage = totalCompleted > 0 ? (withPlayerStats / totalCompleted) * 100 : 0;
   

@@ -73,8 +73,57 @@ async function fetchSchedule(sport: string, league: string, espnId: string): Pro
 }
 
 /**
+ * Fetch authoritative W/L/T records for all teams in a league from the ESPN standings endpoint.
+ * Returns a Map of ESPN team ID → { wins, losses, ties }.
+ * This is the primary source for win-loss records; schedule events are used only for
+ * per-game stats (PF/PA, home/away split, recent form).
+ */
+async function fetchStandingsRecords(sport: string, league: string): Promise<Map<string, { wins: number; losses: number; ties: number }>> {
+  const result = new Map<string, { wins: number; losses: number; ties: number }>();
+  try {
+    // The site.web.api.espn.com endpoint returns structured standings with wins/losses stats.
+    // site.api.espn.com/standings only returns a fullViewLink stub for this path.
+    const url = `https://site.web.api.espn.com/apis/v2/sports/${sport}/${league}/standings?seasontype=2`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return result;
+    const data: any = await res.json();
+    const groups: any[] = data?.children ?? [data];
+    for (const group of groups) {
+      const entries: any[] = group?.standings?.entries ?? [];
+      for (const entry of entries) {
+        const teamId: string = entry?.team?.id;
+        if (!teamId) continue;
+        let wins = 0, losses = 0, ties = 0;
+        for (const stat of (entry?.stats ?? [])) {
+          if (stat.name === 'wins') wins = Number(stat.value ?? 0);
+          else if (stat.name === 'losses') losses = Number(stat.value ?? 0);
+          else if (stat.name === 'ties') ties = Number(stat.value ?? 0);
+        }
+        result.set(teamId, { wins, losses, ties });
+      }
+    }
+  } catch {
+    // Fall through — callers use schedule recordSummary as fallback
+  }
+  return result;
+}
+
+// Cache standings for 30 minutes (changes slowly; lighter than per-team schedule calls)
+const fetchNBAStandingsRecords = memoizee(
+  () => fetchStandingsRecords('basketball', 'nba'),
+  { maxAge: 30 * 60 * 1000, promise: true }
+);
+const fetchNFLStandingsRecords = memoizee(
+  () => fetchStandingsRecords('football', 'nfl'),
+  { maxAge: 30 * 60 * 1000, promise: true }
+);
+
+/**
  * Parse an ESPN recordSummary string ("60-16" or "8-9-0") into wins/losses/ties.
- * Returns null if the string cannot be parsed.
+ * Used as a fallback when the standings endpoint is unavailable.
  */
 function parseRecordSummary(summary: string | null): { wins: number; losses: number; ties: number } | null {
   if (!summary) return null;
@@ -98,14 +147,21 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     ?? NBA_TEAM_ESPN_ID[teamName.replace(/^Los Angeles\b/, 'LA')];
   if (!espnId) return null;
 
-  const scheduleResult = await fetchSchedule('basketball', 'nba', espnId);
+  // Fetch schedule (for per-game PF/PA, home/away split, recent form) and standings
+  // (for authoritative W/L) in parallel to minimise latency.
+  const [scheduleResult, standingsMap] = await Promise.all([
+    fetchSchedule('basketball', 'nba', espnId),
+    fetchNBAStandingsRecords(),
+  ]);
   if (!scheduleResult) return null;
 
   const { events, recordSummary } = scheduleResult;
 
-  // Use ESPN's authoritative season record directly (avoids stale-cache issues
-  // or edge cases where completed-game flags differ from the official standings)
-  const officialRecord = parseRecordSummary(recordSummary);
+  // Primary W/L source: ESPN standings endpoint (updated by ESPN directly).
+  // Secondary: schedule endpoint's recordSummary field.
+  // Tertiary: count wins/losses from completed schedule events.
+  const standingsRecord = standingsMap.get(espnId) ?? parseRecordSummary(recordSummary);
+  const officialRecord = standingsRecord;
 
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
@@ -208,13 +264,19 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
   const espnId = NFL_TEAM_ESPN_ID[teamName];
   if (!espnId) return null;
 
-  const scheduleResult = await fetchSchedule('football', 'nfl', espnId);
+  // Fetch schedule (for per-game PF/PA, home/away split, recent form) and standings
+  // (for authoritative W/L/T) in parallel to minimise latency.
+  const [scheduleResult, standingsMap] = await Promise.all([
+    fetchSchedule('football', 'nfl', espnId),
+    fetchNFLStandingsRecords(),
+  ]);
   if (!scheduleResult) return null;
 
   const { events, recordSummary } = scheduleResult;
 
-  // Use ESPN's authoritative season record (W-L-T from standings)
-  const officialRecord = parseRecordSummary(recordSummary);
+  // Primary W/L/T source: ESPN standings endpoint.
+  // Secondary: schedule endpoint's recordSummary field.
+  const officialRecord = standingsMap.get(espnId) ?? parseRecordSummary(recordSummary);
 
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
