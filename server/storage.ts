@@ -1752,7 +1752,6 @@ export class DatabaseStorage implements IStorage {
         .innerJoin(matches, eq(pointsLedger.matchId, matches.id))
         .where(eq(matches.league, league))
         .groupBy(pointsLedger.userId, users.username, users.rank, users.subscriptionStatus)
-        .having(sql`SUM(${pointsLedger.delta}) > 0`)
         .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
         .limit(1);
 
