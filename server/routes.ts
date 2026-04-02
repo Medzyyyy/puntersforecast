@@ -6099,6 +6099,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Player prop signals for a match (NBA-only)
+  app.get('/api/matches/:matchId/player-props', async (req, res) => {
+    try {
+      const { matchId } = req.params;
+      const match = await storage.getMatch(matchId);
+      if (!match) return res.status(404).json({ message: 'Match not found' });
+
+      if (match.league !== 'NBA') {
+        return res.json({
+          league: match.league,
+          hasData: false,
+          message: 'Player prop signals are only available for NBA games',
+          activeSignals: [],
+          homePatterns: [],
+          awayPatterns: [],
+        });
+      }
+
+      const { getPlayerPropSignals } = await import('./services/ml/player-prop-patterns');
+      const startTime = match.startTime ? new Date(match.startTime) : new Date();
+      const signals = await getPlayerPropSignals(
+        match.homeTeamId,
+        match.awayTeamId,
+        (await storage.getTeam(match.homeTeamId))?.name || '',
+        (await storage.getTeam(match.awayTeamId))?.name || '',
+        startTime,
+      );
+
+      return res.json({
+        league: match.league,
+        hasData: signals.activeSignals.length > 0,
+        activeSignals: signals.activeSignals.slice(0, 8),
+        homePatterns: signals.homePatterns.patterns.slice(0, 6),
+        awayPatterns: signals.awayPatterns.patterns.slice(0, 6),
+      });
+    } catch (error) {
+      console.error('Error fetching player prop signals:', error);
+      res.status(500).json({ message: 'Failed to fetch player prop signals' });
+    }
+  });
+
   app.get('/api/matches/:matchId/player-stats', async (req, res) => {
     try {
       const { matchId } = req.params;

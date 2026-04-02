@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { ArrowLeft, Activity, TrendingUp, AlertTriangle, Users, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowLeft, Activity, TrendingUp, AlertTriangle, Users, ChevronDown, ChevronUp, Flame, Thermometer, Zap, Wind } from "lucide-react";
 import { format } from "date-fns";
 
 interface OverviewData {
@@ -117,6 +117,30 @@ interface OverviewData {
   } | null;
 }
 
+interface PropSignal {
+  playerName: string;
+  teamSide: 'home' | 'away';
+  statType: string;
+  patternType: string;
+  seasonAvg: number;
+  contextAvg: number;
+  pctChange: number;
+  sampleSize: number;
+  patternLabel: string;
+  tonightNote: string;
+  direction: 'helps_home' | 'helps_away';
+  recencyScore: number;
+}
+
+interface PlayerPropsData {
+  league: string;
+  hasData: boolean;
+  message?: string;
+  activeSignals: PropSignal[];
+  homePatterns: PropSignal[];
+  awayPatterns: PropSignal[];
+}
+
 function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = false }: {
   homeValue: number;
   awayValue: number;
@@ -215,6 +239,12 @@ export default function MatchDetail() {
       return r.json() as Promise<OverviewData>;
     }),
     enabled: !!matchId,
+  });
+
+  const { data: playerPropsData } = useQuery<PlayerPropsData>({
+    queryKey: ['/api/matches', matchId, 'player-props'],
+    queryFn: () => fetch(`/api/matches/${matchId}/player-props`).then(r => r.json()),
+    enabled: !!matchId && data?.match.league === 'NBA',
   });
 
   if (isLoading) {
@@ -653,6 +683,18 @@ export default function MatchDetail() {
                 );
               })()}
 
+              {/* Projected Score — from The Machine */}
+              {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
+                <div data-testid="mlb-projected-score">
+                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROJECTED SCORE</div>
+                  <div className="flex justify-between items-center">
+                    <span className="font-mono text-xs font-bold" data-testid="mlb-projected-away">{match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground tracking-widest">vs</span>
+                    <span className="font-mono text-xs font-bold" data-testid="mlb-projected-home">{match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}</span>
+                  </div>
+                </div>
+              )}
+
               {/* Statcast / Advanced Stats — collapsible */}
               {(mlbEnrichment.savant.home || mlbEnrichment.savant.away) && (
                 <div data-testid="mlb-savant-stats">
@@ -875,7 +917,18 @@ export default function MatchDetail() {
                   </div>
                 )}
 
-                {/* H2H Record */}
+                {/* Projected Score — from The Machine */}
+                {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
+                  <div data-testid="afl-projected-score">
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROJECTED SCORE</div>
+                    <div className="flex justify-between items-center">
+                      <span className="font-mono text-xs font-bold" data-testid="afl-projected-away">{match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">vs</span>
+                      <span className="font-mono text-xs font-bold" data-testid="afl-projected-home">{match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}</span>
+                    </div>
+                  </div>
+                )}
+
                 {aflEnrichment.h2h && aflEnrichment.h2h.gamesConsidered > 0 && (
                   <div data-testid="afl-h2h">
                     <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">
@@ -1052,6 +1105,51 @@ export default function MatchDetail() {
                   </div>
                 )}
               </div>
+
+              {/* Player Prop Signals — NBA only */}
+              {playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
+                <div data-testid="player-prop-signals">
+                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest flex items-center gap-1.5">
+                    <Zap className="w-3 h-3" />
+                    PLAYER PROP SIGNALS
+                  </div>
+                  <div className="space-y-1.5">
+                    {playerPropsData.activeSignals.map((signal, i) => {
+                      const isHot = signal.patternType === 'hot' || signal.patternType === 'home_boost' || signal.patternType === 'away_boost' || signal.patternType === 'btb_boost';
+                      const isCold = signal.patternType === 'cold' || signal.patternType === 'home_decline' || signal.patternType === 'away_decline' || signal.patternType === 'btb_decline';
+                      const Icon = isHot ? Flame : isCold ? Wind : Activity;
+                      const signalColor = isHot ? 'text-orange-500' : isCold ? 'text-blue-400' : 'text-muted-foreground';
+                      const pctAbs = Math.abs(signal.pctChange * 100);
+                      const statLabel = signal.statType === 'points' ? 'PTS' : signal.statType === 'rebounds' ? 'REB' : signal.statType === 'assists' ? 'AST' : 'TPM';
+                      return (
+                        <div
+                          key={`${signal.playerName}-${i}`}
+                          className="flex items-center gap-2 p-2 border border-border"
+                          data-testid={`prop-signal-${i}`}
+                        >
+                          <Icon className={`w-3 h-3 shrink-0 ${signalColor}`} />
+                          <div className="flex-1 min-w-0">
+                            <span className="font-mono font-bold text-xs">{signal.playerName}</span>
+                            <span className="font-mono text-xs text-muted-foreground ml-1.5">{signal.patternLabel}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[10px] text-muted-foreground">{statLabel}</span>
+                            <span className={`font-mono text-xs font-bold ${signalColor}`}>
+                              {signal.contextAvg.toFixed(1)}
+                              <span className="text-muted-foreground font-normal text-[10px] ml-0.5">
+                                ({isHot ? '+' : '-'}{pctAbs.toFixed(0)}%)
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="font-mono text-[10px] text-muted-foreground mt-1.5">
+                    {playerPropsData.activeSignals.length} active signal{playerPropsData.activeSignals.length !== 1 ? 's' : ''} · season avg → context avg · factored into The Machine's verdict
+                  </p>
+                </div>
+              )}
 
               {/* Machine accuracy per team */}
               {(comparison.home.machineAccuracy || comparison.away.machineAccuracy) && (
