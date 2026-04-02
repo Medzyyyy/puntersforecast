@@ -1356,30 +1356,26 @@ export function registerAdminRoutes(app: Express) {
   });
 
   /**
-   * POST /api/admin/backfill-season
-   * Backfill current-season match data for a sport and rebuild Elo ratings.
+   * POST /api/admin/backfill-historical/:sport
+   * Backfill current-season match data for AFL, NFL, or MLB and rebuild Elo ratings.
+   * Also runs backfillTeamMemories for richer AI context.
    *
-   * Body: { league: "AFL" | "NFL" | "EPL" | "MLB" }
-   *
-   * The sync runs in the background — responds immediately.
+   * Supported sports: AFL, NFL, MLB
+   * Runs in the background — responds immediately.
    * Progress is visible in server logs.
    */
-  app.post("/api/admin/backfill-season", isAuthenticated, requireAdmin, async (req: any, res) => {
-    const schema = z.object({
-      league: z.enum(["AFL", "NFL", "EPL", "MLB"]),
-    });
-
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: "Invalid league. Use AFL, NFL, EPL, or MLB." });
+  app.post("/api/admin/backfill-historical/:sport", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+    const sport = (req.params.sport || "").toUpperCase();
+    const allowed = ["AFL", "NFL", "MLB"];
+    if (!allowed.includes(sport)) {
+      return res.status(400).json({ error: `Invalid sport. Use one of: ${allowed.join(", ")}` });
     }
-
-    const { league } = parsed.data;
 
     // Respond immediately — backfill runs in background
     res.json({
       success: true,
-      message: `Backfill started for ${league}. Check server logs for progress. This may take 1-3 minutes.`,
+      sport,
+      message: `Backfill started for ${sport}. Check server logs for progress. This may take 1–3 minutes.`,
     });
 
     // Fire-and-forget background task
@@ -1388,48 +1384,40 @@ export function registerAdminRoutes(app: Express) {
         const {
           syncAFLMatches,
           syncNFLMatches,
-          syncEPLMatches,
           syncMLBMatches,
-        } = await import("../sports-api");
+        } = await import("./sports-api");
         const { buildEloFromMatches } = await import("./services/ml/elo-engine");
+        const { backfillTeamMemories } = await import("./services/memory-backfill");
 
-        console.log(`[BACKFILL] Starting ${league} season backfill...`);
+        console.log(`[BACKFILL] Starting ${sport} season backfill...`);
 
         let matchesSynced = 0;
 
-        if (league === "AFL") {
+        if (sport === "AFL") {
           // Squiggle API fetches the whole current year in one call
-          matchesSynced = await syncAFLMatches();
+          matchesSynced = await backfillAFLSeason();
 
-        } else if (league === "NFL") {
+        } else if (sport === "NFL") {
           // NFL 2024 season: Sep 5, 2024 → Feb 9, 2025
-          const dates = generateDateRange("2024-09-05", "2025-02-09");
-          console.log(`[BACKFILL] NFL: syncing ${dates.length} dates...`);
-          matchesSynced = await syncNFLMatches(dates);
+          matchesSynced = await backfillNFLSeason(2024);
 
-        } else if (league === "EPL") {
-          // EPL 2024-25 season: Aug 16, 2024 → today
-          const today = new Date().toISOString().split("T")[0];
-          const dates = generateDateRange("2024-08-16", today);
-          console.log(`[BACKFILL] EPL: syncing ${dates.length} dates...`);
-          matchesSynced = await syncEPLMatches(dates);
-
-        } else if (league === "MLB") {
+        } else if (sport === "MLB") {
           // MLB 2025 season: Mar 20, 2025 → today
-          const today = new Date().toISOString().split("T")[0];
-          const dates = generateDateRange("2025-03-20", today);
-          console.log(`[BACKFILL] MLB: syncing ${dates.length} dates...`);
-          matchesSynced = await syncMLBMatches(dates);
+          matchesSynced = await backfillMLBSeason(2025);
         }
 
-        console.log(`[BACKFILL] ${league}: synced ${matchesSynced} matches. Now rebuilding Elo...`);
+        console.log(`[BACKFILL] ${sport}: synced ${matchesSynced} matches. Rebuilding Elo...`);
 
-        const eloMatches = await buildEloFromMatches(league);
+        const eloCount = await buildEloFromMatches(sport);
 
-        console.log(`[BACKFILL] ${league} complete — ${matchesSynced} matches synced, ${eloMatches} Elo snapshots built.`);
+        console.log(`[BACKFILL] ${sport}: ${eloCount} Elo snapshots built. Backfilling team memories...`);
+
+        const memoriesCount = await backfillTeamMemories(sport as "AFL" | "NFL" | "MLB" | "NBA" | "EPL");
+
+        console.log(`[BACKFILL] ${sport} complete — ${matchesSynced} matches, ${eloCount} Elo rows, ${memoriesCount} memories.`);
 
       } catch (err: any) {
-        console.error(`[BACKFILL] Error during ${league} backfill:`, err?.message ?? err);
+        console.error(`[BACKFILL] Error during ${sport} backfill:`, err?.message ?? err);
       }
     });
   });
@@ -1439,9 +1427,9 @@ export function registerAdminRoutes(app: Express) {
    * Re-compute Elo ratings from existing DB matches (no API sync).
    * Useful after match data is already present but Elo is stale.
    *
-   * Body: { league: "AFL" | "NFL" | "EPL" | "MLB" | "NBA" }
+   * Body: { league: "AFL" | "NFL" | "MLB" | "NBA" | "EPL" }
    */
-  app.post("/api/admin/rebuild-elo", isAuthenticated, requireAdmin, async (req: any, res) => {
+  app.post("/api/admin/rebuild-elo", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
     const schema = z.object({
       league: z.enum(["AFL", "NFL", "EPL", "MLB", "NBA"]),
     });
@@ -1465,6 +1453,45 @@ export function registerAdminRoutes(app: Express) {
       }
     });
   });
+}
+
+// ─── Per-sport historical backfill helpers ─────────────────────────────────
+
+/**
+ * Backfill AFL current season (Squiggle API fetches the full year in one call).
+ */
+async function backfillAFLSeason(): Promise<number> {
+  const { syncAFLMatches } = await import("./sports-api");
+  return syncAFLMatches();
+}
+
+/**
+ * Backfill NFL regular season + playoffs for the given season year.
+ * e.g. year=2024 covers the 2024-25 season (Sep 2024 – Feb 2025).
+ */
+async function backfillNFLSeason(year: number): Promise<number> {
+  const { syncNFLMatches } = await import("./sports-api");
+  const start = `${year}-09-01`;
+  const end   = `${year + 1}-02-15`; // through Super Bowl
+  const dates = generateDateRange(start, end);
+  console.log(`[BACKFILL] NFL ${year}: syncing ${dates.length} dates (${start} → ${end})...`);
+  return syncNFLMatches(dates);
+}
+
+/**
+ * Backfill MLB season for the given calendar year.
+ * e.g. year=2025 covers Mar 20, 2025 → today (or end of World Series).
+ */
+async function backfillMLBSeason(year: number): Promise<number> {
+  const { syncMLBMatches } = await import("./sports-api");
+  const start = `${year}-03-20`;
+  const today = new Date().toISOString().split("T")[0];
+  // Cap end at Oct 31 for completed seasons; use today if still in-season
+  const seasonEnd = `${year}-10-31`;
+  const end = today < seasonEnd ? today : seasonEnd;
+  const dates = generateDateRange(start, end);
+  console.log(`[BACKFILL] MLB ${year}: syncing ${dates.length} dates (${start} → ${end})...`);
+  return syncMLBMatches(dates);
 }
 
 /**

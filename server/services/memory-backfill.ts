@@ -24,7 +24,7 @@ interface BackfillMemory {
  * Uses ESPN game summaries + scores to generate memories for both teams
  */
 export async function backfillTeamMemories(
-  league: "NBA" | "EPL" | "NFL" | "MLB",
+  league: "NBA" | "EPL" | "NFL" | "MLB" | "AFL",
   limitPerTeam: number = 5
 ): Promise<number> {
   console.log(`[MEMORY-BACKFILL] Starting backfill for ${league} teams (${limitPerTeam} games each)`);

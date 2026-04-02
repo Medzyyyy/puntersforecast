@@ -294,10 +294,10 @@ export default function Admin() {
     onError: (err: any) => toast({ title: 'AFL sync failed', description: err.message, variant: 'destructive' }),
   });
 
-  const [backfillLeague, setBackfillLeague] = useState<'AFL' | 'NFL' | 'EPL' | 'MLB'>('AFL');
+  const [backfillLeague, setBackfillLeague] = useState<'AFL' | 'NFL' | 'MLB'>('AFL');
   const backfillSeasonMutation = useMutation({
-    mutationFn: async (league: string) => {
-      const res = await apiRequest('POST', '/api/admin/backfill-season', { league });
+    mutationFn: async (sport: string) => {
+      const res = await apiRequest('POST', `/api/admin/backfill-historical/${sport}`, {});
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error || 'Backfill failed');
@@ -758,7 +758,7 @@ export default function Admin() {
                 <div className="space-y-0.5">
                   <p className="font-mono text-sm font-semibold">Backfill Season Matches + Elo</p>
                   <p className="text-xs text-muted-foreground font-mono">
-                    Syncs all completed matches for the current season from external APIs, then rebuilds Elo ratings from scratch for that league. Runs in the background — check server logs for progress.
+                    Syncs all completed matches for the current season (AFL/NFL/MLB), rebuilds Elo ratings from scratch, then generates team performance memories. Runs in background — check server logs.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -772,7 +772,6 @@ export default function Admin() {
                     <SelectContent>
                       <SelectItem value="AFL">AFL</SelectItem>
                       <SelectItem value="NFL">NFL</SelectItem>
-                      <SelectItem value="EPL">EPL</SelectItem>
                       <SelectItem value="MLB">MLB</SelectItem>
                     </SelectContent>
                   </Select>
