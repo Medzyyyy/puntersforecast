@@ -1006,5 +1006,31 @@ export function initializeCronJobs() {
     } catch (err) {
       console.error("[CRON] Startup sync failed:", err);
     }
+
+    // Bootstrap ELO for any sport that has completed matches but no ELO rows.
+    // This handles first-boot and post-deploy scenarios where ELO wasn't seeded yet.
+    try {
+      const { buildEloFromMatches } = await import("./services/ml/elo-engine");
+      const { pool } = await import("./db");
+
+      const SPORTS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+      for (const sport of SPORTS) {
+        const { rows } = await pool.query<{ cnt: string }>(
+          `SELECT COUNT(ted.id) AS cnt
+           FROM team_elo_daily ted
+           JOIN teams t ON t.id = ted.team_id
+           WHERE t.league = $1`,
+          [sport]
+        );
+        const eloCount = Number(rows[0]?.cnt ?? 0);
+        if (eloCount === 0) {
+          console.log(`[CRON] Startup: no ELO rows found for ${sport}, bootstrapping...`);
+          const built = await buildEloFromMatches(sport);
+          console.log(`[CRON] Startup: bootstrapped ${built} ELO rows for ${sport}`);
+        }
+      }
+    } catch (err) {
+      console.error("[CRON] Startup ELO bootstrap failed:", err);
+    }
   }, 5000);
 }
