@@ -41,6 +41,7 @@ import { calculateBayesianReliability } from "./services/ml/bayesian-reliability
 import { generatePropTipForMatch } from "./services/prop-selection-engine";
 import { calculateProjectedScores as calculateSpreadPredictionScores } from "./services/spread-prediction-service";
 import { getPlayerPropSignals, computePropEdgeAdjustment, dedupeSignals, type PropSignalsResult } from "./services/ml/player-prop-patterns";
+import { getAFLGameTips, getAFLStandings, findStanding, getAFLH2H } from "./services/squiggle-api";
 
 interface ProjectedScores {
   homeScore: number;
@@ -329,6 +330,58 @@ const NFL_COLD_OUTDOOR_HOME_TEAMS: Record<string, string> = {
   'Ravens': 'M&T Bank Stadium',
 };
 
+// ── AFL Venue-Aware Home Advantage ─────────────────────────────────────────
+// Perth venues (+8): 5-hour flight barrier creates the largest home advantage in the competition
+// MCG (+6): 100,000-cap; suits tall marking/running teams; high crowd noise; biggest pitch in AFL
+// Marvel/Docklands (+4): roofed, smaller oval (135m), keeps ball dry; handball-friendly surface
+// Adelaide Oval / Gabba / SCG / UTAS Stadium (+5): strong state-based crowds, moderate advantage
+// Neutral venues: Darwin, Cairns, Jiangwan (China) — no established crowd base → 0
+// Unknown or generic → +4 (conservative default)
+const AFL_VENUE_HOME_ADVANTAGE: Array<{ keywords: string[]; pts: number; label: string }> = [
+  { keywords: ['optus stadium', 'domain stadium', 'subiaco', 'west australian', 'perth stadium'], pts: 8, label: 'Perth venue — 5-hour travel barrier gives strongest home advantage in AFL' },
+  { keywords: ['mcg', 'melbourne cricket ground'], pts: 6, label: 'MCG — largest AFL ground (100k cap), suits running/marking teams, enormous crowd advantage' },
+  { keywords: ['marvel stadium', 'docklands', 'etihad stadium', 'colonial stadium'], pts: 4, label: 'Marvel Stadium — roofed 56k-cap ground; dry ball, smaller oval, handball-friendly surface' },
+  { keywords: ['adelaide oval'], pts: 5, label: 'Adelaide Oval — passionate home crowd in State Government precinct' },
+  { keywords: ['gabba', 'brisbane cricket ground', 'the gabba'], pts: 5, label: 'Gabba — tight ground, raucous home crowd, strong Brisbane advantage' },
+  { keywords: ['scg', 'sydney cricket ground'], pts: 5, label: 'SCG — historic venue; loyal Sydney crowd advantage' },
+  { keywords: ['utas stadium', 'york park', 'university of tasmania'], pts: 5, label: 'UTAS Stadium — Northern Tasmania; remote venue, strong local support' },
+  { keywords: ['cazalys stadium', 'cairns'], pts: 0, label: 'Cairns neutral venue — no established crowd base' },
+  { keywords: ['tio stadium', 'marrara', 'darwin'], pts: 0, label: 'Darwin neutral venue — no established AFL crowd base' },
+  { keywords: ['jiangwan', 'china', 'shanghai'], pts: 0, label: 'International neutral venue — zero home advantage' },
+  { keywords: ['heritage bank stadium', 'people first stadium', 'carrara', 'gold coast stadium'], pts: 5, label: 'Gold Coast Stadium — moderate home advantage' },
+  { keywords: ['blundstone arena', 'bellerive'], pts: 5, label: 'Blundstone Arena — Tasmania; passionate crowds' },
+  { keywords: ['mars stadium', 'ballarat'], pts: 4, label: 'Mars Stadium — regional Ballarat venue' },
+  { keywords: ['manuka oval', 'canberra'], pts: 4, label: 'Manuka Oval — Canberra; moderate advantage' },
+  { keywords: ['traeger park', 'alice springs'], pts: 0, label: 'Traeger Park — neutral outback venue' },
+  { keywords: ['norwood oval', 'richmond oval', 'princes park'], pts: 3, label: 'Training/secondary ground — reduced advantage' },
+];
+
+/**
+ * Get AFL home advantage points based on match.venue string.
+ * venue = string stored from Squiggle's game.venue field.
+ */
+function getAFLHomeAdvantage(venue?: string | null): number {
+  if (!venue) return 4; // conservative default for unknown venues
+  const v = venue.toLowerCase();
+  for (const entry of AFL_VENUE_HOME_ADVANTAGE) {
+    if (entry.keywords.some(kw => v.includes(kw))) return entry.pts;
+  }
+  return 4; // generic home advantage fallback
+}
+
+/** Get AFL venue profile label for the AI guidance. */
+function getAFLVenueProfile(venue?: string | null): string {
+  if (!venue) return 'Venue: Unknown (default home advantage applied)';
+  const v = venue.toLowerCase();
+  for (const entry of AFL_VENUE_HOME_ADVANTAGE) {
+    if (entry.keywords.some(kw => v.includes(kw))) {
+      return `${venue} — ${entry.label} (+${entry.pts} pts home advantage)`;
+    }
+  }
+  return `${venue} (+4 pts generic home advantage)`;
+}
+
+// ── NFL Venue Reverse Maps ──────────────────────────────────────────────────
 // Reverse map from stadium name → venue type (used when match.venue is available)
 const NFL_DOME_STADIUM_NAMES: string[] = [
   'allegiant stadium', 'at&t stadium', "at't stadium", 'caesars superdome', 'lucas oil stadium',
@@ -418,7 +471,7 @@ async function calculateProjectedScores(
       homeScore += 0.2; // MLB home field advantage ~0.2 runs
       break;
     case 'AFL':
-      homeScore += 5; // AFL home ground advantage ~5 points
+      homeScore += getAFLHomeAdvantage(matchVenue); // venue-aware: Perth=+8, MCG=+6, Marvel=+4, neutral=0, default=+4
       break;
   }
   
@@ -1486,6 +1539,164 @@ ${hasOdds ? 'Betting odds are provided below for market comparison ONLY.' : 'No 
 `;
 }
 
+// ── AFL Squiggle standing helper ────────────────────────────────────────────
+function formatAFLStanding(standing: any | undefined, teamName: string): string {
+  if (!standing) return `${teamName}: No ladder data available`;
+  const pct = standing.percentage != null ? `${Number(standing.percentage).toFixed(1)}%` : 'N/A';
+  const pts = standing.pts != null ? standing.pts : '?';
+  const rank = standing.rank != null ? `#${standing.rank}` : '?';
+  return `${teamName}: Ladder ${rank}, ${pts} pts, Pct ${pct} (${standing.wins ?? '?'}W-${standing.losses ?? '?'}L-${standing.draws ?? '?'}D)`;
+}
+
+// ── buildAFLAnalyticsGuidance ───────────────────────────────────────────────
+type AFLGameTipsResult = {
+  consensusHomeConfidence: number;
+  consensusTipTeam: string | null;
+  predictedHomeMargin: number | null;
+  tips: Array<{ source: string; tip: string; confidence: number; margin: number | null }>;
+} | null;
+
+function buildAFLAnalyticsGuidance(
+  analyticsResult: any,
+  homeTeam: Team,
+  awayTeam: Team,
+  match: Match,
+  hasOdds: boolean,
+  _homeRanking: TeamRanking | undefined,
+  _awayRanking: TeamRanking | undefined,
+  aflTips: AFLGameTipsResult,
+  aflStandings: any[],
+  aflH2H: any | null,
+): string {
+  const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
+  const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
+  const eloDiff = homeElo - awayElo;
+
+  // Ladder standing lookup
+  const homeStanding = findStanding(aflStandings, homeTeam.name);
+  const awayStanding = findStanding(aflStandings, awayTeam.name);
+
+  // Squiggle consensus tips
+  let squiggleTipsBlock = '';
+  if (aflTips && aflTips.tips.length > 0) {
+    const tipCounts: Record<string, number> = {};
+    let totalConfidence = 0;
+    let confCount = 0;
+    for (const tip of aflTips.tips) {
+      tipCounts[tip.tip] = (tipCounts[tip.tip] ?? 0) + 1;
+      if (!isNaN(tip.confidence)) {
+        totalConfidence += tip.confidence;
+        confCount++;
+      }
+    }
+    const totalTips = aflTips.tips.length;
+    const tipSummary = Object.entries(tipCounts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([team, count]) => `${team} (${count}/${totalTips} models = ${Math.round(count/totalTips*100)}%)`)
+      .join(', ');
+    const avgConf = confCount > 0 ? ` | Avg model confidence: ${(totalConfidence / confCount).toFixed(1)}%` : '';
+    const marginNote = aflTips.predictedHomeMargin != null
+      ? ` | Predicted margin: ${Math.abs(aflTips.predictedHomeMargin).toFixed(1)} pts favour ${aflTips.predictedHomeMargin >= 0 ? homeTeam.name : awayTeam.name}`
+      : '';
+    squiggleTipsBlock = `SQUIGGLE CONSENSUS (${totalTips} AFL models): ${tipSummary}${avgConf}${marginNote}`;
+  } else {
+    squiggleTipsBlock = 'SQUIGGLE CONSENSUS: Tips not available for this round';
+  }
+
+  // H2H summary — getAFLH2H uses team1/team2 (team1 = homeTeam here)
+  let h2hBlock = '';
+  if (aflH2H && (aflH2H.team1Wins != null || aflH2H.team2Wins != null)) {
+    const total = (aflH2H.team1Wins ?? 0) + (aflH2H.team2Wins ?? 0) + (aflH2H.draws ?? 0);
+    h2hBlock = `H2H (last 3 seasons, ${total} meetings): ${homeTeam.name} ${aflH2H.team1Wins ?? 0}W, ${awayTeam.name} ${aflH2H.team2Wins ?? 0}W, ${aflH2H.draws ?? 0} draws`;
+    if (aflH2H.team1AvgScore != null && aflH2H.team2AvgScore != null) {
+      const marginFavour = aflH2H.team1AvgScore - aflH2H.team2AvgScore;
+      h2hBlock += ` | Avg score: ${homeTeam.name} ${aflH2H.team1AvgScore} vs ${awayTeam.name} ${aflH2H.team2AvgScore} (${Math.abs(marginFavour).toFixed(1)} pts favour ${marginFavour >= 0 ? homeTeam.name : awayTeam.name})`;
+    }
+  } else {
+    h2hBlock = 'H2H: Insufficient historical data for this period';
+  }
+
+  // Venue profile
+  const venueProfile = getAFLVenueProfile(match.venue);
+  const homeAdv = getAFLHomeAdvantage(match.venue);
+
+  // Analytics data extraction (Elo carries most weight)
+  const homeScore = analyticsResult?.homeScore ?? null;
+  const awayScore = analyticsResult?.awayScore ?? null;
+  const projectedMargin = (homeScore != null && awayScore != null) ? (homeScore - awayScore).toFixed(1) : 'N/A';
+  const confidencePct = analyticsResult?.confidence ?? null;
+
+  // Score format hint: goals.behinds (G.B) → total points = G*6 + B
+  let goalsBehindNote = '';
+  if (homeScore != null && awayScore != null) {
+    const homeG = Math.floor(homeScore / 6);
+    const homeB = Math.round(homeScore - homeG * 6);
+    const awayG = Math.floor(awayScore / 6);
+    const awayB = Math.round(awayScore - awayG * 6);
+    goalsBehindNote = `Projected: ${homeTeam.name} ${homeG}.${homeB} (${homeScore}) vs ${awayTeam.name} ${awayG}.${awayB} (${awayScore})`;
+  }
+
+  // Interstate travel note
+  const PERTH_TEAMS = ['west coast', 'fremantle', 'dockers', 'eagles'];
+  const GC_TEAMS = ['gold coast', 'suns'];
+  const isHomePerth = PERTH_TEAMS.some(t => homeTeam.name.toLowerCase().includes(t));
+  const isAwayPerth = PERTH_TEAMS.some(t => awayTeam.name.toLowerCase().includes(t));
+  const isHomeGC = GC_TEAMS.some(t => homeTeam.name.toLowerCase().includes(t));
+  const isAwayGC = GC_TEAMS.some(t => awayTeam.name.toLowerCase().includes(t));
+  let travelNote = '';
+  if ((isHomePerth || isAwayPerth) && homeAdv > 0) {
+    const travelTeam = isAwayPerth ? awayTeam.name : homeTeam.name;
+    const direction = isAwayPerth ? 'travelling east' : 'travelling west';
+    travelNote = `TRAVEL FACTOR: ${travelTeam} ${direction} — 5-hour time zone shift; Perth travel is the hardest in the AFL (fatigue + crowd isolation).`;
+  } else if (isHomeGC || isAwayGC) {
+    travelNote = 'TRAVEL FACTOR: Gold Coast fixture — interstate travel involved; mid-sized crowd base.';
+  }
+
+  return `
+=================================================================
+AFL ANALYTICS ENGINE — ${homeTeam.name.toUpperCase()} vs ${awayTeam.name.toUpperCase()}
+=================================================================
+
+METHODOLOGY WEIGHTS (AFL-specific):
+  • Elo Rating Differential ...... 30%
+  • Ladder Position + Points% .... 25%
+  • Venue / Travel Penalty ........ 15%
+  • Recent Form (last 5 games) ... 15%
+  • Injury Report ................. 10%
+  • Head-to-Head History ........... 5%
+
+ELO RATINGS (current):
+  ${homeTeam.name}: ${homeElo.toFixed(0)} | ${awayTeam.name}: ${awayElo.toFixed(0)}
+  Differential: ${eloDiff >= 0 ? '+' : ''}${eloDiff.toFixed(0)} pts favour ${eloDiff >= 0 ? homeTeam.name : awayTeam.name}
+
+LADDER STANDINGS (${match.startTime.getFullYear()} season):
+  ${formatAFLStanding(homeStanding, homeTeam.name)}
+  ${formatAFLStanding(awayStanding, awayTeam.name)}
+
+VENUE PROFILE:
+  ${venueProfile}
+${travelNote ? `\n  ${travelNote}` : ''}
+
+${squiggleTipsBlock}
+
+${h2hBlock}
+
+PROJECTED SCORES:
+  ${goalsBehindNote || `${homeTeam.name}: ${homeScore ?? 'N/A'} | ${awayTeam.name}: ${awayScore ?? 'N/A'}`}
+  Projected margin: ${projectedMargin} pts${projectedMargin !== 'N/A' ? ` favour ${parseFloat(projectedMargin) >= 0 ? homeTeam.name : awayTeam.name}` : ''}
+  Analytics confidence: ${confidencePct != null ? `${confidencePct}%` : 'N/A'}
+
+AFL-SPECIFIC RULES REMINDER:
+  • AFL draws ARE valid outcomes (rare but genuinely possible — include DRAW in options)
+  • Scores expressed as goals.behinds (e.g. 12.8 = 12×6 + 8 = 80 pts)
+  • Margin >30 pts = comfortable win, 10-30 pts = competitive, <10 pts = tight
+  • Finals series uses different travel/venue dynamics — neutral venues common
+  • 4 quarters of 20+ minutes each; game length varies due to stoppages (no clock stop)
+${hasOdds ? '\nBetting market odds are provided below for comparison ONLY — do not weight them over the analytics.' : '\nNo betting odds available for AFL — prediction is purely analytics-driven.'}
+=================================================================
+`;
+}
+
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
   const { match, homeTeam, awayTeam, spreadPredictionScores } = context;
 
@@ -1561,7 +1772,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1614,6 +1825,32 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // MLB advanced stats from Baseball Savant (pitcher xERA, batter xwOBA, barrel rate)
     match.league === 'MLB' ? getBaseballSavantStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'MLB' ? getBaseballSavantStats(awayTeam.name) : Promise.resolve(null),
+    // AFL: Squiggle consensus tips for this game (round derived from startTime proximity)
+    match.league === 'AFL' ? (async () => {
+      const year = match.startTime.getFullYear();
+      // Locate the squiggle game record to get the round number, then fetch tips
+      try {
+        const { getAFLGames } = await import('./services/squiggle-api');
+        const allGames = await getAFLGames(year);
+        const homeLast = homeTeam.name.split(' ').pop()?.toLowerCase() ?? '';
+        const awayLast = awayTeam.name.split(' ').pop()?.toLowerCase() ?? '';
+        const squiggleGame = allGames.find(g => {
+          const hLower = g.hteam.toLowerCase();
+          const aLower = g.ateam.toLowerCase();
+          const teamsMatch =
+            (hLower.includes(homeLast) || homeTeam.name.toLowerCase().includes(hLower)) &&
+            (aLower.includes(awayLast) || awayTeam.name.toLowerCase().includes(aLower));
+          const dateMatch = Math.abs(new Date(g.date).getTime() - match.startTime.getTime()) < 4 * 24 * 60 * 60 * 1000;
+          return teamsMatch && dateMatch;
+        });
+        if (!squiggleGame) return null;
+        return getAFLGameTips(year, squiggleGame.round, homeTeam.name, awayTeam.name);
+      } catch { return null; }
+    })() : Promise.resolve(null),
+    // AFL: current season ladder standings for context
+    match.league === 'AFL' ? getAFLStandings(match.startTime.getFullYear()) : Promise.resolve([]),
+    // AFL: H2H record for last 3 seasons
+    match.league === 'AFL' ? getAFLH2H(homeTeam.name, awayTeam.name, 3) : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -2136,6 +2373,8 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
         return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nflHomeAdvanced, nflAwayAdvanced);
       case 'MLB':
         return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, mlbHomeAdvanced, mlbAwayAdvanced);
+      case 'AFL':
+        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H);
       default:
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
     }
@@ -2217,7 +2456,7 @@ ${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 
 TASK: Generate a prediction with the following structure:
 
-1. PREDICTION: ${match.league === 'EPL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : 'Choose either "HOME" or "AWAY" as the winner. NBA does not have draws - you MUST pick either HOME or AWAY'}
+1. PREDICTION: ${match.league === 'EPL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : match.league === 'AFL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. AFL draws ARE valid (rare but real) - include DRAW if analytics suggest a very tight, evenly matched contest' : 'Choose either "HOME" or "AWAY" as the winner. This sport does not have draws - you MUST pick either HOME or AWAY'}
 2. CONFIDENCE: Provide a confidence percentage (35-85%) based on ANALYTICS STRENGTH
    - Use 35-50% for very uncertain matches (evenly matched analytics, conflicting factors, limited data quality)
    - Use 50-65% for moderately confident picks (slight analytical edge, one or two favorable factors)
@@ -2324,7 +2563,7 @@ Projected Score: [Use the calculated scores provided above]
 
 Respond in this exact JSON format:
 {
-  "pick": ${match.league === 'EPL' ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
+  "pick": ${(match.league === 'EPL' || match.league === 'AFL') ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
   "confidence": 35-85,
   "verdict": "one punchy sentence about the game outcome",
   "fullAnalysis": "full structured analysis starting with VERDICT line, then sections as shown...",

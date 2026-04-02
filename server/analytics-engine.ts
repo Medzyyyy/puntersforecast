@@ -643,6 +643,7 @@ function marginToWinProbability(margin: number, league: string): number {
     EPL:  1.35,  // ~1.3 goals std dev in EPL
     NFL: 13.5,   // ~13-14 pts std dev in NFL
     MLB:  2.2,   // ~2 runs std dev in MLB
+    AFL: 38,     // AFL margins have σ≈38 pts (60-pt blowouts are routine)
   };
   const s = sigma[league] ?? 12;
   return normCDF(margin / s) * 100;
