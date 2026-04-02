@@ -52,7 +52,7 @@ export async function backfillPlayerStats(
         isNotNull(matches.externalId)
       ))
       .orderBy(sql`${matches.startTime} DESC`) // Most recent first
-      .limit(limit * 2); // Fetch more to account for matches that already have stats
+      .limit(2000); // Fetch all completed matches (query is fast; backfill limit controls actual work)
     
     console.log(`[BACKFILL] Found ${completedMatches.length} completed NBA matches to check`);
     
@@ -62,12 +62,16 @@ export async function backfillPlayerStats(
         break;
       }
       
-      // Check if player stats already exist for this match
+      // Check which teams already have stats for this match
       const existingStats = await storage.getPlayerGameStatsByMatch(match.id);
+      const teamsWithStats = new Set(existingStats.map((s: any) => s.teamId));
       
-      if (existingStats.length > 0) {
+      // Skip only if BOTH teams already have stats
+      const bothTeamsCovered =
+        teamsWithStats.has(match.homeTeamId) && teamsWithStats.has(match.awayTeamId);
+      
+      if (bothTeamsCovered) {
         skipped++;
-        console.log(`[BACKFILL] Skipping ${match.id} - ${existingStats.length} stats already exist`);
         continue;
       }
       
@@ -98,16 +102,23 @@ export async function backfillPlayerStats(
           continue;
         }
         
-        // Create team mappings for parseESPNPlayerStats (using Map)
+        // Build ESPN team ID → internal team ID mapping
+        // Only include teams that DON'T already have stats (avoids duplicate rows)
         const teamMappings = new Map<string, string>();
-        if (homeTeam.espnTeamId) {
+        if (homeTeam.espnTeamId && !teamsWithStats.has(match.homeTeamId)) {
           teamMappings.set(homeTeam.espnTeamId, match.homeTeamId);
         }
-        if (awayTeam.espnTeamId) {
+        if (awayTeam.espnTeamId && !teamsWithStats.has(match.awayTeamId)) {
           teamMappings.set(awayTeam.espnTeamId, match.awayTeamId);
         }
         
-        // Parse player stats
+        if (teamMappings.size === 0) {
+          console.log(`[BACKFILL] No ESPN IDs found for missing teams in match ${match.id}`);
+          failed++;
+          continue;
+        }
+        
+        // Parse player stats (only for teams in teamMappings = teams without stats)
         const playerStats = parseESPNPlayerStats(gameSummary.boxscore, match.id, teamMappings);
         
         if (playerStats.length === 0) {
@@ -126,8 +137,8 @@ export async function backfillPlayerStats(
         
         successful++;
         
-        // Rate limiting - wait 500ms between requests
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Rate limiting - wait 300ms between requests
+        await new Promise(resolve => setTimeout(resolve, 300));
       } catch (error) {
         console.error(`[BACKFILL] Error processing match ${match.id}:`, error);
         failed++;

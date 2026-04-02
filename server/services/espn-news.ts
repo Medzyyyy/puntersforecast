@@ -293,6 +293,8 @@ export function parseESPNPlayerStats(
       const keys = statCategory.keys; // e.g., ['MIN', 'FG', '3PT', 'FT', 'OREB', 'DREB', 'REB', 'AST', 'STL', 'BLK', 'TO', 'PF', 'PTS']
 
       for (const athleteData of statCategory.athletes) {
+        // Skip entries with no athlete name (e.g. team totals or DNP rows)
+        if (!athleteData.athlete?.displayName) continue;
         const stats = athleteData.stats; // Array of values matching keys
         const statMap = new Map<string, string>();
 

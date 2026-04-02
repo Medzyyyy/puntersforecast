@@ -162,4 +162,23 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
   });
+
+  // Auto-run NBA player stats backfill on startup if coverage is low
+  setTimeout(async () => {
+    try {
+      const { getBackfillProgress, backfillPlayerStats } = await import('./services/player-stats-backfill');
+      const progress = await getBackfillProgress();
+      log(`[BACKFILL] Player stats coverage: ${progress.withPlayerStats}/${progress.totalCompleted} (${progress.coverage.toFixed(1)}%)`);
+      if (progress.coverage < 99) {
+        log(`[BACKFILL] Coverage below 99% — starting background backfill (up to 700 matches)`);
+        backfillPlayerStats(700, false).then(result => {
+          log(`[BACKFILL] Auto-backfill complete: ${result.successful} added, ${result.skipped} skipped, ${result.failed} failed`);
+        }).catch(err => {
+          log(`[BACKFILL] Auto-backfill error: ${err.message}`);
+        });
+      }
+    } catch (err: any) {
+      log(`[BACKFILL] Startup check failed: ${err.message}`);
+    }
+  }, 5000); // 5s delay so server is fully ready first
 })();
