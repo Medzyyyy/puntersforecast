@@ -5,9 +5,10 @@ const SAVANT_BASE = "https://baseballsavant.mlb.com";
 
 export interface BaseballSavantStats {
   teamName: string;
-  // Pitching (xERA, xwOBA-against)
+  // Pitching (xERA, xwOBA-against, K-BB%)
   pitcherXEra: number;
   pitcherXwOba: number;
+  kMinusBBPct: number; // K% - BB%: best single pitcher quality predictor
   // Batting (xwOBA, barrel rate)
   batterXwOba: number;
   barrelPct: number;
@@ -76,11 +77,12 @@ async function getBaseballSavantStatsUncached(teamName: string): Promise<Basebal
   const now = new Date();
   const year = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
 
-  // Fetch pitcher xERA/xwOBA and batter xwOBA/barrel rate in parallel
-  const [pitcherCSV, batterCSV, barrelCSV] = await Promise.all([
+  // Fetch pitcher xERA/xwOBA, batter xwOBA/barrel rate, and pitcher K-BB% in parallel
+  const [pitcherCSV, batterCSV, barrelCSV, pitcherKBBCSV] = await Promise.all([
     fetchSavantCSV(`${SAVANT_BASE}/leaderboard/expected_statistics?type=pitcher&year=${year}&team=${teamId}&min_pa=1&csv=true`),
     fetchSavantCSV(`${SAVANT_BASE}/leaderboard/expected_statistics?type=batter&year=${year}&team=${teamId}&min_pa=1&csv=true`),
     fetchSavantCSV(`${SAVANT_BASE}/leaderboard/statcast?type=batter&year=${year}&team=${teamId}&csv=true`),
+    fetchSavantCSV(`${SAVANT_BASE}/leaderboard/pitch-arsenal-stats?type=pitcher&pitchType=none&year=${year}&team=${teamId}&min_pitches=1&csv=true`),
   ]);
 
   if (!pitcherCSV && !batterCSV) {
@@ -114,7 +116,29 @@ async function getBaseballSavantStatsUncached(teamName: string): Promise<Basebal
     ? weightedAvg(qualifiedBarrelBatters, 'brl_percent', 'attempts')
     : 0;
 
-  console.log(`[BASEBALL-SAVANT] ${teamName}: pitchers=${qualifiedPitchers.length}, batters=${qualifiedBatters.length}, barrelBatters=${qualifiedBarrelBatters.length}`);
+  // Parse K-BB% from pitch arsenal stats (k_percent and bb_percent columns, weighted by pitches)
+  // K-BB% = K% - BB% is the single best luck-neutral pitcher quality metric
+  let kMinusBBPct = 0;
+  if (pitcherKBBCSV) {
+    const kbbRows = parseCSV(pitcherKBBCSV).filter(r => parseFloat(r['pitches'] || '0') >= 50);
+    if (kbbRows.length > 0) {
+      const weightedK = weightedAvg(kbbRows, 'k_percent', 'pitches');
+      const weightedBB = weightedAvg(kbbRows, 'bb_percent', 'pitches');
+      if (weightedK > 0 || weightedBB > 0) {
+        kMinusBBPct = weightedK - weightedBB;
+      }
+    }
+  }
+  // Fallback: compute from expected_statistics pitcher data if available
+  if (kMinusBBPct === 0 && qualifiedPitchers.length > 0) {
+    const weightedK = weightedAvg(qualifiedPitchers, 'k_percent', 'pa');
+    const weightedBB = weightedAvg(qualifiedPitchers, 'bb_percent', 'pa');
+    if (weightedK > 0 || weightedBB > 0) {
+      kMinusBBPct = weightedK - weightedBB;
+    }
+  }
+
+  console.log(`[BASEBALL-SAVANT] ${teamName}: pitchers=${qualifiedPitchers.length}, batters=${qualifiedBatters.length}, barrelBatters=${qualifiedBarrelBatters.length}, kMinusBBPct=${kMinusBBPct.toFixed(1)}`);
 
   if (pitcherXEra === 0 && batterXwOba === 0 && barrelPct === 0) {
     return null;
@@ -124,6 +148,7 @@ async function getBaseballSavantStatsUncached(teamName: string): Promise<Basebal
     teamName,
     pitcherXEra: Math.round(pitcherXEra * 100) / 100,
     pitcherXwOba: Math.round(pitcherXwOba * 1000) / 1000,
+    kMinusBBPct: Math.round(kMinusBBPct * 10) / 10,
     batterXwOba: Math.round(batterXwOba * 1000) / 1000,
     barrelPct: Math.round(barrelPct * 10) / 10,
     pitcherSampleSize: qualifiedPitchers.length,

@@ -276,6 +276,75 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
  * 3. Home court/field advantage
  * 4. Injury adjustments
  */
+// NFL venue-aware home advantage lookup by home team name
+// Dome teams: controlled environment, lower weather factor → +2.0
+// Cold-weather outdoor teams: historically higher home advantage → +3.5
+// Others: generic outdoor → +2.5
+const NFL_DOME_HOME_TEAMS: Record<string, string> = {
+  // Team name (or partial) → stadium name
+  'Las Vegas Raiders': 'Allegiant Stadium',
+  'Raiders': 'Allegiant Stadium',
+  'Dallas Cowboys': 'AT&T Stadium',
+  'Cowboys': 'AT&T Stadium',
+  'New Orleans Saints': 'Caesars Superdome',
+  'Saints': 'Caesars Superdome',
+  'Indianapolis Colts': 'Lucas Oil Stadium',
+  'Colts': 'Lucas Oil Stadium',
+  'Atlanta Falcons': 'Mercedes-Benz Stadium',
+  'Falcons': 'Mercedes-Benz Stadium',
+  'Los Angeles Rams': 'SoFi Stadium',
+  'Rams': 'SoFi Stadium',
+  'Los Angeles Chargers': 'SoFi Stadium',
+  'Chargers': 'SoFi Stadium',
+  'Arizona Cardinals': 'State Farm Stadium',
+  'Cardinals': 'State Farm Stadium',
+  'Detroit Lions': 'Ford Field',
+  'Lions': 'Ford Field',
+  'Minnesota Vikings': 'U.S. Bank Stadium',
+  'Vikings': 'U.S. Bank Stadium',
+  'Houston Texans': 'NRG Stadium',
+  'Texans': 'NRG Stadium',
+};
+
+const NFL_COLD_OUTDOOR_HOME_TEAMS: Record<string, string> = {
+  'Green Bay Packers': 'Lambeau Field',
+  'Packers': 'Lambeau Field',
+  'Buffalo Bills': 'Highmark Stadium',
+  'Bills': 'Highmark Stadium',
+  'Kansas City Chiefs': 'Arrowhead Stadium',
+  'Chiefs': 'Arrowhead Stadium',
+  'Cleveland Browns': 'Huntington Bank Field',
+  'Browns': 'Huntington Bank Field',
+  'Chicago Bears': 'Soldier Field',
+  'Bears': 'Soldier Field',
+  'New England Patriots': 'Gillette Stadium',
+  'Patriots': 'Gillette Stadium',
+  'New York Giants': 'MetLife Stadium',
+  'Giants': 'MetLife Stadium',
+  'New York Jets': 'MetLife Stadium',
+  'Jets': 'MetLife Stadium',
+  'Pittsburgh Steelers': 'Acrisure Stadium',
+  'Steelers': 'Acrisure Stadium',
+  'Baltimore Ravens': 'M&T Bank Stadium',
+  'Ravens': 'M&T Bank Stadium',
+};
+
+function getNFLHomeAdvantageByTeam(homeTeamName: string): { pts: number; venueType: string; stadium: string } {
+  // Check dome teams
+  for (const [team, stadium] of Object.entries(NFL_DOME_HOME_TEAMS)) {
+    if (homeTeamName.toLowerCase().includes(team.toLowerCase())) {
+      return { pts: 2.0, venueType: 'dome', stadium };
+    }
+  }
+  // Check cold-weather outdoor teams
+  for (const [team, stadium] of Object.entries(NFL_COLD_OUTDOOR_HOME_TEAMS)) {
+    if (homeTeamName.toLowerCase().includes(team.toLowerCase())) {
+      return { pts: 3.5, venueType: 'cold-outdoor', stadium };
+    }
+  }
+  return { pts: 2.5, venueType: 'outdoor', stadium: homeTeamName + ' Stadium' };
+}
+
 async function calculateProjectedScores(
   homeTeam: Team,
   awayTeam: Team,
@@ -315,7 +384,7 @@ async function calculateProjectedScores(
       homeScore += 0.3; // EPL home advantage ~0.3 goals
       break;
     case 'NFL':
-      homeScore += 2.5; // NFL home field advantage ~2.5 points
+      homeScore += getNFLHomeAdvantageByTeam(homeTeam.name).pts; // venue-aware: dome=+2.0, cold-outdoor=+3.5, default=+2.5
       break;
     case 'MLB':
       homeScore += 0.2; // MLB home field advantage ~0.2 runs
@@ -935,11 +1004,45 @@ ${(() => {
     const awayNetXg = awayXGForm.avgXG - awayXGForm.avgXGA;
     const netDiff = Math.abs(homeNetXg - awayNetXg);
     if (netDiff > 0.25) hooks.push(`⚽ Net xG (xG minus xGA): ${homeNetXg > awayNetXg ? homeTeam.name : awayTeam.name} net xG ${(Math.max(homeNetXg, awayNetXg) > 0 ? '+' : '')}${Math.max(homeNetXg, awayNetXg).toFixed(2)} vs ${(Math.min(homeNetXg, awayNetXg) > 0 ? '+' : '')}${Math.min(homeNetXg, awayNetXg).toFixed(2)} — overall game control advantage`);
+
+    // Home/Away xG split fortress factor — home xG significantly > away xG
+    if (homeXGForm.homeAvgXG !== undefined && homeXGForm.awayAvgXG !== undefined &&
+        homeXGForm.homeMatches && homeXGForm.homeMatches >= 5 &&
+        homeXGForm.awayMatches && homeXGForm.awayMatches >= 5) {
+      const homeFortressDiff = homeXGForm.homeAvgXG - homeXGForm.awayAvgXG;
+      if (homeFortressDiff >= 0.25) hooks.push(`🏟️ ${homeTeam.name} fortress factor: ${homeXGForm.homeAvgXG.toFixed(2)} home xG/game vs ${homeXGForm.awayAvgXG.toFixed(2)} on the road — they are significantly more dangerous at home`);
+    }
+    if (awayXGForm.homeAvgXG !== undefined && awayXGForm.awayAvgXG !== undefined &&
+        awayXGForm.homeMatches && awayXGForm.homeMatches >= 5 &&
+        awayXGForm.awayMatches && awayXGForm.awayMatches >= 5) {
+      const awayFortressDiff = awayXGForm.homeAvgXG - awayXGForm.awayAvgXG;
+      if (awayFortressDiff >= 0.25) hooks.push(`🚌 ${awayTeam.name} away drop-off: ${awayXGForm.homeAvgXG.toFixed(2)} home xG/game vs only ${awayXGForm.awayAvgXG.toFixed(2)} on the road — their attacking output drops significantly away from home`);
+    }
+
+    // PPDA pressing intensity contrast — high press vs low block
+    if (homeXGForm.ppda !== undefined && awayXGForm.ppda !== undefined) {
+      const homeIsHighPress = homeXGForm.ppda <= 10;
+      const awayIsHighPress = awayXGForm.ppda <= 10;
+      const homeIsLowBlock = homeXGForm.ppda >= 14;
+      const awayIsLowBlock = awayXGForm.ppda >= 14;
+      if ((homeIsHighPress && awayIsLowBlock) || (awayIsHighPress && homeIsLowBlock)) {
+        const pressingTeam = homeIsHighPress ? homeTeam.name : awayTeam.name;
+        const blockingTeam = homeIsLowBlock ? homeTeam.name : awayTeam.name;
+        const pressPPDA = homeIsHighPress ? homeXGForm.ppda : awayXGForm.ppda;
+        const blockPPDA = homeIsLowBlock ? homeXGForm.ppda : awayXGForm.ppda;
+        hooks.push(`⚡ Tactical contrast: ${pressingTeam} PPDA ${pressPPDA.toFixed(1)} (high press) vs ${blockingTeam} PPDA ${blockPPDA.toFixed(1)} (low block) — a classic pressing vs compact defence clash; ${pressingTeam} will look to win the ball high and create chaos`);
+      } else if (homeIsHighPress || awayIsHighPress) {
+        const pressingTeam = homeIsHighPress ? homeTeam.name : awayTeam.name;
+        const pressPPDA = homeIsHighPress ? homeXGForm.ppda : awayXGForm.ppda;
+        hooks.push(`⚡ ${pressingTeam} pressing intensity: PPDA ${pressPPDA.toFixed(1)} — a high-press side that wins the ball in dangerous areas and disrupts build-up play`);
+      }
+    }
   } else if (homeXGForm || awayXGForm) {
     const xgf = homeXGForm || awayXGForm!;
     const teamName = homeXGForm ? homeTeam.name : awayTeam.name;
     if (xgf.avgXG > 1.8) hooks.push(`📐 ${teamName} creating ${xgf.avgXG.toFixed(2)} xG/game (last ${xgf.matches.length} games) — elite chance generation`);
     if (xgf.avgXGA < 0.9) hooks.push(`🛡️ ${teamName} conceding only ${xgf.avgXGA.toFixed(2)} xGA/game — elite defensive structure`);
+    if (xgf.ppda !== undefined && xgf.ppda <= 10) hooks.push(`⚡ ${teamName} pressing intensity: PPDA ${xgf.ppda.toFixed(1)} — one of the league's highest-pressing sides`);
   }
 
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
@@ -1014,7 +1117,7 @@ ${homeTeam.name} (HOME):
 - Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (points allowed)
 - Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
-- Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
+${(() => { const nflVenue = getNFLHomeAdvantageByTeam(homeTeam.name); return `- Home Advantage: +${nflVenue.pts} points [${nflVenue.venueType === 'dome' ? 'dome — controlled environment, lower weather factor' : nflVenue.venueType === 'cold-outdoor' ? 'cold-weather outdoor — historically higher home advantage' : 'outdoor stadium'}]\n- Venue: ${nflVenue.stadium}`; })()}
 
 ${awayTeam.name} (AWAY):
 - Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
@@ -1078,12 +1181,32 @@ ${(() => {
       const rushDiff = Math.abs(homeAdvanced.rushingYardsPerGame - awayAdvanced.rushingYardsPerGame);
       if (rushDiff > 35) hooks.push(`🏃 Ground game: ${homeAdvanced.rushingYardsPerGame > awayAdvanced.rushingYardsPerGame ? homeTeam.name : awayTeam.name} runs for ${Math.max(homeAdvanced.rushingYardsPerGame, awayAdvanced.rushingYardsPerGame).toFixed(0)} yds/game vs ${Math.min(homeAdvanced.rushingYardsPerGame, awayAdvanced.rushingYardsPerGame).toFixed(0)} — ${rushDiff > 70 ? 'a dominant ground game that controls clock and field position' : 'a clear rushing productivity advantage'}`);
     }
+    // Red zone conversion — direct scoring efficiency in enemy territory
+    if (homeAdvanced.redzoneScoringPct > 0 && awayAdvanced.redzoneScoringPct > 0) {
+      const rzDiff = Math.abs(homeAdvanced.redzoneScoringPct - awayAdvanced.redzoneScoringPct);
+      if (rzDiff >= 8) hooks.push(`🎯 Red zone efficiency: ${homeAdvanced.redzoneScoringPct > awayAdvanced.redzoneScoringPct ? homeTeam.name : awayTeam.name} scores ${Math.max(homeAdvanced.redzoneScoringPct, awayAdvanced.redzoneScoringPct).toFixed(1)}% of red zone trips vs ${Math.min(homeAdvanced.redzoneScoringPct, awayAdvanced.redzoneScoringPct).toFixed(1)}% — ${rzDiff >= 15 ? 'a massive finishing gap that directly drives the scoring difference' : 'one offense consistently turns field position into points'}`);
+    }
+    // Sack differential — pass rush vs pass protection contrast
+    const sackDiff = homeAdvanced.sacks - awayAdvanced.sacks;
+    if (Math.abs(sackDiff) >= 6) {
+      const betterRush = sackDiff > 0 ? homeTeam.name : awayTeam.name;
+      const betterSacks = sackDiff > 0 ? homeAdvanced.sacks : awayAdvanced.sacks;
+      const worseSacks = sackDiff > 0 ? awayAdvanced.sacks : homeAdvanced.sacks;
+      hooks.push(`💥 Pass rush: ${betterRush} with ${betterSacks.toFixed(0)} sacks vs ${worseSacks.toFixed(0)} — ${Math.abs(sackDiff) >= 12 ? 'a dominant defensive front that disrupts every passing game' : 'a clear edge in pressuring the quarterback and disrupting rhythm'}`);
+    }
+    // Yards per pass attempt — passing efficiency (better predictor than total yards)
+    if (homeAdvanced.yardsPerPassAttempt > 0 && awayAdvanced.yardsPerPassAttempt > 0) {
+      const ypaDiff = Math.abs(homeAdvanced.yardsPerPassAttempt - awayAdvanced.yardsPerPassAttempt);
+      if (ypaDiff >= 0.4) hooks.push(`✈️ Passing efficiency: ${homeAdvanced.yardsPerPassAttempt > awayAdvanced.yardsPerPassAttempt ? homeTeam.name : awayTeam.name} averages ${Math.max(homeAdvanced.yardsPerPassAttempt, awayAdvanced.yardsPerPassAttempt).toFixed(1)} yds/attempt vs ${Math.min(homeAdvanced.yardsPerPassAttempt, awayAdvanced.yardsPerPassAttempt).toFixed(1)} — ${ypaDiff >= 1.0 ? 'a dominant passing efficiency gap on every attempt' : 'a meaningful aerial productivity edge that compounds over drives'}`);
+    }
   } else if (homeAdvanced || awayAdvanced) {
     const adv = homeAdvanced || awayAdvanced!;
     const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
     if (adv.ppg > 25) hooks.push(`📊 ${teamName}: ${adv.ppg.toFixed(1)} PPG this season — one of the more productive offenses in the league`);
     if (adv.yardsPerPlay > 6.0) hooks.push(`📏 ${teamName}: ${adv.yardsPerPlay.toFixed(2)} yards per play — elite offensive efficiency this season`);
     if (adv.thirdDownConvPct > 42) hooks.push(`🏈 ${teamName}: ${adv.thirdDownConvPct.toFixed(1)}% 3rd down conversion — elite drive extension`);
+    if (adv.redzoneScoringPct > 65) hooks.push(`🎯 ${teamName}: ${adv.redzoneScoringPct.toFixed(1)}% red zone scoring — elite touchdown finishing`);
+    if (adv.yardsPerPassAttempt > 7.5) hooks.push(`✈️ ${teamName}: ${adv.yardsPerPassAttempt.toFixed(1)} yds/pass attempt — elite aerial efficiency`);
   }
 
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
@@ -1199,15 +1322,20 @@ ${(() => {
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} roster: health ${homeInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} roster: health ${awayInjury.toFixed(0)}/100 — missing pieces from their rotation or lineup`);
 
-  // Baseball Savant Statcast hooks (pitcher xERA, batter xwOBA, barrel rate)
+  // Baseball Savant Statcast hooks (pitcher xERA, K-BB%, batter xwOBA, barrel rate)
   if (homeAdvanced && awayAdvanced) {
     if (homeAdvanced.pitcherXEra > 0 && awayAdvanced.pitcherXEra > 0) {
       const eraDiff = Math.abs(homeAdvanced.pitcherXEra - awayAdvanced.pitcherXEra);
       if (eraDiff > 0.30) hooks.push(`🎯 Pitcher xERA: ${homeAdvanced.pitcherXEra < awayAdvanced.pitcherXEra ? homeTeam.name : awayTeam.name} staff xERA ${Math.min(homeAdvanced.pitcherXEra, awayAdvanced.pitcherXEra).toFixed(2)} vs ${Math.max(homeAdvanced.pitcherXEra, awayAdvanced.pitcherXEra).toFixed(2)} — ${eraDiff > 0.80 ? 'a dominant expected run prevention gap (Statcast-based)' : 'one rotation is genuinely suppressing expected runs more effectively'}`);
     }
+    // K-BB%: Best luck-neutral pitcher quality metric (strikeout rate minus walk rate)
+    if (homeAdvanced.kMinusBBPct !== 0 && awayAdvanced.kMinusBBPct !== 0) {
+      const kbbDiff = Math.abs(homeAdvanced.kMinusBBPct - awayAdvanced.kMinusBBPct);
+      if (kbbDiff >= 4) hooks.push(`⚾ K-BB% (pitching quality): ${homeAdvanced.kMinusBBPct > awayAdvanced.kMinusBBPct ? homeTeam.name : awayTeam.name} staff K-BB% ${Math.max(homeAdvanced.kMinusBBPct, awayAdvanced.kMinusBBPct).toFixed(1)}% vs ${Math.min(homeAdvanced.kMinusBBPct, awayAdvanced.kMinusBBPct).toFixed(1)}% — ${kbbDiff >= 8 ? 'a dominant strikeout-to-walk edge that removes fielding luck entirely' : 'one pitching staff is generating far more outs while conceding fewer free passes — the purest pitching quality signal'}`);
+    }
     if (homeAdvanced.batterXwOba > 0 && awayAdvanced.batterXwOba > 0) {
       const xwobaDiff = Math.abs(homeAdvanced.batterXwOba - awayAdvanced.batterXwOba);
-      if (xwobaDiff > 0.015) hooks.push(`⚾ Batter xwOBA: ${homeAdvanced.batterXwOba > awayAdvanced.batterXwOba ? homeTeam.name : awayTeam.name} lineup xwOBA .${String(Math.round(Math.max(homeAdvanced.batterXwOba, awayAdvanced.batterXwOba) * 1000)).padStart(3, '0')} vs .${String(Math.round(Math.min(homeAdvanced.batterXwOba, awayAdvanced.batterXwOba) * 1000)).padStart(3, '0')} — ${xwobaDiff > 0.030 ? 'a statistically significant expected hitting quality gap' : 'one lineup is producing higher-quality contact this season'}`);
+      if (xwobaDiff > 0.015) hooks.push(`🎯 Batter xwOBA: ${homeAdvanced.batterXwOba > awayAdvanced.batterXwOba ? homeTeam.name : awayTeam.name} lineup xwOBA .${String(Math.round(Math.max(homeAdvanced.batterXwOba, awayAdvanced.batterXwOba) * 1000)).padStart(3, '0')} vs .${String(Math.round(Math.min(homeAdvanced.batterXwOba, awayAdvanced.batterXwOba) * 1000)).padStart(3, '0')} — ${xwobaDiff > 0.030 ? 'a statistically significant expected hitting quality gap' : 'one lineup is producing higher-quality contact this season'}`);
     }
     if (homeAdvanced.barrelPct > 0 && awayAdvanced.barrelPct > 0) {
       const barrelDiff = Math.abs(homeAdvanced.barrelPct - awayAdvanced.barrelPct);
@@ -1217,8 +1345,88 @@ ${(() => {
     const adv = homeAdvanced || awayAdvanced!;
     const teamName = homeAdvanced ? homeTeam.name : awayTeam.name;
     if (adv.pitcherXEra > 0 && adv.pitcherXEra < 3.50) hooks.push(`🎯 ${teamName} staff xERA ${adv.pitcherXEra.toFixed(2)} — Statcast projects elite run prevention`);
-    if (adv.batterXwOba > 0.340) hooks.push(`⚾ ${teamName} lineup xwOBA .${String(Math.round(adv.batterXwOba * 1000)).padStart(3, '0')} — elite expected contact quality`);
+    if (adv.kMinusBBPct > 8) hooks.push(`⚾ ${teamName} K-BB% ${adv.kMinusBBPct.toFixed(1)}% — elite command and strikeout rate from the pitching staff`);
+    if (adv.batterXwOba > 0.340) hooks.push(`🎯 ${teamName} lineup xwOBA .${String(Math.round(adv.batterXwOba * 1000)).padStart(3, '0')} — elite expected contact quality`);
     if (adv.barrelPct > 10) hooks.push(`💥 ${teamName} barrel rate ${adv.barrelPct.toFixed(1)}% — top-tier hard-contact production`);
+  }
+
+  // Ballpark factor story hook — adjust expected run environment for the venue
+  // Run factor: 100 = neutral, >110 = hitter's park, <92 = pitcher's park
+  const MLB_PARK_FACTORS: Record<string, number> = {
+    // Hitter-friendly parks
+    'Coors Field': 130,
+    'Great American Ball Park': 112,
+    'Fenway Park': 110,
+    'Yankee Stadium': 108,
+    'Globe Life Field': 106,
+    'Minute Maid Park': 105,
+    'Camden Yards': 104,
+    'Wrigley Field': 104,
+    'Angel Stadium': 103,
+    'Truist Park': 102,
+    // Neutral parks
+    'Citizens Bank Park': 101,
+    'American Family Field': 100,
+    'T-Mobile Park': 100,
+    'Oracle Park': 99,
+    'Busch Stadium': 99,
+    'Target Field': 98,
+    'Chase Field': 97,
+    'LoanDepot Park': 97,
+    'Progressive Field': 96,
+    'PNC Park': 96,
+    'Nationals Park': 96,
+    // Pitcher-friendly parks
+    'Dodger Stadium': 95,
+    'Kauffman Stadium': 94,
+    'Tropicana Field': 94,
+    'Oakland Coliseum': 93,
+    'Citi Field': 93,
+    'Comerica Park': 92,
+    'Petco Park': 88,
+    'Oakland Athletics': 93,
+  };
+  // Map home team name to ballpark (most reliable proxy without venue field)
+  const MLB_TEAM_TO_PARK: Record<string, string> = {
+    'Colorado Rockies': 'Coors Field', 'Rockies': 'Coors Field',
+    'Cincinnati Reds': 'Great American Ball Park', 'Reds': 'Great American Ball Park',
+    'Boston Red Sox': 'Fenway Park', 'Red Sox': 'Fenway Park',
+    'New York Yankees': 'Yankee Stadium', 'Yankees': 'Yankee Stadium',
+    'Texas Rangers': 'Globe Life Field', 'Rangers': 'Globe Life Field',
+    'Houston Astros': 'Minute Maid Park', 'Astros': 'Minute Maid Park',
+    'Baltimore Orioles': 'Camden Yards', 'Orioles': 'Camden Yards',
+    'Chicago Cubs': 'Wrigley Field', 'Cubs': 'Wrigley Field',
+    'Los Angeles Angels': 'Angel Stadium', 'Angels': 'Angel Stadium',
+    'Atlanta Braves': 'Truist Park', 'Braves': 'Truist Park',
+    'Philadelphia Phillies': 'Citizens Bank Park', 'Phillies': 'Citizens Bank Park',
+    'Milwaukee Brewers': 'American Family Field', 'Brewers': 'American Family Field',
+    'Seattle Mariners': 'T-Mobile Park', 'Mariners': 'T-Mobile Park',
+    'San Francisco Giants': 'Oracle Park', 'Giants': 'Oracle Park',
+    'St. Louis Cardinals': 'Busch Stadium', 'Cardinals': 'Busch Stadium',
+    'Minnesota Twins': 'Target Field', 'Twins': 'Target Field',
+    'Arizona Diamondbacks': 'Chase Field', 'Diamondbacks': 'Chase Field',
+    'Miami Marlins': 'LoanDepot Park', 'Marlins': 'LoanDepot Park',
+    'Cleveland Guardians': 'Progressive Field', 'Guardians': 'Progressive Field',
+    'Pittsburgh Pirates': 'PNC Park', 'Pirates': 'PNC Park',
+    'Washington Nationals': 'Nationals Park', 'Nationals': 'Nationals Park',
+    'Los Angeles Dodgers': 'Dodger Stadium', 'Dodgers': 'Dodger Stadium',
+    'Kansas City Royals': 'Kauffman Stadium', 'Royals': 'Kauffman Stadium',
+    'Tampa Bay Rays': 'Tropicana Field', 'Rays': 'Tropicana Field',
+    'Oakland Athletics': 'Oakland Coliseum', 'Athletics': 'Oakland Coliseum',
+    'New York Mets': 'Citi Field', 'Mets': 'Citi Field',
+    'Detroit Tigers': 'Comerica Park', 'Tigers': 'Comerica Park',
+    'San Diego Padres': 'Petco Park', 'Padres': 'Petco Park',
+  };
+  const homeParkName = MLB_TEAM_TO_PARK[homeTeam.name] ||
+    Object.entries(MLB_TEAM_TO_PARK).find(([team]) =>
+      homeTeam.name.toLowerCase().includes(team.toLowerCase()))?.[1];
+  if (homeParkName) {
+    const factor = MLB_PARK_FACTORS[homeParkName] || 100;
+    if (factor >= 110) {
+      hooks.push(`🏟️ Ballpark: ${homeParkName} (run factor ${factor}/100) — a hitter's park that inflates scoring by ~${factor - 100}% vs neutral. Both offenses benefit; strong pitching matters more here`);
+    } else if (factor <= 92) {
+      hooks.push(`🏟️ Ballpark: ${homeParkName} (run factor ${factor}/100) — a pitcher's park that suppresses run scoring. Low-scoring game likely; pitching and defence edge has more leverage here`);
+    }
   }
 
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';

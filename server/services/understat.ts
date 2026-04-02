@@ -66,6 +66,17 @@ export interface EPLTeamXGForm {
   avgGoalsAgainst: number;
   xGOverPerformance: number; // avgGoals - avgXG (positive = overperforming)
   xGAUnderPerformance: number; // avgGoalsAgainst - avgXGA (positive = leaking more than expected)
+  // Home/Away xG splits (computed from all completed matches)
+  homeAvgXG?: number;
+  homeAvgXGA?: number;
+  homeMatches?: number;
+  awayAvgXG?: number;
+  awayAvgXGA?: number;
+  awayMatches?: number;
+  // PPDA: Passes Per Defensive Action (pressing intensity)
+  // Lower = higher press intensity (≤10 = high press, ≥14 = low block)
+  ppda?: number;
+  ppda_allowed?: number; // opponent's PPDA against this team
 }
 
 // 6-hour in-memory cache to avoid hammering Understat
@@ -132,6 +143,7 @@ export async function getTeamXGForm(
 
     const html = await resp.text();
     const datesData = parseUnderstatVar(html, 'datesData');
+    const teamsData = parseUnderstatVar(html, 'teamsData');
 
     if (!datesData || !Array.isArray(datesData)) {
       console.error(`[UNDERSTAT] Could not parse datesData for ${teamName}`);
@@ -176,6 +188,44 @@ export async function getTeamXGForm(
     const avgGoals = recent.reduce((s, m) => s + m.goals, 0) / n;
     const avgGoalsAgainst = recent.reduce((s, m) => s + m.goalsAgainst, 0) / n;
 
+    // Compute home/away xG splits across all completed matches
+    const homeMatches = matches.filter(m => m.homeAway === 'h');
+    const awayMatches = matches.filter(m => m.homeAway === 'a');
+    const homeAvgXG = homeMatches.length > 0
+      ? homeMatches.reduce((s, m) => s + m.xG, 0) / homeMatches.length : undefined;
+    const homeAvgXGA = homeMatches.length > 0
+      ? homeMatches.reduce((s, m) => s + m.xGA, 0) / homeMatches.length : undefined;
+    const awayAvgXG = awayMatches.length > 0
+      ? awayMatches.reduce((s, m) => s + m.xG, 0) / awayMatches.length : undefined;
+    const awayAvgXGA = awayMatches.length > 0
+      ? awayMatches.reduce((s, m) => s + m.xGA, 0) / awayMatches.length : undefined;
+
+    // Extract PPDA from teamsData JSON (pressing intensity metric)
+    // teamsData is keyed by team name; each team has { ppda: { att, def }, ppda_allowed: { att, def } }
+    let ppda: number | undefined;
+    let ppda_allowed: number | undefined;
+    if (teamsData && typeof teamsData === 'object') {
+      // teamsData has two keys: one for home team, one for away team
+      // We need to find the entry matching our team's name or just take the first non-opponent entry
+      const teamEntries = Object.values(teamsData) as any[];
+      for (const entry of teamEntries) {
+        if (entry && entry.ppda && entry.ppda.att && entry.ppda.def) {
+          const ppdaVal = entry.ppda.att / entry.ppda.def;
+          const ppdaAllowedVal = entry.ppda_allowed
+            ? entry.ppda_allowed.att / entry.ppda_allowed.def
+            : undefined;
+          // Take the team-level season PPDA (reasonable sanity range: 5–25)
+          if (ppdaVal >= 5 && ppdaVal <= 25) {
+            ppda = Math.round(ppdaVal * 10) / 10;
+            if (ppdaAllowedVal && ppdaAllowedVal >= 5 && ppdaAllowedVal <= 25) {
+              ppda_allowed = Math.round(ppdaAllowedVal * 10) / 10;
+            }
+            break;
+          }
+        }
+      }
+    }
+
     const form: EPLTeamXGForm = {
       teamName,
       matches,
@@ -185,10 +235,18 @@ export async function getTeamXGForm(
       avgGoalsAgainst,
       xGOverPerformance: avgGoals - avgXG,
       xGAUnderPerformance: avgGoalsAgainst - avgXGA,
+      homeAvgXG,
+      homeAvgXGA,
+      homeMatches: homeMatches.length > 0 ? homeMatches.length : undefined,
+      awayAvgXG,
+      awayAvgXGA,
+      awayMatches: awayMatches.length > 0 ? awayMatches.length : undefined,
+      ppda,
+      ppda_allowed,
     };
 
     xgCache.set(teamName, { data: form, fetchedAt: Date.now() });
-    console.log(`[UNDERSTAT] ${teamName}: avg xG ${avgXG.toFixed(2)}, avg xGA ${avgXGA.toFixed(2)} (${matches.length} matches)`);
+    console.log(`[UNDERSTAT] ${teamName}: avg xG ${avgXG.toFixed(2)}, avg xGA ${avgXGA.toFixed(2)} (${matches.length} matches), home=${homeMatches.length}, away=${awayMatches.length}, PPDA=${ppda?.toFixed(1) ?? 'N/A'}`);
 
     return { ...form, matches: form.matches.slice(0, limit) };
   } catch (error) {
@@ -251,6 +309,15 @@ High xG + low goals = UNLUCKY (expect goals soon) | Low xGA + high goals concede
 `;
 
   if (homeForm && homeForm.matches.length > 0) {
+    const homeHomeSplit = (homeForm.homeAvgXG !== undefined && homeForm.homeMatches && homeForm.homeMatches >= 5)
+      ? `  Home splits (${homeForm.homeMatches} home games): xG ${homeForm.homeAvgXG!.toFixed(2)} | xGA ${homeForm.homeAvgXGA!.toFixed(2)}\n`
+      : '';
+    const homeAwaySplit = (homeForm.awayAvgXG !== undefined && homeForm.awayMatches && homeForm.awayMatches >= 5)
+      ? `  Away splits (${homeForm.awayMatches} away games): xG ${homeForm.awayAvgXG!.toFixed(2)} | xGA ${homeForm.awayAvgXGA!.toFixed(2)}\n`
+      : '';
+    const homePPDA = homeForm.ppda !== undefined
+      ? `  Pressing intensity (PPDA): ${homeForm.ppda.toFixed(1)} ${homeForm.ppda <= 10 ? '← HIGH PRESS' : homeForm.ppda >= 14 ? '← LOW BLOCK / DEEP DEFENCE' : '← MID INTENSITY'}\n`
+      : '';
     section += `
 ${homeTeamName} (HOME) — xG Form:
 ${homeForm.matches.slice(0, 5).map(formatMatchRow).join('\n')}
@@ -258,10 +325,19 @@ ${homeForm.matches.slice(0, 5).map(formatMatchRow).join('\n')}
   Actual: ${homeForm.avgGoals.toFixed(2)} scored / ${homeForm.avgGoalsAgainst.toFixed(2)} conceded
   Attack: ${getRegression(homeForm.xGOverPerformance)}
   Defence: ${getDefRegression(homeForm.xGAUnderPerformance)}
-`;
+${homeHomeSplit}${homeAwaySplit}${homePPDA}`;
   }
 
   if (awayForm && awayForm.matches.length > 0) {
+    const awayHomeSplit = (awayForm.homeAvgXG !== undefined && awayForm.homeMatches && awayForm.homeMatches >= 5)
+      ? `  Home splits (${awayForm.homeMatches} home games): xG ${awayForm.homeAvgXG!.toFixed(2)} | xGA ${awayForm.homeAvgXGA!.toFixed(2)}\n`
+      : '';
+    const awayAwaySplit = (awayForm.awayAvgXG !== undefined && awayForm.awayMatches && awayForm.awayMatches >= 5)
+      ? `  Away splits (${awayForm.awayMatches} away games): xG ${awayForm.awayAvgXG!.toFixed(2)} | xGA ${awayForm.awayAvgXGA!.toFixed(2)}\n`
+      : '';
+    const awayPPDA = awayForm.ppda !== undefined
+      ? `  Pressing intensity (PPDA): ${awayForm.ppda.toFixed(1)} ${awayForm.ppda <= 10 ? '← HIGH PRESS' : awayForm.ppda >= 14 ? '← LOW BLOCK / DEEP DEFENCE' : '← MID INTENSITY'}\n`
+      : '';
     section += `
 ${awayTeamName} (AWAY) — xG Form:
 ${awayForm.matches.slice(0, 5).map(formatMatchRow).join('\n')}
@@ -269,7 +345,7 @@ ${awayForm.matches.slice(0, 5).map(formatMatchRow).join('\n')}
   Actual: ${awayForm.avgGoals.toFixed(2)} scored / ${awayForm.avgGoalsAgainst.toFixed(2)} conceded
   Attack: ${getRegression(awayForm.xGOverPerformance)}
   Defence: ${getDefRegression(awayForm.xGAUnderPerformance)}
-`;
+${awayHomeSplit}${awayAwaySplit}${awayPPDA}`;
   }
 
   // Add xG head-to-head comparison
