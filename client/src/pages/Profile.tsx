@@ -13,7 +13,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { ChevronDown, ChevronUp, Copy, Crown, Share2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Share2 } from "lucide-react";
 import { SiX, SiWhatsapp, SiFacebook } from "react-icons/si";
 import { useState } from "react";
 
@@ -217,17 +217,13 @@ export default function Profile() {
                   <RankTag rank={data.user.rank as any} />
                 </div>
                 <CardTitle className="text-2xl font-mono min-w-0 overflow-hidden" data-testid="text-username">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="truncate" title={data.user.username}>
-                      {data.user.username}
-                    </span>
-                    {data.user.currentMonthlyChampion && (
-                      <Crown className="w-4 h-4 text-purple-500 shrink-0" title="Monthly Champion" />
-                    )}
-                    {data.user.currentWeeklyChampion && !data.user.currentMonthlyChampion && (
-                      <Crown className="w-4 h-4 text-yellow-500 shrink-0" title="Weekly Champion" />
-                    )}
-                  </div>
+                  <UsernameBadge
+                    username={data.user.username}
+                    isPremium={data.user.isPremium || false}
+                    currentWeeklyChampion={data.user.currentWeeklyChampion}
+                    currentMonthlyChampion={data.user.currentMonthlyChampion}
+                    className="min-w-0 overflow-hidden"
+                  />
                 </CardTitle>
               </div>
             </div>
