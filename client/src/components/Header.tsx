@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Menu, Search, User, Bell, Calendar } from "lucide-react";
+import { Menu, Search, User, Bell, Calendar, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -69,8 +69,9 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   return (
     <header className="border-b border-border bg-background sticky top-0 z-50">
-      <div className="flex items-center justify-between h-14 px-4">
-        <div className="flex items-center gap-4">
+      <div className="relative flex items-center h-14 px-4">
+        {/* Left: hamburger only */}
+        <div className="flex items-center">
           <Button
             variant="ghost"
             size="icon"
@@ -80,8 +81,12 @@ export function Header({ onMenuClick }: HeaderProps) {
           >
             <Menu className="h-5 w-5" />
           </Button>
+        </div>
+
+        {/* Centre: logo — absolutely positioned so it's always centred in the bar */}
+        <div className="absolute left-1/2 -translate-x-1/2 pointer-events-none">
           <Link href="/">
-            <div className="flex flex-col items-center gap-0" data-testid="text-logo">
+            <div className="flex flex-col items-center gap-0 pointer-events-auto" data-testid="text-logo">
               <span className="font-mono font-black text-xl tracking-[0.18em] leading-tight select-none">
                 PF
               </span>
@@ -92,7 +97,8 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Right: all action buttons */}
+        <div className="ml-auto flex items-center gap-2">
           {isAuthenticated && (
             <>
               <Sheet open={searchOpen} onOpenChange={setSearchOpen}>
@@ -126,6 +132,25 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </Button>
                 }
               />
+
+              {/* Messages icon — direct nav with unread badge */}
+              <Button
+                variant="ghost"
+                size="icon"
+                data-testid="button-messages"
+                className="hover-elevate active-elevate-2 relative"
+                onClick={() => setLocation("/messages")}
+              >
+                <MessageCircle className="h-5 w-5" />
+                {hasUnreadMessages && (
+                  <Badge
+                    className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs bg-destructive text-destructive-foreground"
+                    data-testid="badge-unread-messages"
+                  >
+                    !
+                  </Badge>
+                )}
+              </Button>
 
               <Sheet open={notificationsOpen} onOpenChange={setNotificationsOpen}>
                 <SheetTrigger asChild>
@@ -174,16 +199,6 @@ export function Header({ onMenuClick }: HeaderProps) {
                     data-testid="link-profile"
                   >
                     Profile
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => setLocation("/messages")}
-                    data-testid="link-messages"
-                    className="flex items-center justify-between"
-                  >
-                    <span>Messages</span>
-                    {hasUnreadMessages && (
-                      <span className="inline-block w-2 h-2 bg-destructive rounded-full" data-testid="indicator-unread-messages"></span>
-                    )}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={() => setLocation("/settings")}

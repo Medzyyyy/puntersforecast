@@ -6242,9 +6242,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const dmThreads = await storage.getUserDMThreads(userId);
-      // Check if any thread has unread messages (lastMessage is newer than lastViewedAt)
+      // Check if any thread has unread messages:
+      // - lastMessage exists, was NOT sent by the current user, and is newer than lastViewedAt
       const hasUnread = dmThreads.some(thread => {
         if (!thread.lastMessage) return false;
+        if (thread.lastMessage.userId === userId) return false; // You sent it — not unread
         if (!thread.lastViewedAt) return true; // Never viewed = unread
         return new Date(thread.lastMessage.createdAt) > new Date(thread.lastViewedAt);
       });
