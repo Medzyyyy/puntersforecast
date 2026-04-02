@@ -5,7 +5,7 @@ import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { parse as parseCookies } from "cookie";
 import { unsign as unsignCookie } from "cookie-signature";
-import { storage } from "./storage";
+import { storage, type SportChampionRow } from "./storage";
 import { db } from "./db";
 import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
@@ -1756,7 +1756,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  let sportChampionsCache: { data: any[]; expiresAt: number } | null = null;
+  let sportChampionsCache: { data: SportChampionRow[]; expiresAt: number } | null = null;
   app.get('/api/leaderboards/sport-champions', async (req: any, res) => {
     try {
       const now = Date.now();
@@ -1764,11 +1764,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.setHeader('Cache-Control', 'public, max-age=300');
         return res.json(sportChampionsCache.data);
       }
-      const raw = await storage.getSportChampions();
-      const champions = raw.map((c: any) => ({
-        ...c,
-        isPremium: false,
-      }));
+      const champions = await storage.getSportChampions();
       sportChampionsCache = { data: champions, expiresAt: now + 5 * 60 * 1000 };
       res.setHeader('Cache-Control', 'public, max-age=300');
       res.json(champions);

@@ -163,6 +163,15 @@ export class UserNotFoundError extends Error {
   }
 }
 
+export interface SportChampionRow {
+  league: string;
+  userId: string | null;
+  username: string | null;
+  rank: string | null;
+  stars: number;
+  isPremium: boolean;
+}
+
 export const POWER_UP_LIMITS = {
   DOUBLE_DOWN: { weekly: 2, monthly: 0, description: "2x stars if correct, lose 2x if wrong" },
   SAFETY_NET: { weekly: 2, monthly: 0, description: "Protected pick - wrong = lose 0 stars" },
@@ -297,7 +306,7 @@ export interface IStorage {
   getUnreadNotificationCount(userId: string): Promise<number>;
   
   getLeaderboard(period: string, board: string, league?: string): Promise<any[]>;
-  getSportChampions(): Promise<any[]>;
+  getSportChampions(): Promise<SportChampionRow[]>;
   getActiveUsers(days: number): Promise<any[]>;
   getUserLeaderboardPosition(userId: string, period: string, board: string): Promise<{
     position: number | null;
@@ -1725,9 +1734,9 @@ export class DatabaseStorage implements IStorage {
     return { start, end };
   }
 
-  async getSportChampions(): Promise<any[]> {
+  async getSportChampions(): Promise<SportChampionRow[]> {
     const leagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
-    const champions: any[] = [];
+    const champions: SportChampionRow[] = [];
 
     for (const league of leagues) {
       const result = await db
@@ -1735,25 +1744,30 @@ export class DatabaseStorage implements IStorage {
           userId: pointsLedger.userId,
           username: users.username,
           rank: users.rank,
+          subscriptionStatus: users.subscriptionStatus,
           stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
         })
         .from(pointsLedger)
         .innerJoin(users, eq(pointsLedger.userId, users.id))
         .innerJoin(matches, eq(pointsLedger.matchId, matches.id))
         .where(eq(matches.league, league))
-        .groupBy(pointsLedger.userId, users.username, users.rank)
+        .groupBy(pointsLedger.userId, users.username, users.rank, users.subscriptionStatus)
         .having(sql`SUM(${pointsLedger.delta}) > 0`)
         .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
         .limit(1);
 
       if (result.length > 0) {
+        const row = result[0];
         champions.push({
           league,
-          ...result[0],
-          rank: calculateRank(result[0].stars),
+          userId: row.userId,
+          username: row.username,
+          rank: calculateRank(row.stars),
+          stars: row.stars,
+          isPremium: row.subscriptionStatus !== 'free',
         });
       } else {
-        champions.push({ league, userId: null, username: null, rank: null, stars: 0 });
+        champions.push({ league, userId: null, username: null, rank: null, stars: 0, isPremium: false });
       }
     }
     return champions;
@@ -1825,7 +1839,7 @@ export class DatabaseStorage implements IStorage {
           conditions.push(eq(matches.league, league));
         }
 
-        const query = db
+        let query = db
           .select({
             userId: pointsLedger.userId,
             username: users.username,
@@ -1836,19 +1850,20 @@ export class DatabaseStorage implements IStorage {
             currentMonthlyChampion: users.currentMonthlyChampion,
           })
           .from(pointsLedger)
-          .innerJoin(users, eq(pointsLedger.userId, users.id));
+          .innerJoin(users, eq(pointsLedger.userId, users.id))
+          .$dynamic();
 
-        const withJoin = league
-          ? (query as any).innerJoin(matches, eq(pointsLedger.matchId, matches.id))
-          : query;
+        if (league) {
+          query = query.innerJoin(matches, eq(pointsLedger.matchId, matches.id));
+        }
 
-        const result = await withJoin
+        const result = await query
           .where(conditions.length > 0 ? and(...conditions) : undefined)
           .groupBy(pointsLedger.userId, users.username, users.email, users.rank, users.currentWeeklyChampion, users.currentMonthlyChampion)
           .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
           .limit(100);
 
-        return (result as any[]).map(entry => ({
+        return result.map(entry => ({
           ...entry,
           rank: calculateRank(entry.stars ?? 0),
         }));
