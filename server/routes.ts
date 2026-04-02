@@ -4335,92 +4335,122 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const teamData = team[0];
-      
-      // Get all player impact records for this team (most recent per player)
+
+      // For NBA teams: compute player impact dynamically from box score data
+      // (player_game_stats table). This avoids dependency on the player_impact
+      // table which is populated separately and may lag behind.
+      if (teamData.league === 'NBA') {
+        const { getTeamPlayerImpacts } = await import('./services/ml/player-impact-calculator');
+        const metrics = await getTeamPlayerImpacts(teamData.id);
+
+        if (metrics.length === 0) {
+          return res.json({
+            hasData: false,
+            teamId: teamData.id,
+            teamName: teamData.name,
+            league: teamData.league,
+            players: [],
+            message: "No box score data available yet for this team",
+          });
+        }
+
+        const enrichedPlayers = metrics.map(m => {
+          const minutes = m.avgMinutes;
+          const eBPM = m.estimatedBPM;
+
+          // Tier based on box-score derived metrics
+          let tier: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
+          if (minutes >= 28 || eBPM >= 3) tier = 'HIGH';
+          else if (minutes >= 18 || eBPM >= 0) tier = 'MEDIUM';
+
+          // Role tag derived from impact tier
+          const roleTagMap: Record<string, string> = {
+            star: 'STAR',
+            starter: 'STARTER',
+            rotation: 'ROTATION',
+            bench: 'BENCH',
+          };
+
+          // Importance rating 1-10: blends minutes share + eBPM
+          const importanceRating = Math.min(10, Math.max(1,
+            Math.round(
+              (minutes / 40) * 6.0 +
+              Math.max(eBPM * 0.35, 0)
+            )
+          ));
+
+          return {
+            playerName: m.playerName,
+            tier,
+            netRating: parseFloat(m.estimatedBPM.toFixed(1)),
+            estimatedBPM: parseFloat(eBPM.toFixed(2)),
+            projectedMinutes: parseFloat(minutes.toFixed(1)),
+            importanceRating,
+            roleTag: roleTagMap[m.impactTier] || 'UNKNOWN',
+            status: 'ACTIVE',
+            injuryDescription: null,
+            gameDate: null,
+          };
+        });
+
+        // Sort: HIGH first, then by importance rating desc
+        const tierOrder: Record<string, number> = { 'HIGH': 0, 'MEDIUM': 1, 'LOW': 2 };
+        enrichedPlayers.sort((a, b) => {
+          if (tierOrder[a.tier] !== tierOrder[b.tier]) {
+            return tierOrder[a.tier] - tierOrder[b.tier];
+          }
+          return b.importanceRating - a.importanceRating;
+        });
+
+        return res.json({
+          hasData: true,
+          teamId: teamData.id,
+          teamName: teamData.name,
+          league: teamData.league,
+          players: enrichedPlayers.slice(0, 15),
+        });
+      }
+
+      // Non-NBA leagues: fall back to player_impact table (populated during prediction runs)
       const players = await db
         .select()
         .from(playerImpact)
         .where(eq(playerImpact.teamId, teamData.id))
         .orderBy(desc(playerImpact.gameDate));
       
-      // Deduplicate to get most recent record per player
       const playerMap = new Map<string, typeof players[0]>();
       for (const player of players) {
         if (!playerMap.has(player.playerName)) {
           playerMap.set(player.playerName, player);
         }
       }
-      
-      // Calculate tier for each player using player-level minute thresholds
-      // These represent realistic benchmarks for individual player usage
+
       const LEAGUE_HIGH_MINUTES: Record<string, number> = {
-        'NBA': 30,   // 30+ min = heavy starter usage
-        'NFL': 45,   // 45+ snaps for key players
-        'EPL': 75,   // 75+ min = full match player
-        'MLB': 6,    // 6+ innings for pitchers
+        'NFL': 45, 'EPL': 75, 'MLB': 6, 'AFL': 75,
       };
       const LEAGUE_MED_MINUTES: Record<string, number> = {
-        'NBA': 20,   // 20-30 min = rotational player
-        'NFL': 25,   // 25-45 snaps
-        'EPL': 45,   // 45-75 min
-        'MLB': 3,    // 3-6 innings
+        'NFL': 25, 'EPL': 45, 'MLB': 3, 'AFL': 45,
       };
       const highMinutes = LEAGUE_HIGH_MINUTES[teamData.league] || 30;
       const medMinutes = LEAGUE_MED_MINUTES[teamData.league] || 20;
-      
-      // For NBA teams: pull estimated BPM from box score data and blend it in
-      let bpmByPlayerName = new Map<string, number>();
-      if (teamData.league === 'NBA') {
-        try {
-          const { getTeamPlayerImpacts } = await import('./services/ml/player-impact-calculator');
-          const boxScoreMetrics = await getTeamPlayerImpacts(teamData.id);
-          for (const m of boxScoreMetrics) {
-            bpmByPlayerName.set(m.playerName.toLowerCase().trim(), m.estimatedBPM);
-          }
-        } catch (_) { /* non-fatal */ }
-      }
 
       const enrichedPlayers = Array.from(playerMap.values()).map(player => {
         const netDelta = player.impactNetPer100 || 0;
         const minutes = player.projectedMinutes || 0;
         
         let tier: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
-        // HIGH: Strong positive impact OR heavy minutes usage
-        if (netDelta > 5 || minutes >= highMinutes) {
-          tier = 'HIGH';
-        // MEDIUM: Moderate positive impact OR decent minutes
-        } else if (netDelta > 2 || minutes >= medMinutes) {
-          tier = 'MEDIUM';
-        }
-        
-        // Estimated BPM from box scores (NBA only), falls back to 0
-        const eBPM = bpmByPlayerName.get(player.playerName.toLowerCase().trim()) ?? null;
+        if (netDelta > 5 || minutes >= highMinutes) tier = 'HIGH';
+        else if (netDelta > 2 || minutes >= medMinutes) tier = 'MEDIUM';
 
-        // Importance rating 1-10
-        // NBA: blends minutes share + eBPM (production quality) + net/100 (team context)
-        // Other sports: original formula using minutes + net/100
-        let importanceRating: number;
-        if (eBPM !== null) {
-          // eBPM baseline for "average" is 0; elite = 5+, bench = negative
-          // Weight: 50% minutes share, 35% eBPM, 15% net/100
-          importanceRating = Math.min(10, Math.max(1,
-            Math.round(
-              (minutes / 40) * 6.0 +
-              Math.max(eBPM * 0.35, 0) +
-              Math.max((netDelta / 10) * 1.5, 0)
-            )
-          ));
-        } else {
-          importanceRating = Math.min(10, Math.max(1,
-            Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
-          ));
-        }
+        const importanceRating = Math.min(10, Math.max(1,
+          Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
+        ));
         
         return {
           playerName: player.playerName,
           tier,
           netRating: netDelta,
-          estimatedBPM: eBPM,
+          estimatedBPM: null,
           projectedMinutes: minutes,
           importanceRating,
           roleTag: player.roleTag || 'UNKNOWN',
@@ -4430,8 +4460,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         };
       });
       
-      // Sort by tier (HIGH first) then by net rating
-      const tierOrder = { 'HIGH': 0, 'MEDIUM': 1, 'LOW': 2 };
+      const tierOrder: Record<string, number> = { 'HIGH': 0, 'MEDIUM': 1, 'LOW': 2 };
       enrichedPlayers.sort((a, b) => {
         if (tierOrder[a.tier] !== tierOrder[b.tier]) {
           return tierOrder[a.tier] - tierOrder[b.tier];
@@ -4445,7 +4474,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         teamName: teamData.name,
         league: teamData.league,
         players: enrichedPlayers,
-        message: enrichedPlayers.length === 0 ? "No player impact data available for this team" : undefined,
+        message: enrichedPlayers.length === 0 ? "No player impact data available for this team yet" : undefined,
       });
     } catch (error) {
       console.error("Error fetching team player impact data:", error);
