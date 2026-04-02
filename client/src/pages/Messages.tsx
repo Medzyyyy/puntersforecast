@@ -142,7 +142,7 @@ export default function Messages() {
   }
 
   return (
-    <div className="container max-w-4xl py-8 space-y-6" data-testid="page-messages">
+    <div className="container max-w-4xl mx-auto px-4 py-8 space-y-6" data-testid="page-messages">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold font-mono">MESSAGES</h1>
         <Dialog open={isNewDMOpen} onOpenChange={setIsNewDMOpen}>

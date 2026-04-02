@@ -69,9 +69,8 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   return (
     <header className="border-b border-border bg-background sticky top-0 z-50">
-      <div className="relative flex items-center h-14 px-4">
-        {/* Left: hamburger only */}
-        <div className="flex items-center">
+      <div className="flex items-center justify-between h-14 px-4">
+        <div className="flex items-center gap-4">
           <Button
             variant="ghost"
             size="icon"
@@ -81,12 +80,8 @@ export function Header({ onMenuClick }: HeaderProps) {
           >
             <Menu className="h-5 w-5" />
           </Button>
-        </div>
-
-        {/* Centre: logo — absolutely positioned so it's always centred in the bar */}
-        <div className="absolute left-1/2 -translate-x-1/2 pointer-events-none">
           <Link href="/">
-            <div className="flex flex-col items-center gap-0 pointer-events-auto" data-testid="text-logo">
+            <div className="flex flex-col items-center gap-0" data-testid="text-logo">
               <span className="font-mono font-black text-xl tracking-[0.18em] leading-tight select-none">
                 PF
               </span>
@@ -97,8 +92,7 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Link>
         </div>
 
-        {/* Right: all action buttons */}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex items-center gap-2">
           {isAuthenticated && (
             <>
               <Sheet open={searchOpen} onOpenChange={setSearchOpen}>
