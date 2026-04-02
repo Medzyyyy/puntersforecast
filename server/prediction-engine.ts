@@ -1692,10 +1692,10 @@ function buildAFLAnalyticsGuidance(
   const awayFormBlock = getAFLFormBlock(awayTeam.name, aflAwayForm);
 
   // Goals:Behinds scoring accuracy note
-  // AFL kicking accuracy ratio: goals / (goals + behinds). If we have recent avg scores,
-  // we approximate: for avg score S, a typical accuracy ratio is ~55-65%.
-  // We use the formula: goals ≈ S / (6 + behinds_per_goal) where typical G:B ≈ 12:8 → accuracy 60%
-  // If scoring avg > 90: efficient team; 70-90: average; <70: struggling
+  // Goals:Behinds scoring context — NOTE: Squiggle stores only total points, not individual
+  // goals/behinds. We use point totals to derive a scoring-efficiency proxy.
+  // Higher total points in AFL generally correlates with better kicking accuracy (fewer behinds).
+  // Thresholds are calibrated to 2020-2024 AFL season averages (~83 pts/game league avg).
   let scoringNote = '';
   if (aflHomeForm.length > 0 || aflAwayForm.length > 0) {
     const calcAvgScore = (form: AFLRecentFormEntry[], tName: string): number | null => {
@@ -1709,13 +1709,14 @@ function buildAFLAnalyticsGuidance(
     };
     const homeAvg = calcAvgScore(aflHomeForm, homeTeam.name);
     const awayAvg = calcAvgScore(aflAwayForm, awayTeam.name);
+    // Labels calibrated to AFL league average ~83 pts/game
     const scoreLabel = (avg: number | null): string => {
-      if (avg == null) return 'N/A';
-      if (avg >= 95) return `${avg.toFixed(1)} (high-scoring, efficient)`;
-      if (avg >= 75) return `${avg.toFixed(1)} (average scoring)`;
-      return `${avg.toFixed(1)} (low-scoring, accuracy concerns)`;
+      if (avg == null) return 'N/A (no recent data)';
+      if (avg >= 95) return `${avg.toFixed(1)} pts avg (above-average scoring/efficiency)`;
+      if (avg >= 75) return `${avg.toFixed(1)} pts avg (near league average ~83 pts)`;
+      return `${avg.toFixed(1)} pts avg (below league average — accuracy or structure concerns)`;
     };
-    scoringNote = `Scoring Accuracy Context: ${homeTeam.name} avg ${scoreLabel(homeAvg)} | ${awayTeam.name} avg ${scoreLabel(awayAvg)}`;
+    scoringNote = `Note: G:B split unavailable; total-points proxy used.\n  ${homeTeam.name}: ${scoreLabel(homeAvg)}\n  ${awayTeam.name}: ${scoreLabel(awayAvg)}`;
   }
 
   return `
@@ -2870,9 +2871,12 @@ Respond in this exact JSON format:
 
     // PROP SIGNALS EDGE ADJUSTMENT — NBA only, applied after calibration
     // Aligned player patterns sharpen the edge; conflicting ones flatten it (±5% cap)
-    const llmPick = parsed.pick === "HOME" ? "HOME" : "AWAY";
+    const llmPick: "HOME" | "AWAY" | "DRAW" =
+      parsed.pick === "HOME" ? "HOME"
+      : parsed.pick === "DRAW" && (match.league === 'EPL' || match.league === 'AFL') ? "DRAW"
+      : "AWAY";
     if (propSignals && propSignals.activeSignals.length > 0) {
-      const pickDir = llmPick === 'HOME' ? 'helps_home' : 'helps_away';
+      const pickDir = llmPick === 'HOME' ? 'helps_home' : llmPick === 'DRAW' ? 'neutral' : 'helps_away';
 
       // De-duplicate once so logging and adjustment use the identical signal set
       const signalsForAdjustment = dedupeSignals(propSignals.activeSignals);
@@ -2884,7 +2888,8 @@ Respond in this exact JSON format:
       }
 
       // Pass the already-deduped set so adjustment and logging use the exact same signals
-      const edgeAdj = computePropEdgeAdjustment(signalsForAdjustment, llmPick);
+      // DRAW picks do not apply prop-signal edge adjustment (no directional signal)
+      const edgeAdj = llmPick !== 'DRAW' ? computePropEdgeAdjustment(signalsForAdjustment, llmPick) : 0;
       if (edgeAdj !== 0) {
         const alignedCount = signalsForAdjustment.filter(s => s.direction === pickDir).length;
         const opposingCount = signalsForAdjustment.length - alignedCount;
@@ -2912,7 +2917,10 @@ Respond in this exact JSON format:
 
     // Post-process fullAnalysis to ensure projected score matches the predicted winner
     let finalAnalysis = parsed.fullAnalysis || "Analysis unavailable.";
-    const machinePick = parsed.pick === "HOME" ? "HOME" : "AWAY";
+    const machinePick: "HOME" | "AWAY" | "DRAW" =
+      parsed.pick === "HOME" ? "HOME"
+      : parsed.pick === "DRAW" && (match.league === 'EPL' || match.league === 'AFL') ? "DRAW"
+      : "AWAY";
 
     // Ensure VERDICT line is embedded at the top of fullAnalysis
     // (LLM may return verdict separately; prepend if missing from fullAnalysis)

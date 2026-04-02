@@ -363,6 +363,7 @@ const LEAGUE_DEFAULTS: Record<string, { avgScore: number; minGames: number }> = 
   EPL: { avgScore: 1.5, minGames: 3 },
   NFL: { avgScore: 23, minGames: 2 },
   MLB: { avgScore: 4.5, minGames: 3 },
+  AFL: { avgScore: 85, minGames: 3 },
 };
 
 const HOME_COURT_ADVANTAGE: Record<string, number> = {
@@ -370,7 +371,37 @@ const HOME_COURT_ADVANTAGE: Record<string, number> = {
   EPL: 0.3,
   NFL: 2.5,
   MLB: 0.3,
+  AFL: 4.0, // used as fallback; real value comes from getAFLSpreadHomeAdvantage()
 };
+
+// ── AFL Venue-Aware Home Advantage (mirrors prediction-engine.ts logic) ──────
+const AFL_SPREAD_VENUE_MAP: Array<{ keywords: string[]; pts: number }> = [
+  { keywords: ['optus stadium', 'domain stadium', 'subiaco', 'west australian', 'perth stadium'], pts: 8 },
+  { keywords: ['mcg', 'melbourne cricket ground'], pts: 6 },
+  { keywords: ['marvel stadium', 'docklands', 'etihad stadium', 'colonial stadium'], pts: 4 },
+  { keywords: ['adelaide oval'], pts: 5 },
+  { keywords: ['gabba', 'brisbane cricket ground', 'the gabba'], pts: 5 },
+  { keywords: ['scg', 'sydney cricket ground'], pts: 5 },
+  { keywords: ['utas stadium', 'york park', 'university of tasmania'], pts: 5 },
+  { keywords: ['cazalys stadium', 'cairns'], pts: 0 },
+  { keywords: ['tio stadium', 'marrara', 'darwin'], pts: 0 },
+  { keywords: ['jiangwan', 'china', 'shanghai'], pts: 0 },
+  { keywords: ['heritage bank stadium', 'people first stadium', 'carrara', 'gold coast stadium'], pts: 5 },
+  { keywords: ['blundstone arena', 'bellerive'], pts: 5 },
+  { keywords: ['mars stadium', 'ballarat'], pts: 4 },
+  { keywords: ['manuka oval', 'canberra'], pts: 4 },
+  { keywords: ['traeger park', 'alice springs'], pts: 0 },
+  { keywords: ['norwood oval', 'richmond oval', 'princes park'], pts: 3 },
+];
+
+function getAFLSpreadHomeAdvantage(venue?: string | null): number {
+  if (!venue) return 4;
+  const v = venue.toLowerCase();
+  for (const entry of AFL_SPREAD_VENUE_MAP) {
+    if (entry.keywords.some(kw => v.includes(kw))) return entry.pts;
+  }
+  return 4;
+}
 
 /**
  * Calculate team's average score from completed matches in our database.
@@ -726,10 +757,12 @@ export async function calculateProjectedScores(
 ): Promise<SpreadAnalysis | null> {
   try {
     const leagueDefaults = LEAGUE_DEFAULTS[league] || LEAGUE_DEFAULTS.NBA;
-    // For NFL, use venue-aware home advantage; other leagues use flat value
+    // Use venue-aware home advantage where available; otherwise fall back to flat constants
     const homeAdvantage = league === 'NFL'
       ? getNFLHomeAdvantage(homeTeamName, matchVenue)
-      : (HOME_COURT_ADVANTAGE[league] || 2.5);
+      : league === 'AFL'
+        ? getAFLSpreadHomeAdvantage(matchVenue)
+        : (HOME_COURT_ADVANTAGE[league] || 2.5);
     const keyFactors: string[] = [];
 
     console.log(`[SPREAD-PREDICT] Calculating for ${awayTeamName} @ ${homeTeamName} (${league})`);
