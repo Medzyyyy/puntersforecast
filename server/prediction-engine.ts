@@ -1916,7 +1916,11 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
           const dateMatch = Math.abs(new Date(g.date).getTime() - match.startTime.getTime()) < 4 * 24 * 60 * 60 * 1000;
           return teamsMatch && dateMatch;
         });
-        if (!squiggleGame) return null;
+        if (!squiggleGame) {
+          console.log(`[AFL-TIPS] No Squiggle game found for ${homeTeam.name} vs ${awayTeam.name} on ${match.startTime.toISOString().split('T')[0]} (year=${year})`);
+          return null;
+        }
+        console.log(`[AFL-TIPS] Squiggle game matched: ${squiggleGame.hteam} vs ${squiggleGame.ateam} round=${squiggleGame.round} (${squiggleGame.date})`);
         return getAFLGameTips(year, squiggleGame.round, homeTeam.name, awayTeam.name);
       } catch { return null; }
     })() : Promise.resolve(null),
