@@ -478,8 +478,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.session?.userId;
       const todayUTC = getETDateKey();
 
-      const allMatches = await storage.getMatches();
-      const match = allMatches.find(m => m.id === matchId);
+      const match = await storage.getMatch(matchId);
 
       if (!match) {
         return res.status(404).json({ message: "Match not found" });
@@ -489,27 +488,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({ endOfDay: true, message: "This match is no longer accepting picks." });
       }
 
-      const prediction = await storage.getPredictionByMatchId(match.id);
+      // Parallelise all independent DB calls after we have the match
+      const [prediction, homeTeam, awayTeam, userPick, dailyGold, user, factorWeights, confSettingRows, communityStats] = await Promise.all([
+        storage.getPredictionByMatchId(match.id),
+        storage.getTeam(match.homeTeamId),
+        storage.getTeam(match.awayTeamId),
+        userId ? storage.getUserPickForMatch(userId, match.id) : Promise.resolve(null),
+        userId ? storage.getDailyGold(todayUTC) : Promise.resolve(null),
+        userId ? storage.getUser(userId) : Promise.resolve(null),
+        getFactorWeightsForMatch(match.startTime),
+        db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1),
+        getCommunityStatsWithAuth(match.id),
+      ]);
+
       if (!prediction) {
         return res.status(404).json({ message: "No prediction available for this match" });
       }
 
-      const homeTeam = await storage.getTeam(match.homeTeamId);
-      const awayTeam = await storage.getTeam(match.awayTeamId);
-      const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
-
       let isGold = false;
-      if (userId) {
-        const dailyGold = await storage.getDailyGold(todayUTC);
-        if (dailyGold && dailyGold.winnerId === userId && dailyGold.claimedMatchId === match.id) {
-          isGold = true;
-        }
+      if (userId && dailyGold && dailyGold.winnerId === userId && dailyGold.claimedMatchId === match.id) {
+        isGold = true;
       }
 
-      const user = userId ? await storage.getUser(userId) : null;
-      const factorWeights = await getFactorWeightsForMatch(match.startTime);
-
-      const confSettingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
       const confidencePublicSetting = confSettingRows.length > 0 ? (confSettingRows[0].value as boolean) : false;
       const showConfidenceData = !!(user?.isSuperAdmin) || confidencePublicSetting;
 
@@ -547,7 +547,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           choice: userPick.choice,
           usedSecondChance: userPick.usedSecondChance || false,
         } : undefined,
-        communityStats: await getCommunityStatsWithAuth(match.id),
+        communityStats,
       });
     } catch (error) {
       console.error("Error fetching prediction by match:", error);
@@ -605,57 +605,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get random match from available matches (all have predictions guaranteed)
       const randomMatch = availableMatches[Math.floor(Math.random() * availableMatches.length)];
 
-      // Fetch the full prediction for the chosen match (one query)
-      const prediction = await storage.getPredictionByMatchId(randomMatch.id);
+      // Re-use the already-fetched picks map — no extra DB call needed
+      const userPick = userId && userPicksMap ? (userPicksMap.get(randomMatch.id) ?? null) : null;
+
+      // Parallelise all independent reads after we have randomMatch
+      const [prediction, homeTeam, awayTeam, dailyGold, user, factorWeights, confSettingRows, communityStats] = await Promise.all([
+        storage.getPredictionByMatchId(randomMatch.id),
+        storage.getTeam(randomMatch.homeTeamId),
+        storage.getTeam(randomMatch.awayTeamId),
+        userId ? storage.getDailyGold(todayUTC) : Promise.resolve(null),
+        userId ? storage.getUser(userId) : Promise.resolve(null),
+        getFactorWeightsForMatch(randomMatch.startTime),
+        db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1),
+        getCommunityStatsWithAuth(randomMatch.id),
+      ]);
+
       if (!prediction) {
         return res.status(500).json({ message: "Internal error: prediction not found" });
       }
 
-      const homeTeam = await storage.getTeam(randomMatch.homeTeamId);
-      const awayTeam = await storage.getTeam(randomMatch.awayTeamId);
-
-      // Re-use the already-fetched picks map — no extra DB call needed
-      const userPick = userId && userPicksMap ? (userPicksMap.get(randomMatch.id) ?? null) : null;
-      
       // Check if user is today's gold lottery winner
       let isGold = false;
-      if (userId) {
-        const dailyGold = await storage.getDailyGold(todayUTC);
-        
-        if (dailyGold && dailyGold.winnerId === userId) {
-          // Show gold if:
-          // 1. Not claimed yet (first time seeing prediction)
-          // 2. Already claimed AND this is the gold match (persist across refreshes)
-          if (!dailyGold.claimed) {
-            isGold = true;
-            console.log(`[GOLD] User ${userId} claiming gold for match ${randomMatch.id}`);
-            // Mark gold as claimed when user sees their first prediction
-            await storage.updateDailyGold(todayUTC, {
-              claimed: true,
-              claimedAt: new Date(),
-              claimedMatchId: randomMatch.id,
-            });
-          } else if (dailyGold.claimedMatchId === randomMatch.id) {
-            // This is their gold match - keep showing it as gold
-            isGold = true;
-            console.log(`[GOLD] User ${userId} viewing gold match ${randomMatch.id} - isGold=true`);
-          } else {
-            console.log(`[GOLD] User ${userId} NOT gold - claimedMatchId: ${dailyGold.claimedMatchId}, currentMatch: ${randomMatch.id}`);
-          }
+      if (userId && dailyGold && dailyGold.winnerId === userId) {
+        if (!dailyGold.claimed) {
+          isGold = true;
+          console.log(`[GOLD] User ${userId} claiming gold for match ${randomMatch.id}`);
+          // Fire-and-forget — don't hold the response waiting for this write
+          storage.updateDailyGold(todayUTC, {
+            claimed: true,
+            claimedAt: new Date(),
+            claimedMatchId: randomMatch.id,
+          }).catch(e => console.error('[GOLD] Failed to mark gold claimed:', e));
+        } else if (dailyGold.claimedMatchId === randomMatch.id) {
+          isGold = true;
+          console.log(`[GOLD] User ${userId} viewing gold match ${randomMatch.id} - isGold=true`);
+        } else {
+          console.log(`[GOLD] User ${userId} NOT gold - claimedMatchId: ${dailyGold.claimedMatchId}, currentMatch: ${randomMatch.id}`);
         }
       }
 
-      // Analysis is now available to everyone - focusing on community building
-      const user = userId ? await storage.getUser(userId) : null;
-      
-      // Always show full analysis (community-first approach)
-      const showFullAnalysis = true;
-      
-      // Compute live factor weights for this match
-      const factorWeights = await getFactorWeightsForMatch(randomMatch.startTime);
-
-      // Server-side confidence gating: only expose analytics fields to super admin or when public
-      const confSettingRows = await db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1);
       const confidencePublicSetting = confSettingRows.length > 0 ? (confSettingRows[0].value as boolean) : false;
       const showConfidenceData = !!(user?.isSuperAdmin) || confidencePublicSetting;
 
@@ -667,7 +655,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         confidenceV3Pct = Math.round(calibrated * 100);
       }
       
-      // Community stats are now public once n≥10 picks exist (shown before and after picking)
       res.json({
         match: {
           id: randomMatch.id,
@@ -682,21 +669,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           machinePick: prediction.machinePick,
           confidencePct: prediction.confidencePct,
           rawConfidencePct: prediction.rawConfidencePct,
-          // Gated fields — only returned for super admin or when confidence_public=true
           ...(showConfidenceData ? {
             analyticsWinProb: prediction.analyticsWinProb ?? null,
             confidenceV3Pct,
           } : {}),
           rationaleBullets: prediction.rationaleBullets as string[],
-          fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
-          factorWeights, // Live factor weights for this match
+          fullAnalysis: prediction.fullAnalysis,
+          factorWeights,
         },
         isGold,
         userPick: userPick ? { 
           choice: userPick.choice,
           usedSecondChance: userPick.usedSecondChance || false,
         } : undefined,
-        communityStats: await getCommunityStatsWithAuth(randomMatch.id),
+        communityStats,
       });
     } catch (error) {
       console.error("Error fetching random prediction:", error);
