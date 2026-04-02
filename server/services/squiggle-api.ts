@@ -236,8 +236,9 @@ export async function getAFLH2H(
   const results = await Promise.all(yearsToFetch.map(y => getAFLGames(y)));
   for (const games of results) allGames.push(...games);
 
-  // Filter to matchups between these two teams only
+  // Filter to matchups between these two teams only (guard against null team names from API)
   const h2hGames = allGames.filter(g => {
+    if (!g.hteam || !g.ateam) return false;
     const teams = new Set([g.hteam.toLowerCase(), g.ateam.toLowerCase()]);
     return teams.has(team1Name.toLowerCase()) && teams.has(team2Name.toLowerCase());
   }).filter(g => g.complete === 100); // only completed games

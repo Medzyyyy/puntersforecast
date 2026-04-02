@@ -1908,6 +1908,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         const homeLast = homeTeam.name.split(' ').pop()?.toLowerCase() ?? '';
         const awayLast = awayTeam.name.split(' ').pop()?.toLowerCase() ?? '';
         const squiggleGame = allGames.find(g => {
+          if (!g.hteam || !g.ateam) return false;
           const hLower = g.hteam.toLowerCase();
           const aLower = g.ateam.toLowerCase();
           const teamsMatch =
