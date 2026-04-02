@@ -1178,7 +1178,7 @@ export default function MatchDetail() {
               )}
 
               {/* Prop Tip — NBA only */}
-              {propTip && (
+              {propTip && match.league === 'NBA' && (
                 <div className="border border-border p-3" data-testid="prop-tip-section">
                   <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">
                     {propTip.result ? 'PROP TIP RESULT' : 'PROP TIP'}
