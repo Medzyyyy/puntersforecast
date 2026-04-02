@@ -1756,9 +1756,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  let sportChampionsCache: { data: any[]; expiresAt: number } | null = null;
   app.get('/api/leaderboards/sport-champions', async (req: any, res) => {
     try {
-      const champions = await storage.getSportChampions();
+      const now = Date.now();
+      if (sportChampionsCache && now < sportChampionsCache.expiresAt) {
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        return res.json(sportChampionsCache.data);
+      }
+      const raw = await storage.getSportChampions();
+      const champions = raw.map((c: any) => ({
+        ...c,
+        isPremium: false,
+      }));
+      sportChampionsCache = { data: champions, expiresAt: now + 5 * 60 * 1000 };
+      res.setHeader('Cache-Control', 'public, max-age=300');
       res.json(champions);
     } catch (error) {
       console.error("Error fetching sport champions:", error);
@@ -7072,8 +7084,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Bulk generate spread predictions for all upcoming matches within prediction windows
-  app.post('/api/admin/generate-spread-predictions', async (req: any, res) => {
+  app.post('/api/admin/generate-spread-predictions', isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
+      const user = userId ? await storage.getUser(userId) : null;
+      if (!user?.isAdmin && !user?.isSuperAdmin && !user?.isModerator) {
+        return res.status(403).json({ message: "Admin or moderator access required" });
+      }
       console.log("[ADMIN] Bulk generating spread predictions for upcoming matches...");
       const { createSpreadPrediction } = await import('./services/spread-prediction-service');
       

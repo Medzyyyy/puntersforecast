@@ -323,11 +323,11 @@ function MonthlyCompetition() {
 }
 
 const SPORT_META: Record<string, { label: string; color: string; border: string; bg: string }> = {
-  NBA: { label: "NBA", color: "text-blue-400",   border: "border-blue-400/30",  bg: "bg-blue-400/5"   },
-  EPL: { label: "EPL", color: "text-green-400",  border: "border-green-400/30", bg: "bg-green-400/5"  },
-  NFL: { label: "NFL", color: "text-orange-400", border: "border-orange-400/30",bg: "bg-orange-400/5" },
-  MLB: { label: "MLB", color: "text-red-400",    border: "border-red-400/30",   bg: "bg-red-400/5"   },
-  AFL: { label: "AFL", color: "text-yellow-400", border: "border-yellow-400/30",bg: "bg-yellow-400/5" },
+  NBA: { label: "NBA", color: "text-blue-400",    border: "border-blue-400/30",   bg: "bg-blue-400/5"    },
+  EPL: { label: "EPL", color: "text-green-400",   border: "border-green-400/30",  bg: "bg-green-400/5"   },
+  NFL: { label: "NFL", color: "text-orange-400",  border: "border-orange-400/30", bg: "bg-orange-400/5"  },
+  MLB: { label: "MLB", color: "text-blue-800 dark:text-blue-300", border: "border-blue-800/30 dark:border-blue-300/30", bg: "bg-blue-800/5 dark:bg-blue-300/5" },
+  AFL: { label: "AFL", color: "text-yellow-400",  border: "border-yellow-400/30", bg: "bg-yellow-400/5"  },
 };
 
 interface SportChampion {
@@ -347,17 +347,17 @@ function SportChampions() {
   return (
     <div data-testid="sport-champions">
       <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">SPORT CHAMPIONS — ALL TIME</div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
         {isLoading
           ? Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-24 w-full" />
+              <Skeleton key={i} className="h-24 w-32 shrink-0" />
             ))
           : (champions ?? []).map((champ) => {
               const meta = SPORT_META[champ.league] ?? { label: champ.league, color: "text-muted-foreground", border: "border-border", bg: "" };
               return (
                 <div
                   key={champ.league}
-                  className={cn("border p-3 flex flex-col gap-1", meta.border, meta.bg)}
+                  className={cn("border p-3 flex flex-col gap-1 w-32 shrink-0", meta.border, meta.bg)}
                   data-testid={`sport-champion-${champ.league.toLowerCase()}`}
                 >
                   <div className={cn("font-mono text-[10px] font-bold tracking-widest", meta.color)}>{meta.label}</div>
