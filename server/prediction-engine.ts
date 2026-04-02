@@ -1944,7 +1944,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       awayTeam.id,
       homeTeam.name,
       awayTeam.name,
-      match.league
+      match.league,
+      match.venue  // venue-aware home advantage for NFL
     );
     
     projectedScores = spreadAnalysis ? {

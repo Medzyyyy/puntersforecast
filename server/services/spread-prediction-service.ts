@@ -688,16 +688,48 @@ async function getESPNScoringStats(
   }
 }
 
+/**
+ * Derive venue-aware NFL home advantage from match venue string, with team-name fallback.
+ * Dome: +2.0 pts, cold-weather outdoor: +3.5 pts, generic outdoor: +2.5 pts.
+ */
+function getNFLHomeAdvantage(homeTeamName: string, matchVenue?: string | null): number {
+  const DOME_KEYWORDS = [
+    'allegiant', "at&t stadium", 'caesars superdome', 'lucas oil', 'mercedes-benz',
+    'sofi stadium', 'state farm', 'ford field', 'u.s. bank', 'us bank', 'nrg stadium',
+  ];
+  const COLD_KEYWORDS = [
+    'lambeau', 'highmark', 'arrowhead', 'huntington bank field', 'firstenergy',
+    'soldier field', 'gillette', 'metlife', 'acrisure', 'm&t bank',
+  ];
+  const DOME_TEAMS = ['Raiders', 'Cowboys', 'Saints', 'Colts', 'Falcons', 'Rams', 'Cardinals', 'Lions', 'Vikings', 'Texans'];
+  const COLD_TEAMS = ['Packers', 'Bills', 'Chiefs', 'Browns', 'Bears', 'Patriots', 'Giants', 'Jets', 'Steelers', 'Ravens'];
+
+  if (matchVenue) {
+    const v = matchVenue.toLowerCase();
+    if (DOME_KEYWORDS.some(kw => v.includes(kw))) return 2.0;
+    if (COLD_KEYWORDS.some(kw => v.includes(kw))) return 3.5;
+    return 2.5; // venue known but not in lists — generic outdoor
+  }
+  // Fallback: derive from team name
+  if (DOME_TEAMS.some(t => homeTeamName.includes(t))) return 2.0;
+  if (COLD_TEAMS.some(t => homeTeamName.includes(t))) return 3.5;
+  return 2.5;
+}
+
 export async function calculateProjectedScores(
   homeTeamId: string,
   awayTeamId: string,
   homeTeamName: string,
   awayTeamName: string,
-  league: string
+  league: string,
+  matchVenue?: string | null
 ): Promise<SpreadAnalysis | null> {
   try {
     const leagueDefaults = LEAGUE_DEFAULTS[league] || LEAGUE_DEFAULTS.NBA;
-    const homeAdvantage = HOME_COURT_ADVANTAGE[league] || 2.5;
+    // For NFL, use venue-aware home advantage; other leagues use flat value
+    const homeAdvantage = league === 'NFL'
+      ? getNFLHomeAdvantage(homeTeamName, matchVenue)
+      : (HOME_COURT_ADVANTAGE[league] || 2.5);
     const keyFactors: string[] = [];
 
     console.log(`[SPREAD-PREDICT] Calculating for ${awayTeamName} @ ${homeTeamName} (${league})`);
