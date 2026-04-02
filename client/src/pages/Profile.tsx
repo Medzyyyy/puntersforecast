@@ -13,7 +13,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { ChevronDown, ChevronUp, Copy, Share2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Crown, Share2 } from "lucide-react";
 import { SiX, SiWhatsapp, SiFacebook } from "react-icons/si";
 import { useState } from "react";
 
@@ -210,23 +210,30 @@ export default function Profile() {
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <RankTag rank={data.user.rank as any} />
-                <CardTitle className="text-2xl font-mono flex items-center gap-2" data-testid="text-username">
-                  <UsernameBadge 
-                    username={data.user.username} 
-                    isPremium={data.user.isPremium || false}
-                    currentWeeklyChampion={data.user.currentWeeklyChampion}
-                    currentMonthlyChampion={data.user.currentMonthlyChampion}
-                  />
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="shrink-0">
+                  <RankTag rank={data.user.rank as any} />
+                </div>
+                <CardTitle className="text-2xl font-mono min-w-0 overflow-hidden" data-testid="text-username">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate" title={data.user.username}>
+                      {data.user.username}
+                    </span>
+                    {data.user.currentMonthlyChampion && (
+                      <Crown className="w-4 h-4 text-purple-500 shrink-0" title="Monthly Champion" />
+                    )}
+                    {data.user.currentWeeklyChampion && !data.user.currentMonthlyChampion && (
+                      <Crown className="w-4 h-4 text-yellow-500 shrink-0" title="Weekly Champion" />
+                    )}
+                  </div>
                 </CardTitle>
               </div>
             </div>
 
             {!isOwnProfile && (
-              <div className="flex gap-2">
+              <div className="shrink-0">
                 <Button
                   onClick={() => {
                     if (!isAuthenticated) {
