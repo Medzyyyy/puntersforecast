@@ -74,7 +74,9 @@ function getScore(competitor: any): number {
 // ============= NBA =============
 
 async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | null> {
-  const espnId = NBA_TEAM_ESPN_ID[teamName];
+  // Direct lookup first; fall back to "Los Angeles X" → "LA X" normalisation
+  const espnId = NBA_TEAM_ESPN_ID[teamName]
+    ?? NBA_TEAM_ESPN_ID[teamName.replace(/^Los Angeles\b/, 'LA')];
   if (!espnId) return null;
 
   const events = await fetchSchedule('basketball', 'nba', espnId);
