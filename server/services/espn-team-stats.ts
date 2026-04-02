@@ -49,7 +49,12 @@ export interface H2HRecord {
   gamesFound: number;
 }
 
-async function fetchSchedule(sport: string, league: string, espnId: string): Promise<any[] | null> {
+interface ScheduleResult {
+  events: any[];
+  recordSummary: string | null; // e.g. "60-16" or "8-9" — authoritative ESPN season record
+}
+
+async function fetchSchedule(sport: string, league: string, espnId: string): Promise<ScheduleResult | null> {
   try {
     const url = `https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/teams/${espnId}/schedule`;
     const res = await fetch(url, {
@@ -58,10 +63,24 @@ async function fetchSchedule(sport: string, league: string, espnId: string): Pro
     });
     if (!res.ok) return null;
     const data: any = await res.json();
-    return data?.events ?? null;
+    return {
+      events: data?.events ?? [],
+      recordSummary: data?.team?.recordSummary ?? null,
+    };
   } catch {
     return null;
   }
+}
+
+/**
+ * Parse an ESPN recordSummary string ("60-16" or "8-9-0") into wins/losses/ties.
+ * Returns null if the string cannot be parsed.
+ */
+function parseRecordSummary(summary: string | null): { wins: number; losses: number; ties: number } | null {
+  if (!summary) return null;
+  const parts = summary.split('-').map(Number);
+  if (parts.length < 2 || parts.some(isNaN)) return null;
+  return { wins: parts[0], losses: parts[1], ties: parts[2] ?? 0 };
 }
 
 function getScore(competitor: any): number {
@@ -79,12 +98,20 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     ?? NBA_TEAM_ESPN_ID[teamName.replace(/^Los Angeles\b/, 'LA')];
   if (!espnId) return null;
 
-  const events = await fetchSchedule('basketball', 'nba', espnId);
-  if (!events) return null;
+  const scheduleResult = await fetchSchedule('basketball', 'nba', espnId);
+  if (!scheduleResult) return null;
+
+  const { events, recordSummary } = scheduleResult;
+
+  // Use ESPN's authoritative season record directly (avoids stale-cache issues
+  // or edge cases where completed-game flags differ from the official standings)
+  const officialRecord = parseRecordSummary(recordSummary);
 
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
-  let wins = 0, losses = 0, pf = 0, pa = 0;
+  let wins = officialRecord?.wins ?? 0;
+  let losses = officialRecord?.losses ?? 0;
+  let pf = 0, pa = 0;
   let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
   const recentForm: string[] = [];
 
@@ -107,14 +134,20 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     pf += myScore;
     pa += oppScore;
     if (myScore > oppScore) {
-      wins++;
+      // Only count home/away split and recent form from schedule;
+      // overall W/L comes from recordSummary (official source)
       if (isHome) homeWins++; else awayWins++;
       if (recentForm.length < 10) recentForm.push('W');
     } else {
-      losses++;
       if (isHome) homeLosses++; else awayLosses++;
       if (recentForm.length < 10) recentForm.push('L');
     }
+  }
+
+  // Fall back to schedule counts if recordSummary was unavailable
+  if (!officialRecord) {
+    wins = homeWins + awayWins;
+    losses = homeLosses + awayLosses;
   }
 
   const gp = wins + losses;
@@ -176,12 +209,20 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
   const espnId = NFL_TEAM_ESPN_ID[teamName];
   if (!espnId) return null;
 
-  const events = await fetchSchedule('football', 'nfl', espnId);
-  if (!events) return null;
+  const scheduleResult = await fetchSchedule('football', 'nfl', espnId);
+  if (!scheduleResult) return null;
+
+  const { events, recordSummary } = scheduleResult;
+
+  // Use ESPN's authoritative season record (W-L-T from standings)
+  const officialRecord = parseRecordSummary(recordSummary);
 
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
-  let wins = 0, losses = 0, ties = 0, pf = 0, pa = 0;
+  let wins = officialRecord?.wins ?? 0;
+  let losses = officialRecord?.losses ?? 0;
+  let ties = officialRecord?.ties ?? 0;
+  let pf = 0, pa = 0;
   let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
   const recentForm: string[] = [];
 
@@ -204,17 +245,22 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
     pf += myScore;
     pa += oppScore;
     if (myScore > oppScore) {
-      wins++;
+      // Overall W/L/T comes from recordSummary; only track home/away split + form here
       if (isHome) homeWins++; else awayWins++;
       if (recentForm.length < 10) recentForm.push('W');
     } else if (myScore < oppScore) {
-      losses++;
       if (isHome) homeLosses++; else awayLosses++;
       if (recentForm.length < 10) recentForm.push('L');
     } else {
-      ties++;
       if (recentForm.length < 10) recentForm.push('T');
     }
+  }
+
+  // Fall back to schedule counts if recordSummary was unavailable
+  if (!officialRecord) {
+    wins = homeWins + awayWins;
+    losses = homeLosses + awayLosses;
+    ties = 0;
   }
 
   const gp = wins + losses + ties;
@@ -254,10 +300,10 @@ async function getNFLH2HUncached(homeTeam: string, awayTeam: string): Promise<H2
   if (!homeId || !awayId) return { homeWins: 0, awayWins: 0, ties: 0, gamesFound: 0 };
 
   // Use home team's schedule to find games against away team
-  const events = await fetchSchedule('football', 'nfl', homeId);
-  if (!events) return { homeWins: 0, awayWins: 0, ties: 0, gamesFound: 0 };
+  const scheduleResult = await fetchSchedule('football', 'nfl', homeId);
+  if (!scheduleResult) return { homeWins: 0, awayWins: 0, ties: 0, gamesFound: 0 };
 
-  const h2hGames = events.filter((e: any) => {
+  const h2hGames = scheduleResult.events.filter((e: any) => {
     const c = e.competitions?.[0];
     if (!c?.status?.type?.completed) return false;
     return c.competitors?.some((t: any) => t.id === awayId);
@@ -282,9 +328,9 @@ async function getNFLH2HUncached(homeTeam: string, awayTeam: string): Promise<H2
 async function getNBARecentMatchesUncached(teamName: string, limit: number): Promise<Array<{ homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string; }>> {
   const espnId = NBA_TEAM_ESPN_ID[teamName];
   if (!espnId) return [];
-  const events = await fetchSchedule('basketball', 'nba', espnId);
-  if (!events) return [];
-  return events
+  const scheduleResult = await fetchSchedule('basketball', 'nba', espnId);
+  if (!scheduleResult) return [];
+  return scheduleResult.events
     .filter((e: any) => e.competitions?.[0]?.status?.type?.completed)
     .sort((a: any, b: any) => new Date(b.competitions?.[0]?.date||'').getTime() - new Date(a.competitions?.[0]?.date||'').getTime())
     .slice(0, limit)
@@ -305,9 +351,9 @@ async function getNBARecentMatchesUncached(teamName: string, limit: number): Pro
 async function getNFLRecentMatchesUncached(teamName: string, limit: number): Promise<Array<{ homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string; }>> {
   const espnId = NFL_TEAM_ESPN_ID[teamName];
   if (!espnId) return [];
-  const events = await fetchSchedule('football', 'nfl', espnId);
-  if (!events) return [];
-  return events
+  const scheduleResult = await fetchSchedule('football', 'nfl', espnId);
+  if (!scheduleResult) return [];
+  return scheduleResult.events
     .filter((e: any) => e.competitions?.[0]?.status?.type?.completed)
     .sort((a: any, b: any) => new Date(b.competitions?.[0]?.date||'').getTime() - new Date(a.competitions?.[0]?.date||'').getTime())
     .slice(0, limit)
