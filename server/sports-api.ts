@@ -1019,6 +1019,44 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       }
     }
 
+    // Grade prop tip if one exists for this NBA game (must happen after player stats are saved)
+    if (match.sport?.toLowerCase() === 'basketball' && match.league === 'NBA') {
+      try {
+        const propTip = await storage.getPropTipByMatchId(matchId);
+        if (propTip && propTip.result === null) {
+          const playerStats = await storage.getPlayerGameStatsByMatch(matchId);
+          const lastName = propTip.playerName.split(' ').pop()?.toLowerCase() ?? '';
+          const statRow = playerStats.find(s =>
+            s.playerName.toLowerCase() === propTip.playerName.toLowerCase() ||
+            (lastName.length > 2 && s.playerName.toLowerCase().includes(lastName))
+          );
+          if (statRow) {
+            const marketMap: Record<string, number | null> = {
+              points: statRow.points,
+              rebounds: statRow.rebounds,
+              assists: statRow.assists,
+              threes: statRow.threePointersMade,
+            };
+            const actualValue = marketMap[propTip.market] ?? null;
+            if (actualValue !== null) {
+              let result: string;
+              if (actualValue > propTip.line) result = propTip.pick === 'OVER' ? 'WIN' : 'LOSS';
+              else if (actualValue < propTip.line) result = propTip.pick === 'UNDER' ? 'WIN' : 'LOSS';
+              else result = 'PUSH';
+              await storage.gradePropTip(matchId, result, actualValue);
+              console.log(`[AUTO-GRADE] Prop tip graded: ${propTip.playerName} ${propTip.market} ${propTip.pick} ${propTip.line} → actual ${actualValue} → ${result}`);
+            } else {
+              console.log(`[AUTO-GRADE] No stat found for market "${propTip.market}" in player row for ${propTip.playerName}`);
+            }
+          } else {
+            console.log(`[AUTO-GRADE] Player "${propTip.playerName}" not found in box score for match ${matchId}`);
+          }
+        }
+      } catch (err) {
+        console.error('[AUTO-GRADE] Failed to grade prop tip:', err);
+      }
+    }
+
     // Get prediction
     const prediction = await storage.getPredictionByMatchId(matchId);
     if (!prediction) {

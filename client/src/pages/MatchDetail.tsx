@@ -115,6 +115,18 @@ interface OverviewData {
     tips: Array<{ source: string; tip: string; confidence: number; margin: number | null }>;
     h2h: { homeWins: number; awayWins: number; draws: number; homeAvgScore: number; awayAvgScore: number; gamesConsidered: number } | null;
   } | null;
+  propTip: {
+    playerName: string;
+    market: string;
+    line: number;
+    pick: string;
+    odds: number;
+    confidence: number;
+    rationale: string;
+    playerRecentAvg: number | null;
+    result: string | null;
+    actualValue: number | null;
+  } | null;
 }
 
 interface PropSignal {
@@ -270,7 +282,7 @@ export default function MatchDetail() {
     );
   }
 
-  const { match, prediction, comparison, headToHead, injuries, community, edge, mlbEnrichment, aflEnrichment } = data;
+  const { match, prediction, comparison, headToHead, injuries, community, edge, mlbEnrichment, aflEnrichment, propTip } = data;
   const isMLB = match.league === 'MLB';
   const isAFL = match.league === 'AFL';
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';
@@ -1162,6 +1174,47 @@ export default function MatchDetail() {
                   <p className="font-mono text-[10px] text-muted-foreground mt-1.5">
                     {playerPropsData.activeSignals.length} active signal{playerPropsData.activeSignals.length !== 1 ? 's' : ''} · season avg → context avg · factored into The Machine's verdict
                   </p>
+                </div>
+              )}
+
+              {/* Prop Tip — NBA only */}
+              {propTip && (
+                <div className="border border-border p-3" data-testid="prop-tip-section">
+                  <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">
+                    {propTip.result ? 'PROP TIP RESULT' : 'PROP TIP'}
+                  </div>
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-bold" data-testid="prop-tip-player">{propTip.playerName}</span>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {propTip.pick} {propTip.line} {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
+                      </span>
+                      {propTip.result && propTip.actualValue !== null && (
+                        <span className="font-mono text-xs text-muted-foreground" data-testid="prop-tip-actual">
+                          → actual: <span className="font-bold text-foreground">{propTip.actualValue}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {!propTip.result && (
+                        <span className="font-mono text-[10px] text-muted-foreground" data-testid="prop-tip-pending">pending result</span>
+                      )}
+                      {propTip.result === 'WIN' && (
+                        <span className="font-mono text-xs font-bold text-green-500" data-testid="prop-tip-result-win">WIN</span>
+                      )}
+                      {propTip.result === 'LOSS' && (
+                        <span className="font-mono text-xs font-bold text-red-500" data-testid="prop-tip-result-loss">LOSS</span>
+                      )}
+                      {propTip.result === 'PUSH' && (
+                        <span className="font-mono text-xs font-bold text-muted-foreground" data-testid="prop-tip-result-push">PUSH</span>
+                      )}
+                    </div>
+                  </div>
+                  {propTip.rationale && (
+                    <p className="font-mono text-[10px] text-muted-foreground mt-1.5 leading-relaxed" data-testid="prop-tip-rationale">
+                      {propTip.rationale}
+                    </p>
+                  )}
                 </div>
               )}
 

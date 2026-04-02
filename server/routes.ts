@@ -5354,10 +5354,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const awayTeamName = awayTeam?.name || '';
       const league = match.league;
 
-      // ── Prediction + spread (no auth required – free AI analysis) ──
-      const [prediction, spreadRow] = await Promise.all([
+      // ── Prediction + spread + prop tip (no auth required – free AI analysis) ──
+      const [prediction, spreadRow, propTip] = await Promise.all([
         storage.getPredictionByMatchId(matchId),
         db.select().from(spreadPredictions).where(eq(spreadPredictions.matchId, matchId)).limit(1),
+        storage.getPropTipByMatchId(matchId),
       ]);
       const spread = spreadRow[0] ?? null;
 
@@ -6050,6 +6051,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         edge,
         mlbEnrichment,
         aflEnrichment,
+        propTip: propTip ? {
+          playerName: propTip.playerName,
+          market: propTip.market,
+          line: propTip.line,
+          pick: propTip.pick,
+          odds: propTip.odds,
+          confidence: propTip.confidence,
+          rationale: propTip.rationale,
+          playerRecentAvg: propTip.playerRecentAvg ?? null,
+          result: propTip.result ?? null,
+          actualValue: propTip.actualValue ?? null,
+        } : null,
       });
     } catch (error: any) {
       console.error('Error fetching match overview:', error);
