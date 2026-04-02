@@ -492,7 +492,7 @@ export default function Leaderboards() {
   });
 
   const starsLabel = board === "stars"
-    ? (sportFilter !== "ALL" ? `${sportFilter} ★` : "Stars")
+    ? (sportFilter !== "ALL" ? `${sportFilter} Stars` : "Stars")
     : board === "ai_slayers" ? "Wins"
     : board === "streak_kings" ? "Streak"
     : board === "most_followed" ? "Flwrs"

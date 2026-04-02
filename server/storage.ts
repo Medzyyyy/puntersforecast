@@ -145,7 +145,7 @@ import {
   type ContentReport,
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL } from "drizzle-orm";
 import { calculateRank } from "@shared/ranks";
 
 // Custom error classes for domain-specific failures
@@ -1828,7 +1828,7 @@ export class DatabaseStorage implements IStorage {
         }));
       } else {
         // Build conditions — date range + optional league filter via join to matches
-        const conditions: any[] = [];
+        const conditions: SQL[] = [];
         if (dateFilter) {
           conditions.push(gte(pointsLedger.createdAt, dateFilter));
         }
