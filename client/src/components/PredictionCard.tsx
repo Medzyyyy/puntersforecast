@@ -285,14 +285,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       showLoginModal();
       return;
     }
-    
-    // Optimistic UI: Load next prediction IMMEDIATELY on click
-    // Don't wait for server response - makes the UI feel instant
-    if (onPickSuccess) {
-      onPickSuccess();
-    }
-    
-    // Run mutation in background - will show error toast if it fails
     pickMutation.mutate(choice);
   };
 
@@ -336,6 +328,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       toast({
         title: "Pick recorded",
         description: `${choice} locked in.`,
+        duration: 1000,
       });
 
       Promise.all([
@@ -347,6 +340,10 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           }
         }),
       ]).catch(err => console.error('Cache invalidation failed:', err));
+
+      if (onPickSuccess) {
+        onPickSuccess();
+      }
     },
     onError: (error) => {
       console.error("Pick mutation error:", error);
