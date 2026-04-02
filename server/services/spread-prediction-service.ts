@@ -701,7 +701,7 @@ function getNFLHomeAdvantage(homeTeamName: string, matchVenue?: string | null): 
     'lambeau', 'highmark', 'arrowhead', 'huntington bank field', 'firstenergy',
     'soldier field', 'gillette', 'metlife', 'acrisure', 'm&t bank',
   ];
-  const DOME_TEAMS = ['Raiders', 'Cowboys', 'Saints', 'Colts', 'Falcons', 'Rams', 'Cardinals', 'Lions', 'Vikings', 'Texans'];
+  const DOME_TEAMS = ['Raiders', 'Cowboys', 'Saints', 'Colts', 'Falcons', 'Rams', 'Cardinals', 'Lions', 'Vikings', 'Texans', 'Chargers'];
   const COLD_TEAMS = ['Packers', 'Bills', 'Chiefs', 'Browns', 'Bears', 'Patriots', 'Giants', 'Jets', 'Steelers', 'Ravens'];
 
   if (matchVenue) {
