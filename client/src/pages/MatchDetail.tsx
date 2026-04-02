@@ -505,19 +505,33 @@ export default function MatchDetail() {
             </CardHeader>
             <CardContent className="px-4 sm:px-5 pb-4 pt-3">
               <div className="space-y-1">
-                {headToHead.matches.slice(0, 3).map((m, i) => (
+                {headToHead.matches.slice(0, 3).map((m, i) => {
+                  const winnerName = m.winner ?? '';
+                  const isAwayWin = winnerName === match.awayTeam ||
+                    (winnerName.split(' ').pop()?.toLowerCase() === match.awayTeam.split(' ').pop()?.toLowerCase());
+                  const isHomeWin = !isAwayWin && (winnerName === match.homeTeam ||
+                    (winnerName.split(' ').pop()?.toLowerCase() === match.homeTeam.split(' ').pop()?.toLowerCase()));
+                  const winnerColour = isAwayWin ? 'text-sky-500' : isHomeWin ? 'text-amber-500' : 'text-muted-foreground';
+                  return (
                   <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0" data-testid={`h2h-match-${i}`}>
                     <span className="font-mono text-xs text-muted-foreground w-16 shrink-0">
                       {format(new Date(m.date), 'MMM d')}
                     </span>
-                    <span className="font-mono text-xs font-bold flex-1 text-center">
-                      {m.awayTeam?.split(' ').pop()} {m.awayScore} – {m.homeScore} {m.homeTeam?.split(' ').pop()}
+                    <span className="font-mono text-xs flex-1 text-center">
+                      <span className={isAwayWin ? 'font-bold text-sky-500' : 'text-muted-foreground'}>
+                        {m.awayTeam?.split(' ').pop()} {m.awayScore}
+                      </span>
+                      <span className="text-muted-foreground"> – </span>
+                      <span className={isHomeWin ? 'font-bold text-amber-500' : 'text-muted-foreground'}>
+                        {m.homeScore} {m.homeTeam?.split(' ').pop()}
+                      </span>
                     </span>
-                    <span className="font-mono text-xs text-muted-foreground w-20 text-right shrink-0">
+                    <span className={`font-mono text-xs font-bold w-20 text-right shrink-0 ${winnerColour}`}>
                       {m.winner?.split(' ').pop()} W
                     </span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
@@ -938,11 +952,11 @@ export default function MatchDetail() {
                       {/* Win record bar */}
                       <div>
                         <div className="flex justify-between mb-1">
-                          <span className="font-mono text-xs font-bold" data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
+                          <span className="font-mono text-xs font-bold text-sky-500" data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
                           <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
                             H2H WINS{aflEnrichment.h2h.draws > 0 ? ` · ${aflEnrichment.h2h.draws}D` : ''}
                           </span>
-                          <span className="font-mono text-xs font-bold" data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
+                          <span className="font-mono text-xs font-bold text-amber-500" data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
                         </div>
                         {(aflEnrichment.h2h.homeWins + aflEnrichment.h2h.awayWins) > 0 && (
                           <SplitBar
