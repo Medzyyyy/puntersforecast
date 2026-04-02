@@ -88,8 +88,8 @@ export default function Home() {
       return res.json();
     },
     enabled: true, // Always enabled, works for both auth and non-auth users
-    staleTime: 0, // Override global staleTime - always fetch fresh predictions
-    refetchOnMount: true, // Refetch when component mounts
+    staleTime: 30_000, // Cache for 30s — predictions don't change second-to-second
+    refetchOnMount: true, // Refetch when component mounts after stale time expires
   });
 
   const handleRefresh = () => {

@@ -145,7 +145,7 @@ import {
   type ContentReport,
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns } from "drizzle-orm";
 import { calculateRank } from "@shared/ranks";
 
 // Custom error classes for domain-specific failures
@@ -200,6 +200,8 @@ export interface IStorage {
   createMatch(match: InsertMatch): Promise<Match>;
   updateMatch(id: string, data: Partial<Match>): Promise<Match | undefined>;
   getMatches(filters?: any): Promise<Match[]>;
+  getActiveMatchesForHero(now: Date, league?: string): Promise<Match[]>;
+  getUserPicksForMatches(userId: string, matchIds: string[]): Promise<Map<string, Pick>>;
   getMatchesByTeams(homeTeamId: string, awayTeamId: string, sport: string, league: string): Promise<Match[]>;
   getNextScheduledMatch(): Promise<Match | undefined>;
   
@@ -602,6 +604,53 @@ export class DatabaseStorage implements IStorage {
     // Return all matches sorted by start time ascending (soonest first)
     // The API layer handles status filtering
     return await db.select().from(matches).orderBy(asc(matches.startTime));
+  }
+
+  /**
+   * Efficiently fetches scheduled matches that:
+   *  - have status = 'SCHEDULED'
+   *  - fall within the 12-hour pre-match window (i.e. now is between matchStart-12h and matchStart)
+   *  - already have a prediction row (INNER JOIN — eliminates the N+1 prediction check)
+   *  - optionally filtered by league
+   *
+   * Returns Match rows only (prediction details fetched separately for the chosen match).
+   */
+  async getActiveMatchesForHero(now: Date, league?: string): Promise<Match[]> {
+    const twelveHoursMs = 12 * 60 * 60 * 1000;
+    // Show matches that start within the next 12 hours (i.e. we are in the pre-match window)
+    const windowEnd = new Date(now.getTime() + twelveHoursMs);
+
+    const conditions: SQL[] = [
+      eq(matches.status, 'SCHEDULED'),
+      // match hasn't started yet
+      gte(matches.startTime, now),
+      // match starts within the next 12 hours
+      lte(matches.startTime, windowEnd),
+    ];
+
+    if (league && league !== 'BOTH') {
+      conditions.push(eq(matches.league, league));
+    }
+
+    return await db
+      .select(getTableColumns(matches))
+      .from(matches)
+      .innerJoin(predictions, eq(predictions.matchId, matches.id))
+      .where(and(...conditions))
+      .orderBy(asc(matches.startTime));
+  }
+
+  /**
+   * Batch-fetches all picks by a user for a given set of match IDs.
+   * Returns a Map<matchId, Pick> for O(1) lookup — replaces N+1 getUserPickForMatch calls.
+   */
+  async getUserPicksForMatches(userId: string, matchIds: string[]): Promise<Map<string, Pick>> {
+    if (matchIds.length === 0) return new Map();
+    const rows = await db
+      .select()
+      .from(picks)
+      .where(and(eq(picks.userId, userId), inArray(picks.matchId, matchIds)));
+    return new Map(rows.map(p => [p.matchId, p]));
   }
 
   async getMatchesByTeams(homeTeamId: string, awayTeamId: string, sport: string, league: string): Promise<Match[]> {

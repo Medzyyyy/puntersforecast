@@ -570,84 +570,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get sport filter from query parameter (NBA, EPL, or BOTH)
       const leagueFilter = (req.query.league as string)?.toUpperCase() || 'BOTH';
       
-      // Get today's date in Melbourne timezone for gold lottery
+      // Get today's date in ET timezone for gold lottery
       const now = new Date();
       const todayUTC = getETDateKey();
-      
-      // Get all matches with predictions in the time window
-      // ONLY show SCHEDULED matches (hide LIVE/FINAL to prevent cheating)
-      // Show from 12 hours before match start until match start time (no grace period)
-      const currentTime = now.getTime();
-      const matches = await storage.getMatches();
-      const activeMatches = matches.filter(m => {
-        // Only show SCHEDULED matches - once LIVE, they disappear from hero page
-        if (m.status !== "SCHEDULED") return false;
-        
-        // Filter by league if specified
-        if (leagueFilter !== 'BOTH' && m.league !== leagueFilter) return false;
-        
-        const matchTime = new Date(m.startTime).getTime();
-        const twelveHoursBefore = matchTime - (12 * 60 * 60 * 1000);
-        
-        // Show SCHEDULED matches from 12h before to match start (strict cutoff)
-        return currentTime >= twelveHoursBefore && currentTime <= matchTime;
-      });
-      
-      if (activeMatches.length === 0) {
-        return res.json({ endOfDay: true });
-      }
-      
-      // Filter matches to only those WITH predictions (prevents 404 errors)
-      const matchesWithPredictions = [];
-      for (const match of activeMatches) {
-        const prediction = await storage.getPredictionByMatchId(match.id);
-        if (prediction) {
-          matchesWithPredictions.push(match);
-        }
-      }
+
+      // Single optimised query: SCHEDULED matches in the 12h window that already have a prediction.
+      // This replaces (a) a full-table getMatches() scan and (b) an N+1 getPredictionByMatchId loop.
+      const matchesWithPredictions = await storage.getActiveMatchesForHero(
+        now,
+        leagueFilter !== 'BOTH' ? leagueFilter : undefined,
+      );
 
       if (matchesWithPredictions.length === 0) {
         return res.json({ endOfDay: true });
       }
 
-      // For logged-in users: filter out matches where they've already made a pick
-      // For unauthenticated users: show all predictions (no filtering)
+      // For logged-in users: batch-fetch all picks in one query, then filter in memory.
+      // This replaces N individual getUserPickForMatch calls with a single IN-clause query.
       let availableMatches = matchesWithPredictions;
+      let userPicksMap: Map<string, typeof picks.$inferSelect> | null = null;
       if (userId) {
-        // Check each match to see if user has already made a pick
-        const matchesWithoutPicks = [];
-        for (const match of matchesWithPredictions) {
-          const userPick = await storage.getUserPickForMatch(userId, match.id);
-          if (!userPick) {
-            matchesWithoutPicks.push(match);
-          }
-        }
+        const matchIds = matchesWithPredictions.map(m => m.id);
+        userPicksMap = await storage.getUserPicksForMatches(userId, matchIds);
+        availableMatches = matchesWithPredictions.filter(m => !userPicksMap!.has(m.id));
         
-        // If user has picked on all available predictions, return end-of-day message
-        if (matchesWithoutPicks.length === 0) {
+        if (availableMatches.length === 0) {
           return res.json({
             endOfDay: true,
             message: "That's all for today! Check back tomorrow for more predictions.",
           });
         }
-        
-        availableMatches = matchesWithoutPicks;
       }
 
       // Get random match from available matches (all have predictions guaranteed)
       const randomMatch = availableMatches[Math.floor(Math.random() * availableMatches.length)];
 
-      // Get prediction (guaranteed to exist due to earlier filtering)
+      // Fetch the full prediction for the chosen match (one query)
       const prediction = await storage.getPredictionByMatchId(randomMatch.id);
       if (!prediction) {
-        // This should never happen due to earlier filtering, but TypeScript needs the check
         return res.status(500).json({ message: "Internal error: prediction not found" });
       }
 
       const homeTeam = await storage.getTeam(randomMatch.homeTeamId);
       const awayTeam = await storage.getTeam(randomMatch.awayTeamId);
-      
-      const userPick = userId ? await storage.getUserPickForMatch(userId, randomMatch.id) : null;
+
+      // Re-use the already-fetched picks map — no extra DB call needed
+      const userPick = userId && userPicksMap ? (userPicksMap.get(randomMatch.id) ?? null) : null;
       
       // Check if user is today's gold lottery winner
       let isGold = false;
