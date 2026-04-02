@@ -329,14 +329,41 @@ const NFL_COLD_OUTDOOR_HOME_TEAMS: Record<string, string> = {
   'Ravens': 'M&T Bank Stadium',
 };
 
-function getNFLHomeAdvantageByTeam(homeTeamName: string): { pts: number; venueType: string; stadium: string } {
-  // Check dome teams
+// Reverse map from stadium name → venue type (used when match.venue is available)
+const NFL_DOME_STADIUM_NAMES: string[] = [
+  'allegiant stadium', 'at&t stadium', "at't stadium", 'caesars superdome', 'lucas oil stadium',
+  'mercedes-benz stadium', 'sofi stadium', 'state farm stadium', 'ford field',
+  'u.s. bank stadium', 'us bank stadium', 'nrg stadium',
+];
+const NFL_COLD_OUTDOOR_STADIUM_NAMES: string[] = [
+  'lambeau field', 'highmark stadium', 'arrowhead stadium', 'geha field at arrowhead stadium',
+  'huntington bank field', 'firstenergy stadium', 'soldier field', 'gillette stadium',
+  'metlife stadium', 'acrisure stadium', 'm&t bank stadium',
+];
+
+/**
+ * Get NFL home advantage using match.venue as primary, homeTeamName as fallback.
+ * venue parameter = match.venue from DB (may be null for older records).
+ */
+function getNFLHomeAdvantageByTeam(homeTeamName: string, venueOverride?: string | null): { pts: number; venueType: string; stadium: string } {
+  // Primary: use actual venue string from match record if available
+  if (venueOverride) {
+    const v = venueOverride.toLowerCase();
+    if (NFL_DOME_STADIUM_NAMES.some(dome => v.includes(dome))) {
+      return { pts: 2.0, venueType: 'dome', stadium: venueOverride };
+    }
+    if (NFL_COLD_OUTDOOR_STADIUM_NAMES.some(cold => v.includes(cold))) {
+      return { pts: 3.5, venueType: 'cold-outdoor', stadium: venueOverride };
+    }
+    // Venue is known but not in dome/cold lists — generic outdoor
+    return { pts: 2.5, venueType: 'outdoor', stadium: venueOverride };
+  }
+  // Fallback: use home team name to identify venue type
   for (const [team, stadium] of Object.entries(NFL_DOME_HOME_TEAMS)) {
     if (homeTeamName.toLowerCase().includes(team.toLowerCase())) {
       return { pts: 2.0, venueType: 'dome', stadium };
     }
   }
-  // Check cold-weather outdoor teams
   for (const [team, stadium] of Object.entries(NFL_COLD_OUTDOOR_HOME_TEAMS)) {
     if (homeTeamName.toLowerCase().includes(team.toLowerCase())) {
       return { pts: 3.5, venueType: 'cold-outdoor', stadium };
@@ -350,7 +377,8 @@ async function calculateProjectedScores(
   awayTeam: Team,
   league: string,
   homeInjuries?: InjuryReport[],
-  awayInjuries?: InjuryReport[]
+  awayInjuries?: InjuryReport[],
+  matchVenue?: string | null
 ): Promise<ProjectedScores> {
   // Fetch team averages AND head-to-head data in parallel
   const [homeData, awayData, h2hData] = await Promise.all([
@@ -384,7 +412,7 @@ async function calculateProjectedScores(
       homeScore += 0.3; // EPL home advantage ~0.3 goals
       break;
     case 'NFL':
-      homeScore += getNFLHomeAdvantageByTeam(homeTeam.name).pts; // venue-aware: dome=+2.0, cold-outdoor=+3.5, default=+2.5
+      homeScore += getNFLHomeAdvantageByTeam(homeTeam.name, matchVenue).pts; // venue-aware: dome=+2.0, cold-outdoor=+3.5, default=+2.5
       break;
     case 'MLB':
       homeScore += 0.2; // MLB home field advantage ~0.2 runs
@@ -1117,7 +1145,7 @@ ${homeTeam.name} (HOME):
 - Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (points allowed)
 - Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
-${(() => { const nflVenue = getNFLHomeAdvantageByTeam(homeTeam.name); return `- Home Advantage: +${nflVenue.pts} points [${nflVenue.venueType === 'dome' ? 'dome — controlled environment, lower weather factor' : nflVenue.venueType === 'cold-outdoor' ? 'cold-weather outdoor — historically higher home advantage' : 'outdoor stadium'}]\n- Venue: ${nflVenue.stadium}`; })()}
+${(() => { const nflVenue = getNFLHomeAdvantageByTeam(homeTeam.name, match.venue); return `- Home Advantage: +${nflVenue.pts} points [${nflVenue.venueType === 'dome' ? 'dome — controlled environment, lower weather factor' : nflVenue.venueType === 'cold-outdoor' ? 'cold-weather outdoor — historically higher home advantage' : 'outdoor stadium'}]\n- Venue: ${nflVenue.stadium}`; })()}
 
 ${awayTeam.name} (AWAY):
 - Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
@@ -1417,7 +1445,13 @@ ${(() => {
     'Detroit Tigers': 'Comerica Park', 'Tigers': 'Comerica Park',
     'San Diego Padres': 'Petco Park', 'Padres': 'Petco Park',
   };
-  const homeParkName = MLB_TEAM_TO_PARK[homeTeam.name] ||
+  // Use match.venue as primary source for ballpark identification; fall back to team-name mapping
+  const matchVenueLC = match.venue?.toLowerCase() ?? '';
+  const parkNameFromVenue = match.venue
+    ? Object.keys(MLB_PARK_FACTORS).find(park => matchVenueLC.includes(park.toLowerCase()))
+    : undefined;
+  const homeParkName = parkNameFromVenue ||
+    MLB_TEAM_TO_PARK[homeTeam.name] ||
     Object.entries(MLB_TEAM_TO_PARK).find(([team]) =>
       homeTeam.name.toLowerCase().includes(team.toLowerCase()))?.[1];
   if (homeParkName) {

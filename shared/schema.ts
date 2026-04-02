@@ -143,6 +143,7 @@ export const matches = pgTable("matches", {
   officialResult: varchar("official_result"),
   feedUrl: varchar("feed_url"),
   roomThreadId: varchar("room_thread_id"),
+  venue: varchar("venue"), // Stadium/venue name (from ESPN/API response)
   createdAt: timestamp("created_at").defaultNow(),
 });
 

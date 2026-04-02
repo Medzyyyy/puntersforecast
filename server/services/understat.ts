@@ -201,26 +201,56 @@ export async function getTeamXGForm(
       ? awayMatches.reduce((s, m) => s + m.xGA, 0) / awayMatches.length : undefined;
 
     // Extract PPDA from teamsData JSON (pressing intensity metric)
-    // teamsData is keyed by team name; each team has { ppda: { att, def }, ppda_allowed: { att, def } }
+    // teamsData is a league-wide object keyed by team slug names (e.g. "Manchester_City", "Arsenal").
+    // Each entry has: { id, title, ppda: { att, def }, ppda_allowed: { att, def }, ... }
+    // CRITICAL: must match against this team's urlSlug/teamName — never just pick the first valid entry.
     let ppda: number | undefined;
     let ppda_allowed: number | undefined;
     if (teamsData && typeof teamsData === 'object') {
-      // teamsData has two keys: one for home team, one for away team
-      // We need to find the entry matching our team's name or just take the first non-opponent entry
-      const teamEntries = Object.values(teamsData) as any[];
-      for (const entry of teamEntries) {
-        if (entry && entry.ppda && entry.ppda.att && entry.ppda.def) {
-          const ppdaVal = entry.ppda.att / entry.ppda.def;
-          const ppdaAllowedVal = entry.ppda_allowed
-            ? entry.ppda_allowed.att / entry.ppda_allowed.def
-            : undefined;
-          // Take the team-level season PPDA (reasonable sanity range: 5–25)
-          if (ppdaVal >= 5 && ppdaVal <= 25) {
-            ppda = Math.round(ppdaVal * 10) / 10;
-            if (ppdaAllowedVal && ppdaAllowedVal >= 5 && ppdaAllowedVal <= 25) {
-              ppda_allowed = Math.round(ppdaAllowedVal * 10) / 10;
-            }
+      // Build candidate lookup keys for this team
+      const slugLower = urlSlug.toLowerCase();
+      const nameLower = teamName.toLowerCase();
+
+      let teamEntry: any = null;
+
+      // 1. Direct key match on urlSlug (case-insensitive) — most reliable
+      for (const [key, entry] of Object.entries(teamsData as Record<string, any>)) {
+        if (key.toLowerCase() === slugLower) {
+          teamEntry = entry;
+          break;
+        }
+      }
+
+      // 2. Fallback: match by entry.title against teamName
+      if (!teamEntry) {
+        for (const entry of Object.values(teamsData as Record<string, any>)) {
+          if (entry && typeof entry.title === 'string' &&
+              entry.title.toLowerCase() === nameLower) {
+            teamEntry = entry;
             break;
+          }
+        }
+      }
+
+      // 3. Partial-name fallback: slug contains teamName fragment
+      if (!teamEntry) {
+        for (const [key, entry] of Object.entries(teamsData as Record<string, any>)) {
+          if (key.toLowerCase().includes(slugLower) || slugLower.includes(key.toLowerCase())) {
+            teamEntry = entry;
+            break;
+          }
+        }
+      }
+
+      if (teamEntry && teamEntry.ppda && teamEntry.ppda.att && teamEntry.ppda.def) {
+        const ppdaVal = teamEntry.ppda.att / teamEntry.ppda.def;
+        const ppdaAllowedVal = teamEntry.ppda_allowed
+          ? teamEntry.ppda_allowed.att / teamEntry.ppda_allowed.def
+          : undefined;
+        if (ppdaVal >= 5 && ppdaVal <= 25) {
+          ppda = Math.round(ppdaVal * 10) / 10;
+          if (ppdaAllowedVal && ppdaAllowedVal >= 5 && ppdaAllowedVal <= 25) {
+            ppda_allowed = Math.round(ppdaAllowedVal * 10) / 10;
           }
         }
       }
