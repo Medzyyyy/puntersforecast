@@ -871,18 +871,6 @@ export default function MatchDetail() {
                           : 'Too close to call'}
                       </div>
                     )}
-                    {/* Individual model tips */}
-                    <div className="space-y-1">
-                      {aflEnrichment.tips.map((tip, i) => (
-                        <div key={i} className="flex justify-between items-center" data-testid={`afl-tip-source-${i}`}>
-                          <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[40%]">{tip.source}</span>
-                          <span className="font-mono text-[10px] font-bold">
-                            {tip.tip?.split(' ').pop()} — {tip.confidence.toFixed(1)}%
-                            {tip.margin != null && ` (${tip.margin > 0 ? '+' : ''}${tip.margin.toFixed(0)})`}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
                     <div className="font-mono text-[9px] text-muted-foreground/50 mt-2">Source: api.squiggle.com.au</div>
                   </div>
                 )}
