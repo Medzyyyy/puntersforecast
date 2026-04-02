@@ -172,7 +172,7 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
         {/* Left half-lane — away grows leftward from center (right-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 right-0 h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+            className={`absolute inset-y-0 right-0 h-full transition-all ${awayWins ? 'bg-sky-500' : 'bg-sky-500/30'}`}
             style={{ width: `${awayPct}%` }}
             data-testid="split-bar-away"
           />
@@ -182,7 +182,7 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
         {/* Right half-lane — home grows rightward from center (left-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 left-0 h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
+            className={`absolute inset-y-0 left-0 h-full transition-all ${homeWins ? 'bg-amber-500' : 'bg-amber-500/30'}`}
             style={{ width: `${homePct}%` }}
             data-testid="split-bar-home"
           />
@@ -198,15 +198,15 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
 
 function FormDot({ result }: { result: string }) {
   const color =
-    result === 'W' ? 'bg-foreground' :
-    result === 'L' ? 'bg-muted-foreground/30' :
+    result === 'W' ? 'bg-green-500' :
+    result === 'L' ? 'bg-red-500' :
     'bg-muted-foreground/50';
   return (
     <div
       className={`w-6 h-6 rounded-none flex items-center justify-center ${color}`}
       data-testid={`form-dot-${result.toLowerCase()}`}
     >
-      <span className={`font-mono text-xs font-bold ${result === 'W' ? 'text-background' : 'text-muted-foreground'}`}>
+      <span className={`font-mono text-xs font-bold ${result === 'D' ? 'text-muted-foreground' : 'text-white'}`}>
         {result}
       </span>
     </div>
@@ -218,7 +218,7 @@ function StatusBadge({ status }: { status: string }) {
   if (status === 'LIVE' || status === 'IN_PROGRESS') {
     return (
       <div className="flex items-center gap-1.5">
-        <span className="w-2 h-2 rounded-full bg-foreground animate-pulse" />
+        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
         <span className="font-mono text-xs font-bold">LIVE</span>
       </div>
     );
