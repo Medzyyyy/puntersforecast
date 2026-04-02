@@ -295,6 +295,9 @@ export default function Admin() {
   });
 
   const [backfillLeague, setBackfillLeague] = useState<'AFL' | 'NFL' | 'MLB'>('AFL');
+  const [backfillJobId, setBackfillJobId] = useState<string | null>(null);
+  const [backfillSummary, setBackfillSummary] = useState<Record<string, any> | null>(null);
+
   const backfillSeasonMutation = useMutation({
     mutationFn: async (sport: string) => {
       const res = await apiRequest('POST', `/api/admin/backfill-historical/${sport}`, {});
@@ -305,9 +308,26 @@ export default function Admin() {
       return res.json();
     },
     onSuccess: (data: any) => {
-      toast({ title: 'Backfill Started', description: data.message });
+      setBackfillJobId(data.jobId ?? null);
+      setBackfillSummary(null);
+      toast({ title: 'Backfill Job Started', description: `Job ${data.jobId} running for ${data.sport} (${data.season}). Check status below.` });
     },
     onError: (err: any) => toast({ title: 'Backfill failed', description: err.message, variant: 'destructive' }),
+  });
+
+  const checkBackfillStatusMutation = useMutation({
+    mutationFn: async (sport: string) => {
+      const res = await apiRequest('GET', `/api/admin/backfill-historical/${sport}/status`);
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Status check failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      setBackfillSummary(data);
+    },
+    onError: (err: any) => toast({ title: 'Status check failed', description: err.message, variant: 'destructive' }),
   });
 
   const rebuildEloMutation = useMutation({
@@ -795,7 +815,29 @@ export default function Admin() {
                   >
                     {rebuildEloMutation.isPending ? "Rebuilding…" : "Rebuild Elo Only"}
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="font-mono"
+                    disabled={checkBackfillStatusMutation.isPending}
+                    onClick={() => checkBackfillStatusMutation.mutate(backfillLeague)}
+                    data-testid="button-backfill-status"
+                  >
+                    {checkBackfillStatusMutation.isPending ? "Checking…" : "Check Status"}
+                  </Button>
                 </div>
+                {backfillSummary && (
+                  <div className="text-xs font-mono p-2 rounded-md bg-muted space-y-0.5" data-testid="backfill-summary">
+                    <p className="font-semibold">
+                      {backfillSummary.sport} {backfillSummary.season} — status: <span className={backfillSummary.status === 'complete' ? 'text-green-600 dark:text-green-400' : backfillSummary.status === 'error' ? 'text-destructive' : 'text-muted-foreground'}>{backfillSummary.status}</span>
+                    </p>
+                    {backfillSummary.matchesSynced !== undefined && (
+                      <p>Matches synced: {backfillSummary.matchesSynced} · Elo rows: {backfillSummary.eloRowsProcessed} · Memories: {backfillSummary.memoriesCreated}</p>
+                    )}
+                    {backfillSummary.error && <p className="text-destructive">{backfillSummary.error}</p>}
+                    {backfillJobId && <p className="text-muted-foreground">Job: {backfillJobId}</p>}
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
                 <div className="space-y-0.5">

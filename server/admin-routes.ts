@@ -1357,12 +1357,11 @@ export function registerAdminRoutes(app: Express) {
 
   /**
    * POST /api/admin/backfill-historical/:sport
-   * Backfill current-season match data for AFL, NFL, or MLB and rebuild Elo ratings.
-   * Also runs backfillTeamMemories for richer AI context.
+   * Backfill season match data for AFL (2025), NFL (2024), or MLB (2025),
+   * then rebuild Elo ratings and generate team performance memories.
    *
-   * Supported sports: AFL, NFL, MLB
-   * Runs in the background — responds immediately.
-   * Progress is visible in server logs.
+   * Responds with a jobId. Poll GET /api/admin/backfill-historical/:sport/status
+   * or check server logs for progress.
    */
   app.post("/api/admin/backfill-historical/:sport", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
     const sport = (req.params.sport || "").toUpperCase();
@@ -1371,55 +1370,82 @@ export function registerAdminRoutes(app: Express) {
       return res.status(400).json({ error: `Invalid sport. Use one of: ${allowed.join(", ")}` });
     }
 
-    // Respond immediately — backfill runs in background
+    const jobId = `${sport}-${Date.now()}`;
+    backfillJobs.set(jobId, { sport, status: "running", startedAt: new Date().toISOString() });
+
+    // Respond immediately with job metadata
     res.json({
       success: true,
       sport,
-      message: `Backfill started for ${sport}. Check server logs for progress. This may take 1–3 minutes.`,
+      jobId,
+      season: sport === "NFL" ? "2024-25" : sport === "AFL" ? "2025" : "2025",
+      status: "running",
+      message: `Backfill job started for ${sport}. Poll /api/admin/backfill-historical/${sport}/status for results.`,
     });
 
     // Fire-and-forget background task
     setImmediate(async () => {
       try {
-        const {
-          syncAFLMatches,
-          syncNFLMatches,
-          syncMLBMatches,
-        } = await import("./sports-api");
         const { buildEloFromMatches } = await import("./services/ml/elo-engine");
         const { backfillTeamMemories } = await import("./services/memory-backfill");
 
-        console.log(`[BACKFILL] Starting ${sport} season backfill...`);
+        console.log(`[BACKFILL] Job ${jobId}: starting ${sport} season backfill...`);
 
         let matchesSynced = 0;
 
         if (sport === "AFL") {
-          // Squiggle API fetches the whole current year in one call
-          matchesSynced = await backfillAFLSeason();
-
+          matchesSynced = await backfillAFLSeason(2025);
         } else if (sport === "NFL") {
-          // NFL 2024 season: Sep 5, 2024 → Feb 9, 2025
           matchesSynced = await backfillNFLSeason(2024);
-
         } else if (sport === "MLB") {
-          // MLB 2025 season: Mar 20, 2025 → today
           matchesSynced = await backfillMLBSeason(2025);
         }
 
-        console.log(`[BACKFILL] ${sport}: synced ${matchesSynced} matches. Rebuilding Elo...`);
-
+        console.log(`[BACKFILL] Job ${jobId}: ${matchesSynced} matches synced. Rebuilding Elo...`);
         const eloCount = await buildEloFromMatches(sport);
 
-        console.log(`[BACKFILL] ${sport}: ${eloCount} Elo snapshots built. Backfilling team memories...`);
-
+        console.log(`[BACKFILL] Job ${jobId}: ${eloCount} Elo rows. Backfilling team memories...`);
         const memoriesCount = await backfillTeamMemories(sport as "AFL" | "NFL" | "MLB" | "NBA" | "EPL");
 
-        console.log(`[BACKFILL] ${sport} complete — ${matchesSynced} matches, ${eloCount} Elo rows, ${memoriesCount} memories.`);
+        const summary = {
+          sport,
+          season: sport === "NFL" ? "2024-25" : sport === "AFL" ? "2025" : "2025",
+          matchesSynced,
+          eloRowsProcessed: eloCount,
+          memoriesCreated: memoriesCount,
+          status: "complete" as const,
+          completedAt: new Date().toISOString(),
+        };
+        backfillJobs.set(jobId, { ...backfillJobs.get(jobId)!, ...summary });
+        console.log(`[BACKFILL] Job ${jobId} complete:`, summary);
 
       } catch (err: any) {
-        console.error(`[BACKFILL] Error during ${sport} backfill:`, err?.message ?? err);
+        console.error(`[BACKFILL] Job ${jobId} error:`, err?.message ?? err);
+        const existing = backfillJobs.get(jobId);
+        if (existing) {
+          backfillJobs.set(jobId, { ...existing, status: "error", error: err?.message ?? String(err) });
+        }
       }
     });
+  });
+
+  /**
+   * GET /api/admin/backfill-historical/:sport/status
+   * Returns the summary/result of the most recent backfill job for the given sport.
+   */
+  app.get("/api/admin/backfill-historical/:sport/status", isAuthenticated, requireAdminOrModerator, (req: any, res) => {
+    const sport = (req.params.sport || "").toUpperCase();
+    // Find most recent job for this sport
+    let latest: any = null;
+    for (const [, job] of backfillJobs) {
+      if (job.sport === sport) {
+        if (!latest || job.startedAt > latest.startedAt) latest = job;
+      }
+    }
+    if (!latest) {
+      return res.status(404).json({ error: `No backfill job found for ${sport}` });
+    }
+    res.json(latest);
   });
 
   /**
@@ -1455,19 +1481,25 @@ export function registerAdminRoutes(app: Express) {
   });
 }
 
+// ─── In-memory job tracker for backfill jobs ──────────────────────────────
+
+const backfillJobs = new Map<string, Record<string, any>>();
+
 // ─── Per-sport historical backfill helpers ─────────────────────────────────
 
 /**
- * Backfill AFL current season (Squiggle API fetches the full year in one call).
+ * Backfill AFL season for the given year (defaults to 2025).
+ * Squiggle API fetches the full year in one call.
  */
-async function backfillAFLSeason(): Promise<number> {
+async function backfillAFLSeason(year: number = 2025): Promise<number> {
   const { syncAFLMatches } = await import("./sports-api");
-  return syncAFLMatches();
+  console.log(`[BACKFILL] AFL: syncing ${year} season via Squiggle...`);
+  return syncAFLMatches(year);
 }
 
 /**
  * Backfill NFL regular season + playoffs for the given season year.
- * e.g. year=2024 covers the 2024-25 season (Sep 2024 – Feb 2025).
+ * e.g. year=2024 covers Sep 2024 – Feb 2025.
  */
 async function backfillNFLSeason(year: number): Promise<number> {
   const { syncNFLMatches } = await import("./sports-api");
@@ -1480,13 +1512,12 @@ async function backfillNFLSeason(year: number): Promise<number> {
 
 /**
  * Backfill MLB season for the given calendar year.
- * e.g. year=2025 covers Mar 20, 2025 → today (or end of World Series).
+ * e.g. year=2025 covers Mar 20 – Oct 31 (or today if in-season).
  */
 async function backfillMLBSeason(year: number): Promise<number> {
   const { syncMLBMatches } = await import("./sports-api");
   const start = `${year}-03-20`;
   const today = new Date().toISOString().split("T")[0];
-  // Cap end at Oct 31 for completed seasons; use today if still in-season
   const seasonEnd = `${year}-10-31`;
   const end = today < seasonEnd ? today : seasonEnd;
   const dates = generateDateRange(start, end);

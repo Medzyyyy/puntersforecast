@@ -543,14 +543,14 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
   return synced;
 }
 
-export async function syncAFLMatches(): Promise<number> {
-  const year = new Date().getFullYear();
-  console.log(`[SYNC] Syncing AFL matches for ${year} season...`);
+export async function syncAFLMatches(year?: number): Promise<number> {
+  const resolvedYear = year ?? new Date().getFullYear();
+  console.log(`[SYNC] Syncing AFL matches for ${resolvedYear} season...`);
 
   const { getAFLGames, getAFLTeams } = await import('./services/squiggle-api');
 
   const [games, teams] = await Promise.all([
-    getAFLGames(year),
+    getAFLGames(resolvedYear),
     getAFLTeams(),
   ]);
 
