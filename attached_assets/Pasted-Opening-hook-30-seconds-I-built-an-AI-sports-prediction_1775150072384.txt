@@ -1,0 +1,52 @@
+Opening hook (30 seconds)
+
+"I built an AI sports prediction app that covers NBA, EPL, NFL, MLB, and AFL — here's how it works"
+Show the home screen immediately — don't explain before you show
+Home Feed
+
+The core loop: you get shown one match at a time, pick a winner, swipe to the next
+The Machine has already made its prediction — you're either agreeing or going against it
+Confidence rating shown on each card — the AI tells you how sure it is
+Sport tabs at the top to filter by league
+Anonymous users can play — no signup required to start
+Match Detail
+
+Tap any match to go deeper
+Shows head-to-head history, team form, recent results
+Win probability breakdown — home vs away %
+Live match chat so you can talk about the game in real time
+Player injury report for that specific matchup
+Social Feed
+
+See what other users predicted across every game
+Community picks vs The Machine — where do people disagree?
+Reactions, comments, the social layer on top of predictions
+Leaderboard
+
+Ranked by prediction accuracy, not just number of picks
+Separates how the crowd is doing vs how The Machine is doing
+Filters by sport and time period
+Analytics Page
+
+This is where it gets serious — full track record of every prediction
+Win rate broken down by sport and by day
+Crowd vs Machine section: when the crowd agrees with the AI, does accuracy go up?
+Live injury report across all sports — colour coded by severity and player importance
+Units and ROI shown (based on assumed standard odds — explain this clearly)
+Arcade
+
+Mini prediction games beyond the main feed
+Different formats to keep it fun outside of straight match picks
+Community Bulletin Board
+
+Users post tips, discussion, anything sports related
+Moderated — keeps the quality up
+Closer
+
+"Everything is free to use — sign up to track your record and compete on the leaderboard"
+Show the mobile experience if you have it — most viewers will be on their phones
+Tips for filming:
+
+Record yourself on the actual live site, not a dev build — real data looks more impressive
+Pick a day with a lot of games scheduled so the feed is full
+Show a prediction being made in real time — the interaction is the product
