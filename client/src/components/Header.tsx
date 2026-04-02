@@ -143,12 +143,10 @@ export function Header({ onMenuClick }: HeaderProps) {
               >
                 <MessageCircle className="h-5 w-5" />
                 {hasUnreadMessages && (
-                  <Badge
-                    className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs bg-destructive text-destructive-foreground"
+                  <span
+                    className="absolute top-0 right-0 w-2.5 h-2.5 bg-destructive rounded-full"
                     data-testid="badge-unread-messages"
-                  >
-                    !
-                  </Badge>
+                  />
                 )}
               </Button>
 
