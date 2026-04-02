@@ -1370,17 +1370,24 @@ export function registerAdminRoutes(app: Express) {
       return res.status(400).json({ error: `Invalid sport. Use one of: ${allowed.join(", ")}` });
     }
 
+    // Optional year override in request body; defaults to most recent season per sport
+    const bodyYear = req.body?.year;
+    const defaultYear = sport === "NFL" ? 2024 : 2025; // NFL: 2024-25; AFL/MLB: 2025
+    const year: number = typeof bodyYear === "number" ? bodyYear : defaultYear;
+    const seasonLabel = sport === "NFL" ? `${year}-${String(year + 1).slice(2)}` : String(year);
+
     const jobId = `${sport}-${Date.now()}`;
-    backfillJobs.set(jobId, { sport, status: "running", startedAt: new Date().toISOString() });
+    backfillJobs.set(jobId, { sport, season: seasonLabel, year, status: "running", startedAt: new Date().toISOString() });
 
     // Respond immediately with job metadata
     res.json({
       success: true,
       sport,
       jobId,
-      season: sport === "NFL" ? "2024-25" : sport === "AFL" ? "2025" : "2025",
+      season: seasonLabel,
+      year,
       status: "running",
-      message: `Backfill job started for ${sport}. Poll /api/admin/backfill-historical/${sport}/status for results.`,
+      message: `Backfill job started for ${sport} ${seasonLabel}. Poll /api/admin/backfill-historical/${sport}/status for results.`,
     });
 
     // Fire-and-forget background task
@@ -1389,16 +1396,16 @@ export function registerAdminRoutes(app: Express) {
         const { buildEloFromMatches } = await import("./services/ml/elo-engine");
         const { backfillTeamMemories } = await import("./services/memory-backfill");
 
-        console.log(`[BACKFILL] Job ${jobId}: starting ${sport} season backfill...`);
+        console.log(`[BACKFILL] Job ${jobId}: starting ${sport} ${seasonLabel} backfill...`);
 
         let matchesSynced = 0;
 
         if (sport === "AFL") {
-          matchesSynced = await backfillAFLSeason(2025);
+          matchesSynced = await backfillAFLSeason(year);
         } else if (sport === "NFL") {
-          matchesSynced = await backfillNFLSeason(2024);
+          matchesSynced = await backfillNFLSeason(year);
         } else if (sport === "MLB") {
-          matchesSynced = await backfillMLBSeason(2025);
+          matchesSynced = await backfillMLBSeason(year);
         }
 
         console.log(`[BACKFILL] Job ${jobId}: ${matchesSynced} matches synced. Rebuilding Elo...`);
@@ -1409,7 +1416,8 @@ export function registerAdminRoutes(app: Express) {
 
         const summary = {
           sport,
-          season: sport === "NFL" ? "2024-25" : sport === "AFL" ? "2025" : "2025",
+          season: seasonLabel,
+          year,
           matchesSynced,
           eloRowsProcessed: eloCount,
           memoriesCreated: memoriesCount,

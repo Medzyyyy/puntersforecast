@@ -31,8 +31,9 @@ const LEAGUE_AVERAGE_ELO = 1500;
 // K-factors (determines rating volatility)
 const K_FACTOR_NBA = 32;
 const K_FACTOR_EPL = 20;
-const K_FACTOR_NFL = 28; // Medium volatility (16-game season)
+const K_FACTOR_NFL = 28; // Medium volatility (17-game season)
 const K_FACTOR_MLB = 24; // Lower volatility (162-game season)
+const K_FACTOR_AFL = 28; // Similar match cadence to NFL (22-round season)
 
 // Home advantage in Elo points
 const HOME_ADVANTAGE = 100;
@@ -67,6 +68,7 @@ export function getKFactor(league: string): number {
     case "EPL": return K_FACTOR_EPL;
     case "NFL": return K_FACTOR_NFL;
     case "MLB": return K_FACTOR_MLB;
+    case "AFL": return K_FACTOR_AFL;
     default: return K_FACTOR_NBA;
   }
 }
