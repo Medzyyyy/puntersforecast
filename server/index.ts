@@ -170,15 +170,20 @@ app.use((req, res, next) => {
       const progress = await getBackfillProgress();
       log(`[BACKFILL] Player stats coverage: ${progress.withPlayerStats}/${progress.totalCompleted} (${progress.coverage.toFixed(1)}%)`);
       if (progress.coverage < 99) {
-        log(`[BACKFILL] Coverage below 99% — starting background backfill (up to 700 matches)`);
-        backfillPlayerStats(700, false).then(result => {
+        // Process enough matches to cover all completed NBA games in one pass.
+        // We use 2000 as an upper bound (well above any realistic season game count of ~1230).
+        const BACKFILL_LIMIT = 2000;
+        log(`[BACKFILL] Coverage below 99% — starting background backfill (up to ${BACKFILL_LIMIT} matches)`);
+        backfillPlayerStats(BACKFILL_LIMIT, false).then(result => {
           log(`[BACKFILL] Auto-backfill complete: ${result.successful} added, ${result.skipped} skipped, ${result.failed} failed`);
         }).catch(err => {
-          log(`[BACKFILL] Auto-backfill error: ${err.message}`);
+          const message = err instanceof Error ? err.message : String(err);
+          log(`[BACKFILL] Auto-backfill error: ${message}`);
         });
       }
-    } catch (err: any) {
-      log(`[BACKFILL] Startup check failed: ${err.message}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      log(`[BACKFILL] Startup check failed: ${message}`);
     }
   }, 5000); // 5s delay so server is fully ready first
 })();
