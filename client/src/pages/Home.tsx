@@ -103,6 +103,7 @@ export default function Home() {
 
   const handleLeagueFilterChange = (value: string) => {
     if (value && ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'].includes(value)) {
+      if (targetMatchId) setLocation('/');
       setLeagueFilter(value as LeagueFilter);
       setRefreshKey(prev => prev + 1);
     }
