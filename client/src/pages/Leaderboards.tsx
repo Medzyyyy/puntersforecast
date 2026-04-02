@@ -354,25 +354,37 @@ function SportChampions() {
             ))
           : (champions ?? []).map((champ) => {
               const meta = SPORT_META[champ.league] ?? { label: champ.league, color: "text-muted-foreground", border: "border-border", bg: "" };
-              return (
-                <div
-                  key={champ.league}
-                  className={cn("border p-3 flex flex-col gap-1 w-32 shrink-0", meta.border, meta.bg)}
-                  data-testid={`sport-champion-${champ.league.toLowerCase()}`}
-                >
-                  <div className={cn("font-mono text-[10px] font-bold tracking-widest", meta.color)}>{meta.label}</div>
-                  {champ.userId ? (
-                    <Link href={`/profile/${champ.userId}`} onClick={(e) => e.stopPropagation()}>
-                      <div className="font-mono text-xs font-semibold truncate hover:underline" data-testid={`sport-champion-name-${champ.league.toLowerCase()}`}>
-                        @{champ.username}
-                      </div>
-                      <div className="font-mono text-[10px] text-muted-foreground truncate">{champ.rank}</div>
-                      <div className={cn("font-mono text-sm font-bold mt-1", meta.color)}>{champ.stars}★</div>
+              const CardWrapper = champ.userId
+                ? ({ children }: { children: React.ReactNode }) => (
+                    <Link href={`/profile/${champ.userId}`} className="block">
+                      {children}
                     </Link>
-                  ) : (
-                    <div className="font-mono text-[10px] text-muted-foreground mt-1">No picks yet</div>
-                  )}
-                </div>
+                  )
+                : ({ children }: { children: React.ReactNode }) => <>{children}</>;
+              return (
+                <CardWrapper key={champ.league}>
+                  <div
+                    className={cn(
+                      "border p-3 flex flex-col gap-1 w-32 shrink-0",
+                      meta.border, meta.bg,
+                      champ.userId && "hover-elevate cursor-pointer",
+                    )}
+                    data-testid={`sport-champion-${champ.league.toLowerCase()}`}
+                  >
+                    <div className={cn("font-mono text-[10px] font-bold tracking-widest", meta.color)}>{meta.label}</div>
+                    {champ.userId ? (
+                      <>
+                        <div className="font-mono text-xs font-semibold truncate" data-testid={`sport-champion-name-${champ.league.toLowerCase()}`}>
+                          @{champ.username}
+                        </div>
+                        <div className="font-mono text-[10px] text-muted-foreground truncate">{champ.rank}</div>
+                        <div className={cn("font-mono text-sm font-bold mt-1", meta.color)}>{champ.stars}★</div>
+                      </>
+                    ) : (
+                      <div className="font-mono text-[10px] text-muted-foreground mt-1">No picks yet</div>
+                    )}
+                  </div>
+                </CardWrapper>
               );
             })}
       </div>
