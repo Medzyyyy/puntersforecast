@@ -109,9 +109,7 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
 
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
-  let wins = officialRecord?.wins ?? 0;
-  let losses = officialRecord?.losses ?? 0;
-  let pf = 0, pa = 0;
+  let pf = 0, pa = 0, scoredGames = 0;
   let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
   const recentForm: string[] = [];
 
@@ -130,12 +128,14 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     const oppScore = getScore(opp);
     if (myScore === 0) continue;
 
-    const isHome = me.homeAway === 'home';
+    // Track PF/PA from the same games that produced the score (numerator/denominator consistent)
+    scoredGames++;
     pf += myScore;
     pa += oppScore;
+
+    const isHome = me.homeAway === 'home';
     if (myScore > oppScore) {
-      // Only count home/away split and recent form from schedule;
-      // overall W/L comes from recordSummary (official source)
+      // Home/away split and recent form come from schedule events
       if (isHome) homeWins++; else awayWins++;
       if (recentForm.length < 10) recentForm.push('W');
     } else {
@@ -144,21 +144,20 @@ async function getNBATeamInfoUncached(teamName: string): Promise<NBATeamInfo | n
     }
   }
 
-  // Fall back to schedule counts if recordSummary was unavailable
-  if (!officialRecord) {
-    wins = homeWins + awayWins;
-    losses = homeLosses + awayLosses;
-  }
+  // W/L: use ESPN's authoritative recordSummary; fall back to schedule event counts
+  const wins = officialRecord?.wins ?? (homeWins + awayWins);
+  const losses = officialRecord?.losses ?? (homeLosses + awayLosses);
+  const recordGP = wins + losses;
 
-  const gp = wins + losses;
-  const ppg = gp > 0 ? pf / gp : 0;
-  const oppPpg = gp > 0 ? pa / gp : 0;
+  // PPG uses the same game set that produced PF/PA (consistent numerator/denominator)
+  const ppg = scoredGames > 0 ? pf / scoredGames : 0;
+  const oppPpg = scoredGames > 0 ? pa / scoredGames : 0;
 
   return {
     teamName,
     wins,
     losses,
-    winPct: gp > 0 ? wins / gp : 0,
+    winPct: recordGP > 0 ? wins / recordGP : 0,
     ppg: Math.round(ppg * 10) / 10,
     oppPpg: Math.round(oppPpg * 10) / 10,
     homeWins,
@@ -219,10 +218,7 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
 
   const completed = events.filter((e: any) => e.competitions?.[0]?.status?.type?.completed);
 
-  let wins = officialRecord?.wins ?? 0;
-  let losses = officialRecord?.losses ?? 0;
-  let ties = officialRecord?.ties ?? 0;
-  let pf = 0, pa = 0;
+  let pf = 0, pa = 0, scoredGames = 0;
   let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
   const recentForm: string[] = [];
 
@@ -241,6 +237,8 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
     const oppScore = getScore(opp);
     if (myScore === 0 && oppScore === 0) continue;
 
+    // Track PF/PA from the same games (consistent numerator/denominator for PPG)
+    scoredGames++;
     const isHome = me.homeAway === 'home';
     pf += myScore;
     pa += oppScore;
@@ -256,16 +254,15 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
     }
   }
 
-  // Fall back to schedule counts if recordSummary was unavailable
-  if (!officialRecord) {
-    wins = homeWins + awayWins;
-    losses = homeLosses + awayLosses;
-    ties = 0;
-  }
+  // W/L/T: use ESPN's authoritative recordSummary; fall back to schedule event counts
+  const wins = officialRecord?.wins ?? (homeWins + awayWins);
+  const losses = officialRecord?.losses ?? (homeLosses + awayLosses);
+  const ties = officialRecord?.ties ?? 0;
+  const recordGP = wins + losses + ties;
 
-  const gp = wins + losses + ties;
-  const ppg = gp > 0 ? Math.round((pf / gp) * 10) / 10 : 0;
-  const oppPpg = gp > 0 ? Math.round((pa / gp) * 10) / 10 : 0;
+  // PPG uses the same game set that produced PF/PA (consistent numerator/denominator)
+  const ppg = scoredGames > 0 ? Math.round((pf / scoredGames) * 10) / 10 : 0;
+  const oppPpg = scoredGames > 0 ? Math.round((pa / scoredGames) * 10) / 10 : 0;
 
   return {
     teamId: parseInt(espnId),
@@ -278,7 +275,7 @@ async function getNFLTeamStatsUncached(teamName: string): Promise<NFLTeamStats |
     pointsFor: pf,
     pointsAgainst: pa,
     pointDifferential: pf - pa,
-    winPct: gp > 0 ? wins / gp : 0,
+    winPct: recordGP > 0 ? wins / recordGP : 0,
     ppg,
     oppPpg,
     homeWins,
