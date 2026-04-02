@@ -172,7 +172,7 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
         {/* Left half-lane — away grows leftward from center (right-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 right-0 h-full transition-all ${awayWins ? 'bg-sky-500' : 'bg-sky-500/30'}`}
+            className={`absolute inset-y-0 right-0 h-full transition-all ${!homeWins ? 'bg-sky-500' : 'bg-sky-500/30'}`}
             style={{ width: `${awayPct}%` }}
             data-testid="split-bar-away"
           />
@@ -182,7 +182,7 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
         {/* Right half-lane — home grows rightward from center (left-aligned) */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 left-0 h-full transition-all ${homeWins ? 'bg-amber-500' : 'bg-amber-500/30'}`}
+            className={`absolute inset-y-0 left-0 h-full transition-all ${!awayWins ? 'bg-amber-500' : 'bg-amber-500/30'}`}
             style={{ width: `${homePct}%` }}
             data-testid="split-bar-home"
           />
