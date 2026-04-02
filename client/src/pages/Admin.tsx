@@ -294,6 +294,37 @@ export default function Admin() {
     onError: (err: any) => toast({ title: 'AFL sync failed', description: err.message, variant: 'destructive' }),
   });
 
+  const [backfillLeague, setBackfillLeague] = useState<'AFL' | 'NFL' | 'EPL' | 'MLB'>('AFL');
+  const backfillSeasonMutation = useMutation({
+    mutationFn: async (league: string) => {
+      const res = await apiRequest('POST', '/api/admin/backfill-season', { league });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Backfill failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: 'Backfill Started', description: data.message });
+    },
+    onError: (err: any) => toast({ title: 'Backfill failed', description: err.message, variant: 'destructive' }),
+  });
+
+  const rebuildEloMutation = useMutation({
+    mutationFn: async (league: string) => {
+      const res = await apiRequest('POST', '/api/admin/rebuild-elo', { league });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Elo rebuild failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: 'Elo Rebuild Started', description: data.message });
+    },
+    onError: (err: any) => toast({ title: 'Elo rebuild failed', description: err.message, variant: 'destructive' }),
+  });
+
   const generateMissingMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest('POST', '/api/admin/generate-all-predictions', {});
@@ -722,6 +753,50 @@ export default function Admin() {
                 >
                   {syncAFLMutation.isPending ? "Syncing…" : "Sync AFL"}
                 </Button>
+              </div>
+              <div className="pt-2 border-t border-border space-y-2">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Backfill Season Matches + Elo</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Syncs all completed matches for the current season from external APIs, then rebuilds Elo ratings from scratch for that league. Runs in the background — check server logs for progress.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Select
+                    value={backfillLeague}
+                    onValueChange={(v) => setBackfillLeague(v as typeof backfillLeague)}
+                  >
+                    <SelectTrigger className="font-mono h-8 w-28" data-testid="select-backfill-league">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="AFL">AFL</SelectItem>
+                      <SelectItem value="NFL">NFL</SelectItem>
+                      <SelectItem value="EPL">EPL</SelectItem>
+                      <SelectItem value="MLB">MLB</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono"
+                    disabled={backfillSeasonMutation.isPending}
+                    onClick={() => backfillSeasonMutation.mutate(backfillLeague)}
+                    data-testid="button-backfill-season"
+                  >
+                    {backfillSeasonMutation.isPending ? "Starting…" : "Backfill Season"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono"
+                    disabled={rebuildEloMutation.isPending}
+                    onClick={() => rebuildEloMutation.mutate(backfillLeague)}
+                    data-testid="button-rebuild-elo"
+                  >
+                    {rebuildEloMutation.isPending ? "Rebuilding…" : "Rebuild Elo Only"}
+                  </Button>
+                </div>
               </div>
               <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
                 <div className="space-y-0.5">

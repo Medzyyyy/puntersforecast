@@ -1354,4 +1354,136 @@ export function registerAdminRoutes(app: Express) {
       res.status(500).json({ error: "Failed to fetch user activity" });
     }
   });
+
+  /**
+   * POST /api/admin/backfill-season
+   * Backfill current-season match data for a sport and rebuild Elo ratings.
+   *
+   * Body: { league: "AFL" | "NFL" | "EPL" | "MLB" }
+   *
+   * The sync runs in the background — responds immediately.
+   * Progress is visible in server logs.
+   */
+  app.post("/api/admin/backfill-season", isAuthenticated, requireAdmin, async (req: any, res) => {
+    const schema = z.object({
+      league: z.enum(["AFL", "NFL", "EPL", "MLB"]),
+    });
+
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid league. Use AFL, NFL, EPL, or MLB." });
+    }
+
+    const { league } = parsed.data;
+
+    // Respond immediately — backfill runs in background
+    res.json({
+      success: true,
+      message: `Backfill started for ${league}. Check server logs for progress. This may take 1-3 minutes.`,
+    });
+
+    // Fire-and-forget background task
+    setImmediate(async () => {
+      try {
+        const {
+          syncAFLMatches,
+          syncNFLMatches,
+          syncEPLMatches,
+          syncMLBMatches,
+        } = await import("../sports-api");
+        const { buildEloFromMatches } = await import("./services/ml/elo-engine");
+
+        console.log(`[BACKFILL] Starting ${league} season backfill...`);
+
+        let matchesSynced = 0;
+
+        if (league === "AFL") {
+          // Squiggle API fetches the whole current year in one call
+          matchesSynced = await syncAFLMatches();
+
+        } else if (league === "NFL") {
+          // NFL 2024 season: Sep 5, 2024 → Feb 9, 2025
+          const dates = generateDateRange("2024-09-05", "2025-02-09");
+          console.log(`[BACKFILL] NFL: syncing ${dates.length} dates...`);
+          matchesSynced = await syncNFLMatches(dates);
+
+        } else if (league === "EPL") {
+          // EPL 2024-25 season: Aug 16, 2024 → today
+          const today = new Date().toISOString().split("T")[0];
+          const dates = generateDateRange("2024-08-16", today);
+          console.log(`[BACKFILL] EPL: syncing ${dates.length} dates...`);
+          matchesSynced = await syncEPLMatches(dates);
+
+        } else if (league === "MLB") {
+          // MLB 2025 season: Mar 20, 2025 → today
+          const today = new Date().toISOString().split("T")[0];
+          const dates = generateDateRange("2025-03-20", today);
+          console.log(`[BACKFILL] MLB: syncing ${dates.length} dates...`);
+          matchesSynced = await syncMLBMatches(dates);
+        }
+
+        console.log(`[BACKFILL] ${league}: synced ${matchesSynced} matches. Now rebuilding Elo...`);
+
+        const eloMatches = await buildEloFromMatches(league);
+
+        console.log(`[BACKFILL] ${league} complete — ${matchesSynced} matches synced, ${eloMatches} Elo snapshots built.`);
+
+      } catch (err: any) {
+        console.error(`[BACKFILL] Error during ${league} backfill:`, err?.message ?? err);
+      }
+    });
+  });
+
+  /**
+   * POST /api/admin/rebuild-elo
+   * Re-compute Elo ratings from existing DB matches (no API sync).
+   * Useful after match data is already present but Elo is stale.
+   *
+   * Body: { league: "AFL" | "NFL" | "EPL" | "MLB" | "NBA" }
+   */
+  app.post("/api/admin/rebuild-elo", isAuthenticated, requireAdmin, async (req: any, res) => {
+    const schema = z.object({
+      league: z.enum(["AFL", "NFL", "EPL", "MLB", "NBA"]),
+    });
+
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid league." });
+    }
+
+    const { league } = parsed.data;
+    res.json({ success: true, message: `Elo rebuild started for ${league}. Check server logs.` });
+
+    setImmediate(async () => {
+      try {
+        const { buildEloFromMatches } = await import("./services/ml/elo-engine");
+        console.log(`[ELO-REBUILD] Starting Elo rebuild for ${league}...`);
+        const count = await buildEloFromMatches(league);
+        console.log(`[ELO-REBUILD] ${league} Elo rebuild complete — ${count} matches processed.`);
+      } catch (err: any) {
+        console.error(`[ELO-REBUILD] Error:`, err?.message ?? err);
+      }
+    });
+  });
+}
+
+/**
+ * Generate an array of YYYYMMDD date strings from startDate to endDate (inclusive).
+ * ESPN sync functions accept this format.
+ */
+function generateDateRange(startDate: string, endDate: string): string[] {
+  const dates: string[] = [];
+  const start = new Date(startDate + "T00:00:00Z");
+  const end = new Date(endDate + "T00:00:00Z");
+
+  const cur = new Date(start);
+  while (cur <= end) {
+    const yyyy = cur.getUTCFullYear();
+    const mm = String(cur.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(cur.getUTCDate()).padStart(2, "0");
+    dates.push(`${yyyy}${mm}${dd}`);
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+
+  return dates;
 }

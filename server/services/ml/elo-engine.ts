@@ -21,8 +21,8 @@
  */
 
 import { db } from "../../db";
-import { teamEloDaily, teams, type Team } from "@shared/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { teamEloDaily, teams, matches, type Team } from "@shared/schema";
+import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
 
 // Default Elo ratings
 const DEFAULT_ELO = 1500;
@@ -263,4 +263,113 @@ export function getSeasonFromDate(matchDate: Date): string {
  */
 export function formatDate(date: Date): string {
   return date.toISOString().split('T')[0];
+}
+
+/**
+ * Build Elo ratings from all completed matches for a league.
+ * Processes matches chronologically, computes Elo updates, and saves snapshots.
+ * Idempotent: clears existing Elo rows for the league before rebuilding.
+ *
+ * @param league - League identifier (NFL, EPL, MLB, AFL, NBA)
+ * @returns Number of matches processed
+ */
+export async function buildEloFromMatches(league: string): Promise<number> {
+  // Step 1: Get all teams in the league
+  const leagueTeams = await db
+    .select({ id: teams.id })
+    .from(teams)
+    .where(eq(teams.league, league));
+
+  const teamIds = leagueTeams.map((t) => t.id);
+  if (teamIds.length === 0) {
+    console.log(`[ELO-BACKFILL] No teams found for league ${league}`);
+    return 0;
+  }
+
+  // Step 2: Delete existing Elo snapshots for this league (idempotency)
+  await db.delete(teamEloDaily).where(inArray(teamEloDaily.teamId, teamIds));
+  console.log(`[ELO-BACKFILL] Cleared existing Elo rows for ${teamIds.length} ${league} teams`);
+
+  // Step 3: Get all FINAL matches for this league, sorted chronologically
+  const completedMatches = await db
+    .select()
+    .from(matches)
+    .where(and(eq(matches.league, league), eq(matches.status, "FINAL")))
+    .orderBy(asc(matches.startTime));
+
+  console.log(`[ELO-BACKFILL] Processing ${completedMatches.length} completed ${league} matches`);
+
+  // Step 4: Running Elo state and games-played counters (in memory)
+  const currentElo = new Map<string, number>(); // teamId → current Elo
+  const gamesPlayed = new Map<string, number>(); // teamId → games played so far
+
+  function getElo(teamId: string): number {
+    return currentElo.get(teamId) ?? DEFAULT_ELO;
+  }
+
+  function incrementGames(teamId: string): number {
+    const prev = gamesPlayed.get(teamId) ?? 0;
+    gamesPlayed.set(teamId, prev + 1);
+    return prev + 1;
+  }
+
+  // Step 5: Process each match
+  let processed = 0;
+  for (const match of completedMatches) {
+    try {
+      const { homeTeamId, awayTeamId, scoreHome, scoreAway, startTime } = match;
+      if (!homeTeamId || !awayTeamId) continue;
+
+      const date = formatDate(startTime);
+      const season = getSeasonFromDate(startTime);
+
+      const homeElo = getElo(homeTeamId);
+      const awayElo = getElo(awayTeamId);
+
+      const homeWon = (scoreHome ?? 0) > (scoreAway ?? 0);
+      const awayWon = (scoreAway ?? 0) > (scoreHome ?? 0);
+      const isDraw = !homeWon && !awayWon;
+
+      let newHomeElo: number;
+      let newAwayElo: number;
+
+      if (isDraw) {
+        // updateEloRatings(eloWinner, eloLoser, isWinnerHome, league, isDraw)
+        // For draw we pass homeElo as "winner" with isWinnerHome=true — the function uses home advantage calc
+        const [h, a] = updateEloRatings(homeElo, awayElo, true, league, true);
+        newHomeElo = h;
+        newAwayElo = a;
+      } else if (homeWon) {
+        // Home wins: winner=home, loser=away, isWinnerHome=true
+        // Returns [newWinnerElo, newLoserElo]
+        const [winnerElo, loserElo] = updateEloRatings(homeElo, awayElo, true, league, false);
+        newHomeElo = winnerElo;
+        newAwayElo = loserElo;
+      } else {
+        // Away wins: winner=away, loser=home, isWinnerHome=false
+        // Returns [newWinnerElo, newLoserElo]
+        const [winnerElo, loserElo] = updateEloRatings(awayElo, homeElo, false, league, false);
+        newHomeElo = loserElo;
+        newAwayElo = winnerElo;
+      }
+
+      // Update in-memory state
+      currentElo.set(homeTeamId, newHomeElo);
+      currentElo.set(awayTeamId, newAwayElo);
+
+      const homeGames = incrementGames(homeTeamId);
+      const awayGames = incrementGames(awayTeamId);
+
+      // Save snapshots
+      await saveEloSnapshot(homeTeamId, date, season, homeElo, newHomeElo, homeGames);
+      await saveEloSnapshot(awayTeamId, date, season, awayElo, newAwayElo, awayGames);
+
+      processed++;
+    } catch (err) {
+      console.error(`[ELO-BACKFILL] Error processing match ${match.id}:`, err);
+    }
+  }
+
+  console.log(`[ELO-BACKFILL] Done — processed ${processed} ${league} matches, Elo snapshots saved for ${teamIds.length} teams`);
+  return processed;
 }
