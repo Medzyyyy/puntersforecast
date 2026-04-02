@@ -1069,13 +1069,14 @@ export async function calculateProjectedScores(
     const finalTotalConfidence = Math.min(Math.max(totalConfidence - injuryConfReduction, 40), 80);
 
     // Generate analysis text with real data
-    const spreadFavorite = finalSpread < 0 ? awayTeamName : homeTeamName;
-    const spreadUnderdog = finalSpread < 0 ? homeTeamName : awayTeamName;
+    // finalSpread = awayScore - homeScore, so > 0 means away team is projected to score more (away is favourite)
+    const spreadFavorite = finalSpread > 0 ? awayTeamName : homeTeamName;
+    const spreadUnderdog = finalSpread > 0 ? homeTeamName : awayTeamName;
     const spreadAmount = Math.abs(finalSpread).toFixed(1);
     
     let analysis = "";
     if (hasEnoughData) {
-      analysis = `${spreadFavorite} (${finalSpread < 0 ? awayStats.avgScored.toFixed(1) : homeStats.avgScored.toFixed(1)} PPG) favored by ${spreadAmount} over ${spreadUnderdog} (${finalSpread < 0 ? homeStats.avgScored.toFixed(1) : awayStats.avgScored.toFixed(1)} PPG). `;
+      analysis = `${spreadFavorite} (${finalSpread > 0 ? awayStats.avgScored.toFixed(1) : homeStats.avgScored.toFixed(1)} PPG) favored by ${spreadAmount} over ${spreadUnderdog} (${finalSpread > 0 ? homeStats.avgScored.toFixed(1) : awayStats.avgScored.toFixed(1)} PPG). `;
       analysis += `Projected total: ${finalTotal.toFixed(1)} based on ${homeStats.gamesFound + awayStats.gamesFound} games of data. `;
     } else {
       analysis = `Limited data available (${totalGamesFound} games). ${spreadFavorite} projected favorite by ${spreadAmount}. `;

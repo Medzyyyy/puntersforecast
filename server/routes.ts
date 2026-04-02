@@ -1756,10 +1756,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/leaderboards/sport-champions', async (req: any, res) => {
+    try {
+      const champions = await storage.getSportChampions();
+      res.json(champions);
+    } catch (error) {
+      console.error("Error fetching sport champions:", error);
+      res.status(500).json({ message: "Failed to fetch sport champions" });
+    }
+  });
+
   app.get('/api/leaderboards', async (req: any, res) => {
     try {
-      const { period = "all", board = "stars" } = req.query;
-      const leaderboard = await storage.getLeaderboard(period as string, board as string);
+      const { period = "all", board = "stars", league } = req.query;
+      const leaderboard = await storage.getLeaderboard(period as string, board as string, league as string | undefined);
       
       // Cache achievements lookup once for all users
       const allAchievements = await storage.getAllAchievements();
@@ -7058,6 +7068,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("[ADMIN] Error triggering prediction generation:", error);
       res.status(500).json({ message: "Failed to trigger prediction generation" });
+    }
+  });
+
+  // Bulk generate spread predictions for all upcoming matches within prediction windows
+  app.post('/api/admin/generate-spread-predictions', async (req: any, res) => {
+    try {
+      console.log("[ADMIN] Bulk generating spread predictions for upcoming matches...");
+      const { createSpreadPrediction } = await import('./services/spread-prediction-service');
+      
+      const allMatches = await storage.getMatches();
+      const now = new Date();
+      const hoursAhead = { AFL: 168, NFL: 72, NBA: 16, EPL: 16, MLB: 16 };
+      
+      const upcoming = allMatches.filter(m => {
+        if (m.status === 'FINAL' || m.status === 'COMPLETED' || m.status === 'FT') return false;
+        const matchTime = new Date(m.startTime);
+        if (matchTime <= now) return false;
+        const hrs = hoursAhead[m.league as keyof typeof hoursAhead] ?? 16;
+        return (matchTime.getTime() - now.getTime()) <= hrs * 3600000;
+      });
+      
+      console.log(`[ADMIN] Found ${upcoming.length} matches to generate spread predictions for`);
+      
+      const results: any[] = [];
+      for (const match of upcoming) {
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        if (!homeTeam || !awayTeam) continue;
+        
+        const pred = await createSpreadPrediction(
+          match.id, match.league, match.homeTeamId, match.awayTeamId,
+          homeTeam.name, awayTeam.name
+        );
+        results.push({ matchId: match.id, league: match.league, success: !!pred });
+      }
+      
+      const success = results.filter(r => r.success).length;
+      res.json({ success: true, generated: success, total: upcoming.length, results });
+    } catch (error) {
+      console.error("[ADMIN] Error generating spread predictions:", error);
+      res.status(500).json({ message: "Failed to generate spread predictions" });
     }
   });
 

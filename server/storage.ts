@@ -296,7 +296,8 @@ export interface IStorage {
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
   
-  getLeaderboard(period: string, board: string): Promise<any[]>;
+  getLeaderboard(period: string, board: string, league?: string): Promise<any[]>;
+  getSportChampions(): Promise<any[]>;
   getActiveUsers(days: number): Promise<any[]>;
   getUserLeaderboardPosition(userId: string, period: string, board: string): Promise<{
     position: number | null;
@@ -1724,7 +1725,41 @@ export class DatabaseStorage implements IStorage {
     return { start, end };
   }
 
-  async getLeaderboard(period: string, board: string): Promise<any[]> {
+  async getSportChampions(): Promise<any[]> {
+    const leagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+    const champions: any[] = [];
+
+    for (const league of leagues) {
+      const result = await db
+        .select({
+          userId: pointsLedger.userId,
+          username: users.username,
+          rank: users.rank,
+          stars: sql<number>`SUM(${pointsLedger.delta})`.as("stars"),
+        })
+        .from(pointsLedger)
+        .innerJoin(users, eq(pointsLedger.userId, users.id))
+        .innerJoin(matches, eq(pointsLedger.matchId, matches.id))
+        .where(eq(matches.league, league))
+        .groupBy(pointsLedger.userId, users.username, users.rank)
+        .having(sql`SUM(${pointsLedger.delta}) > 0`)
+        .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
+        .limit(1);
+
+      if (result.length > 0) {
+        champions.push({
+          league,
+          ...result[0],
+          rank: calculateRank(result[0].stars),
+        });
+      } else {
+        champions.push({ league, userId: null, username: null, rank: null, stars: 0 });
+      }
+    }
+    return champions;
+  }
+
+  async getLeaderboard(period: string, board: string, league?: string): Promise<any[]> {
     const now = new Date();
     let dateFilter: Date | undefined;
     let endDateFilter: Date | undefined;
@@ -1757,7 +1792,7 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (board === "stars") {
-      if (period === "all") {
+      if (period === "all" && !league) {
         const result = await db
           .select({
             userId: users.id,
@@ -1778,16 +1813,19 @@ export class DatabaseStorage implements IStorage {
           rank: calculateRank(entry.stars),
         }));
       } else {
-        // Build date filter conditions
-        const conditions = [];
+        // Build conditions — date range + optional league filter via join to matches
+        const conditions: any[] = [];
         if (dateFilter) {
           conditions.push(gte(pointsLedger.createdAt, dateFilter));
         }
         if (endDateFilter) {
           conditions.push(lte(pointsLedger.createdAt, endDateFilter));
         }
-        
-        const result = await db
+        if (league) {
+          conditions.push(eq(matches.league, league));
+        }
+
+        const query = db
           .select({
             userId: pointsLedger.userId,
             username: users.username,
@@ -1798,12 +1836,22 @@ export class DatabaseStorage implements IStorage {
             currentMonthlyChampion: users.currentMonthlyChampion,
           })
           .from(pointsLedger)
-          .innerJoin(users, eq(pointsLedger.userId, users.id))
+          .innerJoin(users, eq(pointsLedger.userId, users.id));
+
+        const withJoin = league
+          ? (query as any).innerJoin(matches, eq(pointsLedger.matchId, matches.id))
+          : query;
+
+        const result = await withJoin
           .where(conditions.length > 0 ? and(...conditions) : undefined)
           .groupBy(pointsLedger.userId, users.username, users.email, users.rank, users.currentWeeklyChampion, users.currentMonthlyChampion)
           .orderBy(desc(sql`SUM(${pointsLedger.delta})`))
           .limit(100);
-        return result;
+
+        return (result as any[]).map(entry => ({
+          ...entry,
+          rank: calculateRank(entry.stars ?? 0),
+        }));
       }
     } else if (board === "ai_slayers") {
       // Build date filter conditions

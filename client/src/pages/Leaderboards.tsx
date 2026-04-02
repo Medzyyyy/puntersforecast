@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
 import { UsernameBadge } from "@/components/UsernameBadge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
-import { ChevronDown, ChevronUp, Info, Trophy, Calendar, Clock, TrendingUp, Activity } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWeeklyCountdown } from "@/hooks/useWeeklyCountdown";
 import { useAuth } from "@/hooks/useAuth";
@@ -160,7 +161,6 @@ function WeeklyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
               <h3 className="text-yellow-500 font-bold mb-2">REWARD</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-yellow-500 font-bold">$10 cash prize</span> via PayPal</p>
                 <p>• <span className="text-yellow-500 font-bold">Trophy Badge</span> until next champion</p>
                 <p>• Winner announced in Victory Log</p>
                 <p>• Badge displayed on profile, chat, and leaderboards</p>
@@ -300,7 +300,6 @@ function MonthlyCompetition() {
             <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
               <h3 className="text-purple-500 font-bold mb-2">REWARD</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-purple-500 font-bold">$20 cash prize</span> via PayPal</p>
                 <p>• <span className="text-purple-500 font-bold">Crown Badge</span> until next champion</p>
                 <p>• Winner announced in Victory Log</p>
                 <p>• Badge displayed on profile, chat, and leaderboards</p>
@@ -322,6 +321,66 @@ function MonthlyCompetition() {
     </div>
   );
 }
+
+const SPORT_META: Record<string, { label: string; color: string; border: string; bg: string }> = {
+  NBA: { label: "NBA", color: "text-blue-400",   border: "border-blue-400/30",  bg: "bg-blue-400/5"   },
+  EPL: { label: "EPL", color: "text-green-400",  border: "border-green-400/30", bg: "bg-green-400/5"  },
+  NFL: { label: "NFL", color: "text-orange-400", border: "border-orange-400/30",bg: "bg-orange-400/5" },
+  MLB: { label: "MLB", color: "text-red-400",    border: "border-red-400/30",   bg: "bg-red-400/5"   },
+  AFL: { label: "AFL", color: "text-yellow-400", border: "border-yellow-400/30",bg: "bg-yellow-400/5" },
+};
+
+interface SportChampion {
+  league: string;
+  userId: string | null;
+  username: string | null;
+  rank: string | null;
+  stars: number;
+  isPremium: boolean;
+}
+
+function SportChampions() {
+  const { data: champions, isLoading } = useQuery<SportChampion[]>({
+    queryKey: ['/api/leaderboards/sport-champions'],
+  });
+
+  return (
+    <div data-testid="sport-champions">
+      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">SPORT CHAMPIONS — ALL TIME</div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+        {isLoading
+          ? Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-24 w-full" />
+            ))
+          : (champions ?? []).map((champ) => {
+              const meta = SPORT_META[champ.league] ?? { label: champ.league, color: "text-muted-foreground", border: "border-border", bg: "" };
+              return (
+                <div
+                  key={champ.league}
+                  className={cn("border p-3 flex flex-col gap-1", meta.border, meta.bg)}
+                  data-testid={`sport-champion-${champ.league.toLowerCase()}`}
+                >
+                  <div className={cn("font-mono text-[10px] font-bold tracking-widest", meta.color)}>{meta.label}</div>
+                  {champ.userId ? (
+                    <Link href={`/profile/${champ.userId}`} onClick={(e) => e.stopPropagation()}>
+                      <div className="font-mono text-xs font-semibold truncate hover:underline" data-testid={`sport-champion-name-${champ.league.toLowerCase()}`}>
+                        @{champ.username}
+                      </div>
+                      <div className="font-mono text-[10px] text-muted-foreground truncate">{champ.rank}</div>
+                      <div className={cn("font-mono text-sm font-bold mt-1", meta.color)}>{champ.stars}★</div>
+                    </Link>
+                  ) : (
+                    <div className="font-mono text-[10px] text-muted-foreground mt-1">No picks yet</div>
+                  )}
+                </div>
+              );
+            })}
+      </div>
+    </div>
+  );
+}
+
+const SPORT_FILTERS = ["ALL", "NBA", "EPL", "NFL", "MLB", "AFL"] as const;
 
 function RankProgressionInfo() {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -413,15 +472,31 @@ function RankProgressionInfo() {
 export default function Leaderboards() {
   const [period, setPeriod] = useState<Period>("weekly");
   const [board, setBoard] = useState<Board>("stars");
+  const [sportFilter, setSportFilter] = useState<string>("ALL");
+
+  // Reset sport filter when switching away from stars board
+  const handleBoardChange = (v: string) => {
+    setBoard(v as Board);
+    if (v !== "stars") setSportFilter("ALL");
+  };
+
+  const leagueParam = board === "stars" && sportFilter !== "ALL" ? `&league=${sportFilter}` : "";
 
   // Use different endpoint for active users
-  const queryKey = board === "active" 
+  const queryKey = board === "active"
     ? ['/api/leaderboards/active?days=7']
-    : [`/api/leaderboards?period=${period}&board=${board}`];
+    : [`/api/leaderboards?period=${period}&board=${board}${leagueParam}`];
 
   const { data: entries, isLoading } = useQuery<LeaderboardEntry[]>({
     queryKey,
   });
+
+  const starsLabel = board === "stars"
+    ? (sportFilter !== "ALL" ? `${sportFilter} ★` : "Stars")
+    : board === "ai_slayers" ? "Wins"
+    : board === "streak_kings" ? "Streak"
+    : board === "most_followed" ? "Flwrs"
+    : "Picks";
 
   return (
     <div className="container mx-auto py-8 px-4">
@@ -432,7 +507,9 @@ export default function Leaderboards() {
       <div className="space-y-6">
         {period === "weekly" && <WeeklyCompetition />}
         {period === "monthly" && <MonthlyCompetition />}
-        
+
+        {board === "stars" && <SportChampions />}
+
         <RankProgressionInfo />
 
         <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
@@ -446,7 +523,7 @@ export default function Leaderboards() {
           </TabsList>
         </Tabs>
 
-        <Tabs value={board} onValueChange={(v) => setBoard(v as Board)}>
+        <Tabs value={board} onValueChange={handleBoardChange}>
           <TabsList className="grid w-full max-w-4xl grid-cols-5 gap-2">
             <TabsTrigger value="stars" data-testid="tab-stars" className="text-[11px]">
               Stars
@@ -466,18 +543,39 @@ export default function Leaderboards() {
           </TabsList>
         </Tabs>
 
+        {/* Sport filter pills — only shown on Stars board */}
+        {board === "stars" && (
+          <div className="flex flex-wrap gap-2" data-testid="sport-filter-pills">
+            {SPORT_FILTERS.map((sport) => {
+              const meta = sport !== "ALL" ? SPORT_META[sport] : null;
+              const isActive = sportFilter === sport;
+              return (
+                <button
+                  key={sport}
+                  onClick={() => setSportFilter(sport)}
+                  data-testid={`sport-filter-${sport.toLowerCase()}`}
+                  className={cn(
+                    "font-mono text-xs px-3 py-1 border transition-colors",
+                    isActive
+                      ? meta
+                        ? `${meta.border} ${meta.bg} ${meta.color} font-bold`
+                        : "border-foreground bg-foreground/10 text-foreground font-bold"
+                      : "border-border text-muted-foreground hover-elevate"
+                  )}
+                >
+                  {sport}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="border border-border">
           <div className="grid grid-cols-12 gap-6 p-5 border-b border-border font-mono text-sm text-muted-foreground">
             <div className="col-span-1 flex items-center">#</div>
             <div className="col-span-2 flex items-center">Rank</div>
             <div className="col-span-3 flex items-center">Username</div>
-            <div className="col-span-2 flex items-center">
-              {board === "stars" && "Stars"}
-              {board === "ai_slayers" && "Wins"}
-              {board === "streak_kings" && "Streak"}
-              {board === "most_followed" && "Flwrs"}
-              {board === "active" && "Picks"}
-            </div>
+            <div className="col-span-2 flex items-center">{starsLabel}</div>
             <div className="col-span-4 flex items-center">Achievements</div>
           </div>
 
@@ -489,11 +587,12 @@ export default function Leaderboards() {
             <div className="p-8 text-center space-y-2">
               <p className="text-muted-foreground font-mono">
                 {board === "active" && "No active users in the last 7 days"}
-                {board !== "active" && period === "weekly" && "No games graded this week yet"}
-                {board !== "active" && period === "monthly" && "No games graded this month yet"}
+                {board === "stars" && sportFilter !== "ALL" && `No ${sportFilter} picks graded yet for this period`}
+                {board !== "active" && sportFilter === "ALL" && period === "weekly" && "No games graded this week yet"}
+                {board !== "active" && sportFilter === "ALL" && period === "monthly" && "No games graded this month yet"}
               </p>
               <p className="text-muted-foreground text-sm">
-                {board === "active" 
+                {board === "active"
                   ? "Users appear here when they make predictions!"
                   : "Check back after games finish to see the rankings!"}
               </p>
