@@ -522,10 +522,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     //   Ball going UP   (vy≤0) → ball drawn AFTER rim tips — ball in FRONT of ring
     //   Ball going DOWN (vy>0) → ball drawn BEFORE rim tips — ring tips in FRONT of ball (swallow illusion)
     if (ball) {
-      // Ball visual size is anchored to the UNSCALED rim radius so it stays
-      // constant in the player's hand regardless of difficulty level.
-      // The hoop shrinks around it — reinforcing the "further away" illusion.
-      const rimR  = (w * RIM_W_RATIO) / 2; // unscaled base radius for perspective curve
+      // Ball visual size is always relative to the CURRENT (scaled) rim radius.
+      // At hand: 2× rim radius. Peak: 1.5×. Mid-descent: 1.25×. At rim: 1.0×.
+      // As the rim shrinks each level the ball in hand shrinks proportionally — it
+      // always looks like it could fit through the ring when it arrives.
+      const rimR  = L.rimW / 2; // scaled rim radius — drives all perspective stops
       let renderR: number;
 
       if (ball.scored) {
