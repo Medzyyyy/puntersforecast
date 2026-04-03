@@ -102,6 +102,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const rafRef            = useRef<number>(0);
   const flashRef          = useRef<{ color: string; alpha: number } | null>(null);
   const netSwishRef       = useRef<number>(0);
+  // Difficulty scaling — shrinks hoop + ball by 20% every 10 points (multiplicative)
+  const hoopScaleRef      = useRef<number>(1.0);
+  const levelUpLabelRef   = useRef<{ text: string; alpha: number } | null>(null);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
   const lastBallEmitRef       = useRef<number>(0); // throttle onBallUpdate to ~15fps
   const lastPhysicsTimestamp  = useRef<number>(0); // fixed-timestep: cap physics to 60fps
@@ -179,10 +182,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const { w, h } = getSize();
     const courtH    = w * COURT_H_RATIO;
     const centerX   = stateRef.current.hoopX * w;
-    const rimW      = w * RIM_W_RATIO;               // rim drives everything
-    const bbW       = rimW * BOARD_TO_RIM_RATIO;      // board proportional to rim
-    const bbH       = courtH * BB_HEIGHT_RATIO;
-    const bbTop     = h - courtH * (1 - BB_TOP_RATIO);
+    const scale     = hoopScaleRef.current;              // difficulty shrink factor (1.0 → 0.8 → 0.64 …)
+    const rimW      = w * RIM_W_RATIO * scale;           // rim drives everything
+    const bbW       = rimW * BOARD_TO_RIM_RATIO;         // board proportional to rim
+    const bbH       = courtH * BB_HEIGHT_RATIO * scale;  // board height also scales
+    // Raise the hoop as it shrinks — creates optical "further away" depth illusion
+    const bbTop     = h - courtH * (1 - BB_TOP_RATIO) - courtH * 0.12 * (1 - scale);
     const bbBottom  = bbTop + bbH;
     const bbLeft    = centerX - bbW / 2;
     const bbRight   = centerX + bbW / 2;
@@ -195,7 +200,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const getBallRadius = useCallback(() => {
     const L = getHoopLayout();
     // Ball radius = 38% of rim half-width → diameter ≈ 76% of rim opening (barely fits)
-    return Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
+    // Min lowered to 5 so the ball genuinely shrinks with the difficulty-scaled rim
+    return Math.max(5, Math.min(20, Math.round(L.rimW * 0.38)));
   }, [getHoopLayout]);
 
   const getFloorY = useCallback(() => {
@@ -426,8 +432,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       const gdy = startY - ey; // positive = swiped upward
 
       if (Math.abs(gdy) >= 15) {
-        const rimY_     = h - courtH * (1 - BB_TOP_RATIO - BB_HEIGHT_RATIO);
-        const distToRim = floorY - rimY_;
+        const rimY_     = L.rimY; // use actual scaled rim position so guide matches shot power
+        const distToRim = Math.max(10, floorY - rimY_);
         const gMinVy    = Math.sqrt(2 * GRAVITY * distToRim);
         const gSwipeFrac = Math.min(1, Math.max(0, Math.abs(gdy) / (courtH * 0.5)));
         const gPower    = 1.05 + gSwipeFrac * 0.35;
@@ -630,6 +636,19 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       ctx.fillText(String(state.score), w / 2, scoreY);
     }
 
+    // Level-up "FURTHER" label — fades out over ~80 frames after each 10-pt milestone
+    if (levelUpLabelRef.current && levelUpLabelRef.current.alpha > 0) {
+      const lbl  = levelUpLabelRef.current;
+      const size = Math.max(12, Math.round(w * 0.08));
+      ctx.font        = `bold ${size}px 'Courier New', monospace`;
+      ctx.textAlign   = "center";
+      ctx.fillStyle   = "#e67e00";
+      ctx.globalAlpha = lbl.alpha;
+      ctx.fillText(lbl.text, w / 2, h * 0.44);
+      ctx.globalAlpha = 1;
+      lbl.alpha = Math.max(0, lbl.alpha - 0.012); // ~80 frame fade
+    }
+
   }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
@@ -686,6 +705,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
               ball.scored = true;
               if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y; // lock at hoop depth
+              const prevScore = state.score;
               state.score  += 1;
               state.streak += 1;
               netSwishRef.current = 1.0;
@@ -694,7 +714,16 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               if (state.streak >= 3) {
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
-              flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
+              // Difficulty scaling: every 10 pts the hoop + ball shrink by 20% (multiplicative)
+              const prevMilestone = Math.floor(prevScore / 10);
+              const newMilestone  = Math.floor(state.score / 10);
+              if (newMilestone > prevMilestone) {
+                hoopScaleRef.current    = Math.max(0.20, hoopScaleRef.current * 0.80);
+                levelUpLabelRef.current = { text: "FURTHER", alpha: 1.0 };
+                flashRef.current = { color: "#e67e00", alpha: 0.22 }; // orange flash on level-up
+              } else {
+                flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
+              }
             }
           }
 
@@ -848,7 +877,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
         state.hoopX += state.hoopDir * state.hoopSpeed;
         // Bounds: keep backboard (half-width = rimW*1.5/w) just inside each wall
         const { w: cw } = getSize();
-        const halfBB = (cw * RIM_W_RATIO * BOARD_TO_RIM_RATIO) / 2 / cw; // fraction
+        const halfBB = (cw * RIM_W_RATIO * hoopScaleRef.current * BOARD_TO_RIM_RATIO) / 2 / cw; // fraction
         const minX = halfBB + 0.01;
         const maxX = 1 - halfBB - 0.01;
         if (state.hoopX > maxX || state.hoopX < minX) {
@@ -881,6 +910,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     // reads a valid start time instead of 0 (which would compute a huge elapsed).
     gameStartMsRef.current  = performance.now();
     timeLeftMsRef.current   = timeLimitSecRef.current * 1000;
+    // Reset difficulty scaling — each new game starts at full hoop size
+    hoopScaleRef.current    = 1.0;
+    levelUpLabelRef.current = null;
     stateRef.current = { score: 0, streak: 0, misses: 0, phase: "playing", hoopX: 0.5, hoopDir: 1, hoopSpeed: 0 };
     resetBall();
   }, [resetBall]);
@@ -902,8 +934,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const { w, h } = getSize();
     const courtH    = w * COURT_H_RATIO;
     const floorY    = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
-    const rimY      = h - courtH * (1 - BB_TOP_RATIO - BB_HEIGHT_RATIO);
-    const distToRim = floorY - rimY;
+    const rimY      = getHoopLayout().rimY; // use actual scaled rim so power scales with hoop
+    const distToRim = Math.max(10, floorY - rimY);
     const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
     const swipeFrac = Math.min(1, Math.max(0, Math.abs(dy) / (courtH * 0.5)));
     const power     = 1.05 + swipeFrac * 0.35;
@@ -914,7 +946,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     ball.vy            = -(minVy * power);
     // Estimate peak from kinematics so the size formula can use a single continuous curve
     ball.peakYEstimate = ball.launchY - (ball.vy * ball.vy) / (2 * GRAVITY);
-  }, [getSize]);
+  }, [getSize, getHoopLayout]);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
