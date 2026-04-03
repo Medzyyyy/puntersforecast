@@ -522,24 +522,28 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     //   Ball going UP   (vy≤0) → ball drawn AFTER rim tips — ball in FRONT of ring
     //   Ball going DOWN (vy>0) → ball drawn BEFORE rim tips — ring tips in FRONT of ball (swallow illusion)
     if (ball) {
-      // Ball visual size is always relative to the CURRENT (scaled) rim radius.
-      // At hand: 2× rim radius. Peak: 1.5×. Mid-descent: 1.25×. At rim: 1.0×.
-      // As the rim shrinks each level the ball in hand shrinks proportionally — it
-      // always looks like it could fit through the ring when it arrives.
-      const rimR  = L.rimW / 2; // scaled rim radius — drives all perspective stops
+      // Two reference radii:
+      //   unscaledRimR — fixed (difficulty=1.0) reference; anchors the "in hand" size
+      //   scaledRimR   — current difficulty-scaled rim radius; anchors the "at rim" size
+      // Ball in hand is ALWAYS 2× the unscaled rim (feels the same every level).
+      // Ball at rim plane is ALWAYS 1× the scaled rim (fits through the current ring).
+      // Midpoints interpolate between these two live endpoints, so as the rim shrinks
+      // the perspective curve compresses: at scale=0.8 stops become [2.0, 1.4, 1.1, 0.8].
+      const unscaledRimR = (w * RIM_W_RATIO) / 2;
+      const scaledRimR   = L.rimW / 2;
+      const diffScale    = hoopScaleRef.current;
       let renderR: number;
 
       if (ball.scored) {
-        renderR = rimR;
+        renderR = scaledRimR;
       } else {
         const refY = ball.sizeLockedY ?? ball.y;
         // Single continuous S-curve: p=0 at hand, p=0.5 at peak, p=1 at rim on descent.
-        // No internal phase boundaries — one smoothstep over the full flight.
         const ease = (t: number) => t * t * (3 - 2 * t);
         let p: number;
         if (ball.vy <= 0 && ball.sizeLockedY === null) {
           // Ascending: p 0→0.5 using estimated peak distance
-          const dAsc = ball.launchY - ball.peakYEstimate; // total ascent distance
+          const dAsc = ball.launchY - ball.peakYEstimate;
           const tAsc = dAsc > 0
             ? Math.min(1, Math.max(0, (ball.launchY - refY) / dAsc))
             : 0;
@@ -552,12 +556,20 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             : 1;
           p = 0.5 + 0.5 * tDesc;
         }
-        // Piecewise smoothstep — 4 control points at p = 0, 0.33, 0.67, 1:
-        //   hand=2.0× · mid-up=1.5× · peak=1.25× · rim=1.0×
-        const stops = [2.0, 1.5, 1.25, 1.0];
-        const seg   = Math.min(2, Math.floor(p * 3));
-        const t     = ease(p * 3 - seg);
-        renderR = rimR * (stops[seg] * (1 - t) + stops[seg + 1] * t);
+        // Dynamic stops — hand fixed at 2.0, rim end tracks diffScale, midpoints interpolated:
+        //   peak      = midpoint(hand, rim) = (2.0 + diffScale) / 2
+        //   mid-desc  = midpoint(peak, rim) = (2.0 + 3×diffScale) / 4
+        // At diffScale=1.0: [2.0, 1.5, 1.25, 1.0]  ← original
+        // At diffScale=0.8: [2.0, 1.4, 1.1,  0.8]
+        const stops = [
+          2.0,
+          (2.0 + diffScale) / 2,
+          (2.0 + 3 * diffScale) / 4,
+          diffScale,
+        ];
+        const seg = Math.min(2, Math.floor(p * 3));
+        const t   = ease(p * 3 - seg);
+        renderR   = unscaledRimR * (stops[seg] * (1 - t) + stops[seg + 1] * t);
       }
 
       // Layering: ball rising → in front of rim; ball falling → rim tips in front (swallow illusion)
