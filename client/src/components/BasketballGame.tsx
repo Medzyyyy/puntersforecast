@@ -697,7 +697,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const ball   = ballRef.current;
     const { w, h } = getSize();
     const courtH = w * COURT_H_RATIO;
-    const floorY = getBaseFloorY(); // physics always at the fixed base floor
+    const floorY = getFloorY(); // physics bounce at the visual floor line
 
     if (runPhysics && state.phase === "playing") {
 
@@ -932,7 +932,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, getBaseFloorY, isDark, resetBall, playSound]);
+  }, [draw, getHoopLayout, getFloorY, isDark, resetBall, playSound]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 
