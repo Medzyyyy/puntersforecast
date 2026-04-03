@@ -804,8 +804,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           }
 
           // ── Floor contact: miss + small bounce ───────────────────────────────
+          // Only on the way DOWN (vy > 0) — avoids false triggers when ball
+          // spawns below the risen visual floor and travels up through it.
           // Timed mode: no miss count, no game-over — just bounce and reset.
-          if (!ball.missed && ball.y + ball.radius >= floorY) {
+          if (!ball.missed && ball.vy > 0 && ball.y + ball.radius >= floorY) {
             if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
             ball.missed  = true;
             state.streak = 0;
