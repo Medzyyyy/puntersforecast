@@ -213,16 +213,6 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     return Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
   }, []);
 
-  // Visual floor line only — rises toward the rim 20% per scale step.
-  // Nothing physics-related should use this.
-  const getFloorY = useCallback(() => {
-    const { w, h } = getSize();
-    const courtH    = w * COURT_H_RATIO;
-    const scale     = hoopScaleRef.current;
-    const baseFloorY = h - courtH * (1 - FLOOR_Y_RATIO);
-    const rimYBase  = h - courtH * (1 - BB_TOP_RATIO) + courtH * BB_HEIGHT_RATIO;
-    return Math.floor(rimYBase + (baseFloorY - rimYBase) * scale);
-  }, []);
 
   const resetBall = useCallback(() => {
     const { w } = getSize();
@@ -407,8 +397,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const L      = getHoopLayout();
     const swish  = netSwishRef.current;
     const courtH     = w * COURT_H_RATIO;
-    const floorY     = getFloorY();     // visual floor line (rises with difficulty)
-    const baseFloorY = getBaseFloorY(); // fixed physics floor (ball always sits here)
+    const baseFloorY = getBaseFloorY(); // floor — fixed, ball always sits and bounces here
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = BG;
@@ -432,7 +421,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     }
 
     // Floor line
-    drawFloor(ctx, w, floorY);
+    drawFloor(ctx, w, baseFloorY);
 
     // ── Trajectory guide — dotted arc while player is dragging ───────────────
     // Shown when: drag is active, ball is not yet in flight, game is active/idle.
@@ -680,7 +669,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       lbl.alpha = Math.max(0, lbl.alpha - 0.012); // ~80 frame fade
     }
 
-  }, [isDark, BG, FG, getHoopLayout, getFloorY, getBaseFloorY, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
+  }, [isDark, BG, FG, getHoopLayout, getBaseFloorY, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
@@ -697,7 +686,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const ball   = ballRef.current;
     const { w, h } = getSize();
     const courtH = w * COURT_H_RATIO;
-    const floorY = getFloorY(); // physics bounce at the visual floor line
+    const floorY = getBaseFloorY(); // physics at fixed base floor (matches spawn + visual)
 
     if (runPhysics && state.phase === "playing") {
 
@@ -932,7 +921,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, getFloorY, isDark, resetBall, playSound]);
+  }, [draw, getHoopLayout, getBaseFloorY, isDark, resetBall, playSound]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 
