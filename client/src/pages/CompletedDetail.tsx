@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
+import { format } from "date-fns";
 import { FormattedAnalysis } from "@/lib/formatAnalysis";
 import {
   Table,
@@ -93,6 +94,22 @@ interface PlayerStat {
   freeThrowsMade: number;
   freeThrowsAttempted: number;
   plusMinus: number;
+}
+
+interface H2HData {
+  teamAName: string;
+  teamBName: string;
+  teamAWins: number;
+  teamBWins: number;
+  draws: number;
+  total: number;
+  recentMatches: Array<{
+    date: string;
+    teamAScore: number;
+    teamBScore: number;
+    winner: 'A' | 'B' | 'DRAW';
+    league: string;
+  }>;
 }
 
 interface PlayerStatsData {
@@ -203,6 +220,14 @@ export default function CompletedDetail() {
       return res.json();
     },
     enabled: !!params?.id,
+    retry: false,
+  });
+
+  const awayTeam = data?.match?.awayTeam ?? '';
+  const homeTeam = data?.match?.homeTeam ?? '';
+  const { data: h2hData } = useQuery<H2HData>({
+    queryKey: [`/api/analytics/h2h?teamA=${encodeURIComponent(awayTeam)}&teamB=${encodeURIComponent(homeTeam)}`],
+    enabled: !!awayTeam && !!homeTeam,
     retry: false,
   });
 
@@ -553,6 +578,59 @@ export default function CompletedDetail() {
                     Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark.
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {h2hData && h2hData.total > 0 && (
+            <div className="border-t border-border pt-6" data-testid="section-h2h">
+              <div className="text-sm font-mono mb-3">Head-to-Head History</div>
+              <div className="border-t border-border my-2" />
+              {/* Win record */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="text-center min-w-[60px]">
+                  <div className="font-mono text-2xl font-bold text-sky-500">{h2hData.teamAWins}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
+                </div>
+                {h2hData.draws > 0 && (
+                  <div className="text-center min-w-[40px]">
+                    <div className="font-mono text-2xl font-bold text-muted-foreground">{h2hData.draws}</div>
+                    <div className="font-mono text-[10px] text-muted-foreground">DRAW</div>
+                  </div>
+                )}
+                <div className="text-center min-w-[60px]">
+                  <div className="font-mono text-2xl font-bold text-amber-500">{h2hData.teamBWins}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
+                </div>
+              </div>
+              {/* Recent meetings */}
+              <div className="space-y-1">
+                {h2hData.recentMatches.slice(0, 5).map((m, i) => {
+                  const aWon = m.winner === 'A';
+                  const bWon = m.winner === 'B';
+                  return (
+                    <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0" data-testid={`h2h-match-${i}`}>
+                      <span className="font-mono text-xs text-muted-foreground w-16 shrink-0">
+                        {format(new Date(m.date), 'MMM d')}
+                      </span>
+                      <span className="font-mono text-xs flex-1 text-center">
+                        <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>
+                          {match.awayTeam.split(' ').pop()} {m.teamAScore}
+                        </span>
+                        <span className="text-muted-foreground"> – </span>
+                        <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>
+                          {m.teamBScore} {match.homeTeam.split(' ').pop()}
+                        </span>
+                      </span>
+                      <span className={`font-mono text-xs font-bold w-20 text-right shrink-0 ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                        {aWon ? match.awayTeam.split(' ').pop() : bWon ? match.homeTeam.split(' ').pop() : 'DRAW'}{m.winner !== 'DRAW' ? ' W' : ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-2 text-[10px] font-mono text-muted-foreground">
+                Last {h2hData.total} meetings
               </div>
             </div>
           )}

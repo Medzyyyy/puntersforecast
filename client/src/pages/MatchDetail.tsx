@@ -516,8 +516,26 @@ export default function MatchDetail() {
               <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HEAD-TO-HEAD</div>
             </CardHeader>
             <CardContent className="px-4 sm:px-5 pb-4 pt-3">
+              {/* Win record summary */}
+              <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                <div className="text-center min-w-[60px]">
+                  <div className="font-mono text-2xl font-bold text-sky-500">{headToHead.awayWins}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
+                </div>
+                {headToHead.draws > 0 && (
+                  <div className="text-center min-w-[40px]">
+                    <div className="font-mono text-2xl font-bold text-muted-foreground">{headToHead.draws}</div>
+                    <div className="font-mono text-[10px] text-muted-foreground">DRAW</div>
+                  </div>
+                )}
+                <div className="text-center min-w-[60px]">
+                  <div className="font-mono text-2xl font-bold text-amber-500">{headToHead.homeWins}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
+                </div>
+              </div>
+              {/* Recent meetings */}
               <div className="space-y-1">
-                {headToHead.matches.slice(0, 3).map((m, i) => {
+                {headToHead.matches.slice(0, 5).map((m, i) => {
                   const winnerName = m.winner ?? '';
                   const isAwayWin = winnerName === match.awayTeam ||
                     (winnerName.split(' ').pop()?.toLowerCase() === match.awayTeam.split(' ').pop()?.toLowerCase());
@@ -544,6 +562,9 @@ export default function MatchDetail() {
                   </div>
                   );
                 })}
+              </div>
+              <div className="mt-2 text-[10px] font-mono text-muted-foreground">
+                Last {headToHead.matches.length} meetings
               </div>
             </CardContent>
           </Card>
