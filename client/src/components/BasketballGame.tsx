@@ -210,8 +210,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const courtH    = w * COURT_H_RATIO;
     const scale     = hoopScaleRef.current;
     const baseFloorY = h - courtH * (1 - FLOOR_Y_RATIO);
-    // Floor rises as hoop shrinks — sells the "player steps further back" depth illusion
-    return Math.floor(baseFloorY - courtH * 0.22 * (1 - scale));
+    // Rim's original Y position (at scale=1.0, fixed anchor — not scaled bbH)
+    const rimYBase  = h - courtH * (1 - BB_TOP_RATIO) + courtH * BB_HEIGHT_RATIO;
+    // Floor converges toward the rim 20% per scale step (same rate the hoop shrinks).
+    // rimYBase + gap*scale: at scale=1.0 → baseFloorY, at scale=0.8 → 20% closer, etc.
+    return Math.floor(rimYBase + (baseFloorY - rimYBase) * scale);
   }, []);
 
   const resetBall = useCallback(() => {
