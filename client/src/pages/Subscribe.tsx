@@ -326,11 +326,6 @@ export default function Subscribe() {
         <div className="max-w-4xl mx-auto space-y-6">
           {/* Header */}
           <div className="text-center space-y-3 pt-6">
-            <div className="inline-block border-2 border-yellow-500 bg-yellow-500/10 px-4 py-2 mb-2">
-              <p className="text-sm font-mono font-bold text-yellow-500 flex items-center gap-2 justify-center">
-                <Trophy className="w-4 h-4" /> CASH PRIZES LAUNCHING APRIL 1 — $10 WEEKLY / $20 MONTHLY
-              </p>
-            </div>
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
               <Sparkles className="w-7 h-7 text-yellow-500" />
               GET THE WINNING EDGE
@@ -339,7 +334,7 @@ export default function Subscribe() {
               $9.99<span className="text-muted-foreground">/month</span>
             </p>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
-              Pro Punters will dominate the upcoming $10 weekly and $20 monthly cash competitions — launching April 1. Get ahead now with advanced analytics, AI insights, and tools free users don't have
+              Get ahead of the competition with advanced analytics, AI insights, and tools free users don't have
             </p>
           </div>
 
@@ -348,7 +343,7 @@ export default function Subscribe() {
             <CardHeader>
               <CardTitle className="font-mono text-lg text-center">COMPETITIVE ADVANTAGES</CardTitle>
               <CardDescription className="font-mono text-center text-xs">
-                Tools to outperform free users and win the $10 weekly / $20 monthly cash prizes — launching April 1
+                Tools to outperform free users and climb the weekly &amp; monthly leaderboards
               </CardDescription>
             </CardHeader>
             <CardContent className="grid md:grid-cols-2 gap-4 p-4">

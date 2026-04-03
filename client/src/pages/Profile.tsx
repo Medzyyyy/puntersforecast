@@ -137,7 +137,7 @@ export default function Profile() {
   };
 
   const shareMessage = referralData?.referralCode
-    ? `Join me on PuntersForecast and we both get a bonus star! Use code: ${referralData.referralCode} - Free sports predictions with real cash prizes: ${referralData.shareUrl}`
+    ? `Join me on PuntersForecast and we both get a bonus star! Use code: ${referralData.referralCode} - Free sports predictions & leaderboard competitions: ${referralData.shareUrl}`
     : '';
 
   const shareToTwitter = () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}`, '_blank');

@@ -55,7 +55,7 @@ export default function CompetitionModal() {
                 HOW TO WIN
               </h3>
               <p className="text-muted-foreground mb-4">
-                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to win a <span className="text-yellow-500 font-bold">$10 cash prize</span> and the <span className="text-yellow-500 font-bold">WEEKLY CHAMPION</span> badge. Paid via PayPal.
+                Be ranked <span className="text-yellow-500 font-bold">#1 on the leaderboard</span> at the end of each week to win the <span className="text-yellow-500 font-bold">WEEKLY CHAMPION</span> badge and bragging rights.
               </p>
             </div>
 
@@ -87,7 +87,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">4.</span>
                   <div>
-                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week earns a $10 cash prize, the trophy badge, and eternal glory. Fair, skill-based competition with zero pay-to-win.
+                    <span className="font-bold text-foreground">Winner:</span> Player with the most stars each week earns the trophy badge and eternal glory. Fair, skill-based competition with zero pay-to-win.
                   </div>
                 </div>
               </div>

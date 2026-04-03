@@ -305,8 +305,8 @@ export default function Home() {
                             <div className="flex items-start gap-2">
                               <Trophy className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
                               <div>
-                                <div className="font-mono text-xs font-bold">WIN CASH PRIZES</div>
-                                <div className="font-mono text-xs text-muted-foreground">$10 weekly · $20 monthly · Paid via PayPal</div>
+                                <div className="font-mono text-xs font-bold">CLIMB THE LEADERBOARD</div>
+                                <div className="font-mono text-xs text-muted-foreground">Compete weekly &amp; monthly to become the champion</div>
                               </div>
                             </div>
                           </div>

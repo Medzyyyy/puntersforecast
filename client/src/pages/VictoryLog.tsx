@@ -186,7 +186,7 @@ export default function VictoryLog() {
 
                   {isAuthenticated && currentUserId === currentWeeklyChampion.userId && (
                     <div className="pt-2 border-t border-yellow-500/20">
-                      <p className="text-xs text-yellow-500 font-mono font-bold">You won this week's prize! Contact us to collect.</p>
+                      <p className="text-xs text-yellow-500 font-mono font-bold">You are this week's champion!</p>
                     </div>
                   )}
                 </CardContent>
@@ -247,8 +247,7 @@ export default function VictoryLog() {
                 <ul className="space-y-1">
                   <li>• Weekly competition runs Monday-Sunday (ET timezone)</li>
                   <li>• Winner is automatically captured every Sunday at 11:59 PM</li>
-                  <li>• #1 player on the weekly leaderboard wins $10 cash prize</li>
-                  <li>• Prize paid via PayPal within 48 hours of competition end</li>
+                  <li>• #1 player on the weekly leaderboard wins the Weekly Champion badge</li>
                 </ul>
               </div>
             </>
@@ -286,7 +285,7 @@ export default function VictoryLog() {
                           'Current Month'
                         )}
                       </div>
-                      <div className="text-2xl font-mono font-bold text-purple-500">Crown Badge + $20 Prize</div>
+                      <div className="text-2xl font-mono font-bold text-purple-500">Crown Badge</div>
                     </div>
 
                     {currentMonthlyLeader && (
@@ -382,7 +381,7 @@ export default function VictoryLog() {
 
                       {isAuthenticated && currentUserId === latestMonthlyWinner.userId && (
                         <div className="pt-2 border-t border-yellow-500/20">
-                          <p className="text-xs text-yellow-500 font-mono font-bold">You won last month's prize! Contact us to collect.</p>
+                          <p className="text-xs text-yellow-500 font-mono font-bold">You were last month's champion!</p>
                         </div>
                       )}
                     </CardContent>
@@ -449,8 +448,7 @@ export default function VictoryLog() {
                 <ul className="space-y-1">
                   <li>• Monthly competition runs from 1st to last day of each month (ET timezone)</li>
                   <li>• Winner is automatically captured on last day of month at 11:59 PM</li>
-                  <li>• #1 player on the monthly leaderboard wins $20 cash prize</li>
-                  <li>• Prize paid via PayPal within 48 hours of competition end</li>
+                  <li>• #1 player on the monthly leaderboard wins the Monthly Champion badge</li>
                 </ul>
               </div>
             </>
