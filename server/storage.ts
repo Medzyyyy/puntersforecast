@@ -1810,7 +1810,7 @@ export class DatabaseStorage implements IStorage {
           league,
           userId: row.userId,
           username: row.username,
-          rank: calculateRank(row.stars),
+          rank: row.rank, // use global profile rank, not sport-specific star count
           stars: row.stars,
           isPremium: row.subscriptionStatus !== 'free',
         });

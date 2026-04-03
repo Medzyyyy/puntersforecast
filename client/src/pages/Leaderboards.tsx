@@ -74,7 +74,6 @@ const ALL_TIERS: { rank: string; base: string; threshold: number; next: number |
 ];
 
 function WeeklyCompetition() {
-  const [isExpanded, setIsExpanded] = useState(false);
   const countdown = useWeeklyCountdown();
   const { user } = useAuth();
 
@@ -124,67 +123,11 @@ function WeeklyCompetition() {
         </Card>
       )}
 
-      {/* Competition Info */}
-      <div className="border border-yellow-500/20 bg-yellow-500/5" data-testid="weekly-competition">
-        <button
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="w-full flex items-center justify-between p-3 sm:p-4 hover-elevate active-elevate-2 font-mono"
-          data-testid="button-toggle-competition"
-        >
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500" />
-            <div className="text-left">
-              <div className="text-yellow-500 font-bold text-xs sm:text-sm">WEEKLY COMPETITION</div>
-              <div className="text-muted-foreground text-xs">Week ends in: <span className="text-yellow-500 font-bold">{countdown}</span></div>
-            </div>
-          </div>
-          {isExpanded ? (
-            <ChevronUp className="w-4 h-4 text-yellow-500" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-yellow-500" />
-          )}
-        </button>
-      
-      {isExpanded && (
-        <div className="border-t border-yellow-500/20 p-3 sm:p-4">
-          <div className="space-y-3 sm:space-y-4 font-mono text-xs sm:text-sm">
-            <div>
-              <h3 className="text-yellow-500 font-bold mb-2">HOW IT WORKS</h3>
-              <div className="space-y-1 text-muted-foreground">
-                <p>• Competition runs Monday-Sunday (Eastern Time)</p>
-                <p>• Player with most stars at week end wins</p>
-                <p>• Winner automatically captured every Sunday 11:59 PM ET</p>
-                <p>• New week starts immediately after</p>
-              </div>
-            </div>
-            
-            <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
-              <h3 className="text-yellow-500 font-bold mb-2">REWARD</h3>
-              <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-yellow-500 font-bold">Trophy Badge</span> until next champion</p>
-                <p>• Winner announced in Victory Log</p>
-                <p>• Badge displayed on profile, chat, and leaderboards</p>
-              </div>
-            </div>
-            
-            <div className="pt-2 sm:pt-3 border-t border-yellow-500/20">
-              <h3 className="text-yellow-500 font-bold mb-2">SCORING</h3>
-              <div className="space-y-1 text-muted-foreground">
-                <p>• Any correct pick: +1★ | Wrong pick: 0★ (no penalty)</p>
-                <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
-                <p>• Stars floor: 0★ minimum (never negative)</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-      </div>
     </div>
   );
 }
 
 function MonthlyCompetition() {
-  const [isExpanded, setIsExpanded] = useState(false);
   const [timeLeft, setTimeLeft] = useState<string>("");
   const { user } = useAuth();
 
@@ -263,61 +206,6 @@ function MonthlyCompetition() {
         </Card>
       )}
 
-      {/* Competition Info */}
-      <div className="border border-purple-500/20 bg-purple-500/5" data-testid="monthly-competition">
-        <button
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="w-full flex items-center justify-between p-3 sm:p-4 hover-elevate active-elevate-2 font-mono"
-          data-testid="button-toggle-monthly-competition"
-        >
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-purple-500" />
-            <div className="text-left">
-              <div className="text-purple-500 font-bold text-xs sm:text-sm">MONTHLY COMPETITION</div>
-              <div className="text-muted-foreground text-xs">Month ends in: <span className="text-purple-500 font-bold">{timeLeft}</span></div>
-            </div>
-          </div>
-          {isExpanded ? (
-            <ChevronUp className="w-4 h-4 text-purple-500" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-purple-500" />
-          )}
-        </button>
-      
-      {isExpanded && (
-        <div className="border-t border-purple-500/20 p-3 sm:p-4">
-          <div className="space-y-3 sm:space-y-4 font-mono text-xs sm:text-sm">
-            <div>
-              <h3 className="text-purple-500 font-bold mb-2">HOW IT WORKS</h3>
-              <div className="space-y-1 text-muted-foreground">
-                <p>• Competition runs 1st-last day of month (Eastern Time)</p>
-                <p>• Player with most cumulative stars at month end wins</p>
-                <p>• Winner automatically captured every month on last day 11:59 PM ET</p>
-                <p>• New month starts immediately after</p>
-              </div>
-            </div>
-            
-            <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
-              <h3 className="text-purple-500 font-bold mb-2">REWARD</h3>
-              <div className="space-y-1 text-muted-foreground">
-                <p>• <span className="text-purple-500 font-bold">Crown Badge</span> until next champion</p>
-                <p>• Winner announced in Victory Log</p>
-                <p>• Badge displayed on profile, chat, and leaderboards</p>
-              </div>
-            </div>
-            
-            <div className="pt-2 sm:pt-3 border-t border-purple-500/20">
-              <h3 className="text-purple-500 font-bold mb-2">SCORING</h3>
-              <div className="space-y-1 text-muted-foreground">
-                <p>• Any correct pick: +1★ | Wrong pick: 0★ (no penalty)</p>
-                <p>• Rank Multipliers: Adaptive 1.0x-1.5x (auto-scales)</p>
-                <p>• Stars floor: 0★ minimum (never negative)</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-      </div>
     </div>
   );
 }

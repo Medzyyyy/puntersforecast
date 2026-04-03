@@ -1,0 +1,407 @@
+PUNTERSFORECAST — VIDEO SCRIPT (Beta Edition)
+Style: Vsauce. Philosophical. Slow build. Genuine investigation.
+Format: 80% screen recording (voiceover), 20% face cam
+Runtime: ~9–10 minutes
+
+[0:00 – 0:40] THE HOOK
+VISUAL: Black screen. 2 seconds of silence. Face cam only — close crop. Barely audible ambient tone.
+
+Look slightly off camera. Then back. Speak slowly.
+
+"What if the only thing standing between wrong and right…"
+
+Pause.
+
+"…is time?"
+
+3 full seconds. Hold eye contact. Do not move.
+
+"I built something to find out."
+
+Pause.
+
+"And almost nobody has seen it yet."
+
+Cut to black. Title card fades in slowly: PuntersForecast — Beta. Hold 2 seconds. Fades out.
+
+[0:40 – 1:50] SETTING THE QUESTION
+VISUAL: Face cam only. No app yet. Unhurried.
+
+"Humans are remarkably bad at admitting they don't know something."
+
+Pause.
+
+"Especially when there's a scoreboard involved."
+
+Beat.
+
+"Sports is interesting because of this. Everyone has a take. Everyone has a system. Everyone has a reason their team is going to win."
+
+Look slightly off camera. Then back.
+
+"Most of the time… they're wrong."
+
+Pause.
+
+"And most of the time… they immediately explain why they were wrong in a way that makes them sound like they were almost right."
+
+Beat.
+
+"We don't keep score on ourselves. We never have."
+
+Quieter now.
+
+"So I decided to build something that does."
+
+Pause.
+
+"A machine. Five sports. Every prediction public. Every result logged."
+
+Beat.
+
+"Every time it was certain… and wrong."
+
+Look directly at lens.
+
+"I didn't hide any of it. Because hiding it would defeat the point."
+
+Long pause.
+
+"The point is to watch something learn."
+
+Hold. Uncomfortably long.
+
+[1:50 – 2:20] THE ADMISSION
+VISUAL: Face cam stays. Quieter.
+
+A breath. Quietly — like you forgot you were recording.
+
+"This is my first ever video."
+
+Pause.
+
+"And the app I'm about to show you… is still in beta."
+
+Pause.
+
+"Which means you're one of the first people to see this."
+
+Beat. Look directly at the lens.
+
+"I don't take that lightly."
+
+Don't move. Don't rush the cut.
+
+[2:20 – 3:10] FIRST LOOK — AND AN HONEST ADMISSION
+VISUAL: Switch to screen recording. Home feed, prediction cards visible. Voiceover only.
+
+"So this is it. PuntersForecast."
+
+"Every day, the machine generates predictions across five sports — NBA, EPL, NFL, MLB, AFL. And when you open the app, it shows you one."
+
+Pause on a prediction card.
+
+"But here's something I want to be upfront about."
+
+Pause.
+
+"This app started when the NBA season started. That's where most of the data lives. That's where the machine has been running the longest."
+
+Beat.
+
+"The other sports are there. The picks are real. But the NBA is where the track record runs deepest — months of predictions, wins, losses, all graded."
+
+Pause.
+
+"And that's actually the more interesting story. Because you get to watch what happens when a system finally has enough data to start saying something meaningful."
+
+[3:10 – 4:00] THE PICK
+VISUAL: Interact with agree/disagree. Community stats appear.
+
+"The interaction is simple."
+
+Pause on the agree/disagree buttons.
+
+"Two numbers under every prediction. How many times the machine has backed this team. How many times backing this team was right."
+
+Beat.
+
+"No confidence score. No percentage dressed up to sound more certain than it is. Just a count."
+
+Pick fires. Community stats appear.
+
+"And the moment you answer — it shows you what everyone else said."
+
+Pause.
+
+"Because you've already committed, you can't let that change your answer. You're in it."
+
+Beat.
+
+"If you're right… you earn a star. Stars build your rank. And rank is the thing that carries — every week, every month, per sport."
+
+Pause.
+
+"The people getting in now will have the longest track record when this actually matters."
+
+Let that sit.
+
+[4:00 – 4:40] THE DEEP DIVE
+VISUAL: Tap deep dive from the match card. Scroll through H2H history, verdict, player props.
+
+"Every prediction has a deep dive."
+
+Page opens.
+
+"Head-to-head history. A full written verdict. Projected player props."
+
+Pause on H2H.
+
+"For NBA — this is months of data now. Real head-to-head records. ELO ratings built from actual results. Momentum tracked game by game."
+
+Beat.
+
+"You can look at the same evidence it looked at."
+
+Pause.
+
+"And agree. Or push back."
+
+Beat.
+
+"With a reason. Not just a feeling."
+
+[4:40 – 5:20] THE SOCIAL FEED
+VISUAL: Navigate to the social feed. Scroll slowly.
+
+"There's a theory called the wisdom of crowds."
+
+Scroll slowly.
+
+"The idea is that a large group, each making independent guesses, will collectively arrive close to the truth."
+
+Pause on a user post.
+
+"But right now — this community is small. Deliberately small."
+
+Beat.
+
+"You vote before you see what anyone else said. Which means every record here is genuinely yours — not influenced, not copied."
+
+Pause.
+
+"And sometimes the crowd is right and the machine is wrong. And sometimes the machine is right and everyone else disagrees."
+
+Beat.
+
+"In a small community, that gap is even more visible. Every outlier stands out."
+
+Pause.
+
+"I can't stop looking at it."
+
+[5:20 – 6:00] THE LEADERBOARD
+VISUAL: Navigate to leaderboard. Show rankings.
+
+"There's a leaderboard."
+
+Let it breathe.
+
+"And right now, in beta, every position on it means something."
+
+Scroll slowly.
+
+"This isn't thousands of people yet. It's the early ones. The people who found it first."
+
+Pause.
+
+"Your accuracy over time. How well your instinct tracks against a machine that is — genuinely — still finding its feet."
+
+Beat.
+
+"Some people are already beating it. Consistently."
+
+Pause.
+
+"Which is either impressive… or statistically inevitable."
+
+Beat.
+
+"I'm not entirely sure which."
+
+[6:00 – 6:50] THE RECORD
+VISUAL: Navigate to analytics. NBA data prominent.
+
+"Most systems hide their mistakes."
+
+Open analytics.
+
+"Not because they're dishonest. Because showing people your failure rate is bad for business."
+
+Pause.
+
+"This is the full record. Every outcome. Every graded prediction. No spin."
+
+Show crowd vs machine chart.
+
+"Right now the numbers are what they are. The NBA data runs the deepest — and even there, it's not beating the experts."
+
+Beat.
+
+"But look at what it's building underneath."
+
+Scroll to power rankings, ELO, team trajectories.
+
+"It's learning which teams are actually strong right now — not from their record, from their trajectory. Their momentum. The shape they're in today."
+
+Pause.
+
+"And every time it's wrong…"
+
+Beat.
+
+"…the model shifts. Just slightly."
+
+Long pause.
+
+"One game at a time."
+
+[6:50 – 7:10] THE GAME
+VISUAL: Navigate to Hoop Shot. Brief. Unhurried.
+
+"There's a basketball game in here."
+
+Let it sit.
+
+"A shrinking hoop. A leaderboard. No stakes."
+
+Pause.
+
+"It felt right for a beta. Something to play while the serious stuff builds."
+
+Beat.
+
+"Not everything has to mean something."
+
+[7:10 – 7:50] THE HONEST PART
+VISUAL: Face cam returns. App gone. Quieter than anything before.
+
+Not a performance. Just say it.
+
+"I don't know if this machine is going to crack the problem. I genuinely don't."
+
+Pause.
+
+"The NBA data is the most mature thing in here right now. The other sports — they're real, but the track record is shorter. We're still in the early chapters."
+
+Quiet.
+
+"What I know is that every prediction is logged. Every result recorded. Every assumption updated."
+
+Beat.
+
+"It doesn't forget. It doesn't rationalise. It doesn't explain away the losses."
+
+Pause.
+
+"It adjusts."
+
+Let that sit.
+
+"And I find that fascinating."
+
+Beat.
+
+"And a little unsettling."
+
+[7:50 – 9:00] THE CLOSER
+VISUAL: Slow scroll back through the app. Unhurried. Voiceover only.
+
+"We've always wanted to know what's going to happen."
+
+Beat.
+
+"It's one of the oldest things about us."
+
+Pause.
+
+"We built calendars. We watched the stars. We read patterns in things that had no patterns."
+
+Beat.
+
+"And we kept score on everyone but ourselves."
+
+Long pause.
+
+"This machine keeps score."
+
+Beat.
+
+"On itself. Every day. Without excuses."
+
+Pause.
+
+"Right now… it doesn't have the answer."
+
+Beat.
+
+"But it remembers every time it was wrong."
+
+Pause.
+
+"And it hasn't stopped."
+
+VISUAL: Screen fades. Face cam returns. Close crop. Still.
+
+Look up. Hold.
+
+"The app is in beta. Access is limited."
+
+Pause.
+
+"If you want in — the referral link is below."
+
+Beat.
+
+"The rank you build now… carries."
+
+Pause.
+
+"So maybe the question isn't whether it works…"
+
+Pause.
+
+"…but whether you're in early enough to find out."
+
+Hold eye contact. 4 full seconds. Cut to black.
+
+[9:00 – 9:20] THE THANK YOU
+VISUAL: Black screen. Face cam only. No app. No music.
+
+After a breath. Quietly.
+
+"I just want to say thank you — to whoever made it to the end of this."
+
+Pause.
+
+"It means more than you know."
+
+Cut to black.
+
+[9:20 – END] OUTRO
+VISUAL: Simple end card on black.
+
+On screen: PuntersForecast — Beta Access. Referral link below.
+
+No voiceover. No music. Just silence.
+
+RECORDING NOTES
+"Almost nobody has seen it yet" in the hook — say this like a secret, not a boast.
+The NBA admission at 2:20 is a strength, not a weakness. Frame it as honesty, not limitation. The machine has been running since the season started — that's real data, real history.
+"The people getting in now will have the longest track record" — this is the FOMO line. Don't oversell it. Say it once, quietly, and move on. That's what makes it land.
+"The app is in beta. Access is limited." in the closer — say this like it's almost an afterthought. Like you nearly forgot to mention it. That's more convincing than announcing it.
+The referral link should be the only call to action in the entire video. No subscribe prompts. No like requests. One ask, at the end, after you've earned it.
+The thank you is after the cut to black. Completely separate. Like the video already ended.
+Record all face cam in one sitting. Same spot, same light, same energy.
+Go slower than feels natural on every app scroll. Viewers are reading.
+The closer is one take, no cuts. Record it last.
