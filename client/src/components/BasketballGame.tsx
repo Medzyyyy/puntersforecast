@@ -199,11 +199,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   }, []);
 
   const getBallRadius = useCallback(() => {
-    const L = getHoopLayout();
-    // Ball radius = 38% of rim half-width → diameter ≈ 76% of rim opening (barely fits)
-    // Min lowered to 5 so the ball genuinely shrinks with the difficulty-scaled rim
-    return Math.max(5, Math.min(20, Math.round(L.rimW * 0.38)));
-  }, [getHoopLayout]);
+    const { w } = getSize();
+    // Ball radius derived from the UNSCALED rim width — ball stays the same size in player's hand
+    // regardless of how much the hoop has shrunk. Clamped 12-20px.
+    return Math.max(12, Math.min(20, Math.round(w * RIM_W_RATIO * 0.38)));
+  }, []);
 
   const getFloorY = useCallback(() => {
     const { w, h } = getSize();
@@ -519,7 +519,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     //   Ball going UP   (vy≤0) → ball drawn AFTER rim tips — ball in FRONT of ring
     //   Ball going DOWN (vy>0) → ball drawn BEFORE rim tips — ring tips in FRONT of ball (swallow illusion)
     if (ball) {
-      const rimR  = L.rimW / 2;
+      // Ball visual size is anchored to the UNSCALED rim radius so it stays
+      // constant in the player's hand regardless of difficulty level.
+      // The hoop shrinks around it — reinforcing the "further away" illusion.
+      const rimR  = (w * RIM_W_RATIO) / 2; // unscaled base radius for perspective curve
       let renderR: number;
 
       if (ball.scored) {
