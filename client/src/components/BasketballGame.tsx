@@ -793,8 +793,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           }
 
           // ── Floor contact: miss + small bounce ───────────────────────────────
-          // Timed mode: no miss count, no game-over — just bounce and reset.
-          if (!ball.missed && ball.y + ball.radius >= floorY) {
+          // Only trigger when the ball is falling (vy > 0) — prevents instant
+          // floor detection on the first physics frame where the ball spawns at
+          // exactly baseFloorY - r, and lets the ball pass freely on the way up.
+          if (!ball.missed && ball.vy > 0 && ball.y + ball.radius >= floorY) {
             if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
             ball.missed  = true;
             state.streak = 0;
