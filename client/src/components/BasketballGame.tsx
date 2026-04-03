@@ -102,9 +102,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   const rafRef            = useRef<number>(0);
   const flashRef          = useRef<{ color: string; alpha: number } | null>(null);
   const netSwishRef       = useRef<number>(0);
-  // Difficulty scaling — shrinks hoop + ball by 20% every 10 points (multiplicative)
-  const hoopScaleRef      = useRef<number>(1.0);
-  const levelUpLabelRef   = useRef<{ text: string; alpha: number } | null>(null);
+  // Difficulty scaling — shrinks hoop + ball by 20% every 10 points (multiplicative, unbounded)
+  const hoopScaleRef          = useRef<number>(1.0);
+  const lastScaleMilestoneRef = useRef<number>(0); // last 10-pt milestone that triggered a shrink
+  const levelUpLabelRef       = useRef<{ text: string; alpha: number } | null>(null);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
   const lastBallEmitRef       = useRef<number>(0); // throttle onBallUpdate to ~15fps
   const lastPhysicsTimestamp  = useRef<number>(0); // fixed-timestep: cap physics to 60fps
@@ -714,12 +715,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               if (state.streak >= 3) {
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
-              // Difficulty scaling: every 10 pts the hoop + ball shrink by 20% (multiplicative)
-              const prevMilestone = Math.floor(prevScore / 10);
-              const newMilestone  = Math.floor(state.score / 10);
-              if (newMilestone > prevMilestone) {
-                hoopScaleRef.current    = Math.max(0.20, hoopScaleRef.current * 0.80);
-                levelUpLabelRef.current = { text: "FURTHER", alpha: 1.0 };
+              // Difficulty scaling: every 10 pts the hoop + ball shrink by 20% (unbounded multiplicative)
+              const newMilestone = Math.floor(state.score / 10);
+              if (newMilestone > lastScaleMilestoneRef.current) {
+                lastScaleMilestoneRef.current = newMilestone;
+                hoopScaleRef.current         *= 0.80; // 1.0 → 0.8 → 0.64 → 0.512 … no floor
+                levelUpLabelRef.current       = { text: "FURTHER", alpha: 1.0 };
                 flashRef.current = { color: "#e67e00", alpha: 0.22 }; // orange flash on level-up
               } else {
                 flashRef.current = { color: isDark ? "#ffffff" : "#000000", alpha: 0.10 };
@@ -911,8 +912,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     gameStartMsRef.current  = performance.now();
     timeLeftMsRef.current   = timeLimitSecRef.current * 1000;
     // Reset difficulty scaling — each new game starts at full hoop size
-    hoopScaleRef.current    = 1.0;
-    levelUpLabelRef.current = null;
+    hoopScaleRef.current          = 1.0;
+    lastScaleMilestoneRef.current = 0;
+    levelUpLabelRef.current       = null;
     stateRef.current = { score: 0, streak: 0, misses: 0, phase: "playing", hoopX: 0.5, hoopDir: 1, hoopSpeed: 0 };
     resetBall();
   }, [resetBall]);
