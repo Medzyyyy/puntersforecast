@@ -187,8 +187,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const rimW      = w * RIM_W_RATIO * scale;           // rim drives everything
     const bbW       = rimW * BOARD_TO_RIM_RATIO;         // board proportional to rim
     const bbH       = courtH * BB_HEIGHT_RATIO * scale;  // board height also scales
-    // Raise the hoop as it shrinks — creates optical "further away" depth illusion
-    const bbTop     = h - courtH * (1 - BB_TOP_RATIO) - courtH * 0.12 * (1 - scale);
+    // Board stays at the same fixed vertical anchor — it shrinks in place
+    const bbTop     = h - courtH * (1 - BB_TOP_RATIO);
     const bbBottom  = bbTop + bbH;
     const bbLeft    = centerX - bbW / 2;
     const bbRight   = centerX + bbW / 2;
@@ -207,8 +207,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
   const getFloorY = useCallback(() => {
     const { w, h } = getSize();
-    const courtH = w * COURT_H_RATIO;
-    return Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
+    const courtH    = w * COURT_H_RATIO;
+    const scale     = hoopScaleRef.current;
+    const baseFloorY = h - courtH * (1 - FLOOR_Y_RATIO);
+    // Floor rises as hoop shrinks — sells the "player steps further back" depth illusion
+    return Math.floor(baseFloorY - courtH * 0.22 * (1 - scale));
   }, []);
 
   const resetBall = useCallback(() => {
@@ -394,7 +397,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const L      = getHoopLayout();
     const swish  = netSwishRef.current;
     const courtH = w * COURT_H_RATIO;
-    const floorY = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
+    const floorY = getFloorY();
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = BG;
@@ -650,7 +653,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       lbl.alpha = Math.max(0, lbl.alpha - 0.012); // ~80 frame fade
     }
 
-  }, [isDark, BG, FG, getHoopLayout, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
+  }, [isDark, BG, FG, getHoopLayout, getFloorY, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
@@ -667,7 +670,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const ball   = ballRef.current;
     const { w, h } = getSize();
     const courtH = w * COURT_H_RATIO;
-    const floorY = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
+    const floorY = getFloorY();
 
     if (runPhysics && state.phase === "playing") {
 
@@ -902,7 +905,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, isDark, resetBall, playSound]);
+  }, [draw, getHoopLayout, getFloorY, isDark, resetBall, playSound]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 
@@ -935,7 +938,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     // Floor raised from 0.85 so every shot visibly clears the hoop before descending.
     const { w, h } = getSize();
     const courtH    = w * COURT_H_RATIO;
-    const floorY    = Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
+    const floorY    = getFloorY();
     const rimY      = getHoopLayout().rimY; // use actual scaled rim so power scales with hoop
     const distToRim = Math.max(10, floorY - rimY);
     const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
@@ -948,7 +951,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     ball.vy            = -(minVy * power);
     // Estimate peak from kinematics so the size formula can use a single continuous curve
     ball.peakYEstimate = ball.launchY - (ball.vy * ball.vy) / (2 * GRAVITY);
-  }, [getSize, getHoopLayout]);
+  }, [getSize, getHoopLayout, getFloorY]);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
