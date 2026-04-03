@@ -205,30 +205,37 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     return Math.max(12, Math.min(20, Math.round(w * RIM_W_RATIO * 0.38)));
   }, []);
 
+  // Fixed floor — ball spawn, physics collisions, and shot power always use this.
+  // Never changes with difficulty so the ball always sits at the same screen position.
+  const getBaseFloorY = useCallback(() => {
+    const { w, h } = getSize();
+    const courtH = w * COURT_H_RATIO;
+    return Math.floor(h - courtH * (1 - FLOOR_Y_RATIO));
+  }, []);
+
+  // Visual floor line only — rises toward the rim 20% per scale step.
+  // Nothing physics-related should use this.
   const getFloorY = useCallback(() => {
     const { w, h } = getSize();
     const courtH    = w * COURT_H_RATIO;
     const scale     = hoopScaleRef.current;
     const baseFloorY = h - courtH * (1 - FLOOR_Y_RATIO);
-    // Rim's original Y position (at scale=1.0, fixed anchor — not scaled bbH)
     const rimYBase  = h - courtH * (1 - BB_TOP_RATIO) + courtH * BB_HEIGHT_RATIO;
-    // Floor converges toward the rim 20% per scale step (same rate the hoop shrinks).
-    // rimYBase + gap*scale: at scale=1.0 → baseFloorY, at scale=0.8 → 20% closer, etc.
     return Math.floor(rimYBase + (baseFloorY - rimYBase) * scale);
   }, []);
 
   const resetBall = useCallback(() => {
     const { w } = getSize();
     const r      = getBallRadius();
-    const floorY = getFloorY();
+    const baseFloorY = getBaseFloorY(); // always fixed — ball spawn never rises with difficulty
     ballRef.current = {
-      x: w / 2, y: floorY - r,
+      x: w / 2, y: baseFloorY - r,
       vx: 0, vy: 0,
       radius: r,
       active: false, scored: false, missed: false,
-      rotation: 0, bounces: 0, peakY: floorY - r, launchY: floorY - r, peakYEstimate: floorY - r, sizeLockedY: null,
+      rotation: 0, bounces: 0, peakY: baseFloorY - r, launchY: baseFloorY - r, peakYEstimate: baseFloorY - r, sizeLockedY: null,
     };
-  }, [getBallRadius, getFloorY]);
+  }, [getBallRadius, getBaseFloorY]);
 
   // ── draw helpers ──────────────────────────────────────────────────────────────
 
@@ -399,8 +406,9 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const ball   = ballRef.current;
     const L      = getHoopLayout();
     const swish  = netSwishRef.current;
-    const courtH = w * COURT_H_RATIO;
-    const floorY = getFloorY();
+    const courtH     = w * COURT_H_RATIO;
+    const floorY     = getFloorY();     // visual floor line (rises with difficulty)
+    const baseFloorY = getBaseFloorY(); // fixed physics floor (ball always sits here)
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = BG;
@@ -464,7 +472,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             sx  += svx;
             sy  += svy;
           }
-          if (sy > floorY || sx < -20 || sx > w + 20) break;
+          if (sy > baseFloorY || sx < -20 || sx > w + 20) break;
           // Dots fade out and shrink towards the end of the arc
           const t = i / (DOT_COUNT - 1);
           const alpha = maxAlpha * (1 - t * 0.65);
@@ -596,7 +604,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     if (state.phase === "idle" && ball && !ball.active) {
       const ballR     = getBallRadius(L);
       const gapTop    = L.rimY + NET_BASE_H + 4;
-      const gapBottom = floorY - ballR * 2 - 4;
+      const gapBottom = baseFloorY - ballR * 2 - 4;
       const gapH      = gapBottom - gapTop;
       const cx        = w / 2;
 
@@ -652,7 +660,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     // Score display — only once playing
     if (state.phase !== "idle") {
-      const scoreY = L.bbBottom + (floorY - L.bbBottom) * 0.35;
+      const scoreY = L.bbBottom + (baseFloorY - L.bbBottom) * 0.35;
       ctx.fillStyle = FG;
       ctx.font      = `bold 44px 'Courier New', monospace`;
       ctx.textAlign = "center";
@@ -672,7 +680,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       lbl.alpha = Math.max(0, lbl.alpha - 0.012); // ~80 frame fade
     }
 
-  }, [isDark, BG, FG, getHoopLayout, getFloorY, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
+  }, [isDark, BG, FG, getHoopLayout, getFloorY, getBaseFloorY, drawBackboard, drawNet, drawRimBack, drawRimFront, drawBall, drawFloor, ghostBallsRef]);
 
   // ── game loop ─────────────────────────────────────────────────────────────────
 
@@ -689,7 +697,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     const ball   = ballRef.current;
     const { w, h } = getSize();
     const courtH = w * COURT_H_RATIO;
-    const floorY = getFloorY();
+    const floorY = getBaseFloorY(); // physics always at the fixed base floor
 
     if (runPhysics && state.phase === "playing") {
 
@@ -924,7 +932,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     draw();
     rafRef.current = requestAnimationFrame(gameLoop);
-  }, [draw, getHoopLayout, getFloorY, isDark, resetBall, playSound]);
+  }, [draw, getHoopLayout, getBaseFloorY, isDark, resetBall, playSound]);
 
   // ── controls ─────────────────────────────────────────────────────────────────
 
@@ -957,7 +965,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     // Floor raised from 0.85 so every shot visibly clears the hoop before descending.
     const { w, h } = getSize();
     const courtH    = w * COURT_H_RATIO;
-    const floorY    = getFloorY();
+    const floorY    = getBaseFloorY(); // power calc from fixed base floor (matches ball spawn)
     const rimY      = getHoopLayout().rimY; // use actual scaled rim so power scales with hoop
     const distToRim = Math.max(10, floorY - rimY);
     const minVy     = Math.sqrt(2 * GRAVITY * distToRim);
@@ -970,7 +978,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     ball.vy            = -(minVy * power);
     // Estimate peak from kinematics so the size formula can use a single continuous curve
     ball.peakYEstimate = ball.launchY - (ball.vy * ball.vy) / (2 * GRAVITY);
-  }, [getSize, getHoopLayout, getFloorY]);
+  }, [getSize, getHoopLayout, getBaseFloorY]);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
