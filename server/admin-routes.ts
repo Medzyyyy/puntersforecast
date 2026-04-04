@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
-import { sanitizeUser } from "./utils/sanitize";
+import { sanitizeUser, sanitizeAdminUser } from "./utils/sanitize";
 import { z } from "zod";
 import { db } from "./db";
 import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams } from "@shared/schema";
@@ -85,11 +85,11 @@ export function registerAdminRoutes(app: Express) {
       const limit = parseInt(req.query.limit as string) || 50;
       const offset = (page - 1) * limit;
       
-      const users = await storage.getAllUsers({ search, limit, offset });
+      const rawUsers = await storage.getAllUsers({ search, limit, offset });
       const total = await storage.getUserCount(search);
       
       res.json({
-        users,
+        users: rawUsers.map(sanitizeAdminUser),
         pagination: {
           page,
           limit,
@@ -149,7 +149,7 @@ export function registerAdminRoutes(app: Express) {
       const stats = await storage.getUserPickStats(id);
       
       res.json({
-        ...user,
+        ...sanitizeAdminUser(user),
         stats,
       });
     } catch (error) {
@@ -186,7 +186,7 @@ export function registerAdminRoutes(app: Express) {
       
       res.json({
         success: true,
-        user: updatedUser,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
         message: expiresAt 
           ? `Premium granted until ${expiresAt.toISOString().split('T')[0]}`
           : "Lifetime premium granted",
@@ -216,7 +216,7 @@ export function registerAdminRoutes(app: Express) {
       
       res.json({
         success: true,
-        user: updatedUser,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
         message: "Premium revoked",
       });
     } catch (error) {
@@ -253,7 +253,7 @@ export function registerAdminRoutes(app: Express) {
       
       res.json({
         success: true,
-        user: updatedUser,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
         message: "User banned",
       });
     } catch (error) {
@@ -283,7 +283,7 @@ export function registerAdminRoutes(app: Express) {
       
       res.json({
         success: true,
-        user: updatedUser,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
         message: "User unbanned",
       });
     } catch (error) {
@@ -423,7 +423,7 @@ export function registerAdminRoutes(app: Express) {
 
       res.json({
         success: true,
-        user: updatedUser,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
         message: updatedUser?.isModerator ? "Moderator role granted" : "Moderator role revoked",
       });
     } catch (error) {
