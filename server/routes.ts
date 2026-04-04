@@ -461,7 +461,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('[DB-INIT] Error initializing database:', error);
       res.status(500).json({ 
         message: 'Failed to initialize database',
-        error: error.message
       });
     }
   });
@@ -6865,7 +6864,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('[ELO-RECALC] Error recalculating Elo:', error);
       res.status(500).json({ 
         message: 'Failed to recalculate Elo ratings',
-        error: error.message
       });
     }
   });
@@ -7357,7 +7355,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             matchId: match.id,
             match: `${homeTeam?.name} vs ${awayTeam?.name}`,
             success: false,
-            error: error.message
           });
         }
       }
@@ -7373,7 +7370,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("[ADMIN] Error regenerating tomorrow's predictions:", error);
-      res.status(500).json({ message: "Failed to regenerate predictions", error: error.message });
+      res.status(500).json({ message: "Failed to regenerate predictions" });
     }
   });
 
@@ -7409,7 +7406,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("[ADMIN] Error triggering memory backfill:", error);
-      res.status(500).json({ message: "Failed to trigger memory backfill", error: error.message });
+      res.status(500).json({ message: "Failed to trigger memory backfill" });
     }
   });
 
@@ -7452,7 +7449,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("[ADMIN] Error triggering player stats backfill:", error);
-      res.status(500).json({ message: "Failed to trigger player stats backfill", error: error.message });
+      res.status(500).json({ message: "Failed to trigger player stats backfill" });
     }
   });
 
@@ -7475,7 +7472,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(progress);
     } catch (error: any) {
       console.error("[ADMIN] Error getting backfill progress:", error);
-      res.status(500).json({ message: "Failed to get backfill progress", error: error.message });
+      res.status(500).json({ message: "Failed to get backfill progress" });
     }
   });
 
@@ -7518,7 +7515,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("[ADMIN] Error syncing upcoming matches:", error);
-      res.status(500).json({ message: "Failed to sync upcoming matches", error: error.message });
+      res.status(500).json({ message: "Failed to sync upcoming matches" });
     }
   });
 
@@ -7552,7 +7549,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ success: true, matchesSynced: totalSynced, datesProcessed: dates.length });
     } catch (error: any) {
       console.error("[ADMIN] NBA backfill error:", error);
-      res.status(500).json({ message: "NBA backfill failed", error: error.message });
+      res.status(500).json({ message: "NBA backfill failed" });
     }
   });
 
@@ -7656,7 +7653,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("[ADMIN] Error generating predictions:", error);
-      res.status(500).json({ message: "Failed to generate predictions", error: error.message });
+      res.status(500).json({ message: "Failed to generate predictions" });
     }
   });
 
@@ -7712,7 +7709,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     } catch (error: any) {
       console.error("[ADMIN] Error syncing historical data:", error);
-      res.status(500).json({ message: "Failed to sync historical data", error: error.message });
+      res.status(500).json({ message: "Failed to sync historical data" });
     }
   });
 
@@ -7740,7 +7737,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error("[ADMIN] Error fetching historical stats:", error);
-      res.status(500).json({ message: "Failed to fetch stats", error: error.message });
+      res.status(500).json({ message: "Failed to fetch stats" });
     }
   });
 
@@ -7763,7 +7760,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(result);
     } catch (error: any) {
       console.error("Error fetching head-to-head:", error);
-      res.status(500).json({ message: "Failed to fetch head-to-head", error: error.message });
+      res.status(500).json({ message: "Failed to fetch head-to-head" });
     }
   });
 

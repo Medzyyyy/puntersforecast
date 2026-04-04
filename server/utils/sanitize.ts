@@ -1,18 +1,30 @@
 import type { User } from "@shared/schema";
 
-const SENSITIVE_FIELDS: (keyof User)[] = [
-  "password",
-  "stripeCustomerId",
-  "stripeSubscriptionId",
-  "bannedReason",
-  "referredBy",
-  "referralBonusClaimed",
-];
+type SensitiveField =
+  | "password"
+  | "stripeCustomerId"
+  | "stripeSubscriptionId"
+  | "bannedReason"
+  | "referredBy"
+  | "referralBonusClaimed"
+  | "isAdmin"
+  | "isModerator"
+  | "isSuperAdmin";
 
-export function sanitizeUser<T extends Partial<User>>(user: T): Omit<T, typeof SENSITIVE_FIELDS[number]> {
-  const result = { ...user } as any;
-  for (const field of SENSITIVE_FIELDS) {
-    delete result[field];
-  }
-  return result;
+export type SafeUser = Omit<User, SensitiveField>;
+
+export function sanitizeUser(user: User): SafeUser {
+  const {
+    password,
+    stripeCustomerId,
+    stripeSubscriptionId,
+    bannedReason,
+    referredBy,
+    referralBonusClaimed,
+    isAdmin,
+    isModerator,
+    isSuperAdmin,
+    ...safe
+  } = user;
+  return safe;
 }
