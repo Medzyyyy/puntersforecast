@@ -730,14 +730,13 @@ export default function MatchDetail() {
                 );
               })()}
 
-              {/* Projected Score — from The Machine */}
+              {/* Projected Total — from The Machine */}
               {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
-                <div data-testid="mlb-projected-score">
-                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROJECTED SCORE</div>
-                  <div className="flex justify-between items-center">
-                    <span className="font-mono text-xs font-bold" data-testid="mlb-projected-away">{match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground tracking-widest">vs</span>
-                    <span className="font-mono text-xs font-bold" data-testid="mlb-projected-home">{match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}</span>
+                <div data-testid="mlb-projected-total">
+                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROJECTED TOTAL</div>
+                  <div className="font-mono text-xs font-bold" data-testid="mlb-projected-total-value">
+                    {(prediction.projectedHomeScore + prediction.projectedAwayScore).toFixed(0)}{' '}
+                    <span className="font-normal text-muted-foreground">runs</span>
                   </div>
                 </div>
               )}
@@ -964,14 +963,13 @@ export default function MatchDetail() {
                   </div>
                 )}
 
-                {/* Projected Score — from The Machine */}
+                {/* Projected Total — from The Machine */}
                 {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
-                  <div data-testid="afl-projected-score">
-                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROJECTED SCORE</div>
-                    <div className="flex justify-between items-center">
-                      <span className="font-mono text-xs font-bold" data-testid="afl-projected-away">{match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">vs</span>
-                      <span className="font-mono text-xs font-bold" data-testid="afl-projected-home">{match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}</span>
+                  <div data-testid="afl-projected-total">
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">PROJECTED TOTAL</div>
+                    <div className="font-mono text-xs font-bold" data-testid="afl-projected-total-value">
+                      {(prediction.projectedHomeScore + prediction.projectedAwayScore).toFixed(0)}{' '}
+                      <span className="font-normal text-muted-foreground">pts</span>
                     </div>
                   </div>
                 )}
@@ -1141,13 +1139,14 @@ export default function MatchDetail() {
                   <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PICK</div>
                   <div className="font-mono font-bold text-xl sm:text-2xl" data-testid="text-machine-pick">{machinePickLabel}</div>
                 </div>
-                {prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
+                {prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL && (
                   <div className="flex-1">
-                    <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PROJECTED SCORE</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-projected-score">
-                      {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore.toFixed(0)}
-                      <span className="text-muted-foreground font-normal"> – </span>
-                      {match.homeTeam.split(' ').pop()} {prediction.projectedHomeScore.toFixed(0)}
+                    <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">PROJECTED TOTAL</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-projected-total">
+                      {(prediction.projectedHomeScore + prediction.projectedAwayScore).toFixed(0)}
+                      <span className="text-muted-foreground font-normal text-sm ml-1">
+                        {match.league === 'EPL' ? 'goals' : 'pts'}
+                      </span>
                     </div>
                   </div>
                 )}
