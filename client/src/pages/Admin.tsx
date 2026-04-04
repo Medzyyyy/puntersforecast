@@ -671,7 +671,7 @@ export default function Admin() {
         </Card>
 
         {/* Moderator Management — quick revoke panel for super admins */}
-        {currentUserIsSuperAdmin && (
+        {currentUserIsAdmin && (
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="font-mono flex items-center gap-2">
@@ -939,7 +939,7 @@ export default function Admin() {
                     <div className="flex flex-wrap gap-2">
                       {!isAdminRole(user.role) && (
                         <>
-                          {currentUserIsSuperAdmin && (
+                          {currentUserIsAdmin && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -1018,7 +1018,7 @@ export default function Admin() {
                           </Dialog>
 
                           {/* Power Tools — super admin only */}
-                          {currentUserIsSuperAdmin && (
+                          {currentUserIsAdmin && (
                             <Dialog onOpenChange={(open) => { if (!open) { setStarDelta("0"); setStarReason(""); setNewUsername(""); setAchievementId(""); } }}>
                               <DialogTrigger asChild>
                                 <Button
@@ -1435,7 +1435,7 @@ export default function Admin() {
         </Card>
 
         {/* Confidence Training System — super admin only */}
-        {currentUserIsSuperAdmin && (
+        {currentUserIsAdmin && (
           <ConfidenceTrainingSection />
         )}
 
