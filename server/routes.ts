@@ -5411,7 +5411,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         };
       });
 
-      // Private cache: user-specific data, 30s fresh, 60s stale-while-revalidate
+      // Must be 'private' (not 'public') — the response includes user-specific
+      // userPick data, so a public/shared cache (CDN) could serve user A's picks
+      // to user B. private = browser-only cache, which is per-user and safe.
       res.setHeader('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
       res.json(matchesWithData);
     } catch (error) {
