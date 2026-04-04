@@ -5362,63 +5362,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { status } = req.query;
       const userId = req.session?.userId;
-      const allMatches = await storage.getMatches();
-      
-      // Filter by status if provided
-      const matches = status 
-        ? allMatches.filter(m => m.status === status)
-        : allMatches;
-      
-      // Add team names and predictions for each match
-      const matchesWithData = await Promise.all(
-        matches.map(async (match) => {
-          const homeTeam = await storage.getTeam(match.homeTeamId);
-          const awayTeam = await storage.getTeam(match.awayTeamId);
-          const prediction = await storage.getPredictionByMatchId(match.id);
-          const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
-          const grading = await storage.getGradingByMatchId(match.id);
-          
-          return {
-            ...match,
-            homeTeam: homeTeam ? {
-              id: homeTeam.id,
-              name: homeTeam.name,
-              abbreviation: homeTeam.abbreviation,
-              logo: homeTeam.logo,
-            } : null,
-            awayTeam: awayTeam ? {
-              id: awayTeam.id,
-              name: awayTeam.name,
-              abbreviation: awayTeam.abbreviation,
-              logo: awayTeam.logo,
-            } : null,
-            homeTeamName: homeTeam?.name || homeTeam?.abbreviation || match.homeTeamId,
-            awayTeamName: awayTeam?.name || awayTeam?.abbreviation || match.awayTeamId,
-            homeTeamAbbr: homeTeam?.abbreviation || match.homeTeamId,
-            awayTeamAbbr: awayTeam?.abbreviation || match.awayTeamId,
-            prediction: prediction ? {
-              machinePick: prediction.machinePick,
-              confidencePct: prediction.confidencePct,
-              fullAnalysis: prediction.fullAnalysis,
-              rationaleBullets: prediction.rationaleBullets,
-              sources: prediction.sources,
-              leagueInjuries: await enrichInjuriesWithTiers(
-                Array.isArray(prediction.leagueInjuries) ? prediction.leagueInjuries : [],
-                match.homeTeamId,
-                match.awayTeamId
-              ),
-            } : null,
-            userPick: userPick ? {
-              choice: userPick.choice,
-              createdAt: userPick.createdAt,
-            } : null,
-            grading: grading ? {
-              isMachineCorrect: grading.isMachineCorrect,
-            } : null,
-          };
-        })
-      );
-      
+
+      // Single LEFT JOIN query: matches + both teams + prediction + grading (replaces N+1 loop)
+      const rows = await storage.getMatchesEnriched(status as string | undefined);
+
+      // Batch-fetch all user picks in one query (replaces per-match getUserPickForMatch calls)
+      let userPicksMap: Map<string, { choice: string; createdAt: Date | null }> | null = null;
+      if (userId && rows.length > 0) {
+        const matchIds = rows.map(r => r.id);
+        userPicksMap = await storage.getUserPicksForMatches(userId, matchIds);
+      }
+
+      const matchesWithData = rows.map(row => {
+        const userPick = userPicksMap?.get(row.id) ?? null;
+        return {
+          ...row,
+          homeTeam: row.homeTeamName != null ? {
+            id: row.homeTeamId,
+            name: row.homeTeamName,
+            abbreviation: row.homeTeamAbbreviation,
+            logo: row.homeTeamLogo,
+          } : null,
+          awayTeam: row.awayTeamName != null ? {
+            id: row.awayTeamId,
+            name: row.awayTeamName,
+            abbreviation: row.awayTeamAbbreviation,
+            logo: row.awayTeamLogo,
+          } : null,
+          homeTeamName: row.homeTeamName || row.homeTeamAbbreviation || row.homeTeamId,
+          awayTeamName: row.awayTeamName || row.awayTeamAbbreviation || row.awayTeamId,
+          homeTeamAbbr: row.homeTeamAbbreviation || row.homeTeamId,
+          awayTeamAbbr: row.awayTeamAbbreviation || row.awayTeamId,
+          prediction: row.predMachinePick != null ? {
+            machinePick: row.predMachinePick,
+            confidencePct: row.predConfidencePct,
+            fullAnalysis: row.predFullAnalysis,
+            rationaleBullets: row.predRationaleBullets,
+            sources: row.predSources,
+            leagueInjuries: [], // Not needed in list view — enriched in matchup detail only
+          } : null,
+          userPick: userPick ? {
+            choice: userPick.choice,
+            createdAt: userPick.createdAt,
+          } : null,
+          grading: row.gradIsMachineCorrect !== null ? {
+            isMachineCorrect: row.gradIsMachineCorrect,
+          } : null,
+        };
+      });
+
+      // Private cache: user-specific data, 30s fresh, 60s stale-while-revalidate
+      res.setHeader('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
       res.json(matchesWithData);
     } catch (error) {
       console.error("Error fetching matches:", error);

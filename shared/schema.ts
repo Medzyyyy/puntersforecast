@@ -145,7 +145,12 @@ export const matches = pgTable("matches", {
   roomThreadId: varchar("room_thread_id"),
   venue: varchar("venue"), // Stadium/venue name (from ESPN/API response)
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_matches_home_team").on(table.homeTeamId),
+  index("idx_matches_away_team").on(table.awayTeamId),
+  index("idx_matches_status").on(table.status),
+  index("idx_matches_start_time").on(table.startTime),
+]);
 
 export type Match = typeof matches.$inferSelect;
 export type InsertMatch = typeof matches.$inferInsert;
@@ -456,6 +461,7 @@ export const picks = pgTable("picks", {
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),
+  idxPicksUserId: index("idx_picks_user_id").on(table.userId),
 }));
 
 export type Pick = typeof picks.$inferSelect;

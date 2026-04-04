@@ -145,8 +145,12 @@ import {
   type ContentReport,
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
 import { calculateRank } from "@shared/ranks";
+
+// ── In-memory team cache (teams rarely change; TTL = 5 min) ──────────────────
+const _teamCache = new Map<string, { team: Team; expiresAt: number }>();
+const TEAM_CACHE_TTL_MS = 5 * 60 * 1000;
 
 // Custom error classes for domain-specific failures
 export class PowerUpLimitExceededError extends Error {
@@ -562,7 +566,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getTeam(id: string): Promise<Team | undefined> {
+    const cached = _teamCache.get(id);
+    if (cached && Date.now() < cached.expiresAt) return cached.team;
     const [team] = await db.select().from(teams).where(eq(teams.id, id));
+    if (team) _teamCache.set(id, { team, expiresAt: Date.now() + TEAM_CACHE_TTL_MS });
     return team;
   }
 
@@ -573,6 +580,7 @@ export class DatabaseStorage implements IStorage {
 
   async createTeam(team: InsertTeam): Promise<Team> {
     const [newTeam] = await db.insert(teams).values(team).returning();
+    _teamCache.delete(newTeam.id);
     return newTeam;
   }
 
@@ -604,6 +612,55 @@ export class DatabaseStorage implements IStorage {
     // Return all matches sorted by start time ascending (soonest first)
     // The API layer handles status filtering
     return await db.select().from(matches).orderBy(asc(matches.startTime));
+  }
+
+  /**
+   * Batch-fetches all matches with their related team, prediction, and grading data
+   * in a single LEFT JOIN query (replaces the N+1 loop that was firing 5 queries per match).
+   * The caller should batch-fetch user picks separately with getUserPicksForMatches().
+   */
+  async getMatchesEnriched(status?: string): Promise<Array<Match & {
+    homeTeamName: string | null;
+    homeTeamAbbreviation: string | null;
+    homeTeamLogo: string | null;
+    awayTeamName: string | null;
+    awayTeamAbbreviation: string | null;
+    awayTeamLogo: string | null;
+    predMachinePick: string | null;
+    predConfidencePct: number | null;
+    predFullAnalysis: string | null;
+    predRationaleBullets: unknown;
+    predSources: unknown;
+    gradIsMachineCorrect: boolean | null;
+  }>> {
+    const homeTeams = aliasedTable(teams, 'home_teams');
+    const awayTeams = aliasedTable(teams, 'away_teams');
+
+    const baseQ = db
+      .select({
+        ...getTableColumns(matches),
+        homeTeamName: homeTeams.name,
+        homeTeamAbbreviation: homeTeams.abbreviation,
+        homeTeamLogo: homeTeams.logo,
+        awayTeamName: awayTeams.name,
+        awayTeamAbbreviation: awayTeams.abbreviation,
+        awayTeamLogo: awayTeams.logo,
+        predMachinePick: predictions.machinePick,
+        predConfidencePct: predictions.confidencePct,
+        predFullAnalysis: predictions.fullAnalysis,
+        predRationaleBullets: predictions.rationaleBullets,
+        predSources: predictions.sources,
+        gradIsMachineCorrect: grading.isMachineCorrect,
+      })
+      .from(matches)
+      .leftJoin(homeTeams, eq(homeTeams.id, matches.homeTeamId))
+      .leftJoin(awayTeams, eq(awayTeams.id, matches.awayTeamId))
+      .leftJoin(predictions, eq(predictions.matchId, matches.id))
+      .leftJoin(grading, eq(grading.matchId, matches.id));
+
+    return status
+      ? await baseQ.where(eq(matches.status, status)).orderBy(asc(matches.startTime))
+      : await baseQ.orderBy(asc(matches.startTime));
   }
 
   /**
