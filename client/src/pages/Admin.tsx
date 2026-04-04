@@ -669,7 +669,7 @@ export default function Admin() {
         </Card>
 
         {/* Moderator Management — quick revoke panel for super admins */}
-        {currentUser?.isSuperAdmin && (
+        {currentUserIsSuperAdmin && (
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="font-mono flex items-center gap-2">
@@ -942,7 +942,7 @@ export default function Admin() {
                     <div className="flex flex-wrap gap-2">
                       {!user.isAdmin && (
                         <>
-                          {currentUser?.isSuperAdmin && (
+                          {currentUserIsSuperAdmin && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -986,7 +986,7 @@ export default function Admin() {
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      {currentUser?.isSuperAdmin && (
+                                      {currentUserIsSuperAdmin && (
                                         <SelectItem value="admin">Admin</SelectItem>
                                       )}
                                       <SelectItem value="moderator">Moderator</SelectItem>
@@ -1021,7 +1021,7 @@ export default function Admin() {
                           </Dialog>
 
                           {/* Power Tools — super admin only */}
-                          {(currentUser as any)?.isSuperAdmin && (
+                          {currentUserIsSuperAdmin && (
                             <Dialog onOpenChange={(open) => { if (!open) { setStarDelta("0"); setStarReason(""); setNewUsername(""); setAchievementId(""); } }}>
                               <DialogTrigger asChild>
                                 <Button
@@ -1438,7 +1438,7 @@ export default function Admin() {
         </Card>
 
         {/* Confidence Training System — super admin only */}
-        {currentUser?.isSuperAdmin && (
+        {currentUserIsSuperAdmin && (
           <ConfidenceTrainingSection />
         )}
 

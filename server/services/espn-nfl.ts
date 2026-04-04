@@ -97,7 +97,7 @@ export interface NFLInjuryReport {
 }
 
 async function makeApiRequest(endpoint: string): Promise<any> {
-  try {
+  return wrapServiceCall(`[ESPN-NFL] ${endpoint}`, async () => {
     const response = await fetch(endpoint);
 
     if (!response.ok) {
@@ -106,10 +106,7 @@ async function makeApiRequest(endpoint: string): Promise<any> {
     }
 
     return await response.json();
-  } catch (error) {
-    console.error(`[ESPN-NFL] Error fetching ${endpoint}:`, error);
-    return null;
-  }
+  }, null);
 }
 
 async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | null> {
@@ -175,9 +172,9 @@ export async function getNFLInjuries(homeTeam: string, awayTeam: string): Promis
     return cached.data;
   }
   
-  try {
+  return wrapServiceCall('[ESPN-NFL] getNFLInjuries', async () => {
     const injuries: NFLInjuryReport[] = [];
-    
+
     for (const [teamName, teamId] of [[homeTeam, homeId], [awayTeam, awayId]]) {
       const response = await fetch(`${CORE_API_URL}/teams/${teamId}/injuries`);
       if (response.ok) {
@@ -199,13 +196,10 @@ export async function getNFLInjuries(homeTeam: string, awayTeam: string): Promis
         }
       }
     }
-    
+
     injuryCache.set(cacheKey, { data: injuries, timestamp: Date.now() });
     return injuries;
-  } catch (error) {
-    console.error('[ESPN-NFL] Error fetching injuries:', error);
-    return [];
-  }
+  }, []);
 }
 
 export async function getTeamTopPlayers(teamName: string, limit: number = 5): Promise<string> {
