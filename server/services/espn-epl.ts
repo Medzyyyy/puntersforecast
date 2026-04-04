@@ -5,7 +5,7 @@ const BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1";
 const SUMMARY_BASE_URL = "https://site.web.api.espn.com/apis/site/v2/sports/soccer/eng.1";
 
 // ESPN Team ID mapping for EPL teams
-const TEAM_ESPN_ID_MAPPING: Record<string, string> = {
+export const EPL_TEAM_ESPN_ID_MAPPING: Record<string, string> = {
   'Arsenal': '359',
   'Aston Villa': '362',
   'Bournemouth': '349',
@@ -83,7 +83,7 @@ async function makeApiRequest(endpoint: string): Promise<any> {
 }
 
 async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | null> {
-  const espnTeamId = TEAM_ESPN_ID_MAPPING[teamName];
+  const espnTeamId = EPL_TEAM_ESPN_ID_MAPPING[teamName];
   
   if (!espnTeamId) {
     console.warn(`[ESPN-EPL] No ESPN team ID mapping for: ${teamName}`);
@@ -211,8 +211,8 @@ export async function findGameId(
   }
 
   // Get ESPN team IDs for matching
-  const homeEspnId = TEAM_ESPN_ID_MAPPING[homeTeamName];
-  const awayEspnId = TEAM_ESPN_ID_MAPPING[awayTeamName];
+  const homeEspnId = EPL_TEAM_ESPN_ID_MAPPING[homeTeamName];
+  const awayEspnId = EPL_TEAM_ESPN_ID_MAPPING[awayTeamName];
 
   if (!homeEspnId || !awayEspnId) {
     console.warn(`[ESPN-EPL] Missing team ID mapping for ${homeTeamName} or ${awayTeamName}`);
@@ -244,7 +244,7 @@ interface EPLInjury {
 }
 
 async function getTeamInjuriesUncached(teamName: string): Promise<EPLInjury[]> {
-  const espnTeamId = TEAM_ESPN_ID_MAPPING[teamName];
+  const espnTeamId = EPL_TEAM_ESPN_ID_MAPPING[teamName];
   
   if (!espnTeamId) {
     console.warn(`[ESPN-EPL] No ESPN team ID for injuries: ${teamName}`);

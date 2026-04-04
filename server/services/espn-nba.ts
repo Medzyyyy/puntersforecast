@@ -4,7 +4,7 @@ import { wrapServiceCall } from '../utils/serviceWrapper';
 const BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 
 // ESPN Team ID mapping for our DB team names
-const TEAM_ESPN_ID_MAPPING: Record<string, string> = {
+export const NBA_TEAM_ESPN_ID_MAPPING: Record<string, string> = {
   'Atlanta Hawks': '1',
   'Boston Celtics': '2',
   'Brooklyn Nets': '17',
@@ -65,7 +65,7 @@ async function makeApiRequest(endpoint: string): Promise<any> {
 }
 
 async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | null> {
-  const espnTeamId = TEAM_ESPN_ID_MAPPING[teamName];
+  const espnTeamId = NBA_TEAM_ESPN_ID_MAPPING[teamName];
   
   if (!espnTeamId) {
     console.warn(`[ESPN-NBA] No ESPN team ID mapping for: ${teamName}`);

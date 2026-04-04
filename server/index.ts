@@ -192,9 +192,36 @@ app.use((req, res, next) => {
     log(`serving on port ${port}`);
   });
 
-  // Auto-run NBA player stats backfill on startup if coverage is low
+  // Populate missing espnTeamId values using static mappings, then run player stats backfill
   setTimeout(async () => {
     try {
+      // Step 1: Populate missing ESPN team IDs from static mappings
+      const { NBA_TEAM_ESPN_ID_MAPPING } = await import('./services/espn-nba');
+      const { NFL_TEAM_ESPN_ID_MAPPING } = await import('./services/espn-nfl');
+      const { EPL_TEAM_ESPN_ID_MAPPING } = await import('./services/espn-epl');
+
+      const allMappings: Record<string, string> = {
+        ...NBA_TEAM_ESPN_ID_MAPPING,
+        ...NFL_TEAM_ESPN_ID_MAPPING,
+        ...EPL_TEAM_ESPN_ID_MAPPING,
+      };
+
+      const allTeams = await storage.getAllTeams();
+      let espnIdUpdates = 0;
+      for (const team of allTeams) {
+        if (!team.espnTeamId) {
+          const espnId = allMappings[team.name];
+          if (espnId) {
+            await storage.updateTeamEspnId(team.id, espnId);
+            espnIdUpdates++;
+          }
+        }
+      }
+      if (espnIdUpdates > 0) {
+        log(`[STARTUP] Populated ${espnIdUpdates} missing ESPN team IDs from static mappings`);
+      }
+
+      // Step 2: Auto-run NBA player stats backfill if coverage is low
       const { getBackfillProgress, backfillPlayerStats } = await import('./services/player-stats-backfill');
       const progress = await getBackfillProgress();
       log(`[BACKFILL] Player stats coverage: ${progress.withPlayerStats}/${progress.totalCompleted} (${progress.coverage.toFixed(1)}%)`);

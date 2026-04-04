@@ -110,9 +110,13 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
           abbreviation: homeCompetitor.team.abbreviation,
           logo: homeCompetitor.team.logo || "",
           league: "NBA",
+          espnTeamId: homeCompetitor.team.id || null,
         };
         await storage.createTeam(teamData);
         homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
       }
 
       let awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
@@ -123,9 +127,13 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
           abbreviation: awayCompetitor.team.abbreviation,
           logo: awayCompetitor.team.logo || "",
           league: "NBA",
+          espnTeamId: awayCompetitor.team.id || null,
         };
         await storage.createTeam(teamData);
         awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
       }
 
       if (!homeTeam || !awayTeam) continue;
@@ -213,9 +221,13 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
           abbreviation: homeCompetitor.team.abbreviation,
           logo: homeCompetitor.team.logo || "",
           league: "EPL",
+          espnTeamId: homeCompetitor.team.id || null,
         };
         await storage.createTeam(teamData);
         homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
       }
 
       let awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
@@ -226,9 +238,13 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
           abbreviation: awayCompetitor.team.abbreviation,
           logo: awayCompetitor.team.logo || "",
           league: "EPL",
+          espnTeamId: awayCompetitor.team.id || null,
         };
         await storage.createTeam(teamData);
         awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
       }
 
       if (!homeTeam || !awayTeam) continue;
@@ -355,9 +371,13 @@ export async function syncNFLMatches(dates?: string[]): Promise<number> {
           abbreviation: homeCompetitor.team.abbreviation,
           logo: homeCompetitor.team.logo || "",
           league: "NFL",
+          espnTeamId: homeCompetitor.team.id || null,
         };
         await storage.createTeam(teamData);
         homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
       }
 
       let awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
@@ -368,9 +388,13 @@ export async function syncNFLMatches(dates?: string[]): Promise<number> {
           abbreviation: awayCompetitor.team.abbreviation,
           logo: awayCompetitor.team.logo || "",
           league: "NFL",
+          espnTeamId: awayCompetitor.team.id || null,
         };
         await storage.createTeam(teamData);
         awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
       }
 
       if (!homeTeam || !awayTeam) continue;
