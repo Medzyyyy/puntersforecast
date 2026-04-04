@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { isAuthenticated } from "./custom-auth";
 import { storage } from "./storage";
+import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
 import { db } from "./db";
 import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams } from "@shared/schema";
@@ -874,7 +875,7 @@ export function registerAdminRoutes(app: Express) {
       await storage.adminAdjustStars(req.params.id, delta, reason, req.adminUser.id);
       logAdminAction({ performedBy: req.adminUser.id, actionType: "ADJUST_STARS", targetUserId: req.params.id, detail: `delta=${delta >= 0 ? "+" : ""}${delta} reason=${reason}` });
       const updated = await storage.getUser(req.params.id);
-      res.json({ success: true, user: updated });
+      res.json({ success: true, user: updated ? sanitizeUser(updated) : null });
     } catch (error) {
       console.error("Error adjusting stars:", error);
       res.status(500).json({ error: "Failed to adjust stars" });
@@ -901,7 +902,7 @@ export function registerAdminRoutes(app: Express) {
 
       const updated = await storage.updateUser(req.params.id, { username });
       logAdminAction({ performedBy: req.adminUser.id, actionType: "EDIT_USERNAME", targetUserId: req.params.id, detail: `newUsername=${username}` });
-      res.json({ success: true, user: updated });
+      res.json({ success: true, user: updated ? sanitizeUser(updated) : null });
     } catch (error) {
       console.error("Error updating username:", error);
       res.status(500).json({ error: "Failed to update username" });
@@ -997,7 +998,7 @@ export function registerAdminRoutes(app: Express) {
       }
       logAdminAction({ performedBy: userId, actionType: "REDEEM_INVITE_CODE", detail: `role=${result.role}` });
       const updatedUser = await storage.getUser(userId);
-      res.json({ success: true, role: result.role, user: updatedUser });
+      res.json({ success: true, role: result.role, user: updatedUser ? sanitizeUser(updatedUser) : null });
     } catch (error) {
       console.error("Error redeeming invite code:", error);
       res.status(500).json({ error: "Failed to redeem invite code" });

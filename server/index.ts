@@ -1,4 +1,5 @@
 import express, { type Request, Response, NextFunction } from "express";
+import helmet from "helmet";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
@@ -8,6 +9,12 @@ import { users } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 
 const app = express();
+
+// Security headers — apply before any other middleware so all responses are covered
+app.use(helmet({
+  // Allow inline scripts used by Vite/React in development; CSP tuning deferred.
+  contentSecurityPolicy: false,
+}));
 
 // Prevent DB connection drops and other transient errors from crashing the process
 process.on('unhandledRejection', (reason: any) => {

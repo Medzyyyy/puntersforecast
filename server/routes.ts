@@ -1,6 +1,7 @@
 import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import rateLimit from "express-rate-limit";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { parse as parseCookies } from "cookie";
@@ -126,6 +127,36 @@ function containsEmoji(text: string): boolean {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // ── Rate limiting ──────────────────────────────────────────────────────────
+  // Strict limit for auth endpoints (brute-force protection)
+  const authRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many requests, please try again later" },
+    skip: (req) => req.method === "OPTIONS",
+  });
+
+  // General limit for all API routes (scraping protection)
+  const generalRateLimit = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many requests, please try again later" },
+    skip: (req) => req.method === "OPTIONS",
+  });
+
+  // Apply general rate limit to all API routes first
+  app.use("/api", generalRateLimit);
+
+  // Override with strict rate limit for auth endpoints
+  app.use("/api/auth/login", authRateLimit);
+  app.use("/api/auth/signup", authRateLimit);
+  app.use("/api/auth/forgot-password", authRateLimit);
+  app.use("/api/auth/reset-password", authRateLimit);
+
   // Set up session middleware for custom auth
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 7 days
   const pgStore = connectPg(session);
@@ -1954,8 +1985,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return {
             position: index + 1,
             userId: entry.userId,
-            username: entry.username || entry.email || "Unknown",
-            email: entry.email,
+            username: entry.username || "Unknown",
             stars: entry.stars || 0,
             rank: entry.rank,
             emailVerified: user?.emailVerified || false,
@@ -2043,7 +2073,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error('Error fetching utility bonus:', error);
-      return res.status(500).json({ message: error.message || "Failed to fetch utility bonus" });
+      return res.status(500).json({ message: "Failed to fetch utility bonus" });
     }
   });
 
@@ -2059,7 +2089,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json({ inventory });
     } catch (error: any) {
       console.error('Error fetching power-ups:', error);
-      return res.status(500).json({ message: error.message || "Failed to fetch power-ups" });
+      return res.status(500).json({ message: "Failed to fetch power-ups" });
     }
   });
 
@@ -2167,7 +2197,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error('Error fetching daily bounty:', error);
-      return res.status(500).json({ message: error.message || "Failed to fetch bounty" });
+      return res.status(500).json({ message: "Failed to fetch bounty" });
     }
   });
 
@@ -2284,7 +2314,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error('Error completing bounty:', error);
-      return res.status(500).json({ message: error.message || "Failed to complete bounty" });
+      return res.status(500).json({ message: "Failed to complete bounty" });
     }
   });
 
