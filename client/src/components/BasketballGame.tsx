@@ -448,7 +448,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
       if (Math.abs(gdy) >= 15) {
         const rimY_     = L.rimY; // use actual scaled rim position so guide matches shot power
-        const distToRim = Math.max(10, floorY - rimY_);
+        const distToRim = Math.max(10, baseFloorY - rimY_); // baseFloorY matches shoot() — ball always spawns here regardless of visual floor
         const gMinVy    = Math.sqrt(2 * GRAVITY * distToRim);
         const gSwipeFrac = Math.min(1, Math.max(0, Math.abs(gdy) / (courtH * 0.5)));
         const gPower    = 1.05 + gSwipeFrac * 0.35;
