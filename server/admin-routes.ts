@@ -114,19 +114,7 @@ export function registerAdminRoutes(app: Express) {
         return res.json([]);
       }
       const results = await storage.searchUsers(query.trim());
-      res.json(results.map((u) => ({
-        id: u.id,
-        username: u.username,
-        email: u.email,
-        isAdmin: u.isAdmin,
-        isModerator: u.isModerator,
-        isSuperAdmin: u.isSuperAdmin,
-        isBanned: u.isBanned,
-        bannedReason: u.bannedReason,
-        stars: u.stars,
-        rank: u.rank,
-        createdAt: u.createdAt,
-      })));
+      res.json(results.map(sanitizeAdminUser));
     } catch (error) {
       console.error("Error searching users:", error);
       res.status(500).json({ error: "Failed to search users" });

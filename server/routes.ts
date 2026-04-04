@@ -1094,10 +1094,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Handle validation errors
       if (error instanceof Error) {
         if (error.message.includes("limit")) {
-          return res.status(400).json({ message: error.message });
+          return res.status(400).json({ message: "Pick limit reached for this match" });
         }
         if (error.message.includes("not found")) {
-          return res.status(404).json({ message: error.message });
+          return res.status(404).json({ message: "Match or user not found" });
         }
       }
       
