@@ -1,4 +1,5 @@
 import memoizee from "memoizee";
+import { wrapServiceCall } from '../utils/serviceWrapper';
 
 const BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1";
 const SUMMARY_BASE_URL = "https://site.web.api.espn.com/apis/site/v2/sports/soccer/eng.1";

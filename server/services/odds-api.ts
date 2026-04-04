@@ -1,4 +1,5 @@
 import fetch from 'node-fetch';
+import { wrapServiceCall } from '../utils/serviceWrapper';
 
 const ODDS_API_KEY = process.env.ODDS_API_KEY;
 const BASE_URL = 'https://api.the-odds-api.com/v4';

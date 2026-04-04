@@ -494,11 +494,11 @@ function AccuracyDashboard() {
 }
 
 function AILinesSection() {
-  const { user } = useAuth();
+  const { user, isAdmin, isModerator: isMod } = useAuth();
   const { toast } = useToast();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [leagueFilter, setLeagueFilter] = useState<string>('ALL');
-  const isModerator = user?.isModerator || user?.isAdmin;
+  const isModerator = isMod || isAdmin;
   
   const { data, isLoading } = useQuery<{ pending: SpreadPrediction[]; graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
     queryKey: ['/api/spread-predictions'],
@@ -743,7 +743,7 @@ function AILinesSection() {
               </DialogContent>
             </Dialog>
           )}
-          {user?.isAdmin && (
+          {isAdmin && (
             <Button 
               variant="outline" 
               size="sm"
@@ -1244,8 +1244,8 @@ function AnalyticsContent() {
   const [injuryCollapsed, setInjuryCollapsed] = useState(false);
   const [crowdMachineCollapsed, setCrowdMachineCollapsed] = useState(false);
   const { toast } = useToast();
-  const { user } = useAuth();
-  const isAdmin = user?.isAdmin || user?.isModerator;
+  const { user, isAdmin: currentUserIsAdmin, isModerator: currentUserIsMod } = useAuth();
+  const isAdmin = currentUserIsAdmin || currentUserIsMod;
   
   const { data: analytics, isLoading } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics', trackRecordLeague],

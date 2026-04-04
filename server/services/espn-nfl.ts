@@ -1,4 +1,5 @@
 import memoizee from "memoizee";
+import { wrapServiceCall } from '../utils/serviceWrapper';
 
 const BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
 const CORE_API_URL = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl";

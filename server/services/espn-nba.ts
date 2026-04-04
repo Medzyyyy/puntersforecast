@@ -1,4 +1,5 @@
 import memoizee from "memoizee";
+import { wrapServiceCall } from '../utils/serviceWrapper';
 
 const BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 
