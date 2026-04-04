@@ -149,10 +149,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     skip: (req) => req.method === "OPTIONS",
   });
 
-  // Apply general rate limit to all API routes first
+  // Apply general rate limit to all API routes
   app.use("/api", generalRateLimit);
 
-  // Override with strict rate limit for auth endpoints
+  // Auth endpoints additionally receive a stricter per-IP limit (both limiters apply;
+  // the auth limiter enforces 10/15min independently of the general 120/min cap)
   app.use("/api/auth/login", authRateLimit);
   app.use("/api/auth/signup", authRateLimit);
   app.use("/api/auth/forgot-password", authRateLimit);
