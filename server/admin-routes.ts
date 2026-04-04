@@ -756,6 +756,7 @@ export function registerAdminRoutes(app: Express) {
         .select({
           id: users.id,
           username: users.username,
+          isSuperAdmin: users.isSuperAdmin,
           isAdmin: users.isAdmin,
           isModerator: users.isModerator,
           createdAt: users.createdAt,
@@ -766,7 +767,12 @@ export function registerAdminRoutes(app: Express) {
         )
         .orderBy(desc(users.isAdmin), desc(users.isModerator), users.username);
 
-      res.json({ staff: allPrivileged });
+      const staff = allPrivileged.map(({ isSuperAdmin, isAdmin, isModerator, ...rest }) => ({
+        ...rest,
+        role: isSuperAdmin ? "superadmin" : isAdmin ? "admin" : "moderator",
+      }));
+
+      res.json({ staff });
     } catch (error) {
       console.error("Error fetching role hierarchy:", error);
       res.status(500).json({ error: "Failed to fetch role hierarchy" });

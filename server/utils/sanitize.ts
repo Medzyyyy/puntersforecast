@@ -45,12 +45,28 @@ export type SafeUser = Pick<
 >;
 
 /**
- * Explicit allowlist of fields returned from admin-tool endpoints.
- * Adds role flags and bannedReason (needed for user management) while
- * still excluding secrets (password, Stripe IDs, referredBy, referralBonusClaimed).
+ * Role string computed from internal boolean flags.
+ * Returned instead of raw isAdmin/isModerator/isSuperAdmin booleans.
  */
-export type AdminUserView = SafeUser &
-  Pick<User, "isAdmin" | "isModerator" | "isSuperAdmin" | "bannedReason">;
+export type UserRole = "superadmin" | "admin" | "moderator" | "user";
+
+function computeRole(user: User): UserRole {
+  if (user.isSuperAdmin) return "superadmin";
+  if (user.isAdmin) return "admin";
+  if (user.isModerator) return "moderator";
+  return "user";
+}
+
+/**
+ * Admin-facing user shape: SafeUser fields + computed role string + bannedReason.
+ * Boolean auth flags (isAdmin/isModerator/isSuperAdmin) are NOT included;
+ * clients derive them from the `role` field.
+ * bannedReason is included because admin user-management UI needs it for moderation.
+ */
+export type AdminUserView = SafeUser & {
+  role: UserRole;
+  bannedReason: string | null;
+};
 
 /**
  * Returns a safe public representation of a user.
@@ -96,15 +112,15 @@ export function sanitizeUser(user: User): SafeUser {
 
 /**
  * Returns an admin-safe representation of a user for admin-tool API endpoints.
- * Keeps role flags and bannedReason for user management visibility.
+ * Exposes a computed `role` string and `bannedReason` for user management visibility.
+ * Raw boolean flags (isAdmin/isModerator/isSuperAdmin) are intentionally excluded;
+ * admin UI derives them from the `role` field.
  * Still excludes all secret fields (password, Stripe IDs, referral internals).
  */
 export function sanitizeAdminUser(user: User): AdminUserView {
   return {
     ...sanitizeUser(user),
-    isAdmin: user.isAdmin,
-    isModerator: user.isModerator,
-    isSuperAdmin: user.isSuperAdmin,
-    bannedReason: user.bannedReason,
+    role: computeRole(user),
+    bannedReason: user.bannedReason ?? null,
   };
 }

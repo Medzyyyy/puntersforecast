@@ -15,15 +15,15 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
+type UserRole = "superadmin" | "admin" | "moderator" | "user";
+
 interface AdminUser {
   id: string;
   replitUserId: string;
   username: string;
   email: string;
   displayName: string | null;
-  isAdmin: boolean;
-  isSuperAdmin: boolean;
-  isModerator: boolean;
+  role: UserRole;
   subscriptionStatus: string;
   subscriptionTier: string | null;
   subscriptionExpiresAt: string | null;
@@ -34,6 +34,10 @@ interface AdminUser {
   rank: string;
   stars?: number;
 }
+
+function isAdminRole(role: UserRole): boolean { return role === "admin" || role === "superadmin"; }
+function isModRole(role: UserRole): boolean { return role === "moderator"; }
+function isSuperAdminRole(role: UserRole): boolean { return role === "superadmin"; }
 
 interface SystemStats {
   totalUsers: number;
@@ -109,8 +113,7 @@ export default function Admin() {
   interface StaffMember {
     id: string;
     username: string;
-    isAdmin: boolean;
-    isModerator: boolean;
+    role: UserRole;
     createdAt: string;
   }
   const { data: roleHierarchy } = useQuery<{ staff: StaffMember[] }>({
@@ -650,12 +653,12 @@ export default function Admin() {
                   >
                     <span className="font-mono text-sm font-semibold">{member.username}</span>
                     <div className="flex gap-1 flex-wrap justify-end">
-                      {member.isAdmin && (
+                      {isAdminRole(member.role) && (
                         <Badge className="font-mono text-xs bg-red-600 text-white no-default-hover-elevate" data-testid={`badge-admin-${member.id}`}>
                           ADMIN
                         </Badge>
                       )}
-                      {member.isModerator && (
+                      {isModRole(member.role) && (
                         <Badge className="font-mono text-xs bg-blue-600 text-white no-default-hover-elevate" data-testid={`badge-mod-${member.id}`}>
                           MOD
                         </Badge>
@@ -679,7 +682,7 @@ export default function Admin() {
             </CardHeader>
             <CardContent>
               {(() => {
-                const mods = (roleHierarchy?.staff ?? []).filter(m => m.isModerator && !m.isAdmin);
+                const mods = (roleHierarchy?.staff ?? []).filter(m => isModRole(m.role));
                 if (mods.length === 0) {
                   return <div className="font-mono text-xs text-muted-foreground">No active moderators.</div>;
                 }
@@ -900,12 +903,12 @@ export default function Admin() {
                         <div className="font-mono font-bold" data-testid={`text-username-${user.id}`}>
                           {user.username}
                         </div>
-                        {user.isAdmin && (
+                        {isAdminRole(user.role) && (
                           <Badge className="bg-red-500 text-white font-mono" data-testid={`badge-admin-${user.id}`}>
                             ADMIN
                           </Badge>
                         )}
-                        {user.isModerator && (
+                        {isModRole(user.role) && (
                           <Badge className="bg-blue-500 text-white font-mono" data-testid={`badge-mod-${user.id}`}>
                             MOD
                           </Badge>
@@ -940,7 +943,7 @@ export default function Admin() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      {!user.isAdmin && (
+                      {!isAdminRole(user.role) && (
                         <>
                           {currentUserIsSuperAdmin && (
                             <Button
@@ -952,7 +955,7 @@ export default function Admin() {
                               data-testid={`button-toggle-mod-${user.id}`}
                             >
                               <UserCog className="w-4 h-4 mr-1" />
-                              {user.isModerator ? "Revoke Mod" : "Make Mod"}
+                              {isModRole(user.role) ? "Revoke Mod" : "Make Mod"}
                             </Button>
                           )}
 
@@ -1483,7 +1486,7 @@ function AuditLogSection() {
   const [actionFilter, setActionFilter] = useState("");
   const [staffFilter, setStaffFilter] = useState("");
 
-  const { data: roleHierarchyData } = useQuery<{ staff: { id: string; username: string; isAdmin: boolean; isModerator: boolean }[] }>({
+  const { data: roleHierarchyData } = useQuery<{ staff: { id: string; username: string; role: UserRole }[] }>({
     queryKey: ["/api/admin/role-hierarchy"],
   });
   const staffList = roleHierarchyData?.staff ?? [];
@@ -1565,7 +1568,7 @@ function AuditLogSection() {
                 <SelectItem value="all">All Staff</SelectItem>
                 {staffList.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
-                    {s.username}{s.isAdmin ? " (Admin)" : " (Mod)"}
+                    {s.username}{isAdminRole(s.role) ? " (Admin)" : " (Mod)"}
                   </SelectItem>
                 ))}
               </SelectContent>
