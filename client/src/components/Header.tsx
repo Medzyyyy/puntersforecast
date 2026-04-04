@@ -25,7 +25,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuClick }: HeaderProps) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, isAdmin, isModerator } = useAuth();
   const { showLoginModal, showSignupModal } = useAuthModal();
   const [, setLocation] = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -198,10 +198,10 @@ export function Header({ onMenuClick }: HeaderProps) {
                   >
                     Settings
                   </DropdownMenuItem>
-                  {(user?.isAdmin || user?.isModerator) && (
+                  {(isAdmin || isModerator) && (
                     <>
                       <DropdownMenuSeparator />
-                      {user?.isAdmin && (
+                      {isAdmin && (
                         <DropdownMenuItem
                           onSelect={() => setLocation("/admin")}
                           data-testid="link-admin-panel"
@@ -209,7 +209,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                           Admin Panel
                         </DropdownMenuItem>
                       )}
-                      {user?.isModerator && (
+                      {isModerator && (
                         <DropdownMenuItem
                           onSelect={() => setLocation("/moderator")}
                           data-testid="link-moderator-panel"

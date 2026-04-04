@@ -61,7 +61,7 @@ interface MatchDetails {
 export default function MatchChat() {
   const [, params] = useRoute("/match-chat/:matchId");
   const [, navigate] = useLocation();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isAdmin, isModerator } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [message, setMessage] = useState("");
@@ -69,8 +69,6 @@ export default function MatchChat() {
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [chatPostAsRole, setChatPostAsRole] = useSessionRole();
 
-  const isAdmin = !!currentUser?.isAdmin;
-  const isModerator = !!currentUser?.isModerator;
   const [guestUsername, setGuestUsername] = useState<string>(() => {
     return localStorage.getItem("guestUsername") || "";
   });

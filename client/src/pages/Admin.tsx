@@ -75,7 +75,7 @@ export default function Admin() {
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [arcadeConfirmUserId, setArcadeConfirmUserId] = useState<string | null>(null);
   const { toast } = useToast();
-  const { user: currentUser, isLoading: isAuthLoading } = useAuth();
+  const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin } = useAuth();
 
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
     queryKey: ['/api/admin/users'],
@@ -450,7 +450,7 @@ export default function Admin() {
     );
   }
 
-  if (!currentUser || !currentUser.isAdmin) {
+  if (!currentUser || !currentUserIsAdmin) {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-7xl mx-auto">

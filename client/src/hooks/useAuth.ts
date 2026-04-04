@@ -1,18 +1,46 @@
 import { useQuery } from "@tanstack/react-query";
-import type { User } from "@shared/schema";
+
+export type AuthUser = {
+  id: string;
+  email: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  rank: string;
+  stars: number;
+  currentStreak: number;
+  bestStreak: number;
+  profileImageUrl: string | null;
+  canChangePassword: boolean;
+  emailNotifications: boolean;
+  notifyRankUp: boolean;
+  notifyAchievement: boolean;
+  notifyMatchStart: boolean;
+  notifyFollowerPick: boolean;
+  subscriptionStatus: string;
+  subscriptionTier: string | null;
+  subscriptionExpiresAt: string | null;
+  role: "superadmin" | "admin" | "moderator" | "user";
+};
 
 export function useAuth() {
-  const { data: user, isLoading } = useQuery<User>({
+  const { data: user, isLoading } = useQuery<AuthUser>({
     queryKey: ["/api/auth/user"],
     retry: false,
   });
 
   const isPremium = user?.subscriptionStatus === 'active' || user?.subscriptionStatus === 'trialing';
+  const isAdmin = user?.role === "admin" || user?.role === "superadmin";
+  const isModerator = user?.role === "moderator";
+  const isSuperAdmin = user?.role === "superadmin";
 
   return {
     user,
     isLoading,
     isAuthenticated: !!user,
     isPremium,
+    isAdmin,
+    isModerator,
+    isSuperAdmin,
   };
 }

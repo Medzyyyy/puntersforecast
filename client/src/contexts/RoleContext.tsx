@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import type { PostAsRole } from "@/components/RoleIdentityPicker";
-import type { User } from "@shared/schema";
+import { useAuth } from "@/hooks/useAuth";
 
 interface RoleContextValue {
   role: PostAsRole;
@@ -15,31 +14,27 @@ const RoleContext = createContext<RoleContextValue>({
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<PostAsRole>("self");
-
-  const { data: user } = useQuery<User>({
-    queryKey: ["/api/auth/user"],
-    retry: false,
-  });
+  const { user, isAdmin, isModerator } = useAuth();
 
   useEffect(() => {
     if (!user) {
       setRoleState("self");
       return;
     }
-    if (role === "admin" && !user.isAdmin) {
+    if (role === "admin" && !isAdmin) {
       setRoleState("self");
-    } else if (role === "moderator" && !user.isModerator) {
+    } else if (role === "moderator" && !isModerator) {
       setRoleState("self");
     }
-  }, [user, role]);
+  }, [user, isAdmin, isModerator, role]);
 
   const setRole = (newRole: PostAsRole) => {
     if (!user) {
       setRoleState("self");
       return;
     }
-    if (newRole === "admin" && !user.isAdmin) return;
-    if (newRole === "moderator" && !user.isModerator) return;
+    if (newRole === "admin" && !isAdmin) return;
+    if (newRole === "moderator" && !isModerator) return;
     setRoleState(newRole);
   };
 

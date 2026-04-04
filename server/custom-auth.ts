@@ -279,6 +279,14 @@ router.get("/user", async (req, res) => {
       return res.status(401).json({ message: "User not found" });
     }
     
+    // Compute a single role string instead of exposing internal boolean flags.
+    // The frontend uses this to conditionally render admin/moderator UI.
+    const role: "superadmin" | "admin" | "moderator" | "user" =
+      user.isSuperAdmin ? "superadmin"
+      : user.isAdmin    ? "admin"
+      : user.isModerator ? "moderator"
+      : "user";
+
     res.json({
       id: user.id,
       email: user.email,
@@ -299,9 +307,7 @@ router.get("/user", async (req, res) => {
       subscriptionStatus: user.subscriptionStatus,
       subscriptionTier: user.subscriptionTier,
       subscriptionExpiresAt: user.subscriptionExpiresAt,
-      isAdmin: user.isAdmin,
-      isModerator: user.isModerator,
-      isSuperAdmin: user.isSuperAdmin ?? false,
+      role,
     });
   } catch (error) {
     console.error("[AUTH] Get user error:", error);

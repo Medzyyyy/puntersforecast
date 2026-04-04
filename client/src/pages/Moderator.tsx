@@ -88,7 +88,7 @@ interface UserSearchResult {
 }
 
 export default function Moderator() {
-  const { user } = useAuth();
+  const { user, isAdmin, isModerator } = useAuth();
   const { toast } = useToast();
   const [activeSection, setActiveSection] = useState<"social" | "chat" | "log" | "reports" | "users" | "requests">("social");
   const [auditPage, setAuditPage] = useState(1);
@@ -102,7 +102,7 @@ export default function Moderator() {
   const [banReason, setBanReason] = useState<Record<string, string>>({});
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
-  const isMod = user?.isModerator || user?.isAdmin;
+  const isMod = isModerator || isAdmin;
 
   const searchString = useSearch();
   useEffect(() => {

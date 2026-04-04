@@ -64,16 +64,13 @@ interface PostCardProps {
 }
 
 function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isAdmin, isModerator } = useAuth();
   const { toast } = useToast();
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState("");
   const [replyAnonymous, setReplyAnonymous] = useState(false);
   const [replyPostAsRole, setReplyPostAsRole] = useSessionRole();
   const [showReplies, setShowReplies] = useState(false);
-
-  const isAdmin = !!user?.isAdmin;
-  const isModerator = !!user?.isModerator;
 
   const { data: replies = [] } = useQuery<SocialPost[]>({
     queryKey: [`/api/socials/posts/${post.id}/replies`],
@@ -272,7 +269,7 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
                 {showReplies ? "Hide" : "Show"} {post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}
               </Button>
             )}
-            {user?.isAdmin && (
+            {isAdmin && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button
@@ -398,14 +395,11 @@ function PostCard({ post, isReply = false, onReplySuccess }: PostCardProps) {
 }
 
 function PostCreationForm() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isAdmin, isModerator } = useAuth();
   const { toast } = useToast();
   const [content, setContent] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [postAsRole, setPostAsRole] = useSessionRole();
-
-  const isAdmin = !!user?.isAdmin;
-  const isModerator = !!user?.isModerator;
 
   const createPostMutation = useMutation({
     mutationFn: async ({ content, isAnonymous, postAsRole }: { content: string; isAnonymous: boolean; postAsRole: PostAsRole }) => {
