@@ -52,7 +52,7 @@ interface TeamRoster {
 }
 
 async function makeApiRequest(endpoint: string): Promise<any> {
-  try {
+  return wrapServiceCall(`[ESPN-NBA] ${endpoint}`, async () => {
     const response = await fetch(endpoint);
 
     if (!response.ok) {
@@ -61,10 +61,7 @@ async function makeApiRequest(endpoint: string): Promise<any> {
     }
 
     return await response.json();
-  } catch (error) {
-    console.error(`[ESPN-NBA] Error fetching ${endpoint}:`, error);
-    return null;
-  }
+  }, null);
 }
 
 async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | null> {

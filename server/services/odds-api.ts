@@ -55,28 +55,25 @@ export async function getOddsForMatch(sport: 'basketball_nba' | 'soccer_epl', ho
     return null;
   }
 
-  try {
+  return wrapServiceCall('[ODDS-API] getOddsForMatch', async () => {
     // Fetch all three markets: moneyline (h2h), spreads, and totals
     const url = `${BASE_URL}/sports/${sport}/odds?apiKey=${ODDS_API_KEY}&regions=us&markets=h2h,spreads,totals&oddsFormat=american`;
     const response = await fetch(url);
-    
+
     if (!response.ok) {
       console.error(`[ODDS-API] Error: ${response.status} ${response.statusText}`);
       return null;
     }
 
     const data = await response.json() as OddsData[];
-    
-    const match = data.find(game => 
+
+    const match = data.find(game =>
       (game.home_team.toLowerCase().includes(homeTeam.toLowerCase()) || homeTeam.toLowerCase().includes(game.home_team.toLowerCase())) &&
       (game.away_team.toLowerCase().includes(awayTeam.toLowerCase()) || awayTeam.toLowerCase().includes(game.away_team.toLowerCase()))
     );
 
     return match || null;
-  } catch (error) {
-    console.error('[ODDS-API] Fetch error:', error);
-    return null;
-  }
+  }, null);
 }
 
 // Extract structured odds from all three markets
@@ -139,7 +136,7 @@ export async function getHistoricalOdds(sport: 'basketball_nba' | 'soccer_epl', 
     return [];
   }
 
-  try {
+  return wrapServiceCall('[ODDS-API] getHistoricalOdds', async () => {
     const currentOdds = await getOddsForMatch(sport, homeTeam, awayTeam);
     if (!currentOdds || !currentOdds.bookmakers.length) {
       console.log('[ODDS-API] No current odds available for historical analysis');
@@ -195,10 +192,7 @@ export async function getHistoricalOdds(sport: 'basketball_nba' | 'soccer_epl', 
     });
 
     return historicalOdds.filter(h => h.odds.home !== 0 || h.odds.away !== 0);
-  } catch (error) {
-    console.error('[ODDS-API] Historical odds error:', error);
-    return [];
-  }
+  }, []);
 }
 
 export function analyzeLineMovement(historicalOdds: HistoricalOdds[]): string {

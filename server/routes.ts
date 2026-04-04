@@ -23,6 +23,7 @@ import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "driz
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
+import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
 import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-prediction-service";
 import { getESPNInjuries } from "./services/espn-injuries";
@@ -2457,7 +2458,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const data = await storage.exportUserData(userId);
-      res.json(data);
+      // Strip sensitive fields from user before sending to client
+      const safeData = data.user ? { ...data, user: sanitizeUser(data.user) } : data;
+      res.json(safeData);
     } catch (error) {
       console.error("Error exporting user data:", error);
       res.status(500).json({ message: "Failed to export data" });
