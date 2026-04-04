@@ -1,4 +1,4 @@
-const CACHE_NAME = "puntersforecast-v1";
+const CACHE_NAME = "puntersforecast-v2";
 
 const SHELL_ASSETS = [
   "/",
