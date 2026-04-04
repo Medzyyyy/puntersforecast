@@ -9,6 +9,29 @@ import { eq, and } from "drizzle-orm";
 
 const app = express();
 
+// Prevent DB connection drops and other transient errors from crashing the process
+process.on('unhandledRejection', (reason: any) => {
+  const msg = reason?.message ?? String(reason);
+  console.error('[PROCESS] Unhandled rejection (non-fatal):', msg);
+});
+
+process.on('uncaughtException', (error: Error) => {
+  const msg = error?.message ?? String(error);
+  const isDbDrop = (
+    msg.includes('terminating connection') ||
+    msg.includes('Connection terminated') ||
+    msg.includes('ECONNRESET') ||
+    msg.includes('connection timeout') ||
+    msg.includes('WebSocket was closed')
+  );
+  if (isDbDrop) {
+    console.error('[PROCESS] DB connection dropped — recovering:', msg);
+    return; // keep running
+  }
+  // For genuinely unexpected errors still log but keep serving
+  console.error('[PROCESS] Uncaught exception (non-fatal):', msg);
+});
+
 // Allow Capacitor Android/iOS WebView origins so the native app can call the API
 const CAPACITOR_ORIGINS = [
   "capacitor://localhost",
@@ -136,9 +159,8 @@ app.use((req, res, next) => {
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
-
+    console.error(`[EXPRESS] Error ${status}:`, err.message ?? err);
     res.status(status).json({ message });
-    throw err;
   });
 
   // importantly only setup vite in development and after

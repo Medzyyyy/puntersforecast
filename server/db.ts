@@ -13,3 +13,9 @@ if (!process.env.DATABASE_URL) {
 
 export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 export const db = drizzle({ client: pool, schema });
+
+// Absorb idle client errors (e.g. Neon scale-to-zero / admin termination)
+// so they don't become uncaught exceptions and crash the server.
+pool.on('error', (err: Error) => {
+  console.error('[DB POOL] Idle client error (non-fatal):', err.message);
+});
