@@ -58,14 +58,15 @@ function computeRole(user: User): UserRole {
 }
 
 /**
- * Admin-facing user shape: SafeUser fields + computed role string + bannedReason.
- * Boolean auth flags (isAdmin/isModerator/isSuperAdmin) are NOT included;
- * clients derive them from the `role` field.
- * bannedReason is included because admin user-management UI needs it for moderation.
+ * Admin-facing user shape: SafeUser fields + computed role string.
+ * Raw boolean flags (isAdmin/isModerator/isSuperAdmin) and bannedReason
+ * are intentionally excluded from browser-facing responses.
+ * Admin UI derives role from the `role` field. Ban status is available
+ * via `isBanned` and `bannedAt`. Reason text must be fetched from a
+ * dedicated endpoint if required.
  */
 export type AdminUserView = SafeUser & {
   role: UserRole;
-  bannedReason: string | null;
 };
 
 /**
@@ -112,15 +113,14 @@ export function sanitizeUser(user: User): SafeUser {
 
 /**
  * Returns an admin-safe representation of a user for admin-tool API endpoints.
- * Exposes a computed `role` string and `bannedReason` for user management visibility.
- * Raw boolean flags (isAdmin/isModerator/isSuperAdmin) are intentionally excluded;
- * admin UI derives them from the `role` field.
- * Still excludes all secret fields (password, Stripe IDs, referral internals).
+ * Exposes a computed `role` string for user management visibility.
+ * Raw boolean flags AND bannedReason are excluded; clients use the `isBanned`
+ * and `bannedAt` fields to detect ban status.
+ * All secret fields (password, Stripe IDs, referral internals) excluded.
  */
 export function sanitizeAdminUser(user: User): AdminUserView {
   return {
     ...sanitizeUser(user),
     role: computeRole(user),
-    bannedReason: user.bannedReason ?? null,
   };
 }

@@ -28,7 +28,6 @@ interface AdminUser {
   subscriptionTier: string | null;
   subscriptionExpiresAt: string | null;
   isBanned: boolean;
-  bannedReason: string | null;
   createdAt: string;
   totalStars: number;
   rank: string;
@@ -933,11 +932,6 @@ export default function Admin() {
                       {user.subscriptionExpiresAt && (
                         <div className="font-mono text-xs text-yellow-500">
                           Premium expires: {new Date(user.subscriptionExpiresAt).toLocaleDateString()}
-                        </div>
-                      )}
-                      {user.isBanned && user.bannedReason && (
-                        <div className="font-mono text-xs text-red-500">
-                          Ban reason: {user.bannedReason}
                         </div>
                       )}
                     </div>
