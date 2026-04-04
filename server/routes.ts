@@ -3925,10 +3925,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('[BATCH VALIDATE] Error:', error);
       console.error('[BATCH VALIDATE] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
-      res.status(500).json({ 
-        message: "Batch validation failed",
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
+      res.status(500).json({ message: "Batch validation failed" });
     }
   });
 

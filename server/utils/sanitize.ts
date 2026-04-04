@@ -1,63 +1,110 @@
 import type { User } from "@shared/schema";
 
 /**
- * Fields that are NEVER safe to send to any browser client under any circumstances.
- * These are secret/internal implementation details.
+ * Explicit allowlist of fields safe to include in PUBLIC-facing API responses.
+ * Intentionally excludes: password, stripeCustomerId, stripeSubscriptionId,
+ * referredBy, referralBonusClaimed, isAdmin, isModerator, isSuperAdmin, bannedReason.
+ *
+ * Using an explicit Pick allowlist (not Omit) so that any new sensitive fields
+ * added to the User schema are automatically excluded until explicitly opted in.
  */
-type SecretField =
-  | "password"
-  | "stripeCustomerId"
-  | "stripeSubscriptionId"
-  | "referredBy"
-  | "referralBonusClaimed";
+export type SafeUser = Pick<
+  User,
+  | "id"
+  | "email"
+  | "firstName"
+  | "lastName"
+  | "profileImageUrl"
+  | "username"
+  | "rank"
+  | "stars"
+  | "bestStreak"
+  | "currentStreak"
+  | "losingStreak"
+  | "streakProtectionsUsedToday"
+  | "lastPowerUpReset"
+  | "emailVerified"
+  | "country"
+  | "emailNotifications"
+  | "notifyRankUp"
+  | "notifyAchievement"
+  | "notifyMatchStart"
+  | "notifyFollowerPick"
+  | "lastBountyCompletionDate"
+  | "lastBountyDateKey"
+  | "subscriptionStatus"
+  | "subscriptionTier"
+  | "subscriptionExpiresAt"
+  | "isBanned"
+  | "bannedAt"
+  | "currentWeeklyChampion"
+  | "currentMonthlyChampion"
+  | "referralCode"
+  | "createdAt"
+  | "updatedAt"
+>;
 
 /**
- * Additional internal flags that should not be exposed on public-facing responses.
- * Admin-only endpoints may still need these for user management purposes.
+ * Explicit allowlist of fields returned from admin-tool endpoints.
+ * Adds role flags and bannedReason (needed for user management) while
+ * still excluding secrets (password, Stripe IDs, referredBy, referralBonusClaimed).
  */
-type InternalFlag =
-  | "isAdmin"
-  | "isModerator"
-  | "isSuperAdmin"
-  | "bannedReason";
-
-export type SafeUser = Omit<User, SecretField | InternalFlag>;
-export type AdminSafeUser = Omit<User, SecretField>;
+export type AdminUserView = SafeUser &
+  Pick<User, "isAdmin" | "isModerator" | "isSuperAdmin" | "bannedReason">;
 
 /**
- * Strip all sensitive fields from a user object before returning it in any
- * public-facing API response (leaderboards, follower lists, profiles, etc.)
- * Removes secrets AND internal role flags.
+ * Returns a safe public representation of a user.
+ * Strips all secrets AND internal role flags.
+ * Use for any endpoint accessible to non-admin users.
  */
 export function sanitizeUser(user: User): SafeUser {
-  const {
-    password,
-    stripeCustomerId,
-    stripeSubscriptionId,
-    referredBy,
-    referralBonusClaimed,
-    isAdmin,
-    isModerator,
-    isSuperAdmin,
-    bannedReason,
-    ...safe
-  } = user;
-  return safe;
+  return {
+    id: user.id,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    profileImageUrl: user.profileImageUrl,
+    username: user.username,
+    rank: user.rank,
+    stars: user.stars,
+    bestStreak: user.bestStreak,
+    currentStreak: user.currentStreak,
+    losingStreak: user.losingStreak,
+    streakProtectionsUsedToday: user.streakProtectionsUsedToday,
+    lastPowerUpReset: user.lastPowerUpReset,
+    emailVerified: user.emailVerified,
+    country: user.country,
+    emailNotifications: user.emailNotifications,
+    notifyRankUp: user.notifyRankUp,
+    notifyAchievement: user.notifyAchievement,
+    notifyMatchStart: user.notifyMatchStart,
+    notifyFollowerPick: user.notifyFollowerPick,
+    lastBountyCompletionDate: user.lastBountyCompletionDate,
+    lastBountyDateKey: user.lastBountyDateKey,
+    subscriptionStatus: user.subscriptionStatus,
+    subscriptionTier: user.subscriptionTier,
+    subscriptionExpiresAt: user.subscriptionExpiresAt,
+    isBanned: user.isBanned,
+    bannedAt: user.bannedAt,
+    currentWeeklyChampion: user.currentWeeklyChampion,
+    currentMonthlyChampion: user.currentMonthlyChampion,
+    referralCode: user.referralCode,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
 }
 
 /**
- * Strip secret fields from a user object before returning it in an
- * admin-facing API response. Keeps role flags visible to admins for
- * user management, but removes passwords and payment/internal IDs.
+ * Returns an admin-safe representation of a user for admin-tool API endpoints.
+ * Keeps role flags and bannedReason for user management visibility.
+ * Still excludes all secret fields (password, Stripe IDs, referral internals).
  */
-export function sanitizeAdminUser(user: User): AdminSafeUser {
-  const {
-    password,
-    stripeCustomerId,
-    stripeSubscriptionId,
-    referredBy,
-    referralBonusClaimed,
-    ...adminSafe
-  } = user;
-  return adminSafe;
+export function sanitizeAdminUser(user: User): AdminUserView {
+  return {
+    ...sanitizeUser(user),
+    isAdmin: user.isAdmin,
+    isModerator: user.isModerator,
+    isSuperAdmin: user.isSuperAdmin,
+    bannedReason: user.bannedReason,
+  };
 }

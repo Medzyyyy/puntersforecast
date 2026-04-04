@@ -438,8 +438,8 @@ export function registerAdminRoutes(app: Express) {
   app.get("/api/admin/moderators", isAuthenticated, requireAdmin, async (_req, res) => {
     try {
       const allUsers = await storage.getAllUsers({ limit: 1000, offset: 0 });
-      const moderators = allUsers.filter((u: any) => u.isModerator);
-      res.json(moderators);
+      const moderators = allUsers.filter((u) => u.isModerator);
+      res.json(moderators.map(sanitizeAdminUser));
     } catch (error) {
       console.error("Error fetching moderators:", error);
       res.status(500).json({ error: "Failed to fetch moderators" });
