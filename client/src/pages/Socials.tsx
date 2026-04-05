@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSessionRole } from "@/hooks/useSessionRole";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -463,23 +463,21 @@ function PostCreationForm() {
       : (user?.username || "Anonymous");
 
   return (
-    <Card className="mb-6">
-      <CardHeader>
-        <CardTitle className="font-mono text-lg">
-          Create Post
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="font-mono text-sm text-muted-foreground">
-          Posting as: <span className="font-bold">{isAuthenticated ? displayUsername : "Anonymous"}</span>
-        </div>
+    <div className="border border-border mb-6">
+      <div className="px-4 py-2.5 border-b border-border flex items-center justify-between flex-wrap gap-2">
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">NEW POST</span>
+        <span className="font-mono text-[10px] text-muted-foreground">
+          AS: <span className="font-bold text-foreground">{isAuthenticated ? displayUsername : "ANONYMOUS"}</span>
+        </span>
+      </div>
+      <div className="p-4 space-y-3">
         <Textarea
           placeholder="Share your thoughts..."
           value={content}
           onChange={(e) => setContent(e.target.value)}
           maxLength={2000}
           rows={4}
-          className="resize-none font-mono"
+          className="resize-none font-mono text-sm"
           data-testid="textarea-create-post"
         />
         {isAuthenticated && (
@@ -515,15 +513,16 @@ function PostCreationForm() {
             {content.length}/2000
           </span>
           <Button
+            size="sm"
             onClick={handleSubmit}
             disabled={createPostMutation.isPending}
             data-testid="button-submit-post"
           >
-            {createPostMutation.isPending ? "Posting..." : "Post"}
+            {createPostMutation.isPending ? "POSTING..." : "POST"}
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -533,46 +532,40 @@ function FullLeaderboardTab() {
   });
 
   return (
-    <div className="space-y-3">
+    <div>
       {isLoading ? (
-        <div className="text-center py-8">
-          <p className="font-mono text-muted-foreground">Loading leaderboard...</p>
+        <div className="text-center py-8 font-mono text-xs text-muted-foreground">
+          LOADING...
         </div>
       ) : leaderboard.length === 0 ? (
-        <p className="font-mono text-sm text-muted-foreground text-center py-4">
+        <div className="border border-border p-8 text-center font-mono text-xs text-muted-foreground">
           No leaderboard data yet
-        </p>
+        </div>
       ) : (
-        <div className="space-y-2">
-          {leaderboard.map((entry) => (
+        <div className="border border-border">
+          <div className="px-4 py-2.5 border-b border-border">
+            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">ALL-TIME STANDINGS</span>
+          </div>
+          {leaderboard.map((entry, i) => (
             <Link key={entry.userId} href={`/profile/${entry.userId}`}>
-              <Card className="hover-elevate cursor-pointer">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <span className="font-mono font-bold text-lg w-12 flex-shrink-0">
-                        #{entry.position}
-                      </span>
-                      <div className="flex flex-col min-w-0 flex-1">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono text-base truncate">
-                            <UsernameBadge
-                              username={entry.username}
-                              isPremium={entry.isPremium}
-                              currentWeeklyChampion={entry.currentWeeklyChampion}
-                              currentMonthlyChampion={entry.currentMonthlyChampion}
-                            />
-                          </span>
-                        </div>
-                        <RankTag rank={entry.rank} className="text-sm mt-1" />
-                      </div>
-                    </div>
-                    <span className="font-mono font-bold text-lg flex-shrink-0">
-                      {entry.stars}★
-                    </span>
+              <div
+                className={`px-4 py-3 hover-elevate cursor-pointer flex items-center justify-between gap-4 ${i < leaderboard.length - 1 ? 'border-b border-border' : ''}`}
+                data-testid={`leaderboard-entry-${entry.userId}`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="font-mono text-[10px] text-muted-foreground w-8 shrink-0">#{entry.position}</span>
+                  <div className="flex flex-col min-w-0">
+                    <UsernameBadge
+                      username={entry.username}
+                      isPremium={entry.isPremium}
+                      currentWeeklyChampion={entry.currentWeeklyChampion}
+                      currentMonthlyChampion={entry.currentMonthlyChampion}
+                    />
+                    <RankTag rank={entry.rank} className="mt-0.5" />
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+                <span className="font-mono font-bold text-sm tabular-nums shrink-0">{entry.stars} pts</span>
+              </div>
             </Link>
           ))}
         </div>
@@ -591,16 +584,27 @@ export default function Socials() {
   const topLevelPosts = posts.filter((post) => !post.parentId);
 
   return (
-    <div className="container mx-auto px-4 py-6 max-w-7xl overflow-x-hidden">
-      <h1 className="font-mono text-2xl font-bold mb-6">SOCIAL FEED</h1>
+    <div className="min-h-screen bg-background overflow-x-hidden">
+      <div className="max-w-7xl mx-auto w-full">
 
+      {/* Page header */}
+      <div className="px-4 sm:px-6 pt-8 pb-6 border-b border-border">
+        <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-2">
+          PUNTERSFORECAST · COMMUNITY
+        </div>
+        <h1 className="font-mono font-bold text-2xl sm:text-3xl leading-none tracking-tight" data-testid="text-page-title">
+          SOCIAL FEED
+        </h1>
+      </div>
+
+      <div className="px-4 sm:px-6 py-8">
       <Tabs defaultValue="feed" className="w-full">
-        <TabsList className="font-mono mb-6">
-          <TabsTrigger value="feed" data-testid="tab-feed">
-            Feed
+        <TabsList className="font-mono mb-6 w-full">
+          <TabsTrigger value="feed" className="flex-1" data-testid="tab-feed">
+            FEED
           </TabsTrigger>
-          <TabsTrigger value="leaderboard" data-testid="tab-leaderboard">
-            All-Time Leaderboard
+          <TabsTrigger value="leaderboard" className="flex-1" data-testid="tab-leaderboard">
+            ALL-TIME LEADERBOARD
           </TabsTrigger>
         </TabsList>
 
@@ -658,6 +662,8 @@ export default function Socials() {
           <FullLeaderboardTab />
         </TabsContent>
       </Tabs>
+      </div>
+      </div>
     </div>
   );
 }
