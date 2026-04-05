@@ -387,93 +387,71 @@ function AccuracyDashboard() {
   const recentBar = Math.min(100, data.recent7Days.accuracy);
 
   return (
-    <div className="mb-8" data-testid="accuracy-dashboard">
-      <div className="flex items-center gap-3 mb-5">
+    <div data-testid="accuracy-dashboard">
+      <div className="flex items-center gap-3 mb-4">
         <span className="font-mono text-[10px] tracking-widest text-muted-foreground">01</span>
         <div className="flex-1 h-px bg-border" />
         <span className="font-mono text-[10px] tracking-widest text-muted-foreground">MACHINE ACCURACY</span>
-        <Badge variant="outline" className="font-mono text-[10px] tracking-widest">LIVE</Badge>
       </div>
 
-      {/* Hero stat strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-border mb-px">
-        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="overall-accuracy">
+      {/* Four key stats — simple bordered row */}
+      <div className="border border-border divide-y sm:divide-y-0 sm:divide-x divide-border grid grid-cols-2 sm:grid-cols-4">
+        <div className="p-4 flex flex-col gap-1" data-testid="overall-accuracy">
           <div className="font-mono text-[10px] tracking-widest text-muted-foreground">OVERALL</div>
-          <div>
-            <div className="font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums">
-              {data.overall.accuracy}<span className="text-2xl">%</span>
-            </div>
-            <div className="font-mono text-xs text-muted-foreground mt-2">
-              {data.overall.totalCorrect}/{data.overall.totalGraded} picks
-            </div>
-          </div>
-          <div className="w-full h-0.5 bg-border overflow-hidden">
-            <div className="h-full bg-foreground transition-all" style={{ width: `${overallBar}%` }} />
+          <div className="font-mono text-2xl font-bold tabular-nums">{data.overall.accuracy}%</div>
+          <div className="font-mono text-[10px] text-muted-foreground">{data.overall.totalCorrect}/{data.overall.totalGraded} picks</div>
+          <div className="w-full h-px bg-border overflow-hidden mt-1">
+            <div className="h-full bg-foreground" style={{ width: `${overallBar}%` }} />
           </div>
         </div>
 
-        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="recent-accuracy">
+        <div className="p-4 flex flex-col gap-1" data-testid="recent-accuracy">
           <div className="font-mono text-[10px] tracking-widest text-muted-foreground">LAST 7 DAYS</div>
-          <div>
-            <div className={`font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums ${data.recent7Days.accuracy >= 55 ? 'text-green-500' : data.recent7Days.accuracy >= 50 ? 'text-foreground' : 'text-red-500'}`}>
-              {data.recent7Days.accuracy}<span className="text-2xl">%</span>
-            </div>
-            <div className="font-mono text-xs text-muted-foreground mt-2">
-              {data.recent7Days.totalCorrect}/{data.recent7Days.totalGraded} picks
-            </div>
+          <div className={`font-mono text-2xl font-bold tabular-nums ${data.recent7Days.accuracy >= 55 ? 'text-green-500' : data.recent7Days.accuracy < 50 ? 'text-red-500' : ''}`}>
+            {data.recent7Days.accuracy}%
           </div>
-          <div className="w-full h-0.5 bg-border overflow-hidden">
-            <div className={`h-full transition-all ${data.recent7Days.accuracy >= 55 ? 'bg-green-500' : data.recent7Days.accuracy >= 50 ? 'bg-foreground' : 'bg-red-500'}`} style={{ width: `${recentBar}%` }} />
+          <div className="font-mono text-[10px] text-muted-foreground">{data.recent7Days.totalCorrect}/{data.recent7Days.totalGraded} picks</div>
+          <div className="w-full h-px bg-border overflow-hidden mt-1">
+            <div className={`h-full ${data.recent7Days.accuracy >= 55 ? 'bg-green-500' : data.recent7Days.accuracy < 50 ? 'bg-red-500' : 'bg-foreground'}`} style={{ width: `${recentBar}%` }} />
           </div>
         </div>
 
-        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="current-streak">
-          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HOT STREAK</div>
-          <div>
-            <div className={`font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums ${data.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}`}>
-              {data.currentStreak}
-            </div>
-            <div className="font-mono text-xs text-muted-foreground mt-2">
-              Best ever: {data.bestStreak}
-            </div>
+        <div className="p-4 flex flex-col gap-1" data-testid="current-streak">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">CURRENT STREAK</div>
+          <div className={`font-mono text-2xl font-bold tabular-nums ${data.currentStreak > 0 ? 'text-green-500' : ''}`}>
+            {data.currentStreak}W
           </div>
-          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
-            {data.currentStreak > 0 ? `${data.currentStreak} CONSECUTIVE WINS` : 'STREAK RESET'}
-          </div>
+          <div className="font-mono text-[10px] text-muted-foreground">Best: {data.bestStreak}</div>
         </div>
 
-        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="spread-accuracy">
+        <div className="p-4 flex flex-col gap-1" data-testid="spread-accuracy">
           <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPREAD ATS</div>
-          <div>
-            <div className="font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums">
-              {spreadAccuracy}<span className="text-2xl">%</span>
-            </div>
-            <div className="font-mono text-xs text-muted-foreground mt-2">
-              {data.spreadPredictions.spreadWins}/{spreadTotal} covers
-            </div>
-          </div>
-          <div className="w-full h-0.5 bg-border overflow-hidden">
-            <div className="h-full bg-foreground transition-all" style={{ width: `${Math.min(100, spreadAccuracy)}%` }} />
+          <div className="font-mono text-2xl font-bold tabular-nums">{spreadAccuracy}%</div>
+          <div className="font-mono text-[10px] text-muted-foreground">{data.spreadPredictions.spreadWins}/{spreadTotal} covers</div>
+          <div className="w-full h-px bg-border overflow-hidden mt-1">
+            <div className="h-full bg-foreground" style={{ width: `${Math.min(100, spreadAccuracy)}%` }} />
           </div>
         </div>
       </div>
 
-      {/* League accuracy row */}
+      {/* League accuracy — simple table */}
       {data.byLeague.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-border mb-px">
-          {data.byLeague.map(league => {
+        <div className="border border-t-0 border-border">
+          {data.byLeague.map((league, i) => {
             const acc = league.accuracy;
-            const barPct = Math.min(100, acc);
             return (
-              <div key={league.league} className="bg-background px-4 py-3 flex items-center justify-between gap-2" data-testid={`accuracy-${league.league.toLowerCase()}`}>
-                <div>
-                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-0.5">{league.league}</div>
-                  <div className="w-16 h-0.5 bg-border overflow-hidden mt-1.5">
-                    <div className={`h-full ${acc >= 55 ? 'bg-green-500' : acc >= 50 ? 'bg-foreground' : 'bg-red-500'}`} style={{ width: `${barPct}%` }} />
+              <div
+                key={league.league}
+                className={`flex items-center justify-between px-4 py-2.5 font-mono text-xs ${i < data.byLeague.length - 1 ? 'border-b border-border' : ''}`}
+                data-testid={`accuracy-${league.league.toLowerCase()}`}
+              >
+                <span className="text-muted-foreground tracking-widest text-[10px]">{league.league}</span>
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-px bg-border overflow-hidden hidden sm:block">
+                    <div className={`h-full ${acc >= 55 ? 'bg-green-500' : acc < 50 ? 'bg-red-500' : 'bg-foreground'}`} style={{ width: `${Math.min(100, acc)}%` }} />
                   </div>
-                </div>
-                <div className={`font-mono text-xl font-black tabular-nums ${acc >= 55 ? 'text-green-500' : acc >= 50 ? 'text-foreground' : 'text-red-500'}`}>
-                  {acc}%
+                  <span className={`font-bold tabular-nums w-10 text-right ${acc >= 55 ? 'text-green-500' : acc < 50 ? 'text-red-500' : ''}`}>{acc}%</span>
+                  <span className="text-muted-foreground text-[10px]">{league.totalCorrect}/{league.totalGraded}</span>
                 </div>
               </div>
             );
@@ -483,31 +461,25 @@ function AccuracyDashboard() {
 
       {/* Calibration */}
       {data.calibration && (
-        <div className="border-t border-border pt-4 mt-4">
-          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-            <div className="font-mono text-[10px] tracking-widest text-muted-foreground">CONFIDENCE CALIBRATION</div>
+        <div className="border border-t-0 border-border">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-border flex-wrap gap-2">
+            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">CONFIDENCE CALIBRATION</span>
             {data.calibration.brierScore !== null && (
-              <div className="font-mono text-xs">
-                Brier Score: <span className={data.calibration.brierScore < 0.25 ? 'text-green-500' : data.calibration.brierScore < 0.35 ? 'text-yellow-500' : 'text-red-500'}>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                Brier: <span className={data.calibration.brierScore < 0.25 ? 'text-green-500' : data.calibration.brierScore < 0.35 ? '' : 'text-red-500'}>
                   {data.calibration.brierScore.toFixed(3)}
                 </span>
-                <span className="text-muted-foreground ml-1 text-[10px]">lower is better</span>
-              </div>
+              </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-px bg-border">
+          <div className="grid grid-cols-4 divide-x divide-border">
             {data.calibration.buckets.map((bucket) => (
-              <div key={bucket.range} className="bg-background text-center p-3" data-testid={`calibration-${bucket.range}`}>
-                <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">{bucket.range}%</div>
-                <div className={`font-mono text-2xl font-black tabular-nums ${bucket.accuracy >= parseInt(bucket.range.split('-')[0]) ? 'text-green-500' : 'text-yellow-500'}`}>
+              <div key={bucket.range} className="px-3 py-3 flex flex-col gap-1" data-testid={`calibration-${bucket.range}`}>
+                <div className="font-mono text-[10px] text-muted-foreground tracking-widest">{bucket.range}%</div>
+                <div className={`font-mono text-base font-bold tabular-nums ${bucket.accuracy >= parseInt(bucket.range.split('-')[0]) ? 'text-green-500' : 'text-red-500'}`}>
                   {bucket.accuracy}%
                 </div>
-                <div className="font-mono text-[10px] text-muted-foreground mt-1">
-                  {bucket.correct}/{bucket.total}
-                </div>
-                <div className="w-full bg-muted h-0.5 mt-2 overflow-hidden">
-                  <div className="h-full bg-foreground" style={{ width: `${Math.min(100, bucket.accuracy)}%` }} />
-                </div>
+                <div className="font-mono text-[10px] text-muted-foreground">{bucket.correct}/{bucket.total}</div>
               </div>
             ))}
           </div>
@@ -1416,7 +1388,7 @@ function AnalyticsContent() {
               <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-2">
                 PUNTERSFORECAST · INTELLIGENCE HUB
               </div>
-              <h1 className="font-mono font-black text-4xl sm:text-5xl lg:text-6xl leading-none tracking-tight" data-testid="text-page-title">
+              <h1 className="font-mono font-bold text-2xl sm:text-3xl leading-none tracking-tight" data-testid="text-page-title">
                 INTEL
               </h1>
             </div>
@@ -1466,7 +1438,7 @@ function AnalyticsContent() {
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">02</span>
-              <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">TEAM POWER RANKINGS</h2>
+              <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TEAM POWER RANKINGS</h2>
               {rankingsCollapsed
                 ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
@@ -1546,15 +1518,15 @@ function AnalyticsContent() {
             if (!biggestRiser || !biggestFaller) return null;
             
             return (
-              <div className="grid grid-cols-2 gap-px bg-border mb-4">
+              <div className="grid grid-cols-2 divide-x divide-border border border-border mb-4">
                 {/* Biggest Riser */}
-                <div className="bg-background p-4 sm:p-6 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-up">
+                <div className="p-4 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-up">
                   <div className="flex items-center gap-1.5">
                     <TrendingUp className="w-3 h-3 text-green-500" />
                     <span className="font-mono text-[10px] tracking-widest text-green-500">BIGGEST RISER</span>
                   </div>
                   <div>
-                    <div className="font-mono font-black text-2xl sm:text-4xl text-green-500 tabular-nums" data-testid="text-biggest-mover-up-change">
+                    <div className="font-mono font-bold text-lg text-green-500 tabular-nums" data-testid="text-biggest-mover-up-change">
                       {biggestRiser.eloChange > 0 ? '+' : ''}{biggestRiser.eloChange}
                     </div>
                     <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
@@ -1574,13 +1546,13 @@ function AnalyticsContent() {
                 </div>
 
                 {/* Biggest Faller */}
-                <div className="bg-background p-4 sm:p-6 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-down">
+                <div className="p-4 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-down">
                   <div className="flex items-center gap-1.5">
                     <TrendingDown className="w-3 h-3 text-red-500" />
                     <span className="font-mono text-[10px] tracking-widest text-red-500">BIGGEST FALLER</span>
                   </div>
                   <div>
-                    <div className="font-mono font-black text-2xl sm:text-4xl text-red-500 tabular-nums" data-testid="text-biggest-mover-down-change">
+                    <div className="font-mono font-bold text-lg text-red-500 tabular-nums" data-testid="text-biggest-mover-down-change">
                       {biggestFaller.eloChange}
                     </div>
                     <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
@@ -1910,7 +1882,7 @@ function AnalyticsContent() {
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">03</span>
-              <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">TRACK RECORD</h2>
+              <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TRACK RECORD</h2>
               {trackRecordCollapsed
                 ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
@@ -1933,24 +1905,23 @@ function AnalyticsContent() {
 
           {!trackRecordCollapsed && (
             <div>
-              {/* Per-sport streak tiles */}
+              {/* Per-sport streak list */}
               {sportStreaks.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-border mb-px">
-                  {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map(sport => {
+                <div className="border border-border mb-4">
+                  {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map((sport, i, arr) => {
                     const streak = sportStreaks.find(v => v.league === sport)!;
                     return (
-                      <div key={sport} className="bg-background p-4 sm:p-5 flex flex-col justify-between gap-2" data-testid={`intel-streak-${sport.toLowerCase()}`}>
-                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">{sport}</div>
-                        <div>
-                          <div className={`font-mono font-black text-3xl sm:text-4xl tabular-nums ${streak.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}`}>
-                            {streak.currentStreak}
-                          </div>
-                          <div className="font-mono text-[10px] text-muted-foreground mt-0.5">
-                            BEST {streak.bestStreak}
-                          </div>
-                        </div>
-                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest">
-                          {streak.currentStreak > 0 ? 'ACTIVE' : 'STREAK RESET'}
+                      <div
+                        key={sport}
+                        className={`flex items-center justify-between px-4 py-3 font-mono text-xs ${i < arr.length - 1 ? 'border-b border-border' : ''}`}
+                        data-testid={`intel-streak-${sport.toLowerCase()}`}
+                      >
+                        <span className="text-[10px] tracking-widest text-muted-foreground">{sport}</span>
+                        <div className="flex items-center gap-6">
+                          <span className="text-muted-foreground text-[10px]">BEST {streak.bestStreak}</span>
+                          <span className={`font-bold tabular-nums ${streak.currentStreak > 0 ? 'text-green-500' : ''}`}>
+                            {streak.currentStreak}W {streak.currentStreak > 0 ? 'ACTIVE' : '—'}
+                          </span>
                         </div>
                       </div>
                     );
@@ -2018,7 +1989,7 @@ function AnalyticsContent() {
             onClick={() => setCrowdMachineCollapsed(c => !c)}
           >
             <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">04</span>
-            <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">CROWD VS MACHINE</h2>
+            <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">CROWD VS MACHINE</h2>
             <Badge variant="outline" className="font-mono text-[10px] tracking-widest">CASE STUDY</Badge>
             {crowdMachineCollapsed
               ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -2192,7 +2163,7 @@ function AnalyticsContent() {
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">05</span>
-              <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">LIVE INJURY REPORT</h2>
+              <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">LIVE INJURY REPORT</h2>
               {injuryCollapsed
                 ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
