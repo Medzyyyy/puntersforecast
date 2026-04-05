@@ -1265,7 +1265,7 @@ function AnalyticsContent() {
   const { user, isAdmin: currentUserIsAdmin, isModerator: currentUserIsMod } = useAuth();
   const isAdmin = currentUserIsAdmin || currentUserIsMod;
   
-  const { data: analytics, isLoading, isFetching } = useQuery<AnalyticsData>({
+  const { data: analytics, isLoading, isFetching, isError: analyticsError } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics', trackRecordLeague],
     queryFn: async () => {
       const url = trackRecordLeague === 'ALL' 
@@ -1563,7 +1563,11 @@ function AnalyticsContent() {
             </div>
           </div>
 
-          {!rankingsCollapsed && (isLoading && !analytics ? (
+          {!rankingsCollapsed && (analyticsError && !analytics ? (
+            <div className="text-center p-8 text-muted-foreground font-mono text-xs border border-border">
+              FAILED TO LOAD RANKINGS — CHECK CONNECTION
+            </div>
+          ) : isLoading && !analytics ? (
             <div className="animate-pulse space-y-4">
               <div className="grid grid-cols-2 divide-x divide-border border border-border">
                 {[0, 1].map(i => (
@@ -2135,7 +2139,11 @@ function AnalyticsContent() {
                   </div>
                 </CardHeader>
                 <CardContent className="p-0">
-                  {isLoading && !analytics ? (
+                  {analyticsError && !analytics ? (
+                    <div className="text-center p-8 text-muted-foreground font-mono text-xs">
+                      FAILED TO LOAD PERFORMANCE DATA — CHECK CONNECTION
+                    </div>
+                  ) : isLoading && !analytics ? (
                     <div className="animate-pulse">
                       {[...Array(5)].map((_, i) => (
                         <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
