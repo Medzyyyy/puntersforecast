@@ -6248,31 +6248,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Player prop signals for a match (NBA-only)
+  // Player prop signals for a match (NBA + EPL when player box score data exists)
   app.get('/api/matches/:matchId/player-props', async (req, res) => {
     try {
       const { matchId } = req.params;
       const match = await storage.getMatch(matchId);
       if (!match) return res.status(404).json({ message: 'Match not found' });
 
-      if (match.league !== 'NBA') {
+      const { getPlayerPropSignals, SUPPORTED_PROP_LEAGUES } = await import('./services/ml/player-prop-patterns');
+
+      if (!SUPPORTED_PROP_LEAGUES.has(match.league)) {
         return res.json({
           league: match.league,
           hasData: false,
-          message: 'Player prop signals are only available for NBA games',
+          message: 'Player prop signals are not yet available for this sport',
           activeSignals: [],
           homePatterns: [],
           awayPatterns: [],
         });
       }
 
-      const { getPlayerPropSignals } = await import('./services/ml/player-prop-patterns');
       const { getESPNInjuries } = await import('./services/espn-injuries');
       const startTime = match.startTime ? new Date(match.startTime) : new Date();
       const homeTeamName = (await storage.getTeam(match.homeTeamId))?.name || '';
       const awayTeamName = (await storage.getTeam(match.awayTeamId))?.name || '';
 
-      // Build a set of players confirmed out or doubtful so they are excluded from signals
+      // Build a set of players confirmed out or doubtful so they are excluded from signals.
+      // ESPN injury feeds are fetched for NBA; EPL uses the same endpoint gracefully.
       const outPlayerNames = new Set<string>();
       try {
         const injuryReports = await getESPNInjuries(homeTeamName, awayTeamName);
@@ -6291,6 +6293,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         awayTeamName,
         startTime,
         outPlayerNames,
+        match.league,
       );
 
       return res.json({

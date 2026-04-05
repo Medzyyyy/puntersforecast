@@ -22,7 +22,7 @@ import { eq, and, desc, inArray, or, sql } from "drizzle-orm";
 import { getTeamPlayerImpacts } from "./player-impact-calculator";
 
 export type PatternType = 'hot' | 'cold' | 'btb_decline' | 'btb_boost' | 'home_boost' | 'home_decline' | 'away_boost' | 'away_decline';
-export type StatType = 'points' | 'rebounds' | 'assists' | 'threes';
+export type StatType = 'points' | 'rebounds' | 'assists' | 'threes' | 'goals' | 'shots';
 
 export interface PlayerPropPattern {
   playerName: string;
@@ -61,6 +61,8 @@ interface RawPlayerGameRow {
   rebounds: number;
   assists: number;
   threePointersMade: number;
+  goals: number;
+  shotsOnTarget: number;
   startTime: Date;
   isHome: boolean;
   matchId: string;
@@ -72,11 +74,29 @@ const SIGNIFICANCE_THRESHOLD = 0.12;
 const B2B_WINDOW_HOURS = 28;
 const NBA_AVG_PTS_ALLOWED = 112;
 
+// Leagues that have player-level box score data in playerGameStats
+export const SUPPORTED_PROP_LEAGUES = new Set(['NBA', 'EPL']);
+
+// Average score conceded per team per game — used for defensive context scaling
+const LEAGUE_AVG_SCORE: Record<string, number> = {
+  NBA: 112,
+  EPL: 1.35,
+};
+
+// Which stats to analyse per league (primary stat first).
+// NBA rebounds are added conditionally (only for actual rebounders) — not listed here.
+const LEAGUE_STATS: Record<string, StatType[]> = {
+  NBA: ['points', 'assists'],
+  EPL: ['goals', 'shots'],
+};
+
 const statLabel: Record<StatType, string> = {
   points: 'pts',
   rebounds: 'reb',
   assists: 'ast',
   threes: '3PM',
+  goals: 'goals',
+  shots: 'shots',
 };
 
 async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayerGameRow[]> {
@@ -87,6 +107,8 @@ async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayer
       rebounds: playerGameStats.rebounds,
       assists: playerGameStats.assists,
       threePointersMade: playerGameStats.threePointersMade,
+      goals: playerGameStats.goals,
+      shotsOnTarget: playerGameStats.shotsOnTarget,
       matchId: playerGameStats.matchId,
       startTime: matches.startTime,
       homeTeamId: matches.homeTeamId,
@@ -108,6 +130,8 @@ async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayer
     rebounds: r.rebounds ?? 0,
     assists: r.assists ?? 0,
     threePointersMade: r.threePointersMade ?? 0,
+    goals: r.goals ?? 0,
+    shotsOnTarget: r.shotsOnTarget ?? 0,
     startTime: new Date(r.startTime),
     isHome: r.homeTeamId === teamId,
     matchId: r.matchId,
@@ -115,10 +139,11 @@ async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayer
 }
 
 /**
- * Returns average points allowed per game (pts the team gave up) over the last 10 games.
- * Falls back to NBA_AVG_PTS_ALLOWED when insufficient data.
+ * Returns average score allowed per game (pts/goals the team gave up) over the last 10 games.
+ * Falls back to the league average when insufficient data.
  */
-async function fetchTeamPointsAllowed(teamId: string): Promise<number> {
+async function fetchTeamPointsAllowed(teamId: string, league = 'NBA'): Promise<number> {
+  const leagueAvg = LEAGUE_AVG_SCORE[league] ?? NBA_AVG_PTS_ALLOWED;
   try {
     const rows = await db
       .select({
@@ -136,16 +161,16 @@ async function fetchTeamPointsAllowed(teamId: string): Promise<number> {
       .orderBy(desc(matches.startTime))
       .limit(10);
 
-    if (rows.length < 3) return NBA_AVG_PTS_ALLOWED;
+    if (rows.length < 3) return leagueAvg;
 
     const ptsAllowed = rows.map(r => {
       const isHome = r.homeTeamId === teamId;
-      return isHome ? (r.scoreAway ?? NBA_AVG_PTS_ALLOWED) : (r.scoreHome ?? NBA_AVG_PTS_ALLOWED);
+      return isHome ? (r.scoreAway ?? leagueAvg) : (r.scoreHome ?? leagueAvg);
     });
 
     return ptsAllowed.reduce((s, v) => s + v, 0) / ptsAllowed.length;
   } catch {
-    return NBA_AVG_PTS_ALLOWED;
+    return leagueAvg;
   }
 }
 
@@ -153,26 +178,77 @@ async function fetchTeamPointsAllowed(teamId: string): Promise<number> {
  * Build a name→importanceRating map for a team using box score data.
  * Uses getTeamPlayerImpacts() (reads playerGameStats) as the primary source,
  * falling back to the playerImpact table if box scores are unavailable.
+ * For non-NBA leagues, uses goals+assists as the importance proxy instead of BPM/minutes.
  */
-async function buildImportanceMap(teamId: string): Promise<Map<string, number>> {
+async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<string, number>> {
   const map = new Map<string, number>();
 
-  // Primary: compute from box score data (playerGameStats)
-  try {
-    const metrics = await getTeamPlayerImpacts(teamId);
-    for (const m of metrics) {
-      const importanceRating = Math.min(10, Math.max(1,
-        Math.round(
-          (m.avgMinutes / 40) * 6.0 +
-          Math.max(m.estimatedBPM * 0.35, 0)
+  if (league === 'NBA') {
+    // NBA primary: compute from box score data using BPM/minutes
+    try {
+      const metrics = await getTeamPlayerImpacts(teamId);
+      for (const m of metrics) {
+        const importanceRating = Math.min(10, Math.max(1,
+          Math.round(
+            (m.avgMinutes / 40) * 6.0 +
+            Math.max(m.estimatedBPM * 0.35, 0)
+          )
+        ));
+        map.set(m.playerName.toLowerCase().trim(), importanceRating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  } else if (league === 'EPL') {
+    // EPL primary: use goals + assists from playerGameStats as importance proxy
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          goals: playerGameStats.goals,
+          assists: playerGameStats.assists,
+          shots: playerGameStats.shotsOnTarget,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(
+          and(
+            eq(playerGameStats.teamId, teamId),
+            inArray(matches.status, ['FINAL', 'completed'])
+          )
         )
-      ));
-      map.set(m.playerName.toLowerCase().trim(), importanceRating);
-    }
-    if (map.size > 0) return map;
-  } catch { /* fall through */ }
+        .orderBy(desc(matches.startTime))
+        .limit(200);
 
-  // Fallback: playerImpact table (legacy, may be empty)
+      // Aggregate per player
+      const playerStats = new Map<string, { goals: number; assists: number; shots: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const existing = playerStats.get(key) ?? { goals: 0, assists: 0, shots: 0, games: 0 };
+        existing.goals += r.goals ?? 0;
+        existing.assists += r.assists ?? 0;
+        existing.shots += r.shots ?? 0;
+        existing.games += 1;
+        playerStats.set(key, existing);
+      }
+      for (const entry of Array.from(playerStats.entries())) {
+        const [key, s] = entry;
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgGoals = s.goals / s.games;
+        const avgAssists = s.assists / s.games;
+        const avgShots = s.shots / s.games;
+        // importance scale: key striker (1+ goals/g) → 9-10, regular scorer → 5-7, low → 2-4
+        const rating = Math.min(10, Math.max(1,
+          Math.round(
+            avgGoals * 5 + avgAssists * 2.5 + avgShots * 0.5 + 1
+          )
+        ));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  }
+
+  // Universal fallback: playerImpact table (legacy, may be empty)
   try {
     const rows = await db
       .select({
@@ -207,6 +283,8 @@ function getStat(row: RawPlayerGameRow, stat: StatType): number {
     case 'rebounds': return row.rebounds;
     case 'assists': return row.assists;
     case 'threes': return row.threePointersMade;
+    case 'goals': return row.goals;
+    case 'shots': return row.shotsOnTarget;
   }
 }
 
@@ -230,19 +308,27 @@ function pctChange(base: number, context: number): number {
 
 /**
  * Opponent defensive strength context note + reliability scaling.
+ * Uses the league-specific average as the reference point.
  * Returns { scale: 0.7-1.3, note: string | null }
  */
-function getDefContextScaling(opponentPtsAllowed: number): { scale: number; note: string | null } {
-  if (opponentPtsAllowed >= NBA_AVG_PTS_ALLOWED + 4) {
-    return { scale: 1.2, note: `opponent allows ${opponentPtsAllowed.toFixed(0)} pts/g (weak D — scoring patterns more reliable)` };
+function getDefContextScaling(opponentAllowed: number, leagueAvg: number, statUnit: string): { scale: number; note: string | null } {
+  const hi4 = leagueAvg * 1.035;
+  const hi1 = leagueAvg * 1.009;
+  const lo4 = leagueAvg * 0.965;
+  const lo1 = leagueAvg * 0.991;
+  const fmt = leagueAvg < 10
+    ? opponentAllowed.toFixed(2)
+    : opponentAllowed.toFixed(0);
+  if (opponentAllowed >= hi4) {
+    return { scale: 1.2, note: `opponent allows ${fmt} ${statUnit}/g (weak D — scoring patterns more reliable)` };
   }
-  if (opponentPtsAllowed >= NBA_AVG_PTS_ALLOWED + 1) {
+  if (opponentAllowed >= hi1) {
     return { scale: 1.05, note: null };
   }
-  if (opponentPtsAllowed <= NBA_AVG_PTS_ALLOWED - 4) {
-    return { scale: 0.75, note: `opponent allows only ${opponentPtsAllowed.toFixed(0)} pts/g (elite D — scoring patterns less reliable)` };
+  if (opponentAllowed <= lo4) {
+    return { scale: 0.75, note: `opponent allows only ${fmt} ${statUnit}/g (elite D — scoring patterns less reliable)` };
   }
-  if (opponentPtsAllowed <= NBA_AVG_PTS_ALLOWED - 1) {
+  if (opponentAllowed <= lo1) {
     return { scale: 0.90, note: null };
   }
   return { scale: 1.0, note: null };
@@ -312,7 +398,8 @@ function detectBackToBackSplit(
 
 /**
  * Analyze a single player's patterns for a given stat.
- * opponentPtsAllowed is used to scale hot/cold signal reliability.
+ * opponentAllowed is used to scale hot/cold signal reliability.
+ * primaryStat is the lead stat for the league (def-context scaling applies to it).
  */
 async function analyzePlayer(
   playerName: string,
@@ -320,26 +407,30 @@ async function analyzePlayer(
   isHomeTeam: boolean,
   isBackToBack: boolean,
   stat: StatType,
-  opponentPtsAllowed: number
+  opponentAllowed: number,
+  leagueAvg = NBA_AVG_PTS_ALLOWED,
+  statUnit = 'pts',
+  primaryStat: StatType = 'points'
 ): Promise<PlayerPropPattern[]> {
   const sorted = [...playerRows].sort((a, b) => b.startTime.getTime() - a.startTime.getTime());
   if (sorted.length < MIN_SEASON_GAMES) return [];
 
   const allValues = sorted.map(r => getStat(r, stat));
   const seasonAvg = avg(allValues);
-  if (seasonAvg < 1) return [];
+  // For soccer goals, even 0.1 avg is meaningful; for NBA we keep min-1 guard
+  if (seasonAvg < (leagueAvg < 10 ? 0.05 : 1)) return [];
 
   const direction: PlayerPropPattern['direction'] = isHomeTeam ? 'helps_home' : 'helps_away';
   const patterns: PlayerPropPattern[] = [];
 
-  const defCtx = getDefContextScaling(opponentPtsAllowed);
+  const defCtx = getDefContextScaling(opponentAllowed, leagueAvg, statUnit);
 
   // HOT / COLD STREAK — recency weighted last-5 vs season average
   const last5Raw = allValues.slice(0, 5);
   if (last5Raw.length >= 3) {
     const last5Avg = weightedAvg(last5Raw);
     const rawTrendPct = pctChange(seasonAvg, last5Avg);
-    const scaledTrendPct = rawTrendPct * (stat === 'points' ? defCtx.scale : 1.0);
+    const scaledTrendPct = rawTrendPct * (stat === primaryStat ? defCtx.scale : 1.0);
 
     if (Math.abs(scaledTrendPct) >= SIGNIFICANCE_THRESHOLD) {
       const isHot = scaledTrendPct > 0;
@@ -457,8 +548,15 @@ export async function getPlayerPropSignals(
   homeTeamName: string,
   awayTeamName: string,
   matchStartTime: Date,
-  outPlayerNames?: Set<string>
+  outPlayerNames?: Set<string>,
+  league = 'NBA'
 ): Promise<PropSignalsResult> {
+  const leagueAvg = LEAGUE_AVG_SCORE[league] ?? NBA_AVG_PTS_ALLOWED;
+  const leagueStats = LEAGUE_STATS[league] ?? LEAGUE_STATS['NBA'];
+  const primaryStat = leagueStats[0];
+  // Human-readable unit for defensive context notes
+  const defStatUnit = primaryStat === 'goals' ? 'goals' : 'pts';
+
   try {
     const [
       homeRows,
@@ -472,8 +570,8 @@ export async function getPlayerPropSignals(
       fetchPlayerHistory(awayTeamId),
       isBackToBackTonight(homeTeamId, matchStartTime),
       isBackToBackTonight(awayTeamId, matchStartTime),
-      fetchTeamPointsAllowed(homeTeamId),
-      fetchTeamPointsAllowed(awayTeamId),
+      fetchTeamPointsAllowed(homeTeamId, league),
+      fetchTeamPointsAllowed(awayTeamId, league),
     ]);
 
     if (homeRows.length === 0 && awayRows.length === 0) {
@@ -495,9 +593,17 @@ export async function getPlayerPropSignals(
     /**
      * Select top players:
      * 1. Prefer players with computed importance >= 6 (from box scores via buildImportanceMap)
-     * 2. Fall back to avg points >= 10 if no importance record
-     * 3. Take top 5 by importance rating (or avg points)
+     * 2. Fall back to avg primary-stat >= threshold if no importance record
+     * 3. Take top 5 by importance rating (or avg primary stat)
+     *
+     * Primary-stat thresholds:
+     *   NBA points  → seed ≥ 5, qualified ≥ 10
+     *   EPL goals   → seed ≥ 0.08/g, qualified ≥ 0.2/g
+     *   EPL shots   → covered under goals importance
      */
+    const primaryStatSeedThreshold = leagueAvg < 10 ? 0.08 : 5;
+    const primaryStatQualifyThreshold = leagueAvg < 10 ? 0.2 : 10;
+
     const getTopPlayers = (
       players: Map<string, RawPlayerGameRow[]>,
       importanceMap: Map<string, number>,
@@ -512,21 +618,21 @@ export async function getPlayerPropSignals(
           }
           return true;
         })
-        .filter(([, rows]) => avg(rows.map(r => r.points)) >= 5)
+        .filter(([, rows]) => avg(rows.map(r => getStat(r, primaryStat))) >= primaryStatSeedThreshold)
         .map(([name, rows]) => {
           const importance = importanceMap.get(name.toLowerCase().trim()) ?? null;
-          const avgPts = avg(rows.map(r => r.points));
-          return { name, importance, avgPts };
+          const avgPrimaryStat = avg(rows.map(r => getStat(r, primaryStat)));
+          return { name, importance, avgPrimaryStat };
         });
 
       const qualified = withImportance
         .filter(p => {
           if (p.importance !== null) return p.importance >= 6;
-          return p.avgPts >= 10;
+          return p.avgPrimaryStat >= primaryStatQualifyThreshold;
         })
         .sort((a, b) => {
-          const aScore = a.importance ?? (a.avgPts / 2);
-          const bScore = b.importance ?? (b.avgPts / 2);
+          const aScore = a.importance ?? (a.avgPrimaryStat / 2);
+          const bScore = b.importance ?? (b.avgPrimaryStat / 2);
           return bScore - aScore;
         })
         .slice(0, topN)
@@ -543,9 +649,9 @@ export async function getPlayerPropSignals(
             }
             return true;
           })
-          .map(([name, rows]) => ({ name, avgPts: avg(rows.map(r => r.points)) }))
-          .filter(p => p.avgPts >= 10)
-          .sort((a, b) => b.avgPts - a.avgPts)
+          .map(([name, rows]) => ({ name, avgPrimary: avg(rows.map(r => getStat(r, primaryStat))) }))
+          .filter(p => p.avgPrimary >= primaryStatQualifyThreshold)
+          .sort((a, b) => b.avgPrimary - a.avgPrimary)
           .slice(0, topN)
           .map(p => p.name);
       }
@@ -555,32 +661,44 @@ export async function getPlayerPropSignals(
 
     // Pre-fetch importance maps for both teams once (uses box score data from playerGameStats)
     const [homeImportanceMap, awayImportanceMap] = await Promise.all([
-      buildImportanceMap(homeTeamId),
-      buildImportanceMap(awayTeamId),
+      buildImportanceMap(homeTeamId, league),
+      buildImportanceMap(awayTeamId, league),
     ]);
 
     const homeTopPlayers = getTopPlayers(homePlayers, homeImportanceMap);
     const awayTopPlayers = getTopPlayers(awayPlayers, awayImportanceMap);
 
     /**
-     * Analyze patterns for all top players on a team.
-     * opponentPtsAllowed is the OPPONENT's defensive avg (used to scale scoring hot/cold signals).
+     * Analyze patterns for all top players on a team using league-appropriate stats.
+     * opponentAllowed is the OPPONENT's defensive avg (used to scale primary-stat signals).
      */
     const analyzeTeamPatterns = async (
       topPlayers: string[],
       allPlayers: Map<string, RawPlayerGameRow[]>,
       isHome: boolean,
       isB2b: boolean,
-      opponentPtsAllowed: number
+      opponentAllowed: number
     ): Promise<PlayerPropPattern[]> => {
       const results: PlayerPropPattern[] = [];
       for (const playerName of topPlayers) {
         const rows = allPlayers.get(playerName);
         if (!rows || rows.length < MIN_SEASON_GAMES) continue;
-        const patterns = await analyzePlayer(playerName, rows, isHome, isB2b, 'points', opponentPtsAllowed);
-        results.push(...patterns);
-        if (rows.some(r => r.rebounds > 4)) {
-          const rebPatterns = await analyzePlayer(playerName, rows, isHome, isB2b, 'rebounds', NBA_AVG_PTS_ALLOWED);
+
+        // Always analyse all league-appropriate stats for the primary player
+        for (const stat of leagueStats) {
+          const patterns = await analyzePlayer(
+            playerName, rows, isHome, isB2b, stat, opponentAllowed,
+            leagueAvg, defStatUnit, primaryStat
+          );
+          results.push(...patterns);
+        }
+
+        // NBA-only: add rebounds as a secondary signal when the player is a rebounder
+        if (league === 'NBA' && !leagueStats.includes('rebounds') && rows.some(r => r.rebounds > 4)) {
+          const rebPatterns = await analyzePlayer(
+            playerName, rows, isHome, isB2b, 'rebounds', leagueAvg,
+            leagueAvg, 'pts', primaryStat
+          );
           results.push(...rebPatterns);
         }
       }
