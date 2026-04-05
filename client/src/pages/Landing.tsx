@@ -1,68 +1,85 @@
 import { Button } from "@/components/ui/button";
-import { TrendingUp, Target, Trophy } from "lucide-react";
 
 export default function Landing() {
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <div className="flex-1 flex flex-col items-center justify-center p-6">
-        <div className="max-w-3xl w-full space-y-8 text-center">
-          <div className="space-y-4">
-            <h1 className="text-5xl md:text-7xl font-mono font-bold tracking-tight" data-testid="text-hero-title">
-              THE MACHINE
-            </h1>
-            <p className="text-xl md:text-2xl text-muted-foreground font-mono max-w-2xl mx-auto">
-              Daily NBA and EPL predictions powered by AI. Agree or disagree. Climb the ranks.
-            </p>
-          </div>
+      <div className="flex-1 flex flex-col max-w-3xl mx-auto w-full px-6">
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center pt-8">
+        {/* Hero */}
+        <div className="flex-1 flex flex-col justify-center py-20">
+          <div className="mb-3">
+            <span className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground">
+              PUNTERSFORECAST · INTELLIGENCE PLATFORM
+            </span>
+          </div>
+          <h1
+            className="font-mono font-bold text-5xl sm:text-6xl md:text-7xl leading-none tracking-tight mb-6"
+            data-testid="text-hero-title"
+          >
+            THE MACHINE
+          </h1>
+          <p className="font-mono text-base sm:text-lg text-muted-foreground max-w-lg mb-10 leading-relaxed">
+            Daily predictions across NBA, EPL, NFL, MLB and AFL — powered by AI analytics. Agree or disagree. Climb the ranks.
+          </p>
+
+          <div>
             <Button
               asChild
               size="lg"
-              className="text-lg font-mono hover-elevate active-elevate-2"
+              className="font-mono"
               data-testid="button-get-started"
             >
-              <a href="/api/login">[ GET STARTED ]</a>
+              <a href="/api/login">GET STARTED</a>
             </Button>
           </div>
-
-          <div className="grid sm:grid-cols-3 gap-6 pt-12">
-            <div className="space-y-2">
-              <Target className="h-8 w-8 mx-auto text-foreground" />
-              <h3 className="font-mono font-bold text-lg">Daily Predictions</h3>
-              <p className="text-sm text-muted-foreground">
-                The Machine analyzes games and posts predictions. Agree or disagree.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <TrendingUp className="h-8 w-8 mx-auto text-foreground" />
-              <h3 className="font-mono font-bold text-lg">Rank Up</h3>
-              <p className="text-sm text-muted-foreground">
-                Win stars. Build streaks. Progress from Rookie to Oracle.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Trophy className="h-8 w-8 mx-auto text-foreground" />
-              <h3 className="font-mono font-bold text-lg">Compete</h3>
-              <p className="text-sm text-muted-foreground">
-                Climb leaderboards. Challenge The Machine. Prove your picks.
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-8 space-y-2">
-            <div className="text-sm text-muted-foreground font-mono">
-              Terminal aesthetic. Text-first. No noise.
-            </div>
-          </div>
         </div>
+
+        {/* Feature list */}
+        <div className="border-t border-border">
+          {[
+            {
+              num: "01",
+              title: "DAILY PREDICTIONS",
+              desc: "The Machine analyses upcoming games and posts picks. Agree or disagree — every vote is tracked.",
+            },
+            {
+              num: "02",
+              title: "RANK UP",
+              desc: "Win stars. Build streaks. Progress from Rookie to Oracle through consistent prediction accuracy.",
+            },
+            {
+              num: "03",
+              title: "COMPETE",
+              desc: "Climb weekly and monthly leaderboards. Challenge The Machine's track record with your own.",
+            },
+          ].map((item, i) => (
+            <div
+              key={item.num}
+              className={`flex items-start gap-6 py-6 ${i < 2 ? "border-b border-border" : ""}`}
+            >
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 pt-0.5">
+                {item.num}
+              </span>
+              <div>
+                <div className="font-mono font-bold text-sm mb-1">{item.title}</div>
+                <p className="font-mono text-xs text-muted-foreground leading-relaxed">{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Tagline */}
+        <div className="border-t border-border py-6">
+          <span className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground">
+            TERMINAL AESTHETIC · TEXT-FIRST · NO NOISE
+          </span>
+        </div>
+
       </div>
 
-      <footer className="border-t border-border p-6 text-center">
-        <p className="text-sm text-muted-foreground font-mono">
-          PuntersForecast © 2025
+      <footer className="border-t border-border px-6 py-5 max-w-3xl mx-auto w-full">
+        <p className="font-mono text-[10px] tracking-widest text-muted-foreground">
+          PUNTERSFORECAST © 2025
         </p>
       </footer>
     </div>
