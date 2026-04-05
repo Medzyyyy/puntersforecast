@@ -671,25 +671,25 @@ export default function Admin() {
                   <BarChart2 className="w-3 h-3 text-muted-foreground" />
                   <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
                 </div>
-                <div className="grid grid-cols-5 gap-3 text-center">
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">Today</div>
+                <div className="grid grid-cols-5 gap-3 text-center items-end">
+                  <div className="flex flex-col">
+                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">Today</div>
                     <div className="font-mono font-bold text-lg" data-testid="text-visitors-today">{visitorStats?.today ?? '—'}</div>
                   </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">This week</div>
+                  <div className="flex flex-col">
+                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This week</div>
                     <div className="font-mono font-bold text-lg" data-testid="text-visitors-week">{visitorStats?.week ?? '—'}</div>
                   </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">This month</div>
+                  <div className="flex flex-col">
+                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This month</div>
                     <div className="font-mono font-bold text-lg" data-testid="text-visitors-month">{visitorStats?.month ?? '—'}</div>
                   </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">This year</div>
+                  <div className="flex flex-col">
+                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This year</div>
                     <div className="font-mono font-bold text-lg" data-testid="text-visitors-year">{visitorStats?.year ?? '—'}</div>
                   </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">All time</div>
+                  <div className="flex flex-col">
+                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">All time</div>
                     <div className="font-mono font-bold text-lg" data-testid="text-visitors-alltime">{visitorStats?.allTime ?? '—'}</div>
                   </div>
                 </div>
