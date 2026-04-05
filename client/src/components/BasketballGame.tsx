@@ -767,7 +767,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           }
 
           // ── Rim tip collisions — downward only (no bottom collision going up) ─
-          if (ball.vy > 0) {
+          // Guard !ball.scored: if scoring fired this same frame (outer if-block entered while
+          // ball.scored was false, then set to true inside), we must NOT also bounce the velocity
+          // off the rim — that would teleport the ball out of the net mid-score animation.
+          if (!ball.scored && ball.vy > 0) {
             const rimPosts = [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }];
             for (let ri = 0; ri < rimPosts.length; ri++) {
               const rim  = rimPosts[ri];
