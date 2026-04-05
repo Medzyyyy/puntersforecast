@@ -360,6 +360,7 @@ function UnlockedPredictionsSection() {
 function AccuracyDashboard() {
   const { data, isLoading } = useQuery<AccuracyData>({
     queryKey: ['/api/accuracy'],
+    staleTime: 1000 * 60 * 5, // 5 minutes
   });
 
   if (isLoading) {
@@ -498,6 +499,7 @@ function AILinesSection() {
   
   const { data, isLoading } = useQuery<{ pending: SpreadPrediction[]; graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
     queryKey: ['/api/spread-predictions'],
+    staleTime: 1000 * 60 * 2, // 2 minutes
   });
 
   const { data: historyData, isLoading: isLoadingHistory } = useQuery<{ graded: SpreadPrediction[]; stats: SpreadPredictionStats }>({
@@ -1070,6 +1072,7 @@ interface AIForecastData {
 function AIForecastHistorySection() {
   const { data, isLoading } = useQuery<AIForecastData>({
     queryKey: ['/api/ai-forecast-history'],
+    staleTime: 1000 * 60 * 5, // 5 minutes
   });
 
   if (isLoading) {
@@ -1254,6 +1257,7 @@ function AnalyticsContent() {
       return res.json();
     },
     placeholderData: (previousData) => previousData,
+    staleTime: 1000 * 60 * 3, // 3 minutes
   });
 
   interface SportStreak {
@@ -1266,6 +1270,7 @@ function AnalyticsContent() {
   const { data: bySportData } = useQuery<{ bySport: SportStreak[] }>({
     queryKey: ['/api/machine/stats/by-sport'],
     refetchInterval: 60000,
+    staleTime: 1000 * 60 * 1, // 1 minute
   });
   const sportStreaks = bySportData?.bySport.filter(s => s.totalGraded > 0) ?? [];
   const SPORT_ORDER_ANALYTICS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
@@ -1281,6 +1286,7 @@ function AnalyticsContent() {
   };
   const { data: crowdVsMachine, isLoading: crowdLoading } = useQuery<CrowdVsMachineData>({
     queryKey: ['/api/analytics/crowd-vs-machine'],
+    staleTime: 1000 * 60 * 10, // 10 minutes
   });
 
   const batchValidateMutation = useMutation({
@@ -1410,11 +1416,94 @@ function AnalyticsContent() {
     staleTime: 1000 * 60 * 5,
   });
 
-  if (isLoading) {
+  if (isLoading && !analytics) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3" data-testid="text-loading">
-        <div className="font-mono text-[10px] tracking-widest text-muted-foreground animate-pulse">
-          LOADING INTEL&nbsp;&nbsp;&nbsp;▊
+      <div className="min-h-screen bg-background overflow-x-hidden" data-testid="text-loading">
+        <div className="max-w-7xl mx-auto w-full">
+          {/* Header skeleton */}
+          <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-border">
+            <div className="flex items-end justify-between flex-wrap gap-4 animate-pulse">
+              <div className="space-y-2">
+                <div className="h-2 w-40 bg-muted rounded" />
+                <div className="h-8 w-24 bg-muted rounded" />
+              </div>
+              <div className="h-3 w-32 bg-muted rounded" />
+            </div>
+          </div>
+
+          <div className="px-4 sm:px-8 space-y-10 pb-12 animate-pulse">
+            {/* Accuracy stats skeleton */}
+            <div className="mt-8">
+              <div className="h-2 w-36 bg-muted rounded mb-6" />
+              <div className="border border-border divide-y sm:divide-y-0 sm:divide-x divide-border grid grid-cols-2 sm:grid-cols-4">
+                {[...Array(4)].map((_, i) => (
+                  <div key={i} className="p-4 flex flex-col gap-2">
+                    <div className="h-2 w-16 bg-muted rounded" />
+                    <div className="h-8 w-20 bg-muted rounded" />
+                    <div className="h-2 w-24 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Rankings skeleton */}
+            <div>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-2 w-4 bg-muted rounded" />
+                <div className="h-5 w-48 bg-muted rounded" />
+              </div>
+              <div className="grid grid-cols-2 divide-x divide-border border border-border mb-4">
+                {[0, 1].map(i => (
+                  <div key={i} className="p-4 flex flex-col gap-3">
+                    <div className="h-2 w-20 bg-muted rounded" />
+                    <div className="h-6 w-16 bg-muted rounded" />
+                    <div className="h-4 w-28 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+              <div className="border border-border rounded-none">
+                <div className="p-4 border-b border-border">
+                  <div className="h-2 w-56 bg-muted rounded" />
+                </div>
+                <div className="p-0">
+                  {[...Array(6)].map((_, i) => (
+                    <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
+                      <div className="h-2 w-4 bg-muted rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-3 w-32 bg-muted rounded" />
+                        <div className="h-2 w-12 bg-muted rounded" />
+                      </div>
+                      <div className="h-3 w-8 bg-muted rounded" />
+                      <div className="h-4 w-12 bg-muted rounded" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Track record skeleton */}
+            <div>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-2 w-4 bg-muted rounded" />
+                <div className="h-5 w-40 bg-muted rounded" />
+              </div>
+              <div className="border border-border rounded-none">
+                <div className="p-4 border-b border-border">
+                  <div className="h-2 w-64 bg-muted rounded" />
+                </div>
+                <div className="p-0">
+                  {[...Array(5)].map((_, i) => (
+                    <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
+                      <div className="h-2 w-20 bg-muted rounded" />
+                      <div className="flex-1" />
+                      <div className="h-3 w-10 bg-muted rounded" />
+                      <div className="h-4 w-12 bg-muted rounded" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -2165,8 +2254,17 @@ function AnalyticsContent() {
             <Card className="rounded-none border-border">
               <CardContent className="pt-4 sm:pt-6">
                 {crowdLoading ? (
-                  <div className="font-mono text-xs text-muted-foreground text-center py-8">
-                    LOADING DATA...
+                  <div className="animate-pulse space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[0, 1, 2].map(i => (
+                        <div key={i} className="border p-3 space-y-2">
+                          <div className="h-2 w-24 bg-muted rounded" />
+                          <div className="h-2 w-32 bg-muted rounded" />
+                          <div className="h-8 w-16 bg-muted rounded" />
+                          <div className="h-2 w-28 bg-muted rounded" />
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ) : !crowdVsMachine?.hasData ? (
                   <div className="space-y-4">
