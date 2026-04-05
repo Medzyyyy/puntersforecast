@@ -1243,7 +1243,7 @@ function AnalyticsContent() {
   const { user, isAdmin: currentUserIsAdmin, isModerator: currentUserIsMod } = useAuth();
   const isAdmin = currentUserIsAdmin || currentUserIsMod;
   
-  const { data: analytics, isLoading } = useQuery<AnalyticsData>({
+  const { data: analytics, isLoading, isFetching } = useQuery<AnalyticsData>({
     queryKey: ['/api/analytics', trackRecordLeague],
     queryFn: async () => {
       const url = trackRecordLeague === 'ALL' 
@@ -1253,6 +1253,7 @@ function AnalyticsContent() {
       if (!res.ok) throw new Error('Failed to fetch analytics');
       return res.json();
     },
+    placeholderData: (previousData) => previousData,
   });
 
   interface SportStreak {
@@ -1883,6 +1884,9 @@ function AnalyticsContent() {
             <div className="flex items-center gap-3 min-w-0">
               <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">03</span>
               <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TRACK RECORD</h2>
+              {isFetching && !isLoading && (
+                <span className="w-1.5 h-1.5 rounded-full bg-foreground/40 animate-pulse shrink-0" />
+              )}
               {trackRecordCollapsed
                 ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
