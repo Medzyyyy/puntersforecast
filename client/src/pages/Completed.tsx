@@ -76,6 +76,10 @@ export default function Completed() {
         grouped[sport] = sportMatches;
       }
     });
+    const otherMatches = matchList.filter(m => !(SPORT_ORDER as string[]).includes(m.league));
+    if (otherMatches.length > 0) {
+      grouped['OTHER'] = otherMatches;
+    }
     return grouped;
   };
 

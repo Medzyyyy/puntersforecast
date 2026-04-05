@@ -1293,11 +1293,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Match not found" });
       }
 
-      const homeTeam = await storage.getTeam(match.homeTeamId);
-      const awayTeam = await storage.getTeam(match.awayTeamId);
-      const prediction = await storage.getPredictionByMatchId(match.id);
+      const [homeTeam, awayTeam, prediction, grading, propTip] = await Promise.all([
+        storage.getTeam(match.homeTeamId),
+        storage.getTeam(match.awayTeamId),
+        storage.getPredictionByMatchId(match.id),
+        storage.getGradingByMatchId(match.id),
+        storage.getPropTipByMatchId(match.id),
+      ]);
       const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
-      const grading = await storage.getGradingByMatchId(match.id);
 
       const matchDate = new Date(match.startTime);
       const goldDate = getETDateKey(matchDate);
@@ -1350,6 +1353,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         grading: grading ? {
           isMachineCorrect: grading.isMachineCorrect,
           postMortemAnalysis: grading.postMortemAnalysis,
+        } : null,
+        propTip: propTip ? {
+          playerName: propTip.playerName,
+          market: propTip.market,
+          line: propTip.line,
+          pick: propTip.pick,
+          odds: propTip.odds ?? null,
+          confidence: propTip.confidence ?? null,
+          rationale: propTip.rationale ?? null,
+          playerRecentAvg: propTip.playerRecentAvg ?? null,
+          result: propTip.result ?? null,
+          actualValue: propTip.actualValue ?? null,
         } : null,
         userResult,
         isGold,

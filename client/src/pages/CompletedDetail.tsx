@@ -65,6 +65,18 @@ interface CompletedDetailData {
     isMachineCorrect: boolean;
     postMortemAnalysis: string | null;
   } | null;
+  propTip: {
+    playerName: string;
+    market: string;
+    line: number;
+    pick: string;
+    odds: number | null;
+    confidence: number | null;
+    rationale: string | null;
+    playerRecentAvg: number | null;
+    result: string | null;
+    actualValue: number | null;
+  } | null;
   userResult?: {
     choice: string;
     wasCorrect: boolean;
@@ -267,7 +279,7 @@ export default function CompletedDetail() {
     );
   }
 
-  const { match, prediction, grading, userResult, isGold } = data;
+  const { match, prediction, grading, propTip, userResult, isGold } = data;
 
   return (
     <div className="container mx-auto py-8 px-4 max-w-3xl">
@@ -363,6 +375,69 @@ export default function CompletedDetail() {
               </div>
             )}
           </div>
+
+          {propTip && (
+            <div className="border-t border-border pt-6" data-testid="section-player-prop">
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase">
+                  Player Prop
+                </div>
+                {propTip.result && (
+                  <Badge
+                    className={
+                      propTip.result === "WON"
+                        ? "bg-green-500/20 text-green-400 border-green-500/30"
+                        : propTip.result === "LOST"
+                        ? "bg-destructive/20 text-destructive border-destructive/30"
+                        : "bg-muted text-muted-foreground"
+                    }
+                    data-testid="badge-prop-result"
+                  >
+                    {propTip.result === "WON" ? "HIT" : propTip.result === "LOST" ? "MISS" : propTip.result}
+                  </Badge>
+                )}
+              </div>
+              <div className="border-t border-border my-2" />
+              <div className="space-y-2 mt-3">
+                <div className="font-mono text-sm">
+                  <span className="text-foreground font-semibold">{propTip.playerName}</span>
+                  <span className="text-muted-foreground mx-2">—</span>
+                  <span className="text-muted-foreground">{propTip.market}</span>
+                  <span className="text-foreground ml-2 font-semibold">
+                    {propTip.pick} {propTip.line}
+                  </span>
+                </div>
+                {propTip.actualValue !== null && (
+                  <div className="font-mono text-xs text-muted-foreground">
+                    Actual:{" "}
+                    <span className={
+                      propTip.result === "WON" ? "text-green-400 font-semibold" :
+                      propTip.result === "LOST" ? "text-destructive font-semibold" :
+                      "text-foreground font-semibold"
+                    }>
+                      {propTip.actualValue}
+                    </span>
+                    {propTip.playerRecentAvg !== null && (
+                      <span className="ml-2">(Recent avg: {propTip.playerRecentAvg})</span>
+                    )}
+                  </div>
+                )}
+                {propTip.confidence !== null && (
+                  <div className="font-mono text-xs text-muted-foreground">
+                    Confidence: {propTip.confidence}%
+                    {propTip.odds !== null && (
+                      <span className="ml-2">· Odds: {propTip.odds > 0 ? '+' : ''}{propTip.odds}</span>
+                    )}
+                  </div>
+                )}
+                {propTip.rationale && (
+                  <div className="font-mono text-xs text-muted-foreground leading-relaxed">
+                    {propTip.rationale}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {spreadPred && (
             <div className="border-t border-border pt-6" data-testid="section-score-projection">
