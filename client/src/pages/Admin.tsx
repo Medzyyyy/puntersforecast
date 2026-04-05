@@ -65,6 +65,16 @@ interface VisitorStats {
   allTime: number;
 }
 
+interface RecentSignup {
+  id: string;
+  username: string | null;
+  email: string;
+  subscriptionStatus: string;
+  subscriptionTier: string | null;
+  country: string | null;
+  createdAt: string;
+}
+
 interface Achievement {
   id: string;
   name: string;
@@ -85,6 +95,7 @@ export default function Admin() {
   const [inviteRole, setInviteRole] = useState<"admin" | "moderator">("moderator");
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [arcadeConfirmUserId, setArcadeConfirmUserId] = useState<string | null>(null);
+  const [signupPeriod, setSignupPeriod] = useState<"today" | "week" | "month" | null>(null);
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin } = useAuth();
 
@@ -117,6 +128,17 @@ export default function Admin() {
     queryKey: ['/api/admin/stats/visitors'],
     refetchInterval: 60000,
     staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: recentSignups, isLoading: signupsLoading } = useQuery<RecentSignup[]>({
+    queryKey: ['/api/admin/recent-signups', signupPeriod],
+    queryFn: async () => {
+      const res = await apiRequest('GET', `/api/admin/recent-signups?period=${signupPeriod}`);
+      if (!res.ok) throw new Error('Failed');
+      return res.json();
+    },
+    enabled: !!signupPeriod,
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: achievements } = useQuery<Achievement[]>({
@@ -603,18 +625,21 @@ export default function Admin() {
                   <span className="text-xs font-mono text-muted-foreground uppercase">New Signups</span>
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground">Today</span>
-                    <span className="font-mono font-bold" data-testid="text-new-users-today">{stats?.newUsersToday ?? '—'}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground">This week</span>
-                    <span className="font-mono font-bold" data-testid="text-new-users-week">{stats?.newUsersThisWeek ?? '—'}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground">This month</span>
-                    <span className="font-mono font-bold" data-testid="text-new-users-month">{stats?.newUsersThisMonth ?? '—'}</span>
-                  </div>
+                  {(["today", "week", "month"] as const).map((p) => (
+                    <button
+                      key={p}
+                      className="w-full flex justify-between items-center hover-elevate rounded-sm px-1 -mx-1 cursor-pointer"
+                      onClick={() => setSignupPeriod(p)}
+                      data-testid={`button-signups-${p}`}
+                    >
+                      <span className="text-xs text-muted-foreground capitalize">
+                        {p === 'today' ? 'Today' : p === 'week' ? 'This week' : 'This month'}
+                      </span>
+                      <span className="font-mono font-bold" data-testid={`text-new-users-${p}`}>
+                        {p === 'today' ? (stats?.newUsersToday ?? '—') : p === 'week' ? (stats?.newUsersThisWeek ?? '—') : (stats?.newUsersThisMonth ?? '—')}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1515,6 +1540,47 @@ export default function Admin() {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    {/* Recent Signups Dialog */}
+    <Dialog open={!!signupPeriod} onOpenChange={(open) => { if (!open) setSignupPeriod(null); }}>
+      <DialogContent className="max-w-lg font-mono">
+        <DialogHeader>
+          <DialogTitle className="font-mono uppercase">
+            New Signups — {signupPeriod === 'today' ? 'Today' : signupPeriod === 'week' ? 'This Week' : 'This Month'}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="max-h-[60vh] overflow-y-auto space-y-1 pr-1">
+          {signupsLoading ? (
+            <div className="text-xs text-muted-foreground py-4 text-center">Loading...</div>
+          ) : !recentSignups?.length ? (
+            <div className="text-xs text-muted-foreground py-4 text-center">No signups in this period.</div>
+          ) : recentSignups.map((u) => (
+            <div key={u.id} className="border border-foreground/20 p-2 flex justify-between items-start gap-2" data-testid={`row-signup-${u.id}`}>
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate">{u.username ?? <span className="text-muted-foreground italic">no username</span>}</div>
+                <div className="text-xs text-muted-foreground truncate">{u.email}</div>
+                {u.country && <div className="text-xs text-muted-foreground">{u.country}</div>}
+              </div>
+              <div className="text-right shrink-0">
+                {u.subscriptionStatus !== 'free' ? (
+                  <span className="text-xs font-bold text-amber-500 uppercase">{u.subscriptionTier ?? u.subscriptionStatus}</span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Free</span>
+                )}
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {new Date(u.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {' '}
+                  {new Date(u.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="text-xs text-muted-foreground text-right pt-1">
+          {recentSignups?.length ?? 0} user{recentSignups?.length !== 1 ? 's' : ''}
+        </div>
+      </DialogContent>
+    </Dialog>
     </>
   );
 }

@@ -9301,6 +9301,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/admin/recent-signups?period=today|week|month — admin or moderator only
+  app.get('/api/admin/recent-signups', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      const period = (req.query.period as string) || 'today';
+      const now = new Date();
+      let cutoff: Date;
+      if (period === 'week') {
+        cutoff = new Date(now);
+        cutoff.setUTCDate(cutoff.getUTCDate() - 7);
+        cutoff.setUTCHours(0, 0, 0, 0);
+      } else if (period === 'month') {
+        cutoff = new Date(now);
+        cutoff.setUTCDate(cutoff.getUTCDate() - 30);
+        cutoff.setUTCHours(0, 0, 0, 0);
+      } else {
+        cutoff = new Date(now);
+        cutoff.setUTCHours(0, 0, 0, 0);
+      }
+      const rows = await db
+        .select({
+          id: users.id,
+          username: users.username,
+          email: users.email,
+          subscriptionStatus: users.subscriptionStatus,
+          subscriptionTier: users.subscriptionTier,
+          country: users.country,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(gte(users.createdAt, cutoff))
+        .orderBy(desc(users.createdAt))
+        .limit(200);
+      res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch recent signups' });
+    }
+  });
+
   // GET /api/admin/stats/visitors — admin or moderator only
   app.get('/api/admin/stats/visitors', async (req: any, res) => {
     try {

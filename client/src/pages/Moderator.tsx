@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, FileText, Activity, Users, Flag, Search, UserX, UserCheck, Inbox } from "lucide-react";
+import { Shield, Trash2, MessageSquare, FileText, Activity, Users, Flag, Search, UserX, UserCheck, Inbox, BarChart2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -101,6 +102,7 @@ export default function Moderator() {
   const [userSearchInput, setUserSearchInput] = useState("");
   const [banReason, setBanReason] = useState<Record<string, string>>({});
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
+  const [signupPeriod, setSignupPeriod] = useState<"today" | "week" | "month" | null>(null);
 
   const isMod = isModerator || isAdmin;
 
@@ -127,6 +129,26 @@ export default function Moderator() {
   const { data: activityStats } = useQuery<{ newUsersToday: number; newUsersThisWeek: number; newUsersThisMonth: number; totalUsers: number }>({
     queryKey: ['/api/admin/stats/activity'],
     enabled: isMod,
+  });
+
+  const { data: visitorStats } = useQuery<{ today: number; week: number; month: number; year: number; allTime: number }>({
+    queryKey: ['/api/admin/stats/visitors'],
+    enabled: isMod,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: recentSignups, isLoading: signupsLoading } = useQuery<{
+    id: string; username: string | null; email: string; subscriptionStatus: string;
+    subscriptionTier: string | null; country: string | null; createdAt: string;
+  }[]>({
+    queryKey: ['/api/admin/recent-signups', signupPeriod],
+    queryFn: async () => {
+      const res = await apiRequest('GET', `/api/admin/recent-signups?period=${signupPeriod}`);
+      if (!res.ok) throw new Error('Failed');
+      return res.json();
+    },
+    enabled: !!signupPeriod,
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: socialPosts, isLoading: socialLoading } = useQuery<SocialPost[]>({
@@ -424,43 +446,63 @@ export default function Moderator() {
 
         {/* Platform Activity (mod-only quick stats) */}
         {isMod && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="border border-foreground p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                <span className="text-xs font-mono text-muted-foreground uppercase">Live</span>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {/* Live */}
+              <div className="border border-foreground p-3">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Live</span>
+                </div>
+                <div className="text-xl font-mono font-bold" data-testid="text-mod-online-count">{liveOnlineCount}</div>
               </div>
-              <div className="text-xl font-mono font-bold" data-testid="text-mod-online-count">
-                {liveOnlineCount}
+              {/* Clickable signup counts */}
+              {([
+                { key: 'today', label: 'New Today', value: activityStats?.newUsersToday },
+                { key: 'week', label: 'This Week', value: activityStats?.newUsersThisWeek },
+                { key: 'month', label: 'This Month', value: activityStats?.newUsersThisMonth },
+              ] as const).map(({ key, label, value }) => (
+                <button
+                  key={key}
+                  className="border border-foreground p-3 text-left hover-elevate"
+                  onClick={() => setSignupPeriod(key)}
+                  data-testid={`button-mod-signups-${key}`}
+                >
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Users className="w-3 h-3 text-muted-foreground" />
+                    <span className="text-xs font-mono text-muted-foreground uppercase">{label}</span>
+                  </div>
+                  <div className="text-xl font-mono font-bold">{value ?? '—'}</div>
+                </button>
+              ))}
+              <div className="border border-foreground p-3">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <Users className="w-3 h-3 text-muted-foreground" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Total Users</span>
+                </div>
+                <div className="text-xl font-mono font-bold">{activityStats?.totalUsers ?? '—'}</div>
               </div>
             </div>
+            {/* Visitor counts row */}
             <div className="border border-foreground p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <Users className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs font-mono text-muted-foreground uppercase">New Today</span>
+              <div className="flex items-center gap-1.5 mb-2">
+                <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
               </div>
-              <div className="text-xl font-mono font-bold">{activityStats?.newUsersToday ?? '—'}</div>
-            </div>
-            <div className="border border-foreground p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <Activity className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs font-mono text-muted-foreground uppercase">This Week</span>
+              <div className="grid grid-cols-5 gap-2 text-center">
+                {[
+                  { label: 'Today', value: visitorStats?.today },
+                  { label: 'Week', value: visitorStats?.week },
+                  { label: 'Month', value: visitorStats?.month },
+                  { label: 'Year', value: visitorStats?.year },
+                  { label: 'All Time', value: visitorStats?.allTime },
+                ].map(({ label, value }) => (
+                  <div key={label}>
+                    <div className="text-xs text-muted-foreground mb-0.5">{label}</div>
+                    <div className="font-mono font-bold">{value ?? '—'}</div>
+                  </div>
+                ))}
               </div>
-              <div className="text-xl font-mono font-bold">{activityStats?.newUsersThisWeek ?? '—'}</div>
-            </div>
-            <div className="border border-foreground p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <Activity className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs font-mono text-muted-foreground uppercase">This Month</span>
-              </div>
-              <div className="text-xl font-mono font-bold">{activityStats?.newUsersThisMonth ?? '—'}</div>
-            </div>
-            <div className="border border-foreground p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <Users className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs font-mono text-muted-foreground uppercase">Total Users</span>
-              </div>
-              <div className="text-xl font-mono font-bold">{activityStats?.totalUsers ?? '—'}</div>
             </div>
           </div>
         )}
@@ -1280,6 +1322,47 @@ export default function Moderator() {
           </Card>
         )}
       </div>
+
+      {/* Recent Signups Dialog */}
+      <Dialog open={!!signupPeriod} onOpenChange={(open) => { if (!open) setSignupPeriod(null); }}>
+        <DialogContent className="max-w-lg font-mono">
+          <DialogHeader>
+            <DialogTitle className="font-mono uppercase">
+              New Signups — {signupPeriod === 'today' ? 'Today' : signupPeriod === 'week' ? 'This Week' : 'This Month'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-y-auto space-y-1 pr-1">
+            {signupsLoading ? (
+              <div className="text-xs text-muted-foreground py-4 text-center">Loading...</div>
+            ) : !recentSignups?.length ? (
+              <div className="text-xs text-muted-foreground py-4 text-center">No signups in this period.</div>
+            ) : recentSignups.map((u) => (
+              <div key={u.id} className="border border-foreground/20 p-2 flex justify-between items-start gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-sm truncate">{u.username ?? <span className="text-muted-foreground italic">no username</span>}</div>
+                  <div className="text-xs text-muted-foreground truncate">{u.email}</div>
+                  {u.country && <div className="text-xs text-muted-foreground">{u.country}</div>}
+                </div>
+                <div className="text-right shrink-0">
+                  {u.subscriptionStatus !== 'free' ? (
+                    <span className="text-xs font-bold text-amber-500 uppercase">{u.subscriptionTier ?? u.subscriptionStatus}</span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Free</span>
+                  )}
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    {new Date(u.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {' '}
+                    {new Date(u.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="text-xs text-muted-foreground text-right pt-1">
+            {recentSignups?.length ?? 0} user{recentSignups?.length !== 1 ? 's' : ''}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
