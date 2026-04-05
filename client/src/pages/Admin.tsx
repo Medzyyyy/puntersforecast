@@ -57,6 +57,14 @@ interface InstallStats {
   total: number;
 }
 
+interface VisitorStats {
+  today: number;
+  week: number;
+  month: number;
+  year: number;
+  allTime: number;
+}
+
 interface Achievement {
   id: string;
   name: string;
@@ -103,6 +111,12 @@ export default function Admin() {
   const { data: installStats } = useQuery<InstallStats>({
     queryKey: ['/api/admin/stats/installs'],
     refetchInterval: 60000,
+  });
+
+  const { data: visitorStats } = useQuery<VisitorStats>({
+    queryKey: ['/api/admin/stats/visitors'],
+    refetchInterval: 60000,
+    staleTime: 5 * 60 * 1000,
   });
 
   const { data: achievements } = useQuery<Achievement[]>({
@@ -622,6 +636,36 @@ export default function Admin() {
                   <div className="flex justify-between items-center border-t border-foreground/20 mt-1 pt-1">
                     <span className="text-xs text-muted-foreground">Total</span>
                     <span className="font-mono font-bold" data-testid="text-install-total">{installStats?.total ?? '—'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Total Visitors */}
+              <div className="border border-foreground p-4 sm:col-span-2 lg:col-span-3">
+                <div className="flex items-center gap-2 mb-3">
+                  <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+                </div>
+                <div className="grid grid-cols-5 gap-3 text-center">
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-1">Today</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-today">{visitorStats?.today ?? '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-1">This week</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-week">{visitorStats?.week ?? '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-1">This month</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-month">{visitorStats?.month ?? '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-1">This year</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-year">{visitorStats?.year ?? '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-1">All time</div>
+                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-alltime">{visitorStats?.allTime ?? '—'}</div>
                   </div>
                 </div>
               </div>

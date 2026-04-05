@@ -2,6 +2,7 @@ import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import path from "path";
 import fs from "fs";
+import { createHash } from "crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import rateLimit from "express-rate-limit";
 import session from "express-session";
@@ -20,7 +21,7 @@ import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./no
 import { generatePrediction } from "./prediction-engine";
 import { applyCalibratedProb } from "./services/ml/calibration";
 import { computeSeason } from "./services/ml/metrics";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, dailyChallenges, userDailyChallengeProgress, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
@@ -144,6 +145,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } else {
       res.status(404).end();
     }
+  });
+
+  // ── Visitor tracking middleware ────────────────────────────────────────────
+  // Records one row per unique hashed-IP per day; safe to call on every request
+  app.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const skip = req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.match(/\.(js|css|png|svg|ico|woff|mp3|json|txt|map)$/);
+    if (skip) return next();
+    try {
+      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
+      const today = new Date().toISOString().slice(0, 10);
+      const hash = createHash('sha256').update(rawIp + today).digest('hex');
+      db.insert(siteVisits).values({ date: today, visitorHash: hash }).onConflictDoNothing().catch(() => {});
+    } catch (_) {}
+    next();
   });
 
   // ── Rate limiting ──────────────────────────────────────────────────────────
@@ -9282,6 +9298,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(stats);
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch install stats' });
+    }
+  });
+
+  // GET /api/admin/stats/visitors — admin or moderator only
+  app.get('/api/admin/stats/visitors', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user || (!user.isAdmin && !user.isModerator)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const nDaysAgo = (n: number) => {
+        const d = new Date(now);
+        d.setDate(d.getDate() - n);
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      };
+      const [todayRow] = await db.select({ count: sql<number>`COUNT(*)` }).from(siteVisits).where(eq(siteVisits.date, todayStr));
+      const [weekRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits).where(gte(siteVisits.date, nDaysAgo(7)));
+      const [monthRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits).where(gte(siteVisits.date, nDaysAgo(30)));
+      const [yearRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits).where(gte(siteVisits.date, nDaysAgo(365)));
+      const [allTimeRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits);
+      res.json({
+        today: Number(todayRow?.count ?? 0),
+        week: Number(weekRow?.count ?? 0),
+        month: Number(monthRow?.count ?? 0),
+        year: Number(yearRow?.count ?? 0),
+        allTime: Number(allTimeRow?.count ?? 0),
+      });
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch visitor stats' });
     }
   });
 

@@ -1617,3 +1617,15 @@ export const systemSettings = pgTable("system_settings", {
 
 export type SystemSetting = typeof systemSettings.$inferSelect;
 export type InsertSystemSetting = typeof systemSettings.$inferInsert;
+
+// ── Site Visitor Tracking ──────────────────────────────────────────────────
+// One row per unique visitor (hashed IP) per day
+export const siteVisits = pgTable("site_visits", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  date: varchar("date", { length: 10 }).notNull(),
+  visitorHash: varchar("visitor_hash", { length: 64 }).notNull(),
+}, (table) => [
+  unique("site_visits_date_hash_uniq").on(table.date, table.visitorHash),
+]);
+
+export type SiteVisit = typeof siteVisits.$inferSelect;
