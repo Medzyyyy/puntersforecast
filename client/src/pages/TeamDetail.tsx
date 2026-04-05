@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft, TrendingUp, TrendingDown,
@@ -278,6 +279,7 @@ function StatCell({ label, value, sub, color }: { label: string; value: string; 
 export default function TeamDetail() {
   const [location] = useLocation();
   const teamName = decodeURIComponent(location.split('/analytics/team/')[1] || '');
+  const [showAllPlayers, setShowAllPlayers] = useState(false);
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
@@ -539,9 +541,10 @@ export default function TeamDetail() {
               </div>
             ) : (
               <div className="border border-border">
-                {playerData.players.map((player, idx) => {
+                {(showAllPlayers ? playerData.players : playerData.players.slice(0, 5)).map((player, idx) => {
                   const isInjured = player.status !== 'ACTIVE' && player.status !== 'active';
-                  const isLast = idx === playerData.players.length - 1;
+                  const visiblePlayers = showAllPlayers ? playerData.players : playerData.players.slice(0, 5);
+                  const isLast = idx === visiblePlayers.length - 1 && (showAllPlayers || playerData.players.length <= 5);
                   return (
                     <div
                       key={`${player.playerName}-${idx}`}
@@ -551,7 +554,7 @@ export default function TeamDetail() {
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div
                           className={`w-7 h-7 shrink-0 flex items-center justify-center border font-mono font-bold text-xs ${
-                            (player.importanceRating ?? 5) >= 8 ? 'border-red-500 text-red-500' :
+                            (player.importanceRating ?? 5) >= 8 ? 'border-green-500 text-green-500' :
                             (player.importanceRating ?? 5) >= 6 ? 'border-foreground text-foreground' :
                             'border-border text-muted-foreground'
                           }`}
@@ -578,7 +581,7 @@ export default function TeamDetail() {
                         <div className="text-right">
                           <div className="font-mono text-[10px] tracking-widest text-muted-foreground">IMPORTANCE</div>
                           <div className={`font-mono font-bold text-sm ${
-                            (player.importanceRating ?? 5) >= 8 ? 'text-red-500' :
+                            (player.importanceRating ?? 5) >= 8 ? 'text-green-500' :
                             (player.importanceRating ?? 5) >= 6 ? 'text-foreground' :
                             'text-muted-foreground'
                           }`}>
@@ -598,11 +601,29 @@ export default function TeamDetail() {
                     </div>
                   );
                 })}
-                <div className="border-t border-border px-4 py-3">
-                  <p className="font-mono text-[10px] tracking-wide text-muted-foreground leading-relaxed">
-                    Importance (1–10): 8+ franchise player · 6–7 key starter · 4–5 rotation · 1–3 bench. Injured players rated 7+ trigger automatic adjustments.
-                  </p>
-                </div>
+                {playerData.players.length > 5 && (
+                  <div className="border-t border-border px-4 py-3 flex items-center justify-between gap-4">
+                    <p className="font-mono text-[10px] tracking-wide text-muted-foreground leading-relaxed">
+                      Importance (1–10): 8+ franchise player · 6–7 key starter · 4–5 rotation · 1–3 bench. Injured players rated 7+ trigger automatic adjustments.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="font-mono text-xs shrink-0"
+                      onClick={() => setShowAllPlayers(v => !v)}
+                      data-testid="button-toggle-all-players"
+                    >
+                      {showAllPlayers ? 'Show Less' : `Show All ${playerData.players.length}`}
+                    </Button>
+                  </div>
+                )}
+                {playerData.players.length <= 5 && (
+                  <div className="border-t border-border px-4 py-3">
+                    <p className="font-mono text-[10px] tracking-wide text-muted-foreground leading-relaxed">
+                      Importance (1–10): 8+ franchise player · 6–7 key starter · 4–5 rotation · 1–3 bench. Injured players rated 7+ trigger automatic adjustments.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>

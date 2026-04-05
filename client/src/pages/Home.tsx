@@ -41,19 +41,34 @@ function PickReviewList({ picks, leagueFilter, onRowClick }: {
   leagueFilter: LeagueFilter;
   onRowClick: (matchId: string) => void;
 }) {
+  const [showAll, setShowAll] = useState(false);
+
   const filtered = leagueFilter === 'ALL'
     ? picks
     : picks.filter(p => p.match.league === leagueFilter);
 
   if (filtered.length === 0) return null;
 
+  const visible = showAll ? filtered : filtered.slice(0, 2);
+
   return (
     <div className="max-w-2xl mx-auto px-4 pb-8" data-testid="section-pick-review">
-      <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase mb-3">
-        Your Picks Today
+      <div className="flex items-center justify-between mb-3">
+        <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase">
+          Your Picks Today
+        </div>
+        {filtered.length > 2 && (
+          <button
+            onClick={() => setShowAll(v => !v)}
+            className="font-mono text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+            data-testid="button-toggle-all-picks"
+          >
+            {showAll ? 'Show Less' : `Show All (${filtered.length})`}
+          </button>
+        )}
       </div>
       <div className="space-y-1">
-        {filtered.map((row) => {
+        {visible.map((row) => {
           const machineTeam = row.machinePick === 'HOME'
             ? row.match.homeTeam
             : row.machinePick === 'AWAY'
