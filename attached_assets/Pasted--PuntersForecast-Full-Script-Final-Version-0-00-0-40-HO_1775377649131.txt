@@ -1,0 +1,308 @@
+🎬 PuntersForecast — Full Script (Final Version)
+[0:00 – 0:40] HOOK
+
+"What if being wrong enough times… makes you right?"
+
+Pause
+
+"I built something to test that."
+
+Beat
+
+"Five sports. Every prediction public. Every mistake recorded."
+
+Pause
+
+"And something strange started happening."
+
+Long pause
+
+"Almost nobody has seen this yet."
+
+[0:40 – 1:50] SETUP
+
+"People are pretty bad at admitting they don’t know something."
+
+Pause
+
+"Especially when there’s a clear result."
+
+Beat
+
+"Sports is a good example of that."
+
+"Everyone has an opinion. Everyone has a system. Everyone thinks they know who’s going to win."
+
+Pause
+
+"Most of the time… they’re wrong."
+
+Beat
+
+"And then afterwards, they explain it in a way that makes it sound like they were almost right."
+
+Pause
+
+"But no one really keeps track of that."
+
+"Not properly."
+
+Slightly quieter
+
+"So I built something that does."
+
+Pause
+
+"A system that logs every prediction… and every result."
+
+Beat
+
+"Even when it’s wrong."
+
+Pause
+
+"Especially when it’s wrong."
+
+[1:50 – 2:20] ADMISSION
+
+"This is my first video."
+
+"There’s a good chance it never gets posted… I might just be talking to no one right now."
+
+Small pause
+
+"But I wanted to put it out there anyway."
+
+Pause
+
+"The app I’m about to show you… is still in beta."
+
+Pause
+
+"So if you’re watching this, you’re probably one of the first people seeing it."
+
+Look at camera
+
+"And I appreciate that."
+
+[2:20 – 3:10] FIRST LOOK
+
+"This is it. PuntersForecast."
+
+"Each day, it generates predictions across NBA, EPL, NFL, MLB, AFL."
+
+"When you open it, it shows you one."
+
+Pause
+
+"Just to be upfront… this started with the NBA."
+
+"That’s where most of the data is right now."
+
+Beat
+
+"The other sports are there… but the NBA is where it’s been running the longest."
+
+Pause
+
+"Which makes it more interesting… because you can start to see it learn over time."
+
+[3:10 – 4:00] THE PICK
+
+"The interaction is simple."
+
+Pause
+
+"Under each prediction, you’ll see how many times the machine has backed that team…"
+
+"and how many times that decision was right."
+
+Beat
+
+"That’s it."
+
+"No confidence scores. No percentages dressed up to sound more certain than they are."
+
+Click
+
+"You choose whether you agree or disagree."
+
+Pause
+
+"And once you answer, it shows what everyone else picked."
+
+Beat
+
+"But only once there’s enough data."
+
+"There’s a minimum — around ten people."
+
+Small pause
+
+"Otherwise it doesn’t show anything… because it wouldn’t mean much."
+
+Pause
+
+"If you’re right, you earn a star."
+
+"And over time, that builds your record."
+
+[4:00 – 4:40] DEEP DIVE
+
+"Each prediction has a breakdown."
+
+"Head-to-head history. A written explanation. Supporting data."
+
+Pause
+
+"You can look at the same information it used…"
+
+Beat
+
+"and decide for yourself."
+
+[4:40 – 5:20] SOCIAL (NO USERS YET)
+
+"There’s also a social side to it."
+
+Pause
+
+"Right now though… there aren’t really any users yet."
+
+Small beat
+
+"So there’s not much to see."
+
+Pause
+
+"Which is fine."
+
+"This is still the very beginning."
+
+[5:20 – 6:00] LEADERBOARD
+
+"There’s a leaderboard."
+
+Pause
+
+"At the moment, it’s pretty empty."
+
+Beat
+
+"Which means if you get in early…"
+
+"you’re starting from zero, like everything else."
+
+[6:00 – 6:50] RECORD
+
+"Most systems don’t show when they’re wrong."
+
+Pause
+
+"This one does."
+
+"Everything is tracked."
+
+Beat
+
+"Every result… whether it worked or not."
+
+Pause
+
+"And when it’s wrong…"
+
+Beat
+
+"it adjusts."
+
+Pause
+
+"Just a little, each time."
+
+[6:50 – 7:10] THE GAME
+
+"There’s also a basketball game in here."
+
+Pause
+
+"Just a leaderboard. No stakes."
+
+Pause
+
+"Something to do while you’re waiting."
+
+Beat
+
+"You can try beat my score."
+
+[7:10 – 7:50] HONEST PART
+
+"I don’t know if this is going to work."
+
+Pause
+
+"Honestly."
+
+Beat
+
+"But it’s improving over time."
+
+Pause
+
+"And being able to watch that happen…"
+
+Beat
+
+"is actually pretty interesting."
+
+[7:50 – 9:00] CLOSER (FINAL VERSION)
+
+"I opened this video with a question."
+
+Pause
+
+"What if the only thing standing between wrong and right… is time?"
+
+Long pause
+
+"I still don’t know the answer."
+
+Beat
+
+"But when it comes to predictions… decisions… things we try to figure out—"
+
+Pause
+
+"we usually decide too quickly."
+
+Beat
+
+"We call something wrong… based on what we know right now."
+
+Pause
+
+"And sometimes… that changes."
+
+Long pause
+
+"So…"
+
+Look at camera
+
+"how many times have you been wrong…"
+
+Pause
+
+"when really… you just didn’t have the full picture yet?"
+
+[9:00 – END] THANK YOU
+
+"If you’re watching this… thanks."
+
+Pause
+
+"Especially if you made it this far."
+
+Pause
+
+"It means a lot."
