@@ -31,6 +31,44 @@ export const DEFAULT_WEIGHTS = {
 };
 
 /**
+ * Per-league ML thresholds and learning behaviour.
+ *
+ * minTrainSamples  — minimum graded games before retraining replaces defaults.
+ *                    Set to ~8% of a full season's game count so every league
+ *                    starts learning well before the season ends.
+ *
+ * minCalibrationSamples — minimum samples before the isotonic calibration curve
+ *                         is replaced. ~15% of season games.
+ *
+ * smoothingAlpha   — how much of the newly learned weights to trust vs the
+ *                    stable defaults (0 = all defaults, 1 = all learned).
+ *                    Smaller leagues get a lower alpha so early corrections
+ *                    are more conservative while the dataset is thin.
+ *
+ * seasonGames      — approximate total games in a full regular season.
+ *                    Used only for documentation / future auto-scaling.
+ */
+export interface LeagueMLConfig {
+  minTrainSamples: number;
+  minCalibrationSamples: number;
+  smoothingAlpha: number;
+  seasonGames: number;
+}
+
+export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
+  NBA: { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 1230 },
+  EPL: { minTrainSamples:  40, minCalibrationSamples:  80, smoothingAlpha: 0.65, seasonGames:  380 },
+  MLB: { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 2430 },
+  NFL: { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  272 },
+  AFL: { minTrainSamples:  25, minCalibrationSamples:  50, smoothingAlpha: 0.55, seasonGames:  198 },
+};
+
+/** Returns the config for the given league, falling back to NBA defaults. */
+export function getLeagueMLConfig(league: string): LeagueMLConfig {
+  return LEAGUE_ML_CONFIG[league] ?? LEAGUE_ML_CONFIG['NBA'];
+}
+
+/**
  * Save learned weights to database
  * 
  * @param weights - Learned model weights
@@ -70,16 +108,19 @@ export async function saveLearnedWeights(
 }
 
 /**
- * Get learned weights for current season
+ * Get learned weights for current season.
  * Falls back to default weights if:
  * - No learned weights exist
- * - Sample count below threshold
+ * - Sample count is below the league-specific minimum threshold
  * - Database error
- * 
- * @param season - Season identifier
+ *
+ * @param season - Season identifier (e.g. "2024-25")
+ * @param league - League identifier used to determine the per-league minimum
+ *                 sample threshold (defaults to 'NBA' if not provided).
  * @returns Normalized weights (sum to 1.0)
  */
-export async function getActiveWeights(season: string): Promise<Record<string, number>> {
+export async function getActiveWeights(season: string, league = 'NBA'): Promise<Record<string, number>> {
+  const minSamples = getLeagueMLConfig(league).minTrainSamples;
   try {
     // Fetch latest learned weights for this season
     const result = await db
@@ -99,9 +140,9 @@ export async function getActiveWeights(season: string): Promise<Record<string, n
     
     const record = result[0];
     
-    // Check sample threshold
-    if (record.trainedOn < MIN_SAMPLES_FOR_LEARNED_WEIGHTS) {
-      console.log(`[WEIGHT MANAGER] Insufficient samples (${record.trainedOn} < ${MIN_SAMPLES_FOR_LEARNED_WEIGHTS}), using defaults`);
+    // Check league-specific sample threshold
+    if (record.trainedOn < minSamples) {
+      console.log(`[WEIGHT MANAGER] Insufficient samples for ${league} (${record.trainedOn} < ${minSamples}), using defaults`);
       return DEFAULT_WEIGHTS;
     }
     
@@ -109,7 +150,7 @@ export async function getActiveWeights(season: string): Promise<Record<string, n
     const modelWeights = record.coef as unknown as ModelWeights;
     const normalizedWeights = coefficientsToWeights(modelWeights.coefficients);
     
-    console.log(`[WEIGHT MANAGER] Using learned weights (${record.trainedOn} samples):`, normalizedWeights);
+    console.log(`[WEIGHT MANAGER] Using learned weights for ${league} (${record.trainedOn} samples):`, normalizedWeights);
     
     return normalizedWeights;
   } catch (error) {

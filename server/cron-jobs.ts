@@ -10,6 +10,7 @@ import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/sch
 import { computeDailyMetrics } from "./services/ml/metrics";
 import { trainAndSaveIsotonic } from "./services/ml/calibration";
 import { trainAllModels } from "./services/ml/trainer";
+import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
 
 // Helper function to get today's date in ET timezone for gold lottery
 // Returns a normalized UTC date key based on ET's calendar date
@@ -531,14 +532,20 @@ async function runMLMetricsAndCalibration() {
     
     // Compute and store daily metrics (Brier Score, Log Loss)
     await computeDailyMetrics(modelVersion, season, dateISO);
+
+    // Calibration pools predictions from all leagues, so use the smallest
+    // per-league minCalibrationSamples as the combined threshold. This lets
+    // calibration activate as soon as the cross-league pool is meaningful
+    // for every sport — not just NBA. Defaults to 80 if config is missing.
+    const minCalibSamples = Math.min(
+      ...Object.values(LEAGUE_ML_CONFIG).map(c => c.minCalibrationSamples)
+    );
     
-    // Train isotonic calibration for v2.0 if we have enough samples (200+)
-    const trained = await trainAndSaveIsotonic(modelVersion, season, 200);
-    
+    const trained = await trainAndSaveIsotonic(modelVersion, season, minCalibSamples);
     if (trained) {
       console.log(`[CRON] Successfully trained calibration model for ${season}`);
     } else {
-      console.log(`[CRON] Insufficient data for v2.0 calibration training (need 200+ samples)`);
+      console.log(`[CRON] Insufficient data for v2.0 calibration training (need ${minCalibSamples}+ samples)`);
     }
 
     // Train v3.0-analytics (ELO-derived) isotonic calibration — lower threshold since it's newer

@@ -18,10 +18,8 @@ import { matches, predictions } from "@shared/schema";
 import { eq, and, isNotNull, inArray } from "drizzle-orm";
 import { extractEnhancedFeatures } from "./feature-extraction";
 import { trainLogisticRegression, type TrainingExample } from "./logistic-regression";
-import { saveLearnedWeights, getSeasonFromDate, smoothWeights } from "./weight-manager";
+import { saveLearnedWeights, getSeasonFromDate, smoothWeights, getLeagueMLConfig } from "./weight-manager";
 import { calculateWinProbability } from "../../analytics-engine";
-
-const MIN_TRAINING_SAMPLES = 100;
 
 /**
  * Reconstruct features from historical match
@@ -81,8 +79,13 @@ async function reconstructFeatures(match: any): Promise<TrainingExample | null> 
  * @returns Training success status
  */
 export async function trainModelForSeason(league: string, season: string): Promise<boolean> {
+  const leagueConfig = getLeagueMLConfig(league);
+  const minSamples = leagueConfig.minTrainSamples;
+  const smoothingAlpha = leagueConfig.smoothingAlpha;
+
   console.log(`[TRAINER] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
   console.log(`[TRAINER] Starting training for ${league} ${season}`);
+  console.log(`[TRAINER] Config: minSamples=${minSamples}, smoothingAlpha=${smoothingAlpha} (season≈${leagueConfig.seasonGames} games)`);
   console.log(`[TRAINER] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
   
   try {
@@ -109,8 +112,8 @@ export async function trainModelForSeason(league: string, season: string): Promi
     
     console.log(`[TRAINER] Found ${seasonMatches.length} completed matches for ${league} ${season}`);
     
-    if (seasonMatches.length < MIN_TRAINING_SAMPLES) {
-      console.log(`[TRAINER] ⚠️  Insufficient data (${seasonMatches.length} < ${MIN_TRAINING_SAMPLES})`);
+    if (seasonMatches.length < minSamples) {
+      console.log(`[TRAINER] ⚠️  Insufficient data (${seasonMatches.length} < ${minSamples} for ${league})`);
       console.log(`[TRAINER] Keeping default weights until more data available`);
       return false;
     }
@@ -128,7 +131,7 @@ export async function trainModelForSeason(league: string, season: string): Promi
     
     console.log(`[TRAINER] Successfully extracted ${trainingExamples.length} training examples`);
     
-    if (trainingExamples.length < MIN_TRAINING_SAMPLES) {
+    if (trainingExamples.length < minSamples) {
       console.log(`[TRAINER] ⚠️  Too few valid examples after feature extraction`);
       return false;
     }
@@ -157,14 +160,15 @@ export async function trainModelForSeason(league: string, season: string): Promi
       useEnhancedFeatures: hasPlayerStats && playerStatsPct >= 20, // Use enhanced features if at least 20% have player stats
     });
     
-    // Apply smoothing to prevent overfitting
+    // Apply smoothing to prevent overfitting.
+    // Alpha is league-specific: smaller leagues blend more conservatively with defaults.
     const normalizedWeights = await import("./logistic-regression").then(m => 
       m.coefficientsToWeights(weights.coefficients)
     );
-    const smoothedWeights = smoothWeights(normalizedWeights, 0.7); // 70% learned, 30% default
+    const smoothedWeights = smoothWeights(normalizedWeights, smoothingAlpha);
     
     console.log(`[TRAINER] Raw learned weights:`, normalizedWeights);
-    console.log(`[TRAINER] Smoothed weights (70% learned, 30% default):`, smoothedWeights);
+    console.log(`[TRAINER] Smoothed weights (${Math.round(smoothingAlpha * 100)}% learned, ${Math.round((1 - smoothingAlpha) * 100)}% default):`, smoothedWeights);
     
     // Convert back to ModelWeights format for storage
     const finalWeights = {

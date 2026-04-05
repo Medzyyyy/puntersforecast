@@ -35,7 +35,7 @@ import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manage
 
 // Helper to compute live factor weights for a match
 // Uses learned weights from ML training pipeline when available
-async function getFactorWeightsForMatch(matchDate: Date): Promise<{
+async function getFactorWeightsForMatch(matchDate: Date, league = 'NBA'): Promise<{
   elo: number;
   teamStats: number;
   injuries: number;
@@ -44,7 +44,7 @@ async function getFactorWeightsForMatch(matchDate: Date): Promise<{
 }> {
   try {
     const season = getSeasonFromDate(matchDate);
-    const weights = await getActiveWeights(season);
+    const weights = await getActiveWeights(season, league);
     
     // Check if we have trained weights (non-default values indicate training)
     const hasTrainedWeights = weights.elo !== 0.40 || weights.teamStats !== 0.25 || weights.injuries !== 0.20;
@@ -528,7 +528,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userId ? storage.getUserPickForMatch(userId, match.id) : Promise.resolve(null),
         userId ? storage.getDailyGold(todayUTC) : Promise.resolve(null),
         userId ? storage.getUser(userId) : Promise.resolve(null),
-        getFactorWeightsForMatch(match.startTime),
+        getFactorWeightsForMatch(match.startTime, match.league),
         db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1),
         getCommunityStatsWithAuth(match.id),
       ]);
@@ -647,7 +647,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         storage.getTeam(randomMatch.awayTeamId),
         userId ? storage.getDailyGold(todayUTC) : Promise.resolve(null),
         userId ? storage.getUser(userId) : Promise.resolve(null),
-        getFactorWeightsForMatch(randomMatch.startTime),
+        getFactorWeightsForMatch(randomMatch.startTime, randomMatch.league),
         db.select().from(systemSettings).where(eq(systemSettings.key, 'confidence_public')).limit(1),
         getCommunityStatsWithAuth(randomMatch.id),
       ]);
