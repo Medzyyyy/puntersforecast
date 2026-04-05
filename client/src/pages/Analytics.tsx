@@ -571,8 +571,27 @@ function AILinesSection() {
           <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">AI LINES</h2>
         </div>
         <Card className="border-2 border-foreground rounded-none">
-          <CardContent className="p-6">
-            <div className="text-center text-muted-foreground font-mono">Loading AI Lines...</div>
+          <CardContent className="p-0">
+            <div className="animate-pulse">
+              <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="p-4 flex flex-col gap-2">
+                    <div className="h-2 w-16 bg-muted rounded" />
+                    <div className="h-6 w-12 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="flex items-center gap-4 px-4 py-4 border-b border-border last:border-b-0">
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-40 bg-muted rounded" />
+                    <div className="h-2 w-28 bg-muted rounded" />
+                  </div>
+                  <div className="h-4 w-16 bg-muted rounded" />
+                  <div className="h-4 w-10 bg-muted rounded" />
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -1270,7 +1289,7 @@ function AnalyticsContent() {
   const { data: bySportData } = useQuery<{ bySport: SportStreak[] }>({
     queryKey: ['/api/machine/stats/by-sport'],
     refetchInterval: 60000,
-    staleTime: 1000 * 60 * 1, // 1 minute
+    staleTime: 1000 * 60 * 3, // 3 minutes
   });
   const sportStreaks = bySportData?.bySport.filter(s => s.totalGraded > 0) ?? [];
   const SPORT_ORDER_ANALYTICS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
