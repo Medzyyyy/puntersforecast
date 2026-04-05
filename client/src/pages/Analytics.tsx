@@ -1347,6 +1347,38 @@ function AnalyticsContent() {
       league: string;
     }>;
   }
+  interface H2HEloData {
+    hasData: boolean;
+    currentElo?: number;
+    rank?: number | null;
+    totalTeams?: number;
+    eloChange7d?: number;
+    trend?: 'rising' | 'falling' | 'stable';
+  }
+  interface H2HTeamDetail {
+    team: { id: string; name: string; league: string };
+    recentMatches: Array<{
+      matchId: string;
+      date: string;
+      opponent: string;
+      wasHome: boolean;
+      score: string;
+      machineResult: string;
+      machinePick: string;
+    }>;
+    scoringBreakdown: {
+      rawNetStrength: number;
+      weightedNetStrength: string;
+      avgConfidence: string;
+      totalSampleSize: number;
+      validationCount: number;
+    };
+    memories: unknown[];
+    validationHistory: unknown[];
+  }
+
+  const h2hEnabled = !!(teamA && teamB && teamA !== teamB);
+
   const { data: h2hData, isLoading: h2hLoading } = useQuery<H2HData>({
     queryKey: ['/api/analytics/h2h', teamA, teamB],
     queryFn: async () => {
@@ -1354,7 +1386,27 @@ function AnalyticsContent() {
       if (!res.ok) throw new Error('Failed to fetch H2H data');
       return res.json();
     },
-    enabled: !!(teamA && teamB && teamA !== teamB),
+    enabled: h2hEnabled,
+    staleTime: 1000 * 60 * 5,
+  });
+  const { data: teamAElo } = useQuery<H2HEloData>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamA)}/elo`],
+    enabled: h2hEnabled,
+    staleTime: 1000 * 60 * 5,
+  });
+  const { data: teamBElo } = useQuery<H2HEloData>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamB)}/elo`],
+    enabled: h2hEnabled,
+    staleTime: 1000 * 60 * 5,
+  });
+  const { data: teamADetail } = useQuery<H2HTeamDetail>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamA)}`],
+    enabled: h2hEnabled,
+    staleTime: 1000 * 60 * 5,
+  });
+  const { data: teamBDetail } = useQuery<H2HTeamDetail>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamB)}`],
+    enabled: h2hEnabled,
     staleTime: 1000 * 60 * 5,
   });
 
@@ -1739,133 +1791,242 @@ function AnalyticsContent() {
                 </div>
               </div>
 
-              {/* Results */}
+              {/* Deep Dive Comparison */}
               {teamA && teamB && teamA !== teamB && (() => {
                 const teamAData = analytics.teamRankings.find(t => t.teamName === teamA);
                 const teamBData = analytics.teamRankings.find(t => t.teamName === teamB);
                 if (!teamAData || !teamBData) return null;
 
-                const eloTotal = teamAData.eloRating + teamBData.eloRating;
-                const eloWinner = teamAData.eloRating > teamBData.eloRating ? 'A' : teamBData.eloRating > teamAData.eloRating ? 'B' : 'TIE';
-                const eloDiff = Math.abs(teamAData.eloRating - teamBData.eloRating);
-
-                const teamAWins = teamAData.wins;
-                const teamBWins = teamBData.wins;
-                const winPctA = teamAData.wins + teamAData.losses > 0 ? teamAData.wins / (teamAData.wins + teamAData.losses) : 0;
-                const winPctB = teamBData.wins + teamBData.losses > 0 ? teamBData.wins / (teamBData.wins + teamBData.losses) : 0;
-
-                const SplitBar = ({ a, b }: { a: number; b: number }) => {
+                // ── helpers ──────────────────────────────────────────────
+                const Bar = ({ a, b }: { a: number; b: number }) => {
                   const total = a + b;
-                  if (total === 0) return <div className="w-full h-1.5 bg-border" />;
+                  if (total === 0) return <div className="w-full h-2 bg-border" />;
                   return (
-                    <div className="flex w-full h-1.5 gap-px">
+                    <div className="flex w-full h-2 gap-px">
                       <div className="h-full bg-sky-500 transition-all" style={{ width: `${(a / total) * 100}%` }} />
                       <div className="h-full bg-amber-500 transition-all" style={{ width: `${(b / total) * 100}%` }} />
                     </div>
                   );
                 };
 
+                const Row = ({ labelA, center, labelB, bold }: {
+                  labelA: string; center: string; labelB: string; bold?: boolean;
+                }) => (
+                  <div className="flex items-center justify-between gap-2 py-2 border-b border-border last:border-0">
+                    <span className={`font-mono text-xs ${bold ? 'font-bold' : 'text-muted-foreground'} text-left flex-1`}>{labelA}</span>
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
+                    <span className={`font-mono text-xs ${bold ? 'font-bold' : 'text-muted-foreground'} text-right flex-1`}>{labelB}</span>
+                  </div>
+                );
+
+                const BarRow = ({ a, b, aLabel, bLabel, center }: {
+                  a: number; b: number; aLabel: string; bLabel: string; center: string;
+                }) => (
+                  <div className="py-2 border-b border-border last:border-0 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`font-mono text-xs font-bold text-left flex-1 ${a >= b ? 'text-sky-500' : 'text-muted-foreground'}`}>{aLabel}</span>
+                      <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
+                      <span className={`font-mono text-xs font-bold text-right flex-1 ${b > a ? 'text-amber-500' : 'text-muted-foreground'}`}>{bLabel}</span>
+                    </div>
+                    <Bar a={a} b={b} />
+                  </div>
+                );
+
+                const winPctA = teamAData.wins + teamAData.losses > 0 ? teamAData.wins / (teamAData.wins + teamAData.losses) : 0;
+                const winPctB = teamBData.wins + teamBData.losses > 0 ? teamBData.wins / (teamBData.wins + teamBData.losses) : 0;
+                const eloWinner = teamAData.eloRating > teamBData.eloRating ? 'A' : teamBData.eloRating > teamAData.eloRating ? 'B' : 'TIE';
+                const eloDiff = Math.abs(teamAData.eloRating - teamBData.eloRating);
+
+                // machine accuracy from detail data
+                const calcAccuracy = (detail?: H2HTeamDetail) => {
+                  if (!detail) return null;
+                  const graded = detail.recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');
+                  const correct = graded.filter(m => m.machineResult === 'CORRECT').length;
+                  return graded.length > 0 ? { pct: Math.round((correct / graded.length) * 100), correct, total: graded.length } : null;
+                };
+                const accA = calcAccuracy(teamADetail);
+                const accB = calcAccuracy(teamBDetail);
+
+                // recent form from detail data
+                const getForm = (detail?: H2HTeamDetail) => {
+                  if (!detail) return [];
+                  return detail.recentMatches.slice(0, 5).map(m => {
+                    const parts = m.score.split('-').map(s => parseInt(s.trim(), 10));
+                    if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) return '?';
+                    const [h, a] = parts;
+                    const teamScore = m.wasHome ? h : a;
+                    const oppScore = m.wasHome ? a : h;
+                    if (teamScore > oppScore) return 'W';
+                    if (teamScore < oppScore) return 'L';
+                    return 'D';
+                  });
+                };
+                const formA = getForm(teamADetail);
+                const formB = getForm(teamBDetail);
+
+                const FormBlocks = ({ form }: { form: string[] }) => (
+                  <div className="flex gap-0.5">
+                    {form.length === 0
+                      ? <span className="font-mono text-[10px] text-muted-foreground">—</span>
+                      : form.map((r, i) => (
+                        <div
+                          key={i}
+                          className={`w-5 h-5 flex items-center justify-center font-mono text-[10px] font-bold ${
+                            r === 'W' ? 'bg-green-500 text-white' :
+                            r === 'L' ? 'bg-red-500 text-white' :
+                            r === 'D' ? 'bg-muted text-muted-foreground' :
+                            'bg-muted text-muted-foreground'
+                          }`}
+                        >{r}</div>
+                      ))}
+                  </div>
+                );
+
                 return (
-                  <div className="space-y-4">
-                    {/* Team name header */}
-                    <div className="flex justify-between items-center">
-                      <span className="font-mono text-sm font-bold text-sky-500" data-testid="h2h-team-a-name">{teamA.split(' ').pop()}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">VS</span>
-                      <span className="font-mono text-sm font-bold text-amber-500" data-testid="h2h-team-b-name">{teamB.split(' ').pop()}</span>
-                    </div>
+                  <div className="space-y-0">
 
-                    {/* ELO Rating */}
-                    <div>
-                      <div className="flex justify-between mb-1">
-                        <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-sky-500' : 'text-muted-foreground'}`} data-testid="h2h-elo-a">{teamAData.eloRating}</span>
-                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">ELO RATING</span>
-                        <span className={`font-mono text-xs font-bold ${eloWinner === 'B' ? 'text-amber-500' : 'text-muted-foreground'}`} data-testid="h2h-elo-b">{teamBData.eloRating}</span>
+                    {/* ── Team header ── */}
+                    <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
+                      <div className="flex-1">
+                        <Link href={`/analytics/team/${encodeURIComponent(teamA)}`} className="font-mono font-bold text-sm text-sky-500 hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA}</Link>
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamAData.league}</div>
                       </div>
-                      <SplitBar a={teamAData.eloRating} b={teamBData.eloRating} />
-                    </div>
-
-                    {/* Win % */}
-                    <div>
-                      <div className="flex justify-between mb-1">
-                        <span className={`font-mono text-xs font-bold ${winPctA >= winPctB ? 'text-sky-500' : 'text-muted-foreground'}`} data-testid="h2h-winpct-a">{Math.round(winPctA * 100)}%</span>
-                        <span className="font-mono text-[10px] text-muted-foreground tracking-widest">WIN %</span>
-                        <span className={`font-mono text-xs font-bold ${winPctB > winPctA ? 'text-amber-500' : 'text-muted-foreground'}`} data-testid="h2h-winpct-b">{Math.round(winPctB * 100)}%</span>
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">VS</span>
+                      <div className="flex-1 text-right">
+                        <Link href={`/analytics/team/${encodeURIComponent(teamB)}`} className="font-mono font-bold text-sm text-amber-500 hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB}</Link>
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamBData.league}</div>
                       </div>
-                      <SplitBar a={winPctA * 100} b={winPctB * 100} />
                     </div>
 
-                    {/* W-L Record */}
-                    <div className="flex justify-between">
-                      <span className="font-mono text-xs text-muted-foreground">{teamAData.record}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">RECORD</span>
-                      <span className="font-mono text-xs text-muted-foreground">{teamBData.record}</span>
+                    {/* ── 01 ELO POWER RATING ── */}
+                    <div className="pt-3 pb-1">
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">01 · ELO POWER RATING</div>
+                      <div className="space-y-0">
+                        <BarRow
+                          a={teamAData.eloRating}
+                          b={teamBData.eloRating}
+                          aLabel={String(teamAData.eloRating)}
+                          bLabel={String(teamBData.eloRating)}
+                          center="ELO"
+                        />
+                        {(teamAElo?.rank || teamBElo?.rank) && (
+                          <Row
+                            labelA={teamAElo?.rank ? `#${teamAElo.rank} of ${teamAElo.totalTeams}` : '—'}
+                            center="LEAGUE RANK"
+                            labelB={teamBElo?.rank ? `#${teamBElo.rank} of ${teamBElo.totalTeams}` : '—'}
+                          />
+                        )}
+                        <Row
+                          labelA={`${teamAData.eloChange > 0 ? '+' : ''}${teamAData.eloChange}`}
+                          center="ELO TREND"
+                          labelB={`${teamBData.eloChange > 0 ? '+' : ''}${teamBData.eloChange}`}
+                        />
+                        <div className="py-2 text-center border-b border-border">
+                          {eloWinner === 'TIE' ? (
+                            <span className="font-mono text-xs text-muted-foreground">EVENLY MATCHED</span>
+                          ) : (
+                            <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-sky-500' : 'text-amber-500'}`}>
+                              {eloWinner === 'A' ? teamA : teamB} +{eloDiff} ELO ADVANTAGE
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    {/* ELO change */}
-                    <div className="flex justify-between">
-                      <span className={`font-mono text-xs ${teamAData.eloChange > 0 ? 'text-green-500' : teamAData.eloChange < 0 ? 'text-red-500' : 'text-muted-foreground'}`}>
-                        {teamAData.eloChange > 0 ? '+' : ''}{teamAData.eloChange}
-                      </span>
-                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest">ELO TREND</span>
-                      <span className={`font-mono text-xs ${teamBData.eloChange > 0 ? 'text-green-500' : teamBData.eloChange < 0 ? 'text-red-500' : 'text-muted-foreground'}`}>
-                        {teamBData.eloChange > 0 ? '+' : ''}{teamBData.eloChange}
-                      </span>
+                    {/* ── 02 SEASON RECORD ── */}
+                    <div className="pt-3 pb-1">
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">02 · SEASON RECORD</div>
+                      <div className="space-y-0">
+                        <BarRow
+                          a={winPctA * 100}
+                          b={winPctB * 100}
+                          aLabel={`${Math.round(winPctA * 100)}%`}
+                          bLabel={`${Math.round(winPctB * 100)}%`}
+                          center="WIN %"
+                        />
+                        <Row labelA={teamAData.record} center="W–L RECORD" labelB={teamBData.record} />
+                      </div>
                     </div>
 
-                    {/* Power advantage summary */}
-                    <div className="border-t border-border pt-3 text-center">
-                      <div className="font-mono text-[10px] text-muted-foreground mb-1 tracking-widest">POWER ADVANTAGE</div>
-                      {eloWinner === 'TIE' ? (
-                        <div className="font-mono text-sm font-bold text-muted-foreground">EVENLY MATCHED</div>
-                      ) : (
-                        <div className={`font-mono text-sm font-bold ${eloWinner === 'A' ? 'text-sky-500' : 'text-amber-500'}`}>
-                          {eloWinner === 'A' ? teamA : teamB} +{eloDiff} ELO
+                    {/* ── 03 RECENT FORM ── */}
+                    {(formA.length > 0 || formB.length > 0) && (
+                      <div className="pt-3 pb-1">
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">03 · RECENT FORM</div>
+                        <div className="flex items-center justify-between gap-4 py-2 border-b border-border">
+                          <FormBlocks form={formA} />
+                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">LAST 5</span>
+                          <FormBlocks form={formB} />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ── 04 MACHINE TRACK RECORD ── */}
+                    {(accA || accB) && (
+                      <div className="pt-3 pb-1">
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">04 · MACHINE TRACK RECORD</div>
+                        <div className="space-y-0">
+                          <BarRow
+                            a={accA?.pct ?? 0}
+                            b={accB?.pct ?? 0}
+                            aLabel={accA ? `${accA.pct}%` : '—'}
+                            bLabel={accB ? `${accB.pct}%` : '—'}
+                            center="ACCURACY"
+                          />
+                          <Row
+                            labelA={accA ? `${accA.correct}/${accA.total} picks` : '—'}
+                            center="SAMPLE"
+                            labelB={accB ? `${accB.correct}/${accB.total} picks` : '—'}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ── 05 HEAD-TO-HEAD HISTORY ── */}
+                    <div className="pt-3">
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">05 · HEAD-TO-HEAD HISTORY</div>
+                      {h2hLoading && (
+                        <div className="font-mono text-xs text-muted-foreground text-center py-3 animate-pulse">Loading H2H history...</div>
+                      )}
+                      {h2hData && h2hData.total > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-center py-1">
+                            <span className="font-mono text-sm font-bold text-sky-500" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
+                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
+                              {h2hData.total} MEETINGS{h2hData.draws > 0 ? ` · ${h2hData.draws}D` : ''}
+                            </span>
+                            <span className="font-mono text-sm font-bold text-amber-500" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
+                          </div>
+                          {(h2hData.teamAWins + h2hData.teamBWins) > 0 && (
+                            <Bar a={h2hData.teamAWins} b={h2hData.teamBWins} />
+                          )}
+                          <div className="pt-1">
+                            {h2hData.recentMatches.slice(0, 5).map((m, i) => {
+                              const aWon = m.winner === 'A';
+                              const bWon = m.winner === 'B';
+                              return (
+                                <div key={i} className="flex items-center justify-between py-1.5 border-b border-border last:border-0 font-mono text-xs" data-testid={`h2h-row-${i}`}>
+                                  <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
+                                  <span className="flex-1 text-center">
+                                    <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>{teamA.split(' ').pop()} {m.teamAScore}</span>
+                                    <span className="text-muted-foreground"> – </span>
+                                    <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>{m.teamBScore} {teamB.split(' ').pop()}</span>
+                                  </span>
+                                  <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                                    {aWon ? `${teamA.split(' ').pop()} W` : bWon ? `${teamB.split(' ').pop()} W` : 'DRAW'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {h2hData && h2hData.total === 0 && (
+                        <div className="font-mono text-xs text-muted-foreground text-center py-3" data-testid="h2h-no-data">
+                          No completed matches found between these teams
                         </div>
                       )}
                     </div>
 
-                    {/* Head-to-head match history from DB */}
-                    {h2hLoading && (
-                      <div className="border-t border-border pt-3 font-mono text-xs text-muted-foreground text-center">Loading H2H history...</div>
-                    )}
-                    {h2hData && h2hData.total > 0 && (
-                      <div className="border-t border-border pt-3 space-y-2">
-                        <div className="flex justify-between mb-2">
-                          <span className="font-mono text-xs font-bold text-sky-500" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
-                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
-                            H2H WINS{h2hData.draws > 0 ? ` · ${h2hData.draws}D` : ''}
-                          </span>
-                          <span className="font-mono text-xs font-bold text-amber-500" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
-                        </div>
-                        {(h2hData.teamAWins + h2hData.teamBWins) > 0 && (
-                          <SplitBar a={h2hData.teamAWins} b={h2hData.teamBWins} />
-                        )}
-                        <div className="space-y-1 pt-1">
-                          {h2hData.recentMatches.slice(0, 5).map((m, i) => {
-                            const aWon = m.winner === 'A';
-                            const bWon = m.winner === 'B';
-                            return (
-                              <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0 text-xs font-mono" data-testid={`h2h-row-${i}`}>
-                                <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
-                                <span className="flex-1 text-center">
-                                  <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>{teamA.split(' ').pop()} {m.teamAScore}</span>
-                                  <span className="text-muted-foreground"> – </span>
-                                  <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>{m.teamBScore} {teamB.split(' ').pop()}</span>
-                                </span>
-                                <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
-                                  {aWon ? `${teamA.split(' ').pop()} W` : bWon ? `${teamB.split(' ').pop()} W` : 'DRAW'}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                    {h2hData && h2hData.total === 0 && (
-                      <div className="border-t border-border pt-3 font-mono text-xs text-muted-foreground text-center" data-testid="h2h-no-data">
-                        No completed matches found between these teams yet
-                      </div>
-                    )}
                   </div>
                 );
               })()}
