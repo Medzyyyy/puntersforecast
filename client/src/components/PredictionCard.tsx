@@ -333,6 +333,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/predictions/today-picks"] }),
         queryClient.invalidateQueries({ 
           predicate: (query) => {
             const key = query.queryKey[0];

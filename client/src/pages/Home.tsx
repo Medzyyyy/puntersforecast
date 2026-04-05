@@ -3,17 +3,118 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp, Gamepad2 } from "lucide-react";
+import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 type LeagueFilter = 'ALL' | 'AFL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
 const LEAGUES: LeagueFilter[] = ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'];
+
+interface TodayPickRow {
+  match: {
+    id: string;
+    league: string;
+    sport: string;
+    homeTeam: string;
+    awayTeam: string;
+    startTime: string;
+  };
+  machinePick: string | null;
+  userPickChoice: string | null;
+  communityStats: {
+    agreeCount: number;
+    disagreeCount: number;
+    totalCount: number;
+    agreePercent: number;
+    disagreePercent: number;
+  } | null;
+}
+
+function PickReviewList({ picks, leagueFilter, onRowClick }: {
+  picks: TodayPickRow[];
+  leagueFilter: LeagueFilter;
+  onRowClick: (matchId: string) => void;
+}) {
+  const filtered = leagueFilter === 'ALL'
+    ? picks
+    : picks.filter(p => p.match.league === leagueFilter);
+
+  if (filtered.length === 0) return null;
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 pb-8" data-testid="section-pick-review">
+      <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase mb-3">
+        Your Picks Today
+      </div>
+      <div className="space-y-1">
+        {filtered.map((row) => {
+          const machineTeam = row.machinePick === 'HOME'
+            ? row.match.homeTeam
+            : row.machinePick === 'AWAY'
+            ? row.match.awayTeam
+            : row.machinePick ?? '—';
+
+          return (
+            <button
+              key={row.match.id}
+              onClick={() => onRowClick(row.match.id)}
+              className="w-full text-left border border-border bg-card hover-elevate active-elevate-2 p-3 flex items-center gap-3"
+              data-testid={`row-pick-review-${row.match.id}`}
+            >
+              <Badge className="font-mono text-[10px] shrink-0 no-default-active-elevate">
+                {row.match.league}
+              </Badge>
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="font-mono text-xs text-foreground truncate">
+                  {row.match.awayTeam} @ {row.match.homeTeam}
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {row.userPickChoice && (
+                    <span
+                      className={cn(
+                        "font-mono text-[10px] px-1.5 py-0.5 border",
+                        row.userPickChoice === 'AGREE'
+                          ? "border-green-500/50 text-green-500 bg-green-500/10"
+                          : "border-destructive/50 text-destructive bg-destructive/10"
+                      )}
+                      data-testid={`badge-user-pick-${row.match.id}`}
+                    >
+                      {row.userPickChoice}
+                    </span>
+                  )}
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    Machine: <span className="text-foreground">{machineTeam}</span>
+                  </span>
+                </div>
+                {row.communityStats && (
+                  <div className="space-y-0.5" data-testid={`consensus-bar-${row.match.id}`}>
+                    <div className="h-1 w-full bg-muted overflow-hidden">
+                      <div
+                        className="h-full bg-foreground/60"
+                        style={{ width: `${row.communityStats.agreePercent}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between font-mono text-[9px] text-muted-foreground">
+                      <span>AGREE {row.communityStats.agreePercent}%</span>
+                      <span>DISAGREE {row.communityStats.disagreePercent}%</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function SportFilterBar({ value, onChange }: { value: LeagueFilter; onChange: (v: string) => void }) {
   return (
@@ -61,6 +162,13 @@ export default function Home() {
   const countdown = useNextPredictionCountdown(leagueFilter);
   const { data: utilityData } = useUtilityTier();
 
+  // Fetch today's picks for the post-pick review screen (authenticated users only)
+  const { data: todayPicksData } = useQuery<{ picks: TodayPickRow[] }>({
+    queryKey: ["/api/predictions/today-picks"],
+    enabled: isAuthenticated,
+    staleTime: 30_000,
+  });
+
   // Build query URL with league filter
   const buildQueryUrl = () => {
     const params = new URLSearchParams();
@@ -107,6 +215,10 @@ export default function Home() {
       setLeagueFilter(value as LeagueFilter);
       setRefreshKey(prev => prev + 1);
     }
+  };
+
+  const handlePickReviewRowClick = (matchId: string) => {
+    setLocation(`/?matchId=${matchId}`);
   };
 
   if (isLoading) {
@@ -218,6 +330,7 @@ export default function Home() {
 
   // Check if end of day
   if (prediction.endOfDay) {
+    const hasPicks = isAuthenticated && todayPicksData && todayPicksData.picks.length > 0;
     return (
       <div className="flex flex-col h-[calc(100vh-4rem)]">
         <div className="sticky top-0 z-50 bg-background border-b border-border">
@@ -228,38 +341,51 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 overflow-y-auto">
           {/* Sport Filter Toggle - Always visible */}
           <div className="pt-8 pb-4">
             <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
           </div>
 
-          <div className="flex-1 flex items-center justify-center">
-            <div className="max-w-md text-center space-y-6 px-4">
-              <div className="text-2xl font-mono font-bold" data-testid="text-end-of-day-title">
-                That's all for today!
-              </div>
-              <div className="text-muted-foreground font-mono space-y-2" data-testid="text-end-of-day-message">
-                <p>Predictions are available 12 hours before each match.</p>
-                <div className="flex items-center justify-center gap-2 text-lg mt-4">
-                  <Clock className="h-5 w-5" />
-                  <span data-testid="text-countdown">Next prediction in: {countdown}</span>
-                </div>
-              </div>
-              <div className="pt-2">
-                <p className="font-mono text-xs text-muted-foreground mb-3">While you wait — play Hoop Shot</p>
-                <Button
-                  variant="outline"
-                  className="font-mono"
-                  onClick={() => setLocation("/play")}
-                  data-testid="button-play-arcade-eod"
-                >
-                  <Gamepad2 className="w-4 h-4 mr-2" />
-                  PLAY
-                </Button>
+          {/* Countdown + PLAY button — always shown */}
+          <div className="text-center space-y-4 px-4 pb-8">
+            <div className="text-2xl font-mono font-bold" data-testid="text-end-of-day-title">
+              That's all for today!
+            </div>
+            <div className="text-muted-foreground font-mono space-y-2" data-testid="text-end-of-day-message">
+              <p>Predictions are available 12 hours before each match.</p>
+              <div className="flex items-center justify-center gap-2 text-lg mt-4">
+                <Clock className="h-5 w-5" />
+                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
               </div>
             </div>
+            <div className="pt-2">
+              <p className="font-mono text-xs text-muted-foreground mb-3">While you wait — play Hoop Shot</p>
+              <Button
+                variant="outline"
+                className="font-mono"
+                onClick={() => setLocation("/play")}
+                data-testid="button-play-arcade-eod"
+              >
+                <Gamepad2 className="w-4 h-4 mr-2" />
+                PLAY
+              </Button>
+            </div>
           </div>
+
+          {/* Picks review list — authenticated users only */}
+          {hasPicks && (
+            <>
+              <div className="max-w-2xl mx-auto px-4 mb-4">
+                <div className="border-t border-border" />
+              </div>
+              <PickReviewList
+                picks={todayPicksData.picks}
+                leagueFilter={leagueFilter}
+                onRowClick={handlePickReviewRowClick}
+              />
+            </>
+          )}
         </div>
       </div>
     );

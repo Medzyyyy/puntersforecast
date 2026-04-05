@@ -621,6 +621,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Returns all of today's predictions for which the authenticated user has made a pick
+  // Used by the post-pick review screen on the home page
+  app.get('/api/predictions/today-picks', async (req: any, res) => {
+    const userId = req.session?.userId;
+    if (!userId) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+    try {
+      const now = new Date();
+      // Reuse the same active-match window used by the random prediction endpoint
+      const matchesWithPredictions = await storage.getActiveMatchesForHero(now);
+
+      if (matchesWithPredictions.length === 0) {
+        return res.json({ picks: [] });
+      }
+
+      const matchIds = matchesWithPredictions.map(m => m.id);
+      const userPicksMap = await storage.getUserPicksForMatches(userId, matchIds);
+      const pickedMatches = matchesWithPredictions.filter(m => userPicksMap.has(m.id));
+
+      if (pickedMatches.length === 0) {
+        return res.json({ picks: [] });
+      }
+
+      // Batch-fetch all unique teams needed
+      const teamIdSet = new Set<string>();
+      pickedMatches.forEach(m => { teamIdSet.add(m.homeTeamId); teamIdSet.add(m.awayTeamId); });
+      const teamsById = new Map<string, { name: string }>();
+      await Promise.all([...teamIdSet].map(async (teamId) => {
+        const team = await storage.getTeam(teamId);
+        if (team) teamsById.set(teamId, { name: team.name });
+      }));
+
+      // Build each pick row in parallel
+      const pickRows = await Promise.all(pickedMatches.map(async (match) => {
+        const [prediction, communityStats] = await Promise.all([
+          storage.getPredictionByMatchId(match.id),
+          getCommunityStatsWithAuth(match.id),
+        ]);
+        const userPick = userPicksMap.get(match.id);
+        return {
+          match: {
+            id: match.id,
+            league: match.league,
+            sport: match.sport,
+            homeTeam: teamsById.get(match.homeTeamId)?.name || '',
+            awayTeam: teamsById.get(match.awayTeamId)?.name || '',
+            startTime: match.startTime,
+          },
+          machinePick: prediction?.machinePick ?? null,
+          userPickChoice: userPick?.choice ?? null,
+          communityStats,
+        };
+      }));
+
+      // Sort by start time ascending
+      pickRows.sort((a, b) => new Date(a.match.startTime).getTime() - new Date(b.match.startTime).getTime());
+
+      res.json({ picks: pickRows });
+    } catch (error) {
+      console.error("Error fetching today picks:", error);
+      res.status(500).json({ message: "Failed to fetch today's picks" });
+    }
+  });
+
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
