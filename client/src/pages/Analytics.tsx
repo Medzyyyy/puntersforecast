@@ -1416,108 +1416,6 @@ function AnalyticsContent() {
     staleTime: 1000 * 60 * 5,
   });
 
-  if (isLoading && !analytics) {
-    return (
-      <div className="min-h-screen bg-background overflow-x-hidden" data-testid="text-loading">
-        <div className="max-w-7xl mx-auto w-full">
-          {/* Header skeleton */}
-          <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-border">
-            <div className="flex items-end justify-between flex-wrap gap-4 animate-pulse">
-              <div className="space-y-2">
-                <div className="h-2 w-40 bg-muted rounded" />
-                <div className="h-8 w-24 bg-muted rounded" />
-              </div>
-              <div className="h-3 w-32 bg-muted rounded" />
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-8 space-y-10 pb-12 animate-pulse">
-            {/* Accuracy stats skeleton */}
-            <div className="mt-8">
-              <div className="h-2 w-36 bg-muted rounded mb-6" />
-              <div className="border border-border divide-y sm:divide-y-0 sm:divide-x divide-border grid grid-cols-2 sm:grid-cols-4">
-                {[...Array(4)].map((_, i) => (
-                  <div key={i} className="p-4 flex flex-col gap-2">
-                    <div className="h-2 w-16 bg-muted rounded" />
-                    <div className="h-8 w-20 bg-muted rounded" />
-                    <div className="h-2 w-24 bg-muted rounded" />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Rankings skeleton */}
-            <div>
-              <div className="flex items-center gap-3 mb-4">
-                <div className="h-2 w-4 bg-muted rounded" />
-                <div className="h-5 w-48 bg-muted rounded" />
-              </div>
-              <div className="grid grid-cols-2 divide-x divide-border border border-border mb-4">
-                {[0, 1].map(i => (
-                  <div key={i} className="p-4 flex flex-col gap-3">
-                    <div className="h-2 w-20 bg-muted rounded" />
-                    <div className="h-6 w-16 bg-muted rounded" />
-                    <div className="h-4 w-28 bg-muted rounded" />
-                  </div>
-                ))}
-              </div>
-              <div className="border border-border rounded-none">
-                <div className="p-4 border-b border-border">
-                  <div className="h-2 w-56 bg-muted rounded" />
-                </div>
-                <div className="p-0">
-                  {[...Array(6)].map((_, i) => (
-                    <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
-                      <div className="h-2 w-4 bg-muted rounded" />
-                      <div className="flex-1 space-y-1">
-                        <div className="h-3 w-32 bg-muted rounded" />
-                        <div className="h-2 w-12 bg-muted rounded" />
-                      </div>
-                      <div className="h-3 w-8 bg-muted rounded" />
-                      <div className="h-4 w-12 bg-muted rounded" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Track record skeleton */}
-            <div>
-              <div className="flex items-center gap-3 mb-4">
-                <div className="h-2 w-4 bg-muted rounded" />
-                <div className="h-5 w-40 bg-muted rounded" />
-              </div>
-              <div className="border border-border rounded-none">
-                <div className="p-4 border-b border-border">
-                  <div className="h-2 w-64 bg-muted rounded" />
-                </div>
-                <div className="p-0">
-                  {[...Array(5)].map((_, i) => (
-                    <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
-                      <div className="h-2 w-20 bg-muted rounded" />
-                      <div className="flex-1" />
-                      <div className="h-3 w-10 bg-muted rounded" />
-                      <div className="h-4 w-12 bg-muted rounded" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!analytics) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
-        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
-          FAILED TO LOAD INTEL
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background overflow-x-hidden">
@@ -1646,10 +1544,38 @@ function AnalyticsContent() {
             </div>
           </div>
 
-          {!rankingsCollapsed && <>
+          {!rankingsCollapsed && (isLoading && !analytics ? (
+            <div className="animate-pulse space-y-4">
+              <div className="grid grid-cols-2 divide-x divide-border border border-border">
+                {[0, 1].map(i => (
+                  <div key={i} className="p-4 flex flex-col gap-3">
+                    <div className="h-2 w-20 bg-muted rounded" />
+                    <div className="h-6 w-16 bg-muted rounded" />
+                    <div className="h-4 w-28 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+              <div className="border border-border">
+                <div className="p-4 border-b border-border">
+                  <div className="h-2 w-56 bg-muted rounded" />
+                </div>
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
+                    <div className="h-2 w-4 bg-muted rounded" />
+                    <div className="flex-1 space-y-1">
+                      <div className="h-3 w-32 bg-muted rounded" />
+                      <div className="h-2 w-12 bg-muted rounded" />
+                    </div>
+                    <div className="h-3 w-8 bg-muted rounded" />
+                    <div className="h-4 w-12 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : <>
           {/* BIGGEST MOVERS BANNER - now filtered by sport */}
           {(() => {
-            const filteredTeams = analytics.teamRankings.filter(
+            const filteredTeams = (analytics?.teamRankings ?? []).filter(
               team => sportFilter === 'ALL' || team.league === sportFilter
             );
             const biggestRiser = filteredTeams.reduce((max, team) => 
@@ -1724,7 +1650,7 @@ function AnalyticsContent() {
               </p>
             </CardHeader>
             <CardContent className="p-0">
-              {analytics.teamRankings.length === 0 ? (
+              {(analytics?.teamRankings ?? []).length === 0 ? (
                 <div className="text-center p-8 text-muted-foreground font-mono text-xs">
                   No team rankings yet — Elo ratings being calculated
                 </div>
@@ -1742,7 +1668,7 @@ function AnalyticsContent() {
                         </tr>
                       </thead>
                       <tbody>
-                        {analytics.teamRankings
+                        {(analytics?.teamRankings ?? [])
                           .filter(team => sportFilter === 'ALL' || team.league === sportFilter)
                           .map((team, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
@@ -1810,7 +1736,7 @@ function AnalyticsContent() {
                   </div>
                   {teamAOpen && (
                     <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
-                      {analytics.teamRankings
+                      {(analytics?.teamRankings ?? [])
                         .filter(t => {
                           const q = teamASearch.toLowerCase();
                           return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
@@ -1826,7 +1752,7 @@ function AnalyticsContent() {
                             <span className="text-muted-foreground text-[10px]">{t.league}</span>
                           </button>
                         ))}
-                      {analytics.teamRankings.filter(t => { const q = teamASearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
+                      {(analytics?.teamRankings ?? []).filter(t => { const q = teamASearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
                         <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
                       )}
                     </div>
@@ -1856,7 +1782,7 @@ function AnalyticsContent() {
                   </div>
                   {teamBOpen && (
                     <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
-                      {analytics.teamRankings
+                      {(analytics?.teamRankings ?? [])
                         .filter(t => {
                           const q = teamBSearch.toLowerCase();
                           return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
@@ -1872,7 +1798,7 @@ function AnalyticsContent() {
                             <span className="text-muted-foreground text-[10px]">{t.league}</span>
                           </button>
                         ))}
-                      {analytics.teamRankings.filter(t => { const q = teamBSearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
+                      {(analytics?.teamRankings ?? []).filter(t => { const q = teamBSearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
                         <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
                       )}
                     </div>
@@ -1882,8 +1808,8 @@ function AnalyticsContent() {
 
               {/* Deep Dive Comparison */}
               {teamA && teamB && teamA !== teamB && (() => {
-                const teamAData = analytics.teamRankings.find(t => t.teamName === teamA);
-                const teamBData = analytics.teamRankings.find(t => t.teamName === teamB);
+                const teamAData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA);
+                const teamBData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB);
                 if (!teamAData || !teamBData) return null;
 
                 // ── helpers ──────────────────────────────────────────────
@@ -2122,7 +2048,7 @@ function AnalyticsContent() {
 
             </CardContent>
           </Card>
-          </>}
+          </>)}
         </div>
 
         {/* ── TRACK RECORD ─────────────────────────────── */}
@@ -2190,7 +2116,18 @@ function AnalyticsContent() {
                   </div>
                 </CardHeader>
                 <CardContent className="p-0">
-                  {analytics.dailyPerformance.length === 0 ? (
+                  {isLoading && !analytics ? (
+                    <div className="animate-pulse">
+                      {[...Array(5)].map((_, i) => (
+                        <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
+                          <div className="h-2 w-20 bg-muted rounded" />
+                          <div className="flex-1" />
+                          <div className="h-3 w-10 bg-muted rounded" />
+                          <div className="h-4 w-12 bg-muted rounded" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (analytics?.dailyPerformance ?? []).length === 0 ? (
                     <div className="text-center p-8 text-muted-foreground font-mono text-xs">
                       No daily performance data yet — waiting for graded matches
                     </div>
@@ -2208,7 +2145,7 @@ function AnalyticsContent() {
                             </tr>
                           </thead>
                           <tbody>
-                            {analytics.dailyPerformance.map((day, index) => (
+                            {(analytics?.dailyPerformance ?? []).map((day, index) => (
                               <tr key={index} className="border-b border-border last:border-b-0 hover-elevate" data-testid={`row-daily-${day.date}`}>
                                 <td className="p-2 sm:p-3 font-mono text-xs text-muted-foreground">{day.date}</td>
                                 <td className="p-2 sm:p-3 text-center font-mono font-bold text-xs">{day.wins}-{day.losses}</td>
@@ -2454,8 +2391,14 @@ function AnalyticsContent() {
           <Card className="rounded-none border-border">
             <CardContent className="p-4 sm:p-6">
               {injuryLoading ? (
-                <div className="font-mono text-muted-foreground text-center py-8">
-                  LOADING INJURY DATA...
+                <div className="animate-pulse space-y-3">
+                  {[...Array(3)].map((_, i) => (
+                    <div key={i} className="border border-border p-4 space-y-2">
+                      <div className="h-3 w-40 bg-muted rounded" />
+                      <div className="h-2 w-56 bg-muted rounded" />
+                      <div className="h-2 w-48 bg-muted rounded" />
+                    </div>
+                  ))}
                 </div>
               ) : !injuryReport || injuryReport.leagues.length === 0 ? (
                 <div className="font-mono text-muted-foreground text-center py-8">
