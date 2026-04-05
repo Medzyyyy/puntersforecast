@@ -364,11 +364,17 @@ function AccuracyDashboard() {
 
   if (isLoading) {
     return (
-      <Card className="border-2 border-foreground rounded-none mb-6">
-        <CardContent className="p-6">
-          <div className="text-center text-muted-foreground font-mono">Loading accuracy stats...</div>
-        </CardContent>
-      </Card>
+      <div className="mb-8 animate-pulse">
+        <div className="h-2 w-32 bg-muted rounded mb-6" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-border">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="bg-background p-6 flex flex-col gap-3">
+              <div className="h-12 w-24 bg-muted rounded" />
+              <div className="h-2 w-20 bg-muted rounded" />
+            </div>
+          ))}
+        </div>
+      </div>
     );
   }
 
@@ -377,118 +383,136 @@ function AccuracyDashboard() {
   const spreadTotal = data.spreadPredictions.total;
   const spreadAccuracy = spreadTotal > 0 ? Math.round((data.spreadPredictions.spreadWins / spreadTotal) * 1000) / 10 : 0;
   const totalsAccuracy = spreadTotal > 0 ? Math.round((data.spreadPredictions.totalWins / spreadTotal) * 1000) / 10 : 0;
+  const overallBar = Math.min(100, data.overall.accuracy);
+  const recentBar = Math.min(100, data.recent7Days.accuracy);
 
   return (
-    <div className="mb-6" data-testid="accuracy-dashboard">
-      <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-        <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-        <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">PREDICTION ACCURACY</h2>
-        <Badge variant="outline" className="text-xs font-mono">LIVE STATS</Badge>
+    <div className="mb-8" data-testid="accuracy-dashboard">
+      <div className="flex items-center gap-3 mb-5">
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">01</span>
+        <div className="flex-1 h-px bg-border" />
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">MACHINE ACCURACY</span>
+        <Badge variant="outline" className="font-mono text-[10px] tracking-widest">LIVE</Badge>
       </div>
 
-      <Card className="border-2 border-foreground rounded-none">
-        <CardContent className="p-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-            <div className="text-center p-3 border border-border">
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-primary" data-testid="overall-accuracy">
-                {data.overall.accuracy}%
-              </div>
-              <div className="font-mono text-xs text-muted-foreground">OVERALL ACCURACY</div>
-              <div className="font-mono text-xs text-muted-foreground mt-1">
-                {data.overall.totalCorrect}/{data.overall.totalGraded} picks
-              </div>
+      {/* Hero stat strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-border mb-px">
+        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="overall-accuracy">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">OVERALL</div>
+          <div>
+            <div className="font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums">
+              {data.overall.accuracy}<span className="text-2xl">%</span>
             </div>
-            <div className="text-center p-3 border border-border">
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-green-500" data-testid="recent-accuracy">
-                {data.recent7Days.accuracy}%
-              </div>
-              <div className="font-mono text-xs text-muted-foreground">LAST 7 DAYS</div>
-              <div className="font-mono text-xs text-muted-foreground mt-1">
-                {data.recent7Days.totalCorrect}/{data.recent7Days.totalGraded} picks
-              </div>
-            </div>
-            <div className="text-center p-3 border border-border">
-              <div className="font-mono text-2xl sm:text-3xl font-bold" data-testid="current-streak">
-                {data.currentStreak}
-              </div>
-              <div className="font-mono text-xs text-muted-foreground">CURRENT STREAK</div>
-              <div className="font-mono text-xs text-muted-foreground mt-1">
-                Best: {data.bestStreak}
-              </div>
-            </div>
-            <div className="text-center p-3 border border-border">
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-blue-500" data-testid="spread-accuracy">
-                {spreadAccuracy}%
-              </div>
-              <div className="font-mono text-xs text-muted-foreground">SPREAD ATS</div>
-              <div className="font-mono text-xs text-muted-foreground mt-1">
-                {data.spreadPredictions.spreadWins}/{spreadTotal} covers
-              </div>
+            <div className="font-mono text-xs text-muted-foreground mt-2">
+              {data.overall.totalCorrect}/{data.overall.totalGraded} picks
             </div>
           </div>
+          <div className="w-full h-0.5 bg-border overflow-hidden">
+            <div className="h-full bg-foreground transition-all" style={{ width: `${overallBar}%` }} />
+          </div>
+        </div>
 
-          <div className="border-t border-border pt-4">
-            <div className="font-mono text-xs text-muted-foreground mb-2">ACCURACY BY LEAGUE</div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {data.byLeague.map(league => (
-                <div key={league.league} className="flex items-center justify-between p-2 bg-muted/30" data-testid={`accuracy-${league.league.toLowerCase()}`}>
-                  <Badge variant="outline" className="font-mono text-xs">{league.league}</Badge>
-                  <div className="font-mono text-sm">
-                    <span className={league.accuracy >= 55 ? 'text-green-500' : league.accuracy >= 50 ? 'text-yellow-500' : 'text-red-500'}>
-                      {league.accuracy}%
-                    </span>
-                    <span className="text-xs text-muted-foreground ml-1">({league.totalGraded})</span>
+        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="recent-accuracy">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">LAST 7 DAYS</div>
+          <div>
+            <div className={`font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums ${data.recent7Days.accuracy >= 55 ? 'text-green-500' : data.recent7Days.accuracy >= 50 ? 'text-foreground' : 'text-red-500'}`}>
+              {data.recent7Days.accuracy}<span className="text-2xl">%</span>
+            </div>
+            <div className="font-mono text-xs text-muted-foreground mt-2">
+              {data.recent7Days.totalCorrect}/{data.recent7Days.totalGraded} picks
+            </div>
+          </div>
+          <div className="w-full h-0.5 bg-border overflow-hidden">
+            <div className={`h-full transition-all ${data.recent7Days.accuracy >= 55 ? 'bg-green-500' : data.recent7Days.accuracy >= 50 ? 'bg-foreground' : 'bg-red-500'}`} style={{ width: `${recentBar}%` }} />
+          </div>
+        </div>
+
+        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="current-streak">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HOT STREAK</div>
+          <div>
+            <div className={`font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums ${data.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}`}>
+              {data.currentStreak}
+            </div>
+            <div className="font-mono text-xs text-muted-foreground mt-2">
+              Best ever: {data.bestStreak}
+            </div>
+          </div>
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+            {data.currentStreak > 0 ? `${data.currentStreak} CONSECUTIVE WINS` : 'STREAK RESET'}
+          </div>
+        </div>
+
+        <div className="bg-background p-5 sm:p-7 flex flex-col justify-between gap-4" data-testid="spread-accuracy">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPREAD ATS</div>
+          <div>
+            <div className="font-mono text-5xl sm:text-6xl font-black leading-none tabular-nums">
+              {spreadAccuracy}<span className="text-2xl">%</span>
+            </div>
+            <div className="font-mono text-xs text-muted-foreground mt-2">
+              {data.spreadPredictions.spreadWins}/{spreadTotal} covers
+            </div>
+          </div>
+          <div className="w-full h-0.5 bg-border overflow-hidden">
+            <div className="h-full bg-foreground transition-all" style={{ width: `${Math.min(100, spreadAccuracy)}%` }} />
+          </div>
+        </div>
+      </div>
+
+      {/* League accuracy row */}
+      {data.byLeague.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-border mb-px">
+          {data.byLeague.map(league => {
+            const acc = league.accuracy;
+            const barPct = Math.min(100, acc);
+            return (
+              <div key={league.league} className="bg-background px-4 py-3 flex items-center justify-between gap-2" data-testid={`accuracy-${league.league.toLowerCase()}`}>
+                <div>
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-0.5">{league.league}</div>
+                  <div className="w-16 h-0.5 bg-border overflow-hidden mt-1.5">
+                    <div className={`h-full ${acc >= 55 ? 'bg-green-500' : acc >= 50 ? 'bg-foreground' : 'bg-red-500'}`} style={{ width: `${barPct}%` }} />
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div className={`font-mono text-xl font-black tabular-nums ${acc >= 55 ? 'text-green-500' : acc >= 50 ? 'text-foreground' : 'text-red-500'}`}>
+                  {acc}%
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-          {data.calibration && (
-            <div className="border-t border-border pt-4 mt-4">
-              <div className="flex items-center justify-between mb-3">
-                <div className="font-mono text-xs text-muted-foreground">CONFIDENCE CALIBRATION</div>
-                {data.calibration.brierScore !== null && (
-                  <div className="font-mono text-xs">
-                    Brier Score: <span className={data.calibration.brierScore < 0.25 ? 'text-green-500' : data.calibration.brierScore < 0.35 ? 'text-yellow-500' : 'text-red-500'}>
-                      {data.calibration.brierScore.toFixed(3)}
-                    </span>
-                    <span className="text-muted-foreground ml-1">(lower is better)</span>
-                  </div>
-                )}
+      {/* Calibration */}
+      {data.calibration && (
+        <div className="border-t border-border pt-4 mt-4">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <div className="font-mono text-[10px] tracking-widest text-muted-foreground">CONFIDENCE CALIBRATION</div>
+            {data.calibration.brierScore !== null && (
+              <div className="font-mono text-xs">
+                Brier Score: <span className={data.calibration.brierScore < 0.25 ? 'text-green-500' : data.calibration.brierScore < 0.35 ? 'text-yellow-500' : 'text-red-500'}>
+                  {data.calibration.brierScore.toFixed(3)}
+                </span>
+                <span className="text-muted-foreground ml-1 text-[10px]">lower is better</span>
               </div>
-              <div className="grid grid-cols-4 gap-2">
-                {data.calibration.buckets.map((bucket, idx) => (
-                  <div key={bucket.range} className="text-center p-2 bg-muted/30" data-testid={`calibration-${bucket.range}`}>
-                    <div className="font-mono text-xs text-muted-foreground mb-1">{bucket.range}%</div>
-                    <div className={`font-mono text-sm font-bold ${bucket.accuracy >= parseInt(bucket.range.split('-')[0]) ? 'text-green-500' : 'text-yellow-500'}`}>
-                      {bucket.accuracy}%
-                    </div>
-                    <div className="font-mono text-xs text-muted-foreground">
-                      {bucket.correct}/{bucket.total}
-                    </div>
-                    <div className="w-full bg-muted h-1 mt-1 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-primary" 
-                        style={{ width: `${Math.min(100, bucket.accuracy)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="font-mono text-xs text-muted-foreground text-center mt-2">
-                Well-calibrated predictions show higher accuracy at higher confidence levels
-              </div>
-            </div>
-          )}
-
-          <div className="border-t border-border pt-4 mt-4">
-            <div className="font-mono text-xs text-muted-foreground text-center">
-              Predictions are generated by The Machine using multi-factor analysis including Elo ratings, team statistics, injury reports, and historical performance data.
-            </div>
+            )}
           </div>
-        </CardContent>
-      </Card>
+          <div className="grid grid-cols-4 gap-px bg-border">
+            {data.calibration.buckets.map((bucket) => (
+              <div key={bucket.range} className="bg-background text-center p-3" data-testid={`calibration-${bucket.range}`}>
+                <div className="font-mono text-[10px] text-muted-foreground mb-2 tracking-widest">{bucket.range}%</div>
+                <div className={`font-mono text-2xl font-black tabular-nums ${bucket.accuracy >= parseInt(bucket.range.split('-')[0]) ? 'text-green-500' : 'text-yellow-500'}`}>
+                  {bucket.accuracy}%
+                </div>
+                <div className="font-mono text-[10px] text-muted-foreground mt-1">
+                  {bucket.correct}/{bucket.total}
+                </div>
+                <div className="w-full bg-muted h-0.5 mt-2 overflow-hidden">
+                  <div className="h-full bg-foreground" style={{ width: `${Math.min(100, bucket.accuracy)}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1363,11 +1387,9 @@ function AnalyticsContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="p-8 text-center font-mono text-muted-foreground" data-testid="text-loading">
-            LOADING INTEL...
-          </div>
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3" data-testid="text-loading">
+        <div className="font-mono text-[10px] tracking-widest text-muted-foreground animate-pulse">
+          LOADING INTEL&nbsp;&nbsp;&nbsp;▊
         </div>
       </div>
     );
@@ -1375,69 +1397,79 @@ function AnalyticsContent() {
 
   if (!analytics) {
     return (
-      <div className="min-h-screen bg-background p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="p-8 text-center font-mono text-muted-foreground">
-            FAILED TO LOAD INTEL
-          </div>
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
+        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+          FAILED TO LOAD INTEL
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background p-2 sm:p-4 lg:p-6 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto space-y-3 sm:space-y-4 lg:space-y-6 w-full">
-        {/* Header */}
-        <div className="border-2 border-foreground rounded-none p-3 sm:p-4 lg:p-6 bg-background">
-          <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-            <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
-              <Brain className="w-5 h-5 sm:w-6 sm:h-6 lg:w-8 lg:h-8" />
-              <h1 className="text-lg sm:text-2xl lg:text-3xl font-mono font-bold" data-testid="text-page-title">
+    <div className="min-h-screen bg-background overflow-x-hidden">
+      <div className="max-w-7xl mx-auto w-full">
+
+        {/* ── HERO HEADER ────────────────────────────────── */}
+        <div className="bg-foreground text-background px-4 sm:px-8 pt-8 pb-6 mb-8">
+          <div className="flex items-end justify-between flex-wrap gap-4">
+            <div>
+              <div className="font-mono text-[10px] tracking-[0.3em] text-background/50 mb-2">
+                PUNTERSFORECAST · INTELLIGENCE HUB
+              </div>
+              <h1 className="font-mono font-black text-5xl sm:text-7xl lg:text-8xl leading-none tracking-tighter text-background" data-testid="text-page-title">
                 INTEL
               </h1>
             </div>
-            {isAdmin && (
-              <div className="hidden sm:flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => batchValidateMutation.mutate()}
-                  disabled={batchValidateMutation.isPending}
-                  data-testid="button-batch-validate"
-                  className="font-mono"
-                >
-                  <RefreshCw className={`w-4 h-4 mr-2 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
-                  {batchValidateMutation.isPending ? 'VALIDATING...' : 'VALIDATE MEMORIES'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => recalculateEloMutation.mutate()}
-                  disabled={recalculateEloMutation.isPending}
-                  data-testid="button-recalculate-elo"
-                  className="font-mono"
-                >
-                  <Gauge className={`w-4 h-4 mr-2 ${recalculateEloMutation.isPending ? 'animate-spin' : ''}`} />
-                  {recalculateEloMutation.isPending ? 'RECALCULATING...' : 'VALIDATE ELO'}
-                </Button>
+            <div className="flex flex-col items-end gap-3">
+              <div className="font-mono text-[10px] tracking-widest text-background/50 text-right">
+                PRO PUNTER EDGE<br />DEEP ANALYTICS
               </div>
-            )}
+              {isAdmin && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => batchValidateMutation.mutate()}
+                    disabled={batchValidateMutation.isPending}
+                    data-testid="button-batch-validate"
+                    className="font-mono text-[10px] border-background/30 text-background bg-transparent"
+                  >
+                    <RefreshCw className={`w-3 h-3 mr-1.5 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
+                    {batchValidateMutation.isPending ? 'VALIDATING' : 'VALIDATE'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => recalculateEloMutation.mutate()}
+                    disabled={recalculateEloMutation.isPending}
+                    data-testid="button-recalculate-elo"
+                    className="font-mono text-[10px] border-background/30 text-background bg-transparent"
+                  >
+                    <Gauge className={`w-3 h-3 mr-1.5 ${recalculateEloMutation.isPending ? 'animate-spin' : ''}`} />
+                    {recalculateEloMutation.isPending ? 'RECALCULATING' : 'ELO'}
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
-          <p className="font-mono text-xs sm:text-sm text-muted-foreground ml-7 sm:ml-9 lg:ml-12">
-            Pro Punter Competitive Intelligence • Deep Analytics for Maximum Betting Edge
-          </p>
         </div>
 
-        {/* TEAM POWER RANKINGS */}
+        <div className="px-4 sm:px-8 space-y-10 pb-12">
+
+        <AccuracyDashboard />
+
+        {/* ── TEAM POWER RANKINGS ─────────────────────── */}
         <div>
           <div
-            className="flex items-center justify-between flex-wrap gap-2 sm:gap-3 mb-3 sm:mb-4 cursor-pointer select-none"
+            className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none group"
             onClick={() => setRankingsCollapsed(c => !c)}
           >
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Brain className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TEAM POWER RANKINGS</h2>
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">02</span>
+              <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">TEAM POWER RANKINGS</h2>
+              {rankingsCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
             <div className="flex items-center gap-2">
             {/* Sport Filter */}
@@ -1497,7 +1529,6 @@ function AnalyticsContent() {
                 AFL
               </Button>
             </div>
-            {rankingsCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
           </div>
 
@@ -1515,58 +1546,54 @@ function AnalyticsContent() {
             if (!biggestRiser || !biggestFaller) return null;
             
             return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 lg:gap-4 mb-3 sm:mb-4">
+              <div className="grid grid-cols-2 gap-px bg-border mb-4">
                 {/* Biggest Riser */}
-                <div className="border-2 border-green-500 bg-green-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-up">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-green-500" />
-                      <div className="text-xs font-mono text-green-500 font-bold">BIGGEST RISER</div>
-                    </div>
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-green-500" />
-                      <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-green-500" data-testid="text-biggest-mover-up-change">
-                        {biggestRiser.eloChange > 0 ? '+' : ''}{biggestRiser.eloChange}
-                      </span>
-                    </div>
+                <div className="bg-background p-4 sm:p-6 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-up">
+                  <div className="flex items-center gap-1.5">
+                    <TrendingUp className="w-3 h-3 text-green-500" />
+                    <span className="font-mono text-[10px] tracking-widest text-green-500">BIGGEST RISER</span>
                   </div>
-                  <div className="mt-1 sm:mt-2">
+                  <div>
+                    <div className="font-mono font-black text-2xl sm:text-4xl text-green-500 tabular-nums" data-testid="text-biggest-mover-up-change">
+                      {biggestRiser.eloChange > 0 ? '+' : ''}{biggestRiser.eloChange}
+                    </div>
+                    <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
+                  </div>
+                  <div>
                     <Link 
                       href={`/analytics/team/${encodeURIComponent(biggestRiser.teamName)}`}
-                      className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-green-400 transition-colors"
+                      className="font-mono font-bold text-sm sm:text-base hover:text-green-500 transition-colors"
                       data-testid="link-biggest-mover-up"
                     >
                       {biggestRiser.teamName}
                     </Link>
-                    <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">
                       {biggestRiser.league}
                     </div>
                   </div>
                 </div>
 
                 {/* Biggest Faller */}
-                <div className="border-2 border-red-500 bg-red-500/10 rounded-none p-2 sm:p-3 lg:p-4" data-testid="card-biggest-mover-down">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
-                      <div className="text-xs font-mono text-red-500 font-bold">BIGGEST FALLER</div>
-                    </div>
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-500" />
-                      <span className="text-lg sm:text-xl lg:text-2xl font-mono font-bold text-red-500" data-testid="text-biggest-mover-down-change">
-                        {biggestFaller.eloChange}
-                      </span>
-                    </div>
+                <div className="bg-background p-4 sm:p-6 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-down">
+                  <div className="flex items-center gap-1.5">
+                    <TrendingDown className="w-3 h-3 text-red-500" />
+                    <span className="font-mono text-[10px] tracking-widest text-red-500">BIGGEST FALLER</span>
                   </div>
-                  <div className="mt-1 sm:mt-2">
+                  <div>
+                    <div className="font-mono font-black text-2xl sm:text-4xl text-red-500 tabular-nums" data-testid="text-biggest-mover-down-change">
+                      {biggestFaller.eloChange}
+                    </div>
+                    <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
+                  </div>
+                  <div>
                     <Link 
                       href={`/analytics/team/${encodeURIComponent(biggestFaller.teamName)}`}
-                      className="text-sm sm:text-base lg:text-xl font-mono font-bold hover:text-red-400 transition-colors"
+                      className="font-mono font-bold text-sm sm:text-base hover:text-red-500 transition-colors"
                       data-testid="link-biggest-mover-down"
                     >
                       {biggestFaller.teamName}
                     </Link>
-                    <div className="text-xs sm:text-sm font-mono text-muted-foreground mt-0.5 sm:mt-1">
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">
                       {biggestFaller.league}
                     </div>
                   </div>
@@ -1575,31 +1602,29 @@ function AnalyticsContent() {
             );
           })()}
 
-          <Card className="border-2 border-foreground rounded-none">
-            <CardHeader className="p-3 sm:p-4 lg:p-6">
-              <CardTitle className="text-xs sm:text-sm font-mono">
-                Teams Ranked by Elo Power Rating
-              </CardTitle>
-              <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
-                Dynamic rating system adjusting with every game. CHG shows movement since last recorded update.
+          <Card className="rounded-none border-border">
+            <CardHeader className="p-4 sm:p-5 border-b border-border">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground">TEAMS RANKED BY ELO POWER RATING</div>
+              <p className="text-[10px] text-muted-foreground font-mono mt-1 hidden sm:block">
+                Dynamic rating updates each game. CHG shows movement since last recorded update.
               </p>
             </CardHeader>
-            <CardContent className="p-2 sm:p-4 lg:p-6">
+            <CardContent className="p-0">
               {analytics.teamRankings.length === 0 ? (
-                <div className="text-center p-4 sm:p-8 text-muted-foreground font-mono text-xs sm:text-sm">
-                  No team rankings yet - Elo ratings being calculated
+                <div className="text-center p-8 text-muted-foreground font-mono text-xs">
+                  No team rankings yet — Elo ratings being calculated
                 </div>
               ) : (
-                <div className="border-2 border-foreground rounded-none max-h-[400px] sm:max-h-[600px] overflow-y-auto">
+                <div className="max-h-[400px] sm:max-h-[600px] overflow-y-auto">
                   <div className="overflow-x-auto">
-                    <table className="w-full font-mono text-xs sm:text-sm">
-                      <thead>
-                        <tr className="border-b-2 border-foreground bg-muted/50">
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-left font-bold text-xs">RK</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-left font-bold text-xs">TEAM</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">CHG</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs hidden sm:table-cell">RCRD</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">ELO</th>
+                    <table className="w-full font-mono text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr className="border-b border-border bg-muted/80">
+                          <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">#</th>
+                          <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">TEAM</th>
+                          <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">CHG</th>
+                          <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">RCRD</th>
+                          <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground">ELO</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1607,43 +1632,28 @@ function AnalyticsContent() {
                           .filter(team => sportFilter === 'ALL' || team.league === sportFilter)
                           .map((team, index) => (
                           <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-muted-foreground text-xs">{index + 1}</td>
-                            <td className="p-1.5 sm:p-2 lg:p-3 font-bold">
+                            <td className="p-2 sm:p-3 text-muted-foreground font-mono text-[10px]">{index + 1}</td>
+                            <td className="p-2 sm:p-3">
                               <Link 
                                 href={`/analytics/team/${encodeURIComponent(team.teamName)}`}
-                                className="hover:text-primary transition-colors text-xs sm:text-sm"
+                                className="font-mono font-bold text-xs sm:text-sm hover:text-muted-foreground transition-colors"
                                 data-testid={`link-team-${team.teamName}`}
                               >
                                 {team.teamName}
                               </Link>
-                              <div className="text-xs text-muted-foreground mt-0.5">{team.league}</div>
+                              <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">{team.league}</div>
                             </td>
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-center">
-                              <div className={`flex items-center justify-center gap-0.5 sm:gap-1 font-bold text-xs ${
+                            <td className="p-2 sm:p-3 text-center">
+                              <div className={`flex items-center justify-center gap-0.5 font-black text-xs tabular-nums ${
                                 team.eloChange > 5 ? 'text-green-500' : 
                                 team.eloChange < -5 ? 'text-red-500' : 
                                 'text-muted-foreground'
                               }`}>
-                                {team.eloChange > 5 ? (
-                                  <>
-                                    <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4" />
-                                    <span className="text-xs">+{team.eloChange}</span>
-                                  </>
-                                ) : team.eloChange < -5 ? (
-                                  <>
-                                    <TrendingDown className="w-3 h-3 sm:w-4 sm:h-4" />
-                                    <span className="text-xs">{team.eloChange}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Minus className="w-3 h-3 sm:w-4 sm:h-4" />
-                                    <span className="text-xs">--</span>
-                                  </>
-                                )}
+                                {team.eloChange > 5 ? `+${team.eloChange}` : team.eloChange < -5 ? `${team.eloChange}` : '—'}
                               </div>
                             </td>
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-center font-mono text-xs hidden sm:table-cell">{team.record}</td>
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-blue-500 text-xs sm:text-sm">{team.eloRating}</td>
+                            <td className="p-2 sm:p-3 text-center font-mono text-xs text-muted-foreground hidden sm:table-cell">{team.record}</td>
+                            <td className="p-2 sm:p-3 text-right font-mono font-black text-sm tabular-nums">{team.eloRating}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1655,8 +1665,8 @@ function AnalyticsContent() {
           </Card>
           
           {/* Head-to-Head Comparison Tool */}
-          <Card className="border-2 border-foreground rounded-none mt-4">
-            <CardHeader className="px-4 sm:px-5 pt-4 pb-0">
+          <Card className="rounded-none border-border mt-4">
+            <CardHeader className="px-4 sm:px-5 pt-4 pb-0 border-b border-border">
               <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HEAD-TO-HEAD COMPARISON</div>
             </CardHeader>
             <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-4">
@@ -1892,22 +1902,19 @@ function AnalyticsContent() {
           </>}
         </div>
 
-        {/* ASCII Divider */}
-        <div className="font-mono text-muted-foreground text-xs">
-          <div className="border-t border-border" />
-        </div>
-
-        {/* TRACK RECORD - DAILY PERFORMANCE */}
+        {/* ── TRACK RECORD ─────────────────────────────── */}
         <div>
           <div
-            className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap cursor-pointer select-none"
+            className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none"
             onClick={() => setTrackRecordCollapsed(c => !c)}
           >
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Calendar className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">TRACK RECORD</h2>
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">03</span>
+              <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">TRACK RECORD</h2>
+              {trackRecordCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
-            <div className="flex items-center gap-2">
             <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
               {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL'] as const).map((league) => (
                 <Button
@@ -1915,122 +1922,111 @@ function AnalyticsContent() {
                   size="sm"
                   variant={trackRecordLeague === league ? 'default' : 'outline'}
                   onClick={() => setTrackRecordLeague(league)}
-                  className="font-mono text-xs px-2 py-1 h-7"
+                  className="font-mono text-xs"
                   data-testid={`button-track-record-${league.toLowerCase()}`}
                 >
                   {league}
                 </Button>
               ))}
             </div>
-            {trackRecordCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
-            </div>
           </div>
 
-          {!trackRecordCollapsed && <Card className="border-2 border-foreground rounded-none">
-            <CardHeader className="p-3 sm:p-4 lg:p-6">
-              <CardTitle className="text-xs sm:text-sm font-mono">
-                How The Machine Performs Each Day {trackRecordLeague !== 'ALL' && `(${trackRecordLeague})`}
-              </CardTitle>
-              <p className="text-xs text-muted-foreground font-mono mt-1 sm:mt-2 hidden sm:block">
-                {trackRecordLeague === 'ALL' 
-                  ? 'Recent daily prediction performance showing win rate, units, and ROI per day'
-                  : `${trackRecordLeague} predictions only - win rate, units, and ROI per day`}
-              </p>
-
+          {!trackRecordCollapsed && (
+            <div>
+              {/* Per-sport streak tiles */}
               {sportStreaks.length > 0 && (
-                <div className="mt-3 pt-3 border-t border-border">
-                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">
-                    STREAK BY SPORT · CURRENT / BEST
-                  </div>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-                    {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map(sport => {
-                      const streak = sportStreaks.find(v => v.league === sport)!;
-                      return (
-                        <div key={sport} className="flex items-baseline gap-1.5" data-testid={`intel-streak-${sport.toLowerCase()}`}>
-                          <span className="font-mono text-xs text-muted-foreground">{sport}</span>
-                          <span className="font-mono font-bold text-sm">
-                            <span className={streak.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}>
-                              {streak.currentStreak}
-                            </span>
-                            <span className="text-muted-foreground text-xs">/{streak.bestStreak}</span>
-                          </span>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-border mb-px">
+                  {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map(sport => {
+                    const streak = sportStreaks.find(v => v.league === sport)!;
+                    return (
+                      <div key={sport} className="bg-background p-4 sm:p-5 flex flex-col justify-between gap-2" data-testid={`intel-streak-${sport.toLowerCase()}`}>
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">{sport}</div>
+                        <div>
+                          <div className={`font-mono font-black text-3xl sm:text-4xl tabular-nums ${streak.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}`}>
+                            {streak.currentStreak}
+                          </div>
+                          <div className="font-mono text-[10px] text-muted-foreground mt-0.5">
+                            BEST {streak.bestStreak}
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest">
+                          {streak.currentStreak > 0 ? 'ACTIVE' : 'STREAK RESET'}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </CardHeader>
-            <CardContent className="p-2 sm:p-4 lg:p-6">
-              {analytics.dailyPerformance.length === 0 ? (
-                <div className="text-center p-4 sm:p-8 text-muted-foreground font-mono text-xs sm:text-sm">
-                  No daily performance data yet - waiting for graded matches
-                </div>
-              ) : (
-                <div className="border-2 border-foreground rounded-none max-h-[400px] sm:max-h-[600px] overflow-y-auto">
-                  <div className="overflow-x-auto">
-                    <table className="w-full font-mono text-xs">
-                      <thead>
-                        <tr className="border-b-2 border-foreground bg-muted/50">
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-left font-bold text-xs">DATE</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">RCRD</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">WIN%</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell">UNITS</th>
-                          <th className="p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell">ROI</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {analytics.dailyPerformance.map((day, index) => (
-                          <tr key={index} className="border-b border-border last:border-b-0 hover-elevate" data-testid={`row-daily-${day.date}`}>
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-xs">{day.date}</td>
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-center font-bold text-xs">{day.wins}-{day.losses}</td>
-                            <td className="p-1.5 sm:p-2 lg:p-3 text-center">
-                              <span className={`font-bold text-xs ${parseFloat(day.winRate) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
-                                {day.winRate}%
-                              </span>
-                            </td>
-                            <td className={`p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell ${parseFloat(day.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                              {parseFloat(day.units) >= 0 ? '+' : ''}{day.units}U
-                            </td>
-                            <td className={`p-1.5 sm:p-2 lg:p-3 text-right font-bold text-xs hidden sm:table-cell ${parseFloat(day.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                              {parseFloat(day.roi) >= 0 ? '+' : ''}{day.roi}%
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+
+              <Card className="rounded-none border-border">
+                <CardHeader className="p-4 sm:p-5 border-b border-border">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                    {trackRecordLeague === 'ALL' ? 'MACHINE DAILY PERFORMANCE — ALL SPORTS' : `MACHINE DAILY PERFORMANCE — ${trackRecordLeague}`}
                   </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>}
+                </CardHeader>
+                <CardContent className="p-0">
+                  {analytics.dailyPerformance.length === 0 ? (
+                    <div className="text-center p-8 text-muted-foreground font-mono text-xs">
+                      No daily performance data yet — waiting for graded matches
+                    </div>
+                  ) : (
+                    <div className="max-h-[400px] sm:max-h-[600px] overflow-y-auto">
+                      <div className="overflow-x-auto">
+                        <table className="w-full font-mono text-xs">
+                          <thead className="sticky top-0 z-10">
+                            <tr className="border-b border-border bg-muted/80">
+                              <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">DATE</th>
+                              <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">RCRD</th>
+                              <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">WIN%</th>
+                              <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">UNITS</th>
+                              <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">ROI</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analytics.dailyPerformance.map((day, index) => (
+                              <tr key={index} className="border-b border-border last:border-b-0 hover-elevate" data-testid={`row-daily-${day.date}`}>
+                                <td className="p-2 sm:p-3 font-mono text-xs text-muted-foreground">{day.date}</td>
+                                <td className="p-2 sm:p-3 text-center font-mono font-bold text-xs">{day.wins}-{day.losses}</td>
+                                <td className="p-2 sm:p-3 text-center">
+                                  <span className={`font-mono font-black text-sm tabular-nums ${parseFloat(day.winRate) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                                    {day.winRate}%
+                                  </span>
+                                </td>
+                                <td className={`p-2 sm:p-3 text-right font-mono font-bold text-xs hidden sm:table-cell ${parseFloat(day.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                  {parseFloat(day.units) >= 0 ? '+' : ''}{day.units}U
+                                </td>
+                                <td className={`p-2 sm:p-3 text-right font-mono font-bold text-xs hidden sm:table-cell ${parseFloat(day.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                  {parseFloat(day.roi) >= 0 ? '+' : ''}{day.roi}%
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
         </div>
 
-        {/* ASCII Divider */}
-        <div className="font-mono text-muted-foreground text-xs">
-          <div className="border-t border-border" />
-        </div>
-
-        {/* CROWD vs MACHINE */}
+        {/* ── CROWD vs MACHINE ─────────────────────────── */}
         <div data-testid="crowd-vs-machine-section">
           <div
-            className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap cursor-pointer select-none"
+            className="flex items-center gap-3 mb-4 cursor-pointer select-none"
             onClick={() => setCrowdMachineCollapsed(c => !c)}
           >
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Target className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6" />
-              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">CROWD vs MACHINE</h2>
-              <Badge variant="outline" className="font-mono text-xs">CASE STUDY</Badge>
-            </div>
-            <div className="flex items-center gap-2">
-              {crowdMachineCollapsed
-                ? <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                : <ChevronUp className="w-4 h-4 text-muted-foreground" />}
-            </div>
+            <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">04</span>
+            <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">CROWD VS MACHINE</h2>
+            <Badge variant="outline" className="font-mono text-[10px] tracking-widest">CASE STUDY</Badge>
+            {crowdMachineCollapsed
+              ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+              : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
           </div>
 
           {!crowdMachineCollapsed && (
-            <Card>
+            <Card className="rounded-none border-border">
               <CardContent className="pt-4 sm:pt-6">
                 {crowdLoading ? (
                   <div className="font-mono text-xs text-muted-foreground text-center py-8">
@@ -2188,22 +2184,19 @@ function AnalyticsContent() {
           )}
         </div>
 
-        {/* ASCII Divider */}
-        <div className="font-mono text-muted-foreground text-xs">
-          <div className="border-t border-border" />
-        </div>
-
-        {/* LIVE INJURY REPORT */}
+        {/* ── LIVE INJURY REPORT ───────────────────────── */}
         <div>
           <div
-            className="flex items-center justify-between flex-wrap gap-2 mb-3 sm:mb-4 cursor-pointer select-none"
+            className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none"
             onClick={() => setInjuryCollapsed(c => !c)}
           >
-            <div className="flex items-center gap-2 sm:gap-3">
-              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-red-500" />
-              <h2 className="text-base sm:text-xl lg:text-2xl font-mono font-bold">LIVE INJURY REPORT</h2>
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">05</span>
+              <h2 className="text-xl sm:text-3xl font-mono font-black tracking-tight">LIVE INJURY REPORT</h2>
+              {injuryCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
-            <div className="flex items-center gap-2">
             <div className="flex flex-wrap gap-1" onClick={e => e.stopPropagation()}>
               {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL'] as const).map(l => (
                 <Button
@@ -2218,15 +2211,13 @@ function AnalyticsContent() {
                 </Button>
               ))}
             </div>
-            {injuryCollapsed ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
-            </div>
           </div>
           {!injuryCollapsed && <>
-          <p className="font-mono text-xs text-muted-foreground mb-3">
-            Injury data for upcoming games (next 48 hours) · Importance rating reflects player's impact on team win probability
+          <p className="font-mono text-[10px] tracking-widest text-muted-foreground mb-4">
+            UPCOMING GAMES (NEXT 48H) · IMPORTANCE RATING REFLECTS WIN PROBABILITY IMPACT
           </p>
 
-          <Card className="border-2 border-foreground rounded-none">
+          <Card className="rounded-none border-border">
             <CardContent className="p-4 sm:p-6">
               {injuryLoading ? (
                 <div className="font-mono text-muted-foreground text-center py-8">
@@ -2425,13 +2416,16 @@ function AnalyticsContent() {
           </>}
         </div>
 
-        {/* Footer */}
-        <div className="border-2 border-foreground rounded-none p-4 bg-muted/30 font-mono text-xs text-muted-foreground text-center">
-          Track Record units are calculated using standard -110 odds (Risk $110 to win $100 · common in US sportsbooks)
-          <br />
-          High Confidence = Predictions with 70%+ AI confidence rating
+        {/* ── FOOTER ───────────────────────────────────── */}
+        <div className="border-t border-border pt-6 pb-2">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground text-center space-y-1">
+            <div>TRACK RECORD UNITS · STANDARD -110 ODDS · RISK $110 TO WIN $100</div>
+            <div>HIGH CONFIDENCE = PREDICTIONS WITH 70%+ AI CONFIDENCE RATING</div>
+          </div>
         </div>
-      </div>
+
+        </div>{/* /px-4 sm:px-8 */}
+      </div>{/* /max-w-7xl */}
     </div>
   );
 }
