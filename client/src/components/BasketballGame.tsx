@@ -105,6 +105,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   // Difficulty scaling — shrinks hoop + ball by 20% every 10 points (multiplicative, unbounded)
   const hoopScaleRef          = useRef<number>(1.0);
   const lastScaleMilestoneRef = useRef<number>(0); // last 10-pt milestone that triggered a shrink
+  const pendingScaleRef       = useRef<number | null>(null); // deferred scale — applied on next ball spawn
   const levelUpLabelRef       = useRef<{ text: string; alpha: number } | null>(null);
   const cssSizeRef        = useRef({ w: 320, h: 480 });
   const lastBallEmitRef       = useRef<number>(0); // throttle onBallUpdate to ~15fps
@@ -225,6 +226,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
   }, []);
 
   const resetBall = useCallback(() => {
+    // Apply any scale change that was deferred from the last milestone score
+    if (pendingScaleRef.current !== null) {
+      hoopScaleRef.current    = pendingScaleRef.current;
+      pendingScaleRef.current = null;
+    }
     const { w } = getSize();
     const r      = getBallRadius();
     const baseFloorY = getBaseFloorY(); // always fixed — ball spawn never rises with difficulty
@@ -745,11 +751,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
               if (state.streak >= 3) {
                 state.hoopSpeed = Math.min(0.005, 0.0015 + (state.streak - 3) * 0.0007);
               }
-              // Difficulty scaling: every 10 pts the hoop + ball shrink by 20% (unbounded multiplicative)
+              // Difficulty scaling: every 10 pts the hoop + ball shrink by 20% (unbounded multiplicative).
+              // Scale is deferred to the next ball spawn so the ball mid-net isn't
+              // suddenly inside a different-sized hoop, which caused a glitch at score 10.
               const newMilestone = Math.floor(state.score / 10);
               if (newMilestone > lastScaleMilestoneRef.current) {
                 lastScaleMilestoneRef.current = newMilestone;
-                hoopScaleRef.current         *= 0.80; // 1.0 → 0.8 → 0.64 → 0.512 … no floor
+                pendingScaleRef.current       = hoopScaleRef.current * 0.80; // apply on next resetBall
                 levelUpLabelRef.current       = { text: "FURTHER", alpha: 1.0 };
                 flashRef.current = { color: "#e67e00", alpha: 0.22 }; // orange flash on level-up
               } else {
