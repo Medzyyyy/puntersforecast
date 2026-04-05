@@ -1409,19 +1409,19 @@ function AnalyticsContent() {
     <div className="min-h-screen bg-background overflow-x-hidden">
       <div className="max-w-7xl mx-auto w-full">
 
-        {/* ── HERO HEADER ────────────────────────────────── */}
-        <div className="bg-foreground text-background px-4 sm:px-8 pt-8 pb-6 mb-8">
+        {/* ── PAGE HEADER ────────────────────────────────── */}
+        <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-border">
           <div className="flex items-end justify-between flex-wrap gap-4">
             <div>
-              <div className="font-mono text-[10px] tracking-[0.3em] text-background/50 mb-2">
+              <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-2">
                 PUNTERSFORECAST · INTELLIGENCE HUB
               </div>
-              <h1 className="font-mono font-black text-5xl sm:text-7xl lg:text-8xl leading-none tracking-tighter text-background" data-testid="text-page-title">
+              <h1 className="font-mono font-black text-4xl sm:text-5xl lg:text-6xl leading-none tracking-tight" data-testid="text-page-title">
                 INTEL
               </h1>
             </div>
             <div className="flex flex-col items-end gap-3">
-              <div className="font-mono text-[10px] tracking-widest text-background/50 text-right">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground text-right">
                 PRO PUNTER EDGE<br />DEEP ANALYTICS
               </div>
               {isAdmin && (
@@ -1432,7 +1432,7 @@ function AnalyticsContent() {
                     onClick={() => batchValidateMutation.mutate()}
                     disabled={batchValidateMutation.isPending}
                     data-testid="button-batch-validate"
-                    className="font-mono text-[10px] border-background/30 text-background bg-transparent"
+                    className="font-mono text-[10px]"
                   >
                     <RefreshCw className={`w-3 h-3 mr-1.5 ${batchValidateMutation.isPending ? 'animate-spin' : ''}`} />
                     {batchValidateMutation.isPending ? 'VALIDATING' : 'VALIDATE'}
@@ -1443,7 +1443,7 @@ function AnalyticsContent() {
                     onClick={() => recalculateEloMutation.mutate()}
                     disabled={recalculateEloMutation.isPending}
                     data-testid="button-recalculate-elo"
-                    className="font-mono text-[10px] border-background/30 text-background bg-transparent"
+                    className="font-mono text-[10px]"
                   >
                     <Gauge className={`w-3 h-3 mr-1.5 ${recalculateEloMutation.isPending ? 'animate-spin' : ''}`} />
                     {recalculateEloMutation.isPending ? 'RECALCULATING' : 'ELO'}
