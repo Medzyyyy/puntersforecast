@@ -515,11 +515,11 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
               </div>
               <div className="flex h-4 w-full overflow-hidden" data-testid="consensus-bar">
                 <div
-                  className="bg-green-500/40 transition-all duration-500"
+                  className="bg-green-500 transition-all duration-500"
                   style={{ width: `${data.communityStats.agreePercent}%` }}
                 />
                 <div
-                  className="bg-muted-foreground/20 flex-1 transition-all duration-500"
+                  className="bg-muted flex-1 transition-all duration-500"
                 />
               </div>
               <div className="flex justify-between font-mono text-xs">

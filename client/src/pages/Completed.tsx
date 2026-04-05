@@ -175,11 +175,17 @@ export default function Completed() {
   };
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      <div className="flex flex-col gap-4 mb-6">
-        <h1 className="text-2xl sm:text-3xl font-mono font-bold" data-testid="text-page-title">
-          Results
+    <div className="max-w-7xl mx-auto w-full">
+      <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-border mb-6">
+        <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-2">
+          PUNTERSFORECAST · RESULTS
+        </div>
+        <h1 className="font-mono font-bold text-2xl sm:text-3xl leading-none tracking-tight" data-testid="text-page-title">
+          RESULTS
         </h1>
+      </div>
+      <div className="px-4 sm:px-8">
+      <div className="flex flex-col gap-4 mb-6">
 
         {visibleStreaks.length > 0 && (
           <div className="border border-border p-3">
@@ -239,6 +245,7 @@ export default function Completed() {
         )}
 
         {renderSection('COMPLETED', completedMatches, false)}
+      </div>
       </div>
     </div>
   );

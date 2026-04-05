@@ -242,7 +242,18 @@ export default function MatchChat() {
   const userMessages = messages?.filter((m) => m.kind === "USER") || [];
 
   return (
-    <div className="container mx-auto py-4 px-4 max-w-6xl h-[calc(100vh-4rem)] flex flex-col gap-4">
+    <div className="container mx-auto px-4 max-w-6xl h-[calc(100vh-4rem)] flex flex-col">
+      {/* Page header */}
+      <div className="py-5 border-b border-border shrink-0">
+        <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-1.5">
+          PUNTERSFORECAST · MATCH CHAT
+        </div>
+        <h1 className="font-mono font-bold text-xl sm:text-2xl leading-none tracking-tight">
+          {match ? `${match.awayTeamName} vs ${match.homeTeamName}` : 'MATCH CHAT'}
+        </h1>
+      </div>
+      {/* Content */}
+      <div className="flex-1 py-3 flex flex-col gap-4 min-h-0">
       <Card className="flex-[3] flex flex-col overflow-hidden min-h-0">
         <CardHeader className="py-3 shrink-0">
           <CardTitle className="text-lg font-mono">
@@ -478,6 +489,8 @@ export default function MatchChat() {
           )}
         </CardContent>
       </Card>
+
+      </div>
 
       <GuestUsernameModal
         isOpen={showGuestModal}

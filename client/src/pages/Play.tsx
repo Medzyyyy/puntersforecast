@@ -916,17 +916,19 @@ export default function Play() {
   // ==================== ATTRACT SCREEN ====================
   return (
     <div className="h-full flex flex-col" data-testid="screen-attract">
-      <div className="border-b px-4 py-4">
-        <div className="max-w-lg mx-auto flex items-center gap-3">
-          <Gamepad2 className="w-5 h-5" />
-          <span className="font-mono text-sm uppercase tracking-widest font-bold">Arcade</span>
+      <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-border">
+        <div className="max-w-lg mx-auto">
+          <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-2">
+            PUNTERSFORECAST · ARCADE
+          </div>
+          <h1 className="font-mono font-bold text-2xl sm:text-3xl leading-none tracking-tight">
+            HOOP SHOT
+          </h1>
         </div>
       </div>
 
       <div className="flex-1 max-w-lg mx-auto w-full px-4 py-6 flex flex-col gap-8">
         <div className="border p-6 text-center space-y-4">
-          <div className="font-mono text-xs text-muted-foreground uppercase tracking-widest">PuntersForecast</div>
-          <div className="font-mono text-3xl font-bold tracking-tight">HOOP SHOT</div>
 
           {/* Mode selection */}
           <div className="flex border">

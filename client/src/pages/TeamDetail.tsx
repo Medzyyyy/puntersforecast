@@ -243,7 +243,7 @@ function PatternRow({
         <div className="flex items-center gap-3">
           <div className="flex-1 h-1 bg-muted overflow-hidden">
             <div
-              className={`h-full ${reliabilityPct >= 70 ? 'bg-green-500' : reliabilityPct >= 50 ? 'bg-foreground/40' : 'bg-red-500'}`}
+              className={`h-full ${reliabilityPct >= 70 ? 'bg-green-500' : reliabilityPct >= 50 ? 'bg-foreground' : 'bg-red-500'}`}
               style={{ width: `${reliabilityPct}%` }}
             />
           </div>
@@ -396,7 +396,7 @@ export default function TeamDetail() {
                       const result = getMatchResult(m);
                       const color = result === 'W' ? 'bg-green-500 text-white' :
                                     result === 'L' ? 'bg-red-500 text-white' :
-                                    result === 'D' ? 'bg-foreground/30 text-foreground' :
+                                    result === 'D' ? 'bg-muted text-muted-foreground' :
                                     'bg-muted text-muted-foreground';
                       return (
                         <div
@@ -742,7 +742,7 @@ export default function TeamDetail() {
                             <div
                               className={`h-full ${
                                 player.consistencyScore >= 70 ? 'bg-green-500' :
-                                player.consistencyScore >= 45 ? 'bg-foreground/50' : 'bg-red-500'
+                                player.consistencyScore >= 45 ? 'bg-foreground' : 'bg-red-500'
                               }`}
                               style={{ width: `${player.consistencyScore}%` }}
                             />

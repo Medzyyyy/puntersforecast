@@ -100,16 +100,19 @@ export default function CommunityBoard() {
   const getCategoryLabel = (cat: string) => CATEGORIES.find(c => c.value === cat)?.label ?? cat;
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex items-center gap-3">
-        <Inbox className="h-5 w-5 text-muted-foreground" />
-        <div>
-          <h1 className="text-xl font-mono font-bold">Bulletin</h1>
-          <p className="text-sm font-mono text-muted-foreground">
-            Submit a bug report, feature request, or question. Our team will review and respond.
-          </p>
+    <div className="max-w-2xl mx-auto w-full">
+      <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-border">
+        <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground mb-2">
+          PUNTERSFORECAST · BULLETIN
         </div>
+        <h1 className="font-mono font-bold text-2xl sm:text-3xl leading-none tracking-tight">
+          BULLETIN
+        </h1>
+        <p className="font-mono text-xs text-muted-foreground mt-2">
+          Submit bug reports, feature requests, or questions.
+        </p>
       </div>
+      <div className="px-4 sm:px-8 py-6 space-y-6">
 
       {/* Submission form */}
       <Card>
@@ -235,6 +238,7 @@ export default function CommunityBoard() {
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }
