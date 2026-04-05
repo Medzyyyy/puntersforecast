@@ -6,11 +6,16 @@ import { formatDistanceToNow } from "date-fns";
 import { Check, X, Radio } from "lucide-react";
 import { useState } from "react";
 
-interface MachineStats {
+interface SportStreak {
+  league: string;
   currentStreak: number;
   bestStreak: number;
   totalCorrect: number;
   totalGraded: number;
+}
+
+interface BySportStats {
+  bySport: SportStreak[];
 }
 
 interface CompletedMatch {
@@ -32,6 +37,8 @@ interface CompletedMatch {
 
 type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL';
 
+const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+
 export default function Completed() {
   const [sportFilter, setSportFilter] = useState<SportFilter>('ALL');
 
@@ -40,10 +47,12 @@ export default function Completed() {
     refetchInterval: 10000,
   });
 
-  const { data: machineStats } = useQuery<MachineStats>({
-    queryKey: ["/api/machine/stats"],
+  const { data: bySportData } = useQuery<BySportStats>({
+    queryKey: ["/api/machine/stats/by-sport"],
     refetchInterval: 60000,
   });
+
+  const visibleStreaks = bySportData?.bySport.filter(s => s.totalGraded > 0) ?? [];
 
   const statusColor = (status: string) => {
     if (status === "LIVE") return "bg-green-600 text-white";
@@ -52,18 +61,16 @@ export default function Completed() {
     return "bg-muted";
   };
 
-  const filteredMatches = matches?.filter(m => 
+  const filteredMatches = matches?.filter(m =>
     sportFilter === 'ALL' || m.league === sportFilter
   ) || [];
 
   const liveMatches = filteredMatches.filter(m => m.status === 'LIVE');
   const completedMatches = filteredMatches.filter(m => m.status !== 'LIVE');
 
-  const sportOrder: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
-
   const groupBySport = (matchList: CompletedMatch[]) => {
     const grouped: Record<string, CompletedMatch[]> = {};
-    sportOrder.forEach(sport => {
+    SPORT_ORDER.forEach(sport => {
       const sportMatches = matchList.filter(m => m.league === sport);
       if (sportMatches.length > 0) {
         grouped[sport] = sportMatches;
@@ -169,18 +176,31 @@ export default function Completed() {
 
   return (
     <div className="container mx-auto py-8 px-4">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 mb-6">
+      <div className="flex flex-col gap-4 mb-6">
         <h1 className="text-2xl sm:text-3xl font-mono font-bold" data-testid="text-page-title">
           Results
         </h1>
-        
-        {machineStats && (
-          <div className="flex flex-col items-center border-l border-border pl-6">
-            <div className="text-2xl font-mono font-bold leading-none" data-testid="text-machine-streak">
-              {machineStats.currentStreak}/{machineStats.bestStreak}
+
+        {visibleStreaks.length > 0 && (
+          <div className="border border-border p-3">
+            <div className="font-mono text-xs text-muted-foreground mb-2 tracking-widest">
+              MACHINE STREAK · CURRENT / BEST
             </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Current/Best Streak
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              {SPORT_ORDER.filter(s => visibleStreaks.some(v => v.league === s)).map(sport => {
+                const streak = visibleStreaks.find(v => v.league === sport)!;
+                return (
+                  <div key={sport} className="flex items-baseline gap-2" data-testid={`streak-${sport.toLowerCase()}`}>
+                    <span className="font-mono text-xs text-muted-foreground">{sport}</span>
+                    <span className="font-mono font-bold text-base">
+                      <span className={streak.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}>
+                        {streak.currentStreak}
+                      </span>
+                      <span className="text-muted-foreground text-xs">/{streak.bestStreak}</span>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -213,11 +233,11 @@ export default function Completed() {
 
       <div className="space-y-8">
         {renderSection('LIVE', liveMatches, true)}
-        
+
         {liveMatches.length > 0 && completedMatches.length > 0 && (
           <div className="border-t border-border" />
         )}
-        
+
         {renderSection('COMPLETED', completedMatches, false)}
       </div>
     </div>

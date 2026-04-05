@@ -1259,6 +1259,20 @@ function AnalyticsContent() {
     },
   });
 
+  interface SportStreak {
+    league: string;
+    currentStreak: number;
+    bestStreak: number;
+    totalCorrect: number;
+    totalGraded: number;
+  }
+  const { data: bySportData } = useQuery<{ bySport: SportStreak[] }>({
+    queryKey: ['/api/machine/stats/by-sport'],
+    refetchInterval: 60000,
+  });
+  const sportStreaks = bySportData?.bySport.filter(s => s.totalGraded > 0) ?? [];
+  const SPORT_ORDER_ANALYTICS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+
   type CrowdGroup = { total: number; machineCorrect: number; machineAccuracy: number; avgCrowdAgree: number } | null;
   type CrowdVsMachineData = {
     hasData: boolean;
@@ -1922,6 +1936,30 @@ function AnalyticsContent() {
                   ? 'Recent daily prediction performance showing win rate, units, and ROI per day'
                   : `${trackRecordLeague} predictions only - win rate, units, and ROI per day`}
               </p>
+
+              {sportStreaks.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-border">
+                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-2">
+                    STREAK BY SPORT · CURRENT / BEST
+                  </div>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                    {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map(sport => {
+                      const streak = sportStreaks.find(v => v.league === sport)!;
+                      return (
+                        <div key={sport} className="flex items-baseline gap-1.5" data-testid={`intel-streak-${sport.toLowerCase()}`}>
+                          <span className="font-mono text-xs text-muted-foreground">{sport}</span>
+                          <span className="font-mono font-bold text-sm">
+                            <span className={streak.currentStreak > 0 ? 'text-green-500' : 'text-foreground'}>
+                              {streak.currentStreak}
+                            </span>
+                            <span className="text-muted-foreground text-xs">/{streak.bestStreak}</span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </CardHeader>
             <CardContent className="p-2 sm:p-4 lg:p-6">
               {analytics.dailyPerformance.length === 0 ? (

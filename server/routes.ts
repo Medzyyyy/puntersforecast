@@ -2701,6 +2701,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/machine/stats/by-sport', async (_req, res) => {
+    try {
+      const rows = await db
+        .select({
+          league: matches.league,
+          isMachineCorrect: grading.isMachineCorrect,
+          finalizedAt: grading.finalizedAt,
+        })
+        .from(grading)
+        .innerJoin(matches, eq(grading.matchId, matches.id))
+        .orderBy(desc(grading.finalizedAt));
+
+      const byLeague: Record<string, { correct: boolean; }[]> = {};
+      for (const row of rows) {
+        if (!byLeague[row.league]) byLeague[row.league] = [];
+        byLeague[row.league].push({ correct: row.isMachineCorrect });
+      }
+
+      const result = Object.entries(byLeague).map(([league, results]) => {
+        const totalGraded = results.length;
+        const totalCorrect = results.filter(r => r.correct).length;
+
+        let currentStreak = 0;
+        for (const r of results) {
+          if (r.correct) currentStreak++;
+          else break;
+        }
+
+        let bestStreak = 0;
+        let running = 0;
+        for (const r of results) {
+          if (r.correct) {
+            running++;
+            if (running > bestStreak) bestStreak = running;
+          } else {
+            running = 0;
+          }
+        }
+
+        return { league, currentStreak, bestStreak, totalCorrect, totalGraded };
+      });
+
+      result.sort((a, b) => a.league.localeCompare(b.league));
+
+      res.json({ bySport: result });
+    } catch (error) {
+      console.error("Error fetching per-sport machine stats:", error);
+      res.status(500).json({ message: "Failed to fetch per-sport machine stats" });
+    }
+  });
+
   // Public accuracy dashboard - shows Machine's prediction accuracy by league
   app.get('/api/accuracy', async (_req, res) => {
     try {
