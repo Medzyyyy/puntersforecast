@@ -383,22 +383,10 @@ export default function Settings() {
                       </>
                     ) : isDesktop ? (
                       <>
-                        <p className="text-sm font-mono font-semibold">Install on Desktop</p>
-                        <ol className="space-y-2 text-sm text-muted-foreground">
-                          <li className="flex items-start gap-2">
-                            <span className="font-mono font-bold text-foreground">1.</span>
-                            <span>Look for the install icon <Download className="inline h-4 w-4 mx-0.5 text-foreground" /> in the address bar</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <span className="font-mono font-bold text-foreground">2.</span>
-                            <span>Or check your browser's <MoreVertical className="inline h-4 w-4 mx-0.5 text-foreground" /> menu for an "Install" option</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <span className="font-mono font-bold text-foreground">3.</span>
-                            <span>Click <strong className="text-foreground">Install</strong> to confirm</span>
-                          </li>
-                        </ol>
-                        <p className="text-xs text-muted-foreground">PWA install is best supported in Chrome and Edge on desktop.</p>
+                        <p className="text-sm font-mono font-semibold">Install not supported in this browser</p>
+                        <p className="text-sm text-muted-foreground">
+                          Your current browser does not support PWA installation. To install PuntersForecast as a desktop app, open this page in <strong className="text-foreground">Google Chrome</strong> or <strong className="text-foreground">Microsoft Edge</strong>.
+                        </p>
                       </>
                     ) : (
                       <>
