@@ -330,7 +330,11 @@ export default function Home() {
 
   // Check if end of day
   if (prediction.endOfDay) {
-    const hasPicks = isAuthenticated && todayPicksData && todayPicksData.picks.length > 0;
+    const allTodayPicks = todayPicksData?.picks ?? [];
+    const filteredTodayPicks = leagueFilter === 'ALL'
+      ? allTodayPicks
+      : allTodayPicks.filter(p => p.match.league === leagueFilter);
+    const hasPicks = isAuthenticated && filteredTodayPicks.length > 0;
     return (
       <div className="flex flex-col h-[calc(100vh-4rem)]">
         <div className="sticky top-0 z-50 bg-background border-b border-border">
