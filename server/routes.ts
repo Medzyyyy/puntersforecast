@@ -1,5 +1,7 @@
 import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
+import path from "path";
+import fs from "fs";
 import { WebSocketServer, WebSocket } from "ws";
 import rateLimit from "express-rate-limit";
 import session from "express-session";
@@ -128,6 +130,27 @@ function containsEmoji(text: string): boolean {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Serve static assets explicitly so they are available in all environments
+  const staticAssets = [
+    { route: '/og-image.png', file: 'og-image.png', type: 'image/png' },
+  ];
+  for (const asset of staticAssets) {
+    app.get(asset.route, (_req, res) => {
+      const candidates = [
+        path.resolve(process.cwd(), 'dist/public', asset.file),
+        path.resolve(process.cwd(), 'client/public', asset.file),
+      ];
+      const found = candidates.find(p => fs.existsSync(p));
+      if (found) {
+        res.setHeader('Content-Type', asset.type);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.sendFile(found);
+      } else {
+        res.status(404).end();
+      }
+    });
+  }
+
   // ── Rate limiting ──────────────────────────────────────────────────────────
   // Strict limit for auth endpoints (brute-force protection)
   const authRateLimit = rateLimit({
