@@ -161,9 +161,6 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
   awayLabel: string;
   independent?: boolean;
 }) {
-  const homeWins = homeValue > awayValue;
-  const awayWins = awayValue > homeValue;
-
   let homePct: number;
   let awayPct: number;
 
@@ -180,17 +177,20 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
   return (
     <div className="w-full">
       <div className="w-1/2 mx-auto h-4 flex">
+        {/* Left half-lane — away grows rightward from left edge */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 right-0 h-full transition-all ${!homeWins ? 'bg-sky-500' : 'bg-sky-500/30'}`}
+            className="absolute inset-y-0 right-0 h-full bg-sky-500 transition-all"
             style={{ width: `${awayPct}%` }}
             data-testid="split-bar-away"
           />
         </div>
+        {/* Centre divider */}
         <div className="w-px h-full flex-shrink-0 bg-border z-10" />
+        {/* Right half-lane — home grows leftward from right edge */}
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 left-0 h-full transition-all ${!awayWins ? 'bg-amber-500' : 'bg-amber-500/30'}`}
+            className="absolute inset-y-0 left-0 h-full bg-amber-500 transition-all"
             style={{ width: `${homePct}%` }}
             data-testid="split-bar-home"
           />
