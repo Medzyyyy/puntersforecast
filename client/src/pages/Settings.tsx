@@ -203,7 +203,7 @@ export default function Settings() {
   };
 
   const canChangePassword = userData?.canChangePassword ?? false;
-  const { canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
+  const { canInstall, isInstalled, isIOS, isDesktop, isEdge, isChrome, promptInstall } = usePWAInstall();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const handleInstall = async () => {
@@ -342,6 +342,63 @@ export default function Settings() {
                           </li>
                         </ol>
                         <p className="text-xs text-muted-foreground">Must be opened in Safari, not Chrome or another browser.</p>
+                      </>
+                    ) : isDesktop && isEdge ? (
+                      <>
+                        <p className="text-sm font-mono font-semibold">Install on Desktop — Microsoft Edge</p>
+                        <ol className="space-y-2 text-sm text-muted-foreground">
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">1.</span>
+                            <span>Look for the install icon <Download className="inline h-4 w-4 mx-0.5 text-foreground" /> in the address bar (right side)</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">2.</span>
+                            <span>Or open the <MoreVertical className="inline h-4 w-4 mx-0.5 text-foreground" /> menu (top-right), go to <strong className="text-foreground">Apps</strong></span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">3.</span>
+                            <span>Click <strong className="text-foreground">Install this site as an app</strong> and confirm</span>
+                          </li>
+                        </ol>
+                        <p className="text-xs text-muted-foreground">The install icon appears automatically when the app is ready to install.</p>
+                      </>
+                    ) : isDesktop && isChrome ? (
+                      <>
+                        <p className="text-sm font-mono font-semibold">Install on Desktop — Google Chrome</p>
+                        <ol className="space-y-2 text-sm text-muted-foreground">
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">1.</span>
+                            <span>Look for the install icon <Download className="inline h-4 w-4 mx-0.5 text-foreground" /> in the address bar (right side)</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">2.</span>
+                            <span>Or open the <MoreVertical className="inline h-4 w-4 mx-0.5 text-foreground" /> menu (top-right) and click <strong className="text-foreground">Install PuntersForecast</strong></span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">3.</span>
+                            <span>Click <strong className="text-foreground">Install</strong> in the confirmation dialog</span>
+                          </li>
+                        </ol>
+                        <p className="text-xs text-muted-foreground">The install icon appears automatically when the app is ready to install.</p>
+                      </>
+                    ) : isDesktop ? (
+                      <>
+                        <p className="text-sm font-mono font-semibold">Install on Desktop</p>
+                        <ol className="space-y-2 text-sm text-muted-foreground">
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">1.</span>
+                            <span>Look for the install icon <Download className="inline h-4 w-4 mx-0.5 text-foreground" /> in the address bar</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">2.</span>
+                            <span>Or check your browser's <MoreVertical className="inline h-4 w-4 mx-0.5 text-foreground" /> menu for an "Install" option</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <span className="font-mono font-bold text-foreground">3.</span>
+                            <span>Click <strong className="text-foreground">Install</strong> to confirm</span>
+                          </li>
+                        </ol>
+                        <p className="text-xs text-muted-foreground">PWA install is best supported in Chrome and Edge on desktop.</p>
                       </>
                     ) : (
                       <>

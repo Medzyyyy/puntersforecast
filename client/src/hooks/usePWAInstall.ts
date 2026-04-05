@@ -15,10 +15,30 @@ function detectIOS(): boolean {
   );
 }
 
+function detectAndroid(): boolean {
+  return /android/i.test(navigator.userAgent);
+}
+
+function detectDesktop(): boolean {
+  return !detectIOS() && !detectAndroid();
+}
+
+function detectEdge(): boolean {
+  return /edg\//i.test(navigator.userAgent);
+}
+
+function detectChrome(): boolean {
+  // Chrome but not Edge (Edge also includes "Chrome" in its UA)
+  return /chrome\/\d/i.test(navigator.userAgent) && !detectEdge();
+}
+
 export function usePWAInstall() {
   const [canInstall, setCanInstall] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS] = useState<boolean>(() => detectIOS());
+  const [isDesktop] = useState<boolean>(() => detectDesktop());
+  const [isEdge] = useState<boolean>(() => detectEdge());
+  const [isChrome] = useState<boolean>(() => detectChrome());
 
   useEffect(() => {
     const isStandalone =
@@ -70,5 +90,5 @@ export function usePWAInstall() {
     return outcome === "accepted";
   };
 
-  return { canInstall, isInstalled, isIOS, promptInstall };
+  return { canInstall, isInstalled, isIOS, isDesktop, isEdge, isChrome, promptInstall };
 }
