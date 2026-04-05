@@ -456,7 +456,8 @@ export async function getPlayerPropSignals(
   awayTeamId: string,
   homeTeamName: string,
   awayTeamName: string,
-  matchStartTime: Date
+  matchStartTime: Date,
+  outPlayerNames?: Set<string>
 ): Promise<PropSignalsResult> {
   try {
     const [
@@ -503,6 +504,14 @@ export async function getPlayerPropSignals(
       topN = 5
     ): string[] => {
       const withImportance = Array.from(players.entries())
+        .filter(([name]) => {
+          if (!outPlayerNames) return true;
+          const lower = name.toLowerCase().trim();
+          for (const out of outPlayerNames) {
+            if (lower.includes(out.toLowerCase().trim()) || out.toLowerCase().trim().includes(lower)) return false;
+          }
+          return true;
+        })
         .filter(([, rows]) => avg(rows.map(r => r.points)) >= 5)
         .map(([name, rows]) => {
           const importance = importanceMap.get(name.toLowerCase().trim()) ?? null;
@@ -526,6 +535,14 @@ export async function getPlayerPropSignals(
       // If nothing passes importance filter, fall back to top-N by avgPts
       if (qualified.length === 0) {
         return Array.from(players.entries())
+          .filter(([name]) => {
+            if (!outPlayerNames) return true;
+            const lower = name.toLowerCase().trim();
+            for (const out of outPlayerNames) {
+              if (lower.includes(out.toLowerCase().trim()) || out.toLowerCase().trim().includes(lower)) return false;
+            }
+            return true;
+          })
           .map(([name, rows]) => ({ name, avgPts: avg(rows.map(r => r.points)) }))
           .filter(p => p.avgPts >= 10)
           .sort((a, b) => b.avgPts - a.avgPts)

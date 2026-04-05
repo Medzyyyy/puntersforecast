@@ -6267,13 +6267,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { getPlayerPropSignals } = await import('./services/ml/player-prop-patterns');
+      const { getESPNInjuries } = await import('./services/espn-injuries');
       const startTime = match.startTime ? new Date(match.startTime) : new Date();
+      const homeTeamName = (await storage.getTeam(match.homeTeamId))?.name || '';
+      const awayTeamName = (await storage.getTeam(match.awayTeamId))?.name || '';
+
+      // Build a set of players confirmed out or doubtful so they are excluded from signals
+      const outPlayerNames = new Set<string>();
+      try {
+        const injuryReports = await getESPNInjuries(homeTeamName, awayTeamName);
+        for (const report of injuryReports) {
+          const s = report.status.toLowerCase();
+          if (s.includes('out') || s.includes('doubtful')) {
+            outPlayerNames.add(report.playerName.toLowerCase().trim());
+          }
+        }
+      } catch { /* non-fatal — injuries are optional */ }
+
       const signals = await getPlayerPropSignals(
         match.homeTeamId,
         match.awayTeamId,
-        (await storage.getTeam(match.homeTeamId))?.name || '',
-        (await storage.getTeam(match.awayTeamId))?.name || '',
+        homeTeamName,
+        awayTeamName,
         startTime,
+        outPlayerNames,
       );
 
       return res.json({
