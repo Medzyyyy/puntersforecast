@@ -83,7 +83,7 @@ const FLOOR_Y_RATIO   = 0.91;   // floor at 91% of the court reference height
 const COURT_H_RATIO   = 1.4;    // court reference height = width × 1.4 (anchors court to bottom, extra height = sky)
 
 // Hoop geometry — board is derived from rim, not the other way around
-const RIM_W_RATIO       = 0.16;  // rim opening = 16% of canvas width
+const RIM_W_RATIO       = 0.18;  // rim opening = 18% of canvas width (widened so ball fits cleanly)
 const BOARD_TO_RIM_RATIO = 3.0;  // board is 3× the rim width (proportional)
 const BB_HEIGHT_RATIO   = 0.22;
 const BB_TOP_RATIO      = 0.06;
