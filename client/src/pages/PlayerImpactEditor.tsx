@@ -112,6 +112,10 @@ function extractAuditDetail(action: string, summary: string | null): string | nu
     const idx = summary.indexOf(" — ");
     return idx >= 0 ? summary.slice(idx + 3) : summary;
   }
+  if (action === "PLAYER_REMOVED") {
+    const m = summary.match(/^Removed .+? (from.*)$/);
+    return m ? m[1] : null;
+  }
   return summary;
 }
 
