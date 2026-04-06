@@ -219,6 +219,7 @@ export default function CompletedDetail() {
   const [, params] = useRoute("/completed/:id");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
@@ -391,6 +392,42 @@ export default function CompletedDetail() {
               </div>
             )}
           </div>
+
+          {grading && !grading.isMachineCorrect && (
+            <div className="border-t border-border pt-6">
+              <div className="text-sm text-destructive mb-2 font-mono">
+                Why The Machine Got This Wrong
+              </div>
+              <div className="border-t border-border my-2" />
+              <div data-testid="text-post-mortem">
+                {grading.postMortemAnalysis ? (
+                  <FormattedAnalysis
+                    text={grading.postMortemAnalysis}
+                    className="text-sm font-mono text-muted-foreground leading-relaxed"
+                  />
+                ) : (
+                  <div className="text-sm font-mono text-muted-foreground">
+                    Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-border">
+            <button
+              onClick={() => setShowDetails(v => !v)}
+              className="w-full flex items-center justify-between py-3 hover-elevate active-elevate-2"
+              data-testid="button-toggle-details"
+            >
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                {showDetails ? 'HIDE DETAILS' : 'SHOW DETAILS'}
+              </span>
+              {showDetails ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
+            </button>
+          </div>
+
+          {showDetails && <>
 
           {propTip && (
             <div className="border-t border-border pt-6" data-testid="section-player-prop">
@@ -652,27 +689,6 @@ export default function CompletedDetail() {
             </div>
           )}
 
-          {grading && !grading.isMachineCorrect && (
-            <div className="border-t border-border pt-6">
-              <div className="text-sm text-destructive mb-2 font-mono">
-                Why The Machine Got This Wrong
-              </div>
-              <div className="border-t border-border my-2" />
-              <div data-testid="text-post-mortem">
-                {grading.postMortemAnalysis ? (
-                  <FormattedAnalysis 
-                    text={grading.postMortemAnalysis}
-                    className="text-sm font-mono text-muted-foreground leading-relaxed"
-                  />
-                ) : (
-                  <div className="text-sm font-mono text-muted-foreground">
-                    Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark.
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
           {h2hData && h2hData.total > 0 && (
             <div className="border-t border-border pt-6" data-testid="section-h2h">
               <div className="text-sm font-mono mb-3">Head-to-Head History</div>
@@ -794,6 +810,8 @@ export default function CompletedDetail() {
               )}
             </div>
           )}
+          </>}
+
         </CardContent>
       </Card>
     </div>

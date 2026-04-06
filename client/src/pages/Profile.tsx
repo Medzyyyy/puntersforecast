@@ -79,6 +79,8 @@ export default function Profile() {
   const [followersOpen, setFollowersOpen] = useState(false);
   const [followingOpen, setFollowingOpen] = useState(false);
   const [referralOpen, setReferralOpen] = useState(false);
+  const [showAllAchievements, setShowAllAchievements] = useState(false);
+  const [showRecentPicks, setShowRecentPicks] = useState(false);
 
   const getTierBadgeClass = (tier: string) => {
     const bronzeClass = "bg-orange-700 text-white";
@@ -381,16 +383,18 @@ export default function Profile() {
 
           <div className="border-t border-border pt-6">
             <h3 className="font-mono font-bold mb-3">Achievements</h3>
-            <div className="flex flex-wrap gap-2">
-              {data.achievements.length === 0 ? (
-                <div className="text-sm text-muted-foreground">No achievements yet</div>
-              ) : (
-                [...data.achievements]
-                  .sort((a, b) => {
-                    const tierOrder = { BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4, SPECIAL: 5 };
-                    return (tierOrder[a.tier as keyof typeof tierOrder] || 0) - (tierOrder[b.tier as keyof typeof tierOrder] || 0);
-                  })
-                  .map((achievement) => (
+            {data.achievements.length === 0 ? (
+              <div className="text-sm text-muted-foreground">No achievements yet</div>
+            ) : (() => {
+              const sorted = [...data.achievements].sort((a, b) => {
+                const tierOrder = { BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4, SPECIAL: 5 };
+                return (tierOrder[b.tier as keyof typeof tierOrder] || 0) - (tierOrder[a.tier as keyof typeof tierOrder] || 0);
+              });
+              const visible = showAllAchievements ? sorted : sorted.slice(0, 3);
+              const hidden = sorted.length - 3;
+              return (
+                <div className="flex flex-wrap gap-2 items-center">
+                  {visible.map((achievement) => (
                     <Badge
                       key={achievement.id}
                       className={`font-mono ${getTierBadgeClass(achievement.tier)}`}
@@ -398,9 +402,28 @@ export default function Profile() {
                     >
                       {achievement.title}
                     </Badge>
-                  ))
-              )}
-            </div>
+                  ))}
+                  {!showAllAchievements && hidden > 0 && (
+                    <button
+                      onClick={() => setShowAllAchievements(true)}
+                      className="font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2 px-2 py-1 border border-border"
+                      data-testid="button-show-more-achievements"
+                    >
+                      +{hidden} MORE
+                    </button>
+                  )}
+                  {showAllAchievements && hidden > 0 && (
+                    <button
+                      onClick={() => setShowAllAchievements(false)}
+                      className="font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2 px-2 py-1 border border-border"
+                      data-testid="button-show-fewer-achievements"
+                    >
+                      SHOW LESS
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {isOwnProfile && referralData && (
@@ -484,11 +507,25 @@ export default function Profile() {
           )}
 
           {isAuthenticated && (
-            <div className="border-t border-border pt-6">
-              <h3 className="font-mono font-bold mb-3">
-                Recent Picks
-              </h3>
-              <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
+            <div className="border-t border-border pt-2">
+              <button
+                onClick={() => setShowRecentPicks(v => !v)}
+                className="w-full flex items-center justify-between py-4 hover-elevate active-elevate-2 px-1 -mx-1"
+                data-testid="button-toggle-recent-picks"
+              >
+                <div className="text-left">
+                  <span className="font-mono font-bold text-sm">Recent Picks</span>
+                  {data.recentPicks.length > 0 && (
+                    <div className="text-xs text-muted-foreground font-mono mt-0.5">
+                      {data.recentPicks.length} pick{data.recentPicks.length !== 1 ? 's' : ''}
+                    </div>
+                  )}
+                </div>
+                {showRecentPicks ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />}
+              </button>
+
+              {showRecentPicks && (
+              <div className="space-y-2 pb-4">
                 {data.recentPicks.length === 0 ? (
                   <div className="text-sm text-muted-foreground">
                     No picks yet
@@ -569,6 +606,7 @@ export default function Profile() {
                   })
                 )}
               </div>
+              )}
             </div>
           )}
         </CardContent>
