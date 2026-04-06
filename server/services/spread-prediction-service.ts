@@ -1195,7 +1195,7 @@ export async function createSpreadPrediction(
     }
 
     // Fallback: use staff-entered market lines if odds API didn't provide them
-    if (!marketTotalLine || !marketSpreadLine) {
+    if (marketTotalLine == null || marketSpreadLine == null) {
       try {
         const [intel] = await db
           .select({ lineTotal: staffMatchIntel.lineTotal, lineSpread: staffMatchIntel.lineSpread })
@@ -1203,11 +1203,11 @@ export async function createSpreadPrediction(
           .where(eq(staffMatchIntel.matchId, matchId))
           .limit(1);
         if (intel) {
-          if (!marketTotalLine && intel.lineTotal != null) {
+          if (marketTotalLine == null && intel.lineTotal != null) {
             marketTotalLine = intel.lineTotal;
             console.log(`[SPREAD-PREDICT] Using staff-entered total line: ${marketTotalLine}`);
           }
-          if (!marketSpreadLine && intel.lineSpread != null) {
+          if (marketSpreadLine == null && intel.lineSpread != null) {
             marketSpreadLine = intel.lineSpread;
             console.log(`[SPREAD-PREDICT] Using staff-entered spread line: ${marketSpreadLine}`);
           }
@@ -1241,6 +1241,7 @@ export async function createSpreadPrediction(
         spreadConfidence: scores.spreadConfidence,
         totalConfidence: scores.totalConfidence,
         marketTotalLine,
+        marketSpreadLine,
         aiTotalPick,
         analysis: scores.analysis,
         homeTeamForm: scores.homeTeamForm,
@@ -1678,27 +1679,73 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
     // predictedSpread is stored as awayScore - homeScore perspective
     // Positive spread = away team favored, negative = home team favored
     // To check if home team covered: (awayScore - homeScore) < spread means home covered
+    // actualSpread expressed as awayScore - homeScore
+    // marketSpreadLine stored as home team spread (negative = home favoured), same convention
     const actualSpread = awayScore - homeScore;
-    
+
+    // Resolve market spread line: stored on prediction or fallback to staff intel
+    let resolvedMarketSpreadLine: number | null = prediction.marketSpreadLine ?? null;
+    if (resolvedMarketSpreadLine == null) {
+      try {
+        const [intel] = await db
+          .select({ lineSpread: staffMatchIntel.lineSpread })
+          .from(staffMatchIntel)
+          .where(eq(staffMatchIntel.matchId, matchId))
+          .limit(1);
+        if (intel && intel.lineSpread != null) {
+          resolvedMarketSpreadLine = intel.lineSpread;
+          console.log(`[SPREAD-GRADE] Using staff-entered spread line: ${resolvedMarketSpreadLine}`);
+        }
+      } catch (staffErr) {
+        console.log(`[SPREAD-GRADE] Could not fetch staff spread intel:`, staffErr);
+      }
+    }
+
     let spreadResult: 'WON' | 'LOST' | 'PUSH';
-    // If the prediction was for the home team (negative spread means home favored)
-    // The spread prediction is for the home team covering at -predictedSpread
-    // Home covers if: homeScore + predictedSpread > awayScore
-    // Or equivalently: (awayScore - homeScore) < predictedSpread
-    
-    if (actualSpread < prediction.predictedSpread) {
-      // Home team beat the spread
-      spreadResult = 'WON';
-    } else if (actualSpread === prediction.predictedSpread) {
-      spreadResult = 'PUSH';
+    if (resolvedMarketSpreadLine != null) {
+      // Market-referenced grading:
+      // AI pick: predictedSpread (away-home) vs market spread line (home perspective, same axis)
+      // predictedSpread < marketSpreadLine → AI predicts home covers → HOME pick
+      // predictedSpread > marketSpreadLine → AI predicts away covers → AWAY pick
+      const aiSpreadPick = prediction.predictedSpread < resolvedMarketSpreadLine ? 'HOME'
+        : prediction.predictedSpread > resolvedMarketSpreadLine ? 'AWAY' : null;
+      // Actual outcome vs market line
+      const homeCovered = actualSpread < resolvedMarketSpreadLine;
+      const awayCovered = actualSpread > resolvedMarketSpreadLine;
+      const push = actualSpread === resolvedMarketSpreadLine;
+      if (push) {
+        spreadResult = 'PUSH';
+      } else if (aiSpreadPick == null) {
+        // AI was exactly on market line — no pick, grade as push
+        spreadResult = 'PUSH';
+      } else if ((aiSpreadPick === 'HOME' && homeCovered) || (aiSpreadPick === 'AWAY' && awayCovered)) {
+        spreadResult = 'WON';
+      } else {
+        spreadResult = 'LOST';
+      }
+      // Persist market spread line for audit if it came from staff intel
+      if (prediction.marketSpreadLine == null && resolvedMarketSpreadLine != null) {
+        await db.update(spreadPredictions)
+          .set({ marketSpreadLine: resolvedMarketSpreadLine })
+          .where(eq(spreadPredictions.id, prediction.id));
+      }
+      console.log(`[SPREAD-GRADE] Spread: Market=${resolvedMarketSpreadLine}, AI pred=${prediction.predictedSpread}, actual=${actualSpread}, pick=${aiSpreadPick}, result=${spreadResult}`);
     } else {
-      spreadResult = 'LOST';
+      // No market line — fall back to model-vs-actual direction (legacy)
+      if (actualSpread < prediction.predictedSpread) {
+        spreadResult = 'WON';
+      } else if (actualSpread === prediction.predictedSpread) {
+        spreadResult = 'PUSH';
+      } else {
+        spreadResult = 'LOST';
+      }
+      console.log(`[SPREAD-GRADE] Spread (no market line): actual=${actualSpread}, pred=${prediction.predictedSpread}, result=${spreadResult}`);
     }
 
     // Calculate total result - PROPER grading against market line
     let totalResult: 'OVER_WON' | 'OVER_LOST' | 'UNDER_WON' | 'UNDER_LOST' | 'PUSH' | null = null;
     
-    if (prediction.marketTotalLine && prediction.aiTotalPick) {
+    if (prediction.marketTotalLine != null && prediction.aiTotalPick != null) {
       // We have market data - grade properly against the market line
       const marketLine = prediction.marketTotalLine;
       const aiPick = prediction.aiTotalPick; // 'OVER' or 'UNDER'
