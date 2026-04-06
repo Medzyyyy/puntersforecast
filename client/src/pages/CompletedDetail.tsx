@@ -489,13 +489,16 @@ export default function CompletedDetail() {
               <div className="border-t border-border my-2" />
               <div data-testid="text-post-mortem">
                 {grading.postMortemAnalysis ? (() => {
-                  const paragraphs = grading.postMortemAnalysis.split(/\n\n+/).map(p => p.trim()).filter(Boolean);
-                  const lead = paragraphs.slice(0, 2).join('\n\n');
-                  const hasMore = paragraphs.length > 2;
+                  const LIMIT = 350;
+                  const full = grading.postMortemAnalysis;
+                  const hasMore = full.length > LIMIT;
+                  const lead = hasMore
+                    ? full.slice(0, full.lastIndexOf(' ', LIMIT)) + '…'
+                    : full;
                   return (
                     <>
                       <FormattedAnalysis
-                        text={postMortemExpanded ? grading.postMortemAnalysis : lead}
+                        text={postMortemExpanded ? full : lead}
                         className="text-sm font-mono text-muted-foreground leading-relaxed"
                       />
                       {hasMore && (
