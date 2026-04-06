@@ -427,13 +427,11 @@ export default function Moderator() {
   return (
     <div className="min-h-screen bg-background p-4 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-6">
-        <div className="border-2 border-foreground p-6">
-          <div className="flex items-center gap-4">
-            <Shield className="w-8 h-8" />
-            <div>
-              <h1 className="text-3xl font-mono font-bold" data-testid="text-mod-title">MODERATOR DASHBOARD</h1>
-              <p className="font-mono text-sm text-muted-foreground mt-1">Content Moderation</p>
-            </div>
+        <div className="border-b border-foreground px-4 py-5 flex items-center gap-4">
+          <Shield className="w-7 h-7" />
+          <div>
+            <h1 className="text-2xl font-mono font-bold tracking-widest" data-testid="text-mod-title">MODERATOR DASHBOARD</h1>
+            <p className="font-mono text-xs text-muted-foreground tracking-widest mt-0.5">CONTENT MODERATION</p>
           </div>
         </div>
 

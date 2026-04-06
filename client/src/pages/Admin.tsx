@@ -96,6 +96,12 @@ export default function Admin() {
   const [arcadeConfirmUserId, setArcadeConfirmUserId] = useState<string | null>(null);
   const [signupPeriod, setSignupPeriod] = useState<"today" | "week" | "month" | null>(null);
   const [activeAdminTab, setActiveAdminTab] = useState<'overview' | 'users' | 'staff' | 'power-tools'>('overview');
+  const [ptSearchTerm, setPtSearchTerm] = useState("");
+  const [ptTargetUser, setPtTargetUser] = useState<AdminUser | null>(null);
+  const [staffSearchTerm, setStaffSearchTerm] = useState("");
+  const [staffTargetUser, setStaffTargetUser] = useState<AdminUser | null>(null);
+  const [staffGeneratedCode, setStaffGeneratedCode] = useState<string | null>(null);
+  const [staffInviteRole, setStaffInviteRole] = useState<"admin" | "moderator">("moderator");
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin } = useAuth();
 
@@ -530,22 +536,20 @@ export default function Admin() {
     <div className="min-h-screen bg-background p-4 sm:p-6">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
-        <div className="border-2 border-foreground rounded-none p-6 bg-background">
-          <div className="flex items-center gap-4">
-            <Shield className="w-8 h-8 text-red-500" />
-            <div>
-              <h1 className="text-3xl font-mono font-bold" data-testid="text-page-title">
-                ADMIN DASHBOARD
-              </h1>
-              <p className="font-mono text-sm text-muted-foreground mt-1">
-                User Management & System Administration
-              </p>
-            </div>
+        <div className="border-b border-foreground px-4 py-5 flex items-center gap-4">
+          <Shield className="w-7 h-7" />
+          <div>
+            <h1 className="text-2xl font-mono font-bold tracking-widest" data-testid="text-page-title">
+              ADMIN DASHBOARD
+            </h1>
+            <p className="font-mono text-xs text-muted-foreground tracking-widest mt-0.5">
+              USER MANAGEMENT & SYSTEM ADMINISTRATION
+            </p>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-border">
+        <div className="flex border-b border-border sticky top-0 z-50 bg-background">
           {(['overview', 'users', 'staff', 'power-tools'] as const).map((tab) => {
             const labels: Record<string, string> = {
               overview: 'OVERVIEW',
@@ -801,6 +805,89 @@ export default function Admin() {
               </div>
             </div>
           </div>
+
+          {/* Invite Code Generator */}
+          {currentUserIsAdmin && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                <Key className="w-4 h-4 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">INVITE CODE GENERATOR</span>
+              </div>
+              <div className="p-4 space-y-4">
+                {!staffTargetUser ? (
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-muted-foreground">Search for a user to generate an invite code for them:</div>
+                    <Input
+                      placeholder="Search by username or email..."
+                      value={staffSearchTerm}
+                      onChange={(e) => setStaffSearchTerm(e.target.value)}
+                      className="font-mono"
+                      data-testid="input-staff-invite-search"
+                    />
+                    {staffSearchTerm.length >= 2 && (
+                      <div className="border border-border divide-y divide-border max-h-40 overflow-y-auto">
+                        {(users || []).filter(u =>
+                          u.username?.toLowerCase().includes(staffSearchTerm.toLowerCase()) ||
+                          u.email?.toLowerCase().includes(staffSearchTerm.toLowerCase())
+                        ).slice(0, 8).map(u => (
+                          <button
+                            key={u.id}
+                            className="w-full text-left px-3 py-2 font-mono text-sm hover-elevate"
+                            onClick={() => { setStaffTargetUser(u); setStaffSearchTerm(""); setStaffGeneratedCode(null); }}
+                            data-testid={`button-staff-select-user-${u.id}`}
+                          >
+                            <span className="font-semibold">{u.username}</span>
+                            <span className="text-muted-foreground text-xs ml-2">{u.email}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-mono text-sm">
+                        Generating invite for: <strong>{staffTargetUser.username}</strong>
+                      </div>
+                      <Button size="sm" variant="outline" className="font-mono" onClick={() => { setStaffTargetUser(null); setStaffGeneratedCode(null); }} data-testid="button-staff-clear-user">
+                        Change User
+                      </Button>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="font-mono text-xs">Role</Label>
+                      <Select value={staffInviteRole} onValueChange={(v) => setStaffInviteRole(v as "admin" | "moderator")}>
+                        <SelectTrigger data-testid="select-staff-invite-role"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {currentUserIsSuperAdmin && <SelectItem value="admin">Admin</SelectItem>}
+                          <SelectItem value="moderator">Moderator</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {staffGeneratedCode && (
+                      <div className="p-3 border border-foreground bg-muted">
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">INVITE CODE — SHARE WITH USER:</div>
+                        <div className="font-mono text-2xl font-bold tracking-widest" data-testid="text-staff-generated-code">{staffGeneratedCode}</div>
+                        <div className="font-mono text-xs text-muted-foreground mt-1">Expires in 48 hours. Single use.</div>
+                      </div>
+                    )}
+                    <Button
+                      className="font-mono"
+                      disabled={generateInviteMutation.isPending}
+                      onClick={() => {
+                        generateInviteMutation.mutate(
+                          { userId: staffTargetUser.id, role: staffInviteRole },
+                          { onSuccess: (data: any) => setStaffGeneratedCode(data.invite?.code ?? null) }
+                        );
+                      }}
+                      data-testid="button-staff-generate-invite"
+                    >
+                      {generateInviteMutation.isPending ? "Generating..." : staffGeneratedCode ? "Regenerate Code" : "Generate Code"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </>}
 
         {/* USERS TAB */}
@@ -1099,6 +1186,128 @@ export default function Admin() {
 
         {/* POWER TOOLS TAB */}
         {activeAdminTab === 'power-tools' && <>
+
+          {/* User Power Tools */}
+          {currentUserIsAdmin && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                <Shield className="w-4 h-4 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">USER POWER TOOLS</span>
+              </div>
+              <div className="p-4 space-y-4">
+                {!ptTargetUser ? (
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-muted-foreground">Search for a user to apply power tools:</div>
+                    <Input
+                      placeholder="Search by username or email..."
+                      value={ptSearchTerm}
+                      onChange={(e) => setPtSearchTerm(e.target.value)}
+                      className="font-mono"
+                      data-testid="input-pt-user-search"
+                    />
+                    {ptSearchTerm.length >= 2 && (
+                      <div className="border border-border divide-y divide-border max-h-40 overflow-y-auto">
+                        {(users || []).filter(u =>
+                          u.username?.toLowerCase().includes(ptSearchTerm.toLowerCase()) ||
+                          u.email?.toLowerCase().includes(ptSearchTerm.toLowerCase())
+                        ).slice(0, 8).map(u => (
+                          <button
+                            key={u.id}
+                            className="w-full text-left px-3 py-2 font-mono text-sm hover-elevate"
+                            onClick={() => { setPtTargetUser(u); setPtSearchTerm(""); setSelectedUserId(u.id); setStarDelta("0"); setStarReason(""); setNewUsername(""); setAchievementId(""); }}
+                            data-testid={`button-pt-select-user-${u.id}`}
+                          >
+                            <span className="font-semibold">{u.username}</span>
+                            <span className="text-muted-foreground text-xs ml-2">{u.email}</span>
+                            <span className="text-muted-foreground text-xs ml-2">{u.totalStars}★</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-mono text-sm">
+                        Target: <strong>{ptTargetUser.username}</strong>
+                        <span className="text-muted-foreground text-xs ml-2">{ptTargetUser.totalStars}★ · {ptTargetUser.rank}</span>
+                      </div>
+                      <Button size="sm" variant="outline" className="font-mono" onClick={() => { setPtTargetUser(null); setSelectedUserId(null); }} data-testid="button-pt-clear-user">
+                        Change User
+                      </Button>
+                    </div>
+
+                    {/* Adjust Stars */}
+                    <div className="space-y-2 border border-border p-3">
+                      <div className="flex items-center gap-2">
+                        <Star className="w-4 h-4" />
+                        <Label className="font-mono font-semibold">Adjust Stars</Label>
+                        <span className="text-xs text-muted-foreground font-mono ml-auto">Current: {ptTargetUser.stars ?? ptTargetUser.totalStars}★</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Input type="number" value={starDelta} onChange={(e) => setStarDelta(e.target.value)} className="font-mono w-24" placeholder="±0" data-testid="input-pt-star-delta" />
+                        <Input value={starReason} onChange={(e) => setStarReason(e.target.value)} className="font-mono flex-1" placeholder="Reason" data-testid="input-pt-star-reason" />
+                      </div>
+                      <Button size="sm" className="font-mono" disabled={adjustStarsMutation.isPending || !starReason.trim() || starDelta === "0"} onClick={() => selectedUserId && adjustStarsMutation.mutate({ userId: selectedUserId, delta: parseInt(starDelta), reason: starReason })} data-testid="button-pt-confirm-adjust-stars">
+                        {adjustStarsMutation.isPending ? "Applying..." : "Apply Adjustment"}
+                      </Button>
+                    </div>
+
+                    {/* Edit Username */}
+                    <div className="space-y-2 border border-border p-3">
+                      <div className="flex items-center gap-2">
+                        <Pencil className="w-4 h-4" />
+                        <Label className="font-mono font-semibold">Edit Username</Label>
+                      </div>
+                      <div className="flex gap-2">
+                        <Input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="font-mono flex-1" placeholder={ptTargetUser.username ?? ""} data-testid="input-pt-new-username" />
+                        <Button size="sm" className="font-mono" disabled={updateUsernameMutation.isPending || newUsername.trim().length < 2} onClick={() => selectedUserId && updateUsernameMutation.mutate({ userId: selectedUserId, username: newUsername.trim() })} data-testid="button-pt-confirm-update-username">
+                          {updateUsernameMutation.isPending ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Grant Achievement */}
+                    <div className="space-y-2 border border-border p-3">
+                      <div className="flex items-center gap-2">
+                        <Trophy className="w-4 h-4" />
+                        <Label className="font-mono font-semibold">Grant Achievement</Label>
+                      </div>
+                      <div className="flex gap-2">
+                        {achievements && achievements.length > 0 ? (
+                          <Select value={achievementId} onValueChange={setAchievementId}>
+                            <SelectTrigger className="font-mono flex-1" data-testid="select-pt-achievement-id"><SelectValue placeholder="Select achievement..." /></SelectTrigger>
+                            <SelectContent>
+                              {achievements.map((ach) => (
+                                <SelectItem key={ach.id} value={ach.id} className="font-mono">{ach.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input value={achievementId} onChange={(e) => setAchievementId(e.target.value)} className="font-mono flex-1" placeholder="Achievement ID" data-testid="input-pt-achievement-id" />
+                        )}
+                        <Button size="sm" className="font-mono" disabled={grantAchievementMutation.isPending || !achievementId.trim()} onClick={() => selectedUserId && grantAchievementMutation.mutate({ userId: selectedUserId, achId: achievementId.trim() })} data-testid="button-pt-confirm-grant-achievement">
+                          {grantAchievementMutation.isPending ? "Granting..." : "Grant"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Clear Arcade Scores */}
+                    <div className="space-y-2 border border-border p-3">
+                      <div className="flex items-center gap-2">
+                        <Gamepad2 className="w-4 h-4" />
+                        <Label className="font-mono font-semibold">Remove Arcade Scores</Label>
+                      </div>
+                      <Button size="sm" variant="destructive" className="font-mono" disabled={removeArcadeScoresMutation.isPending} onClick={() => selectedUserId && setArcadeConfirmUserId(selectedUserId)} data-testid="button-pt-remove-arcade">
+                        <AlertTriangle className="w-3 h-3 mr-1" />{removeArcadeScoresMutation.isPending ? "Removing..." : "Clear All Arcade Scores"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="border border-border">
             <div className="border-b border-border px-4 py-3 flex items-center gap-2">
               <Shield className="w-4 h-4 text-muted-foreground" />
