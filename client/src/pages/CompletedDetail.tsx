@@ -221,6 +221,7 @@ export default function CompletedDetail() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [fullAnalysisExpanded, setFullAnalysisExpanded] = useState(false);
+  const [postMortemExpanded, setPostMortemExpanded] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
@@ -462,7 +463,10 @@ export default function CompletedDetail() {
           <div className="border-t border-border">
             <button
               onClick={() => {
-                if (showDetails) setFullAnalysisExpanded(false);
+                if (showDetails) {
+                  setFullAnalysisExpanded(false);
+                  setPostMortemExpanded(false);
+                }
                 setShowDetails(v => !v);
               }}
               className="w-full flex items-center justify-between py-3 hover-elevate active-elevate-2"
@@ -484,12 +488,32 @@ export default function CompletedDetail() {
               </div>
               <div className="border-t border-border my-2" />
               <div data-testid="text-post-mortem">
-                {grading.postMortemAnalysis ? (
-                  <FormattedAnalysis
-                    text={grading.postMortemAnalysis}
-                    className="text-sm font-mono text-muted-foreground leading-relaxed"
-                  />
-                ) : (
+                {grading.postMortemAnalysis ? (() => {
+                  const paragraphs = grading.postMortemAnalysis.split(/\n\n+/).map(p => p.trim()).filter(Boolean);
+                  const lead = paragraphs[0] ?? '';
+                  const hasMore = paragraphs.length > 1;
+                  return (
+                    <>
+                      <FormattedAnalysis
+                        text={postMortemExpanded ? grading.postMortemAnalysis : lead}
+                        className="text-sm font-mono text-muted-foreground leading-relaxed"
+                      />
+                      {hasMore && (
+                        <button
+                          onClick={() => setPostMortemExpanded(v => !v)}
+                          className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
+                          data-testid="button-toggle-post-mortem"
+                        >
+                          {postMortemExpanded ? (
+                            <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
+                          ) : (
+                            <>READ MORE <ChevronDown className="h-3 w-3" /></>
+                          )}
+                        </button>
+                      )}
+                    </>
+                  );
+                })() : (
                   <div className="text-sm font-mono text-muted-foreground">
                     Post-mortem analysis is being generated. Check back soon.
                   </div>
