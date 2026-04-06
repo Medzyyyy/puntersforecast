@@ -3,10 +3,9 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock, TrendingUp, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
+import { RefreshCw, Clock, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
-import { useUtilityTier } from "@/hooks/use-utility-tier";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
@@ -175,7 +174,6 @@ export default function Home() {
     try { localStorage.setItem('pf_how_it_works_dismissed', 'true'); } catch {}
   };
   const countdown = useNextPredictionCountdown(leagueFilter);
-  const { data: utilityData } = useUtilityTier();
 
   // Fetch today's picks for the post-pick review screen (authenticated users only)
   const { data: todayPicksData } = useQuery<{ picks: TodayPickRow[] }>({
@@ -473,35 +471,6 @@ export default function Home() {
                 {/* Sport Filter Toggle */}
                 <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
 
-                {/* Assist Mode Banner - Bottom 50% players get extra tools */}
-                {isAuthenticated && utilityData && utilityData.tier === 'assist' && (
-                  <Card className="border-2 border-green-500 bg-green-500/10" data-testid="assist-mode-banner">
-                    <CardContent className="p-4">
-                      <div className="flex items-start gap-3">
-                        <TrendingUp className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
-                        <div className="flex-1">
-                          <div className="font-mono text-sm font-bold text-green-500 mb-1">
-                            ASSIST MODE ACTIVE
-                          </div>
-                          <p className="font-mono text-xs text-muted-foreground mb-2">
-                            You're in the bottom 50% this week. Extra tools granted to help you climb!
-                          </p>
-                          <div className="font-mono text-xs space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-green-500">+{utilityData.allowances.bonusInsightPeeks}</span>
-                              <span className="text-muted-foreground">bonus Insight Peeks today</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-green-500">+{utilityData.allowances.bonusConsensusPeeks}</span>
-                              <span className="text-muted-foreground">bonus Consensus Peeks today</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-                
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={prediction?.prediction?.id || refreshKey}

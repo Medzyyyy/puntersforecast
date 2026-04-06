@@ -433,6 +433,20 @@ async function captureWeeklyWinner() {
       rank: winner.rank,
       prizeAmount: null, // No cash prize - trophy badge only
     });
+
+    // Notify the winner with an in-app notification
+    try {
+      await storage.createNotification({
+        userId: winner.userId,
+        type: 'weekly_champion',
+        title: 'Weekly Champion!',
+        message: `Congratulations ${winner.username}! You are this week's PuntersForecast champion with ${winner.stars} stars. Your trophy badge has been awarded!`,
+        isRead: false,
+      });
+      console.log(`[CRON] Winner notification sent to ${winner.username}`);
+    } catch (notifError) {
+      console.error("[CRON] Failed to send winner notification:", notifError);
+    }
     
     console.log(`[CRON] Weekly winner captured: ${winner.username} with ${winner.stars} stars (Trophy badge awarded)`);
   } catch (error) {
@@ -518,6 +532,20 @@ async function captureMonthlyWinner() {
       rank: winner.rank,
       prizeAmount: null, // No cash prize - crown badge only
     });
+
+    // Notify the winner with an in-app notification
+    try {
+      await storage.createNotification({
+        userId: winner.userId,
+        type: 'monthly_champion',
+        title: 'Monthly Champion!',
+        message: `Congratulations ${winner.username || "Champion"}! You are this month's PuntersForecast champion with ${winner.stars} stars. Your crown badge has been awarded!`,
+        isRead: false,
+      });
+      console.log(`[CRON] Monthly winner notification sent to ${winner.username}`);
+    } catch (notifError) {
+      console.error("[CRON] Failed to send monthly winner notification:", notifError);
+    }
     
     console.log(`[CRON] Monthly winner captured: ${winner.username} with ${winner.stars} stars (Crown badge awarded)`);
   } catch (error) {
@@ -705,97 +733,6 @@ async function runDailyEloUpdate() {
   }
 }
 
-async function resetWeeklyPowerUps() {
-  console.log("[CRON] Running weekly power-up reset at 11:59 PM ET on Sunday");
-  
-  try {
-    const now = new Date();
-    
-    // Get next week start (this Sunday at midnight ET)
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      weekday: 'short'
-    });
-    
-    const parts = formatter.formatToParts(now);
-    const year = parseInt(parts.find(p => p.type === 'year')!.value);
-    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
-    const day = parseInt(parts.find(p => p.type === 'day')!.value);
-    
-    // Since this runs at 11:59 PM Sunday, next week starts in 1 minute (midnight)
-    const nextWeekStart = new Date(Date.UTC(year, month, day + 1, 0, 0, 0, 0));
-    
-    // Get all premium users
-    const allUsers = await db.select({ id: users.id }).from(users).where(
-      eq(users.subscriptionStatus, 'active')
-    );
-    
-    let resetCount = 0;
-    for (const user of allUsers) {
-      try {
-        await storage.resetWeeklyPowerUps(user.id, nextWeekStart);
-        resetCount++;
-      } catch (error) {
-        console.error(`[CRON] Error resetting weekly power-ups for user ${user.id}:`, error);
-      }
-    }
-    
-    console.log(`[CRON] ⚡ Reset weekly power-ups for ${resetCount} premium users`);
-  } catch (error) {
-    console.error("[CRON] Error in weekly power-up reset:", error);
-  }
-}
-
-async function resetMonthlyPowerUps() {
-  console.log("[CRON] Running monthly power-up reset at 11:59 PM ET on last day of month");
-  
-  try {
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    });
-    
-    const parts = formatter.formatToParts(now);
-    const year = parseInt(parts.find(p => p.type === 'year')!.value);
-    const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
-    const day = parseInt(parts.find(p => p.type === 'day')!.value);
-    
-    // Check if tomorrow is first day of next month
-    const tomorrow = new Date(year, month, day + 1);
-    if (tomorrow.getDate() !== 1) {
-      console.log("[CRON] Not last day of month, skipping monthly reset");
-      return;
-    }
-    
-    // Next month starts tomorrow at midnight
-    const nextMonthStart = new Date(Date.UTC(tomorrow.getFullYear(), tomorrow.getMonth(), 1, 0, 0, 0, 0));
-    
-    // Get all premium users
-    const allUsers = await db.select({ id: users.id }).from(users).where(
-      eq(users.subscriptionStatus, 'active')
-    );
-    
-    let resetCount = 0;
-    for (const user of allUsers) {
-      try {
-        await storage.resetMonthlyPowerUps(user.id, nextMonthStart);
-        resetCount++;
-      } catch (error) {
-        console.error(`[CRON] Error resetting monthly power-ups for user ${user.id}:`, error);
-      }
-    }
-    
-    console.log(`[CRON] 🎁 Reset monthly power-ups for ${resetCount} premium users`);
-  } catch (error) {
-    console.error("[CRON] Error in monthly power-up reset:", error);
-  }
-}
 
 /**
  * Nightly freeze job - compute and snapshot rank-based multipliers
@@ -1085,16 +1022,6 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Model weight training daily at 5:00 AM UTC");
-
-  cron.schedule("59 23 * * 0", resetWeeklyPowerUps, {
-    timezone: "America/New_York",
-  });
-  console.log("[CRON] Scheduled: Weekly power-up reset every Sunday at 11:59 PM ET");
-
-  cron.schedule("59 23 28-31 * *", resetMonthlyPowerUps, {
-    timezone: "America/New_York",
-  });
-  console.log("[CRON] Scheduled: Monthly power-up reset on last day of month at 11:59 PM ET");
 
   cron.schedule("5 0 * * *", nightlyMultiplierFreeze, {
     timezone: "America/New_York",
