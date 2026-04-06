@@ -1449,6 +1449,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         };
       }
 
+      // Team backing stats — how many times has the machine backed the picked team, and how often was it correct?
+      let teamBackingStats = null;
+      if (prediction && (prediction.machinePick === 'HOME' || prediction.machinePick === 'AWAY')) {
+        const targetTeamId = prediction.machinePick === 'HOME' ? match.homeTeamId : match.awayTeamId;
+        const pickedTeamName = prediction.machinePick === 'HOME' ? (homeTeam?.name || '') : (awayTeam?.name || '');
+        try {
+          const result = await db.execute(sql`
+            SELECT
+              COUNT(*)::int AS total,
+              SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::int AS correct
+            FROM predictions p
+            JOIN matches m ON p.match_id = m.id
+            JOIN grading g ON p.match_id = g.match_id
+            WHERE (p.machine_pick = 'HOME' AND m.home_team_id = ${targetTeamId})
+               OR (p.machine_pick = 'AWAY' AND m.away_team_id = ${targetTeamId})
+          `);
+          const row = result.rows[0] as { total: number; correct: number };
+          if (row && row.total > 0) {
+            teamBackingStats = {
+              teamName: pickedTeamName,
+              total: Number(row.total),
+              correct: Number(row.correct),
+              pct: Math.round((Number(row.correct) / Number(row.total)) * 100),
+            };
+          }
+        } catch (_) {}
+      }
+
       res.json({
         match: {
           id: match.id,
@@ -1490,6 +1518,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         } : null,
         userResult,
         isGold,
+        teamBackingStats,
       });
     } catch (error) {
       console.error("Error fetching recap:", error);

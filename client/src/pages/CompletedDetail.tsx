@@ -85,6 +85,12 @@ interface CompletedDetailData {
     streakProgress: string;
   };
   isGold: boolean;
+  teamBackingStats?: {
+    teamName: string;
+    total: number;
+    correct: number;
+    pct: number;
+  } | null;
 }
 
 interface PlayerStat {
@@ -330,19 +336,29 @@ export default function CompletedDetail() {
 
           <div className="space-y-2">
             {prediction ? (
-              <div className="font-mono">
-                The Machine picked: <span className="font-bold">
-                  {prediction.machinePick === "HOME" ? match.homeTeam : prediction.machinePick === "AWAY" ? match.awayTeam : prediction.machinePick}
-                </span> (
-                {prediction.confidencePct}%)
-                {grading && (
-                  <span
-                    className={
-                      grading.isMachineCorrect ? "text-green-500 ml-2" : "text-destructive ml-2"
-                    }
-                  >
-                    {grading.isMachineCorrect ? "✓" : "✗"}
-                  </span>
+              <div className="space-y-1">
+                <div className="font-mono">
+                  The Machine picked: <span className="font-bold">
+                    {prediction.machinePick === "HOME" ? match.homeTeam : prediction.machinePick === "AWAY" ? match.awayTeam : prediction.machinePick}
+                  </span> (
+                  {prediction.confidencePct}%)
+                  {grading && (
+                    <span
+                      className={
+                        grading.isMachineCorrect ? "text-green-500 ml-2" : "text-destructive ml-2"
+                      }
+                    >
+                      {grading.isMachineCorrect ? "✓" : "✗"}
+                    </span>
+                  )}
+                </div>
+                {data.teamBackingStats && data.teamBackingStats.total > 0 && (
+                  <div className="font-mono text-xs text-muted-foreground" data-testid="text-team-backing-stats">
+                    Machine record backing {data.teamBackingStats.teamName}:{" "}
+                    <span className="text-foreground">
+                      {data.teamBackingStats.correct}/{data.teamBackingStats.total} ({data.teamBackingStats.pct}%)
+                    </span>
+                  </div>
                 )}
               </div>
             ) : (
