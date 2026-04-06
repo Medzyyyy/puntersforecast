@@ -177,6 +177,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Country: Cloudflare header first, fallback to free geo API (async, non-blocking)
       const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
       const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
+      if (process.env.NODE_ENV === 'production') {
+        console.log(`[VISIT] ip=${rawIp} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} device=${device} path=${pathSegment}`);
+      }
 
       // Upsert: if a row already exists for this visitor today, backfill any NULL columns
       db.insert(siteVisits)
@@ -194,17 +197,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Async geo lookup fallback when CF-IPCountry header is not available
       if (!country && rawIp && rawIp !== 'unknown' && rawIp !== '127.0.0.1' && !rawIp.startsWith('::')) {
-        fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(3000) })
-          .then(r => r.text())
-          .then(text => {
-            const code = text.trim();
-            if (code.length === 2 && /^[A-Z]{2}$/.test(code)) {
-              db.update(siteVisits).set({ country: code }).where(
-                sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
-              ).catch(() => {});
+        const saveCountry = (code: string) => {
+          if (code.length === 2 && /^[A-Z]{2}$/.test(code)) {
+            db.update(siteVisits).set({ country: code }).where(
+              sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
+            ).catch(() => {});
+          }
+        };
+        // Try ipwho.is first (no rate limit, returns JSON)
+        fetch(`https://ipwho.is/${rawIp}`, { signal: AbortSignal.timeout(4000) })
+          .then(r => r.json())
+          .then((data: any) => {
+            if (data?.success && data?.country_code) {
+              saveCountry(data.country_code);
+            } else {
+              // Fallback: ipapi.co plain-text endpoint
+              return fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(4000) })
+                .then(r => r.text())
+                .then(text => saveCountry(text.trim()))
+                .catch(() => {});
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            // Final fallback: ipapi.co
+            fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(4000) })
+              .then(r => r.text())
+              .then(text => saveCountry(text.trim()))
+              .catch(() => {});
+          });
       }
     } catch (_) {}
     next();
@@ -9471,6 +9491,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch recent signups' });
     }
+  });
+
+  // GET /api/admin/debug/headers — super admin only, diagnose CF headers
+  app.get('/api/admin/debug/headers', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const user = await storage.getUser(userId);
+      if (!user?.isAdmin) return res.status(403).json({ error: 'Access denied' });
+      const relevant = {
+        'cf-ipcountry': req.headers['cf-ipcountry'],
+        'cf-connecting-ip': req.headers['cf-connecting-ip'],
+        'x-forwarded-for': req.headers['x-forwarded-for'],
+        'x-real-ip': req.headers['x-real-ip'],
+        'x-forwarded-proto': req.headers['x-forwarded-proto'],
+        'req.ip': req.ip,
+      };
+      res.json(relevant);
+    } catch { res.status(500).json({ error: 'Failed' }); }
   });
 
   // GET /api/admin/stats/visitors — admin or moderator only
