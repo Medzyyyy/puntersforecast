@@ -18,6 +18,12 @@ interface BySportStats {
   bySport: SportStreak[];
 }
 
+interface TeamAccuracy {
+  correct: number;
+  total: number;
+  pct: number;
+}
+
 interface CompletedMatch {
   id: string;
   homeTeam: string;
@@ -33,6 +39,7 @@ interface CompletedMatch {
   isGold: boolean;
   isMachineCorrect?: boolean;
   isUserCorrect?: boolean;
+  machinePickAccuracy?: TeamAccuracy | null;
 }
 
 type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL';
@@ -111,7 +118,7 @@ export default function Completed() {
           )}
 
           <div className="flex items-center gap-4 text-sm flex-wrap">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-muted-foreground">
                 Machine: {match.machinePick === "HOME" ? match.homeTeam : match.machinePick === "AWAY" ? match.awayTeam : match.machinePick}
               </span>
@@ -121,6 +128,14 @@ export default function Completed() {
                 ) : (
                   <X className="w-4 h-4 text-red-500" data-testid={`machine-wrong-${match.id}`} />
                 )
+              )}
+              {match.machinePickAccuracy && match.machinePickAccuracy.total > 0 && (
+                <span
+                  className="font-mono text-[10px] tracking-wide text-muted-foreground"
+                  data-testid={`machine-accuracy-${match.id}`}
+                >
+                  ({match.machinePickAccuracy.correct}/{match.machinePickAccuracy.total} · {match.machinePickAccuracy.pct}%)
+                </span>
               )}
             </div>
             {match.userChoice && (

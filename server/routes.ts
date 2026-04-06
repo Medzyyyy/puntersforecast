@@ -1344,20 +1344,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...liveCompletedMatches.map(m => m.awayTeamId)
       ]));
       
-      const [allTeams, allPredictions, allGradings, userPicks] = await Promise.all([
+      const [allTeams, allPredictions, allGradings, userPicks, teamAccuracyRows] = await Promise.all([
         db.select().from(teams).where(inArray(teams.id, teamIds)),
         db.select().from(predictions).where(inArray(predictions.matchId, matchIds)),
         db.select().from(grading).where(inArray(grading.matchId, matchIds)),
         userId 
           ? db.select().from(picks).where(and(eq(picks.userId, userId), inArray(picks.matchId, matchIds)))
-          : Promise.resolve([])
+          : Promise.resolve([]),
+        db.execute(sql`
+          SELECT sub.team_id, COUNT(*)::int AS total,
+                 COUNT(CASE WHEN sub.is_machine_correct = true THEN 1 END)::int AS correct
+          FROM (
+            SELECT
+              CASE WHEN p.machine_pick = 'HOME' THEN m.home_team_id ELSE m.away_team_id END AS team_id,
+              g.is_machine_correct
+            FROM predictions p
+            JOIN matches m ON p.match_id = m.id
+            JOIN grading g ON g.match_id = m.id
+            WHERE g.is_machine_correct IS NOT NULL
+              AND (
+                (p.machine_pick = 'HOME' AND m.home_team_id = ANY(${teamIds})) OR
+                (p.machine_pick = 'AWAY' AND m.away_team_id = ANY(${teamIds}))
+              )
+          ) sub
+          WHERE sub.team_id IS NOT NULL
+          GROUP BY sub.team_id
+        `)
       ]);
-      
+
       // 3. Create Maps for O(1) lookups
       const teamsMap = new Map(allTeams.map(t => [t.id, t]));
       const predictionsMap = new Map(allPredictions.map(p => [p.matchId, p]));
       const gradingsMap = new Map(allGradings.map(g => [g.matchId, g]));
       const userPicksMap = new Map(userPicks.map(p => [p.matchId, p]));
+      const teamAccuracyMap = new Map(
+        (teamAccuracyRows.rows as { team_id: string; total: number; correct: number }[])
+          .map(r => [r.team_id, { total: r.total, correct: r.correct, pct: r.total > 0 ? Math.round((r.correct / r.total) * 100) : 0 }])
+      );
       
       // 4. Build response without any additional queries
       const completedMatches = liveCompletedMatches.map(match => {
@@ -1380,6 +1403,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
 
+        const machinePick = prediction?.machinePick || "";
+        const pickedTeamId = machinePick === "HOME" ? match.homeTeamId : machinePick === "AWAY" ? match.awayTeamId : null;
+        const machinePickAccuracy = pickedTeamId ? teamAccuracyMap.get(pickedTeamId) ?? null : null;
+
         return {
           id: match.id,
           homeTeam: homeTeam?.name || "",
@@ -1390,11 +1417,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           scoreHome: match.scoreHome,
           scoreAway: match.scoreAway,
           clock: match.clock,
-          machinePick: prediction?.machinePick || "",
+          machinePick,
           userChoice: userPick?.choice,
-          isGold: false, // Simplified - gold status rarely needed in list view
+          isGold: false,
           isMachineCorrect,
           isUserCorrect,
+          machinePickAccuracy,
         };
       });
 
