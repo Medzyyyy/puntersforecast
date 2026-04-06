@@ -39,7 +39,18 @@ import {
   ShieldCheck,
   UserCheck,
   Info,
+  ChevronsUpDown,
+  Check,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 
 type Sport = "NBA" | "EPL" | "NFL" | "MLB" | "AFL";
 type InjuryStatus = "Active" | "Questionable" | "Doubtful" | "Out";
@@ -73,11 +84,20 @@ interface CompletedMatch {
   status: string;
   scoreHome: number;
   scoreAway: number;
+  homeTeamId: string;
+  awayTeamId: string;
   homeTeamName: string;
   awayTeamName: string;
   playerStatsCount: number;
   playerImpactPending: number;
   playerImpactCompleted: number;
+}
+
+interface RosterPlayer {
+  id: string;
+  playerName: string;
+  position: string | null;
+  status: string;
 }
 
 interface StaffIntel {
@@ -475,6 +495,102 @@ function IntelForm({
   );
 }
 
+// ── Player Name Combobox ──────────────────────────────────────────────────────
+function PlayerNameCombobox({
+  teamId,
+  value,
+  onChange,
+}: {
+  teamId: string;
+  value: string;
+  onChange: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState(value);
+
+  // Sync search when parent resets the value (e.g., team change or form reset)
+  useEffect(() => { setSearch(value); }, [value]);
+
+  const { data } = useQuery<{ players: RosterPlayer[] }>({
+    queryKey: ["/api/staff/team-players", teamId],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/staff/team-players/${teamId}`);
+      if (!res.ok) return { players: [] };
+      return res.json();
+    },
+    enabled: !!teamId,
+    staleTime: 60_000,
+  });
+
+  const roster = data?.players ?? [];
+  const filtered = search
+    ? roster.filter(p => p.playerName.toLowerCase().includes(search.toLowerCase()))
+    : roster;
+
+  function handleSelect(name: string) {
+    onChange(name);
+    setSearch(name);
+    setOpen(false);
+  }
+
+  function handleInputChange(val: string) {
+    setSearch(val);
+    onChange(val);
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <div className="relative">
+          <Input
+            value={search}
+            onChange={e => handleInputChange(e.target.value)}
+            onFocus={() => setOpen(true)}
+            placeholder={roster.length > 0 ? "Search or type player name..." : "Enter player name"}
+            className="font-mono text-sm h-8 pr-8"
+            data-testid="input-new-player-name"
+          />
+          <ChevronsUpDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground pointer-events-none" />
+        </div>
+      </PopoverTrigger>
+      {(roster.length > 0 || search.length > 0) && (
+        <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]" align="start" onOpenAutoFocus={e => e.preventDefault()}>
+          <Command>
+            <CommandList>
+              {filtered.length === 0 && search.length > 0 ? (
+                <CommandEmpty>
+                  <button
+                    className="w-full text-left px-3 py-2 font-mono text-sm hover-elevate cursor-pointer"
+                    onClick={() => handleSelect(search)}
+                    data-testid="button-use-custom-name"
+                  >
+                    Use &ldquo;{search}&rdquo;
+                  </button>
+                </CommandEmpty>
+              ) : (
+                <CommandGroup heading={roster.length > 0 ? "Roster" : undefined}>
+                  {filtered.map(p => (
+                    <CommandItem
+                      key={p.id}
+                      value={p.playerName}
+                      onSelect={() => handleSelect(p.playerName)}
+                      data-testid={`option-player-${p.id}`}
+                    >
+                      <Check className={`mr-2 h-3 w-3 ${value === p.playerName ? "opacity-100" : "opacity-0"}`} />
+                      <span className="font-mono text-sm">{p.playerName}</span>
+                      {p.position && <span className="ml-auto font-mono text-xs text-muted-foreground">{p.position}</span>}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      )}
+    </Popover>
+  );
+}
+
 // ── Player Stats Form ────────────────────────────────────────────────────────
 function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: () => void }) {
   const { toast } = useToast();
@@ -490,6 +606,9 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
 
   const [newPlayer, setNewPlayer] = useState({ playerName: "", teamName: match.homeTeamName, stats: {} as Record<string, any> });
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+
+  // Derive the current team's ID from the match based on which team is selected
+  const currentTeamId = newPlayer.teamName === match.homeTeamName ? match.homeTeamId : match.awayTeamId;
 
   const saveMutation = useMutation({
     mutationFn: async (payload: { matchId: string; sport: string; playerName: string; teamName: string; stats: Record<string, any> }) => {
@@ -569,18 +688,11 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
         <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Add Player Stats</div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="font-mono text-xs text-muted-foreground block mb-1">Player Name</label>
-            <Input
-              value={newPlayer.playerName}
-              onChange={(e) => setNewPlayer(p => ({ ...p, playerName: e.target.value }))}
-              placeholder="Player name"
-              className="font-mono text-sm h-8"
-              data-testid="input-new-player-name"
-            />
-          </div>
-          <div>
             <label className="font-mono text-xs text-muted-foreground block mb-1">Team</label>
-            <Select value={newPlayer.teamName} onValueChange={(v) => setNewPlayer(p => ({ ...p, teamName: v }))}>
+            <Select
+              value={newPlayer.teamName}
+              onValueChange={(v) => setNewPlayer(p => ({ ...p, teamName: v, playerName: "" }))}
+            >
               <SelectTrigger className="font-mono text-xs h-8" data-testid="select-new-player-team">
                 <SelectValue />
               </SelectTrigger>
@@ -589,6 +701,14 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
                 <SelectItem value={match.awayTeamName}>{match.awayTeamName}</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+          <div>
+            <label className="font-mono text-xs text-muted-foreground block mb-1">Player Name</label>
+            <PlayerNameCombobox
+              teamId={currentTeamId}
+              value={newPlayer.playerName}
+              onChange={(name) => setNewPlayer(p => ({ ...p, playerName: name }))}
+            />
           </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

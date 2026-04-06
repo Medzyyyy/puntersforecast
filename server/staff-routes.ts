@@ -23,6 +23,7 @@ import {
   staffMatchIntel,
   staffPlayerStats,
   staffAuditLog,
+  playerImpact,
 } from "@shared/schema";
 import { eq, and, gte, lte, desc, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -296,6 +297,8 @@ export function registerStaffRoutes(app: Express) {
           status: matches.status,
           scoreHome: matches.scoreHome,
           scoreAway: matches.scoreAway,
+          homeTeamId: matches.homeTeamId,
+          awayTeamId: matches.awayTeamId,
           homeTeamName: sql<string>`ht.name`,
           awayTeamName: sql<string>`at.name`,
           playerStatsCount: sql<number>`(
@@ -521,6 +524,27 @@ export function registerStaffRoutes(app: Express) {
     } catch (error) {
       console.error("[STAFF] Error fetching pending count:", error);
       res.status(500).json({ error: "Failed to fetch pending count" });
+    }
+  });
+
+  /**
+   * GET /api/staff/team-players/:teamId
+   * Returns the player roster for a team from the player_impact table.
+   * Used by the player name combobox in the Completed Games stats form
+   * to enforce consistent player naming.
+   */
+  app.get("/api/staff/team-players/:teamId", isAuthenticated, requireStaff, async (req: any, res) => {
+    try {
+      const { teamId } = req.params;
+      const players = await db
+        .select({ id: playerImpact.id, playerName: playerImpact.playerName, position: playerImpact.position, status: playerImpact.status })
+        .from(playerImpact)
+        .where(eq(playerImpact.teamId, teamId))
+        .orderBy(playerImpact.playerName);
+      res.json({ players });
+    } catch (error) {
+      console.error("[STAFF] Error fetching team players:", error);
+      res.status(500).json({ error: "Failed to fetch team players" });
     }
   });
 }
