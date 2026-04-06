@@ -1,0 +1,96 @@
+Here's a sourcing guide per sport for each question:
+
+---Here's the complete sourcing guide per sport. Print this out and give it to every moderator.
+
+---
+
+**NBA**
+
+Injury reports are mandatory and published by law by 5pm local time the day before every game. Always use the official source first.
+
+- **Primary — Official NBA injury report:** https://official.nba.com/nba-injury-report-2025-26-season
+- **Backup — ESPN:** https://www.espn.com/nba/injuries
+- **Minutes per game:** https://www.basketball-reference.com — search the player, look at current season stats, MPG column
+- **If you can't find a player:** Mark as Active, leave injury notes blank, enter their season average MPG from Basketball Reference
+
+**Status definitions for NBA:**
+- **Out** — listed as Out on the official report
+- **Doubtful** — listed as Doubtful
+- **Questionable** — listed as Questionable
+- **Active** — listed as Probable, Available, or not mentioned
+
+---
+
+**EPL**
+
+EPL clubs don't have a mandated injury reporting system so you need two sources cross-referenced.
+
+- **Primary — Official Premier League:** https://www.premierleague.com/en/latest-player-injuries
+- **Backup — BBC Sport or Sky Sports:** search "[team name] injury news" on the day
+- **Most detailed tracker:** https://www.premierinjuries.com/injury-table.php
+- **Minutes per game:** https://fbref.com — search the player, look at playing time tab
+
+**Status definitions for EPL:**
+- **Out** — confirmed out by manager in press conference or official club announcement
+- **Doubtful** — manager says "we'll assess him" or "fitness test required"
+- **Questionable** — minor knock mentioned but expected to train
+- **Active** — no mention of injury or confirmed available
+- **If you can't find a player:** Mark Active, leave blank
+
+---
+
+**NFL**
+
+NFL teams are legally required to publish injury reports Wednesday, Thursday, and Friday of game week. Friday's report is the most important — it's the closest to game day.
+
+- **Primary — Official NFL:** https://www.nfl.com/injuries
+- **Backup — ESPN:** https://www.espn.com/nfl/injuries
+- **Minutes per game:** NFL uses snaps not minutes. Use https://www.pro-football-reference.com — search the player, look at snap count percentage
+
+**Status definitions for NFL — these are official NFL designations:**
+- **Out** — will not play, confirmed
+- **Doubtful** — less than 25% chance of playing per NFL definition
+- **Questionable** — roughly 50/50 chance of playing
+- **Active** — listed as Probable or not on the injury report
+
+---
+
+**MLB**
+
+MLB uses an Injured List system rather than game-by-game status. Check both the IL and the day-of lineup.
+
+- **Primary — Official MLB:** https://www.mlb.com/injury-report
+- **Backup — ESPN:** https://www.espn.com/mlb/injuries
+- **Most detailed:** https://www.fangraphs.com/roster-resource/injury-report
+- **Minutes per game:** MLB doesn't use minutes. Use plate appearances or innings pitched from https://www.baseball-reference.com
+
+**Status definitions for MLB:**
+- **Out** — on the 10-day or 60-day IL
+- **Doubtful** — day-to-day, manager has confirmed unlikely to play
+- **Questionable** — day-to-day, no confirmation either way
+- **Active** — in the lineup or confirmed available
+- **If you can't find a player:** Mark Active, leave blank
+
+---
+
+**AFL**
+
+AFL clubs publish team selections Thursday or Friday before weekend games. That is your most reliable source.
+
+- **Primary — Official AFL:** https://www.afl.com.au/matches/injury-list
+- **Most detailed tracker:** https://www.footywire.com/afl/footy/injury_list
+- **Backup — SEN:** https://www.sen.com.au — search the team name
+- **Minutes per game:** AFL uses disposals and time on ground percentage. Use https://www.footywire.com — search the player, look at TOG% column. Convert to minutes by multiplying TOG% by 120 (game length in minutes)
+
+**Status definitions for AFL:**
+- **Out** — named as omitted from the 23 or confirmed injured by club
+- **Doubtful** — named as emergency or subject to fitness test
+- **Questionable** — mentioned as carrying a knock but training
+- **Active** — named in the 23 or no injury mention
+- **If you can't find a player:** Mark Active, leave blank
+
+---
+
+**Universal rule for all sports**
+
+If a player is not mentioned anywhere and you cannot find any information about them — mark them **Active** with no injury notes. The model already handles missing data gracefully. A blank entry is always better than a guess.
