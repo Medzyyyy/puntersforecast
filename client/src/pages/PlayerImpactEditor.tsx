@@ -89,6 +89,32 @@ function fmt(dt: string) {
   });
 }
 
+function extractAuditPlayerName(action: string, summary: string | null): string | null {
+  if (!summary) return null;
+  if (action === "PLAYER_ADDED") {
+    const m = summary.match(/^Added (.+?)(?:\s+\(| —|$)/);
+    return m ? m[1] : null;
+  }
+  if (action === "PLAYER_UPDATED") {
+    const m = summary.match(/^Updated (.+?) —/);
+    return m ? m[1] : null;
+  }
+  if (action === "PLAYER_REMOVED") {
+    const m = summary.match(/^Removed (.+?) from/);
+    return m ? m[1] : null;
+  }
+  return null;
+}
+
+function extractAuditDetail(action: string, summary: string | null): string | null {
+  if (!summary) return null;
+  if (action === "PLAYER_ADDED" || action === "PLAYER_UPDATED") {
+    const idx = summary.indexOf(" — ");
+    return idx >= 0 ? summary.slice(idx + 3) : summary;
+  }
+  return summary;
+}
+
 function fmtDate(dt: string) {
   return new Date(dt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "2-digit" });
 }
@@ -201,6 +227,17 @@ function PlayerRow({
               </Select>
             </div>
             <div className="space-y-1">
+              <Label className="font-mono text-xs">Injury Note</Label>
+              <Input
+                value={injury}
+                onChange={e => setInjury(e.target.value)}
+                placeholder="e.g. Ankle — day-to-day"
+                data-testid={`input-injury-${player.id}`}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
               <Label className="font-mono text-xs">Rating (1-10)</Label>
               <Input
                 type="number"
@@ -213,8 +250,6 @@ function PlayerRow({
                 data-testid={`input-rating-${player.id}`}
               />
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="font-mono text-xs">Proj. Minutes</Label>
               <Input
@@ -225,15 +260,6 @@ function PlayerRow({
                 onChange={e => setMinutes(e.target.value)}
                 placeholder="e.g. 28"
                 data-testid={`input-minutes-${player.id}`}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="font-mono text-xs">Injury Note</Label>
-              <Input
-                value={injury}
-                onChange={e => setInjury(e.target.value)}
-                placeholder="e.g. Ankle — day-to-day"
-                data-testid={`input-injury-${player.id}`}
               />
             </div>
           </div>
@@ -341,6 +367,15 @@ function AddPlayerDialog({
               </Select>
             </div>
           </div>
+          <div className="space-y-1">
+            <Label className="font-mono text-xs">Injury Note</Label>
+            <Input
+              value={injury}
+              onChange={e => setInjury(e.target.value)}
+              placeholder="e.g. Ankle — day-to-day"
+              data-testid="input-add-player-injury"
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="font-mono text-xs">Rating (1-10)</Label>
@@ -367,15 +402,6 @@ function AddPlayerDialog({
                 data-testid="input-add-player-minutes"
               />
             </div>
-          </div>
-          <div className="space-y-1">
-            <Label className="font-mono text-xs">Injury Note</Label>
-            <Input
-              value={injury}
-              onChange={e => setInjury(e.target.value)}
-              placeholder="e.g. Ankle — day-to-day"
-              data-testid="input-add-player-injury"
-            />
           </div>
         </div>
         <DialogFooter>
@@ -560,19 +586,32 @@ function JobDetailView({ jobId, onBack }: { jobId: string; onBack: () => void })
           {audit.length === 0 ? (
             <div className="px-4 py-6 font-mono text-xs text-muted-foreground text-center">No activity yet.</div>
           ) : (
-            audit.map(e => (
-              <div key={e.id} className="px-4 py-2 flex items-start gap-3" data-testid={`row-audit-${e.id}`}>
-                <Badge className="font-mono text-[10px] no-default-hover-elevate mt-0.5 shrink-0">
-                  {ACTION_LABELS[e.action] ?? e.action}
-                </Badge>
-                <div className="min-w-0 flex-1">
-                  <div className="font-mono text-xs">{e.summary}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground mt-0.5">
+            audit.map(e => {
+              const playerName = extractAuditPlayerName(e.action, e.summary);
+              const detail = extractAuditDetail(e.action, e.summary);
+              return (
+                <div key={e.id} className="px-4 py-2.5 space-y-0.5" data-testid={`row-audit-${e.id}`}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge className="font-mono text-[10px] no-default-hover-elevate shrink-0">
+                      {ACTION_LABELS[e.action] ?? e.action}
+                    </Badge>
+                    {playerName && (
+                      <span className="font-mono text-xs font-semibold truncate" data-testid={`text-audit-player-${e.id}`}>
+                        {playerName}
+                      </span>
+                    )}
+                  </div>
+                  {detail && (
+                    <div className="font-mono text-xs text-foreground/80 pl-0.5" data-testid={`text-audit-detail-${e.id}`}>
+                      {detail}
+                    </div>
+                  )}
+                  <div className="font-mono text-[10px] text-muted-foreground pl-0.5">
                     {e.performedByUsername} · {fmt(e.performedAt)}
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -723,19 +762,32 @@ function GlobalAuditLog() {
         </div>
       ) : (
         <div className="border border-border divide-y divide-border">
-          {entries.map(e => (
-            <div key={e.id} className="px-4 py-2.5 flex items-start gap-3" data-testid={`row-global-audit-${e.id}`}>
-              <Badge className="font-mono text-[10px] no-default-hover-elevate mt-0.5 shrink-0">
-                {ACTION_LABELS[e.action] ?? e.action}
-              </Badge>
-              <div className="min-w-0 flex-1">
-                <div className="font-mono text-xs">{e.summary}</div>
-                <div className="font-mono text-[10px] text-muted-foreground mt-0.5">
+          {entries.map(e => {
+            const playerName = extractAuditPlayerName(e.action, e.summary);
+            const detail = extractAuditDetail(e.action, e.summary);
+            return (
+              <div key={e.id} className="px-4 py-2.5 space-y-0.5" data-testid={`row-global-audit-${e.id}`}>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge className="font-mono text-[10px] no-default-hover-elevate shrink-0">
+                    {ACTION_LABELS[e.action] ?? e.action}
+                  </Badge>
+                  {playerName && (
+                    <span className="font-mono text-xs font-semibold truncate" data-testid={`text-global-audit-player-${e.id}`}>
+                      {playerName}
+                    </span>
+                  )}
+                </div>
+                {detail && (
+                  <div className="font-mono text-xs text-foreground/80 pl-0.5" data-testid={`text-global-audit-detail-${e.id}`}>
+                    {detail}
+                  </div>
+                )}
+                <div className="font-mono text-[10px] text-muted-foreground pl-0.5">
                   {e.performedByUsername} · {fmt(e.performedAt)}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
