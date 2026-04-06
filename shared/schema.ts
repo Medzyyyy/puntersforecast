@@ -1624,6 +1624,7 @@ export const siteVisits = pgTable("site_visits", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   date: varchar("date", { length: 10 }).notNull(),
   visitorHash: varchar("visitor_hash", { length: 64 }).notNull(),
+  country: varchar("country", { length: 2 }),
 }, (table) => [
   unique("site_visits_date_hash_uniq").on(table.date, table.visitorHash),
 ]);

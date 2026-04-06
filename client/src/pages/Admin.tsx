@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +62,7 @@ interface VisitorStats {
   month: number;
   year: number;
   allTime: number;
+  countries?: Array<{ country: string; count: number }>;
 }
 
 interface RecentSignup {
@@ -686,6 +687,37 @@ export default function Admin() {
               </div>
             </div>
           </div>
+
+          {/* Country Breakdown */}
+          {visitorStats?.countries && visitorStats.countries.length > 0 && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                <Globe className="w-4 h-4 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITORS BY COUNTRY — LAST 30 DAYS</span>
+              </div>
+              <div className="p-4">
+                <div className="space-y-2">
+                  {(() => {
+                    const total = visitorStats.countries!.reduce((sum, r) => sum + r.count, 0);
+                    return visitorStats.countries!.map((row) => (
+                      <div key={row.country} className="flex items-center gap-3" data-testid={`row-country-${row.country}`}>
+                        <span className="font-mono text-sm w-8 shrink-0">{row.country}</span>
+                        <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                          <div
+                            className="h-full bg-foreground"
+                            style={{ width: `${Math.round((row.count / total) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="font-mono text-xs text-muted-foreground w-16 text-right shrink-0">
+                          {row.count} <span className="text-[10px]">({Math.round((row.count / total) * 100)}%)</span>
+                        </span>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            </div>
+          )}
         </>}
 
         {/* STAFF TAB */}

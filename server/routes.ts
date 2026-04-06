@@ -157,7 +157,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
       const today = new Date().toISOString().slice(0, 10);
       const hash = createHash('sha256').update(rawIp + today).digest('hex');
-      db.insert(siteVisits).values({ date: today, visitorHash: hash }).onConflictDoNothing().catch(() => {});
+      // Detect country: Cloudflare header first, fallback to free geo API (async, non-blocking)
+      const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
+      let country: string | null = null;
+      if (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) {
+        country = cfCountry;
+        db.insert(siteVisits).values({ date: today, visitorHash: hash, country }).onConflictDoNothing().catch(() => {});
+      } else if (rawIp && rawIp !== 'unknown' && rawIp !== '127.0.0.1' && !rawIp.startsWith('::')) {
+        // Fire-and-forget: async geo lookup, don't block the response
+        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null }).onConflictDoNothing().catch(() => {});
+        fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(3000) })
+          .then(r => r.text())
+          .then(text => {
+            const code = text.trim();
+            if (code.length === 2 && /^[A-Z]{2}$/.test(code)) {
+              db.update(siteVisits).set({ country: code }).where(
+                sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
+              ).catch(() => {});
+            }
+          })
+          .catch(() => {});
+      } else {
+        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null }).onConflictDoNothing().catch(() => {});
+      }
     } catch (_) {}
     next();
   });
@@ -9447,12 +9469,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const [monthRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits).where(gte(siteVisits.date, nDaysAgo(30)));
       const [yearRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits).where(gte(siteVisits.date, nDaysAgo(365)));
       const [allTimeRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits);
+      // Country breakdown — last 30 days, top 20 countries
+      const countryRows = await db
+        .select({ country: siteVisits.country, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+        .from(siteVisits)
+        .where(and(gte(siteVisits.date, nDaysAgo(30)), sql`country IS NOT NULL AND country != ''`))
+        .groupBy(siteVisits.country)
+        .orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`))
+        .limit(20);
       res.json({
         today: Number(todayRow?.count ?? 0),
         week: Number(weekRow?.count ?? 0),
         month: Number(monthRow?.count ?? 0),
         year: Number(yearRow?.count ?? 0),
         allTime: Number(allTimeRow?.count ?? 0),
+        countries: countryRows.map(r => ({ country: r.country ?? 'Unknown', count: Number(r.count) })),
       });
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch visitor stats' });
