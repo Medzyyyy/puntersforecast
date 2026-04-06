@@ -7417,7 +7417,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const adminId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
       const adminUser = await storage.getUser(adminId);
-      if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin only" });
+      if (!adminUser?.isAdmin && !adminUser?.isAnalyst) return res.status(403).json({ message: "Staff access required" });
 
       const { getTeamXGForm } = await import('./services/understat');
       const EPL_TEAMS = [
@@ -7494,7 +7494,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/admin/sync-afl', isAuthenticated, async (req: any, res) => {
     try {
       const user = await storage.getUser((req as any).session?.userId);
-      if (!user?.isSuperAdmin) return res.status(403).json({ message: 'Super admin only' });
+      if (!user?.isSuperAdmin && !user?.isAdmin && !user?.isAnalyst) return res.status(403).json({ message: 'Staff access required' });
 
       console.log('[ADMIN] Manually triggering AFL sync...');
       const { syncAFLMatches } = await import('./sports-api');
@@ -7856,9 +7856,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin endpoint to force generate predictions for all scheduled matches (no time-window restriction)
-  app.post('/api/admin/generate-all-predictions', async (req: any, res) => {
+  // Staff endpoint to force generate predictions for all scheduled matches (no time-window restriction)
+  app.post('/api/admin/generate-all-predictions', isAuthenticated, async (req: any, res) => {
     try {
+      const callerUser = await storage.getUser((req as any).session?.userId);
+      if (!callerUser?.isAdmin && !callerUser?.isAnalyst) return res.status(403).json({ message: 'Staff access required' });
+
       console.log("[ADMIN] Force generating predictions for all scheduled matches...");
 
       // Sync match data for today + next 7 days so recently-scheduled games are included

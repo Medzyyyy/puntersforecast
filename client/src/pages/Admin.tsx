@@ -4,7 +4,7 @@ import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDow
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -111,7 +111,8 @@ export default function Admin() {
   const [staffInviteRole, setStaffInviteRole] = useState<"admin" | "moderator">("moderator");
   const [showVisitorBreakdown, setShowVisitorBreakdown] = useState(false);
   const { toast } = useToast();
-  const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin } = useAuth();
+  const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin, isAnalyst: currentUserIsAnalyst } = useAuth();
+  const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;
 
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
     queryKey: ['/api/admin/users'],
@@ -154,6 +155,13 @@ export default function Admin() {
     enabled: !!signupPeriod,
     staleTime: 2 * 60 * 1000,
   });
+
+  useEffect(() => {
+    // Analysts (non-admins) can only see the power-tools tab
+    if (currentUserIsAnalyst && !currentUserIsAdmin) {
+      setActiveAdminTab('power-tools');
+    }
+  }, [currentUserIsAnalyst, currentUserIsAdmin]);
 
   const { data: achievements } = useQuery<Achievement[]>({
     queryKey: ['/api/achievements'],
@@ -517,7 +525,7 @@ export default function Admin() {
     );
   }
 
-  if (!currentUser || !currentUserIsAdmin) {
+  if (!currentUser || !currentUserIsStaff) {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-7xl mx-auto">
@@ -573,7 +581,15 @@ export default function Admin() {
 
         {/* Tab Navigation */}
         <div className="flex border-b border-border sticky top-0 z-50 bg-background">
-          {(['overview', 'users', 'staff', 'power-tools'] as const).map((tab) => {
+          {(['overview', 'users', 'staff', 'power-tools'] as const)
+            .filter((tab) => {
+              // Analysts can only access power-tools (ML/data pipelines)
+              if (currentUserIsAnalyst && !currentUserIsAdmin) {
+                return tab === 'power-tools';
+              }
+              return true;
+            })
+            .map((tab) => {
             const labels: Record<string, string> = {
               overview: 'OVERVIEW',
               users: 'USERS',

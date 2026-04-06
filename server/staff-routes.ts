@@ -222,10 +222,10 @@ export function registerStaffRoutes(app: Express) {
         const [updated] = await db
           .update(staffMatchIntel)
           .set({
-            homeInjuries: body.homeInjuries as any,
-            awayInjuries: body.awayInjuries as any,
-            homeLineup: body.homeLineup as any,
-            awayLineup: body.awayLineup as any,
+            homeInjuries: JSON.parse(JSON.stringify(body.homeInjuries)),
+            awayInjuries: JSON.parse(JSON.stringify(body.awayInjuries)),
+            homeLineup: JSON.parse(JSON.stringify(body.homeLineup)),
+            awayLineup: JSON.parse(JSON.stringify(body.awayLineup)),
             notes: body.notes,
             status: body.status,
             updatedAt: new Date(),
@@ -241,10 +241,10 @@ export function registerStaffRoutes(app: Express) {
             matchId: body.matchId,
             sport: body.sport,
             submittedBy: userId,
-            homeInjuries: body.homeInjuries as any,
-            awayInjuries: body.awayInjuries as any,
-            homeLineup: body.homeLineup as any,
-            awayLineup: body.awayLineup as any,
+            homeInjuries: JSON.parse(JSON.stringify(body.homeInjuries)),
+            awayInjuries: JSON.parse(JSON.stringify(body.awayInjuries)),
+            homeLineup: JSON.parse(JSON.stringify(body.homeLineup)),
+            awayLineup: JSON.parse(JSON.stringify(body.awayLineup)),
             notes: body.notes,
             status: body.status,
           })
@@ -363,7 +363,7 @@ export function registerStaffRoutes(app: Express) {
       if (existing) {
         const [updated] = await db
           .update(staffPlayerStats)
-          .set({ stats: body.stats as any, submittedBy: userId })
+          .set({ stats: JSON.parse(JSON.stringify(body.stats)), submittedBy: userId })
           .where(eq(staffPlayerStats.id, existing.id))
           .returning();
         result = updated;
@@ -377,7 +377,7 @@ export function registerStaffRoutes(app: Express) {
             playerName: body.playerName,
             teamName: body.teamName,
             submittedBy: userId,
-            stats: body.stats as any,
+            stats: JSON.parse(JSON.stringify(body.stats)),
           })
           .returning();
         result = created;

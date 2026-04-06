@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocation } from "wouter";
@@ -276,16 +276,18 @@ function IntelForm({
   const [awayLineup, setAwayLineup] = useState<string[]>(intel?.awayLineup ?? []);
   const [notes, setNotes] = useState(intel?.notes ?? "");
 
-  // When intel loads, populate state
+  // When intel loads, populate state (only once on first load)
   const [initialized, setInitialized] = useState(false);
-  if (intel && !initialized) {
-    setHomeInjuries(intel.homeInjuries);
-    setAwayInjuries(intel.awayInjuries);
-    setHomeLineup(intel.homeLineup);
-    setAwayLineup(intel.awayLineup);
-    setNotes(intel.notes ?? "");
-    setInitialized(true);
-  }
+  useEffect(() => {
+    if (intel && !initialized) {
+      setHomeInjuries(intel.homeInjuries);
+      setAwayInjuries(intel.awayInjuries);
+      setHomeLineup(intel.homeLineup);
+      setAwayLineup(intel.awayLineup);
+      setNotes(intel.notes ?? "");
+      setInitialized(true);
+    }
+  }, [intel, initialized]);
 
   const saveMutation = useMutation({
     mutationFn: async (status: "draft" | "submitted") => {
