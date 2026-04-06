@@ -154,11 +154,11 @@ function PlayerImpactCard() {
         <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PLAYER IMPACT WORKFLOW</span>
       </div>
       <div className="p-4">
-        <Link href="/player-impact">
+        <Link href="/staff/data">
           <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-player-impact-editor">
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5" />
-              <span className="font-mono font-bold text-sm">Player Impact Editor</span>
+              <span className="font-mono font-bold text-sm">Staff Data Manager</span>
               {pendingCount > 0 && (
                 <Badge className="font-mono text-xs bg-amber-600 text-white no-default-hover-elevate ml-1" data-testid="badge-pending-jobs-count">
                   {pendingCount} PENDING
