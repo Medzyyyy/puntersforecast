@@ -1,5 +1,6 @@
-import { Router, Request, Response, NextFunction } from "express";
+import type { Express } from "express";
 import { db } from "./db";
+import { storage } from "./storage";
 import {
   playerImpact,
   playerImpactJobs,
@@ -8,19 +9,23 @@ import {
   teams,
   users,
 } from "@shared/schema";
-import { eq, and, desc, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 
-function requireModOrAdmin(req: Request, res: Response, next: NextFunction) {
-  const user = req.user as any;
-  if (!user) return res.status(401).json({ error: "Not authenticated" });
-  const isMod = user.isModerator || user.isAdmin || user.isSuperAdmin;
-  if (!isMod) return res.status(403).json({ error: "Access denied" });
+async function requireModOrAdmin(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: "Not authenticated" });
+  const user = await storage.getUser(userId);
+  if (!user) return res.status(401).json({ error: "User not found" });
+  if (!user.isSuperAdmin && !user.isAdmin && !user.isModerator) {
+    return res.status(403).json({ error: "Access denied" });
+  }
+  req.staffUser = user;
   next();
 }
 
-export function registerPlayerImpactRoutes(app: Router) {
+export function registerPlayerImpactRoutes(app: Express) {
   // ── Jobs list ──────────────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact-jobs", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.get("/api/mod/player-impact-jobs", requireModOrAdmin, async (req: any, res: any) => {
     try {
       const status = (req.query.status as string) || "PENDING";
       const page = Math.max(1, parseInt((req.query.page as string) || "1", 10));
@@ -47,12 +52,14 @@ export function registerPlayerImpactRoutes(app: Router) {
           teamShortCode: teams.shortCode,
           homeTeamName: sql<string>`ht.name`,
           awayTeamName: sql<string>`at.name`,
+          completedByUsername: sql<string | null>`cu.username`,
         })
         .from(playerImpactJobs)
         .innerJoin(matches, eq(playerImpactJobs.matchId, matches.id))
         .innerJoin(teams, eq(playerImpactJobs.teamId, teams.id))
         .innerJoin(sql`teams ht`, sql`ht.id = ${matches.homeTeamId}`)
         .innerJoin(sql`teams at`, sql`at.id = ${matches.awayTeamId}`)
+        .leftJoin(sql`users cu`, sql`cu.id = ${playerImpactJobs.completedBy}`)
         .where(eq(playerImpactJobs.status, status))
         .orderBy(desc(playerImpactJobs.createdAt))
         .limit(limit)
@@ -71,7 +78,7 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Pending count (for dashboard badge) ────────────────────────────────────
-  app.get("/api/mod/player-impact-jobs/pending-count", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.get("/api/mod/player-impact-jobs/pending-count", requireModOrAdmin, async (req: any, res: any) => {
     try {
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)::int` })
@@ -84,7 +91,7 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Job detail ─────────────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact-jobs/:id", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.get("/api/mod/player-impact-jobs/:id", requireModOrAdmin, async (req: any, res: any) => {
     try {
       const { id } = req.params;
 
@@ -155,10 +162,10 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Complete a job ─────────────────────────────────────────────────────────
-  app.post("/api/mod/player-impact-jobs/:id/complete", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.post("/api/mod/player-impact-jobs/:id/complete", requireModOrAdmin, async (req: any, res: any) => {
     try {
       const { id } = req.params;
-      const user = req.user as any;
+      const user = req.staffUser;
 
       const [job] = await db.select().from(playerImpactJobs).where(eq(playerImpactJobs.id, id));
       if (!job) return res.status(404).json({ error: "Job not found" });
@@ -183,7 +190,7 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Roster for a team ──────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.get("/api/mod/player-impact", requireModOrAdmin, async (req: any, res: any) => {
     try {
       const { teamId } = req.query;
       if (!teamId) return res.status(400).json({ error: "teamId required" });
@@ -201,9 +208,9 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Add player ─────────────────────────────────────────────────────────────
-  app.post("/api/mod/player-impact", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.post("/api/mod/player-impact", requireModOrAdmin, async (req: any, res: any) => {
     try {
-      const user = req.user as any;
+      const user = req.staffUser;
       const {
         teamId, playerName, position, status, injuryDescription,
         rating, projectedMinutes, jobId,
@@ -254,9 +261,9 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Update player ──────────────────────────────────────────────────────────
-  app.put("/api/mod/player-impact/:id", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.put("/api/mod/player-impact/:id", requireModOrAdmin, async (req: any, res: any) => {
     try {
-      const user = req.user as any;
+      const user = req.staffUser;
       const { id } = req.params;
       const { position, status, injuryDescription, rating, projectedMinutes, jobId } = req.body;
 
@@ -294,9 +301,9 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Delete player ──────────────────────────────────────────────────────────
-  app.delete("/api/mod/player-impact/:id", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.delete("/api/mod/player-impact/:id", requireModOrAdmin, async (req: any, res: any) => {
     try {
-      const user = req.user as any;
+      const user = req.staffUser;
       const { id } = req.params;
       const { jobId } = req.body;
 
@@ -326,7 +333,7 @@ export function registerPlayerImpactRoutes(app: Router) {
   });
 
   // ── Global audit log ───────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact-audit", requireModOrAdmin, async (req: Request, res: Response) => {
+  app.get("/api/mod/player-impact-audit", requireModOrAdmin, async (req: any, res: any) => {
     try {
       const page = Math.max(1, parseInt((req.query.page as string) || "1", 10));
       const limit = 50;

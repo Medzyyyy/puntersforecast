@@ -23,6 +23,7 @@ interface JobRow {
   createdAt: string;
   completedAt: string | null;
   completedBy: string | null;
+  completedByUsername: string | null;
   homeTeamName: string;
   awayTeamName: string;
   teamName: string;
@@ -612,8 +613,11 @@ function JobsList({
                 </div>
               </div>
               {status === "COMPLETED" && job.completedAt && (
-                <div className="font-mono text-[10px] text-muted-foreground shrink-0">
-                  Done {fmtDate(job.completedAt)}
+                <div className="font-mono text-[10px] text-muted-foreground shrink-0 text-right">
+                  <div>Done {fmtDate(job.completedAt)}</div>
+                  {job.completedByUsername && (
+                    <div className="text-muted-foreground">by {job.completedByUsername}</div>
+                  )}
                 </div>
               )}
               {status === "PENDING" && (
