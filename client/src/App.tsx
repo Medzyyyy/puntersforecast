@@ -55,10 +55,10 @@ import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import NotFound from "@/pages/not-found";
 
 function StaffOnlyRoute({ component: Component }: { component: React.ComponentType }) {
-  const { user, isAdmin, isModerator } = useAuth() as any;
-  const isMod = isAdmin || isModerator || user?.isSuperAdmin;
+  const { user, isAdmin, isModerator, isSuperAdmin } = useAuth();
+  const canAccess = isAdmin || isModerator || isSuperAdmin;
   if (!user) return null;
-  if (!isMod) return <NotFound />;
+  if (!canAccess) return <NotFound />;
   return <Component />;
 }
 

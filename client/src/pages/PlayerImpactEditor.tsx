@@ -721,11 +721,11 @@ function GlobalAuditLog() {
 type ActiveTab = "pending" | "completed" | "audit";
 
 export default function PlayerImpactEditor() {
-  const { user, isAdmin, isModerator } = useAuth();
+  const { user, isAdmin, isModerator, isSuperAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>("pending");
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
-  const isMod = isModerator || isAdmin;
+  const isMod = isModerator || isAdmin || isSuperAdmin;
 
   const { data: pendingCountData } = useQuery<{ pendingCount: number }>({
     queryKey: ["/api/mod/player-impact-jobs/pending-count"],
