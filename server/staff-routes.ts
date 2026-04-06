@@ -474,4 +474,33 @@ export function registerStaffRoutes(app: Express) {
   app.get("/api/staff/sourcing-guide", isAuthenticated, requireStaff, (_req, res) => {
     res.json({ guide: SOURCING_GUIDE });
   });
+
+  /**
+   * GET /api/staff/pending-count
+   * Returns the count of upcoming matches (next 72h) that have no intel submitted yet.
+   * Used by Admin and Moderator dashboards to show a badge.
+   */
+  app.get("/api/staff/pending-count", isAuthenticated, requireStaff, async (_req, res) => {
+    try {
+      const now = new Date();
+      const windowEnd = new Date(now.getTime() + 72 * 60 * 60 * 1000);
+
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(matches)
+        .where(
+          and(
+            gte(matches.startTime, now),
+            lte(matches.startTime, windowEnd),
+            sql`${matches.status} = 'SCHEDULED'`,
+            sql`NOT EXISTS (SELECT 1 FROM staff_match_intel smi WHERE smi.match_id = ${matches.id})`
+          )
+        );
+
+      res.json({ pendingCount: Number(count ?? 0) });
+    } catch (error) {
+      console.error("[STAFF] Error fetching pending count:", error);
+      res.status(500).json({ error: "Failed to fetch pending count" });
+    }
+  });
 }

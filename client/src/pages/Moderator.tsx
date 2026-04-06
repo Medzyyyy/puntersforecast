@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { useSearch } from "wouter";
+import { useSearch, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText, ChevronDown, ChevronUp, ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -647,6 +647,26 @@ export default function Moderator() {
           )}
           </>)}
         </>)}
+
+        {/* Staff Data Manager shortcut — visible to mods; page itself requires admin/analyst */}
+        <div className="border border-border">
+          <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+            <ClipboardList className="w-4 h-4 text-muted-foreground" />
+            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">STAFF DATA MANAGEMENT</span>
+          </div>
+          <div className="p-4">
+            <Link href="/staff/data">
+              <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-staff-data-manager">
+                <div className="flex items-center gap-2">
+                  <ClipboardList className="w-5 h-5" />
+                  <span className="font-mono font-bold text-sm">Staff Data Manager</span>
+                  <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+                </div>
+                <p className="font-mono text-xs text-muted-foreground">View pre-match intel and player stats (admin or analyst role required to edit)</p>
+              </div>
+            </Link>
+          </div>
+        </div>
 
         <div className="flex border border-border overflow-x-auto">
           {(([
