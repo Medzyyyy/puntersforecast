@@ -220,6 +220,7 @@ export default function CompletedDetail() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [postMortemExpanded, setPostMortemExpanded] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
