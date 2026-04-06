@@ -323,20 +323,20 @@ async function gradeUngradedMatches() {
     for (const match of nonNbaFinal) {
       for (const teamId of [match.homeTeamId, match.awayTeamId]) {
         try {
-          await db.insert(playerImpactJobs).values({
+          const result = await db.insert(playerImpactJobs).values({
             matchId: match.id,
             teamId,
             league: match.league,
             status: 'PENDING',
-          }).onConflictDoNothing();
-          jobsCreated++;
+          }).onConflictDoNothing().returning({ id: playerImpactJobs.id });
+          if (result.length > 0) jobsCreated++;
         } catch (_e) {
-          // Silently skip constraint violations
+          // Silently skip any unexpected constraint violations
         }
       }
     }
     if (jobsCreated > 0) {
-      console.log(`[CRON] Ensured player-impact jobs for ${nonNbaFinal.length} FINAL non-NBA matches`);
+      console.log(`[CRON] Created ${jobsCreated} new player-impact job(s) for FINAL non-NBA matches`);
     }
   } catch (error) {
     console.error("[CRON] Error grading ungraded matches:", error);

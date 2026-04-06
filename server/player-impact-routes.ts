@@ -61,7 +61,7 @@ export function registerPlayerImpactRoutes(app: Express) {
         .innerJoin(sql`teams at`, sql`at.id = ${matches.awayTeamId}`)
         .leftJoin(sql`users cu`, sql`cu.id = ${playerImpactJobs.completedBy}`)
         .where(eq(playerImpactJobs.status, status))
-        .orderBy(desc(playerImpactJobs.createdAt))
+        .orderBy(desc(matches.startTime), desc(playerImpactJobs.createdAt))
         .limit(limit)
         .offset(offset);
 
@@ -220,6 +220,12 @@ export function registerPlayerImpactRoutes(app: Express) {
         return res.status(400).json({ error: "teamId and playerName are required" });
       }
 
+      // Guard: if a jobId is supplied, ensure the job is still PENDING
+      if (jobId) {
+        const [job] = await db.select({ status: playerImpactJobs.status }).from(playerImpactJobs).where(eq(playerImpactJobs.id, jobId));
+        if (job?.status === "COMPLETED") return res.status(400).json({ error: "Job is already completed — roster is locked" });
+      }
+
       // Check for existing player
       const [existing] = await db
         .select({ id: playerImpact.id })
@@ -270,6 +276,12 @@ export function registerPlayerImpactRoutes(app: Express) {
       const [existing] = await db.select().from(playerImpact).where(eq(playerImpact.id, id));
       if (!existing) return res.status(404).json({ error: "Player not found" });
 
+      // Guard: if a jobId is supplied, ensure the job is still PENDING
+      if (jobId) {
+        const [job] = await db.select({ status: playerImpactJobs.status }).from(playerImpactJobs).where(eq(playerImpactJobs.id, jobId));
+        if (job?.status === "COMPLETED") return res.status(400).json({ error: "Job is already completed — roster is locked" });
+      }
+
       const updates: Record<string, any> = { updatedAt: new Date() };
       if (position !== undefined) updates.position = position;
       if (status !== undefined) updates.status = status;
@@ -309,6 +321,12 @@ export function registerPlayerImpactRoutes(app: Express) {
 
       const [existing] = await db.select().from(playerImpact).where(eq(playerImpact.id, id));
       if (!existing) return res.status(404).json({ error: "Player not found" });
+
+      // Guard: if a jobId is supplied, ensure the job is still PENDING
+      if (jobId) {
+        const [job] = await db.select({ status: playerImpactJobs.status }).from(playerImpactJobs).where(eq(playerImpactJobs.id, jobId));
+        if (job?.status === "COMPLETED") return res.status(400).json({ error: "Job is already completed — roster is locked" });
+      }
 
       // Null out references in audit first to avoid FK violations
       await db.update(playerImpactAudit)
