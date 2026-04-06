@@ -924,7 +924,7 @@ async function staffIntelDailyMaintenance() {
 
   try {
     const now = new Date();
-    const windowEnd = new Date(now.getTime() + 72 * 60 * 60 * 1000);
+    const windowEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7-day window
 
     // 1. Find upcoming scheduled matches without existing intel entries
     const upcomingMatches = await db

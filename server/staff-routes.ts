@@ -235,6 +235,7 @@ export function registerStaffRoutes(app: Express) {
         const [updated] = await db
           .update(staffMatchIntel)
           .set({
+            submittedBy: userId,
             homeInjuries: JSON.parse(JSON.stringify(body.homeInjuries)),
             awayInjuries: JSON.parse(JSON.stringify(body.awayInjuries)),
             homeLineup: JSON.parse(JSON.stringify(body.homeLineup)),
@@ -491,12 +492,12 @@ export function registerStaffRoutes(app: Express) {
   /**
    * GET /api/staff/pending-count
    * Returns the count of staff_match_intel rows with status='pending' for
-   * upcoming matches (next 72h). Accessible by staff AND moderators.
+   * upcoming matches (next 7 days). Accessible by staff AND moderators.
    */
   app.get("/api/staff/pending-count", isAuthenticated, requireStaffOrMod, async (_req, res) => {
     try {
       const now = new Date();
-      const windowEnd = new Date(now.getTime() + 72 * 60 * 60 * 1000);
+      const windowEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7-day window
 
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)` })
