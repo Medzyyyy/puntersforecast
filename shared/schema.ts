@@ -60,6 +60,7 @@ export const users = pgTable("users", {
   isAdmin: boolean("is_admin").notNull().default(false),
   isSuperAdmin: boolean("is_super_admin").notNull().default(false),
   isModerator: boolean("is_moderator").notNull().default(false),
+  isAnalyst: boolean("is_analyst").notNull().default(false),
   subscriptionStatus: varchar("subscription_status").notNull().default("free"),
   subscriptionTier: varchar("subscription_tier"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
@@ -1633,3 +1634,67 @@ export const siteVisits = pgTable("site_visits", {
 ]);
 
 export type SiteVisit = typeof siteVisits.$inferSelect;
+
+// ── Staff Data Management System ────────────────────────────────────────────
+
+// Pre-match intel entries (injury reports, lineup data) collected by analysts
+export const staffMatchIntel = pgTable("staff_match_intel", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  sport: varchar("sport", { length: 10 }).notNull(), // NBA | EPL | NFL | MLB | AFL
+  submittedBy: varchar("submitted_by").notNull().references(() => users.id),
+  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  // Injury data: JSON array of player injury entries per team
+  homeInjuries: jsonb("home_injuries").default([]).notNull(), // [{playerName, status, injuryNote, minutesPerGame}]
+  awayInjuries: jsonb("away_injuries").default([]).notNull(),
+  // Lineup data: JSON array of player names in lineup order
+  homeLineup: jsonb("home_lineup").default([]).notNull(),     // string[]
+  awayLineup: jsonb("away_lineup").default([]).notNull(),
+  // Extra context note (optional)
+  notes: text("notes"),
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // draft | submitted
+});
+
+export const insertStaffMatchIntelSchema = createInsertSchema(staffMatchIntel).omit({
+  id: true,
+  submittedAt: true,
+  updatedAt: true,
+});
+export type InsertStaffMatchIntel = z.infer<typeof insertStaffMatchIntelSchema>;
+export type StaffMatchIntel = typeof staffMatchIntel.$inferSelect;
+
+// Completed game player stats manually entered by analysts
+export const staffPlayerStats = pgTable("staff_player_stats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  sport: varchar("sport", { length: 10 }).notNull(),
+  playerName: varchar("player_name", { length: 100 }).notNull(),
+  teamName: varchar("team_name", { length: 100 }).notNull(),
+  submittedBy: varchar("submitted_by").notNull().references(() => users.id),
+  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  // Flexible stats blob keyed by sport
+  stats: jsonb("stats").notNull().default({}),
+  // e.g. AFL: {disposals, goals, behinds, tackles, marksInside50}
+  //      NFL: {passingYards, rushingYards, receivingYards, touchdowns, interceptions}
+  //      MLB: {atBats, hits, homeRuns, rbi, era, strikeouts, walks}
+  //      EPL: {goals, assists, shots, yellowCards, minutesPlayed}
+});
+
+export const insertStaffPlayerStatsSchema = createInsertSchema(staffPlayerStats).omit({
+  id: true,
+  submittedAt: true,
+});
+export type InsertStaffPlayerStats = z.infer<typeof insertStaffPlayerStatsSchema>;
+export type StaffPlayerStats = typeof staffPlayerStats.$inferSelect;
+
+// Staff-specific audit log for data submissions
+export const staffAuditLog = pgTable("staff_audit_log", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  performedBy: varchar("performed_by").notNull().references(() => users.id),
+  actionType: varchar("action_type", { length: 50 }).notNull(),
+  // e.g. SUBMIT_INTEL | UPDATE_INTEL | SUBMIT_PLAYER_STATS | UPDATE_PLAYER_STATS
+  targetId: varchar("target_id"), // matchId or staffMatchIntelId etc.
+  detail: text("detail"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

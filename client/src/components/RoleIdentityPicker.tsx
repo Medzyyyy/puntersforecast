@@ -113,5 +113,15 @@ export function RoleBadge({ role }: { role: string | null | undefined }) {
       </span>
     );
   }
+  if (role === "analyst") {
+    return (
+      <span
+        className="font-mono text-[10px] font-bold px-1 py-0.5 bg-amber-600 text-white uppercase tracking-wider"
+        data-testid="badge-analyst-role"
+      >
+        ANALYST
+      </span>
+    );
+  }
   return null;
 }

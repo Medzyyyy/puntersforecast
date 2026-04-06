@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
-type UserRole = "superadmin" | "admin" | "moderator" | "user";
+type UserRole = "superadmin" | "admin" | "analyst" | "moderator" | "user";
 
 interface AdminUser {
   id: string;
@@ -35,6 +35,7 @@ interface AdminUser {
 
 function isAdminRole(role: UserRole): boolean { return role === "admin" || role === "superadmin"; }
 function isModRole(role: UserRole): boolean { return role === "moderator"; }
+function isAnalystRole(role: UserRole): boolean { return role === "analyst"; }
 function isSuperAdminRole(role: UserRole): boolean { return role === "superadmin"; }
 
 interface SystemStats {
@@ -303,6 +304,21 @@ export default function Admin() {
     },
     onError: () => {
       toast({ title: "Failed to update moderator role", variant: "destructive" });
+    },
+  });
+
+  const toggleAnalystMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest('PATCH', `/api/admin/users/${userId}/toggle-analyst`, {});
+      return await response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/role-hierarchy'] });
+      toast({ title: data.message || "Analyst role updated" });
+    },
+    onError: (err: any) => {
+      toast({ title: err?.message || "Failed to update analyst role", variant: "destructive" });
     },
   });
 
@@ -876,6 +892,11 @@ export default function Admin() {
                             ADMIN
                           </Badge>
                         )}
+                        {isAnalystRole(member.role) && (
+                          <Badge className="font-mono text-xs bg-amber-600 text-white no-default-hover-elevate" data-testid={`badge-analyst-${member.id}`}>
+                            ANALYST
+                          </Badge>
+                        )}
                         {isModRole(member.role) && (
                           <Badge className="font-mono text-xs bg-blue-600 text-white no-default-hover-elevate" data-testid={`badge-mod-${member.id}`}>
                             MOD
@@ -1090,6 +1111,11 @@ export default function Admin() {
                                 ADMIN
                               </Badge>
                             )}
+                            {isAnalystRole(user.role) && (
+                              <Badge className="bg-amber-500 text-white font-mono" data-testid={`badge-analyst-${user.id}`}>
+                                ANALYST
+                              </Badge>
+                            )}
                             {isModRole(user.role) && (
                               <Badge className="bg-blue-500 text-white font-mono" data-testid={`badge-mod-${user.id}`}>
                                 MOD
@@ -1118,6 +1144,12 @@ export default function Admin() {
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {!isAdminRole(user.role) && (<>
+                            {currentUserIsAdmin && (
+                              <Button size="sm" variant="outline" className="font-mono" onClick={() => toggleAnalystMutation.mutate(user.id)} disabled={toggleAnalystMutation.isPending} data-testid={`button-toggle-analyst-${user.id}`}>
+                                <UserCog className="w-4 h-4 mr-1" />
+                                {isAnalystRole(user.role) ? "Revoke Analyst" : "Make Analyst"}
+                              </Button>
+                            )}
                             {currentUserIsAdmin && (
                               <Button size="sm" variant="outline" className="font-mono" onClick={() => toggleModeratorMutation.mutate(user.id)} disabled={toggleModeratorMutation.isPending} data-testid={`button-toggle-mod-${user.id}`}>
                                 <UserCog className="w-4 h-4 mr-1" />
@@ -1716,6 +1748,7 @@ function AuditLogSection() {
     GRANT_PREMIUM: "Grant Premium",
     REVOKE_PREMIUM: "Revoke Premium",
     TOGGLE_MODERATOR: "Toggle Mod",
+    TOGGLE_ANALYST: "Toggle Analyst",
     DELETE_CHAT_MESSAGE: "Delete Chat Msg",
     GENERATE_INVITE_CODE: "Gen Invite",
     REVOKE_INVITE_CODE: "Revoke Invite",
@@ -1785,7 +1818,7 @@ function AuditLogSection() {
                 <SelectItem value="all">All Staff</SelectItem>
                 {staffList.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
-                    {s.username}{isAdminRole(s.role) ? " (Admin)" : " (Mod)"}
+                    {s.username}{isAdminRole(s.role) ? " (Admin)" : isAnalystRole(s.role) ? " (Analyst)" : " (Mod)"}
                   </SelectItem>
                 ))}
               </SelectContent>

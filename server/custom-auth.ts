@@ -281,9 +281,10 @@ router.get("/user", async (req, res) => {
     
     // Compute a single role string instead of exposing internal boolean flags.
     // The frontend uses this to conditionally render admin/moderator UI.
-    const role: "superadmin" | "admin" | "moderator" | "user" =
+    const role: "superadmin" | "admin" | "analyst" | "moderator" | "user" =
       user.isSuperAdmin ? "superadmin"
       : user.isAdmin    ? "admin"
+      : user.isAnalyst  ? "analyst"
       : user.isModerator ? "moderator"
       : "user";
 

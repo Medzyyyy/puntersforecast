@@ -60,6 +60,16 @@ async function requireAdminOrModerator(req: any, res: any, next: any) {
   next();
 }
 
+async function requireAnalyst(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: "Authentication required" });
+  const user = await storage.getUser(userId);
+  if (!user) return res.status(401).json({ error: "User not found" });
+  if (!user.isAdmin && !user.isAnalyst) return res.status(403).json({ error: "Analyst access required" });
+  req.adminUser = user;
+  next();
+}
+
 function generateInviteCode(): string {
   return crypto.randomBytes(4).toString('hex').toUpperCase(); // e.g. "A1B2C3D4"
 }
@@ -322,7 +332,7 @@ export function registerAdminRoutes(app: Express) {
   /**
    * POST /api/admin/validate-ml - Manually trigger ML metrics calculation
    */
-  app.post("/api/admin/validate-ml", isAuthenticated, requireAdmin, async (req, res) => {
+  app.post("/api/admin/validate-ml", isAuthenticated, requireAnalyst, async (req, res) => {
     try {
       const { computeDailyMetrics } = await import("./services/ml/metrics");
       const { trainAndSaveIsotonic } = await import("./services/ml/calibration");
@@ -378,7 +388,7 @@ export function registerAdminRoutes(app: Express) {
   /**
    * POST /api/admin/run-value-bet-analysis - Manually trigger value bet analysis
    */
-  app.post("/api/admin/run-value-bet-analysis", isAuthenticated, requireAdmin, async (_req, res) => {
+  app.post("/api/admin/run-value-bet-analysis", isAuthenticated, requireAnalyst, async (_req, res) => {
     try {
       const { analyzeValueBets } = await import('./services/betting-lab');
       await analyzeValueBets();
@@ -417,6 +427,31 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error toggling moderator:", error);
       res.status(500).json({ error: "Failed to toggle moderator role" });
+    }
+  });
+
+  /**
+   * PATCH /api/admin/users/:id/toggle-analyst - Toggle analyst role (admin only)
+   */
+  app.patch("/api/admin/users/:id/toggle-analyst", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const user = await storage.getUser(id);
+      if (!user) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(user)) return res.status(403).json({ error: "Cannot modify a super admin account" });
+      if (user.isAdmin) return res.status(403).json({ error: "Cannot assign analyst role to an admin" });
+
+      const updatedUser = await storage.updateUser(id, { isAnalyst: !user.isAnalyst });
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "TOGGLE_ANALYST", targetUserId: id, detail: updatedUser?.isAnalyst ? "granted" : "revoked" });
+
+      res.json({
+        success: true,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
+        message: updatedUser?.isAnalyst ? "Analyst role granted" : "Analyst role revoked",
+      });
+    } catch (error) {
+      console.error("Error toggling analyst:", error);
+      res.status(500).json({ error: "Failed to toggle analyst role" });
     }
   });
 
@@ -758,18 +793,19 @@ export function registerAdminRoutes(app: Express) {
           username: users.username,
           isSuperAdmin: users.isSuperAdmin,
           isAdmin: users.isAdmin,
+          isAnalyst: users.isAnalyst,
           isModerator: users.isModerator,
           createdAt: users.createdAt,
         })
         .from(users)
         .where(
-          sql`${users.isAdmin} = true OR ${users.isModerator} = true`
+          sql`${users.isAdmin} = true OR ${users.isModerator} = true OR ${users.isAnalyst} = true`
         )
-        .orderBy(desc(users.isAdmin), desc(users.isModerator), users.username);
+        .orderBy(desc(users.isAdmin), desc(users.isAnalyst), desc(users.isModerator), users.username);
 
-      const staff = allPrivileged.map(({ isSuperAdmin, isAdmin, isModerator, ...rest }) => ({
+      const staff = allPrivileged.map(({ isSuperAdmin, isAdmin, isAnalyst, isModerator, ...rest }) => ({
         ...rest,
-        role: isSuperAdmin ? "superadmin" : isAdmin ? "admin" : "moderator",
+        role: isSuperAdmin ? "superadmin" : isAdmin ? "admin" : isAnalyst ? "analyst" : "moderator",
       }));
 
       res.json({ staff });
@@ -1358,7 +1394,7 @@ export function registerAdminRoutes(app: Express) {
    * Responds with a jobId. Poll GET /api/admin/backfill-historical/:sport/status
    * or check server logs for progress.
    */
-  app.post("/api/admin/backfill-historical/:sport", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+  app.post("/api/admin/backfill-historical/:sport", isAuthenticated, requireAnalyst, async (req: any, res) => {
     const sport = (req.params.sport || "").toUpperCase();
     const allowed = ["AFL", "NFL", "MLB"];
     if (!allowed.includes(sport)) {
@@ -1436,7 +1472,7 @@ export function registerAdminRoutes(app: Express) {
    * GET /api/admin/backfill-historical/:sport/status
    * Returns the summary/result of the most recent backfill job for the given sport.
    */
-  app.get("/api/admin/backfill-historical/:sport/status", isAuthenticated, requireAdminOrModerator, (req: any, res) => {
+  app.get("/api/admin/backfill-historical/:sport/status", isAuthenticated, requireAnalyst, (req: any, res) => {
     const sport = (req.params.sport || "").toUpperCase();
     // Find most recent job for this sport
     let latest: any = null;
@@ -1458,7 +1494,7 @@ export function registerAdminRoutes(app: Express) {
    *
    * Body: { league: "AFL" | "NFL" | "MLB" | "NBA" | "EPL" }
    */
-  app.post("/api/admin/rebuild-elo", isAuthenticated, requireAdminOrModerator, async (req: any, res) => {
+  app.post("/api/admin/rebuild-elo", isAuthenticated, requireAnalyst, async (req: any, res) => {
     const schema = z.object({
       league: z.enum(["AFL", "NFL", "EPL", "MLB", "NBA"]),
     });

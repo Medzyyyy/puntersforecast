@@ -25,7 +25,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuClick }: HeaderProps) {
-  const { isAuthenticated, user, isAdmin, isModerator } = useAuth();
+  const { isAuthenticated, user, isAdmin, isModerator, isAnalyst } = useAuth();
   const { showLoginModal, showSignupModal } = useAuthModal();
   const [, setLocation] = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -198,7 +198,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                   >
                     Settings
                   </DropdownMenuItem>
-                  {(isAdmin || isModerator) && (
+                  {(isAdmin || isModerator || isAnalyst) && (
                     <>
                       <DropdownMenuSeparator />
                       {isAdmin && (
@@ -215,6 +215,22 @@ export function Header({ onMenuClick }: HeaderProps) {
                           data-testid="link-moderator-panel"
                         >
                           Moderator
+                        </DropdownMenuItem>
+                      )}
+                      {(isAdmin || isAnalyst) && (
+                        <DropdownMenuItem
+                          onSelect={() => setLocation("/staff/data")}
+                          data-testid="link-staff-data"
+                        >
+                          Staff Data Manager
+                        </DropdownMenuItem>
+                      )}
+                      {isAnalyst && (
+                        <DropdownMenuItem
+                          onSelect={() => setLocation("/analyst")}
+                          data-testid="link-analyst-panel"
+                        >
+                          Analyst Dashboard
                         </DropdownMenuItem>
                       )}
                     </>

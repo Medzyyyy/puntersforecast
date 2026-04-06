@@ -20,7 +20,7 @@ export type AuthUser = {
   subscriptionStatus: string;
   subscriptionTier: string | null;
   subscriptionExpiresAt: string | null;
-  role: "superadmin" | "admin" | "moderator" | "user";
+  role: "superadmin" | "admin" | "analyst" | "moderator" | "user";
 };
 
 export function useAuth() {
@@ -33,6 +33,7 @@ export function useAuth() {
   const isAdmin = user?.role === "admin" || user?.role === "superadmin";
   const isModerator = user?.role === "moderator";
   const isSuperAdmin = user?.role === "superadmin";
+  const isAnalyst = user?.role === "analyst";
 
   return {
     user,
@@ -42,5 +43,6 @@ export function useAuth() {
     isAdmin,
     isModerator,
     isSuperAdmin,
+    isAnalyst,
   };
 }

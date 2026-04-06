@@ -48,11 +48,12 @@ export type SafeUser = Pick<
  * Role string computed from internal boolean flags.
  * Returned instead of raw isAdmin/isModerator/isSuperAdmin booleans.
  */
-export type UserRole = "superadmin" | "admin" | "moderator" | "user";
+export type UserRole = "superadmin" | "admin" | "analyst" | "moderator" | "user";
 
 function computeRole(user: User): UserRole {
   if (user.isSuperAdmin) return "superadmin";
   if (user.isAdmin) return "admin";
+  if (user.isAnalyst) return "analyst";
   if (user.isModerator) return "moderator";
   return "user";
 }
