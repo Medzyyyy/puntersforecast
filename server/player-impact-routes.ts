@@ -8,6 +8,7 @@ import {
   matches,
   teams,
   users,
+  staffPlayerStats,
 } from "@shared/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
 
@@ -381,6 +382,31 @@ export function registerPlayerImpactRoutes(app: Express) {
     } catch (err) {
       console.error("[player-impact-routes] GET /audit error:", err);
       res.status(500).json({ error: "Failed to fetch audit log" });
+    }
+  });
+
+  // ── Staff stats summary (read-only, mod+) ──────────────────────────────────
+  // Lets moderators see how many analyst stat entries exist for a match
+  // so they can gauge data quality while reviewing a player impact job.
+  app.get("/api/mod/match-staff-stats/:matchId", requireModOrAdmin, async (req: any, res: any) => {
+    try {
+      const { matchId } = req.params;
+
+      const entries = await db
+        .select({
+          teamName: staffPlayerStats.teamName,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(staffPlayerStats)
+        .where(eq(staffPlayerStats.matchId, matchId))
+        .groupBy(staffPlayerStats.teamName);
+
+      const total = entries.reduce((sum, e) => sum + e.count, 0);
+
+      res.json({ total, byTeam: entries });
+    } catch (err) {
+      console.error("[player-impact-routes] GET /match-staff-stats error:", err);
+      res.status(500).json({ error: "Failed to fetch staff stats summary" });
     }
   });
 }

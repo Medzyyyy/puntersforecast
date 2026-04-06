@@ -76,6 +76,8 @@ interface CompletedMatch {
   homeTeamName: string;
   awayTeamName: string;
   playerStatsCount: number;
+  playerImpactPending: number;
+  playerImpactCompleted: number;
 }
 
 interface StaffIntel {
@@ -624,6 +626,28 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
         </div>
       </div>
 
+      {/* Player Impact link section */}
+      {(match.playerImpactPending > 0 || match.playerImpactCompleted > 0) && (
+        <div className="border border-border rounded-md p-4 space-y-2">
+          <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Player Impact Reviews</div>
+          <div className="font-mono text-sm text-foreground">
+            {match.playerImpactPending > 0 ? (
+              <span className="text-amber-600 font-semibold">{match.playerImpactPending} pending</span>
+            ) : (
+              <span className="text-green-700 font-semibold">All {match.playerImpactCompleted} reviews complete</span>
+            )}
+            {" "}— moderators review player ratings and roster updates based on match results.
+          </div>
+          <a
+            href="/player-impact"
+            className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+            data-testid="link-player-impact-from-stats"
+          >
+            Open Player Impact Workflow
+          </a>
+        </div>
+      )}
+
       <div className="flex justify-end gap-2 pt-2 border-t border-border">
         <Button variant="outline" onClick={onClose} data-testid="button-close-player-stats">
           Close
@@ -980,7 +1004,7 @@ export default function StaffDataManager() {
                           {formatMatchTime(m.startTime)}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         {m.playerStatsCount > 0 ? (
                           <Badge className="font-mono text-xs bg-blue-600 text-white no-default-hover-elevate">
                             {m.playerStatsCount} ENTRIES
@@ -989,6 +1013,17 @@ export default function StaffDataManager() {
                           <Badge variant="outline" className="font-mono text-xs no-default-hover-elevate">
                             NO STATS
                           </Badge>
+                        )}
+                        {(m.playerImpactPending > 0 || m.playerImpactCompleted > 0) && (
+                          m.playerImpactPending > 0 ? (
+                            <Badge className="font-mono text-xs bg-amber-600 text-white no-default-hover-elevate">
+                              {m.playerImpactPending} IMPACT PENDING
+                            </Badge>
+                          ) : (
+                            <Badge className="font-mono text-xs bg-green-700 text-white no-default-hover-elevate">
+                              IMPACT REVIEWED
+                            </Badge>
+                          )
                         )}
                         <ChevronRight className="w-4 h-4 text-muted-foreground" />
                       </div>

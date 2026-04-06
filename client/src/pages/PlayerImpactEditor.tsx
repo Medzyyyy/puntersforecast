@@ -404,6 +404,17 @@ function JobDetailView({ jobId, onBack }: { jobId: string; onBack: () => void })
     },
   });
 
+  const matchId = data?.job?.matchId;
+  const { data: staffStats } = useQuery<{ total: number; byTeam: { teamName: string; count: number }[] }>({
+    queryKey: ["/api/mod/match-staff-stats", matchId],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/mod/match-staff-stats/${matchId}`);
+      if (!res.ok) return { total: 0, byTeam: [] };
+      return res.json();
+    },
+    enabled: !!matchId,
+  });
+
   const completeMut = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", `/api/mod/player-impact-jobs/${jobId}/complete`, {});
@@ -483,6 +494,35 @@ function JobDetailView({ jobId, onBack }: { jobId: string; onBack: () => void })
             Completed by <span className="text-foreground">{job.completedByUsername}</span> on {fmt(job.completedAt!)}
           </div>
         )}
+      </div>
+
+      {/* Staff box score reference */}
+      <div className="border border-border p-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <ClipboardList className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          <span className="font-mono text-xs text-muted-foreground">
+            {staffStats && staffStats.total > 0 ? (
+              <>
+                <span className="text-foreground font-semibold">{staffStats.total}</span>
+                {" analyst stat entries for this match"}
+                {staffStats.byTeam.length > 0 && (
+                  <span className="ml-1">
+                    ({staffStats.byTeam.map(t => `${t.teamName}: ${t.count}`).join(", ")})
+                  </span>
+                )}
+              </>
+            ) : (
+              "No analyst stats entered yet for this match"
+            )}
+          </span>
+        </div>
+        <a
+          href="/staff/data"
+          className="font-mono text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors shrink-0"
+          data-testid="link-staff-data-from-job"
+        >
+          View in Staff Data Manager
+        </a>
       </div>
 
       {/* Roster */}

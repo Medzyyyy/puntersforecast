@@ -301,6 +301,12 @@ export function registerStaffRoutes(app: Express) {
           playerStatsCount: sql<number>`(
             SELECT COUNT(*) FROM staff_player_stats sps WHERE sps.match_id = ${matches.id}
           )`,
+          playerImpactPending: sql<number>`(
+            SELECT COUNT(*) FROM player_impact_jobs pij WHERE pij.match_id = ${matches.id} AND pij.status = 'PENDING'
+          )`,
+          playerImpactCompleted: sql<number>`(
+            SELECT COUNT(*) FROM player_impact_jobs pij WHERE pij.match_id = ${matches.id} AND pij.status = 'COMPLETED'
+          )`,
         })
         .from(matches)
         .leftJoin(sql`teams ht`, sql`ht.id = ${matches.homeTeamId}`)
