@@ -1745,7 +1745,11 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
     // Calculate total result - PROPER grading against market line
     let totalResult: 'OVER_WON' | 'OVER_LOST' | 'UNDER_WON' | 'UNDER_LOST' | 'PUSH' | null = null;
     
-    if (prediction.marketTotalLine != null && prediction.aiTotalPick != null) {
+    if (prediction.marketTotalLine != null && prediction.aiTotalPick == null) {
+      // AI total exactly matched the market line at prediction time — no pick → push
+      totalResult = 'PUSH';
+      console.log(`[SPREAD-GRADE] Totals: Market=${prediction.marketTotalLine}, AI pick was null (exactly on line), PUSH`);
+    } else if (prediction.marketTotalLine != null && prediction.aiTotalPick != null) {
       // We have market data - grade properly against the market line
       const marketLine = prediction.marketTotalLine;
       const aiPick = prediction.aiTotalPick; // 'OVER' or 'UNDER'

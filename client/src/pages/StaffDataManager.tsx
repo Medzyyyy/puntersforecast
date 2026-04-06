@@ -327,8 +327,8 @@ function IntelForm({
         homeLineup,
         awayLineup,
         notes,
-        lineSpread: lineSpread !== "" ? parseFloat(lineSpread) : null,
-        lineTotal: lineTotal !== "" ? parseFloat(lineTotal) : null,
+        lineSpread: lineSpread !== "" && !isNaN(parseFloat(lineSpread)) ? parseFloat(lineSpread) : null,
+        lineTotal: lineTotal !== "" && !isNaN(parseFloat(lineTotal)) ? parseFloat(lineTotal) : null,
         status,
       });
       if (!res.ok) {
