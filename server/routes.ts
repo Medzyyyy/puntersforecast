@@ -195,37 +195,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         })
         .catch(() => {});
 
-      // Async geo lookup fallback when CF-IPCountry header is not available
-      if (!country && rawIp && rawIp !== 'unknown' && rawIp !== '127.0.0.1' && !rawIp.startsWith('::')) {
-        const saveCountry = (code: string) => {
-          if (code.length === 2 && /^[A-Z]{2}$/.test(code)) {
-            db.update(siteVisits).set({ country: code }).where(
-              sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
-            ).catch(() => {});
-          }
-        };
-        // Try ipwho.is first (no rate limit, returns JSON)
-        fetch(`https://ipwho.is/${rawIp}`, { signal: AbortSignal.timeout(4000) })
-          .then(r => r.json())
-          .then((data: any) => {
-            if (data?.success && data?.country_code) {
-              saveCountry(data.country_code);
-            } else {
-              // Fallback: ipapi.co plain-text endpoint
-              return fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(4000) })
-                .then(r => r.text())
-                .then(text => saveCountry(text.trim()))
-                .catch(() => {});
-            }
-          })
-          .catch(() => {
-            // Final fallback: ipapi.co
-            fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(4000) })
-              .then(r => r.text())
-              .then(text => saveCountry(text.trim()))
-              .catch(() => {});
-          });
-      }
+      // Country is detected client-side via POST /api/visitor/country
     } catch (_) {}
     next();
   });
@@ -287,6 +257,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     },
   });
   app.use(sessionMiddleware);
+
+  // ── Visitor country reporting (client-side geo → server update) ────────────
+  app.post('/api/visitor/country', async (req: any, res) => {
+    try {
+      const { country } = req.body;
+      if (!country || typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
+        return res.status(400).json({ error: 'Invalid country code' });
+      }
+      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
+      const today = new Date().toISOString().slice(0, 10);
+      const hash = createHash('sha256').update(rawIp + today).digest('hex');
+      await db.update(siteVisits).set({ country }).where(
+        sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
+      );
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed' });
+    }
+  });
 
   // Mount custom auth routes
   app.use('/api/auth', customAuthRouter);

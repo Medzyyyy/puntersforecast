@@ -150,6 +150,25 @@ function App() {
     initializeAnalytics();
   }, []);
 
+  // Detect country client-side (once per session) and report to server
+  useEffect(() => {
+    if (sessionStorage.getItem('_geo_done')) return;
+    sessionStorage.setItem('_geo_done', '1');
+    fetch('https://ipwho.is/', { signal: AbortSignal.timeout(5000) })
+      .then(r => r.json())
+      .then((data: any) => {
+        const code = data?.country_code;
+        if (code && /^[A-Z]{2}$/.test(code)) {
+          fetch('/api/visitor/country', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ country: code }),
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   // Detect Capacitor native app and record a one-time install ping
   useCapacitorInstall();
 
