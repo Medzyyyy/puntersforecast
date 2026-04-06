@@ -1,7 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -96,6 +95,7 @@ export default function Admin() {
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [arcadeConfirmUserId, setArcadeConfirmUserId] = useState<string | null>(null);
   const [signupPeriod, setSignupPeriod] = useState<"today" | "week" | "month" | null>(null);
+  const [activeAdminTab, setActiveAdminTab] = useState<'overview' | 'users' | 'staff' | 'power-tools'>('overview');
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin } = useAuth();
 
@@ -492,23 +492,17 @@ export default function Admin() {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-7xl mx-auto">
-          <Card className="max-w-md mx-auto mt-20">
-            <CardHeader>
-              <div className="flex items-center justify-center mb-4">
-                <Shield className="w-12 h-12 text-red-500" />
-              </div>
-              <CardTitle className="text-center font-mono text-xl">
+          <div className="border border-border max-w-md mx-auto mt-20 p-8 text-center">
+              <Shield className="w-12 h-12 text-destructive mx-auto mb-4" />
+              <div className="font-mono text-xl font-bold mb-2">
                 {!currentUser ? "SIGN IN REQUIRED" : "ACCESS DENIED"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="font-mono text-sm text-muted-foreground text-center">
+              </div>
+              <div className="font-mono text-sm text-muted-foreground">
                 {!currentUser
                   ? "Please sign in with an admin account to access this page."
                   : "You do not have administrative privileges to access this page."}
               </div>
-            </CardContent>
-          </Card>
+          </div>
         </div>
       </div>
     );
@@ -550,247 +544,567 @@ export default function Admin() {
           </div>
         </div>
 
-        {/* System Stats */}
-        {stats && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">TOTAL USERS</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold" data-testid="text-total-users">
-                  {stats.totalUsers}
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">PRO PUNTERS</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold text-yellow-500" data-testid="text-premium-users">
-                  {stats.premiumUsers}
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">BANNED</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold text-red-500" data-testid="text-banned-users">
-                  {stats.bannedUsers}
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-mono text-muted-foreground">PREDICTIONS</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-mono font-bold" data-testid="text-total-predictions">
-                  {stats.totalPredictions}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+        {/* Tab Navigation */}
+        <div className="flex border-b border-border">
+          {(['overview', 'users', 'staff', 'power-tools'] as const).map((tab) => {
+            const labels: Record<string, string> = {
+              overview: 'OVERVIEW',
+              users: 'USERS',
+              staff: 'STAFF',
+              'power-tools': 'POWER TOOLS',
+            };
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveAdminTab(tab)}
+                className={`font-mono text-[10px] tracking-widest px-4 py-3 border-b-2 transition-colors ${
+                  activeAdminTab === tab
+                    ? 'border-foreground text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                }`}
+                data-testid={`button-tab-${tab}`}
+              >
+                {labels[tab]}
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Platform Activity */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="font-mono flex items-center gap-2">
-              <Activity className="w-5 h-5" />
-              PLATFORM ACTIVITY
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {/* Live Online */}
-              <div className="border border-foreground p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                  <span className="text-xs font-mono text-muted-foreground uppercase">Live Now</span>
-                </div>
-                <div className="text-3xl font-mono font-bold" data-testid="text-online-count">
-                  {liveOnlineCount}
-                </div>
-                <div className="text-xs text-muted-foreground mt-1">connected users</div>
+        {/* OVERVIEW TAB */}
+        {activeAdminTab === 'overview' && <>
+          {stats && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">TOTAL USERS</div>
+                <div className="text-3xl font-mono font-bold" data-testid="text-total-users">{stats.totalUsers}</div>
               </div>
-
-              {/* New Signups */}
-              <div className="border border-foreground p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <Users className="w-3 h-3 text-muted-foreground" />
-                  <span className="text-xs font-mono text-muted-foreground uppercase">New Signups</span>
-                </div>
-                <div className="space-y-1">
-                  {(["today", "week", "month"] as const).map((p) => (
-                    <button
-                      key={p}
-                      className="w-full flex justify-between items-center hover-elevate rounded-sm px-1 -mx-1 cursor-pointer"
-                      onClick={() => setSignupPeriod(p)}
-                      data-testid={`button-signups-${p}`}
-                    >
-                      <span className="text-xs text-muted-foreground capitalize">
-                        {p === 'today' ? 'Today' : p === 'week' ? 'This week' : 'This month'}
-                      </span>
-                      <span className="font-mono font-bold" data-testid={`text-new-users-${p}`}>
-                        {p === 'today' ? (stats?.newUsersToday ?? '—') : p === 'week' ? (stats?.newUsersThisWeek ?? '—') : (stats?.newUsersThisMonth ?? '—')}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">PRO PUNTERS</div>
+                <div className="text-3xl font-mono font-bold text-yellow-500" data-testid="text-premium-users">{stats.premiumUsers}</div>
               </div>
-
-              {/* App Installs */}
-              <div className="border border-foreground p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <Smartphone className="w-3 h-3 text-muted-foreground" />
-                  <span className="text-xs font-mono text-muted-foreground uppercase">App Installs</span>
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground">PWA</span>
-                    <span className="font-mono font-bold" data-testid="text-install-pwa">{installStats?.pwa ?? '—'}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground">Android</span>
-                    <span className="font-mono font-bold" data-testid="text-install-android">{installStats?.android ?? '—'}</span>
-                  </div>
-                  <div className="flex justify-between items-center border-t border-foreground/20 mt-1 pt-1">
-                    <span className="text-xs text-muted-foreground">Total</span>
-                    <span className="font-mono font-bold" data-testid="text-install-total">{installStats?.total ?? '—'}</span>
-                  </div>
-                </div>
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">BANNED</div>
+                <div className="text-3xl font-mono font-bold text-red-500" data-testid="text-banned-users">{stats.bannedUsers}</div>
               </div>
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">PREDICTIONS</div>
+                <div className="text-3xl font-mono font-bold" data-testid="text-total-predictions">{stats.totalPredictions}</div>
+              </div>
+            </div>
+          )}
 
-              {/* Total Visitors */}
-              <div className="border border-foreground p-4 sm:col-span-2 lg:col-span-3">
-                <div className="flex items-center gap-2 mb-3">
-                  <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                  <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+              <Activity className="w-4 h-4 text-muted-foreground" />
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PLATFORM ACTIVITY</span>
+            </div>
+            <div className="p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="border border-foreground p-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Live Now</span>
+                  </div>
+                  <div className="text-3xl font-mono font-bold" data-testid="text-online-count">{liveOnlineCount}</div>
+                  <div className="text-xs text-muted-foreground mt-1">connected users</div>
                 </div>
-                <div className="grid grid-cols-5 gap-3 text-center items-end">
-                  <div className="flex flex-col">
-                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">Today</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-today">{visitorStats?.today ?? '—'}</div>
+                <div className="border border-foreground p-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Users className="w-3 h-3 text-muted-foreground" />
+                    <span className="text-xs font-mono text-muted-foreground uppercase">New Signups</span>
                   </div>
-                  <div className="flex flex-col">
-                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This week</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-week">{visitorStats?.week ?? '—'}</div>
+                  <div className="space-y-1">
+                    {(["today", "week", "month"] as const).map((p) => (
+                      <button
+                        key={p}
+                        className="w-full flex justify-between items-center hover-elevate rounded-sm px-1 -mx-1 cursor-pointer"
+                        onClick={() => setSignupPeriod(p)}
+                        data-testid={`button-signups-${p}`}
+                      >
+                        <span className="text-xs text-muted-foreground capitalize">
+                          {p === 'today' ? 'Today' : p === 'week' ? 'This week' : 'This month'}
+                        </span>
+                        <span className="font-mono font-bold" data-testid={`text-new-users-${p}`}>
+                          {p === 'today' ? (stats?.newUsersToday ?? '—') : p === 'week' ? (stats?.newUsersThisWeek ?? '—') : (stats?.newUsersThisMonth ?? '—')}
+                        </span>
+                      </button>
+                    ))}
                   </div>
-                  <div className="flex flex-col">
-                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This month</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-month">{visitorStats?.month ?? '—'}</div>
+                </div>
+                <div className="border border-foreground p-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Smartphone className="w-3 h-3 text-muted-foreground" />
+                    <span className="text-xs font-mono text-muted-foreground uppercase">App Installs</span>
                   </div>
-                  <div className="flex flex-col">
-                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This year</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-year">{visitorStats?.year ?? '—'}</div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-muted-foreground">PWA</span>
+                      <span className="font-mono font-bold" data-testid="text-install-pwa">{installStats?.pwa ?? '—'}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-muted-foreground">Android</span>
+                      <span className="font-mono font-bold" data-testid="text-install-android">{installStats?.android ?? '—'}</span>
+                    </div>
+                    <div className="flex justify-between items-center border-t border-foreground/20 mt-1 pt-1">
+                      <span className="text-xs text-muted-foreground">Total</span>
+                      <span className="font-mono font-bold" data-testid="text-install-total">{installStats?.total ?? '—'}</span>
+                    </div>
                   </div>
-                  <div className="flex flex-col">
-                    <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">All time</div>
-                    <div className="font-mono font-bold text-lg" data-testid="text-visitors-alltime">{visitorStats?.allTime ?? '—'}</div>
+                </div>
+                <div className="border border-foreground p-4 sm:col-span-2 lg:col-span-3">
+                  <div className="flex items-center gap-2 mb-3">
+                    <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                    <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-3 text-center items-end">
+                    <div className="flex flex-col">
+                      <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">Today</div>
+                      <div className="font-mono font-bold text-lg" data-testid="text-visitors-today">{visitorStats?.today ?? '—'}</div>
+                    </div>
+                    <div className="flex flex-col">
+                      <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This week</div>
+                      <div className="font-mono font-bold text-lg" data-testid="text-visitors-week">{visitorStats?.week ?? '—'}</div>
+                    </div>
+                    <div className="flex flex-col">
+                      <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This month</div>
+                      <div className="font-mono font-bold text-lg" data-testid="text-visitors-month">{visitorStats?.month ?? '—'}</div>
+                    </div>
+                    <div className="flex flex-col">
+                      <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">This year</div>
+                      <div className="font-mono font-bold text-lg" data-testid="text-visitors-year">{visitorStats?.year ?? '—'}</div>
+                    </div>
+                    <div className="flex flex-col">
+                      <div className="text-xs text-muted-foreground flex-1 flex items-end justify-center pb-1">All time</div>
+                      <div className="font-mono font-bold text-lg" data-testid="text-visitors-alltime">{visitorStats?.allTime ?? '—'}</div>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </>}
 
-        {/* Role Hierarchy */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="font-mono flex items-center gap-2">
-              <Crown className="w-5 h-5" />
-              STAFF ROLE HIERARCHY
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!roleHierarchy ? (
-              <div className="font-mono text-xs text-muted-foreground">Loading...</div>
-            ) : roleHierarchy.staff.length === 0 ? (
-              <div className="font-mono text-xs text-muted-foreground">No staff members found.</div>
-            ) : (
-              <div className="space-y-2">
-                {roleHierarchy.staff.map((member) => (
-                  <div
-                    key={member.id}
-                    className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0"
-                    data-testid={`row-staff-${member.id}`}
-                  >
-                    <span className="font-mono text-sm font-semibold">{member.username}</span>
-                    <div className="flex gap-1 flex-wrap justify-end">
-                      {isAdminRole(member.role) && (
-                        <Badge className="font-mono text-xs bg-red-600 text-white no-default-hover-elevate" data-testid={`badge-admin-${member.id}`}>
-                          ADMIN
-                        </Badge>
-                      )}
-                      {isModRole(member.role) && (
-                        <Badge className="font-mono text-xs bg-blue-600 text-white no-default-hover-elevate" data-testid={`badge-mod-${member.id}`}>
-                          MOD
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Moderator Management — quick revoke panel for super admins */}
-        {currentUserIsAdmin && (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="font-mono flex items-center gap-2">
-                <UserCog className="w-5 h-5" />
-                MODERATOR MANAGEMENT
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(() => {
-                const mods = (roleHierarchy?.staff ?? []).filter(m => isModRole(m.role));
-                if (mods.length === 0) {
-                  return <div className="font-mono text-xs text-muted-foreground">No active moderators.</div>;
-                }
-                return (
-                  <div className="space-y-2">
-                    {mods.map((mod) => (
-                      <div key={mod.id} className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0" data-testid={`row-mod-${mod.id}`}>
-                        <span className="font-mono text-sm">{mod.username}</span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="font-mono"
-                          onClick={() => toggleModeratorMutation.mutate(mod.id)}
-                          disabled={toggleModeratorMutation.isPending}
-                          data-testid={`button-revoke-mod-${mod.id}`}
-                        >
-                          Revoke Mod
-                        </Button>
+        {/* STAFF TAB */}
+        {activeAdminTab === 'staff' && <>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+              <Crown className="w-4 h-4 text-muted-foreground" />
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">STAFF ROLE HIERARCHY</span>
+            </div>
+            <div className="p-4">
+              {!roleHierarchy ? (
+                <div className="font-mono text-xs text-muted-foreground">Loading...</div>
+              ) : roleHierarchy.staff.length === 0 ? (
+                <div className="font-mono text-xs text-muted-foreground">No staff members found.</div>
+              ) : (
+                <div className="space-y-2">
+                  {roleHierarchy.staff.map((member) => (
+                    <div
+                      key={member.id}
+                      className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0"
+                      data-testid={`row-staff-${member.id}`}
+                    >
+                      <span className="font-mono text-sm font-semibold">{member.username}</span>
+                      <div className="flex gap-1 flex-wrap justify-end">
+                        {isAdminRole(member.role) && (
+                          <Badge className="font-mono text-xs bg-red-600 text-white no-default-hover-elevate" data-testid={`badge-admin-${member.id}`}>
+                            ADMIN
+                          </Badge>
+                        )}
+                        {isModRole(member.role) && (
+                          <Badge className="font-mono text-xs bg-blue-600 text-white no-default-hover-elevate" data-testid={`badge-mod-${member.id}`}>
+                            MOD
+                          </Badge>
+                        )}
                       </div>
-                    ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {currentUserIsAdmin && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                <UserCog className="w-4 h-4 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">MODERATOR MANAGEMENT</span>
+              </div>
+              <div className="p-4">
+                {(() => {
+                  const mods = (roleHierarchy?.staff ?? []).filter(m => isModRole(m.role));
+                  if (mods.length === 0) {
+                    return <div className="font-mono text-xs text-muted-foreground">No active moderators.</div>;
+                  }
+                  return (
+                    <div className="space-y-2">
+                      {mods.map((mod) => (
+                        <div key={mod.id} className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0" data-testid={`row-mod-${mod.id}`}>
+                          <span className="font-mono text-sm">{mod.username}</span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="font-mono"
+                            onClick={() => toggleModeratorMutation.mutate(mod.id)}
+                            disabled={toggleModeratorMutation.isPending}
+                            data-testid={`button-revoke-mod-${mod.id}`}
+                          >
+                            Revoke Mod
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          {/* Content Moderation Shortcuts */}
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+              <Shield className="w-4 h-4 text-muted-foreground" />
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">CONTENT MODERATION</span>
+            </div>
+            <div className="p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Link href="/moderator">
+                  <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-mod-tips">
+                    <div className="flex items-center gap-2">
+                      <BarChart2 className="w-5 h-5" />
+                      <span className="font-mono font-bold text-sm">Mod Tips</span>
+                      <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+                    </div>
+                    <p className="font-mono text-xs text-muted-foreground">Create and grade betting tips</p>
                   </div>
-                );
-              })()}
-            </CardContent>
-          </Card>
-        )}
+                </Link>
+                <Link href="/moderator?section=social">
+                  <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-mod-social">
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-5 h-5" />
+                      <span className="font-mono font-bold text-sm">Social Posts</span>
+                      <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+                    </div>
+                    <p className="font-mono text-xs text-muted-foreground">Review and remove posts</p>
+                  </div>
+                </Link>
+                <Link href="/moderator?section=chat">
+                  <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-mod-chat">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare className="w-5 h-5" />
+                      <span className="font-mono font-bold text-sm">Match Chat</span>
+                      <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+                    </div>
+                    <p className="font-mono text-xs text-muted-foreground">Moderate live match chat</p>
+                  </div>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </>}
 
-        {/* Audit Log */}
-        <AuditLogSection />
+        {/* USERS TAB */}
+        {activeAdminTab === 'users' && <>
+          <div className="border border-border p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Search className="w-4 h-4 text-muted-foreground" />
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">SEARCH USERS</span>
+            </div>
+            <Input
+              placeholder="Search by username, email, or display name..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="font-mono"
+              data-testid="input-search-users"
+            />
+          </div>
+          {searchTerm.trim() && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3">
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">RESULTS ({filteredUsers.length})</span>
+              </div>
+              <div className="p-4">
+                <div className="space-y-3">
+                  {filteredUsers.map((user) => (
+                    <div
+                      key={user.id}
+                      className="border border-border p-4 hover-elevate"
+                      data-testid={`user-card-${user.id}`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <div className="font-mono font-bold" data-testid={`text-username-${user.id}`}>
+                              {user.username}
+                            </div>
+                            {isAdminRole(user.role) && (
+                              <Badge className="bg-red-500 text-white font-mono" data-testid={`badge-admin-${user.id}`}>
+                                ADMIN
+                              </Badge>
+                            )}
+                            {isModRole(user.role) && (
+                              <Badge className="bg-blue-500 text-white font-mono" data-testid={`badge-mod-${user.id}`}>
+                                MOD
+                              </Badge>
+                            )}
+                            {user.subscriptionStatus === "active" && user.subscriptionTier && (
+                              <Badge className="bg-yellow-500 text-black font-mono" data-testid={`badge-premium-${user.id}`}>
+                                {user.subscriptionTier.toUpperCase()}
+                              </Badge>
+                            )}
+                            {user.isBanned && (
+                              <Badge variant="destructive" className="font-mono" data-testid={`badge-banned-${user.id}`}>
+                                BANNED
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="font-mono text-sm text-muted-foreground">{user.email}</div>
+                          <div className="font-mono text-xs text-muted-foreground">
+                            {user.totalStars}★ • {user.rank} • Joined {new Date(user.createdAt).toLocaleDateString()}
+                          </div>
+                          {user.subscriptionExpiresAt && (
+                            <div className="font-mono text-xs text-yellow-500">
+                              Premium expires: {new Date(user.subscriptionExpiresAt).toLocaleDateString()}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {!isAdminRole(user.role) && (<>
+                            {currentUserIsAdmin && (
+                              <Button size="sm" variant="outline" className="font-mono" onClick={() => toggleModeratorMutation.mutate(user.id)} disabled={toggleModeratorMutation.isPending} data-testid={`button-toggle-mod-${user.id}`}>
+                                <UserCog className="w-4 h-4 mr-1" />
+                                {isModRole(user.role) ? "Revoke Mod" : "Make Mod"}
+                              </Button>
+                            )}
+                            <Dialog onOpenChange={(open) => { if (!open) { setGeneratedCode(null); setInviteRole("moderator"); } }}>
+                              <DialogTrigger asChild>
+                                <Button size="sm" variant="outline" className="font-mono" onClick={() => setSelectedUserId(user.id)} data-testid={`button-invite-${user.id}`}>
+                                  <Key className="w-4 h-4 mr-1" />Invite
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent>
+                                <DialogHeader><DialogTitle className="font-mono">Generate Role Invite</DialogTitle></DialogHeader>
+                                <div className="space-y-4">
+                                  <div className="font-mono text-sm text-muted-foreground">
+                                    Generate a one-time 48h invite code for <strong>{user.username}</strong>. They enter it in Settings to activate the role.
+                                  </div>
+                                  <div className="space-y-2">
+                                    <Label className="font-mono">Role</Label>
+                                    <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as "admin" | "moderator")}>
+                                      <SelectTrigger data-testid="select-invite-role"><SelectValue /></SelectTrigger>
+                                      <SelectContent>
+                                        {currentUserIsSuperAdmin && <SelectItem value="admin">Admin</SelectItem>}
+                                        <SelectItem value="moderator">Moderator</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                  {generatedCode && (
+                                    <div className="p-3 border-2 border-foreground bg-muted">
+                                      <div className="font-mono text-xs text-muted-foreground mb-1">INVITE CODE — share with user:</div>
+                                      <div className="font-mono text-xl font-bold tracking-widest" data-testid="text-generated-code">{generatedCode}</div>
+                                      <div className="font-mono text-xs text-muted-foreground mt-1">Expires in 48 hours. Single use.</div>
+                                    </div>
+                                  )}
+                                </div>
+                                <DialogFooter>
+                                  <Button className="font-mono" disabled={generateInviteMutation.isPending} onClick={() => { if (selectedUserId) generateInviteMutation.mutate({ userId: selectedUserId, role: inviteRole }); }} data-testid="button-confirm-generate-invite">
+                                    {generateInviteMutation.isPending ? "Generating..." : generatedCode ? "Regenerate Code" : "Generate Code"}
+                                  </Button>
+                                </DialogFooter>
+                              </DialogContent>
+                            </Dialog>
+                            {currentUserIsAdmin && (
+                              <Dialog onOpenChange={(open) => { if (!open) { setStarDelta("0"); setStarReason(""); setNewUsername(""); setAchievementId(""); } }}>
+                                <DialogTrigger asChild>
+                                  <Button size="sm" variant="outline" className="font-mono" onClick={() => setSelectedUserId(user.id)} data-testid={`button-power-tools-${user.id}`}>
+                                    <Shield className="w-4 h-4 mr-1" />Power Tools
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-lg">
+                                  <DialogHeader><DialogTitle className="font-mono">Power Tools — {user.username}</DialogTitle></DialogHeader>
+                                  <div className="space-y-5 py-1">
+                                    <div className="space-y-2 border border-border p-3">
+                                      <div className="flex items-center gap-2">
+                                        <Star className="w-4 h-4" />
+                                        <Label className="font-mono font-semibold">Adjust Stars</Label>
+                                        <span className="text-xs text-muted-foreground font-mono ml-auto">Current: {user.stars ?? user.totalStars}★</span>
+                                      </div>
+                                      <div className="flex gap-2">
+                                        <Input type="number" value={starDelta} onChange={(e) => setStarDelta(e.target.value)} className="font-mono w-24" placeholder="±0" data-testid="input-star-delta" />
+                                        <Input value={starReason} onChange={(e) => setStarReason(e.target.value)} className="font-mono flex-1" placeholder="Reason" data-testid="input-star-reason" />
+                                      </div>
+                                      <Button size="sm" className="font-mono" disabled={adjustStarsMutation.isPending || !starReason.trim() || starDelta === "0"} onClick={() => selectedUserId && adjustStarsMutation.mutate({ userId: selectedUserId, delta: parseInt(starDelta), reason: starReason })} data-testid="button-confirm-adjust-stars">
+                                        {adjustStarsMutation.isPending ? "Applying..." : "Apply Adjustment"}
+                                      </Button>
+                                    </div>
+                                    <div className="space-y-2 border border-border p-3">
+                                      <div className="flex items-center gap-2">
+                                        <Pencil className="w-4 h-4" />
+                                        <Label className="font-mono font-semibold">Edit Username</Label>
+                                      </div>
+                                      <div className="flex gap-2">
+                                        <Input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="font-mono flex-1" placeholder={user.username} data-testid="input-new-username" />
+                                        <Button size="sm" className="font-mono" disabled={updateUsernameMutation.isPending || newUsername.trim().length < 2} onClick={() => selectedUserId && updateUsernameMutation.mutate({ userId: selectedUserId, username: newUsername.trim() })} data-testid="button-confirm-update-username">
+                                          {updateUsernameMutation.isPending ? "Saving..." : "Save"}
+                                        </Button>
+                                      </div>
+                                    </div>
+                                    <div className="space-y-2 border border-border p-3">
+                                      <div className="flex items-center gap-2">
+                                        <ListX className="w-4 h-4" />
+                                        <Label className="font-mono font-semibold">Remove from Leaderboard</Label>
+                                      </div>
+                                      <div className="flex gap-2">
+                                        <Button size="sm" variant="outline" className="font-mono" disabled={removeLeaderboardMutation.isPending} onClick={() => selectedUserId && removeLeaderboardMutation.mutate({ userId: selectedUserId, period: 'weekly' })} data-testid="button-remove-weekly">
+                                          {removeLeaderboardMutation.isPending ? "..." : "This Week"}
+                                        </Button>
+                                        <Button size="sm" variant="outline" className="font-mono" disabled={removeLeaderboardMutation.isPending} onClick={() => selectedUserId && removeLeaderboardMutation.mutate({ userId: selectedUserId, period: 'monthly' })} data-testid="button-remove-monthly">
+                                          {removeLeaderboardMutation.isPending ? "..." : "This Month"}
+                                        </Button>
+                                      </div>
+                                    </div>
+                                    <div className="space-y-2 border border-border p-3">
+                                      <div className="flex items-center gap-2">
+                                        <Gamepad2 className="w-4 h-4" />
+                                        <Label className="font-mono font-semibold">Remove Arcade Scores</Label>
+                                      </div>
+                                      <Button size="sm" variant="destructive" className="font-mono" disabled={removeArcadeScoresMutation.isPending} onClick={() => selectedUserId && setArcadeConfirmUserId(selectedUserId)} data-testid="button-remove-arcade">
+                                        <AlertTriangle className="w-3 h-3 mr-1" />{removeArcadeScoresMutation.isPending ? "Removing..." : "Clear All Arcade Scores"}
+                                      </Button>
+                                    </div>
+                                    <div className="space-y-2 border border-border p-3">
+                                      <div className="flex items-center gap-2">
+                                        <Trophy className="w-4 h-4" />
+                                        <Label className="font-mono font-semibold">Grant Achievement</Label>
+                                      </div>
+                                      <div className="flex gap-2">
+                                        {achievements && achievements.length > 0 ? (
+                                          <Select value={achievementId} onValueChange={setAchievementId}>
+                                            <SelectTrigger className="font-mono flex-1" data-testid="select-achievement-id"><SelectValue placeholder="Select achievement..." /></SelectTrigger>
+                                            <SelectContent>
+                                              {achievements.map((ach) => (
+                                                <SelectItem key={ach.id} value={ach.id} className="font-mono">{ach.icon} {ach.name}</SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        ) : (
+                                          <Input value={achievementId} onChange={(e) => setAchievementId(e.target.value)} className="font-mono flex-1" placeholder="Achievement ID" data-testid="input-achievement-id" />
+                                        )}
+                                        <Button size="sm" className="font-mono" disabled={grantAchievementMutation.isPending || !achievementId.trim()} onClick={() => selectedUserId && grantAchievementMutation.mutate({ userId: selectedUserId, achId: achievementId.trim() })} data-testid="button-confirm-grant-achievement">
+                                          {grantAchievementMutation.isPending ? "Granting..." : "Grant"}
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
+                            )}
+                            {!(user.subscriptionStatus === "active" && user.subscriptionTier) ? (
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button size="sm" variant="outline" className="font-mono" data-testid={`button-grant-premium-${user.id}`} onClick={() => setSelectedUserId(user.id)}>
+                                    <Crown className="w-4 h-4 mr-1" />Grant Premium
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent>
+                                  <DialogHeader><DialogTitle className="font-mono">Grant Premium Access</DialogTitle></DialogHeader>
+                                  <div className="space-y-4">
+                                    <div className="space-y-2">
+                                      <Label htmlFor="months" className="font-mono">Duration</Label>
+                                      <Select value={premiumMonths} onValueChange={setPremiumMonths}>
+                                        <SelectTrigger id="months" data-testid="select-premium-months"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="1">1 Month</SelectItem>
+                                          <SelectItem value="3">3 Months</SelectItem>
+                                          <SelectItem value="6">6 Months</SelectItem>
+                                          <SelectItem value="12">1 Year</SelectItem>
+                                          <SelectItem value="lifetime">Lifetime</SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  </div>
+                                  <DialogFooter>
+                                    <Button onClick={() => { if (selectedUserId) grantPremiumMutation.mutate({ userId: selectedUserId, months: premiumMonths === "lifetime" ? -1 : parseInt(premiumMonths) }); }} disabled={grantPremiumMutation.isPending} className="font-mono" data-testid="button-confirm-grant-premium">
+                                      {grantPremiumMutation.isPending ? "Granting..." : "Grant Premium"}
+                                    </Button>
+                                  </DialogFooter>
+                                </DialogContent>
+                              </Dialog>
+                            ) : (
+                              <Button size="sm" variant="outline" className="font-mono" onClick={() => revokePremiumMutation.mutate(user.id)} disabled={revokePremiumMutation.isPending} data-testid={`button-revoke-premium-${user.id}`}>
+                                <X className="w-4 h-4 mr-1" />Revoke Premium
+                              </Button>
+                            )}
+                            {!user.isBanned ? (
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button size="sm" variant="destructive" className="font-mono" data-testid={`button-ban-${user.id}`} onClick={() => setSelectedUserId(user.id)}>
+                                    <Ban className="w-4 h-4 mr-1" />Ban User
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent>
+                                  <DialogHeader><DialogTitle className="font-mono">Ban User</DialogTitle></DialogHeader>
+                                  <div className="space-y-4">
+                                    <div className="space-y-2">
+                                      <Label htmlFor="reason" className="font-mono">Reason</Label>
+                                      <Input id="reason" placeholder="Violation of terms, spam, etc." value={banReason} onChange={(e) => setBanReason(e.target.value)} className="font-mono" data-testid="input-ban-reason" />
+                                    </div>
+                                  </div>
+                                  <DialogFooter>
+                                    <Button onClick={() => { if (selectedUserId && banReason.trim()) banUserMutation.mutate({ userId: selectedUserId, reason: banReason }); }} disabled={banUserMutation.isPending || !banReason.trim()} className="font-mono" variant="destructive" data-testid="button-confirm-ban">
+                                      {banUserMutation.isPending ? "Banning..." : "Ban User"}
+                                    </Button>
+                                  </DialogFooter>
+                                </DialogContent>
+                              </Dialog>
+                            ) : (
+                              <Button size="sm" variant="outline" className="font-mono" onClick={() => unbanUserMutation.mutate(user.id)} disabled={unbanUserMutation.isPending} data-testid={`button-unban-${user.id}`}>
+                                Unban
+                              </Button>
+                            )}
+                            <Dialog>
+                              <DialogTrigger asChild>
+                                <Button size="sm" variant="destructive" className="font-mono" data-testid={`button-delete-${user.id}`} onClick={() => setSelectedUserId(user.id)}>
+                                  <Trash2 className="w-4 h-4 mr-1" />Delete
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent>
+                                <DialogHeader><DialogTitle className="font-mono text-red-500">DANGER: Delete User</DialogTitle></DialogHeader>
+                                <div className="space-y-4">
+                                  <div className="font-mono text-sm text-muted-foreground">
+                                    This action is IRREVERSIBLE. All user data including picks, stars, achievements, and messages will be permanently deleted (GDPR compliance).
+                                  </div>
+                                  <div className="font-mono text-sm font-bold">User: {user.username} ({user.email})</div>
+                                </div>
+                                <DialogFooter>
+                                  <Button onClick={() => { if (selectedUserId) deleteUserMutation.mutate(selectedUserId); }} disabled={deleteUserMutation.isPending} className="font-mono" variant="destructive" data-testid="button-confirm-delete">
+                                    {deleteUserMutation.isPending ? "Deleting..." : "PERMANENTLY DELETE"}
+                                  </Button>
+                                </DialogFooter>
+                              </DialogContent>
+                            </Dialog>
+                          </>)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {filteredUsers.length === 0 && (
+                    <div className="text-center py-8 font-mono text-muted-foreground" data-testid="text-no-users">No users found</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </>}
 
-        {/* Maintenance */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="font-mono flex items-center gap-2">
-              <Shield className="w-5 h-5" />
-              MAINTENANCE
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
+        {/* POWER TOOLS TAB */}
+        {activeAdminTab === 'power-tools' && <>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+              <Shield className="w-4 h-4 text-muted-foreground" />
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">MAINTENANCE</span>
+            </div>
+            <div className="p-4 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="space-y-0.5">
                   <p className="font-mono text-sm font-semibold">Clean Stale Match Chats</p>
@@ -929,587 +1243,17 @@ export default function Admin() {
                 </Button>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        {/* Search */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-mono flex items-center gap-2">
-              <Search className="w-5 h-5" />
-              SEARCH USERS
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Input
-              placeholder="Search by username, email, or display name..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="font-mono"
-              data-testid="input-search-users"
-            />
-          </CardContent>
-        </Card>
+          <AuditLogSection />
 
-        {/* User List — only shown when a search is active */}
-        {searchTerm.trim() && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-mono">RESULTS ({filteredUsers.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {filteredUsers.map((user) => (
-                <div
-                  key={user.id}
-                  className="border-2 border-border rounded-none p-4 hover-elevate"
-                  data-testid={`user-card-${user.id}`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex-1 space-y-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <div className="font-mono font-bold" data-testid={`text-username-${user.id}`}>
-                          {user.username}
-                        </div>
-                        {isAdminRole(user.role) && (
-                          <Badge className="bg-red-500 text-white font-mono" data-testid={`badge-admin-${user.id}`}>
-                            ADMIN
-                          </Badge>
-                        )}
-                        {isModRole(user.role) && (
-                          <Badge className="bg-blue-500 text-white font-mono" data-testid={`badge-mod-${user.id}`}>
-                            MOD
-                          </Badge>
-                        )}
-                        {user.subscriptionStatus === "active" && user.subscriptionTier && (
-                          <Badge className="bg-yellow-500 text-black font-mono" data-testid={`badge-premium-${user.id}`}>
-                            {user.subscriptionTier.toUpperCase()}
-                          </Badge>
-                        )}
-                        {user.isBanned && (
-                          <Badge variant="destructive" className="font-mono" data-testid={`badge-banned-${user.id}`}>
-                            BANNED
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="font-mono text-sm text-muted-foreground">
-                        {user.email}
-                      </div>
-                      <div className="font-mono text-xs text-muted-foreground">
-                        {user.totalStars}★ • {user.rank} • Joined {new Date(user.createdAt).toLocaleDateString()}
-                      </div>
-                      {user.subscriptionExpiresAt && (
-                        <div className="font-mono text-xs text-yellow-500">
-                          Premium expires: {new Date(user.subscriptionExpiresAt).toLocaleDateString()}
-                        </div>
-                      )}
-                    </div>
+          {currentUserIsAdmin && (
+            <ConfidenceTrainingSection />
+          )}
 
-                    <div className="flex flex-wrap gap-2">
-                      {!isAdminRole(user.role) && (
-                        <>
-                          {currentUserIsAdmin && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="font-mono hover-elevate active-elevate-2"
-                              onClick={() => toggleModeratorMutation.mutate(user.id)}
-                              disabled={toggleModeratorMutation.isPending}
-                              data-testid={`button-toggle-mod-${user.id}`}
-                            >
-                              <UserCog className="w-4 h-4 mr-1" />
-                              {isModRole(user.role) ? "Revoke Mod" : "Make Mod"}
-                            </Button>
-                          )}
+          <AccuracyReport />
+        </>}
 
-                          {/* Generate Invite Code */}
-                          <Dialog onOpenChange={(open) => { if (!open) { setGeneratedCode(null); setInviteRole("moderator"); } }}>
-                            <DialogTrigger asChild>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="font-mono hover-elevate active-elevate-2"
-                                onClick={() => setSelectedUserId(user.id)}
-                                data-testid={`button-invite-${user.id}`}
-                              >
-                                <Key className="w-4 h-4 mr-1" />
-                                Invite
-                              </Button>
-                            </DialogTrigger>
-                            <DialogContent>
-                              <DialogHeader>
-                                <DialogTitle className="font-mono">Generate Role Invite</DialogTitle>
-                              </DialogHeader>
-                              <div className="space-y-4">
-                                <div className="font-mono text-sm text-muted-foreground">
-                                  Generate a one-time 48h invite code for <strong>{user.username}</strong>.
-                                  They enter it in Settings to activate the role.
-                                </div>
-                                <div className="space-y-2">
-                                  <Label className="font-mono">Role</Label>
-                                  <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as "admin" | "moderator")}>
-                                    <SelectTrigger data-testid="select-invite-role">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {currentUserIsSuperAdmin && (
-                                        <SelectItem value="admin">Admin</SelectItem>
-                                      )}
-                                      <SelectItem value="moderator">Moderator</SelectItem>
-                                    </SelectContent>
-                                  </Select>
-                                </div>
-                                {generatedCode && (
-                                  <div className="p-3 border-2 border-foreground bg-muted">
-                                    <div className="font-mono text-xs text-muted-foreground mb-1">INVITE CODE — share with user:</div>
-                                    <div className="font-mono text-xl font-bold tracking-widest" data-testid="text-generated-code">
-                                      {generatedCode}
-                                    </div>
-                                    <div className="font-mono text-xs text-muted-foreground mt-1">Expires in 48 hours. Single use.</div>
-                                  </div>
-                                )}
-                              </div>
-                              <DialogFooter>
-                                <Button
-                                  className="font-mono"
-                                  disabled={generateInviteMutation.isPending}
-                                  onClick={() => {
-                                    if (selectedUserId) {
-                                      generateInviteMutation.mutate({ userId: selectedUserId, role: inviteRole });
-                                    }
-                                  }}
-                                  data-testid="button-confirm-generate-invite"
-                                >
-                                  {generateInviteMutation.isPending ? "Generating..." : generatedCode ? "Regenerate Code" : "Generate Code"}
-                                </Button>
-                              </DialogFooter>
-                            </DialogContent>
-                          </Dialog>
-
-                          {/* Power Tools — super admin only */}
-                          {currentUserIsAdmin && (
-                            <Dialog onOpenChange={(open) => { if (!open) { setStarDelta("0"); setStarReason(""); setNewUsername(""); setAchievementId(""); } }}>
-                              <DialogTrigger asChild>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="font-mono hover-elevate active-elevate-2"
-                                  onClick={() => setSelectedUserId(user.id)}
-                                  data-testid={`button-power-tools-${user.id}`}
-                                >
-                                  <Shield className="w-4 h-4 mr-1" />
-                                  Power Tools
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent className="max-w-lg">
-                                <DialogHeader>
-                                  <DialogTitle className="font-mono">Power Tools — {user.username}</DialogTitle>
-                                </DialogHeader>
-                                <div className="space-y-5 py-1">
-
-                                  {/* Adjust Stars */}
-                                  <div className="space-y-2 border border-border p-3">
-                                    <div className="flex items-center gap-2">
-                                      <Star className="w-4 h-4" />
-                                      <Label className="font-mono font-semibold">Adjust Stars</Label>
-                                      <span className="text-xs text-muted-foreground font-mono ml-auto">Current: {user.stars ?? user.totalStars}★</span>
-                                    </div>
-                                    <div className="flex gap-2">
-                                      <Input
-                                        type="number"
-                                        value={starDelta}
-                                        onChange={(e) => setStarDelta(e.target.value)}
-                                        className="font-mono w-24"
-                                        placeholder="±0"
-                                        data-testid="input-star-delta"
-                                      />
-                                      <Input
-                                        value={starReason}
-                                        onChange={(e) => setStarReason(e.target.value)}
-                                        className="font-mono flex-1"
-                                        placeholder="Reason (e.g. correction)"
-                                        data-testid="input-star-reason"
-                                      />
-                                    </div>
-                                    <Button
-                                      size="sm"
-                                      className="font-mono"
-                                      disabled={adjustStarsMutation.isPending || !starReason.trim() || starDelta === "0"}
-                                      onClick={() => selectedUserId && adjustStarsMutation.mutate({ userId: selectedUserId, delta: parseInt(starDelta), reason: starReason })}
-                                      data-testid="button-confirm-adjust-stars"
-                                    >
-                                      {adjustStarsMutation.isPending ? "Applying..." : "Apply Adjustment"}
-                                    </Button>
-                                  </div>
-
-                                  {/* Edit Username */}
-                                  <div className="space-y-2 border border-border p-3">
-                                    <div className="flex items-center gap-2">
-                                      <Pencil className="w-4 h-4" />
-                                      <Label className="font-mono font-semibold">Edit Username</Label>
-                                    </div>
-                                    <div className="flex gap-2">
-                                      <Input
-                                        value={newUsername}
-                                        onChange={(e) => setNewUsername(e.target.value)}
-                                        className="font-mono flex-1"
-                                        placeholder={user.username}
-                                        data-testid="input-new-username"
-                                      />
-                                      <Button
-                                        size="sm"
-                                        className="font-mono"
-                                        disabled={updateUsernameMutation.isPending || newUsername.trim().length < 2}
-                                        onClick={() => selectedUserId && updateUsernameMutation.mutate({ userId: selectedUserId, username: newUsername.trim() })}
-                                        data-testid="button-confirm-update-username"
-                                      >
-                                        {updateUsernameMutation.isPending ? "Saving..." : "Save"}
-                                      </Button>
-                                    </div>
-                                  </div>
-
-                                  {/* Leaderboard Removal */}
-                                  <div className="space-y-2 border border-border p-3">
-                                    <div className="flex items-center gap-2">
-                                      <ListX className="w-4 h-4" />
-                                      <Label className="font-mono font-semibold">Remove from Leaderboard</Label>
-                                    </div>
-                                    <div className="flex gap-2">
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        className="font-mono"
-                                        disabled={removeLeaderboardMutation.isPending}
-                                        onClick={() => selectedUserId && removeLeaderboardMutation.mutate({ userId: selectedUserId, period: 'weekly' })}
-                                        data-testid="button-remove-weekly"
-                                      >
-                                        {removeLeaderboardMutation.isPending ? "..." : "This Week"}
-                                      </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        className="font-mono"
-                                        disabled={removeLeaderboardMutation.isPending}
-                                        onClick={() => selectedUserId && removeLeaderboardMutation.mutate({ userId: selectedUserId, period: 'monthly' })}
-                                        data-testid="button-remove-monthly"
-                                      >
-                                        {removeLeaderboardMutation.isPending ? "..." : "This Month"}
-                                      </Button>
-                                    </div>
-                                  </div>
-
-                                  {/* Arcade Score Removal */}
-                                  <div className="space-y-2 border border-border p-3">
-                                    <div className="flex items-center gap-2">
-                                      <Gamepad2 className="w-4 h-4" />
-                                      <Label className="font-mono font-semibold">Remove Arcade Scores</Label>
-                                    </div>
-                                    <Button
-                                      size="sm"
-                                      variant="destructive"
-                                      className="font-mono"
-                                      disabled={removeArcadeScoresMutation.isPending}
-                                      onClick={() => selectedUserId && setArcadeConfirmUserId(selectedUserId)}
-                                      data-testid="button-remove-arcade"
-                                    >
-                                      <AlertTriangle className="w-3 h-3 mr-1" />
-                                      {removeArcadeScoresMutation.isPending ? "Removing..." : "Clear All Arcade Scores"}
-                                    </Button>
-                                  </div>
-
-                                  {/* Grant Achievement */}
-                                  <div className="space-y-2 border border-border p-3">
-                                    <div className="flex items-center gap-2">
-                                      <Trophy className="w-4 h-4" />
-                                      <Label className="font-mono font-semibold">Grant Achievement</Label>
-                                    </div>
-                                    <div className="flex gap-2">
-                                      {achievements && achievements.length > 0 ? (
-                                        <Select value={achievementId} onValueChange={setAchievementId}>
-                                          <SelectTrigger className="font-mono flex-1" data-testid="select-achievement-id">
-                                            <SelectValue placeholder="Select achievement..." />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {achievements.map((ach) => (
-                                              <SelectItem key={ach.id} value={ach.id} className="font-mono">
-                                                {ach.icon} {ach.name}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                      ) : (
-                                        <Input
-                                          value={achievementId}
-                                          onChange={(e) => setAchievementId(e.target.value)}
-                                          className="font-mono flex-1"
-                                          placeholder="Achievement ID"
-                                          data-testid="input-achievement-id"
-                                        />
-                                      )}
-                                      <Button
-                                        size="sm"
-                                        className="font-mono"
-                                        disabled={grantAchievementMutation.isPending || !achievementId.trim()}
-                                        onClick={() => selectedUserId && grantAchievementMutation.mutate({ userId: selectedUserId, achId: achievementId.trim() })}
-                                        data-testid="button-confirm-grant-achievement"
-                                      >
-                                        {grantAchievementMutation.isPending ? "Granting..." : "Grant"}
-                                      </Button>
-                                    </div>
-                                    {achievementId && achievements?.find(a => a.id === achievementId) && (
-                                      <p className="text-xs text-muted-foreground font-mono">
-                                        {achievements.find(a => a.id === achievementId)?.description}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                </div>
-                              </DialogContent>
-                            </Dialog>
-                          )}
-
-                          {!(user.subscriptionStatus === "active" && user.subscriptionTier) ? (
-                            <Dialog>
-                              <DialogTrigger asChild>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="font-mono hover-elevate active-elevate-2"
-                                  data-testid={`button-grant-premium-${user.id}`}
-                                  onClick={() => setSelectedUserId(user.id)}
-                                >
-                                  <Crown className="w-4 h-4 mr-1" />
-                                  Grant Premium
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent>
-                                <DialogHeader>
-                                  <DialogTitle className="font-mono">Grant Premium Access</DialogTitle>
-                                </DialogHeader>
-                                <div className="space-y-4">
-                                  <div className="space-y-2">
-                                    <Label htmlFor="months" className="font-mono">Duration</Label>
-                                    <Select value={premiumMonths} onValueChange={setPremiumMonths}>
-                                      <SelectTrigger id="months" data-testid="select-premium-months">
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="1">1 Month</SelectItem>
-                                        <SelectItem value="3">3 Months</SelectItem>
-                                        <SelectItem value="6">6 Months</SelectItem>
-                                        <SelectItem value="12">1 Year</SelectItem>
-                                        <SelectItem value="lifetime">Lifetime</SelectItem>
-                                      </SelectContent>
-                                    </Select>
-                                  </div>
-                                </div>
-                                <DialogFooter>
-                                  <Button
-                                    onClick={() => {
-                                      if (selectedUserId) {
-                                        grantPremiumMutation.mutate({
-                                          userId: selectedUserId,
-                                          months: premiumMonths === "lifetime" ? -1 : parseInt(premiumMonths),
-                                        });
-                                      }
-                                    }}
-                                    disabled={grantPremiumMutation.isPending}
-                                    className="font-mono"
-                                    data-testid="button-confirm-grant-premium"
-                                  >
-                                    {grantPremiumMutation.isPending ? "Granting..." : "Grant Premium"}
-                                  </Button>
-                                </DialogFooter>
-                              </DialogContent>
-                            </Dialog>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="font-mono hover-elevate active-elevate-2"
-                              onClick={() => revokePremiumMutation.mutate(user.id)}
-                              disabled={revokePremiumMutation.isPending}
-                              data-testid={`button-revoke-premium-${user.id}`}
-                            >
-                              <X className="w-4 h-4 mr-1" />
-                              Revoke Premium
-                            </Button>
-                          )}
-
-                          {!user.isBanned ? (
-                            <Dialog>
-                              <DialogTrigger asChild>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  className="font-mono hover-elevate active-elevate-2"
-                                  data-testid={`button-ban-${user.id}`}
-                                  onClick={() => setSelectedUserId(user.id)}
-                                >
-                                  <Ban className="w-4 h-4 mr-1" />
-                                  Ban User
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent>
-                                <DialogHeader>
-                                  <DialogTitle className="font-mono">Ban User</DialogTitle>
-                                </DialogHeader>
-                                <div className="space-y-4">
-                                  <div className="space-y-2">
-                                    <Label htmlFor="reason" className="font-mono">Reason</Label>
-                                    <Input
-                                      id="reason"
-                                      placeholder="Violation of terms, spam, etc."
-                                      value={banReason}
-                                      onChange={(e) => setBanReason(e.target.value)}
-                                      className="font-mono"
-                                      data-testid="input-ban-reason"
-                                    />
-                                  </div>
-                                </div>
-                                <DialogFooter>
-                                  <Button
-                                    onClick={() => {
-                                      if (selectedUserId && banReason.trim()) {
-                                        banUserMutation.mutate({
-                                          userId: selectedUserId,
-                                          reason: banReason,
-                                        });
-                                      }
-                                    }}
-                                    disabled={banUserMutation.isPending || !banReason.trim()}
-                                    className="font-mono"
-                                    variant="destructive"
-                                    data-testid="button-confirm-ban"
-                                  >
-                                    {banUserMutation.isPending ? "Banning..." : "Ban User"}
-                                  </Button>
-                                </DialogFooter>
-                              </DialogContent>
-                            </Dialog>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="font-mono hover-elevate active-elevate-2"
-                              onClick={() => unbanUserMutation.mutate(user.id)}
-                              disabled={unbanUserMutation.isPending}
-                              data-testid={`button-unban-${user.id}`}
-                            >
-                              Unban
-                            </Button>
-                          )}
-
-                          <Dialog>
-                            <DialogTrigger asChild>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                className="font-mono hover-elevate active-elevate-2"
-                                data-testid={`button-delete-${user.id}`}
-                                onClick={() => setSelectedUserId(user.id)}
-                              >
-                                <Trash2 className="w-4 h-4 mr-1" />
-                                Delete
-                              </Button>
-                            </DialogTrigger>
-                            <DialogContent>
-                              <DialogHeader>
-                                <DialogTitle className="font-mono text-red-500">DANGER: Delete User</DialogTitle>
-                              </DialogHeader>
-                              <div className="space-y-4">
-                                <div className="font-mono text-sm text-muted-foreground">
-                                  This action is IRREVERSIBLE. All user data including picks, stars, achievements, and messages will be permanently deleted (GDPR compliance).
-                                </div>
-                                <div className="font-mono text-sm font-bold">
-                                  User: {user.username} ({user.email})
-                                </div>
-                              </div>
-                              <DialogFooter>
-                                <Button
-                                  onClick={() => {
-                                    if (selectedUserId) {
-                                      deleteUserMutation.mutate(selectedUserId);
-                                    }
-                                  }}
-                                  disabled={deleteUserMutation.isPending}
-                                  className="font-mono"
-                                  variant="destructive"
-                                  data-testid="button-confirm-delete"
-                                >
-                                  {deleteUserMutation.isPending ? "Deleting..." : "PERMANENTLY DELETE"}
-                                </Button>
-                              </DialogFooter>
-                            </DialogContent>
-                          </Dialog>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {filteredUsers.length === 0 && (
-                <div className="text-center py-8 font-mono text-muted-foreground" data-testid="text-no-users">
-                  No users found
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-        )}
-
-        {/* Content Overview Shortcuts */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-mono text-sm flex items-center gap-2">
-              <Shield className="w-4 h-4" />
-              CONTENT MODERATION
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Link href="/moderator">
-                <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-mod-tips">
-                  <div className="flex items-center gap-2">
-                    <BarChart2 className="w-5 h-5" />
-                    <span className="font-mono font-bold text-sm">Mod Tips</span>
-                    <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
-                  </div>
-                  <p className="font-mono text-xs text-muted-foreground">Create and grade betting tips</p>
-                </div>
-              </Link>
-              <Link href="/moderator?section=social">
-                <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-mod-social">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-5 h-5" />
-                    <span className="font-mono font-bold text-sm">Social Posts</span>
-                    <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
-                  </div>
-                  <p className="font-mono text-xs text-muted-foreground">Review and remove posts</p>
-                </div>
-              </Link>
-              <Link href="/moderator?section=chat">
-                <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-mod-chat">
-                  <div className="flex items-center gap-2">
-                    <MessageSquare className="w-5 h-5" />
-                    <span className="font-mono font-bold text-sm">Match Chat</span>
-                    <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
-                  </div>
-                  <p className="font-mono text-xs text-muted-foreground">Moderate live match chat</p>
-                </div>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Confidence Training System — super admin only */}
-        {currentUserIsAdmin && (
-          <ConfidenceTrainingSection />
-        )}
-
-        {/* Prediction Accuracy Report */}
-        <AccuracyReport />
       </div>
     </div>
 
@@ -1653,13 +1397,12 @@ function AuditLogSection() {
   const pagination = data?.pagination;
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <CardTitle className="font-mono text-sm flex items-center gap-2" data-testid="text-audit-log-title">
+    <div className="border border-border">
+      <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+        <div className="font-mono text-sm flex items-center gap-2" data-testid="text-audit-log-title">
             <Activity className="w-4 h-4" />
-            AUDIT LOG
-          </CardTitle>
+            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">AUDIT LOG</span>
+          </div>
           <div className="flex gap-2 flex-wrap">
             <Select
               value={staffFilter || "all"}
@@ -1693,8 +1436,7 @@ function AuditLogSection() {
             </Select>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="p-0">
+      <div>
         {isLoading ? (
           <div className="font-mono text-xs text-muted-foreground px-6 py-4">Loading...</div>
         ) : entries.length === 0 ? (
@@ -1770,8 +1512,8 @@ function AuditLogSection() {
             </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -2090,11 +1832,9 @@ function ConfidenceTrainingSection() {
   });
 
   if (isLoading) return (
-    <Card>
-      <CardContent className="p-6">
-        <div className="font-mono text-sm text-muted-foreground">Loading confidence training stats...</div>
-      </CardContent>
-    </Card>
+    <div className="border border-border p-6">
+      <div className="font-mono text-sm text-muted-foreground">Loading confidence training stats...</div>
+    </div>
   );
 
   if (!data) return null;
@@ -2102,11 +1842,11 @@ function ConfidenceTrainingSection() {
   const pctFull = Math.min((data.sampleCount / Math.max(data.minSamplesNeeded, 1)) * 100, 100);
 
   return (
-    <Card data-testid="card-confidence-training">
-      <CardHeader className="flex flex-row items-center gap-3 flex-wrap justify-between pb-2">
+    <div className="border border-border" data-testid="card-confidence-training">
+      <div className="border-b border-border px-4 py-3 flex flex-row items-center gap-3 flex-wrap justify-between">
         <div className="flex items-center gap-2">
-          <Activity className="w-5 h-5 text-muted-foreground" />
-          <CardTitle className="font-mono text-base">CONFIDENCE TRAINING SYSTEM</CardTitle>
+          <Activity className="w-4 h-4 text-muted-foreground" />
+          <span className="font-mono text-[10px] tracking-widest text-muted-foreground">CONFIDENCE TRAINING SYSTEM</span>
           <Badge variant="outline" className="font-mono text-xs">SUPER ADMIN</Badge>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -2131,8 +1871,8 @@ function ConfidenceTrainingSection() {
             {data.confidencePublic ? 'Public: ON' : 'Public: OFF'}
           </Button>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
+      </div>
+      <div className="p-4 space-y-4">
         <p className="font-mono text-xs text-muted-foreground">
           The v3.0-analytics model uses ELO-derived win probabilities calibrated with isotonic regression. Once 30+ graded samples are collected and accuracy is acceptable, enable public display.
         </p>
@@ -2230,8 +1970,8 @@ function ConfidenceTrainingSection() {
             <span className="font-bold text-foreground">How it works:</span> When a prediction is generated, the analytics engine win probability (pRaw) is logged immediately. When the match is graded, the outcome (yActual) is resolved. The nightly cron (3 AM UTC) trains isotonic calibration once ≥30 graded samples exist. Enable public display once Brier Score &lt; 0.25 and Accuracy &gt; 55%.
           </p>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -2393,11 +2133,9 @@ function AccuracyReport() {
   }>({ queryKey: ['/api/admin/prediction-accuracy-report'] });
 
   if (isLoading) return (
-    <Card data-testid="card-accuracy-loading">
-      <CardContent className="p-6">
-        <div className="font-mono text-sm text-muted-foreground">Loading accuracy report...</div>
-      </CardContent>
-    </Card>
+    <div className="border border-border p-6" data-testid="card-accuracy-loading">
+      <div className="font-mono text-sm text-muted-foreground">Loading accuracy report...</div>
+    </div>
   );
 
   if (error || !data) return null;
@@ -2405,18 +2143,18 @@ function AccuracyReport() {
   const hasData = data.leagueMAE.length > 0 || data.confidenceCalibration.length > 0;
 
   return (
-    <Card data-testid="card-prediction-accuracy">
-      <CardHeader className="flex flex-row items-center gap-3 flex-wrap justify-between pb-2">
+    <div className="border border-border" data-testid="card-prediction-accuracy">
+      <div className="border-b border-border px-4 py-3 flex flex-row items-center gap-3 flex-wrap justify-between">
         <div className="flex items-center gap-2">
-          <BarChart2 className="w-5 h-5 text-muted-foreground" />
-          <CardTitle className="font-mono text-base">PREDICTION ACCURACY REPORT</CardTitle>
+          <BarChart2 className="w-4 h-4 text-muted-foreground" />
+          <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PREDICTION ACCURACY REPORT</span>
         </div>
         {!hasData && (
           <Badge variant="secondary" className="font-mono text-xs">No graded data yet</Badge>
         )}
-      </CardHeader>
+      </div>
 
-      <CardContent className="space-y-6">
+      <div className="p-4 space-y-6">
           {/* Per-League MAE */}
           {hasData && (<>
           {data.leagueMAE.length > 0 && (
@@ -2545,7 +2283,7 @@ function AccuracyReport() {
               No graded spread predictions yet. Bias correction will activate once ≥3 games are graded per team.
             </p>
           )}
-        </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

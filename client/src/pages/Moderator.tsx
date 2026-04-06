@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, FileText, Activity, Users, Flag, Search, UserX, UserCheck, Inbox, BarChart2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -411,19 +410,13 @@ export default function Moderator() {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-2xl mx-auto mt-20">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-center mb-4">
-                <Shield className="w-12 h-12 text-red-500" />
-              </div>
-              <CardTitle className="text-center font-mono text-xl">ACCESS DENIED</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="font-mono text-sm text-muted-foreground text-center">
-                You do not have moderator privileges to access this page.
-              </div>
-            </CardContent>
-          </Card>
+          <div className="border border-border p-8 text-center">
+            <Shield className="w-12 h-12 text-destructive mx-auto mb-4" />
+            <div className="font-mono text-xl font-bold mb-2">ACCESS DENIED</div>
+            <div className="font-mono text-sm text-muted-foreground">
+              You do not have moderator privileges to access this page.
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -507,74 +500,36 @@ export default function Moderator() {
           </div>
         )}
 
-        <div className="flex gap-2 flex-wrap">
-          <Button
-            variant={activeSection === "social" ? "default" : "outline"}
-            className="font-mono"
-            onClick={() => setActiveSection("social")}
-            data-testid="button-section-social"
-          >
-            <FileText className="w-4 h-4 mr-2" />
-            SOCIAL POSTS
-          </Button>
-          <Button
-            variant={activeSection === "chat" ? "default" : "outline"}
-            className="font-mono"
-            onClick={() => setActiveSection("chat")}
-            data-testid="button-section-chat"
-          >
-            <MessageSquare className="w-4 h-4 mr-2" />
-            MATCH CHAT
-          </Button>
-          <Button
-            variant={activeSection === "reports" ? "default" : "outline"}
-            className="font-mono"
-            onClick={() => { setActiveSection("reports"); setReportPage(1); }}
-            data-testid="button-section-reports"
-          >
-            <Flag className="w-4 h-4 mr-2" />
-            REPORTS
-            {pendingReportCount > 0 && (
-              <Badge variant="destructive" className="ml-2 font-mono text-xs px-1.5 py-0" data-testid="badge-pending-reports">
-                {pendingReportCount}
-              </Badge>
-            )}
-          </Button>
-          <Button
-            variant={activeSection === "users" ? "default" : "outline"}
-            className="font-mono"
-            onClick={() => setActiveSection("users")}
-            data-testid="button-section-users"
-          >
-            <Search className="w-4 h-4 mr-2" />
-            USER SEARCH
-          </Button>
-          <Button
-            variant={activeSection === "requests" ? "default" : "outline"}
-            className="font-mono"
-            onClick={() => setActiveSection("requests")}
-            data-testid="button-section-requests"
-          >
-            <Inbox className="w-4 h-4 mr-2" />
-            REQUESTS
-          </Button>
-          <Button
-            variant={activeSection === "log" ? "default" : "outline"}
-            className="font-mono"
-            onClick={() => setActiveSection("log")}
-            data-testid="button-section-log"
-          >
-            <Activity className="w-4 h-4 mr-2" />
-            ACTION LOG
-          </Button>
+        <div className="flex border border-border overflow-x-auto">
+          {([
+            { key: "social", label: "SOCIAL POSTS", testId: "button-section-social" },
+            { key: "chat", label: "MATCH CHAT", testId: "button-section-chat" },
+            { key: "reports", label: `REPORTS${pendingReportCount > 0 ? ` (${pendingReportCount})` : ""}`, testId: "button-section-reports", onClick: () => { setActiveSection("reports"); setReportPage(1); } },
+            { key: "users", label: "USER SEARCH", testId: "button-section-users" },
+            { key: "requests", label: "REQUESTS", testId: "button-section-requests" },
+            { key: "log", label: "ACTION LOG", testId: "button-section-log" },
+          ] as const).map((tab) => (
+            <button
+              key={tab.key}
+              onClick={tab.onClick ?? (() => setActiveSection(tab.key))}
+              className={`px-4 py-3 font-mono text-xs tracking-widest whitespace-nowrap transition-colors border-r border-border last:border-r-0 ${
+                activeSection === tab.key
+                  ? 'bg-foreground text-background'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/30'
+              }`}
+              data-testid={tab.testId}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {activeSection === "social" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-mono text-sm">SOCIAL POSTS — RECENT 50</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">SOCIAL POSTS — RECENT 50</span>
+            </div>
+            <div className="p-4">
               {socialLoading ? (
                 <div className="font-mono text-sm text-muted-foreground py-4 text-center">Loading posts...</div>
               ) : posts.length === 0 ? (
@@ -616,17 +571,17 @@ export default function Moderator() {
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
 
         {activeSection === "chat" && (
           <div className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-mono text-sm">TODAY'S MATCH CHATS</CardTitle>
-              </CardHeader>
-              <CardContent>
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3">
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">TODAY'S MATCH CHATS</span>
+              </div>
+              <div className="p-4">
                 {chatsLoading ? (
                   <div className="font-mono text-sm text-muted-foreground py-2">Loading chats...</div>
                 ) : !matchChats || matchChats.length === 0 ? (
@@ -654,19 +609,17 @@ export default function Moderator() {
                     ))}
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {selectedMatchId && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-mono text-sm flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4" />
-                    CHAT MESSAGES
-                    {messagesLoading && <span className="text-xs font-normal text-muted-foreground">Loading...</span>}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
+              <div className="border border-border">
+                <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">CHAT MESSAGES</span>
+                    {messagesLoading && <span className="text-xs font-normal text-muted-foreground ml-2">Loading...</span>}
+                </div>
+                <div className="p-4">
                   {!chatMessages || chatMessages.length === 0 ? (
                     <div className="font-mono text-sm text-muted-foreground py-2">No messages in this chat</div>
                   ) : (
@@ -753,20 +706,19 @@ export default function Moderator() {
                       ))}
                     </div>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             )}
           </div>
         )}
 
         {activeSection === "reports" && (
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <CardTitle className="font-mono text-sm flex items-center gap-2">
-                  <Flag className="w-4 h-4" />
-                  CONTENT REPORTS
-                </CardTitle>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                  <Flag className="w-4 h-4 text-muted-foreground" />
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">CONTENT REPORTS</span>
+              </div>
                 <Select
                   value={reportStatusFilter || "all"}
                   onValueChange={(v) => { setReportStatusFilter(v === "all" ? "" : v); setReportPage(1); }}
@@ -781,9 +733,8 @@ export default function Moderator() {
                     <SelectItem value="dismissed">Dismissed</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
+            </div>
+            <div>
               {reportsLoading ? (
                 <div className="font-mono text-xs text-muted-foreground px-6 py-4">Loading...</div>
               ) : !reportsData?.reports.length ? (
@@ -933,20 +884,18 @@ export default function Moderator() {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
 
         {activeSection === "users" && (
           <div className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-mono text-sm flex items-center gap-2">
-                  <Search className="w-4 h-4" />
-                  USER SEARCH
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                <Search className="w-4 h-4 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">USER SEARCH</span>
+              </div>
+              <div className="p-4">
                 <form
                   onSubmit={(e) => { e.preventDefault(); setUserSearchQuery(userSearchInput); }}
                   className="flex gap-2"
@@ -962,12 +911,12 @@ export default function Moderator() {
                     Search
                   </Button>
                 </form>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {userSearchQuery.length >= 2 && (
-              <Card>
-                <CardContent className="pt-4">
+              <div className="border border-border">
+                <div className="p-4">
                   {userSearchLoading ? (
                     <div className="font-mono text-xs text-muted-foreground py-2">Searching...</div>
                   ) : !userSearchResults?.length ? (
@@ -1150,18 +1099,18 @@ export default function Moderator() {
                       ))}
                     </div>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             )}
           </div>
         )}
 
         {activeSection === "requests" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-mono text-sm">BULLETIN REQUESTS — ALL</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">BULLETIN REQUESTS — ALL</span>
+            </div>
+            <div className="p-4">
               {requestsLoading ? (
                 <div className="font-mono text-sm text-muted-foreground py-4 text-center">Loading requests...</div>
               ) : bulletinRequests.length === 0 ? (
@@ -1226,18 +1175,17 @@ export default function Moderator() {
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
 
         {activeSection === "log" && (
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <CardTitle className="font-mono text-sm flex items-center gap-2" data-testid="text-mod-audit-log-title">
-                  <Activity className="w-4 h-4" />
-                  ACTION LOG
-                </CardTitle>
+          <div className="border border-border">
+            <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2" data-testid="text-mod-audit-log-title">
+                  <Activity className="w-4 h-4 text-muted-foreground" />
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">ACTION LOG</span>
+              </div>
                 <div className="flex gap-2 flex-wrap">
                   <Select
                     value={auditStaffFilter || "all"}
@@ -1270,9 +1218,8 @@ export default function Moderator() {
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
+            </div>
+            <div>
               {auditLoading ? (
                 <div className="font-mono text-xs text-muted-foreground px-6 py-4">Loading...</div>
               ) : auditEntries.length === 0 ? (
@@ -1318,8 +1265,8 @@ export default function Moderator() {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
       </div>
 
