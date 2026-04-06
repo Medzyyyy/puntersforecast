@@ -1,0 +1,51 @@
+I’m creating YouTube videos for my platform PuntersForecast, and I want each video to naturally showcase parts of my website while tying into psychology and human behavior.
+
+Context about my platform:
+- It generates sports predictions across multiple sports
+- Tracks every prediction result (including wrong ones)
+- Users can agree/disagree and build their own record
+- Shows data like how often a team was backed vs how often that was correct
+- Has pages like:
+  - Predictions page (daily picks)
+  - Individual match prediction view
+  - Analytics / breakdown sections
+  - Leaderboard (user rankings)
+  - Social/community feed (early stage)
+  - Basketball mini-game (leaderboard-based, no stakes)
+- The concept is NOT gambling or selling picks
+- The core idea is:
+  prediction, uncertainty, tracking mistakes, and how people think they are right
+
+Goal:
+I want to create YouTube videos where each video:
+- Focuses on ONE specific page or feature of my website
+- Uses that feature to explore a psychological concept related to:
+  - overconfidence
+  - hindsight bias
+  - gambler’s fallacy
+  - confirmation bias
+  - risk/reward thinking
+- Naturally integrates the website as part of the story (not forced promotion)
+
+Your task:
+Generate 5 YouTube video ideas where each idea:
+1. Is centered around ONE specific page or feature of my website
+2. Clearly explains which page to showcase and HOW to show it visually
+3. Connects that page to a psychological concept in betting/prediction
+4. Has a strong 5-second hook (fast, attention-grabbing)
+5. Is paced for modern YouTube (early payoff, not slow intro)
+
+For each idea, include:
+- Title (high CTR, curiosity-driven)
+- 5-second hook (exact line to say)
+- Website page to feature
+- How I should visually show the page (screen recording ideas)
+- Psychological concept being explored
+- Simple explanation of the video flow
+- Why people would click
+- Suggested thumbnail text
+
+Avoid:
+- generic “AI predicts sports” ideas
+- anything that sounds like gambling promotion or selling picks
+- overly complex or academic explanations
