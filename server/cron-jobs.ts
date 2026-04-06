@@ -330,8 +330,8 @@ async function gradeUngradedMatches() {
             status: 'PENDING',
           }).onConflictDoNothing().returning({ id: playerImpactJobs.id });
           if (result.length > 0) jobsCreated++;
-        } catch (_e) {
-          // Silently skip any unexpected constraint violations
+        } catch (jobErr) {
+          console.error(`[CRON] Failed to create player-impact job for match ${match.id} team ${teamId}:`, jobErr);
         }
       }
     }

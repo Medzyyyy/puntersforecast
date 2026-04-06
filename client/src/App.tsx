@@ -54,6 +54,14 @@ import MatchDetail from "@/pages/MatchDetail";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import NotFound from "@/pages/not-found";
 
+function StaffOnlyRoute({ component: Component }: { component: React.ComponentType }) {
+  const { user, isAdmin, isModerator } = useAuth() as any;
+  const isMod = isAdmin || isModerator || user?.isSuperAdmin;
+  if (!user) return null;
+  if (!isMod) return <NotFound />;
+  return <Component />;
+}
+
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,7 +134,7 @@ function Router() {
           <Route path="/admin" component={Admin} />
           <Route path="/moderator" component={Moderator} />
           <Route path="/staff/data" component={StaffDataManager} />
-          <Route path="/player-impact" component={PlayerImpactEditor} />
+          <Route path="/player-impact">{() => <StaffOnlyRoute component={PlayerImpactEditor} />}</Route>
           <Route path="/analyst" component={Analyst} />
           <Route path="/socials" component={Socials} />
           <Route path="/community-board" component={CommunityBoard} />
