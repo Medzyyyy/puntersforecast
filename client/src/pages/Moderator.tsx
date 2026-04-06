@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearch, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText, ChevronDown, ChevronUp, ClipboardList } from "lucide-react";
+import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText, ChevronDown, ChevronUp, ClipboardList, UserSquare2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -121,6 +121,47 @@ function StaffDataShortcut() {
               <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
             </div>
             <p className="font-mono text-xs text-muted-foreground">View pre-match intel and player stats (admin or analyst role required to edit)</p>
+          </div>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function PlayerImpactShortcut() {
+  const { data } = useQuery<{ pendingCount: number }>({
+    queryKey: ['/api/mod/player-impact-jobs/pending-count'],
+    queryFn: async () => {
+      const res = await apiRequest('GET', '/api/mod/player-impact-jobs/pending-count');
+      if (!res.ok) return { pendingCount: 0 };
+      return res.json();
+    },
+    refetchInterval: 5 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const pendingCount = data?.pendingCount ?? 0;
+
+  return (
+    <div className="border border-border">
+      <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+        <UserSquare2 className="w-4 h-4 text-muted-foreground" />
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PLAYER IMPACT WORKFLOW</span>
+      </div>
+      <div className="p-4">
+        <Link href="/player-impact">
+          <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-player-impact-editor-mod">
+            <div className="flex items-center gap-2">
+              <Activity className="w-5 h-5" />
+              <span className="font-mono font-bold text-sm">Player Impact Editor</span>
+              {pendingCount > 0 && (
+                <Badge className="font-mono text-xs bg-amber-600 text-white no-default-hover-elevate ml-1" data-testid="badge-pending-pi-jobs-count">
+                  {pendingCount} PENDING
+                </Badge>
+              )}
+              <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+            </div>
+            <p className="font-mono text-xs text-muted-foreground">Review player rosters, injury notes, and ratings after each completed match</p>
           </div>
         </Link>
       </div>
@@ -691,6 +732,9 @@ export default function Moderator() {
 
         {/* Staff Data Manager shortcut — visible to mods; page itself requires admin/analyst */}
         <StaffDataShortcut />
+
+        {/* Player Impact Editor shortcut */}
+        <PlayerImpactShortcut />
 
         <div className="flex border border-border overflow-x-auto">
           {(([

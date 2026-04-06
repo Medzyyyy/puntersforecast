@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe, ChevronDown, ChevronUp, ClipboardList } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe, ChevronDown, ChevronUp, ClipboardList, UserSquare2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -125,6 +125,49 @@ function StaffDataCard({ isAdmin }: { isAdmin: boolean }) {
               {isAdmin
                 ? "Enter pre-match intel and player stats for upcoming and completed games"
                 : "View pre-match intel and player stats (admin access required to edit)"}
+            </p>
+          </div>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function PlayerImpactCard() {
+  const { data } = useQuery<{ pendingCount: number }>({
+    queryKey: ['/api/mod/player-impact-jobs/pending-count'],
+    queryFn: async () => {
+      const res = await apiRequest('GET', '/api/mod/player-impact-jobs/pending-count');
+      if (!res.ok) return { pendingCount: 0 };
+      return res.json();
+    },
+    refetchInterval: 5 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const pendingCount = data?.pendingCount ?? 0;
+
+  return (
+    <div className="border border-border">
+      <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+        <UserSquare2 className="w-4 h-4 text-muted-foreground" />
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PLAYER IMPACT WORKFLOW</span>
+      </div>
+      <div className="p-4">
+        <Link href="/player-impact">
+          <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-player-impact-editor">
+            <div className="flex items-center gap-2">
+              <Activity className="w-5 h-5" />
+              <span className="font-mono font-bold text-sm">Player Impact Editor</span>
+              {pendingCount > 0 && (
+                <Badge className="font-mono text-xs bg-amber-600 text-white no-default-hover-elevate ml-1" data-testid="badge-pending-jobs-count">
+                  {pendingCount} PENDING
+                </Badge>
+              )}
+              <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+            </div>
+            <p className="font-mono text-xs text-muted-foreground">
+              Review and update player rosters, injury status, and ratings after each match
             </p>
           </div>
         </Link>
@@ -1045,6 +1088,9 @@ export default function Admin() {
 
           {/* Staff Data Manager */}
           <StaffDataCard isAdmin={currentUserIsAdmin} />
+
+          {/* Player Impact Editor */}
+          <PlayerImpactCard />
 
           {/* Content Moderation Shortcuts */}
           <div className="border border-border">

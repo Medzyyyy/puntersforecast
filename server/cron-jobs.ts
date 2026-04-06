@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, messages, matches, staffMatchIntel } from "@shared/schema";
+import { users, messages, matches, staffMatchIntel, playerImpactJobs } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
@@ -314,6 +314,29 @@ async function gradeUngradedMatches() {
       console.log(`[CRON] Graded ${gradedCount} previously ungraded FINAL matches`);
     } else {
       console.log("[CRON] No ungraded FINAL matches found");
+    }
+
+    // Create player impact jobs for FINAL non-NBA matches (idempotent)
+    const NON_NBA_LEAGUES = ['EPL', 'AFL', 'NFL', 'MLB'];
+    const nonNbaFinal = finalMatches.filter(m => NON_NBA_LEAGUES.includes(m.league));
+    let jobsCreated = 0;
+    for (const match of nonNbaFinal) {
+      for (const teamId of [match.homeTeamId, match.awayTeamId]) {
+        try {
+          await db.insert(playerImpactJobs).values({
+            matchId: match.id,
+            teamId,
+            league: match.league,
+            status: 'PENDING',
+          }).onConflictDoNothing();
+          jobsCreated++;
+        } catch (_e) {
+          // Silently skip constraint violations
+        }
+      }
+    }
+    if (jobsCreated > 0) {
+      console.log(`[CRON] Ensured player-impact jobs for ${nonNbaFinal.length} FINAL non-NBA matches`);
     }
   } catch (error) {
     console.error("[CRON] Error grading ungraded matches:", error);

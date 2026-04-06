@@ -17,6 +17,7 @@ import { updateUserStars, checkAllAchievements } from "./rank-system";
 import { calculateRank } from "@shared/ranks";
 import { seedDatabase } from "./seed-data";
 import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-jobs";
+import { registerPlayerImpactRoutes } from "./player-impact-routes";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
 import { applyCalibratedProb } from "./services/ml/calibration";
@@ -286,6 +287,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Mount staff data management routes
   registerStaffRoutes(app);
+
+  // Mount player impact workflow routes
+  registerPlayerImpactRoutes(app);
 
   // ===== POWER-UPS API ENDPOINTS =====
 

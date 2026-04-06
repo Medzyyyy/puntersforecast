@@ -244,10 +244,12 @@ export type TeamGameStats = typeof teamGameStats.$inferSelect;
 export type InsertTeamGameStats = typeof teamGameStats.$inferInsert;
 
 // Player Impact - For lineup impact calculations
+// One persistent record per player per team; updated by moderators after each match via player_impact_jobs
 export const playerImpact = pgTable("player_impact", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   teamId: varchar("team_id").notNull().references(() => teams.id),
   playerName: varchar("player_name").notNull(),
+  position: varchar("position", { length: 30 }), // PG, SG, SF, PF, C, GK, DEF, MID, ATK, QB, etc.
   playerApiId: varchar("player_api_id"), // External API ID for tracking
   
   // Game context
@@ -255,8 +257,11 @@ export const playerImpact = pgTable("player_impact", {
   gameDate: timestamp("game_date").notNull(),
   
   // Availability
-  status: varchar("status").notNull(), // 'ACTIVE', 'OUT', 'QUESTIONABLE', 'DOUBTFUL'
+  status: varchar("status").notNull().default("ACTIVE"), // 'ACTIVE', 'OUT', 'QUESTIONABLE', 'DOUBTFUL'
   injuryDescription: text("injury_description"),
+  
+  // Staff-entered rating (1-10)
+  rating: real("rating"),
   
   // Minutes projection
   projectedMinutes: real("projected_minutes").notNull().default(0),
@@ -277,7 +282,9 @@ export const playerImpact = pgTable("player_impact", {
   switchabilityIndex: real("switchability_index"), // Defensive versatility
   
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
+  unique("uniq_player_team_name").on(table.teamId, table.playerName),
   index("idx_player_impact_team_date").on(table.teamId, table.gameDate),
   index("idx_player_impact_match").on(table.matchId),
   index("idx_player_impact_status").on(table.status),
@@ -285,6 +292,40 @@ export const playerImpact = pgTable("player_impact", {
 
 export type PlayerImpact = typeof playerImpact.$inferSelect;
 export type InsertPlayerImpact = typeof playerImpact.$inferInsert;
+
+// ── Player Impact Workflow System ─────────────────────────────────────────────
+
+// Jobs auto-created when a non-NBA match goes FINAL (one per team)
+export const playerImpactJobs = pgTable("player_impact_jobs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  teamId: varchar("team_id").notNull().references(() => teams.id),
+  league: varchar("league", { length: 10 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("PENDING"), // PENDING | COMPLETED
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  completedBy: varchar("completed_by").references(() => users.id),
+  completedAt: timestamp("completed_at"),
+}, (table) => [
+  unique("uniq_player_impact_job").on(table.matchId, table.teamId),
+  index("idx_player_impact_jobs_status").on(table.status),
+  index("idx_player_impact_jobs_match").on(table.matchId),
+]);
+
+export type PlayerImpactJob = typeof playerImpactJobs.$inferSelect;
+export type InsertPlayerImpactJob = typeof playerImpactJobs.$inferInsert;
+
+// Audit trail for player roster edits and job completions
+export const playerImpactAudit = pgTable("player_impact_audit", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").references(() => playerImpactJobs.id),
+  playerImpactId: varchar("player_impact_id").references(() => playerImpact.id),
+  action: varchar("action", { length: 30 }).notNull(), // PLAYER_ADDED | PLAYER_UPDATED | JOB_COMPLETED
+  performedBy: varchar("performed_by").notNull().references(() => users.id),
+  performedAt: timestamp("performed_at").defaultNow().notNull(),
+  summary: text("summary"),
+});
+
+export type PlayerImpactAuditEntry = typeof playerImpactAudit.$inferSelect;
 
 // Player Game Statistics - Boxscore data for completed games
 export const playerGameStats = pgTable("player_game_stats", {

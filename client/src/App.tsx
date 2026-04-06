@@ -44,6 +44,7 @@ import Whitepaper from "@/pages/Whitepaper";
 import Admin from "@/pages/Admin";
 import Moderator from "@/pages/Moderator";
 import StaffDataManager from "@/pages/StaffDataManager";
+import PlayerImpactEditor from "@/pages/PlayerImpactEditor";
 import Analyst from "@/pages/Analyst";
 import Socials from "@/pages/Socials";
 import CommunityBoard from "@/pages/CommunityBoard";
@@ -125,6 +126,7 @@ function Router() {
           <Route path="/admin" component={Admin} />
           <Route path="/moderator" component={Moderator} />
           <Route path="/staff/data" component={StaffDataManager} />
+          <Route path="/player-impact" component={PlayerImpactEditor} />
           <Route path="/analyst" component={Analyst} />
           <Route path="/socials" component={Socials} />
           <Route path="/community-board" component={CommunityBoard} />
