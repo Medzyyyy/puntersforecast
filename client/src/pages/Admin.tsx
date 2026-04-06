@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -108,6 +108,7 @@ export default function Admin() {
   const [staffTargetUser, setStaffTargetUser] = useState<AdminUser | null>(null);
   const [staffGeneratedCode, setStaffGeneratedCode] = useState<string | null>(null);
   const [staffInviteRole, setStaffInviteRole] = useState<"admin" | "moderator">("moderator");
+  const [showVisitorBreakdown, setShowVisitorBreakdown] = useState(false);
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin } = useAuth();
 
@@ -662,9 +663,19 @@ export default function Admin() {
                   </div>
                 </div>
                 <div className="border border-foreground p-4 sm:col-span-2 lg:col-span-3">
-                  <div className="flex items-center gap-2 mb-3">
-                    <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                    <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                      <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+                    </div>
+                    <button
+                      onClick={() => setShowVisitorBreakdown(v => !v)}
+                      className="flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+                      data-testid="button-toggle-visitor-breakdown"
+                    >
+                      {showVisitorBreakdown ? 'HIDE BREAKDOWN' : 'SHOW BREAKDOWN'}
+                      {showVisitorBreakdown ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </button>
                   </div>
                   <div className="grid grid-cols-5 gap-3 text-center items-end">
                     <div className="flex flex-col">
@@ -692,6 +703,9 @@ export default function Admin() {
               </div>
             </div>
           </div>
+
+          {/* Visitor Breakdown (collapsible) */}
+          {showVisitorBreakdown && (<>
 
           {/* Country Breakdown */}
           {visitorStats?.countries && visitorStats.countries.length > 0 && (
@@ -831,6 +845,8 @@ export default function Admin() {
               </div>
             </div>
           )}
+
+          </>)}
         </>}
 
         {/* STAFF TAB */}

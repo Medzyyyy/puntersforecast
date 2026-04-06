@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText } from "lucide-react";
+import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -102,6 +102,7 @@ export default function Moderator() {
   const [banReason, setBanReason] = useState<Record<string, string>>({});
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [signupPeriod, setSignupPeriod] = useState<"today" | "week" | "month" | null>(null);
+  const [showVisitorBreakdown, setShowVisitorBreakdown] = useState(false);
 
   const isMod = isModerator || isAdmin;
 
@@ -485,9 +486,19 @@ export default function Moderator() {
             </div>
             {/* Visitor counts row */}
             <div className="border border-foreground p-3">
-              <div className="flex items-center gap-1.5 mb-2">
-                <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5">
+                  <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                  <span className="text-xs font-mono text-muted-foreground uppercase">Total Visitors</span>
+                </div>
+                <button
+                  onClick={() => setShowVisitorBreakdown(v => !v)}
+                  className="flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+                  data-testid="button-mod-toggle-visitor-breakdown"
+                >
+                  {showVisitorBreakdown ? 'HIDE' : 'BREAKDOWN'}
+                  {showVisitorBreakdown ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </button>
               </div>
               <div className="grid grid-cols-5 gap-2 text-center">
                 {[
@@ -505,6 +516,9 @@ export default function Moderator() {
               </div>
             </div>
           </div>
+
+          {/* Visitor breakdown (collapsible) */}
+          {showVisitorBreakdown && (<>
 
           {/* Country breakdown */}
           {visitorStats?.countries && visitorStats.countries.length > 0 && (
@@ -631,6 +645,7 @@ export default function Moderator() {
               </div>
             </div>
           )}
+          </>)}
         </>)}
 
         <div className="flex border border-border overflow-x-auto">
