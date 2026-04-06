@@ -157,15 +157,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
       const today = new Date().toISOString().slice(0, 10);
       const hash = createHash('sha256').update(rawIp + today).digest('hex');
-      // Detect country: Cloudflare header first, fallback to free geo API (async, non-blocking)
+
+      // Device detection from User-Agent
+      const ua = (req.headers['user-agent'] || '').toLowerCase();
+      const device: string = /tablet|ipad/.test(ua) ? 'tablet' : /mobile|android|iphone|ipod|blackberry|windows phone/.test(ua) ? 'mobile' : 'desktop';
+
+      // Referrer classification
+      const ref = (req.headers['referer'] || req.headers['referrer'] || '') as string;
+      let referrer: string = 'direct';
+      if (ref) {
+        if (/google\.|bing\.|yahoo\.|duckduck/i.test(ref)) referrer = 'google';
+        else if (/twitter\.com|x\.com|facebook\.com|instagram\.com|tiktok\.com|reddit\.com|t\.co/i.test(ref)) referrer = 'social';
+        else referrer = 'other';
+      }
+
+      // Top-level path (first segment, max 100 chars)
+      const pathSegment = ('/' + (req.path.split('/')[1] || '')).slice(0, 100);
+
+      // Country: Cloudflare header first, fallback to free geo API (async, non-blocking)
       const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
       let country: string | null = null;
       if (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) {
         country = cfCountry;
-        db.insert(siteVisits).values({ date: today, visitorHash: hash, country }).onConflictDoNothing().catch(() => {});
+        db.insert(siteVisits).values({ date: today, visitorHash: hash, country, device, referrer, path: pathSegment }).onConflictDoNothing().catch(() => {});
       } else if (rawIp && rawIp !== 'unknown' && rawIp !== '127.0.0.1' && !rawIp.startsWith('::')) {
-        // Fire-and-forget: async geo lookup, don't block the response
-        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null }).onConflictDoNothing().catch(() => {});
+        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null, device, referrer, path: pathSegment }).onConflictDoNothing().catch(() => {});
         fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(3000) })
           .then(r => r.text())
           .then(text => {
@@ -178,7 +194,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           })
           .catch(() => {});
       } else {
-        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null }).onConflictDoNothing().catch(() => {});
+        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null, device, referrer, path: pathSegment }).onConflictDoNothing().catch(() => {});
       }
     } catch (_) {}
     next();
@@ -9477,6 +9493,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .groupBy(siteVisits.country)
         .orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`))
         .limit(20);
+
+      // Device breakdown — last 30 days
+      const deviceRows = await db
+        .select({ device: siteVisits.device, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+        .from(siteVisits)
+        .where(and(gte(siteVisits.date, nDaysAgo(30)), sql`device IS NOT NULL`))
+        .groupBy(siteVisits.device)
+        .orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`));
+
+      // Referrer (traffic source) breakdown — last 30 days
+      const referrerRows = await db
+        .select({ referrer: siteVisits.referrer, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+        .from(siteVisits)
+        .where(and(gte(siteVisits.date, nDaysAgo(30)), sql`referrer IS NOT NULL`))
+        .groupBy(siteVisits.referrer)
+        .orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`));
+
+      // Top pages — last 30 days, top 15 routes
+      const pageRows = await db
+        .select({ path: siteVisits.path, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+        .from(siteVisits)
+        .where(and(gte(siteVisits.date, nDaysAgo(30)), sql`path IS NOT NULL AND path != ''`))
+        .groupBy(siteVisits.path)
+        .orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`))
+        .limit(15);
+
+      // Returning vs new — last 30 days
+      // A visitor is "returning" if their hash appears on more than one date in the last 30 days
+      const returningRow = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(
+          db.select({ visitorHash: siteVisits.visitorHash })
+            .from(siteVisits)
+            .where(gte(siteVisits.date, nDaysAgo(30)))
+            .groupBy(siteVisits.visitorHash)
+            .having(sql`COUNT(DISTINCT date) > 1`)
+            .as('ret')
+        );
+      const [totalMonth30] = await db
+        .select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+        .from(siteVisits)
+        .where(gte(siteVisits.date, nDaysAgo(30)));
+      const returningCount = Number(returningRow[0]?.count ?? 0);
+      const totalMonth30Count = Number(totalMonth30?.count ?? 0);
+
       res.json({
         today: Number(todayRow?.count ?? 0),
         week: Number(weekRow?.count ?? 0),
@@ -9484,6 +9545,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         year: Number(yearRow?.count ?? 0),
         allTime: Number(allTimeRow?.count ?? 0),
         countries: countryRows.map(r => ({ country: r.country ?? 'Unknown', count: Number(r.count) })),
+        devices: deviceRows.map(r => ({ device: r.device ?? 'unknown', count: Number(r.count) })),
+        referrers: referrerRows.map(r => ({ referrer: r.referrer ?? 'direct', count: Number(r.count) })),
+        pages: pageRows.map(r => ({ path: r.path ?? '/', count: Number(r.count) })),
+        returning: returningCount,
+        newVisitors: totalMonth30Count - returningCount,
       });
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch visitor stats' });

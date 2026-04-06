@@ -1625,6 +1625,9 @@ export const siteVisits = pgTable("site_visits", {
   date: varchar("date", { length: 10 }).notNull(),
   visitorHash: varchar("visitor_hash", { length: 64 }).notNull(),
   country: varchar("country", { length: 2 }),
+  device: varchar("device", { length: 10 }),    // 'mobile' | 'tablet' | 'desktop'
+  referrer: varchar("referrer", { length: 20 }), // 'direct' | 'google' | 'social' | 'other'
+  path: varchar("path", { length: 100 }),        // top-level route e.g. '/', '/teams', '/picks'
 }, (table) => [
   unique("site_visits_date_hash_uniq").on(table.date, table.visitorHash),
 ]);

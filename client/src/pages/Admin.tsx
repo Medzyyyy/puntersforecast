@@ -63,6 +63,11 @@ interface VisitorStats {
   year: number;
   allTime: number;
   countries?: Array<{ country: string; count: number }>;
+  devices?: Array<{ device: string; count: number }>;
+  referrers?: Array<{ referrer: string; count: number }>;
+  pages?: Array<{ path: string; count: number }>;
+  returning?: number;
+  newVisitors?: number;
 }
 
 interface RecentSignup {
@@ -711,6 +716,114 @@ export default function Admin() {
                         <span className="font-mono text-xs text-muted-foreground w-16 text-right shrink-0">
                           {row.count} <span className="text-[10px]">({Math.round((row.count / total) * 100)}%)</span>
                         </span>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Device + Referrer + Returning/New (row of 3) */}
+          {visitorStats && (visitorStats.devices?.length || visitorStats.referrers?.length || visitorStats.returning !== undefined) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Device breakdown */}
+              {visitorStats.devices && visitorStats.devices.length > 0 && (
+                <div className="border border-border">
+                  <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                    <Smartphone className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">DEVICE TYPE</span>
+                  </div>
+                  <div className="p-4 space-y-2">
+                    {(() => {
+                      const total = visitorStats.devices!.reduce((s, r) => s + r.count, 0);
+                      return visitorStats.devices!.map(r => (
+                        <div key={r.device} className="flex items-center gap-3" data-testid={`row-device-${r.device}`}>
+                          <span className="font-mono text-xs capitalize w-16 shrink-0">{r.device}</span>
+                          <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-12 text-right shrink-0">{Math.round((r.count / total) * 100)}%</span>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              )}
+              {/* Traffic source */}
+              {visitorStats.referrers && visitorStats.referrers.length > 0 && (
+                <div className="border border-border">
+                  <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                    <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">TRAFFIC SOURCE</span>
+                  </div>
+                  <div className="p-4 space-y-2">
+                    {(() => {
+                      const total = visitorStats.referrers!.reduce((s, r) => s + r.count, 0);
+                      const labels: Record<string, string> = { direct: 'Direct', google: 'Search', social: 'Social', other: 'Other' };
+                      return visitorStats.referrers!.map(r => (
+                        <div key={r.referrer} className="flex items-center gap-3" data-testid={`row-referrer-${r.referrer}`}>
+                          <span className="font-mono text-xs w-16 shrink-0">{labels[r.referrer] ?? r.referrer}</span>
+                          <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-12 text-right shrink-0">{Math.round((r.count / total) * 100)}%</span>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              )}
+              {/* Returning vs New */}
+              {visitorStats.returning !== undefined && (
+                <div className="border border-border">
+                  <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                    <Activity className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITOR LOYALTY</span>
+                  </div>
+                  <div className="p-4 space-y-2">
+                    {(() => {
+                      const ret = visitorStats.returning ?? 0;
+                      const nw = visitorStats.newVisitors ?? 0;
+                      const total = ret + nw;
+                      return [
+                        { label: 'New', count: nw },
+                        { label: 'Returning', count: ret },
+                      ].map(r => (
+                        <div key={r.label} className="flex items-center gap-3" data-testid={`row-loyalty-${r.label.toLowerCase()}`}>
+                          <span className="font-mono text-xs w-16 shrink-0">{r.label}</span>
+                          <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: total ? `${Math.round((r.count / total) * 100)}%` : '0%' }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-12 text-right shrink-0">{r.count}</span>
+                        </div>
+                      ));
+                    })()}
+                    <div className="text-[10px] font-mono text-muted-foreground pt-1 border-t border-border/50">Last 30 days</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Top Pages */}
+          {visitorStats?.pages && visitorStats.pages.length > 0 && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+                <FileText className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">TOP PAGES — LAST 30 DAYS</span>
+              </div>
+              <div className="p-4">
+                <div className="space-y-2">
+                  {(() => {
+                    const total = visitorStats.pages![0]?.count ?? 1;
+                    return visitorStats.pages!.map(r => (
+                      <div key={r.path} className="flex items-center gap-3" data-testid={`row-page-${r.path.replace(/\//g, '-')}`}>
+                        <span className="font-mono text-xs w-32 shrink-0 truncate">{r.path || '/'}</span>
+                        <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                          <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                        </div>
+                        <span className="font-mono text-xs text-muted-foreground w-12 text-right shrink-0">{r.count}</span>
                       </div>
                     ));
                   })()}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2 } from "lucide-react";
+import { Shield, Trash2, MessageSquare, Activity, Users, Flag, Search, UserX, UserCheck, BarChart2, Globe, Smartphone, ExternalLink, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -132,7 +132,14 @@ export default function Moderator() {
     enabled: isMod,
   });
 
-  const { data: visitorStats } = useQuery<{ today: number; week: number; month: number; year: number; allTime: number }>({
+  const { data: visitorStats } = useQuery<{
+    today: number; week: number; month: number; year: number; allTime: number;
+    countries?: Array<{ country: string; count: number }>;
+    devices?: Array<{ device: string; count: number }>;
+    referrers?: Array<{ referrer: string; count: number }>;
+    pages?: Array<{ path: string; count: number }>;
+    returning?: number; newVisitors?: number;
+  }>({
     queryKey: ['/api/admin/stats/visitors'],
     enabled: isMod,
     staleTime: 5 * 60 * 1000,
@@ -438,7 +445,7 @@ export default function Moderator() {
         </div>
 
         {/* Platform Activity (mod-only quick stats) */}
-        {isMod && (
+        {isMod && (<>
           <div className="space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {/* Live */}
@@ -498,7 +505,133 @@ export default function Moderator() {
               </div>
             </div>
           </div>
-        )}
+
+          {/* Country breakdown */}
+          {visitorStats?.countries && visitorStats.countries.length > 0 && (
+            <div className="border border-foreground">
+              <div className="border-b border-foreground px-3 py-2 flex items-center gap-2">
+                <Globe className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITORS BY COUNTRY — 30 DAYS</span>
+              </div>
+              <div className="p-3 space-y-2">
+                {(() => {
+                  const total = visitorStats.countries!.reduce((s, r) => s + r.count, 0);
+                  return visitorStats.countries!.map(row => (
+                    <div key={row.country} className="flex items-center gap-3" data-testid={`row-mod-country-${row.country}`}>
+                      <span className="font-mono text-xs w-8 shrink-0">{row.country}</span>
+                      <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                        <div className="h-full bg-foreground" style={{ width: `${Math.round((row.count / total) * 100)}%` }} />
+                      </div>
+                      <span className="font-mono text-xs text-muted-foreground w-20 text-right shrink-0">
+                        {row.count} <span className="text-[10px]">({Math.round((row.count / total) * 100)}%)</span>
+                      </span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+          )}
+
+          {/* Device + Referrer + Returning/New */}
+          {visitorStats && (visitorStats.devices?.length || visitorStats.referrers?.length || visitorStats.returning !== undefined) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {visitorStats.devices && visitorStats.devices.length > 0 && (
+                <div className="border border-foreground">
+                  <div className="border-b border-foreground px-3 py-2 flex items-center gap-2">
+                    <Smartphone className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">DEVICE TYPE</span>
+                  </div>
+                  <div className="p-3 space-y-2">
+                    {(() => {
+                      const total = visitorStats.devices!.reduce((s, r) => s + r.count, 0);
+                      return visitorStats.devices!.map(r => (
+                        <div key={r.device} className="flex items-center gap-3" data-testid={`row-mod-device-${r.device}`}>
+                          <span className="font-mono text-xs capitalize w-16 shrink-0">{r.device}</span>
+                          <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-10 text-right shrink-0">{Math.round((r.count / total) * 100)}%</span>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              )}
+              {visitorStats.referrers && visitorStats.referrers.length > 0 && (
+                <div className="border border-foreground">
+                  <div className="border-b border-foreground px-3 py-2 flex items-center gap-2">
+                    <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">TRAFFIC SOURCE</span>
+                  </div>
+                  <div className="p-3 space-y-2">
+                    {(() => {
+                      const total = visitorStats.referrers!.reduce((s, r) => s + r.count, 0);
+                      const labels: Record<string, string> = { direct: 'Direct', google: 'Search', social: 'Social', other: 'Other' };
+                      return visitorStats.referrers!.map(r => (
+                        <div key={r.referrer} className="flex items-center gap-3" data-testid={`row-mod-referrer-${r.referrer}`}>
+                          <span className="font-mono text-xs w-16 shrink-0">{labels[r.referrer] ?? r.referrer}</span>
+                          <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-10 text-right shrink-0">{Math.round((r.count / total) * 100)}%</span>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              )}
+              {visitorStats.returning !== undefined && (
+                <div className="border border-foreground">
+                  <div className="border-b border-foreground px-3 py-2 flex items-center gap-2">
+                    <Activity className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITOR LOYALTY</span>
+                  </div>
+                  <div className="p-3 space-y-2">
+                    {(() => {
+                      const ret = visitorStats.returning ?? 0;
+                      const nw = visitorStats.newVisitors ?? 0;
+                      const total = ret + nw;
+                      return [{ label: 'New', count: nw }, { label: 'Returning', count: ret }].map(r => (
+                        <div key={r.label} className="flex items-center gap-3" data-testid={`row-mod-loyalty-${r.label.toLowerCase()}`}>
+                          <span className="font-mono text-xs w-16 shrink-0">{r.label}</span>
+                          <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: total ? `${Math.round((r.count / total) * 100)}%` : '0%' }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-10 text-right shrink-0">{r.count}</span>
+                        </div>
+                      ));
+                    })()}
+                    <div className="text-[10px] font-mono text-muted-foreground pt-1 border-t border-foreground/20">Last 30 days</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Top pages */}
+          {visitorStats?.pages && visitorStats.pages.length > 0 && (
+            <div className="border border-foreground">
+              <div className="border-b border-foreground px-3 py-2 flex items-center gap-2">
+                <FileText className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">TOP PAGES — 30 DAYS</span>
+              </div>
+              <div className="p-3 space-y-2">
+                {(() => {
+                  const top = visitorStats.pages![0]?.count ?? 1;
+                  return visitorStats.pages!.map(r => (
+                    <div key={r.path} className="flex items-center gap-3" data-testid={`row-mod-page-${r.path.replace(/\//g, '-')}`}>
+                      <span className="font-mono text-xs w-28 shrink-0 truncate">{r.path || '/'}</span>
+                      <div className="flex-1 h-2 bg-muted rounded-none overflow-hidden">
+                        <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / top) * 100)}%` }} />
+                      </div>
+                      <span className="font-mono text-xs text-muted-foreground w-10 text-right shrink-0">{r.count}</span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+          )}
+        </>)}
 
         <div className="flex border border-border overflow-x-auto">
           {(([
