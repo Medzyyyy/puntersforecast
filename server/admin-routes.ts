@@ -416,13 +416,20 @@ export function registerAdminRoutes(app: Express) {
       const user = await storage.getUser(id);
       if (!user) return res.status(404).json({ error: "User not found" });
 
-      const updatedUser = await storage.updateUser(id, { isModerator: !user.isModerator });
-      logAdminAction({ performedBy: req.adminUser.id, actionType: "TOGGLE_MODERATOR", targetUserId: id, detail: updatedUser?.isModerator ? "granted" : "revoked" });
+      const grantingModerator = !user.isModerator;
+      // Roles are mutually exclusive: granting moderator must clear analyst flag
+      const updatePayload: { isModerator: boolean; isAnalyst?: boolean } = { isModerator: grantingModerator };
+      if (grantingModerator && user.isAnalyst) {
+        updatePayload.isAnalyst = false;
+      }
+
+      const updatedUser = await storage.updateUser(id, updatePayload);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "TOGGLE_MODERATOR", targetUserId: id, detail: grantingModerator ? "granted" : "revoked" });
 
       res.json({
         success: true,
         user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
-        message: updatedUser?.isModerator ? "Moderator role granted" : "Moderator role revoked",
+        message: grantingModerator ? "Moderator role granted" : "Moderator role revoked",
       });
     } catch (error) {
       console.error("Error toggling moderator:", error);
