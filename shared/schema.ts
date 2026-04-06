@@ -1694,6 +1694,9 @@ export const staffMatchIntel = pgTable("staff_match_intel", {
   awayLineup: jsonb("away_lineup").default([]).notNull(),
   // Extra context note (optional)
   notes: text("notes"),
+  // Market lines manually entered by analysts (especially for AFL/NFL/MLB where odds API is unavailable)
+  lineSpread: real("line_spread"),  // Home-team perspective: negative = home favored (e.g. -4.5)
+  lineTotal: real("line_total"),    // Over/Under total line (e.g. 220.5)
   status: varchar("status", { length: 20 }).notNull().default("draft"), // pending | draft | submitted | expired
 });
 

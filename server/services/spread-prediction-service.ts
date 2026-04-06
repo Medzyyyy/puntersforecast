@@ -1,5 +1,5 @@
 import { db } from "../db";
-import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, type SpreadPrediction } from "@shared/schema";
+import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, staffMatchIntel, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getNBARecentMatches } from "./espn-team-stats";
@@ -1165,12 +1165,13 @@ export async function createSpreadPrediction(
 
     // Fetch market odds to get the total line for proper O/U grading
     let marketTotalLine: number | null = null;
+    let marketSpreadLine: number | null = null;
     let aiTotalPick: string | null = null;
     
     try {
-      const sport = league === 'NBA' ? 'basketball_nba' : league === 'EPL' ? 'soccer_epl' : null;
-      if (sport) {
-        const odds = await getOddsForMatch(sport, homeTeamName, awayTeamName);
+      const oddsApiSport = league === 'NBA' ? 'basketball_nba' : league === 'EPL' ? 'soccer_epl' : null;
+      if (oddsApiSport) {
+        const odds = await getOddsForMatch(oddsApiSport, homeTeamName, awayTeamName);
         if (odds && odds.bookmakers.length > 0) {
           const bookmaker = odds.bookmakers[0];
           const totalsMarket = bookmaker.markets.find(m => m.key === 'totals');
@@ -1178,21 +1179,54 @@ export async function createSpreadPrediction(
             const overOutcome = totalsMarket.outcomes.find(o => o.name === 'Over');
             if (overOutcome && overOutcome.point !== undefined) {
               marketTotalLine = overOutcome.point;
-              // Determine AI's pick: OVER if AI total > market line, UNDER if less
-              if (scores.total > marketTotalLine) {
-                aiTotalPick = 'OVER';
-              } else if (scores.total < marketTotalLine) {
-                aiTotalPick = 'UNDER';
-              } else {
-                aiTotalPick = null; // Exactly on the line - no pick
-              }
-              console.log(`[SPREAD-PREDICT] Market total line: ${marketTotalLine}, AI predicted: ${scores.total}, AI pick: ${aiTotalPick}`);
+            }
+          }
+          const spreadsMarket = bookmaker.markets.find(m => m.key === 'spreads');
+          if (spreadsMarket) {
+            const homeOutcome = spreadsMarket.outcomes.find(o => o.name === homeTeamName);
+            if (homeOutcome && homeOutcome.point !== undefined) {
+              marketSpreadLine = homeOutcome.point;
             }
           }
         }
       }
     } catch (oddsError) {
       console.log(`[SPREAD-PREDICT] Could not fetch market odds for O/U comparison:`, oddsError);
+    }
+
+    // Fallback: use staff-entered market lines if odds API didn't provide them
+    if (!marketTotalLine || !marketSpreadLine) {
+      try {
+        const [intel] = await db
+          .select({ lineTotal: staffMatchIntel.lineTotal, lineSpread: staffMatchIntel.lineSpread })
+          .from(staffMatchIntel)
+          .where(eq(staffMatchIntel.matchId, matchId))
+          .limit(1);
+        if (intel) {
+          if (!marketTotalLine && intel.lineTotal != null) {
+            marketTotalLine = intel.lineTotal;
+            console.log(`[SPREAD-PREDICT] Using staff-entered total line: ${marketTotalLine}`);
+          }
+          if (!marketSpreadLine && intel.lineSpread != null) {
+            marketSpreadLine = intel.lineSpread;
+            console.log(`[SPREAD-PREDICT] Using staff-entered spread line: ${marketSpreadLine}`);
+          }
+        }
+      } catch (staffErr) {
+        console.log(`[SPREAD-PREDICT] Could not fetch staff intel for market lines:`, staffErr);
+      }
+    }
+
+    // Determine AI's O/U pick against market total line
+    if (marketTotalLine != null) {
+      if (scores.total > marketTotalLine) {
+        aiTotalPick = 'OVER';
+      } else if (scores.total < marketTotalLine) {
+        aiTotalPick = 'UNDER';
+      } else {
+        aiTotalPick = null;
+      }
+      console.log(`[SPREAD-PREDICT] Market total line: ${marketTotalLine}, AI predicted: ${scores.total}, AI pick: ${aiTotalPick}`);
     }
 
     const [prediction] = await db
@@ -1682,16 +1716,52 @@ export async function autoGradeSpreadPrediction(matchId: string): Promise<void> 
       
       console.log(`[SPREAD-GRADE] Totals: Market=${marketLine}, Actual=${actualTotal}, AI Pick=${aiPick}, Result=${totalResult}`);
     } else {
-      // No market data - just record direction without win/loss (legacy behavior)
-      // Mark as direction only, not as win/loss
-      if (actualTotal > prediction.predictedTotal) {
-        totalResult = 'OVER_WON'; // Game went over AI's prediction (not a real "win")
-      } else if (actualTotal < prediction.predictedTotal) {
-        totalResult = 'UNDER_WON'; // Game went under AI's prediction (not a real "win")
-      } else {
-        totalResult = 'PUSH';
+      // No market data stored on the prediction — check if staff entered lines
+      let staffTotalLine: number | null = null;
+      let staffAiTotalPick: string | null = null;
+      try {
+        const [intel] = await db
+          .select({ lineTotal: staffMatchIntel.lineTotal })
+          .from(staffMatchIntel)
+          .where(eq(staffMatchIntel.matchId, matchId))
+          .limit(1);
+        if (intel && intel.lineTotal != null) {
+          staffTotalLine = intel.lineTotal;
+          if (prediction.predictedTotal > staffTotalLine) {
+            staffAiTotalPick = 'OVER';
+          } else if (prediction.predictedTotal < staffTotalLine) {
+            staffAiTotalPick = 'UNDER';
+          }
+          console.log(`[SPREAD-GRADE] Using staff-entered total line: ${staffTotalLine}, implied pick: ${staffAiTotalPick}`);
+        }
+      } catch (staffErr) {
+        console.log(`[SPREAD-GRADE] Could not fetch staff intel:`, staffErr);
       }
-      console.log(`[SPREAD-GRADE] Totals (no market line): Actual=${actualTotal}, Pred=${prediction.predictedTotal}, Direction=${totalResult}`);
+
+      if (staffTotalLine != null && staffAiTotalPick) {
+        if (actualTotal > staffTotalLine) {
+          totalResult = staffAiTotalPick === 'OVER' ? 'OVER_WON' : 'UNDER_LOST';
+        } else if (actualTotal < staffTotalLine) {
+          totalResult = staffAiTotalPick === 'UNDER' ? 'UNDER_WON' : 'OVER_LOST';
+        } else {
+          totalResult = 'PUSH';
+        }
+        console.log(`[SPREAD-GRADE] Totals (staff line): Market=${staffTotalLine}, Actual=${actualTotal}, AI Pick=${staffAiTotalPick}, Result=${totalResult}`);
+        // Persist market line onto the prediction record for future reference
+        await db.update(spreadPredictions)
+          .set({ marketTotalLine: staffTotalLine, aiTotalPick: staffAiTotalPick })
+          .where(eq(spreadPredictions.id, prediction.id));
+      } else {
+        // No market data at all - just record direction without win/loss (legacy behavior)
+        if (actualTotal > prediction.predictedTotal) {
+          totalResult = 'OVER_WON';
+        } else if (actualTotal < prediction.predictedTotal) {
+          totalResult = 'UNDER_WON';
+        } else {
+          totalResult = 'PUSH';
+        }
+        console.log(`[SPREAD-GRADE] Totals (no market line): Actual=${actualTotal}, Pred=${prediction.predictedTotal}, Direction=${totalResult}`);
+      }
     }
 
     // Calculate errors for ML learning

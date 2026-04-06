@@ -216,6 +216,8 @@ export function registerStaffRoutes(app: Express) {
     homeLineup: z.array(z.string()).default([]),
     awayLineup: z.array(z.string()).default([]),
     notes: z.string().optional(),
+    lineSpread: z.number().nullable().optional(),
+    lineTotal: z.number().nullable().optional(),
     status: z.enum(["draft", "submitted"]).default("draft"),
   });
 
@@ -242,6 +244,8 @@ export function registerStaffRoutes(app: Express) {
             homeLineup: JSON.parse(JSON.stringify(body.homeLineup)),
             awayLineup: JSON.parse(JSON.stringify(body.awayLineup)),
             notes: body.notes,
+            lineSpread: body.lineSpread ?? null,
+            lineTotal: body.lineTotal ?? null,
             status: body.status,
             updatedAt: new Date(),
           })
@@ -261,6 +265,8 @@ export function registerStaffRoutes(app: Express) {
             homeLineup: JSON.parse(JSON.stringify(body.homeLineup)),
             awayLineup: JSON.parse(JSON.stringify(body.awayLineup)),
             notes: body.notes,
+            lineSpread: body.lineSpread ?? null,
+            lineTotal: body.lineTotal ?? null,
             status: body.status,
           })
           .returning();

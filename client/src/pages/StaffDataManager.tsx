@@ -109,6 +109,8 @@ interface StaffIntel {
   homeLineup: string[];
   awayLineup: string[];
   notes?: string;
+  lineSpread?: number | null;
+  lineTotal?: number | null;
   status: string;
 }
 
@@ -297,6 +299,8 @@ function IntelForm({
   const [homeLineup, setHomeLineup] = useState<string[]>(intel?.homeLineup ?? []);
   const [awayLineup, setAwayLineup] = useState<string[]>(intel?.awayLineup ?? []);
   const [notes, setNotes] = useState(intel?.notes ?? "");
+  const [lineSpread, setLineSpread] = useState<string>(intel?.lineSpread != null ? String(intel.lineSpread) : "");
+  const [lineTotal, setLineTotal] = useState<string>(intel?.lineTotal != null ? String(intel.lineTotal) : "");
 
   // When intel loads, populate state (only once on first load)
   const [initialized, setInitialized] = useState(false);
@@ -307,6 +311,8 @@ function IntelForm({
       setHomeLineup(intel.homeLineup);
       setAwayLineup(intel.awayLineup);
       setNotes(intel.notes ?? "");
+      setLineSpread(intel.lineSpread != null ? String(intel.lineSpread) : "");
+      setLineTotal(intel.lineTotal != null ? String(intel.lineTotal) : "");
       setInitialized(true);
     }
   }, [intel, initialized]);
@@ -321,6 +327,8 @@ function IntelForm({
         homeLineup,
         awayLineup,
         notes,
+        lineSpread: lineSpread !== "" ? parseFloat(lineSpread) : null,
+        lineTotal: lineTotal !== "" ? parseFloat(lineTotal) : null,
         status,
       });
       if (!res.ok) {
@@ -357,6 +365,44 @@ function IntelForm({
         {intel?.status === "submitted" && (
           <Badge className="bg-green-600 text-white font-mono no-default-hover-elevate">SUBMITTED</Badge>
         )}
+      </div>
+
+      {/* MARKET LINES */}
+      <div className="border border-border rounded-md p-4 space-y-3">
+        <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Market Lines</div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-1">
+            <label className="font-mono text-xs text-muted-foreground block">
+              Spread (home perspective)
+            </label>
+            <Input
+              type="number"
+              step="0.5"
+              value={lineSpread}
+              onChange={(e) => setLineSpread(e.target.value)}
+              placeholder="e.g. -4.5"
+              className="font-mono text-sm h-8"
+              data-testid="input-line-spread"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-mono text-xs text-muted-foreground block">
+              Total O/U
+            </label>
+            <Input
+              type="number"
+              step="0.5"
+              value={lineTotal}
+              onChange={(e) => setLineTotal(e.target.value)}
+              placeholder="e.g. 220.5"
+              className="font-mono text-sm h-8"
+              data-testid="input-line-total"
+            />
+          </div>
+        </div>
+        <div className="font-mono text-[11px] text-muted-foreground">
+          Spread convention: negative = home favoured (e.g. <span className="text-foreground">-4.5</span> means home team favoured by 4.5). These values feed the ML prediction system.
+        </div>
       </div>
 
       {/* HOME INJURIES */}
