@@ -5,16 +5,18 @@ import { useAuth } from "@/hooks/useAuth";
 interface RoleContextValue {
   role: PostAsRole;
   setRole: (role: PostAsRole) => void;
+  isAnalyst: boolean;
 }
 
 const RoleContext = createContext<RoleContextValue>({
   role: "self",
   setRole: () => {},
+  isAnalyst: false,
 });
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<PostAsRole>("self");
-  const { user, isAdmin, isModerator } = useAuth();
+  const { user, isAdmin, isModerator, isAnalyst } = useAuth();
 
   useEffect(() => {
     if (!user) {
@@ -39,7 +41,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <RoleContext.Provider value={{ role, setRole }}>
+    <RoleContext.Provider value={{ role, setRole, isAnalyst }}>
       {children}
     </RoleContext.Provider>
   );

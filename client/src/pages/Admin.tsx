@@ -116,12 +116,14 @@ export default function Admin() {
 
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
     queryKey: ['/api/admin/users'],
+    enabled: currentUserIsAdmin,
   });
   
   const users = usersResponse?.users;
 
   const { data: stats } = useQuery<SystemStats>({
     queryKey: ['/api/admin/stats'],
+    enabled: currentUserIsAdmin,
   });
 
   const { onlineCount: wsOnlineCount } = useWebSocket();
@@ -129,6 +131,7 @@ export default function Admin() {
   const { data: onlineData } = useQuery<{ count: number }>({
     queryKey: ['/api/admin/stats/online'],
     refetchInterval: 30000,
+    enabled: currentUserIsAdmin,
   });
 
   // Use WS value when available (including valid 0), fall back to REST poll
@@ -137,12 +140,14 @@ export default function Admin() {
   const { data: installStats } = useQuery<InstallStats>({
     queryKey: ['/api/admin/stats/installs'],
     refetchInterval: 60000,
+    enabled: currentUserIsAdmin,
   });
 
   const { data: visitorStats } = useQuery<VisitorStats>({
     queryKey: ['/api/admin/stats/visitors'],
     refetchInterval: 60000,
     staleTime: 5 * 60 * 1000,
+    enabled: currentUserIsAdmin,
   });
 
   const { data: recentSignups, isLoading: signupsLoading } = useQuery<RecentSignup[]>({
@@ -152,7 +157,7 @@ export default function Admin() {
       if (!res.ok) throw new Error('Failed');
       return res.json();
     },
-    enabled: !!signupPeriod,
+    enabled: currentUserIsAdmin && !!signupPeriod,
     staleTime: 2 * 60 * 1000,
   });
 
@@ -175,6 +180,7 @@ export default function Admin() {
   }
   const { data: roleHierarchy } = useQuery<{ staff: StaffMember[] }>({
     queryKey: ['/api/admin/role-hierarchy'],
+    enabled: currentUserIsAdmin,
   });
 
   const grantPremiumMutation = useMutation({

@@ -431,10 +431,18 @@ export function registerAdminRoutes(app: Express) {
   });
 
   /**
-   * PATCH /api/admin/users/:id/toggle-analyst - Toggle analyst role (admin only)
+   * PATCH /api/admin/users/:id/toggle-analyst - Toggle analyst role (admin or super admin)
    */
-  app.patch("/api/admin/users/:id/toggle-analyst", isAuthenticated, requireAdmin, async (req: any, res) => {
+  app.patch("/api/admin/users/:id/toggle-analyst", isAuthenticated, async (req: any, res) => {
     try {
+      const callerUserId = req.session?.userId;
+      if (!callerUserId) return res.status(401).json({ error: "Authentication required" });
+      const callerUser = await storage.getUser(callerUserId);
+      if (!callerUser) return res.status(401).json({ error: "User not found" });
+      if (!callerUser.isAdmin && !callerUser.isSuperAdmin) {
+        return res.status(403).json({ error: "Admin or super admin access required" });
+      }
+
       const { id } = req.params;
       const user = await storage.getUser(id);
       if (!user) return res.status(404).json({ error: "User not found" });
@@ -442,7 +450,7 @@ export function registerAdminRoutes(app: Express) {
       if (user.isAdmin) return res.status(403).json({ error: "Cannot assign analyst role to an admin" });
 
       const updatedUser = await storage.updateUser(id, { isAnalyst: !user.isAnalyst });
-      logAdminAction({ performedBy: req.adminUser.id, actionType: "TOGGLE_ANALYST", targetUserId: id, detail: updatedUser?.isAnalyst ? "granted" : "revoked" });
+      logAdminAction({ performedBy: callerUser.id, actionType: "TOGGLE_ANALYST", targetUserId: id, detail: updatedUser?.isAnalyst ? "granted" : "revoked" });
 
       res.json({
         success: true,

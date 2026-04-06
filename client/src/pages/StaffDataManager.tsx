@@ -859,11 +859,13 @@ export default function StaffDataManager() {
 
         {/* Tabs */}
         <div className="border-b border-border flex">
-          {[
-            { key: "pre-match", label: "Pre-Match Intel", icon: ClipboardList },
-            { key: "completed", label: "Completed Games", icon: CheckSquare },
-            { key: "audit", label: "Audit Log", icon: Activity },
-          ].map(({ key, label, icon: Icon }) => (
+          {(
+            [
+              { key: "pre-match" as const, label: "Pre-Match Intel", icon: ClipboardList },
+              { key: "completed" as const, label: "Completed Games", icon: CheckSquare },
+              { key: "audit" as const, label: "Audit Log", icon: Activity },
+            ] satisfies { key: "pre-match" | "completed" | "audit"; label: string; icon: typeof ClipboardList }[]
+          ).map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               className={`flex items-center gap-2 px-4 py-3 font-mono text-xs border-b-2 transition-colors ${
@@ -871,7 +873,7 @@ export default function StaffDataManager() {
                   ? "border-foreground text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
-              onClick={() => setActiveTab(key as any)}
+              onClick={() => setActiveTab(key)}
               data-testid={`tab-${key}`}
             >
               <Icon className="w-3 h-3" />
