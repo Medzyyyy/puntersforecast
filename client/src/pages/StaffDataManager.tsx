@@ -30,7 +30,6 @@ import {
   BookOpen,
   CheckSquare,
   Activity,
-  ChevronDown,
   ChevronRight,
   Plus,
   Trash2,
@@ -41,6 +40,9 @@ import {
   Info,
   ChevronsUpDown,
   Check,
+  RefreshCw,
+  PenLine,
+  AlertTriangle,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -58,11 +60,23 @@ const SPORTS: Sport[] = ["NBA", "EPL", "NFL", "MLB", "AFL"];
 const COMPLETED_SPORTS: Sport[] = ["EPL", "NFL", "MLB", "AFL"];
 const INJURY_STATUSES: InjuryStatus[] = ["Active", "Questionable", "Doubtful", "Out"];
 
+type Tier = "KEY" | "STARTER" | "ROTATION" | "BENCH";
+const TIERS: Tier[] = ["KEY", "STARTER", "ROTATION", "BENCH"];
+const TIER_RATINGS: Record<Tier, number> = { KEY: 9, STARTER: 7, ROTATION: 5, BENCH: 2 };
+function ratingToTier(rating: number | null | undefined): Tier | null {
+  if (rating == null) return null;
+  if (rating >= 8.5) return "KEY";
+  if (rating >= 6) return "STARTER";
+  if (rating >= 4) return "ROTATION";
+  return "BENCH";
+}
+
 interface InjuryEntry {
   playerName: string;
   status: InjuryStatus;
   injuryNote?: string;
   minutesPerGame?: number | null;
+  tier?: Tier | null;
 }
 
 interface UpcomingMatch {
@@ -71,6 +85,8 @@ interface UpcomingMatch {
   league: string;
   startTime: string;
   status: string;
+  homeTeamId: string;
+  awayTeamId: string;
   homeTeamName: string;
   awayTeamName: string;
   hasIntel: boolean;
@@ -98,6 +114,25 @@ interface RosterPlayer {
   playerName: string;
   position: string | null;
   status: string;
+  injuryDescription: string | null;
+  projectedMinutes: number;
+  rating: number | null;
+  matchId: string | null;
+}
+
+interface PlayerImpactJob {
+  id: string;
+  matchId: string;
+  teamId: string;
+  league: string;
+  status: string;
+  teamName: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  startTime: string;
+  completedAt: string | null;
 }
 
 interface StaffIntel {
@@ -216,7 +251,7 @@ function InjuryRowEditor({
   const minutesLabel = sport === "AFL" ? "TOG% (× 120 = min)" : sport === "NFL" ? "Snap %" : "Avg MPG";
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_2fr_1fr_auto] gap-2 items-end border border-border rounded-md p-2">
+    <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr_2fr_1fr_auto] gap-2 items-end border border-border rounded-md p-2">
       <div>
         <label className="font-mono text-xs text-muted-foreground block mb-1">Player Name</label>
         <Input
@@ -236,6 +271,23 @@ function InjuryRowEditor({
           <SelectContent>
             {INJURY_STATUSES.map(s => (
               <SelectItem key={s} value={s}>{s}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <label className="font-mono text-xs text-muted-foreground block mb-1">Tier</label>
+        <Select
+          value={entry.tier ?? "none"}
+          onValueChange={(v) => onChange({ ...entry, tier: v === "none" ? null : v as Tier })}
+        >
+          <SelectTrigger className="font-mono text-xs h-8" data-testid="select-player-tier">
+            <SelectValue placeholder="—" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">—</SelectItem>
+            {TIERS.map(t => (
+              <SelectItem key={t} value={t}>{t}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -275,6 +327,51 @@ function InjuryRowEditor({
   );
 }
 
+// ── Lineup Checkbox Selector ──────────────────────────────────────────────────
+function LineupCheckboxSelector({
+  activePlayers,
+  lineup,
+  onChange,
+  label,
+  testIdPrefix,
+}: {
+  activePlayers: RosterPlayer[];
+  lineup: string[];
+  onChange: (l: string[]) => void;
+  label: string;
+  testIdPrefix: string;
+}) {
+  const toggle = (name: string) =>
+    onChange(lineup.includes(name) ? lineup.filter((n) => n !== name) : [...lineup, name]);
+  return (
+    <div className="space-y-1">
+      <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">{label}</div>
+      <div className="max-h-44 overflow-y-auto border border-border rounded-md p-2 space-y-0.5">
+        {activePlayers.map((p) => (
+          <label
+            key={p.id}
+            className="flex items-center gap-2 cursor-pointer px-1 py-0.5 hover-elevate rounded-md"
+            data-testid={`${testIdPrefix}-${p.id}`}
+          >
+            <div className={`w-4 h-4 border border-border rounded-sm flex items-center justify-center shrink-0 ${lineup.includes(p.playerName) ? "bg-foreground" : "bg-background"}`}>
+              {lineup.includes(p.playerName) && <Check className="w-3 h-3 text-background" />}
+            </div>
+            <span className="font-mono text-sm">{p.playerName}</span>
+            {p.position && <span className="ml-auto font-mono text-xs text-muted-foreground">{p.position}</span>}
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={lineup.includes(p.playerName)}
+              onChange={() => toggle(p.playerName)}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="font-mono text-xs text-muted-foreground">{lineup.length} selected</div>
+    </div>
+  );
+}
+
 // ── Intel Entry Form ─────────────────────────────────────────────────────────
 function IntelForm({
   match,
@@ -292,30 +389,76 @@ function IntelForm({
     },
   });
 
+  const { data: homeRosterData } = useQuery<{ players: RosterPlayer[] }>({
+    queryKey: ["/api/staff/team-players", match.homeTeamId],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/staff/team-players/${match.homeTeamId}`);
+      if (!res.ok) return { players: [] };
+      return res.json();
+    },
+    enabled: !!match.homeTeamId,
+    staleTime: 60_000,
+  });
+
+  const { data: awayRosterData } = useQuery<{ players: RosterPlayer[] }>({
+    queryKey: ["/api/staff/team-players", match.awayTeamId],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/staff/team-players/${match.awayTeamId}`);
+      if (!res.ok) return { players: [] };
+      return res.json();
+    },
+    enabled: !!match.awayTeamId,
+    staleTime: 60_000,
+  });
+
+  const homeRoster = homeRosterData?.players ?? [];
+  const awayRoster = awayRosterData?.players ?? [];
+
   const intel = intelData?.intel;
 
-  const [homeInjuries, setHomeInjuries] = useState<InjuryEntry[]>(intel?.homeInjuries ?? []);
-  const [awayInjuries, setAwayInjuries] = useState<InjuryEntry[]>(intel?.awayInjuries ?? []);
-  const [homeLineup, setHomeLineup] = useState<string[]>(intel?.homeLineup ?? []);
-  const [awayLineup, setAwayLineup] = useState<string[]>(intel?.awayLineup ?? []);
-  const [notes, setNotes] = useState(intel?.notes ?? "");
-  const [lineSpread, setLineSpread] = useState<string>(intel?.lineSpread != null ? String(intel.lineSpread) : "");
-  const [lineTotal, setLineTotal] = useState<string>(intel?.lineTotal != null ? String(intel.lineTotal) : "");
+  const [homeInjuries, setHomeInjuries] = useState<InjuryEntry[]>([]);
+  const [awayInjuries, setAwayInjuries] = useState<InjuryEntry[]>([]);
+  const [homeLineup, setHomeLineup] = useState<string[]>([]);
+  const [awayLineup, setAwayLineup] = useState<string[]>([]);
+  const [notes, setNotes] = useState("");
+  const [lineSpread, setLineSpread] = useState("");
+  const [lineTotal, setLineTotal] = useState("");
 
-  // When intel loads, populate state (only once on first load)
   const [initialized, setInitialized] = useState(false);
+  const [rosterPreloaded, setRosterPreloaded] = useState(false);
+
+  // Phase 1: populate from saved intel once data arrives
   useEffect(() => {
-    if (intel && !initialized) {
-      setHomeInjuries(intel.homeInjuries);
-      setAwayInjuries(intel.awayInjuries);
-      setHomeLineup(intel.homeLineup);
-      setAwayLineup(intel.awayLineup);
-      setNotes(intel.notes ?? "");
-      setLineSpread(intel.lineSpread != null ? String(intel.lineSpread) : "");
-      setLineTotal(intel.lineTotal != null ? String(intel.lineTotal) : "");
+    if (intelData !== undefined && !initialized) {
+      if (intel) {
+        setHomeInjuries((intel.homeInjuries as InjuryEntry[]) ?? []);
+        setAwayInjuries((intel.awayInjuries as InjuryEntry[]) ?? []);
+        setHomeLineup(intel.homeLineup ?? []);
+        setAwayLineup(intel.awayLineup ?? []);
+        setNotes(intel.notes ?? "");
+        setLineSpread(intel.lineSpread != null ? String(intel.lineSpread) : "");
+        setLineTotal(intel.lineTotal != null ? String(intel.lineTotal) : "");
+      }
       setInitialized(true);
     }
-  }, [intel, initialized]);
+  }, [intelData, intel, initialized]);
+
+  // Phase 2: if no intel yet, pre-populate injury list from roster once both load
+  useEffect(() => {
+    if (initialized && !intel && !rosterPreloaded && homeRosterData !== undefined && awayRosterData !== undefined) {
+      const PI_TO_UI: Record<string, InjuryStatus> = { ACTIVE: "Active", QUESTIONABLE: "Questionable", DOUBTFUL: "Doubtful", OUT: "Out" };
+      const toEntry = (p: RosterPlayer): InjuryEntry => ({
+        playerName: p.playerName,
+        status: PI_TO_UI[p.status] ?? "Active",
+        injuryNote: p.injuryDescription ?? undefined,
+        minutesPerGame: p.projectedMinutes || null,
+        tier: ratingToTier(p.rating),
+      });
+      setHomeInjuries(homeRoster.filter(p => p.status !== "ACTIVE").map(toEntry));
+      setAwayInjuries(awayRoster.filter(p => p.status !== "ACTIVE").map(toEntry));
+      setRosterPreloaded(true);
+    }
+  }, [initialized, intel, rosterPreloaded, homeRosterData, awayRosterData, homeRoster, awayRoster]);
 
   const saveMutation = useMutation({
     mutationFn: async (status: "draft" | "submitted") => {
@@ -456,48 +599,68 @@ function IntelForm({
       {/* LINEUP */}
       {showLineup && (
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-              {match.homeTeamName} Starting Lineup
-            </div>
-            {Array.from({ length: lineupDepth }).map((_, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="font-mono text-xs text-muted-foreground w-5">{i + 1}.</span>
-                <Input
-                  value={homeLineup[i] ?? ""}
-                  onChange={(e) => {
-                    const updated = [...homeLineup];
-                    updated[i] = e.target.value;
-                    setHomeLineup(updated);
-                  }}
-                  placeholder={`Player ${i + 1}`}
-                  className="font-mono text-sm h-7 text-xs"
-                  data-testid={`input-home-lineup-${i}`}
-                />
+          {homeRoster.filter(p => p.status === "ACTIVE").length > 0 ? (
+            <LineupCheckboxSelector
+              activePlayers={homeRoster.filter(p => p.status === "ACTIVE")}
+              lineup={homeLineup}
+              onChange={setHomeLineup}
+              label={`${match.homeTeamName} Starting Lineup`}
+              testIdPrefix="checkbox-home-lineup"
+            />
+          ) : (
+            <div className="space-y-2">
+              <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
+                {match.homeTeamName} Starting Lineup
               </div>
-            ))}
-          </div>
-          <div className="space-y-2">
-            <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-              {match.awayTeamName} Starting Lineup
+              {Array.from({ length: lineupDepth }).map((_, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground w-5">{i + 1}.</span>
+                  <Input
+                    value={homeLineup[i] ?? ""}
+                    onChange={(e) => {
+                      const updated = [...homeLineup];
+                      updated[i] = e.target.value;
+                      setHomeLineup(updated);
+                    }}
+                    placeholder={`Player ${i + 1}`}
+                    className="font-mono text-sm h-7 text-xs"
+                    data-testid={`input-home-lineup-${i}`}
+                  />
+                </div>
+              ))}
             </div>
-            {Array.from({ length: lineupDepth }).map((_, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="font-mono text-xs text-muted-foreground w-5">{i + 1}.</span>
-                <Input
-                  value={awayLineup[i] ?? ""}
-                  onChange={(e) => {
-                    const updated = [...awayLineup];
-                    updated[i] = e.target.value;
-                    setAwayLineup(updated);
-                  }}
-                  placeholder={`Player ${i + 1}`}
-                  className="font-mono text-sm h-7 text-xs"
-                  data-testid={`input-away-lineup-${i}`}
-                />
+          )}
+          {awayRoster.filter(p => p.status === "ACTIVE").length > 0 ? (
+            <LineupCheckboxSelector
+              activePlayers={awayRoster.filter(p => p.status === "ACTIVE")}
+              lineup={awayLineup}
+              onChange={setAwayLineup}
+              label={`${match.awayTeamName} Starting Lineup`}
+              testIdPrefix="checkbox-away-lineup"
+            />
+          ) : (
+            <div className="space-y-2">
+              <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
+                {match.awayTeamName} Starting Lineup
               </div>
-            ))}
-          </div>
+              {Array.from({ length: lineupDepth }).map((_, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground w-5">{i + 1}.</span>
+                  <Input
+                    value={awayLineup[i] ?? ""}
+                    onChange={(e) => {
+                      const updated = [...awayLineup];
+                      updated[i] = e.target.value;
+                      setAwayLineup(updated);
+                    }}
+                    placeholder={`Player ${i + 1}`}
+                    className="font-mono text-sm h-7 text-xs"
+                    data-testid={`input-away-lineup-${i}`}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -638,7 +801,7 @@ function PlayerNameCombobox({
 }
 
 // ── Player Stats Form ────────────────────────────────────────────────────────
-function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: () => void }) {
+function PlayerStatsForm({ match, onClose, hideHeader }: { match: CompletedMatch; onClose: () => void; hideHeader?: boolean }) {
   const { toast } = useToast();
   const fields = SPORT_STAT_FIELDS[match.sport] ?? [];
 
@@ -693,11 +856,13 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 flex-wrap">
-        <SportBadge sport={match.sport} />
-        <span className="font-mono text-sm font-bold">{match.homeTeamName} {match.scoreHome} – {match.scoreAway} {match.awayTeamName}</span>
-        <span className="font-mono text-xs text-muted-foreground">{formatMatchTime(match.startTime)}</span>
-      </div>
+      {!hideHeader && (
+        <div className="flex items-center gap-3 flex-wrap">
+          <SportBadge sport={match.sport} />
+          <span className="font-mono text-sm font-bold">{match.homeTeamName} {match.scoreHome} – {match.scoreAway} {match.awayTeamName}</span>
+          <span className="font-mono text-xs text-muted-foreground">{formatMatchTime(match.startTime)}</span>
+        </div>
+      )}
 
       {/* Existing Entries */}
       {existing.length > 0 && (
@@ -792,25 +957,17 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
         </div>
       </div>
 
-      {/* Player Impact link section */}
+      {/* Player Impact status notice */}
       {(match.playerImpactPending > 0 || match.playerImpactCompleted > 0) && (
-        <div className="border border-border rounded-md p-4 space-y-2">
-          <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Player Impact Reviews</div>
-          <div className="font-mono text-sm text-foreground">
+        <div className="flex items-start gap-2 p-3 border border-border rounded-md">
+          <Activity className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+          <div className="font-mono text-xs text-muted-foreground">
             {match.playerImpactPending > 0 ? (
-              <span className="text-amber-600 font-semibold">{match.playerImpactPending} pending</span>
+              <><span className="text-amber-600 font-semibold">{match.playerImpactPending} roster job(s) pending</span> — use the Rosters tab to review.</>
             ) : (
-              <span className="text-green-700 font-semibold">All {match.playerImpactCompleted} reviews complete</span>
+              <span className="text-green-700 font-semibold">All {match.playerImpactCompleted} roster job(s) reviewed.</span>
             )}
-            {" "}— moderators review player ratings and roster updates based on match results.
           </div>
-          <a
-            href="/player-impact"
-            className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
-            data-testid="link-player-impact-from-stats"
-          >
-            Open Player Impact Workflow
-          </a>
         </div>
       )}
 
@@ -839,6 +996,381 @@ function PlayerStatsForm({ match, onClose }: { match: CompletedMatch; onClose: (
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+// ── Roster Team Panel ─────────────────────────────────────────────────────────
+function RosterTeamPanel({
+  teamId,
+  teamName,
+  job,
+  onJobUpdated,
+}: {
+  teamId: string;
+  teamName: string;
+  job: PlayerImpactJob | null;
+  onJobUpdated: () => void;
+}) {
+  const { toast } = useToast();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [addMode, setAddMode] = useState(false);
+  const [newPlayerName, setNewPlayerName] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [editState, setEditState] = useState<{ status: string; injuryDescription: string; tier: Tier | null } | null>(null);
+
+  const { data: rosterData, refetch: refetchRoster } = useQuery<{ players: RosterPlayer[] }>({
+    queryKey: ["/api/staff/team-players", teamId],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/staff/team-players/${teamId}`);
+      if (!res.ok) return { players: [] };
+      return res.json();
+    },
+    enabled: !!teamId,
+    staleTime: 30_000,
+  });
+
+  const roster = rosterData?.players ?? [];
+
+  const PI_STATUS_LABELS: Record<string, string> = { ACTIVE: "Active", QUESTIONABLE: "Questionable", DOUBTFUL: "Doubtful", OUT: "Out" };
+  const STATUS_COLORS: Record<string, string> = {
+    ACTIVE: "bg-green-600 text-white",
+    QUESTIONABLE: "bg-amber-600 text-white",
+    DOUBTFUL: "bg-orange-600 text-white",
+    OUT: "bg-red-700 text-white",
+  };
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: object }) => {
+      const res = await apiRequest("PUT", `/api/mod/player-impact/${id}`, { ...data, jobId: job?.id });
+      if (!res.ok) throw new Error("Failed to update");
+    },
+    onSuccess: () => {
+      refetchRoster();
+      queryClient.invalidateQueries({ queryKey: ["/api/staff/completed-matches"] });
+      setEditingId(null);
+      toast({ title: "Player updated" });
+    },
+    onError: () => toast({ title: "Failed to update player", variant: "destructive" }),
+  });
+
+  const addMutation = useMutation({
+    mutationFn: async (playerName: string) => {
+      const res = await apiRequest("POST", "/api/mod/player-impact", {
+        teamId,
+        playerName: playerName.trim(),
+        status: "ACTIVE",
+        jobId: job?.id,
+      });
+      if (!res.ok) throw new Error("Failed to add");
+    },
+    onSuccess: () => {
+      refetchRoster();
+      setAddMode(false);
+      setNewPlayerName("");
+      toast({ title: "Player added" });
+    },
+    onError: () => toast({ title: "Failed to add player", variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("DELETE", `/api/mod/player-impact/${id}`, { jobId: job?.id });
+      if (!res.ok) throw new Error("Failed to delete");
+    },
+    onSuccess: () => {
+      refetchRoster();
+      setDeleteTarget(null);
+      toast({ title: "Player removed" });
+    },
+    onError: () => toast({ title: "Failed to remove player", variant: "destructive" }),
+  });
+
+  const bulkResetMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/mod/player-impact-bulk-reset", { teamId, jobId: job?.id });
+      if (!res.ok) throw new Error("Failed to reset");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      refetchRoster();
+      toast({ title: `Reset ${data.resetCount} player(s) to Active` });
+    },
+    onError: () => toast({ title: "Failed to reset", variant: "destructive" }),
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/mod/player-impact-jobs/${job?.id}/complete`, {});
+      if (!res.ok) throw new Error("Failed to complete");
+    },
+    onSuccess: () => {
+      onJobUpdated();
+      toast({ title: "Job marked complete" });
+    },
+    onError: () => toast({ title: "Failed to complete job", variant: "destructive" }),
+  });
+
+  function startEdit(p: RosterPlayer) {
+    setEditingId(p.id);
+    setEditState({ status: p.status, injuryDescription: p.injuryDescription ?? "", tier: ratingToTier(p.rating) });
+  }
+
+  function saveEdit(p: RosterPlayer) {
+    if (!editState) return;
+    updateMutation.mutate({
+      id: p.id,
+      data: {
+        status: editState.status,
+        injuryDescription: editState.injuryDescription || null,
+        rating: editState.tier ? TIER_RATINGS[editState.tier] : null,
+      },
+    });
+  }
+
+  const nonActive = roster.filter(p => p.status !== "ACTIVE");
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="font-mono text-xs font-semibold tracking-widest uppercase">{teamName}</div>
+        <div className="flex items-center gap-1.5">
+          {job ? (
+            <Badge
+              className={`font-mono text-xs no-default-hover-elevate ${job.status === "COMPLETED" ? "bg-green-700 text-white" : "bg-amber-600 text-white"}`}
+              data-testid={`badge-job-status-${teamId}`}
+            >
+              {job.status}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="font-mono text-xs no-default-hover-elevate">NO JOB</Badge>
+          )}
+        </div>
+      </div>
+
+      {roster.length === 0 ? (
+        <div className="font-mono text-xs text-muted-foreground italic">No roster data yet.</div>
+      ) : (
+        <div className="space-y-1">
+          {roster.map((p) => (
+            <div key={p.id} className="border border-border rounded-md p-2" data-testid={`row-roster-player-${p.id}`}>
+              {editingId === p.id && editState ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Select value={editState.status} onValueChange={(v) => setEditState(s => s ? { ...s, status: v } : s)}>
+                      <SelectTrigger className="font-mono text-xs h-8" data-testid={`select-edit-status-${p.id}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {["ACTIVE", "QUESTIONABLE", "DOUBTFUL", "OUT"].map(s => (
+                          <SelectItem key={s} value={s}>{PI_STATUS_LABELS[s]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select
+                      value={editState.tier ?? "none"}
+                      onValueChange={(v) => setEditState(s => s ? { ...s, tier: v === "none" ? null : v as Tier } : s)}
+                    >
+                      <SelectTrigger className="font-mono text-xs h-8" data-testid={`select-edit-tier-${p.id}`}>
+                        <SelectValue placeholder="Tier" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">— Tier —</SelectItem>
+                        {TIERS.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Input
+                    value={editState.injuryDescription}
+                    onChange={(e) => setEditState(s => s ? { ...s, injuryDescription: e.target.value } : s)}
+                    placeholder="Injury note"
+                    className="font-mono text-xs h-8"
+                    data-testid={`input-edit-injury-${p.id}`}
+                  />
+                  <div className="flex gap-1.5 justify-end">
+                    <Button size="sm" variant="outline" onClick={() => setEditingId(null)} data-testid={`button-cancel-edit-${p.id}`}>Cancel</Button>
+                    <Button size="sm" onClick={() => saveEdit(p)} disabled={updateMutation.isPending} data-testid={`button-save-edit-${p.id}`}>
+                      <Save className="w-3 h-3 mr-1" />Save
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge className={`font-mono text-xs shrink-0 no-default-hover-elevate ${STATUS_COLORS[p.status] ?? "bg-muted"}`}>
+                    {PI_STATUS_LABELS[p.status] ?? p.status}
+                  </Badge>
+                  {ratingToTier(p.rating) && (
+                    <Badge variant="outline" className="font-mono text-xs shrink-0 no-default-hover-elevate">
+                      {ratingToTier(p.rating)}
+                    </Badge>
+                  )}
+                  <span className="font-mono text-sm flex-1 min-w-0">{p.playerName}</span>
+                  {p.injuryDescription && (
+                    <span className="font-mono text-xs text-muted-foreground truncate max-w-[120px]">{p.injuryDescription}</span>
+                  )}
+                  <div className="flex items-center gap-1 ml-auto">
+                    <Button size="icon" variant="ghost" onClick={() => startEdit(p)} data-testid={`button-edit-player-${p.id}`}>
+                      <PenLine className="w-3 h-3" />
+                    </Button>
+                    <Button size="icon" variant="ghost" onClick={() => setDeleteTarget(p.id)} data-testid={`button-delete-player-${p.id}`}>
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add player */}
+      {addMode ? (
+        <div className="flex gap-2">
+          <Input
+            value={newPlayerName}
+            onChange={(e) => setNewPlayerName(e.target.value)}
+            placeholder="Player name"
+            className="font-mono text-sm h-8 flex-1"
+            data-testid={`input-add-player-${teamId}`}
+            onKeyDown={(e) => e.key === "Enter" && newPlayerName.trim() && addMutation.mutate(newPlayerName)}
+          />
+          <Button size="sm" onClick={() => newPlayerName.trim() && addMutation.mutate(newPlayerName)} disabled={addMutation.isPending} data-testid={`button-confirm-add-player-${teamId}`}>
+            Add
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => { setAddMode(false); setNewPlayerName(""); }}>
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
+      ) : (
+        <Button size="sm" variant="outline" onClick={() => setAddMode(true)} data-testid={`button-add-player-${teamId}`}>
+          <Plus className="w-3 h-3 mr-1" />Add Player
+        </Button>
+      )}
+
+      {/* Action buttons */}
+      <div className="flex gap-2 pt-1 border-t border-border">
+        {nonActive.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => bulkResetMutation.mutate()}
+            disabled={bulkResetMutation.isPending}
+            data-testid={`button-bulk-reset-${teamId}`}
+          >
+            <RefreshCw className="w-3 h-3 mr-1" />Reset All to Active
+          </Button>
+        )}
+        {job?.status === "PENDING" && (
+          <Button
+            size="sm"
+            onClick={() => completeMutation.mutate()}
+            disabled={completeMutation.isPending}
+            data-testid={`button-complete-job-${job.id}`}
+          >
+            <CheckSquare className="w-3 h-3 mr-1" />Mark Complete
+          </Button>
+        )}
+      </div>
+
+      {/* Delete confirm */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-mono">Remove Player?</AlertDialogTitle>
+            <AlertDialogDescription className="font-mono text-sm">
+              This removes the player from the roster. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget)}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// ── Roster Panel for Match ────────────────────────────────────────────────────
+function RosterPanelForMatch({ match }: { match: CompletedMatch }) {
+  const { data: jobsData, refetch: refetchJobs } = useQuery<{ pending: PlayerImpactJob[]; completed: PlayerImpactJob[] }>({
+    queryKey: ["/api/mod/player-impact-jobs-by-match", match.id],
+    queryFn: async () => {
+      const [pendingRes, completedRes] = await Promise.all([
+        apiRequest("GET", `/api/mod/player-impact-jobs?matchId=${match.id}&status=PENDING`),
+        apiRequest("GET", `/api/mod/player-impact-jobs?matchId=${match.id}&status=COMPLETED`),
+      ]);
+      const pd = pendingRes.ok ? await pendingRes.json() : { jobs: [] };
+      const cd = completedRes.ok ? await completedRes.json() : { jobs: [] };
+      return { pending: pd.jobs ?? [], completed: cd.jobs ?? [] };
+    },
+  });
+
+  const allJobs = [...(jobsData?.pending ?? []), ...(jobsData?.completed ?? [])];
+  const homeJob = allJobs.find(j => j.teamId === match.homeTeamId) ?? null;
+  const awayJob = allJobs.find(j => j.teamId === match.awayTeamId) ?? null;
+
+  return (
+    <div className="space-y-4">
+      <div className="font-mono text-xs text-muted-foreground">
+        Edit player statuses and tiers post-match. Mark jobs complete when done.
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <RosterTeamPanel
+          teamId={match.homeTeamId}
+          teamName={match.homeTeamName}
+          job={homeJob}
+          onJobUpdated={refetchJobs}
+        />
+        <div className="hidden md:block w-px bg-border" />
+        <RosterTeamPanel
+          teamId={match.awayTeamId}
+          teamName={match.awayTeamName}
+          job={awayJob}
+          onJobUpdated={refetchJobs}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ── Completed Game Panel (tabbed: Rosters + Stats) ────────────────────────────
+function CompletedGamePanel({ match, onClose }: { match: CompletedMatch; onClose: () => void }) {
+  const [activeTab, setActiveTab] = useState<"rosters" | "stats">("rosters");
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <SportBadge sport={match.sport} />
+        <span className="font-mono text-sm font-bold">
+          {match.homeTeamName} {match.scoreHome} – {match.scoreAway} {match.awayTeamName}
+        </span>
+        <span className="font-mono text-xs text-muted-foreground">{formatMatchTime(match.startTime)}</span>
+      </div>
+
+      <div className="flex border-b border-border">
+        {([
+          { key: "rosters" as const, label: "Rosters", icon: UserCheck },
+          { key: "stats" as const, label: "Player Stats", icon: Activity },
+        ]).map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            className={`flex items-center gap-1.5 px-4 py-2.5 font-mono text-xs border-b-2 transition-colors ${
+              activeTab === key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+            onClick={() => setActiveTab(key)}
+            data-testid={`tab-completed-${key}`}
+          >
+            <Icon className="w-3 h-3" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "rosters" && <RosterPanelForMatch match={match} />}
+      {activeTab === "stats" && (
+        <PlayerStatsForm match={match} onClose={onClose} hideHeader />
+      )}
     </div>
   );
 }
@@ -990,6 +1522,17 @@ export default function StaffDataManager() {
     enabled: canAccess && activeTab === "completed",
   });
 
+  const { data: todoData } = useQuery<{ upcomingNeedingIntel: number; completedNeedingRoster: number }>({
+    queryKey: ["/api/staff/todo-summary"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/staff/todo-summary");
+      if (!res.ok) return { upcomingNeedingIntel: 0, completedNeedingRoster: 0 };
+      return res.json();
+    },
+    enabled: canAccess,
+    refetchInterval: 120_000,
+  });
+
   if (isLoading) {
     return (
       <div className="p-8 text-center font-mono text-muted-foreground">Loading...</div>
@@ -1046,6 +1589,36 @@ export default function StaffDataManager() {
             )}
           </div>
         </div>
+
+        {/* Todo Summary Strip */}
+        {todoData && (todoData.upcomingNeedingIntel > 0 || todoData.completedNeedingRoster > 0) && (
+          <div className="border-b border-border px-4 py-2 flex items-center gap-3 flex-wrap bg-amber-600/5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="flex items-center gap-3 flex-wrap">
+              {todoData.upcomingNeedingIntel > 0 && (
+                <button
+                  className="font-mono text-xs text-amber-700 hover:underline"
+                  onClick={() => setActiveTab("pre-match")}
+                  data-testid="link-todo-upcoming"
+                >
+                  {todoData.upcomingNeedingIntel} upcoming {todoData.upcomingNeedingIntel === 1 ? "match" : "matches"} need intel
+                </button>
+              )}
+              {todoData.upcomingNeedingIntel > 0 && todoData.completedNeedingRoster > 0 && (
+                <span className="font-mono text-xs text-muted-foreground">·</span>
+              )}
+              {todoData.completedNeedingRoster > 0 && (
+                <button
+                  className="font-mono text-xs text-amber-700 hover:underline"
+                  onClick={() => setActiveTab("completed")}
+                  data-testid="link-todo-completed"
+                >
+                  {todoData.completedNeedingRoster} completed {todoData.completedNeedingRoster === 1 ? "match" : "matches"} need roster review
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="border-b border-border flex">
@@ -1219,14 +1792,14 @@ export default function StaffDataManager() {
         </DialogContent>
       </Dialog>
 
-      {/* Player Stats Dialog */}
+      {/* Completed Game Dialog */}
       <Dialog open={!!selectedCompleted} onOpenChange={(open) => !open && setSelectedCompleted(null)}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="font-mono">Player Stats Entry</DialogTitle>
+            <DialogTitle className="font-mono">Completed Game</DialogTitle>
           </DialogHeader>
           {selectedCompleted && (
-            <PlayerStatsForm
+            <CompletedGamePanel
               match={selectedCompleted}
               onClose={() => setSelectedCompleted(null)}
             />

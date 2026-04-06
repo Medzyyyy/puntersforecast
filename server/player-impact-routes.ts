@@ -10,14 +10,14 @@ import {
   users,
   staffPlayerStats,
 } from "@shared/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
 
-async function requireModOrAdmin(req: any, res: any, next: any) {
+async function requireAnalystOrMod(req: any, res: any, next: any) {
   const userId = req.session?.userId;
   if (!userId) return res.status(401).json({ error: "Not authenticated" });
   const user = await storage.getUser(userId);
   if (!user) return res.status(401).json({ error: "User not found" });
-  if (!user.isSuperAdmin && !user.isAdmin && !user.isModerator) {
+  if (!user.isSuperAdmin && !user.isAdmin && !user.isModerator && !user.isAnalyst) {
     return res.status(403).json({ error: "Access denied" });
   }
   req.staffUser = user;
@@ -26,12 +26,18 @@ async function requireModOrAdmin(req: any, res: any, next: any) {
 
 export function registerPlayerImpactRoutes(app: Express) {
   // ── Jobs list ──────────────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact-jobs", requireModOrAdmin, async (req: any, res: any) => {
+  app.get("/api/mod/player-impact-jobs", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const status = (req.query.status as string) || "PENDING";
+      const matchId = req.query.matchId as string | undefined;
       const page = Math.max(1, parseInt((req.query.page as string) || "1", 10));
       const limit = 40;
       const offset = (page - 1) * limit;
+
+      const baseWhere = and(
+        eq(playerImpactJobs.status, status),
+        matchId ? eq(playerImpactJobs.matchId, matchId) : undefined
+      );
 
       const jobs = await db
         .select({
@@ -61,7 +67,7 @@ export function registerPlayerImpactRoutes(app: Express) {
         .innerJoin(sql`teams ht`, sql`ht.id = ${matches.homeTeamId}`)
         .innerJoin(sql`teams at`, sql`at.id = ${matches.awayTeamId}`)
         .leftJoin(sql`users cu`, sql`cu.id = ${playerImpactJobs.completedBy}`)
-        .where(eq(playerImpactJobs.status, status))
+        .where(baseWhere)
         .orderBy(desc(matches.startTime), desc(playerImpactJobs.createdAt))
         .limit(limit)
         .offset(offset);
@@ -69,7 +75,7 @@ export function registerPlayerImpactRoutes(app: Express) {
       const [{ total }] = await db
         .select({ total: sql<number>`count(*)::int` })
         .from(playerImpactJobs)
-        .where(eq(playerImpactJobs.status, status));
+        .where(baseWhere);
 
       res.json({ jobs, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
     } catch (err) {
@@ -79,7 +85,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Pending count (for dashboard badge) ────────────────────────────────────
-  app.get("/api/mod/player-impact-jobs/pending-count", requireModOrAdmin, async (req: any, res: any) => {
+  app.get("/api/mod/player-impact-jobs/pending-count", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)::int` })
@@ -92,7 +98,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Job detail ─────────────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact-jobs/:id", requireModOrAdmin, async (req: any, res: any) => {
+  app.get("/api/mod/player-impact-jobs/:id", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const { id } = req.params;
 
@@ -163,7 +169,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Complete a job ─────────────────────────────────────────────────────────
-  app.post("/api/mod/player-impact-jobs/:id/complete", requireModOrAdmin, async (req: any, res: any) => {
+  app.post("/api/mod/player-impact-jobs/:id/complete", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const { id } = req.params;
       const user = req.staffUser;
@@ -191,7 +197,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Roster for a team ──────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact", requireModOrAdmin, async (req: any, res: any) => {
+  app.get("/api/mod/player-impact", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const { teamId } = req.query;
       if (!teamId) return res.status(400).json({ error: "teamId required" });
@@ -209,7 +215,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Add player ─────────────────────────────────────────────────────────────
-  app.post("/api/mod/player-impact", requireModOrAdmin, async (req: any, res: any) => {
+  app.post("/api/mod/player-impact", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const user = req.staffUser;
       const {
@@ -268,7 +274,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Update player ──────────────────────────────────────────────────────────
-  app.put("/api/mod/player-impact/:id", requireModOrAdmin, async (req: any, res: any) => {
+  app.put("/api/mod/player-impact/:id", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const user = req.staffUser;
       const { id } = req.params;
@@ -314,7 +320,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Delete player ──────────────────────────────────────────────────────────
-  app.delete("/api/mod/player-impact/:id", requireModOrAdmin, async (req: any, res: any) => {
+  app.delete("/api/mod/player-impact/:id", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const user = req.staffUser;
       const { id } = req.params;
@@ -352,7 +358,7 @@ export function registerPlayerImpactRoutes(app: Express) {
   });
 
   // ── Global audit log ───────────────────────────────────────────────────────
-  app.get("/api/mod/player-impact-audit", requireModOrAdmin, async (req: any, res: any) => {
+  app.get("/api/mod/player-impact-audit", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const page = Math.max(1, parseInt((req.query.page as string) || "1", 10));
       const limit = 50;
@@ -385,10 +391,43 @@ export function registerPlayerImpactRoutes(app: Express) {
     }
   });
 
+  // ── Bulk reset team roster to Active ──────────────────────────────────────
+  app.post("/api/mod/player-impact-bulk-reset", requireAnalystOrMod, async (req: any, res: any) => {
+    try {
+      const { teamId, jobId } = req.body;
+      if (!teamId) return res.status(400).json({ error: "teamId required" });
+
+      const updated = await db
+        .update(playerImpact)
+        .set({ status: "ACTIVE", injuryDescription: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(playerImpact.teamId, teamId),
+            sql`${playerImpact.status} != 'ACTIVE'`
+          )
+        )
+        .returning({ id: playerImpact.id, playerName: playerImpact.playerName });
+
+      if (jobId && updated.length > 0) {
+        await db.insert(playerImpactAudit).values({
+          jobId,
+          action: "PLAYER_UPDATED",
+          performedBy: req.staffUser.id,
+          summary: `Bulk reset ${updated.length} player(s) to Active`,
+        });
+      }
+
+      res.json({ success: true, resetCount: updated.length });
+    } catch (err) {
+      console.error("[player-impact-routes] POST /bulk-reset error:", err);
+      res.status(500).json({ error: "Failed to reset roster" });
+    }
+  });
+
   // ── Staff stats summary (read-only, mod+) ──────────────────────────────────
   // Lets moderators see how many analyst stat entries exist for a match
   // so they can gauge data quality while reviewing a player impact job.
-  app.get("/api/mod/match-staff-stats/:matchId", requireModOrAdmin, async (req: any, res: any) => {
+  app.get("/api/mod/match-staff-stats/:matchId", requireAnalystOrMod, async (req: any, res: any) => {
     try {
       const { matchId } = req.params;
 

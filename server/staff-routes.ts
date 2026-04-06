@@ -24,10 +24,14 @@ import {
   staffPlayerStats,
   staffAuditLog,
   playerImpact,
+  playerImpactJobs,
 } from "@shared/schema";
 import { eq, and, gte, lte, desc, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAuthenticated } from "./custom-auth";
+
+const TIER_RATINGS: Record<string, number> = { KEY: 9, STARTER: 7, ROTATION: 5, BENCH: 2 };
+const INJURY_STATUS_MAP: Record<string, string> = { Active: "ACTIVE", Questionable: "QUESTIONABLE", Doubtful: "DOUBTFUL", Out: "OUT" };
 
 function isoNow() {
   return new Date();
@@ -161,7 +165,7 @@ export function registerStaffRoutes(app: Express) {
           and(
             gte(matches.startTime, now),
             lte(matches.startTime, windowEnd),
-            sport ? eq(matches.sport, sport) : undefined
+            sport ? eq(matches.league, sport) : undefined
           )
         )
         .orderBy(matches.startTime)
@@ -198,21 +202,19 @@ export function registerStaffRoutes(app: Express) {
    * POST /api/staff/intel
    * Create or update intel entry for a match.
    */
+  const injuryEntrySchema = z.object({
+    playerName: z.string(),
+    status: z.enum(["Active", "Questionable", "Doubtful", "Out"]),
+    injuryNote: z.string().optional(),
+    minutesPerGame: z.number().nullable().optional(),
+    tier: z.enum(["KEY", "STARTER", "ROTATION", "BENCH"]).nullable().optional(),
+  });
+
   const intelSchema = z.object({
     matchId: z.string(),
     sport: z.enum(["NBA", "EPL", "NFL", "MLB", "AFL"]),
-    homeInjuries: z.array(z.object({
-      playerName: z.string(),
-      status: z.enum(["Active", "Questionable", "Doubtful", "Out"]),
-      injuryNote: z.string().optional(),
-      minutesPerGame: z.number().nullable().optional(),
-    })).default([]),
-    awayInjuries: z.array(z.object({
-      playerName: z.string(),
-      status: z.enum(["Active", "Questionable", "Doubtful", "Out"]),
-      injuryNote: z.string().optional(),
-      minutesPerGame: z.number().nullable().optional(),
-    })).default([]),
+    homeInjuries: z.array(injuryEntrySchema).default([]),
+    awayInjuries: z.array(injuryEntrySchema).default([]),
     homeLineup: z.array(z.string()).default([]),
     awayLineup: z.array(z.string()).default([]),
     notes: z.string().optional(),
@@ -274,6 +276,54 @@ export function registerStaffRoutes(app: Express) {
         logStaffAction({ performedBy: userId, actionType: "SUBMIT_INTEL", targetId: body.matchId, detail: `sport=${body.sport}` });
       }
 
+      // Upsert player_impact records from injury data (sync roster health)
+      try {
+        const [matchData] = await db
+          .select({ homeTeamId: matches.homeTeamId, awayTeamId: matches.awayTeamId, startTime: matches.startTime })
+          .from(matches)
+          .where(eq(matches.id, body.matchId))
+          .limit(1);
+
+        if (matchData) {
+          type InjuryEntry = z.infer<typeof injuryEntrySchema>;
+          const upsertPlayers = async (teamId: string, injuries: InjuryEntry[]) => {
+            for (const inj of injuries) {
+              if (!inj.playerName.trim()) continue;
+              const piStatus = INJURY_STATUS_MAP[inj.status] ?? "ACTIVE";
+              const rating = inj.tier ? (TIER_RATINGS[inj.tier] ?? null) : null;
+              await db.insert(playerImpact).values({
+                teamId,
+                playerName: inj.playerName.trim(),
+                status: piStatus,
+                injuryDescription: inj.injuryNote ?? null,
+                projectedMinutes: inj.minutesPerGame ?? 0,
+                ...(rating !== null ? { rating } : {}),
+                gameDate: matchData.startTime,
+                matchId: body.matchId,
+                updatedAt: new Date(),
+              }).onConflictDoUpdate({
+                target: [playerImpact.teamId, playerImpact.playerName],
+                set: {
+                  status: piStatus,
+                  injuryDescription: inj.injuryNote ?? null,
+                  ...(inj.minutesPerGame !== undefined ? { projectedMinutes: inj.minutesPerGame ?? 0 } : {}),
+                  ...(rating !== null ? { rating } : {}),
+                  gameDate: matchData.startTime,
+                  matchId: body.matchId,
+                  updatedAt: new Date(),
+                },
+              });
+            }
+          };
+          await Promise.all([
+            upsertPlayers(matchData.homeTeamId, body.homeInjuries),
+            upsertPlayers(matchData.awayTeamId, body.awayInjuries),
+          ]);
+        }
+      } catch (syncErr) {
+        console.error("[STAFF] Non-fatal: player_impact sync failed:", syncErr);
+      }
+
       res.json({ intel: result });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -325,8 +375,8 @@ export function registerStaffRoutes(app: Express) {
             eq(matches.status, "FINISHED"),
             gte(matches.startTime, sevenDaysAgo),
             // Exclude NBA (fully automated)
-            sql`${matches.sport} != 'NBA'`,
-            sport ? eq(matches.sport, sport) : undefined
+            sql`${matches.league} != 'NBA'`,
+            sport ? eq(matches.league, sport) : undefined
           )
         )
         .orderBy(desc(matches.startTime))
@@ -543,7 +593,16 @@ export function registerStaffRoutes(app: Express) {
     try {
       const { teamId } = req.params;
       const players = await db
-        .select({ id: playerImpact.id, playerName: playerImpact.playerName, position: playerImpact.position, status: playerImpact.status })
+        .select({
+          id: playerImpact.id,
+          playerName: playerImpact.playerName,
+          position: playerImpact.position,
+          status: playerImpact.status,
+          injuryDescription: playerImpact.injuryDescription,
+          projectedMinutes: playerImpact.projectedMinutes,
+          rating: playerImpact.rating,
+          matchId: playerImpact.matchId,
+        })
         .from(playerImpact)
         .where(eq(playerImpact.teamId, teamId))
         .orderBy(playerImpact.playerName);
@@ -551,6 +610,48 @@ export function registerStaffRoutes(app: Express) {
     } catch (error) {
       console.error("[STAFF] Error fetching team players:", error);
       res.status(500).json({ error: "Failed to fetch team players" });
+    }
+  });
+
+  /**
+   * GET /api/staff/todo-summary
+   * Returns counts for analyst dashboard: upcoming matches needing intel,
+   * and completed matches with pending player_impact jobs.
+   */
+  app.get("/api/staff/todo-summary", isAuthenticated, requireStaff, async (_req, res) => {
+    try {
+      const now = new Date();
+      const windowEnd = new Date(now.getTime() + 72 * 60 * 60 * 1000);
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+      const [{ upcomingNeedingIntel }] = await db
+        .select({ upcomingNeedingIntel: sql<number>`count(*)::int` })
+        .from(matches)
+        .where(
+          and(
+            gte(matches.startTime, now),
+            lte(matches.startTime, windowEnd),
+            sql`${matches.league} != 'NBA'`,
+            sql`NOT EXISTS (SELECT 1 FROM staff_match_intel smi WHERE smi.match_id = ${matches.id})`
+          )
+        );
+
+      const [{ completedNeedingRoster }] = await db
+        .select({ completedNeedingRoster: sql<number>`count(distinct ${playerImpactJobs.matchId})::int` })
+        .from(playerImpactJobs)
+        .innerJoin(matches, eq(playerImpactJobs.matchId, matches.id))
+        .where(
+          and(
+            eq(playerImpactJobs.status, "PENDING"),
+            gte(matches.startTime, sevenDaysAgo),
+            eq(matches.status, "FINISHED")
+          )
+        );
+
+      res.json({ upcomingNeedingIntel, completedNeedingRoster });
+    } catch (error) {
+      console.error("[STAFF] Error fetching todo summary:", error);
+      res.status(500).json({ error: "Failed to fetch todo summary" });
     }
   });
 }
