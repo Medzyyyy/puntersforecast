@@ -44,6 +44,19 @@ async function requireStaff(req: any, res: any, next: any) {
   next();
 }
 
+// Allows staff AND moderators — used for lightweight read-only endpoints like pending-count
+async function requireStaffOrMod(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: "Authentication required" });
+  const user = await storage.getUser(userId);
+  if (!user) return res.status(401).json({ error: "User not found" });
+  if (!user.isSuperAdmin && !user.isAdmin && !user.isAnalyst && !user.isModerator) {
+    return res.status(403).json({ error: "Staff or moderator access required" });
+  }
+  req.staffUser = user;
+  next();
+}
+
 function logStaffAction(opts: {
   performedBy: string;
   actionType: string;
@@ -477,23 +490,23 @@ export function registerStaffRoutes(app: Express) {
 
   /**
    * GET /api/staff/pending-count
-   * Returns the count of upcoming matches (next 72h) that have no intel submitted yet.
-   * Used by Admin and Moderator dashboards to show a badge.
+   * Returns the count of staff_match_intel rows with status='pending' for
+   * upcoming matches (next 72h). Accessible by staff AND moderators.
    */
-  app.get("/api/staff/pending-count", isAuthenticated, requireStaff, async (_req, res) => {
+  app.get("/api/staff/pending-count", isAuthenticated, requireStaffOrMod, async (_req, res) => {
     try {
       const now = new Date();
       const windowEnd = new Date(now.getTime() + 72 * 60 * 60 * 1000);
 
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)` })
-        .from(matches)
+        .from(staffMatchIntel)
+        .innerJoin(matches, eq(staffMatchIntel.matchId, matches.id))
         .where(
           and(
+            eq(staffMatchIntel.status, "pending"),
             gte(matches.startTime, now),
-            lte(matches.startTime, windowEnd),
-            sql`${matches.status} = 'SCHEDULED'`,
-            sql`NOT EXISTS (SELECT 1 FROM staff_match_intel smi WHERE smi.match_id = ${matches.id})`
+            lte(matches.startTime, windowEnd)
           )
         );
 

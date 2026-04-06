@@ -1642,7 +1642,7 @@ export const staffMatchIntel = pgTable("staff_match_intel", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   matchId: varchar("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
   sport: varchar("sport", { length: 10 }).notNull(), // NBA | EPL | NFL | MLB | AFL
-  submittedBy: varchar("submitted_by").notNull().references(() => users.id),
+  submittedBy: varchar("submitted_by").references(() => users.id), // null for cron-created pending rows
   submittedAt: timestamp("submitted_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
   // Injury data: JSON array of player injury entries per team
@@ -1653,7 +1653,7 @@ export const staffMatchIntel = pgTable("staff_match_intel", {
   awayLineup: jsonb("away_lineup").default([]).notNull(),
   // Extra context note (optional)
   notes: text("notes"),
-  status: varchar("status", { length: 20 }).notNull().default("draft"), // draft | submitted
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // pending | draft | submitted | expired
 });
 
 export const insertStaffMatchIntelSchema = createInsertSchema(staffMatchIntel).omit({

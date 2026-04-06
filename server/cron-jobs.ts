@@ -947,6 +947,7 @@ async function staffIntelDailyMaintenance() {
             .values({
               matchId: match.id,
               sport: match.sport as "NBA" | "EPL" | "NFL" | "MLB" | "AFL",
+              submittedBy: null,
               homeInjuries: [],
               awayInjuries: [],
               homeLineup: [],
@@ -961,24 +962,25 @@ async function staffIntelDailyMaintenance() {
       console.log(`[CRON] Staff intel: auto-created entries for ${upcomingMatches.length} upcoming matches`);
     }
 
-    // 2. Delete stale intel entries for matches that have already started (past window)
-    const pastCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000); // 24h ago
-    const deleted = await db
-      .delete(staffMatchIntel)
+    // 2. Mark stale pending intel entries as 'expired' (match start time is now in the past)
+    // Preserves lifecycle history instead of deleting records.
+    const expired = await db
+      .update(staffMatchIntel)
+      .set({ status: "expired", updatedAt: now })
       .where(
         and(
           eq(staffMatchIntel.status, "pending"),
           sql`EXISTS (
             SELECT 1 FROM matches m
             WHERE m.id = staff_match_intel.match_id
-            AND m.start_time < ${pastCutoff}
+            AND m.start_time < ${now}
           )`
         )
       )
       .returning({ id: staffMatchIntel.id });
 
-    if (deleted.length > 0) {
-      console.log(`[CRON] Staff intel: removed ${deleted.length} stale pending entries for past matches`);
+    if (expired.length > 0) {
+      console.log(`[CRON] Staff intel: marked ${expired.length} pending entries as expired`);
     }
   } catch (error) {
     console.error("[CRON] Error in staff intel daily maintenance:", error);

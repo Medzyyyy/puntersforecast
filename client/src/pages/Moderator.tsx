@@ -87,6 +87,47 @@ interface UserSearchResult {
   createdAt: string;
 }
 
+function StaffDataShortcut() {
+  const { data } = useQuery<{ pendingCount: number }>({
+    queryKey: ['/api/staff/pending-count'],
+    queryFn: async () => {
+      const res = await apiRequest('GET', '/api/staff/pending-count');
+      if (!res.ok) return { pendingCount: 0 };
+      return res.json();
+    },
+    refetchInterval: 5 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const pendingCount = data?.pendingCount ?? 0;
+
+  return (
+    <div className="border border-border">
+      <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+        <ClipboardList className="w-4 h-4 text-muted-foreground" />
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">STAFF DATA MANAGEMENT</span>
+      </div>
+      <div className="p-4">
+        <Link href="/staff/data">
+          <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-staff-data-manager">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="w-5 h-5" />
+              <span className="font-mono font-bold text-sm">Staff Data Manager</span>
+              {pendingCount > 0 && (
+                <Badge className="font-mono text-xs bg-amber-600 text-white no-default-hover-elevate ml-1" data-testid="badge-pending-intel-count">
+                  {pendingCount} PENDING
+                </Badge>
+              )}
+              <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
+            </div>
+            <p className="font-mono text-xs text-muted-foreground">View pre-match intel and player stats (admin or analyst role required to edit)</p>
+          </div>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export default function Moderator() {
   const { user, isAdmin, isModerator } = useAuth();
   const { toast } = useToast();
@@ -649,24 +690,7 @@ export default function Moderator() {
         </>)}
 
         {/* Staff Data Manager shortcut — visible to mods; page itself requires admin/analyst */}
-        <div className="border border-border">
-          <div className="border-b border-border px-4 py-3 flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-muted-foreground" />
-            <span className="font-mono text-[10px] tracking-widest text-muted-foreground">STAFF DATA MANAGEMENT</span>
-          </div>
-          <div className="p-4">
-            <Link href="/staff/data">
-              <div className="border border-border p-4 hover-elevate cursor-pointer space-y-2" data-testid="link-staff-data-manager">
-                <div className="flex items-center gap-2">
-                  <ClipboardList className="w-5 h-5" />
-                  <span className="font-mono font-bold text-sm">Staff Data Manager</span>
-                  <ExternalLink className="w-3 h-3 ml-auto text-muted-foreground" />
-                </div>
-                <p className="font-mono text-xs text-muted-foreground">View pre-match intel and player stats (admin or analyst role required to edit)</p>
-              </div>
-            </Link>
-          </div>
-        </div>
+        <StaffDataShortcut />
 
         <div className="flex border border-border overflow-x-auto">
           {(([
