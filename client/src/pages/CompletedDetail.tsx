@@ -461,7 +461,10 @@ export default function CompletedDetail() {
 
           <div className="border-t border-border">
             <button
-              onClick={() => setShowDetails(v => !v)}
+              onClick={() => {
+                if (showDetails) setFullAnalysisExpanded(false);
+                setShowDetails(v => !v);
+              }}
               className="w-full flex items-center justify-between py-3 hover-elevate active-elevate-2"
               data-testid="button-toggle-details"
             >
