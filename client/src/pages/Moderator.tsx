@@ -499,17 +499,17 @@ export default function Moderator() {
         )}
 
         <div className="flex border border-border overflow-x-auto">
-          {([
+          {(([
             { key: "social", label: "SOCIAL POSTS", testId: "button-section-social" },
             { key: "chat", label: "MATCH CHAT", testId: "button-section-chat" },
             { key: "reports", label: `REPORTS${pendingReportCount > 0 ? ` (${pendingReportCount})` : ""}`, testId: "button-section-reports", onClick: () => { setActiveSection("reports"); setReportPage(1); } },
             { key: "users", label: "USER SEARCH", testId: "button-section-users" },
             { key: "requests", label: "REQUESTS", testId: "button-section-requests" },
             { key: "log", label: "ACTION LOG", testId: "button-section-log" },
-          ] as const).map((tab) => (
+          ]) as Array<{ key: string; label: string; testId: string; onClick?: () => void }>).map((tab) => (
             <button
               key={tab.key}
-              onClick={tab.onClick ?? (() => setActiveSection(tab.key))}
+              onClick={tab.onClick ?? (() => setActiveSection(tab.key as typeof activeSection))}
               className={`px-4 py-3 font-mono text-xs tracking-widest whitespace-nowrap transition-colors border-r border-border last:border-r-0 ${
                 activeSection === tab.key
                   ? 'bg-foreground text-background'
