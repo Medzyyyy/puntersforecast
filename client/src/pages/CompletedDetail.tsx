@@ -220,7 +220,7 @@ export default function CompletedDetail() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [postMortemExpanded, setPostMortemExpanded] = useState(false);
+  const [fullAnalysisExpanded, setFullAnalysisExpanded] = useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
@@ -394,24 +394,68 @@ export default function CompletedDetail() {
             )}
           </div>
 
-          {grading && !grading.isMachineCorrect && (
-            <div className="border-t border-border pt-6">
-              <div className="text-sm text-destructive mb-2 font-mono">
-                Why The Machine Got This Wrong
-              </div>
-              <div className="border-t border-border my-2" />
-              <div data-testid="text-post-mortem">
-                {grading.postMortemAnalysis ? (
-                  <FormattedAnalysis
-                    text={grading.postMortemAnalysis}
-                    className="text-sm font-mono text-muted-foreground leading-relaxed"
-                  />
-                ) : (
-                  <div className="text-sm font-mono text-muted-foreground">
-                    Post-mortem analysis is being generated. Check back soon for insights on why this prediction missed the mark.
+          {(spreadPred || propTip) && (
+            <div className="space-y-2 pt-1">
+              {spreadPred && (
+                <div className="flex items-center justify-between gap-3 flex-wrap" data-testid="text-score-summary">
+                  <div className="font-mono text-xs text-muted-foreground tracking-widest uppercase shrink-0">
+                    Projected
                   </div>
-                )}
-              </div>
+                  <div className="flex items-center gap-2 flex-wrap flex-1 justify-end">
+                    <span className="font-mono text-sm">
+                      <span className="text-muted-foreground text-xs">{match.awayTeam}</span>
+                      {" "}<span className="font-bold tabular-nums">{spreadPred.predictedAwayScore.toFixed(0)}</span>
+                      <span className="text-muted-foreground mx-1">–</span>
+                      <span className="font-bold tabular-nums">{spreadPred.predictedHomeScore.toFixed(0)}</span>
+                      {" "}<span className="text-muted-foreground text-xs">{match.homeTeam}</span>
+                    </span>
+                    {spreadPred.spreadResult ? (
+                      <Badge
+                        className={
+                          spreadPred.spreadResult === "WON"
+                            ? "bg-green-500/20 text-green-400 border-green-500/30"
+                            : spreadPred.spreadResult === "PUSH"
+                            ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+                            : "bg-muted text-muted-foreground"
+                        }
+                        data-testid="badge-score-summary-result"
+                      >
+                        {spreadPred.spreadResult === "WON" ? "ON TARGET" : spreadPred.spreadResult === "LOST" ? "OFF TARGET" : "PUSH"}
+                      </Badge>
+                    ) : (
+                      <span className="font-mono text-[10px] text-muted-foreground">projection only</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {propTip && (
+                <div className="flex items-center justify-between gap-3 flex-wrap" data-testid="text-prop-summary">
+                  <div className="font-mono text-xs text-muted-foreground tracking-widest uppercase shrink-0">
+                    Prop
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap flex-1 justify-end">
+                    <span className="font-mono text-sm">
+                      <span className="font-semibold">{propTip.playerName}</span>
+                      <span className="text-muted-foreground ml-2">{propTip.pick} {propTip.line} {propTip.market}</span>
+                    </span>
+                    {propTip.result ? (
+                      <Badge
+                        className={
+                          propTip.result === "WON"
+                            ? "bg-green-500/20 text-green-400 border-green-500/30"
+                            : propTip.result === "LOST"
+                            ? "bg-destructive/20 text-destructive border-destructive/30"
+                            : "bg-muted text-muted-foreground"
+                        }
+                        data-testid="badge-prop-summary-result"
+                      >
+                        {propTip.result === "WON" ? "HIT" : propTip.result === "LOST" ? "MISS" : propTip.result}
+                      </Badge>
+                    ) : null}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -429,6 +473,27 @@ export default function CompletedDetail() {
           </div>
 
           {showDetails && <>
+
+          {grading && !grading.isMachineCorrect && (
+            <div className="border-t border-border pt-6">
+              <div className="text-sm text-destructive mb-2 font-mono">
+                Why The Machine Got This Wrong
+              </div>
+              <div className="border-t border-border my-2" />
+              <div data-testid="text-post-mortem">
+                {grading.postMortemAnalysis ? (
+                  <FormattedAnalysis
+                    text={grading.postMortemAnalysis}
+                    className="text-sm font-mono text-muted-foreground leading-relaxed"
+                  />
+                ) : (
+                  <div className="text-sm font-mono text-muted-foreground">
+                    Post-mortem analysis is being generated. Check back soon.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {propTip && (
             <div className="border-t border-border pt-6" data-testid="section-player-prop">
@@ -668,19 +733,42 @@ export default function CompletedDetail() {
               <div className="border-t border-border my-2" />
 
               <div data-testid="text-machine-analysis">
-                {prediction.fullAnalysis ? (
-                  <FormattedAnalysis 
-                    text={prediction.fullAnalysis}
-                    className="text-sm font-mono text-muted-foreground leading-relaxed"
-                  />
-                ) : prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
+                {prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
                   <div className="space-y-1">
                     {prediction.rationaleBullets.map((bullet, i) => (
                       <div key={i} className="text-sm font-mono text-muted-foreground">
                         • {bullet}
                       </div>
                     ))}
+                    {prediction.fullAnalysis && (
+                      <>
+                        {fullAnalysisExpanded && (
+                          <div className="mt-4 pt-3 border-t border-border">
+                            <FormattedAnalysis
+                              text={prediction.fullAnalysis}
+                              className="text-sm font-mono text-muted-foreground leading-relaxed"
+                            />
+                          </div>
+                        )}
+                        <button
+                          onClick={() => setFullAnalysisExpanded(v => !v)}
+                          className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
+                          data-testid="button-toggle-full-analysis"
+                        >
+                          {fullAnalysisExpanded ? (
+                            <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
+                          ) : (
+                            <>FULL ANALYSIS <ChevronDown className="h-3 w-3" /></>
+                          )}
+                        </button>
+                      </>
+                    )}
                   </div>
+                ) : prediction.fullAnalysis ? (
+                  <FormattedAnalysis
+                    text={prediction.fullAnalysis}
+                    className="text-sm font-mono text-muted-foreground leading-relaxed"
+                  />
                 ) : (
                   <div className="text-sm font-mono text-muted-foreground">
                     Analysis data unavailable for this match.
