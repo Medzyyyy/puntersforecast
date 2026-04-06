@@ -1351,25 +1351,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userId 
           ? db.select().from(picks).where(and(eq(picks.userId, userId), inArray(picks.matchId, matchIds)))
           : Promise.resolve([]),
-        db.execute(sql`
-          SELECT sub.team_id, COUNT(*)::int AS total,
-                 COUNT(CASE WHEN sub.is_machine_correct = true THEN 1 END)::int AS correct
-          FROM (
-            SELECT
-              CASE WHEN p.machine_pick = 'HOME' THEN m.home_team_id ELSE m.away_team_id END AS team_id,
-              g.is_machine_correct
-            FROM predictions p
-            JOIN matches m ON p.match_id = m.id
-            JOIN grading g ON g.match_id = m.id
-            WHERE g.is_machine_correct IS NOT NULL
-              AND (
-                (p.machine_pick = 'HOME' AND m.home_team_id = ANY(${teamIds})) OR
-                (p.machine_pick = 'AWAY' AND m.away_team_id = ANY(${teamIds}))
-              )
-          ) sub
-          WHERE sub.team_id IS NOT NULL
-          GROUP BY sub.team_id
-        `)
+        (() => {
+          const teamIdsSql = sql.join(teamIds.map(id => sql`${id}`), sql`, `);
+          return db.execute(sql`
+            SELECT sub.team_id, COUNT(*)::int AS total,
+                   COUNT(CASE WHEN sub.is_machine_correct = true THEN 1 END)::int AS correct
+            FROM (
+              SELECT
+                CASE WHEN p.machine_pick = 'HOME' THEN m.home_team_id ELSE m.away_team_id END AS team_id,
+                g.is_machine_correct
+              FROM predictions p
+              JOIN matches m ON p.match_id = m.id
+              JOIN grading g ON g.match_id = m.id
+              WHERE g.is_machine_correct IS NOT NULL
+                AND (
+                  (p.machine_pick = 'HOME' AND m.home_team_id IN (${teamIdsSql})) OR
+                  (p.machine_pick = 'AWAY' AND m.away_team_id IN (${teamIdsSql}))
+                )
+            ) sub
+            WHERE sub.team_id IS NOT NULL
+            GROUP BY sub.team_id
+          `);
+        })()
       ]);
 
       // 3. Create Maps for O(1) lookups
