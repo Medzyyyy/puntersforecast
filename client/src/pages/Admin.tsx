@@ -448,6 +448,36 @@ export default function Admin() {
     onError: (err: any) => toast({ title: "Failed to generate predictions", description: err.message, variant: "destructive" }),
   });
 
+  const validateMLMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/validate-ml', {});
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'ML validation failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: 'ML Validation Complete', description: data.message ?? 'ML metrics recalculated successfully.' });
+    },
+    onError: (err: any) => toast({ title: 'ML validation failed', description: err.message, variant: 'destructive' }),
+  });
+
+  const valueBetMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/run-value-bet-analysis', {});
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Value bet analysis failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: 'Value Bet Analysis Complete', description: data.message ?? 'Value bet analysis completed.' });
+    },
+    onError: (err: any) => toast({ title: 'Value bet analysis failed', description: err.message, variant: 'destructive' }),
+  });
+
   const adjustStarsMutation = useMutation({
     mutationFn: async ({ userId, delta, reason }: { userId: string; delta: number; reason: string }) => {
       const res = await apiRequest('POST', `/api/admin/users/${userId}/adjust-stars`, { delta, reason });
@@ -1581,6 +1611,42 @@ export default function Admin() {
                   data-testid="button-sync-afl"
                 >
                   {syncAFLMutation.isPending ? "Syncing…" : "Sync AFL"}
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Run ML Validation</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Recalculate ML accuracy metrics and calibration scores for all prediction models.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono shrink-0"
+                  disabled={validateMLMutation.isPending}
+                  onClick={() => validateMLMutation.mutate()}
+                  data-testid="button-validate-ml"
+                >
+                  {validateMLMutation.isPending ? "Running…" : "Run Validation"}
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">Run Value Bet Analysis</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Identify value bets by comparing model odds to implied bookmaker probabilities.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono shrink-0"
+                  disabled={valueBetMutation.isPending}
+                  onClick={() => valueBetMutation.mutate()}
+                  data-testid="button-run-value-bet"
+                >
+                  {valueBetMutation.isPending ? "Running…" : "Run Analysis"}
                 </Button>
               </div>
               <div className="pt-2 border-t border-border space-y-2">

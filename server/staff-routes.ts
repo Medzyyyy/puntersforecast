@@ -37,7 +37,7 @@ async function requireStaff(req: any, res: any, next: any) {
   if (!userId) return res.status(401).json({ error: "Authentication required" });
   const user = await storage.getUser(userId);
   if (!user) return res.status(401).json({ error: "User not found" });
-  if (!user.isAdmin && !user.isAnalyst) {
+  if (!user.isSuperAdmin && !user.isAdmin && !user.isAnalyst) {
     return res.status(403).json({ error: "Staff access required" });
   }
   req.staffUser = user;

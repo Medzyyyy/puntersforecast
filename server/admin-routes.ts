@@ -65,7 +65,7 @@ async function requireAnalyst(req: any, res: any, next: any) {
   if (!userId) return res.status(401).json({ error: "Authentication required" });
   const user = await storage.getUser(userId);
   if (!user) return res.status(401).json({ error: "User not found" });
-  if (!user.isAdmin && !user.isAnalyst) return res.status(403).json({ error: "Analyst access required" });
+  if (!user.isSuperAdmin && !user.isAdmin && !user.isAnalyst) return res.status(403).json({ error: "Analyst access required" });
   req.adminUser = user;
   next();
 }
@@ -449,13 +449,20 @@ export function registerAdminRoutes(app: Express) {
       if (isSuperAdminTarget(user)) return res.status(403).json({ error: "Cannot modify a super admin account" });
       if (user.isAdmin) return res.status(403).json({ error: "Cannot assign analyst role to an admin" });
 
-      const updatedUser = await storage.updateUser(id, { isAnalyst: !user.isAnalyst });
-      logAdminAction({ performedBy: callerUser.id, actionType: "TOGGLE_ANALYST", targetUserId: id, detail: updatedUser?.isAnalyst ? "granted" : "revoked" });
+      const grantingAnalyst = !user.isAnalyst;
+      // Roles are mutually exclusive: granting analyst must clear moderator flag
+      const updatePayload: { isAnalyst: boolean; isModerator?: boolean } = { isAnalyst: grantingAnalyst };
+      if (grantingAnalyst && user.isModerator) {
+        updatePayload.isModerator = false;
+      }
+
+      const updatedUser = await storage.updateUser(id, updatePayload);
+      logAdminAction({ performedBy: callerUser.id, actionType: "TOGGLE_ANALYST", targetUserId: id, detail: grantingAnalyst ? "granted" : "revoked" });
 
       res.json({
         success: true,
         user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
-        message: updatedUser?.isAnalyst ? "Analyst role granted" : "Analyst role revoked",
+        message: grantingAnalyst ? "Analyst role granted" : "Analyst role revoked",
       });
     } catch (error) {
       console.error("Error toggling analyst:", error);
