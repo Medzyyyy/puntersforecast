@@ -728,7 +728,7 @@ export default function Admin() {
             </div>
           </div>
 
-          {currentUserIsAdmin && (
+          {currentUserIsSuperAdmin && (
             <div className="border border-border">
               <div className="border-b border-border px-4 py-3 flex items-center gap-2">
                 <UserCog className="w-4 h-4 text-muted-foreground" />
@@ -876,7 +876,7 @@ export default function Admin() {
                       onClick={() => {
                         generateInviteMutation.mutate(
                           { userId: staffTargetUser.id, role: staffInviteRole },
-                          { onSuccess: (data: any) => setStaffGeneratedCode(data.invite?.code ?? null) }
+                          { onSuccess: (data) => setStaffGeneratedCode((data as { invite?: { code: string } }).invite?.code ?? null) }
                         );
                       }}
                       data-testid="button-staff-generate-invite"
