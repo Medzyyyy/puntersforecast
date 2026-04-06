@@ -30,7 +30,7 @@ import { eq, and, gte, lte, desc, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAuthenticated } from "./custom-auth";
 
-const TIER_RATINGS: Record<string, number> = { KEY: 9, STARTER: 7, ROTATION: 5, BENCH: 2 };
+
 const INJURY_STATUS_MAP: Record<string, string> = { Active: "ACTIVE", Questionable: "QUESTIONABLE", Doubtful: "DOUBTFUL", Out: "OUT" };
 
 function isoNow() {
@@ -207,7 +207,7 @@ export function registerStaffRoutes(app: Express) {
     status: z.enum(["Active", "Questionable", "Doubtful", "Out"]),
     injuryNote: z.string().optional(),
     minutesPerGame: z.number().nullable().optional(),
-    tier: z.enum(["KEY", "STARTER", "ROTATION", "BENCH"]).nullable().optional(),
+    rating: z.number().min(1).max(10).nullable().optional(),
   });
 
   const intelSchema = z.object({
@@ -290,7 +290,7 @@ export function registerStaffRoutes(app: Express) {
             for (const inj of injuries) {
               if (!inj.playerName.trim()) continue;
               const piStatus = INJURY_STATUS_MAP[inj.status] ?? "ACTIVE";
-              const rating = inj.tier ? (TIER_RATINGS[inj.tier] ?? null) : null;
+              const rating = inj.rating ?? null;
               await db.insert(playerImpact).values({
                 teamId,
                 playerName: inj.playerName.trim(),

@@ -61,8 +61,6 @@ const COMPLETED_SPORTS: Sport[] = ["EPL", "NFL", "MLB", "AFL"];
 const INJURY_STATUSES: InjuryStatus[] = ["Active", "Questionable", "Doubtful", "Out"];
 
 type Tier = "KEY" | "STARTER" | "ROTATION" | "BENCH";
-const TIERS: Tier[] = ["KEY", "STARTER", "ROTATION", "BENCH"];
-const TIER_RATINGS: Record<Tier, number> = { KEY: 9, STARTER: 7, ROTATION: 5, BENCH: 2 };
 function ratingToTier(rating: number | null | undefined): Tier | null {
   if (rating == null) return null;
   if (rating >= 8.5) return "KEY";
@@ -76,7 +74,7 @@ interface InjuryEntry {
   status: InjuryStatus;
   injuryNote?: string;
   minutesPerGame?: number | null;
-  tier?: Tier | null;
+  rating?: number | null;
 }
 
 interface UpcomingMatch {
@@ -276,21 +274,18 @@ function InjuryRowEditor({
         </Select>
       </div>
       <div>
-        <label className="font-mono text-xs text-muted-foreground block mb-1">Tier</label>
-        <Select
-          value={entry.tier ?? "none"}
-          onValueChange={(v) => onChange({ ...entry, tier: v === "none" ? null : v as Tier })}
-        >
-          <SelectTrigger className="font-mono text-xs h-8" data-testid="select-player-tier">
-            <SelectValue placeholder="—" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">—</SelectItem>
-            {TIERS.map(t => (
-              <SelectItem key={t} value={t}>{t}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <label className="font-mono text-xs text-muted-foreground block mb-1">Rating (1–10)</label>
+        <Input
+          type="number"
+          min="1"
+          max="10"
+          step="0.5"
+          value={entry.rating ?? ""}
+          onChange={(e) => onChange({ ...entry, rating: e.target.value ? parseFloat(e.target.value) : null })}
+          placeholder="e.g. 7.5"
+          className="font-mono text-sm h-8"
+          data-testid="input-player-rating"
+        />
       </div>
       <div>
         <label className="font-mono text-xs text-muted-foreground block mb-1">Injury Note</label>
@@ -443,22 +438,29 @@ function IntelForm({
     }
   }, [intelData, intel, initialized]);
 
-  // Phase 2: if no intel yet, pre-populate injury list from roster once both load
+  // Phase 2: merge player_impact non-active records into injury lists (always, intel takes precedence on name collisions)
   useEffect(() => {
-    if (initialized && !intel && !rosterPreloaded && homeRosterData !== undefined && awayRosterData !== undefined) {
+    if (initialized && !rosterPreloaded && homeRosterData !== undefined && awayRosterData !== undefined) {
       const PI_TO_UI: Record<string, InjuryStatus> = { ACTIVE: "Active", QUESTIONABLE: "Questionable", DOUBTFUL: "Doubtful", OUT: "Out" };
       const toEntry = (p: RosterPlayer): InjuryEntry => ({
         playerName: p.playerName,
         status: PI_TO_UI[p.status] ?? "Active",
         injuryNote: p.injuryDescription ?? undefined,
         minutesPerGame: p.projectedMinutes || null,
-        tier: ratingToTier(p.rating),
+        rating: p.rating ?? null,
       });
-      setHomeInjuries(homeRoster.filter(p => p.status !== "ACTIVE").map(toEntry));
-      setAwayInjuries(awayRoster.filter(p => p.status !== "ACTIVE").map(toEntry));
+      const merge = (existing: InjuryEntry[], rosterPlayers: RosterPlayer[]): InjuryEntry[] => {
+        const existingNames = new Set(existing.map(e => e.playerName.toLowerCase()));
+        const rosterEntries = rosterPlayers
+          .filter(p => p.status !== "ACTIVE" && !existingNames.has(p.playerName.toLowerCase()))
+          .map(toEntry);
+        return [...existing, ...rosterEntries];
+      };
+      setHomeInjuries(prev => merge(prev, homeRoster));
+      setAwayInjuries(prev => merge(prev, awayRoster));
       setRosterPreloaded(true);
     }
-  }, [initialized, intel, rosterPreloaded, homeRosterData, awayRosterData, homeRoster, awayRoster]);
+  }, [initialized, rosterPreloaded, homeRosterData, awayRosterData, homeRoster, awayRoster]);
 
   const saveMutation = useMutation({
     mutationFn: async (status: "draft" | "submitted") => {
@@ -1015,9 +1017,9 @@ function RosterTeamPanel({
   const { toast } = useToast();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addMode, setAddMode] = useState(false);
-  const [newPlayerName, setNewPlayerName] = useState("");
+  const [newPlayer, setNewPlayer] = useState<{ name: string; position: string; status: string; rating: string; minutes: string }>({ name: "", position: "", status: "ACTIVE", rating: "", minutes: "" });
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [editState, setEditState] = useState<{ status: string; injuryDescription: string; tier: Tier | null } | null>(null);
+  const [editState, setEditState] = useState<{ status: string; injuryDescription: string; rating: string; projectedMinutes: string; position: string } | null>(null);
 
   const { data: rosterData, refetch: refetchRoster } = useQuery<{ players: RosterPlayer[] }>({
     queryKey: ["/api/staff/team-players", teamId],
@@ -1055,11 +1057,14 @@ function RosterTeamPanel({
   });
 
   const addMutation = useMutation({
-    mutationFn: async (playerName: string) => {
+    mutationFn: async (p: typeof newPlayer) => {
       const res = await apiRequest("POST", "/api/mod/player-impact", {
         teamId,
-        playerName: playerName.trim(),
-        status: "ACTIVE",
+        playerName: p.name.trim(),
+        status: p.status || "ACTIVE",
+        position: p.position.trim() || null,
+        rating: p.rating ? parseFloat(p.rating) : null,
+        projectedMinutes: p.minutes ? parseFloat(p.minutes) : null,
         jobId: job?.id,
       });
       if (!res.ok) throw new Error("Failed to add");
@@ -1067,7 +1072,7 @@ function RosterTeamPanel({
     onSuccess: () => {
       refetchRoster();
       setAddMode(false);
-      setNewPlayerName("");
+      setNewPlayer({ name: "", position: "", status: "ACTIVE", rating: "", minutes: "" });
       toast({ title: "Player added" });
     },
     onError: () => toast({ title: "Failed to add player", variant: "destructive" }),
@@ -1113,7 +1118,13 @@ function RosterTeamPanel({
 
   function startEdit(p: RosterPlayer) {
     setEditingId(p.id);
-    setEditState({ status: p.status, injuryDescription: p.injuryDescription ?? "", tier: ratingToTier(p.rating) });
+    setEditState({
+      status: p.status,
+      injuryDescription: p.injuryDescription ?? "",
+      rating: p.rating != null ? String(p.rating) : "",
+      projectedMinutes: p.projectedMinutes != null ? String(p.projectedMinutes) : "",
+      position: p.position ?? "",
+    });
   }
 
   function saveEdit(p: RosterPlayer) {
@@ -1123,7 +1134,9 @@ function RosterTeamPanel({
       data: {
         status: editState.status,
         injuryDescription: editState.injuryDescription || null,
-        rating: editState.tier ? TIER_RATINGS[editState.tier] : null,
+        rating: editState.rating ? parseFloat(editState.rating) : null,
+        projectedMinutes: editState.projectedMinutes ? parseFloat(editState.projectedMinutes) : null,
+        position: editState.position || null,
       },
     });
   }
@@ -1167,18 +1180,36 @@ function RosterTeamPanel({
                         ))}
                       </SelectContent>
                     </Select>
-                    <Select
-                      value={editState.tier ?? "none"}
-                      onValueChange={(v) => setEditState(s => s ? { ...s, tier: v === "none" ? null : v as Tier } : s)}
-                    >
-                      <SelectTrigger className="font-mono text-xs h-8" data-testid={`select-edit-tier-${p.id}`}>
-                        <SelectValue placeholder="Tier" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">— Tier —</SelectItem>
-                        {TIERS.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="10"
+                      step="0.5"
+                      value={editState.rating}
+                      onChange={(e) => setEditState(s => s ? { ...s, rating: e.target.value } : s)}
+                      placeholder="Rating 1–10"
+                      className="font-mono text-xs h-8"
+                      data-testid={`input-edit-rating-${p.id}`}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      value={editState.position}
+                      onChange={(e) => setEditState(s => s ? { ...s, position: e.target.value } : s)}
+                      placeholder="Position (e.g. PG, ST)"
+                      className="font-mono text-xs h-8"
+                      data-testid={`input-edit-position-${p.id}`}
+                    />
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={editState.projectedMinutes}
+                      onChange={(e) => setEditState(s => s ? { ...s, projectedMinutes: e.target.value } : s)}
+                      placeholder="Min/TOG"
+                      className="font-mono text-xs h-8"
+                      data-testid={`input-edit-minutes-${p.id}`}
+                    />
                   </div>
                   <Input
                     value={editState.injuryDescription}
@@ -1199,16 +1230,22 @@ function RosterTeamPanel({
                   <Badge className={`font-mono text-xs shrink-0 no-default-hover-elevate ${STATUS_COLORS[p.status] ?? "bg-muted"}`}>
                     {PI_STATUS_LABELS[p.status] ?? p.status}
                   </Badge>
-                  {ratingToTier(p.rating) && (
+                  {p.rating != null && (
                     <Badge variant="outline" className="font-mono text-xs shrink-0 no-default-hover-elevate">
-                      {ratingToTier(p.rating)}
+                      {ratingToTier(p.rating)} · {p.rating}
                     </Badge>
                   )}
                   <span className="font-mono text-sm flex-1 min-w-0">{p.playerName}</span>
+                  {p.position && (
+                    <span className="font-mono text-xs text-muted-foreground">{p.position}</span>
+                  )}
+                  {p.projectedMinutes != null && p.projectedMinutes > 0 && (
+                    <span className="font-mono text-xs text-muted-foreground">{p.projectedMinutes}m</span>
+                  )}
                   {p.injuryDescription && (
                     <span className="font-mono text-xs text-muted-foreground truncate max-w-[120px]">{p.injuryDescription}</span>
                   )}
-                  <div className="flex items-center gap-1 ml-auto">
+                  <div className="flex items-center gap-1 ml-auto shrink-0">
                     <Button size="icon" variant="ghost" onClick={() => startEdit(p)} data-testid={`button-edit-player-${p.id}`}>
                       <PenLine className="w-3 h-3" />
                     </Button>
@@ -1225,21 +1262,65 @@ function RosterTeamPanel({
 
       {/* Add player */}
       {addMode ? (
-        <div className="flex gap-2">
-          <Input
-            value={newPlayerName}
-            onChange={(e) => setNewPlayerName(e.target.value)}
-            placeholder="Player name"
-            className="font-mono text-sm h-8 flex-1"
-            data-testid={`input-add-player-${teamId}`}
-            onKeyDown={(e) => e.key === "Enter" && newPlayerName.trim() && addMutation.mutate(newPlayerName)}
-          />
-          <Button size="sm" onClick={() => newPlayerName.trim() && addMutation.mutate(newPlayerName)} disabled={addMutation.isPending} data-testid={`button-confirm-add-player-${teamId}`}>
-            Add
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => { setAddMode(false); setNewPlayerName(""); }}>
-            <X className="w-3 h-3" />
-          </Button>
+        <div className="border border-border rounded-md p-3 space-y-2">
+          <div className="font-mono text-xs text-muted-foreground">New Player</div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              value={newPlayer.name}
+              onChange={(e) => setNewPlayer(p => ({ ...p, name: e.target.value }))}
+              placeholder="Player name *"
+              className="font-mono text-xs h-8"
+              data-testid={`input-add-player-${teamId}`}
+            />
+            <Input
+              value={newPlayer.position}
+              onChange={(e) => setNewPlayer(p => ({ ...p, position: e.target.value }))}
+              placeholder="Position (e.g. PG, ST)"
+              className="font-mono text-xs h-8"
+              data-testid={`input-add-position-${teamId}`}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <Select value={newPlayer.status} onValueChange={(v) => setNewPlayer(p => ({ ...p, status: v }))}>
+              <SelectTrigger className="font-mono text-xs h-8" data-testid={`select-add-status-${teamId}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {["ACTIVE", "QUESTIONABLE", "DOUBTFUL", "OUT"].map(s => (
+                  <SelectItem key={s} value={s}>{PI_STATUS_LABELS[s]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="number"
+              min="1"
+              max="10"
+              step="0.5"
+              value={newPlayer.rating}
+              onChange={(e) => setNewPlayer(p => ({ ...p, rating: e.target.value }))}
+              placeholder="Rating 1–10"
+              className="font-mono text-xs h-8"
+              data-testid={`input-add-rating-${teamId}`}
+            />
+            <Input
+              type="number"
+              min="0"
+              step="0.5"
+              value={newPlayer.minutes}
+              onChange={(e) => setNewPlayer(p => ({ ...p, minutes: e.target.value }))}
+              placeholder="Min/TOG"
+              className="font-mono text-xs h-8"
+              data-testid={`input-add-minutes-${teamId}`}
+            />
+          </div>
+          <div className="flex gap-1.5 justify-end">
+            <Button size="sm" variant="outline" onClick={() => { setAddMode(false); setNewPlayer({ name: "", position: "", status: "ACTIVE", rating: "", minutes: "" }); }}>
+              <X className="w-3 h-3 mr-1" />Cancel
+            </Button>
+            <Button size="sm" onClick={() => newPlayer.name.trim() && addMutation.mutate(newPlayer)} disabled={addMutation.isPending} data-testid={`button-confirm-add-player-${teamId}`}>
+              <Plus className="w-3 h-3 mr-1" />Add
+            </Button>
+          </div>
         </div>
       ) : (
         <Button size="sm" variant="outline" onClick={() => setAddMode(true)} data-testid={`button-add-player-${teamId}`}>
@@ -1312,8 +1393,17 @@ function RosterPanelForMatch({ match }: { match: CompletedMatch }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-3 flex-wrap border border-border rounded-md px-3 py-2 bg-muted/30">
+        <span className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Box Score</span>
+        <span className="font-mono text-sm font-bold">{match.homeTeamName}</span>
+        <span className="font-mono text-lg font-bold tabular-nums">{match.scoreHome ?? "–"}</span>
+        <span className="font-mono text-sm text-muted-foreground">–</span>
+        <span className="font-mono text-lg font-bold tabular-nums">{match.scoreAway ?? "–"}</span>
+        <span className="font-mono text-sm font-bold">{match.awayTeamName}</span>
+        <span className="font-mono text-xs text-muted-foreground ml-auto">{formatMatchTime(match.startTime)}</span>
+      </div>
       <div className="font-mono text-xs text-muted-foreground">
-        Edit player statuses and tiers post-match. Mark jobs complete when done.
+        Edit player statuses, ratings, position, and minutes post-match. Mark jobs complete when done.
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <RosterTeamPanel
