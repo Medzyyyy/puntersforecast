@@ -3,7 +3,7 @@ import { useParams, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity, Zap } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity } from "lucide-react";
 import { format } from "date-fns";
 
 interface OverviewData {

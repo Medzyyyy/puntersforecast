@@ -514,8 +514,10 @@ export default function Profile() {
                 data-testid="button-toggle-recent-picks"
               >
                 <div className="text-left">
-                  <span className="font-mono font-bold text-sm">Recent Picks</span>
-                  {data.recentPicks.length > 0 && (
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                    {showRecentPicks ? 'HIDE RECENT PICKS' : 'SHOW RECENT PICKS'}
+                  </span>
+                  {!showRecentPicks && data.recentPicks.length > 0 && (
                     <div className="text-xs text-muted-foreground font-mono mt-0.5">
                       {data.recentPicks.length} pick{data.recentPicks.length !== 1 ? 's' : ''}
                     </div>
