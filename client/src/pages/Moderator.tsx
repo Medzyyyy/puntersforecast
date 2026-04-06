@@ -90,7 +90,7 @@ interface UserSearchResult {
 export default function Moderator() {
   const { user, isAdmin, isModerator } = useAuth();
   const { toast } = useToast();
-  const [activeSection, setActiveSection] = useState<"social" | "chat" | "log" | "reports" | "users" | "requests">("social");
+  const [activeSection, setActiveSection] = useState<"social" | "chat" | "log" | "reports" | "users">("social");
   const [auditPage, setAuditPage] = useState(1);
   const [auditActionFilter, setAuditActionFilter] = useState("");
   const [auditStaffFilter, setAuditStaffFilter] = useState("");
@@ -111,6 +111,8 @@ export default function Moderator() {
     const section = params.get("section");
     if (section === "social" || section === "chat" || section === "log" || section === "reports" || section === "users") {
       setActiveSection(section);
+    } else if (section === "requests") {
+      setActiveSection("reports");
     }
   }, [searchString]);
 
@@ -323,7 +325,7 @@ export default function Moderator() {
 
   const { data: bulletinRequests = [], isLoading: requestsLoading } = useQuery<BulletinRequest[]>({
     queryKey: ["/api/admin/requests"],
-    enabled: activeSection === "requests" && isMod,
+    enabled: activeSection === "reports" && isMod,
   });
 
   const updateRequestStatusMutation = useMutation({
@@ -504,7 +506,6 @@ export default function Moderator() {
             { key: "chat", label: "MATCH CHAT", testId: "button-section-chat" },
             { key: "reports", label: `REPORTS${pendingReportCount > 0 ? ` (${pendingReportCount})` : ""}`, testId: "button-section-reports", onClick: () => { setActiveSection("reports"); setReportPage(1); } },
             { key: "users", label: "USER SEARCH", testId: "button-section-users" },
-            { key: "requests", label: "REQUESTS", testId: "button-section-requests" },
             { key: "log", label: "ACTION LOG", testId: "button-section-log" },
           ]) as Array<{ key: string; label: string; testId: string; onClick?: () => void }>).map((tab) => (
             <button
@@ -1103,10 +1104,10 @@ export default function Moderator() {
           </div>
         )}
 
-        {activeSection === "requests" && (
+        {activeSection === "reports" && (
           <div className="border border-border">
             <div className="border-b border-border px-4 py-3">
-              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">BULLETIN REQUESTS — ALL</span>
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">BULLETIN REQUESTS</span>
             </div>
             <div className="p-4">
               {requestsLoading ? (
