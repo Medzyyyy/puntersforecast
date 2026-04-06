@@ -176,12 +176,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Country: Cloudflare header first, fallback to free geo API (async, non-blocking)
       const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
-      let country: string | null = null;
-      if (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) {
-        country = cfCountry;
-        db.insert(siteVisits).values({ date: today, visitorHash: hash, country, device, referrer, path: pathSegment }).onConflictDoNothing().catch(() => {});
-      } else if (rawIp && rawIp !== 'unknown' && rawIp !== '127.0.0.1' && !rawIp.startsWith('::')) {
-        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null, device, referrer, path: pathSegment }).onConflictDoNothing().catch(() => {});
+      const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
+
+      // Upsert: if a row already exists for this visitor today, backfill any NULL columns
+      db.insert(siteVisits)
+        .values({ date: today, visitorHash: hash, country, device, referrer, path: pathSegment })
+        .onConflictDoUpdate({
+          target: [siteVisits.date, siteVisits.visitorHash],
+          set: {
+            device: sql`COALESCE(site_visits.device, EXCLUDED.device)`,
+            referrer: sql`COALESCE(site_visits.referrer, EXCLUDED.referrer)`,
+            path: sql`COALESCE(site_visits.path, EXCLUDED.path)`,
+            country: sql`COALESCE(site_visits.country, EXCLUDED.country)`,
+          },
+        })
+        .catch(() => {});
+
+      // Async geo lookup fallback when CF-IPCountry header is not available
+      if (!country && rawIp && rawIp !== 'unknown' && rawIp !== '127.0.0.1' && !rawIp.startsWith('::')) {
         fetch(`https://ipapi.co/${rawIp}/country/`, { signal: AbortSignal.timeout(3000) })
           .then(r => r.text())
           .then(text => {
@@ -193,8 +205,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           })
           .catch(() => {});
-      } else {
-        db.insert(siteVisits).values({ date: today, visitorHash: hash, country: null, device, referrer, path: pathSegment }).onConflictDoNothing().catch(() => {});
       }
     } catch (_) {}
     next();
