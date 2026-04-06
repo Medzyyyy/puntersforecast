@@ -955,8 +955,11 @@ async function staffIntelDailyMaintenance() {
               status: "pending",
             })
             .onConflictDoNothing();
-        } catch (e) {
-          // Ignore individual insert errors (e.g. duplicate)
+        } catch (e: any) {
+          // Ignore unique constraint violations (already exists), but warn on other errors
+          if (!e?.message?.includes("unique") && !e?.message?.includes("duplicate")) {
+            console.warn(`[CRON] Staff intel: failed to insert pending row for match ${match.id}:`, e?.message);
+          }
         }
       }
       console.log(`[CRON] Staff intel: auto-created entries for ${upcomingMatches.length} upcoming matches`);
