@@ -121,7 +121,7 @@ export default function Privacy() {
             <section>
               <h2 className="text-xl font-mono font-bold mb-3">8. Cookies and Tracking</h2>
               <p className="text-muted-foreground leading-relaxed">
-                We use only essential session cookies that are necessary for the website to function properly. These cookies enable you to stay logged in and use the platform's features. We do not use third-party tracking cookies or advertising cookies.
+                We use two categories of first-party cookies. <strong>Essential session cookies</strong> are required for login and core platform functionality. <strong>Analytics cookies</strong> (<code>_vid</code>) assign an anonymous random identifier to each browser so we can count unique visitors and detect your approximate country for our internal audience statistics — no personally identifiable information is stored. We do not use third-party tracking cookies or advertising cookies.
               </p>
               <p className="text-muted-foreground leading-relaxed mt-3">
                 You can manage cookies through your browser settings, but disabling essential cookies may prevent you from using certain features of the platform.
