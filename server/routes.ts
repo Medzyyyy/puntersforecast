@@ -4362,6 +4362,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // AFL player season averages — aggregated from afltables.com game stats
+  app.get('/api/analytics/team/:teamName/afl-players', async (req, res) => {
+    try {
+      const { teamName } = req.params;
+
+      const team = await db.select().from(teams).where(eq(teams.name, teamName)).limit(1);
+      if (team.length === 0) return res.status(404).json({ message: 'Team not found' });
+      if (team[0].league !== 'AFL') {
+        return res.json({ hasData: false, players: [], message: 'AFL data only available for AFL teams' });
+      }
+
+      const { getAFLTeamPlayerSeasonStats } = await import('./services/afltables');
+      const year = new Date().getFullYear();
+      const players = await getAFLTeamPlayerSeasonStats(teamName, year);
+
+      return res.json({
+        hasData: players.length > 0,
+        teamName,
+        year,
+        gamesAnalyzed: players.length > 0 ? players[0].gamesPlayed : 0,
+        players,
+        message: players.length === 0 ? 'No afltables player data available yet for this season' : undefined,
+      });
+    } catch (error) {
+      console.error('Error fetching AFL team player season stats:', error);
+      res.status(500).json({ message: 'Failed to fetch AFL player data' });
+    }
+  });
+
   // Player Prop Patterns - per-player statistical tendencies for NBA teams
   app.get('/api/analytics/team/:teamName/player-patterns', async (req, res) => {
     try {

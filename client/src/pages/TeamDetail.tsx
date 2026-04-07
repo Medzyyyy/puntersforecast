@@ -53,6 +53,26 @@ interface PlayerImpactData {
   }>;
 }
 
+interface AFLPlayerSeasonData {
+  hasData: boolean;
+  message?: string;
+  teamName?: string;
+  year?: number;
+  gamesAnalyzed?: number;
+  players: Array<{
+    name: string;
+    gamesPlayed: number;
+    avgKicks: number;
+    avgMarks: number;
+    avgHandballs: number;
+    avgDisposals: number;
+    avgGoals: number;
+    avgBehinds: number;
+    avgHitOuts: number;
+    avgTackles: number;
+  }>;
+}
+
 interface PlayerPattern {
   playerName: string;
   gamesAnalyzed: number;
@@ -304,6 +324,11 @@ export default function TeamDetail() {
   const { data: playerPatternsData } = useQuery<PlayerPatternsData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/player-patterns`],
     enabled: !!teamName,
+  });
+
+  const { data: aflPlayersData } = useQuery<AFLPlayerSeasonData>({
+    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/afl-players`],
+    enabled: !!teamName && teamData?.team?.league === 'AFL',
   });
 
   if (isLoading) {
@@ -773,6 +798,94 @@ export default function TeamDetail() {
                     );
                   })}
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* ── AFL PLAYER STATS (AFL teams only) ───────── */}
+          {team.league === 'AFL' && (
+            <div>
+              <div className="flex items-center gap-3 mb-1">
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">{nextNum()}</span>
+                <h2 className="font-mono font-bold text-xl">PLAYER SEASON STATS</h2>
+              </div>
+              <p className="font-mono text-[10px] tracking-wide text-muted-foreground mb-4 ml-8">
+                Season averages from the last {aflPlayersData?.gamesAnalyzed ?? '—'} games · sorted by disposals · via afltables.com
+              </p>
+
+              {!aflPlayersData || !aflPlayersData.hasData ? (
+                <div className="border border-border p-6 font-mono text-xs text-muted-foreground text-center">
+                  {aflPlayersData?.message ?? 'Loading player data…'}
+                </div>
+              ) : (
+                <>
+                  {/* Stat leaders row */}
+                  {(() => {
+                    const byGoals = [...aflPlayersData.players].sort((a, b) => b.avgGoals - a.avgGoals);
+                    const byTackles = [...aflPlayersData.players].sort((a, b) => b.avgTackles - a.avgTackles);
+                    const topDisp = aflPlayersData.players[0];
+                    const topGoal = byGoals[0];
+                    const topTackle = byTackles[0];
+                    return (
+                      <div className="grid grid-cols-3 border border-border divide-x divide-border mb-3" data-testid="afl-player-leaders">
+                        {[
+                          { label: 'TOP DISPOSALS', player: topDisp, stat: `${topDisp?.avgDisposals} avg`, color: 'text-sky-500' },
+                          { label: 'TOP GOALS', player: topGoal, stat: `${topGoal?.avgGoals} avg`, color: 'text-green-500' },
+                          { label: 'TOP TACKLES', player: topTackle, stat: `${topTackle?.avgTackles} avg`, color: 'text-amber-500' },
+                        ].map(({ label, player, stat, color }) => (
+                          <div key={label} className="px-4 py-3">
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">{label}</div>
+                            <div className={`font-mono font-bold text-sm truncate ${color}`} data-testid={`afl-leader-${label.toLowerCase().replace(/\s+/g, '-')}`}>
+                              {player?.name ?? '—'}
+                            </div>
+                            <div className="font-mono text-[10px] text-muted-foreground">{stat}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Player table */}
+                  <div className="border border-border overflow-x-auto">
+                    {/* Header */}
+                    <div className="grid font-mono text-[10px] tracking-widest text-muted-foreground bg-muted/30 border-b border-border" style={{ gridTemplateColumns: '1fr 3rem 3rem 3rem 3.5rem 3rem 3rem' }}>
+                      <div className="px-4 py-2">PLAYER</div>
+                      <div className="px-2 py-2 text-right">DI</div>
+                      <div className="px-2 py-2 text-right">KI</div>
+                      <div className="px-2 py-2 text-right">HB</div>
+                      <div className="px-2 py-2 text-right">GL</div>
+                      <div className="px-2 py-2 text-right">MK</div>
+                      <div className="px-2 py-2 text-right">TK</div>
+                    </div>
+                    {aflPlayersData.players.map((player, idx) => (
+                      <div
+                        key={player.name}
+                        className={`grid font-mono text-xs items-center ${idx < aflPlayersData.players.length - 1 ? 'border-b border-border' : ''}`}
+                        style={{ gridTemplateColumns: '1fr 3rem 3rem 3rem 3.5rem 3rem 3rem' }}
+                        data-testid={`afl-player-row-${idx}`}
+                      >
+                        <div className="px-4 py-2.5 flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-[10px] text-muted-foreground w-4 shrink-0">{idx + 1}</span>
+                          <span className="font-bold truncate" data-testid={`afl-player-name-${idx}`}>{player.name}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground shrink-0">{player.gamesPlayed}G</span>
+                        </div>
+                        <div className="px-2 py-2.5 text-right font-bold" data-testid={`afl-player-disp-${idx}`}>{player.avgDisposals}</div>
+                        <div className="px-2 py-2.5 text-right text-muted-foreground">{player.avgKicks}</div>
+                        <div className="px-2 py-2.5 text-right text-muted-foreground">{player.avgHandballs}</div>
+                        <div className={`px-2 py-2.5 text-right font-bold ${player.avgGoals >= 2 ? 'text-green-500' : player.avgGoals >= 1 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                          {player.avgGoals}
+                        </div>
+                        <div className="px-2 py-2.5 text-right text-muted-foreground">{player.avgMarks}</div>
+                        <div className="px-2 py-2.5 text-right text-muted-foreground">{player.avgTackles}</div>
+                      </div>
+                    ))}
+                    <div className="border-t border-border px-4 py-2.5">
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        DI = disposals · KI = kicks · HB = handballs · GL = goals · MK = marks · TK = tackles · avg per game
+                      </p>
+                    </div>
+                  </div>
+                </>
               )}
             </div>
           )}
