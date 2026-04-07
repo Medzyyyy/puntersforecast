@@ -622,7 +622,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 <p className="text-[10px] text-muted-foreground text-center tracking-wide">
                   Sign in to earn stars and join the leaderboard
                 </p>
-                <div className="flex justify-center">
+                <div className="flex justify-center gap-2">
                   <Button
                     size="sm"
                     variant="outline"
@@ -632,12 +632,23 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                   >
                     Sign in →
                   </Button>
+                  {onPickSuccess && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="font-mono text-xs"
+                      onClick={onPickSuccess}
+                      data-testid="button-next-prediction"
+                    >
+                      Next prediction →
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Manual advance button */}
-            {onPickSuccess && (
+            {/* Manual advance button — auth users only (guests get it inside the guest state box) */}
+            {!hasGuestVoted && onPickSuccess && (
               <div className="flex justify-center">
                 <Button
                   variant="outline"
