@@ -579,12 +579,13 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                       {displayStats.totalCount} votes
                     </span>
                   </div>
-                  <div className="flex h-4 w-full overflow-hidden" data-testid="consensus-bar">
+                  <div className="flex items-center gap-0 h-4 w-full overflow-hidden" data-testid="consensus-bar">
                     <div
-                      className="bg-green-500 transition-all duration-500"
+                      className="h-full transition-all duration-500 bg-foreground"
                       style={{ width: `${displayStats.agreePercent}%` }}
                     />
-                    <div className="bg-muted flex-1 transition-all duration-500" />
+                    <div className="w-px h-full bg-background shrink-0" />
+                    <div className="h-full flex-1 transition-all duration-500 bg-muted-foreground/30" />
                   </div>
                   <div className="flex justify-between font-mono text-xs">
                     <span className="text-green-600 dark:text-green-400" data-testid="text-agree-percent">
