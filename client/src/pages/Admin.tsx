@@ -161,7 +161,7 @@ export default function Admin() {
   const [staffGeneratedCode, setStaffGeneratedCode] = useState<string | null>(null);
   const [staffInviteRole, setStaffInviteRole] = useState<"admin" | "moderator">("moderator");
   const [showVisitorBreakdown, setShowVisitorBreakdown] = useState(false);
-  const [selectedVisitorDate, setSelectedVisitorDate] = useState<string>('');
+  const [selectedVisitorDate, setSelectedVisitorDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin, isAnalyst: currentUserIsAnalyst } = useAuth();
   const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;

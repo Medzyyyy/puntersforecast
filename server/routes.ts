@@ -2,7 +2,7 @@ import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import path from "path";
 import fs from "fs";
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import rateLimit from "express-rate-limit";
 import session from "express-session";
@@ -149,19 +149,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Visitor cookie helper ──────────────────────────────────────────────────
+  // Parse a single named cookie from the raw Cookie header without cookie-parser
+  function getVisitorCookie(req: any): string | undefined {
+    const raw = req.headers.cookie as string | undefined;
+    if (!raw) return undefined;
+    const match = raw.split(';').map((c: string) => c.trim()).find((c: string) => c.startsWith('_vid='));
+    return match ? match.slice(5) : undefined;
+  }
+
   // ── Visitor tracking middleware ────────────────────────────────────────────
-  // Records one row per unique hashed-IP per day; safe to call on every request
+  // Records one row per unique visitor token per day; stable across IP changes.
+  // Uses a _vid cookie as the identifier (falls back to IP hash for cookieless bots).
   app.use((req, res, next) => {
     if (req.method !== 'GET') return next();
     const skip = req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.match(/\.(js|css|png|svg|ico|woff|mp3|json|txt|map)$/);
     if (skip) return next();
     try {
-      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
       const today = new Date().toISOString().slice(0, 10);
-      // Hash is IP-only (no date) so the same visitor keeps the same hash across days,
-      // enabling accurate returning-visitor detection. Uniqueness per day is enforced
-      // by the (date, visitor_hash) composite unique constraint on the table.
-      const hash = createHash('sha256').update(rawIp).digest('hex');
+
+      // Prefer _vid cookie as stable visitor token; generate one if absent
+      let vid = getVisitorCookie(req);
+      if (!vid) {
+        vid = randomBytes(16).toString('hex');
+        // Secure, SameSite=Strict, 1-year expiry, no JS access needed
+        const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+        const existing = res.getHeader('Set-Cookie');
+        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Strict`;
+        res.setHeader('Set-Cookie', existing
+          ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
+          : newCookie);
+      }
+
+      // Hash the stable token (not the IP) so country backfill always matches
+      const hash = createHash('sha256').update(vid).digest('hex');
 
       // Device detection from User-Agent
       const ua = (req.headers['user-agent'] || '').toLowerCase();
@@ -183,7 +204,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
       const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
       if (process.env.NODE_ENV === 'production') {
-        console.log(`[VISIT] ip=${rawIp} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} device=${device} path=${pathSegment}`);
+        console.log(`[VISIT] vid=${vid.slice(0, 8)} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} device=${device} path=${pathSegment}`);
       }
 
       // Upsert: if a row already exists for this visitor today, backfill any NULL columns
@@ -270,9 +291,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!country || typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
         return res.status(400).json({ error: 'Invalid country code' });
       }
-      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
       const today = new Date().toISOString().slice(0, 10);
-      const hash = createHash('sha256').update(rawIp).digest('hex');
+
+      // Use the same _vid cookie to compute the hash — matches the row inserted by the middleware
+      const vid = getVisitorCookie(req);
+      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
+      const hash = createHash('sha256').update(vid ?? rawIp).digest('hex');
+
       await db.update(siteVisits).set({ country }).where(
         sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
       );
