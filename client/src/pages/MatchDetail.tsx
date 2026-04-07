@@ -1758,10 +1758,10 @@ export default function MatchDetail() {
                       {propTip.playerName}
                     </div>
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <span className="font-mono text-sm font-black">
-                        {propTip.pick === 'OVER' ? '↑ OVER' : '↓ UNDER'}
+                      <span className="font-mono text-xs font-black border border-border px-2 py-1">
+                        {propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER'}
                       </span>
-                      <span className="font-mono font-black text-sm">{propTip.line}</span>
+                      <span className="font-mono text-xs font-black border border-border px-2 py-1">{propTip.line}</span>
                       <span className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5">
                         {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
                       </span>
