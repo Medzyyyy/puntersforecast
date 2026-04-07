@@ -873,7 +873,7 @@ export default function Admin() {
                             onClick={() => setSelectedVisitorDate(isSelected ? '' : d.date)}
                             title={`${d.date}: ${d.count} visitors`}
                             data-testid={`bar-day-${d.date}`}
-                            className="flex-1 flex flex-col items-center gap-0.5 group"
+                            className="flex-1 flex flex-col items-center justify-end gap-0.5 group h-full"
                           >
                             <div
                               className={`w-full transition-colors ${isSelected ? 'bg-foreground' : 'bg-muted-foreground/40 group-hover:bg-muted-foreground/70'}`}
