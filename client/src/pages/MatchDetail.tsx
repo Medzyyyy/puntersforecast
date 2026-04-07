@@ -349,9 +349,9 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
           const tid = !testIdPlaced ? testId : undefined;
           testIdPlaced = true;
           return (
-            <div key={si} className="px-4 py-5">
-              <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">VERDICT</div>
-              <p className="font-mono text-sm font-black leading-snug" data-testid={tid}>
+            <div key={si} className="px-4 py-6">
+              <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-3">VERDICT</div>
+              <p className="font-mono text-xl font-black leading-tight" data-testid={tid}>
                 {section.lines.join(' ')}
               </p>
             </div>
@@ -370,11 +370,10 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
               </div>
               <div className="divide-y divide-border">
                 {items.map((item, i) => (
-                  <div key={i} className="px-4 py-2.5 flex items-start gap-3">
-                    <span className="font-mono text-[9px] font-black text-muted-foreground/40 mt-0.5 shrink-0 w-5 tabular-nums text-right">
+                  <div key={i} className="px-4 py-3 flex items-start gap-3">
+                    <span className="font-mono text-[9px] font-black text-muted-foreground/40 shrink-0 w-5 tabular-nums text-right pt-0.5">
                       {String(i + 1).padStart(2, '0')}
                     </span>
-                    <ChevronRight className="w-3 h-3 text-muted-foreground/40 mt-0.5 shrink-0" />
                     <span className="font-mono text-xs leading-relaxed">{item.replace(/^[-•]\s*/, '')}</span>
                   </div>
                 ))}
@@ -389,14 +388,15 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
           testIdPlaced = true;
           return (
             <div key={si}>
-              <div className="px-4 py-2 bg-muted/20 border-b border-border flex items-center gap-2">
+              <div className="px-4 py-2 bg-red-500/10 border-b border-border flex items-center gap-2">
                 <AlertTriangle className="w-3 h-3 text-red-500" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">INJURIES</span>
+                <span className="font-mono text-[9px] tracking-[0.25em] text-red-500 font-bold">INJURY ALERT</span>
               </div>
               <div className="divide-y divide-border">
                 {nonEmpty.map((line, i) => (
-                  <div key={i} className="px-4 py-2.5">
-                    <p className="font-mono text-xs leading-relaxed text-muted-foreground">{line}</p>
+                  <div key={i} className="px-4 py-3 flex items-start gap-3 bg-red-500/5">
+                    <AlertTriangle className="w-3 h-3 text-red-500/50 shrink-0 mt-0.5" />
+                    <p className="font-mono text-xs leading-relaxed">{line}</p>
                   </div>
                 ))}
               </div>
@@ -417,7 +417,7 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
               <div className="divide-y divide-border">
                 {sentences.map((line, i) => (
                   <div key={i} className="px-4 py-3 flex items-start gap-3">
-                    <div className="w-1 h-1 rounded-full bg-muted-foreground/40 shrink-0 mt-2" />
+                    <div className="w-1.5 h-1.5 bg-foreground/30 shrink-0 mt-2" />
                     <p className="font-mono text-xs leading-relaxed">{line}</p>
                   </div>
                 ))}
@@ -429,9 +429,9 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
         if (section.type === 'score') {
           testIdPlaced = true;
           return (
-            <div key={si} className="px-4 py-3 flex items-center gap-3">
+            <div key={si} className="px-4 py-4 flex items-center gap-4">
               <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold shrink-0">PROJECTED SCORE</span>
-              <span className="font-mono text-xs font-bold text-foreground">{section.lines.join(' ')}</span>
+              <span className="font-mono text-2xl font-black text-foreground">{section.lines.join(' ')}</span>
             </div>
           );
         }
@@ -439,12 +439,14 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
         if (section.type === 'xfactor') {
           testIdPlaced = true;
           return (
-            <div key={si} className="px-4 py-4">
-              <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2 flex items-center gap-1.5">
-                <Zap className="w-2.5 h-2.5" />
-                X-FACTOR
+            <div key={si} className="bg-muted/30">
+              <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+                <Zap className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">X-FACTOR</span>
               </div>
-              <p className="font-mono text-xs leading-relaxed text-muted-foreground">{section.lines.join(' ')}</p>
+              <div className="px-4 py-4">
+                <p className="font-mono text-xs leading-relaxed">{section.lines.join(' ')}</p>
+              </div>
             </div>
           );
         }
@@ -1717,37 +1719,93 @@ export default function MatchDetail() {
           {/* ── PROP TIP ──────────────────────────────────── */}
           {propTip && match.league === 'NBA' && (
             <div className="border-2 border-border" data-testid="prop-tip-section">
-              <div className="px-4 py-3 border-b-2 border-border bg-muted/30">
+              {/* Header */}
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <TrendingUp className="w-3 h-3 text-muted-foreground" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
                   {propTip.result ? 'PROP TIP RESULT' : 'PROP TIP'}
                 </span>
+                <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">NBA</span>
               </div>
-              <div className="p-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-sm font-black" data-testid="prop-tip-player">{propTip.playerName}</span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {propTip.pick} {propTip.line} {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
-                    </span>
-                    {propTip.result && propTip.actualValue !== null && (
-                      <span className="font-mono text-xs text-muted-foreground" data-testid="prop-tip-actual">
-                        → actual: <span className="font-bold text-foreground">{propTip.actualValue}</span>
+
+              {/* Player name + direction + result badge */}
+              <div className="px-4 pt-5 pb-4 border-b border-border">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
+                    <div className="font-mono font-black text-3xl sm:text-4xl leading-none" data-testid="prop-tip-player">
+                      {propTip.playerName}
+                    </div>
+                    <div className="flex items-center gap-2 mt-2 flex-wrap">
+                      <span className="font-mono text-sm font-black">
+                        {propTip.pick === 'OVER' ? '↑ OVER' : '↓ UNDER'}
                       </span>
+                      <span className="font-mono font-black text-sm">{propTip.line}</span>
+                      <span className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5">
+                        {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-2">
+                    {!propTip.result && (
+                      <span className="font-mono text-[9px] text-muted-foreground border border-border px-2 py-1" data-testid="prop-tip-pending">PENDING</span>
+                    )}
+                    {propTip.result === 'WIN' && (
+                      <span className="font-mono text-xs font-black text-green-500 border border-green-500/40 px-2 py-1" data-testid="prop-tip-result-win">WIN</span>
+                    )}
+                    {propTip.result === 'LOSS' && (
+                      <span className="font-mono text-xs font-black text-red-500 border border-red-500/40 px-2 py-1" data-testid="prop-tip-result-loss">LOSS</span>
+                    )}
+                    {propTip.result === 'PUSH' && (
+                      <span className="font-mono text-xs font-black text-muted-foreground border border-border px-2 py-1" data-testid="prop-tip-result-push">PUSH</span>
+                    )}
+                    {propTip.result && propTip.actualValue !== null && (
+                      <div className="text-right mt-1" data-testid="prop-tip-actual">
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest">ACTUAL</div>
+                        <div className="font-mono text-2xl font-black">{propTip.actualValue}</div>
+                      </div>
                     )}
                   </div>
+                </div>
+              </div>
+
+              {/* Confidence bar */}
+              <div className="px-4 py-3 border-b border-border flex items-center gap-4">
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">CONFIDENCE</span>
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`h-2 w-4 ${i < Math.round(propTip.confidence / 10) ? 'bg-foreground' : 'bg-muted-foreground/20'}`}
+                    />
+                  ))}
+                </div>
+                <span className="font-mono text-[9px] text-muted-foreground/60">{propTip.confidence}%</span>
+              </div>
+
+              {/* Recent avg vs line */}
+              {propTip.playerRecentAvg !== null && (
+                <div className="px-4 py-3 border-b border-border flex items-center gap-4">
+                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">RECENT AVG</span>
                   <div className="flex items-center gap-2">
-                    {!propTip.result && <span className="font-mono text-[9px] text-muted-foreground" data-testid="prop-tip-pending">pending result</span>}
-                    {propTip.result === 'WIN' && <span className="font-mono text-xs font-black text-green-500" data-testid="prop-tip-result-win">WIN</span>}
-                    {propTip.result === 'LOSS' && <span className="font-mono text-xs font-black text-red-500" data-testid="prop-tip-result-loss">LOSS</span>}
-                    {propTip.result === 'PUSH' && <span className="font-mono text-xs font-black text-muted-foreground" data-testid="prop-tip-result-push">PUSH</span>}
+                    <span className="font-mono text-sm font-black">{propTip.playerRecentAvg.toFixed(1)}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {propTip.playerRecentAvg > propTip.line ? '↑' : propTip.playerRecentAvg < propTip.line ? '↓' : '→'}
+                    </span>
+                    <span className="font-mono text-xs text-muted-foreground">line {propTip.line}</span>
                   </div>
                 </div>
-                {propTip.rationale && (
-                  <p className="font-mono text-[9px] text-muted-foreground mt-2 leading-relaxed" data-testid="prop-tip-rationale">
+              )}
+
+              {/* Rationale */}
+              {propTip.rationale && (
+                <div className="px-4 py-3">
+                  <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-1.5">RATIONALE</div>
+                  <p className="font-mono text-[10px] text-muted-foreground leading-relaxed" data-testid="prop-tip-rationale">
                     {propTip.rationale}
                   </p>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
