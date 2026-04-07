@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 The platform is designed to allow complete browsing access without requiring login for viewing predictions, analysis, leaderboards, team profiles, analytics, and user profiles. Login is only required for actions such as making picks, following users, sending messages, match chat, claiming daily bounties, accessing notifications, and changing settings.
 
 #### UI/UX Decisions
-The platform utilizes a retro monochrome, terminal-inspired design with monospace fonts and zero border radius, implemented with a custom design system built with Shadcn/ui and Radix UI primitives. It includes mobile viewport optimization.
+The platform utilizes a retro monochrome, terminal-inspired design with monospace fonts and zero border radius, implemented with a custom design system built with Shadcn/ui and Radix UI primitives. It includes mobile viewport optimization. The deep dive page (MatchDetail.tsx) follows an elegant retro ADHD-friendly design: border-2 section panels with icon headers, sky-500=away, amber-500=home color coding throughout. The verdict card shows a structured edge breakdown (ELO advantage, form guide, H2H dominance, key absences) with icons, a KEY PLAYERS panel with pixel-style rating bars, and numbered key factors. The full analysis renders in a terminal line-numbered style.
 
 #### Technical Implementations
 **Frontend:** React 18, TypeScript, Vite, Wouter for routing, TanStack Query for server state management, WebSockets for real-time updates, and Tailwind CSS for styling.

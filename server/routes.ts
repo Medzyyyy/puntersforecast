@@ -5755,6 +5755,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const edge = edgeParts.length > 0 ? edgeParts.join('; ') : 'Closely matched teams — could go either way';
 
+      // ── Structured edge breakdown ──
+      const edgePartsStructured: Array<{ type: string; label: string; description: string; side: 'home' | 'away' | 'neutral' }> = [];
+      if (strongerTeam && absEloDelta >= 20) {
+        edgePartsStructured.push({ type: 'elo', label: 'ELO ADVANTAGE', description: `${strongerTeam} hold a +${absEloDelta} ELO rating edge`, side: eloDelta > 0 ? 'home' : 'away' });
+      }
+      if (homeForm.length >= 3 && awayForm.length >= 3) {
+        if (homeFormWins > awayFormWins + 1) {
+          const streakNote = homeStreak?.type === 'W' && homeStreak.count >= 3 ? ` — ${homeStreak.count}-game win streak` : '';
+          edgePartsStructured.push({ type: 'form', label: 'FORM GUIDE', description: `${homeTeamName} in better recent form (${homeFormWins}/${homeForm.length} last ${homeForm.length})${streakNote}`, side: 'home' });
+        } else if (awayFormWins > homeFormWins + 1) {
+          const streakNote = awayStreak?.type === 'W' && awayStreak.count >= 3 ? ` — ${awayStreak.count}-game win streak` : '';
+          edgePartsStructured.push({ type: 'form', label: 'FORM GUIDE', description: `${awayTeamName} in better recent form (${awayFormWins}/${awayForm.length} last ${awayForm.length})${streakNote}`, side: 'away' });
+        }
+      }
+      if (h2h && h2h.matches && h2h.matches.length >= 3) {
+        const h2hTotal = h2h.homeWins + h2h.awayWins + (h2h.draws ?? 0);
+        if (h2hTotal >= 3 && h2h.homeWins / h2hTotal >= 0.6) {
+          edgePartsStructured.push({ type: 'h2h', label: 'H2H HISTORY', description: `${homeTeamName} have won ${h2h.homeWins} of the last ${h2hTotal} meetings`, side: 'home' });
+        } else if (h2hTotal >= 3 && h2h.awayWins / h2hTotal >= 0.6) {
+          edgePartsStructured.push({ type: 'h2h', label: 'H2H HISTORY', description: `${awayTeamName} have won ${h2h.awayWins} of the last ${h2hTotal} meetings`, side: 'away' });
+        }
+      }
+
+      // ── Key players from player_impact ──
+      const [homePlayerRows, awayPlayerRows] = await Promise.all([
+        db.select().from(playerImpact).where(eq(playerImpact.teamId, match.homeTeamId)).orderBy(desc(playerImpact.rating), desc(playerImpact.gameDate)).limit(12),
+        db.select().from(playerImpact).where(eq(playerImpact.teamId, match.awayTeamId)).orderBy(desc(playerImpact.rating), desc(playerImpact.gameDate)).limit(12),
+      ]);
+      const dedupByName = <T extends { playerName: string }>(rows: T[]): T[] => {
+        const seen = new Set<string>();
+        return rows.filter(r => { const k = r.playerName.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      };
+      const homePlayers = dedupByName(homePlayerRows);
+      const awayPlayers = dedupByName(awayPlayerRows);
+
+      // Key absences in structured edge
+      for (const p of homePlayers.filter(p => (p.rating ?? 0) >= 7 && (p.status === 'OUT' || p.status === 'DOUBTFUL')).slice(0, 1)) {
+        edgePartsStructured.push({ type: 'absence', label: 'KEY ABSENCE', description: `${p.playerName} (${p.status}) — significant loss for ${homeTeamName}`, side: 'away' });
+      }
+      for (const p of awayPlayers.filter(p => (p.rating ?? 0) >= 7 && (p.status === 'OUT' || p.status === 'DOUBTFUL')).slice(0, 1)) {
+        edgePartsStructured.push({ type: 'absence', label: 'KEY ABSENCE', description: `${p.playerName} (${p.status}) — significant loss for ${awayTeamName}`, side: 'home' });
+      }
+      if (edgePartsStructured.length === 0) {
+        edgePartsStructured.push({ type: 'neutral', label: 'MATCH OUTLOOK', description: 'Closely matched teams — this one could go either way', side: 'neutral' });
+      }
+
+      const keyPlayersData = {
+        home: homePlayers.slice(0, 5).map(p => ({ playerName: p.playerName, position: p.position ?? null, rating: p.rating ?? null, status: p.status })),
+        away: awayPlayers.slice(0, 5).map(p => ({ playerName: p.playerName, position: p.position ?? null, rating: p.rating ?? null, status: p.status })),
+      };
+
       // Server-side confidence gating for match overview: only expose to super admin or when public
       const overviewCallerUserId = (req as any).session?.userId;
       const overviewCallerUser = overviewCallerUserId ? await storage.getUser(overviewCallerUserId) : null;
@@ -5838,6 +5889,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
         community,
         edge,
+        edgeParts: edgePartsStructured,
+        keyPlayers: keyPlayersData,
         mlbEnrichment,
         aflEnrichment,
         propTip: propTip ? {
