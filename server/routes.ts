@@ -158,7 +158,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
       const today = new Date().toISOString().slice(0, 10);
-      const hash = createHash('sha256').update(rawIp + today).digest('hex');
+      // Hash is IP-only (no date) so the same visitor keeps the same hash across days,
+      // enabling accurate returning-visitor detection. Uniqueness per day is enforced
+      // by the (date, visitor_hash) composite unique constraint on the table.
+      const hash = createHash('sha256').update(rawIp).digest('hex');
 
       // Device detection from User-Agent
       const ua = (req.headers['user-agent'] || '').toLowerCase();
@@ -269,7 +272,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
       const today = new Date().toISOString().slice(0, 10);
-      const hash = createHash('sha256').update(rawIp + today).digest('hex');
+      const hash = createHash('sha256').update(rawIp).digest('hex');
       await db.update(siteVisits).set({ country }).where(
         sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
       );
@@ -9058,6 +9061,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const returningCount = Number(returningRow[0]?.count ?? 0);
       const totalMonth30Count = Number(totalMonth30?.count ?? 0);
 
+      // Daily breakdown — last 30 days, one count per date
+      const dailyRows = await db
+        .select({ date: siteVisits.date, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+        .from(siteVisits)
+        .where(gte(siteVisits.date, nDaysAgo(30)))
+        .groupBy(siteVisits.date)
+        .orderBy(siteVisits.date);
+
+      // Specific-date breakdown (optional ?date=YYYY-MM-DD)
+      const specificDate = typeof req.query?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date : null;
+      let dayDetail: { count: number; countries: {country:string;count:number}[]; devices: {device:string;count:number}[] } | null = null;
+      if (specificDate) {
+        const [dayRow] = await db.select({ count: sql<number>`COUNT(DISTINCT visitor_hash)` }).from(siteVisits).where(eq(siteVisits.date, specificDate));
+        const dayCountries = await db
+          .select({ country: siteVisits.country, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+          .from(siteVisits).where(and(eq(siteVisits.date, specificDate), sql`country IS NOT NULL AND country != ''`))
+          .groupBy(siteVisits.country).orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`)).limit(20);
+        const dayDevices = await db
+          .select({ device: siteVisits.device, count: sql<number>`COUNT(DISTINCT visitor_hash)` })
+          .from(siteVisits).where(and(eq(siteVisits.date, specificDate), sql`device IS NOT NULL`))
+          .groupBy(siteVisits.device).orderBy(desc(sql<number>`COUNT(DISTINCT visitor_hash)`));
+        dayDetail = {
+          count: Number(dayRow?.count ?? 0),
+          countries: dayCountries.map(r => ({ country: r.country ?? 'Unknown', count: Number(r.count) })),
+          devices: dayDevices.map(r => ({ device: r.device ?? 'unknown', count: Number(r.count) })),
+        };
+      }
+
       res.json({
         today: Number(todayRow?.count ?? 0),
         week: Number(weekRow?.count ?? 0),
@@ -9070,6 +9102,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         pages: pageRows.map(r => ({ path: r.path ?? '/', count: Number(r.count) })),
         returning: returningCount,
         newVisitors: totalMonth30Count - returningCount,
+        daily: dailyRows.map(r => ({ date: r.date, count: Number(r.count) })),
+        ...(dayDetail ? { dayDetail } : {}),
       });
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch visitor stats' });

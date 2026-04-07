@@ -69,6 +69,12 @@ interface VisitorStats {
   pages?: Array<{ path: string; count: number }>;
   returning?: number;
   newVisitors?: number;
+  daily?: Array<{ date: string; count: number }>;
+  dayDetail?: {
+    count: number;
+    countries: Array<{ country: string; count: number }>;
+    devices: Array<{ device: string; count: number }>;
+  };
 }
 
 interface RecentSignup {
@@ -155,6 +161,7 @@ export default function Admin() {
   const [staffGeneratedCode, setStaffGeneratedCode] = useState<string | null>(null);
   const [staffInviteRole, setStaffInviteRole] = useState<"admin" | "moderator">("moderator");
   const [showVisitorBreakdown, setShowVisitorBreakdown] = useState(false);
+  const [selectedVisitorDate, setSelectedVisitorDate] = useState<string>('');
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin, isAnalyst: currentUserIsAnalyst } = useAuth();
   const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;
@@ -188,8 +195,12 @@ export default function Admin() {
     enabled: currentUserIsAdmin,
   });
 
+  const visitorQueryUrl = selectedVisitorDate
+    ? `/api/admin/stats/visitors?date=${selectedVisitorDate}`
+    : '/api/admin/stats/visitors';
   const { data: visitorStats } = useQuery<VisitorStats>({
-    queryKey: ['/api/admin/stats/visitors'],
+    queryKey: ['/api/admin/stats/visitors', selectedVisitorDate],
+    queryFn: () => fetch(visitorQueryUrl).then(r => r.json()),
     refetchInterval: 60000,
     staleTime: 5 * 60 * 1000,
     enabled: currentUserIsAdmin,
@@ -819,6 +830,120 @@ export default function Admin() {
 
           {/* Visitor Breakdown (collapsible) */}
           {showVisitorBreakdown && (<>
+
+          {/* Daily chart + date picker */}
+          {visitorStats?.daily && visitorStats.daily.length > 0 && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">DAILY VISITORS — LAST 30 DAYS</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[10px] text-muted-foreground">Browse day:</span>
+                  <input
+                    type="date"
+                    value={selectedVisitorDate}
+                    onChange={e => setSelectedVisitorDate(e.target.value)}
+                    className="font-mono text-xs bg-transparent border border-border px-2 py-1 text-foreground focus:outline-none focus:border-foreground"
+                    data-testid="input-visitor-date"
+                  />
+                  {selectedVisitorDate && (
+                    <button
+                      onClick={() => setSelectedVisitorDate('')}
+                      className="font-mono text-[10px] text-muted-foreground hover:text-foreground"
+                      data-testid="button-clear-visitor-date"
+                    >
+                      CLEAR
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="p-4">
+                {(() => {
+                  const max = Math.max(...visitorStats.daily!.map(d => d.count), 1);
+                  return (
+                    <div className="flex items-end gap-0.5 h-16">
+                      {visitorStats.daily!.map(d => {
+                        const pct = Math.round((d.count / max) * 100);
+                        const isSelected = selectedVisitorDate === d.date;
+                        return (
+                          <button
+                            key={d.date}
+                            onClick={() => setSelectedVisitorDate(isSelected ? '' : d.date)}
+                            title={`${d.date}: ${d.count} visitors`}
+                            data-testid={`bar-day-${d.date}`}
+                            className="flex-1 flex flex-col items-center gap-0.5 group"
+                          >
+                            <div
+                              className={`w-full transition-colors ${isSelected ? 'bg-foreground' : 'bg-muted-foreground/40 group-hover:bg-muted-foreground/70'}`}
+                              style={{ height: `${Math.max(pct, 4)}%` }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+                <div className="flex justify-between mt-1">
+                  <span className="font-mono text-[9px] text-muted-foreground">{visitorStats.daily![0]?.date.slice(5)}</span>
+                  <span className="font-mono text-[9px] text-muted-foreground">{visitorStats.daily![visitorStats.daily!.length - 1]?.date.slice(5)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Day detail (when a specific date is selected) */}
+          {selectedVisitorDate && visitorStats?.dayDetail && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-3 h-3 text-muted-foreground" />
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">DAY BREAKDOWN — {selectedVisitorDate}</span>
+                </div>
+                <span className="font-mono text-sm font-bold">{visitorStats.dayDetail.count} visitors</span>
+              </div>
+              <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {visitorStats.dayDetail.countries.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">By country</div>
+                    {(() => {
+                      const total = visitorStats.dayDetail!.countries.reduce((s, r) => s + r.count, 0);
+                      return visitorStats.dayDetail!.countries.map(r => (
+                        <div key={r.country} className="flex items-center gap-3">
+                          <span className="font-mono text-xs w-8 shrink-0">{r.country}</span>
+                          <div className="flex-1 h-1.5 bg-muted overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-8 text-right shrink-0">{r.count}</span>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                )}
+                {visitorStats.dayDetail.devices.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">By device</div>
+                    {(() => {
+                      const total = visitorStats.dayDetail!.devices.reduce((s, r) => s + r.count, 0);
+                      return visitorStats.dayDetail!.devices.map(r => (
+                        <div key={r.device} className="flex items-center gap-3">
+                          <span className="font-mono text-xs w-16 shrink-0 capitalize">{r.device}</span>
+                          <div className="flex-1 h-1.5 bg-muted overflow-hidden">
+                            <div className="h-full bg-foreground" style={{ width: `${Math.round((r.count / total) * 100)}%` }} />
+                          </div>
+                          <span className="font-mono text-xs text-muted-foreground w-8 text-right shrink-0">{Math.round((r.count / total) * 100)}%</span>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                )}
+                {visitorStats.dayDetail.countries.length === 0 && visitorStats.dayDetail.devices.length === 0 && (
+                  <div className="font-mono text-xs text-muted-foreground col-span-2">No detailed data recorded for this day.</div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Country Breakdown */}
           {visitorStats?.countries && visitorStats.countries.length > 0 && (
