@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRoute } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
-import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, Check, X, ChevronDown, ChevronUp, TrendingUp, Target, Zap } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { format } from "date-fns";
 import { FormattedAnalysis } from "@/lib/formatAnalysis";
 import {
@@ -215,11 +215,20 @@ function BoxScore({ teamName, playerStats }: { teamName: string; playerStats: Pl
   );
 }
 
+function SectionHeading({ children }: { children: ReactNode }) {
+  return (
+    <div className="font-mono font-bold text-sm text-foreground">{children}</div>
+  );
+}
+
+function SectionDivider() {
+  return <div className="border-t border-border" />;
+}
+
 export default function CompletedDetail() {
   const [, params] = useRoute("/completed/:id");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
   const [fullAnalysisExpanded, setFullAnalysisExpanded] = useState(false);
   const [postMortemExpanded, setPostMortemExpanded] = useState(false);
 
@@ -290,12 +299,44 @@ export default function CompletedDetail() {
 
   const { match, prediction, grading, propTip, userResult, isGold } = data;
 
+  const scoreMargin =
+    match.scoreAway != null && match.scoreHome != null
+      ? Math.abs(match.scoreAway - match.scoreHome)
+      : null;
+
+  const winnerName =
+    match.scoreAway != null && match.scoreHome != null
+      ? match.scoreAway > match.scoreHome
+        ? match.awayTeam
+        : match.scoreHome > match.scoreAway
+        ? match.homeTeam
+        : null
+      : null;
+
+  const pickedTeamName =
+    prediction
+      ? prediction.machinePick === 'HOME'
+        ? match.homeTeam
+        : prediction.machinePick === 'AWAY'
+        ? match.awayTeam
+        : prediction.machinePick
+      : null;
+
+  const userPickedTeam =
+    userResult && prediction && pickedTeamName
+      ? userResult.choice === 'AGREE'
+        ? pickedTeamName
+        : prediction.machinePick === 'HOME'
+        ? match.awayTeam
+        : match.homeTeam
+      : null;
+
   return (
-    <div className="container mx-auto py-8 px-4 max-w-3xl">
+    <div className="container mx-auto py-6 px-4 max-w-3xl space-y-4">
       <Link href="/completed">
         <Button
           variant="ghost"
-          className="mb-6 hover-elevate active-elevate-2"
+          className="hover-elevate active-elevate-2"
           data-testid="button-back"
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
@@ -303,269 +344,600 @@ export default function CompletedDetail() {
         </Button>
       </Link>
 
+      {/* ── HERO SCOREBOARD ─────────────────────────────────────── */}
       <Card>
-        <CardHeader>
-          <div className="flex items-center gap-3 mb-2">
-            <Badge>{match.status}</Badge>
+        <div className="px-6 pt-5 pb-0">
+          {/* Meta row */}
+          <div className="flex items-center gap-2 flex-wrap mb-5">
+            <Badge data-testid="badge-status">{match.status}</Badge>
             {isGold && (
               <Badge className="bg-rank-oracle text-black">GOLD</Badge>
             )}
-            <span className="text-sm text-muted-foreground uppercase">
+            <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
               {match.league}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground ml-auto">
+              {match.startTime
+                ? format(new Date(match.startTime), 'MMM d, yyyy')
+                : ''}
             </span>
           </div>
 
-          <CardTitle className="text-2xl font-mono">
-            {match.awayTeam} {match.scoreAway ?? "–"} – {match.scoreHome ?? "–"} {match.homeTeam}
-            {match.officialResult && (
-              <span className="block text-base font-normal text-muted-foreground mt-1">
-                Result: {match.officialResult.replace(/_/g, " ")}
-              </span>
-            )}
-          </CardTitle>
+          {/* Score row */}
+          <div className="flex items-stretch justify-center gap-4 mb-5" data-testid="section-score-hero">
+            <div className="text-center flex-1">
+              <div
+                className="font-mono font-black tabular-nums leading-none text-sky-500"
+                style={{ fontSize: 'clamp(2.5rem, 10vw, 5rem)' }}
+                data-testid="text-score-away"
+              >
+                {match.scoreAway ?? '–'}
+              </div>
+              <div className="font-mono text-sm text-muted-foreground mt-2 leading-tight">
+                {match.awayTeam}
+              </div>
+              <div className="font-mono text-[10px] text-muted-foreground/60 uppercase tracking-widest mt-0.5">
+                AWAY
+              </div>
+            </div>
 
-          <div className="text-sm text-muted-foreground">
-            {match.startTime ? new Date(match.startTime).toLocaleString() : "Time unknown"}
+            <div className="flex flex-col items-center justify-center shrink-0 pt-1">
+              <span className="font-mono text-xl text-muted-foreground/30">–</span>
+              {winnerName && scoreMargin != null && (
+                <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest mt-1">
+                  by {scoreMargin}
+                </span>
+              )}
+            </div>
+
+            <div className="text-center flex-1">
+              <div
+                className="font-mono font-black tabular-nums leading-none text-amber-500"
+                style={{ fontSize: 'clamp(2.5rem, 10vw, 5rem)' }}
+                data-testid="text-score-home"
+              >
+                {match.scoreHome ?? '–'}
+              </div>
+              <div className="font-mono text-sm text-muted-foreground mt-2 leading-tight">
+                {match.homeTeam}
+              </div>
+              <div className="font-mono text-[10px] text-muted-foreground/60 uppercase tracking-widest mt-0.5">
+                HOME
+              </div>
+            </div>
           </div>
-        </CardHeader>
 
-        <CardContent className="space-y-6">
-          {match.status === "LIVE" && (
-            <div className="flex items-center gap-2 p-3 border border-green-500/30 bg-green-500/10 text-green-500 font-mono text-sm">
-              <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse inline-block" />
-              Game is currently live — scores and results will update when it finishes
+          {/* Machine verdict */}
+          {prediction && grading && (
+            <div
+              className={`flex items-center gap-4 px-4 py-3 mb-0 border-t border-border ${
+                grading.isMachineCorrect
+                  ? 'bg-green-500/5'
+                  : 'bg-destructive/5'
+              }`}
+              data-testid="section-machine-verdict"
+            >
+              <div
+                className={`flex items-center justify-center rounded-full shrink-0 ${
+                  grading.isMachineCorrect
+                    ? 'bg-green-500/20 text-green-500'
+                    : 'bg-destructive/20 text-destructive'
+                }`}
+                style={{ width: 40, height: 40 }}
+              >
+                {grading.isMachineCorrect ? (
+                  <Check className="h-5 w-5" strokeWidth={3} />
+                ) : (
+                  <X className="h-5 w-5" strokeWidth={3} />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div
+                  className={`font-mono font-black text-base leading-none ${
+                    grading.isMachineCorrect ? 'text-green-500' : 'text-destructive'
+                  }`}
+                >
+                  {grading.isMachineCorrect ? 'MACHINE CORRECT' : 'MACHINE WRONG'}
+                </div>
+                <div className="font-mono text-xs text-muted-foreground mt-1">
+                  Backed{' '}
+                  <span className="text-foreground font-semibold">{pickedTeamName}</span>
+                  {' '}at{' '}
+                  <span className="text-foreground font-semibold">{prediction.confidencePct}%</span>
+                  {' '}confidence
+                </div>
+              </div>
+              {data.teamBackingStats && data.teamBackingStats.total > 0 && (
+                <div
+                  className="font-mono text-[10px] text-muted-foreground ml-auto text-right shrink-0"
+                  data-testid="text-team-backing-stats"
+                >
+                  Record on<br />
+                  <span className="text-foreground font-semibold">
+                    {data.teamBackingStats.correct}/{data.teamBackingStats.total}
+                  </span>{' '}
+                  ({data.teamBackingStats.pct}%)
+                </div>
+              )}
             </div>
           )}
 
-          <div className="space-y-2">
-            {prediction ? (
-              <div className="space-y-1">
-                <div className="font-mono">
-                  The Machine picked: <span className="font-bold">
-                    {prediction.machinePick === "HOME" ? match.homeTeam : prediction.machinePick === "AWAY" ? match.awayTeam : prediction.machinePick}
-                  </span> (
-                  {prediction.confidencePct}%)
-                  {grading && (
-                    <span
-                      className={
-                        grading.isMachineCorrect ? "text-green-500 ml-2" : "text-destructive ml-2"
-                      }
-                    >
-                      {grading.isMachineCorrect ? "✓" : "✗"}
-                    </span>
-                  )}
-                </div>
-                {data.teamBackingStats && data.teamBackingStats.total > 0 && (
-                  <div className="font-mono text-xs text-muted-foreground" data-testid="text-team-backing-stats">
-                    Machine record backing {data.teamBackingStats.teamName}:{" "}
-                    <span className="text-foreground">
-                      {data.teamBackingStats.correct}/{data.teamBackingStats.total} ({data.teamBackingStats.pct}%)
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="font-mono text-muted-foreground">
-                No prediction available for this match
-              </div>
-            )}
+          {!prediction && (
+            <div className="px-0 py-3 font-mono text-sm text-muted-foreground border-t border-border mb-0">
+              No prediction available for this match
+            </div>
+          )}
+        </div>
 
-            {userResult && (
-              <div className="p-4 border border-border space-y-1">
-                <div className="font-mono">
-                  Your result:{" "}
-                  <span
-                    className={
-                      userResult.wasCorrect ? "text-green-500" : "text-destructive"
-                    }
-                  >
-                    {userResult.wasCorrect ? "Correct" : "Incorrect"}
-                  </span>
-                </div>
+        {/* ── TLDR CHIPS ─────────────────────────────────────────── */}
+        <div className="px-6 py-4 flex flex-wrap gap-2 border-t border-border" data-testid="section-tldr-chips">
+          {/* LIVE indicator */}
+          {match.status === 'LIVE' && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 border border-green-500/30 bg-green-500/10 rounded-md">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+              <span className="font-mono text-xs text-green-500">LIVE</span>
+            </div>
+          )}
+
+          {/* Margin chip */}
+          {scoreMargin != null && winnerName && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted/40 border border-border rounded-md">
+              <TrendingUp className="h-3 w-3 text-muted-foreground shrink-0" />
+              <span className="font-mono text-xs text-foreground font-semibold">
+                {winnerName.split(' ').slice(-1)[0]} +{scoreMargin}
+              </span>
+            </div>
+          )}
+
+          {/* Machine confidence chip */}
+          {prediction && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted/40 border border-border rounded-md">
+              <Target className="h-3 w-3 text-muted-foreground shrink-0" />
+              <span className="font-mono text-xs text-muted-foreground">confidence</span>
+              <span className="font-mono text-xs text-foreground font-semibold">{prediction.confidencePct}%</span>
+            </div>
+          )}
+
+          {/* Prop result chip */}
+          {propTip && propTip.result && (
+            <div
+              className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-md ${
+                propTip.result === 'WON'
+                  ? 'bg-green-500/10 border-green-500/30'
+                  : 'bg-destructive/10 border-destructive/30'
+              }`}
+              data-testid="badge-prop-summary-result"
+            >
+              <Zap className="h-3 w-3 text-muted-foreground shrink-0" />
+              <span className="font-mono text-xs text-muted-foreground">{propTip.playerName.split(' ').slice(-1)[0]}</span>
+              <span className={`font-mono text-xs font-bold ${propTip.result === 'WON' ? 'text-green-500' : 'text-destructive'}`}>
+                {propTip.result === 'WON' ? 'HIT' : 'MISS'}
+              </span>
+            </div>
+          )}
+
+          {/* Spread result chip */}
+          {spreadPred?.spreadResult && (
+            <div
+              className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-md ${
+                spreadPred.spreadResult === 'WON'
+                  ? 'bg-green-500/10 border-green-500/30'
+                  : spreadPred.spreadResult === 'PUSH'
+                  ? 'bg-yellow-500/10 border-yellow-500/30'
+                  : 'bg-destructive/10 border-destructive/30'
+              }`}
+              data-testid="badge-score-summary-result"
+            >
+              <span className="font-mono text-xs text-muted-foreground">spread</span>
+              <span className={`font-mono text-xs font-bold ${
+                spreadPred.spreadResult === 'WON' ? 'text-green-500' :
+                spreadPred.spreadResult === 'PUSH' ? 'text-yellow-500' :
+                'text-destructive'
+              }`}>
+                {spreadPred.spreadResult === 'WON' ? 'ON TARGET' : spreadPred.spreadResult === 'PUSH' ? 'PUSH' : 'OFF TARGET'}
+              </span>
+            </div>
+          )}
+
+          {/* User result chip */}
+          {userResult && (
+            <div
+              className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-md ${
+                userResult.wasCorrect
+                  ? 'bg-green-500/10 border-green-500/30'
+                  : 'bg-destructive/10 border-destructive/30'
+              }`}
+              data-testid="chip-user-result"
+            >
+              {userResult.wasCorrect
+                ? <Check className="h-3 w-3 text-green-500 shrink-0" strokeWidth={3} />
+                : <X className="h-3 w-3 text-destructive shrink-0" strokeWidth={3} />
+              }
+              <span className="font-mono text-xs text-muted-foreground">you</span>
+              <span className={`font-mono text-xs font-bold ${userResult.wasCorrect ? 'text-green-500' : 'text-destructive'}`}>
+                {userResult.wasCorrect ? 'CORRECT' : 'WRONG'}
+              </span>
+              {userResult.starsDelta > 0 && (
+                <span className="font-mono text-xs text-muted-foreground">+{userResult.starsDelta}</span>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {/* ── POST-MORTEM (machine wrong only) ─────────────────────── */}
+      {grading && !grading.isMachineCorrect && (
+        <Card>
+          <CardContent className="pt-5">
+            <div
+              className="rounded-md border border-destructive/30 bg-destructive/5 p-4"
+              data-testid="text-post-mortem"
+            >
+              <div className="flex items-center gap-2 mb-3">
+                <X className="h-4 w-4 text-destructive shrink-0" strokeWidth={2.5} />
+                <span className="font-mono font-bold text-sm text-destructive">
+                  WHY THE MACHINE MISSED
+                </span>
+              </div>
+              {grading.postMortemAnalysis ? (() => {
+                const LIMIT = 500;
+                const full = grading.postMortemAnalysis;
+                const hasMore = full.length > LIMIT;
+                const lead = hasMore
+                  ? full.slice(0, full.lastIndexOf(' ', LIMIT)) + '…'
+                  : full;
+                return (
+                  <>
+                    <FormattedAnalysis
+                      text={postMortemExpanded ? full : lead}
+                      className="text-sm font-mono text-muted-foreground leading-relaxed"
+                    />
+                    {hasMore && (
+                      <button
+                        onClick={() => setPostMortemExpanded(v => !v)}
+                        className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
+                        data-testid="button-toggle-post-mortem"
+                      >
+                        {postMortemExpanded ? (
+                          <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
+                        ) : (
+                          <>READ MORE <ChevronDown className="h-3 w-3" /></>
+                        )}
+                      </button>
+                    )}
+                  </>
+                );
+              })() : (
                 <div className="text-sm font-mono text-muted-foreground">
-                  Stars: {userResult.starsDelta > 0 ? "+" : ""}
-                  {userResult.starsDelta} | Streak: {userResult.streakProgress}
+                  Post-mortem analysis is being generated. Check back soon.
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── YOUR PICK ────────────────────────────────────────────── */}
+      {userResult && (
+        <Card>
+          <CardContent className="pt-5 space-y-3">
+            <SectionHeading>Your Pick</SectionHeading>
+            <SectionDivider />
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="space-y-1">
+                <div className="font-mono text-sm text-muted-foreground">
+                  You backed{' '}
+                  <span className="text-foreground font-bold">{userPickedTeam ?? (userResult.choice === 'AGREE' ? 'Machine pick' : 'Other side')}</span>
+                </div>
+                <div className="font-mono text-xs text-muted-foreground">
+                  {userResult.choice === 'AGREE' ? 'Agreed' : 'Disagreed'} with the Machine
+                  {userResult.starsDelta > 0 ? ` · +${userResult.starsDelta} star` : ''}
+                  {' · '}Streak: {userResult.streakProgress}
                 </div>
                 {isGold && userResult.wasCorrect && (
-                  <div className="text-sm font-mono text-rank-oracle">
+                  <div className="font-mono text-xs text-rank-oracle">
                     Gold bonus was active on this match.
                   </div>
                 )}
               </div>
-            )}
-          </div>
-
-          {(spreadPred || propTip) && (
-            <div className="space-y-2 pt-1">
-              {spreadPred && (
-                <div className="flex items-center gap-2 flex-wrap" data-testid="text-score-summary">
-                  <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase shrink-0">Proj</span>
-                  <span className="font-mono font-black tabular-nums text-foreground text-lg leading-none">{spreadPred.predictedAwayScore.toFixed(0)}</span>
-                  <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
-                  <span className="text-muted-foreground/40 text-xs">vs</span>
-                  <span className="font-mono font-black tabular-nums text-foreground text-lg leading-none">{spreadPred.predictedHomeScore.toFixed(0)}</span>
-                  <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
-                  {spreadPred.spreadResult ? (
-                    <Badge
-                      className={
-                        spreadPred.spreadResult === "WON"
-                          ? "bg-green-500/20 text-green-400 border-green-500/30"
-                          : spreadPred.spreadResult === "PUSH"
-                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                          : "bg-destructive/20 text-destructive border-destructive/30"
-                      }
-                      data-testid="badge-score-summary-result"
-                    >
-                      {spreadPred.spreadResult === "WON" ? "ON TARGET" : spreadPred.spreadResult === "LOST" ? "OFF TARGET" : "PUSH"}
-                    </Badge>
-                  ) : (
-                    <span className="font-mono text-[10px] text-muted-foreground">projection only</span>
-                  )}
-                </div>
-              )}
-
-              {propTip && (
-                <div className="flex items-center gap-2 flex-wrap" data-testid="text-prop-summary">
-                  <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase shrink-0">Prop</span>
-                  <span className={`font-mono font-black text-lg leading-none tracking-tight ${
-                    propTip.pick === "OVER" ? "text-sky-400" :
-                    propTip.pick === "UNDER" ? "text-amber-400" :
-                    "text-foreground"
-                  }`}>{propTip.pick}</span>
-                  <span className="font-mono font-black text-lg leading-none tabular-nums text-foreground">{propTip.line}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{propTip.playerName}</span>
-                  <span className="font-mono text-[10px] text-muted-foreground/60">{propTip.market}</span>
-                  {propTip.result ? (
-                    <Badge
-                      className={
-                        propTip.result === "WON"
-                          ? "bg-green-500/20 text-green-400 border-green-500/30"
-                          : propTip.result === "LOST"
-                          ? "bg-destructive/20 text-destructive border-destructive/30"
-                          : "bg-muted text-muted-foreground"
-                      }
-                      data-testid="badge-prop-summary-result"
-                    >
-                      {propTip.result === "WON" ? "HIT" : propTip.result === "LOST" ? "MISS" : propTip.result}
-                    </Badge>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="border-t border-border">
-            <button
-              onClick={() => {
-                if (showDetails) {
-                  setFullAnalysisExpanded(false);
-                  setPostMortemExpanded(false);
+              <div
+                className={`flex items-center gap-2 px-4 py-2 rounded-md border ${
+                  userResult.wasCorrect
+                    ? 'bg-green-500/10 border-green-500/30'
+                    : 'bg-destructive/10 border-destructive/30'
+                }`}
+              >
+                {userResult.wasCorrect
+                  ? <Check className="h-4 w-4 text-green-500" strokeWidth={3} />
+                  : <X className="h-4 w-4 text-destructive" strokeWidth={3} />
                 }
-                setShowDetails(v => !v);
-              }}
-              className="w-full flex items-center justify-between py-3 hover-elevate active-elevate-2"
-              data-testid="button-toggle-details"
-            >
-              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-                {showDetails ? 'HIDE DETAILS' : 'SHOW DETAILS'}
-              </span>
-              {showDetails ? <ChevronUp className="h-3 w-3 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 text-muted-foreground" />}
-            </button>
-          </div>
-
-          {showDetails && <>
-
-          {grading && !grading.isMachineCorrect && (
-            <div className="border-t border-border pt-6">
-              <div className="text-sm text-destructive mb-2 font-mono">
-                Why The Machine Got This Wrong
-              </div>
-              <div className="border-t border-border my-2" />
-              <div data-testid="text-post-mortem">
-                {grading.postMortemAnalysis ? (() => {
-                  const LIMIT = 350;
-                  const full = grading.postMortemAnalysis;
-                  const hasMore = full.length > LIMIT;
-                  const lead = hasMore
-                    ? full.slice(0, full.lastIndexOf(' ', LIMIT)) + '…'
-                    : full;
-                  return (
-                    <>
-                      <FormattedAnalysis
-                        text={postMortemExpanded ? full : lead}
-                        className="text-sm font-mono text-muted-foreground leading-relaxed"
-                      />
-                      {hasMore && (
-                        <button
-                          onClick={() => setPostMortemExpanded(v => !v)}
-                          className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
-                          data-testid="button-toggle-post-mortem"
-                        >
-                          {postMortemExpanded ? (
-                            <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
-                          ) : (
-                            <>READ MORE <ChevronDown className="h-3 w-3" /></>
-                          )}
-                        </button>
-                      )}
-                    </>
-                  );
-                })() : (
-                  <div className="text-sm font-mono text-muted-foreground">
-                    Post-mortem analysis is being generated. Check back soon.
-                  </div>
-                )}
+                <span className={`font-mono font-bold text-sm ${userResult.wasCorrect ? 'text-green-500' : 'text-destructive'}`}>
+                  {userResult.wasCorrect ? 'CORRECT' : 'WRONG'}
+                </span>
               </div>
             </div>
-          )}
+          </CardContent>
+        </Card>
+      )}
 
-          {propTip && (
-            <div className="border-t border-border pt-6" data-testid="section-player-prop">
-              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-                <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase">
-                  Player Prop
-                </div>
-                {propTip.result && (
-                  <Badge
-                    className={
-                      propTip.result === "WON"
-                        ? "bg-green-500/20 text-green-400 border-green-500/30"
-                        : propTip.result === "LOST"
-                        ? "bg-destructive/20 text-destructive border-destructive/30"
-                        : "bg-muted text-muted-foreground"
-                    }
-                    data-testid="badge-prop-result"
-                  >
-                    {propTip.result === "WON" ? "HIT" : propTip.result === "LOST" ? "MISS" : propTip.result}
-                  </Badge>
-                )}
-              </div>
-              <div className="space-y-1 mt-1">
-                <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">{propTip.market}</div>
-                <div className="font-mono text-base font-semibold text-foreground">{propTip.playerName}</div>
-                <div className="flex items-baseline gap-3 flex-wrap">
-                  <span className={`font-mono font-black text-3xl tabular-nums leading-none ${
-                    propTip.pick === "OVER" ? "text-sky-400" :
-                    propTip.pick === "UNDER" ? "text-amber-400" :
-                    "text-foreground"
-                  }`}>{propTip.pick}</span>
-                  <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">{propTip.line}</span>
-                  {propTip.actualValue !== null && (
-                    <div className="flex items-baseline gap-1.5 ml-2">
-                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">actual</span>
-                      <span className={`font-mono font-black text-3xl tabular-nums leading-none ${
-                        propTip.result === "WON" ? "text-green-400" :
-                        propTip.result === "LOST" ? "text-destructive" :
-                        "text-foreground"
-                      }`}>{propTip.actualValue}</span>
+      {/* ── SCORE PROJECTION ─────────────────────────────────────── */}
+      {spreadPred && (
+        <Card>
+          <CardContent className="pt-5 space-y-4" data-testid="section-score-projection">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <SectionHeading>Score Projection</SectionHeading>
+              <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
+                accuracy tracking
+              </span>
+            </div>
+            <SectionDivider />
+
+            {(() => {
+              const actualAway = spreadPred.actualAwayScore ?? match.scoreAway;
+              const actualHome = spreadPred.actualHomeScore ?? match.scoreHome;
+              const hasActual = actualAway != null && actualHome != null;
+              const spreadResultColor =
+                spreadPred.spreadResult === 'WON'
+                  ? 'text-green-400'
+                  : spreadPred.spreadResult === 'LOST'
+                  ? 'text-destructive'
+                  : 'text-foreground';
+
+              const predMarginAbs = Math.abs(spreadPred.predictedSpread);
+              const predFavored =
+                spreadPred.predictedSpread < 0 ? match.homeTeam : match.awayTeam;
+
+              const actualDiff =
+                hasActual ? (actualAway as number) - (actualHome as number) : null;
+              const actualFavored =
+                actualDiff !== null
+                  ? actualDiff < 0
+                    ? match.homeTeam
+                    : match.awayTeam
+                  : null;
+              const actualMargin =
+                actualDiff !== null ? Math.abs(actualDiff) : null;
+
+              const marginDelta =
+                hasActual && actualDiff !== null
+                  ? Math.abs(predMarginAbs - Math.abs(actualDiff))
+                  : null;
+
+              return (
+                <div className="space-y-4">
+                  {/* Scores side by side */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mb-2">
+                        Projected
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">
+                          {spreadPred.predictedAwayScore.toFixed(0)}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">
+                          {spreadPred.predictedHomeScore.toFixed(0)}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
+                      </div>
+                    </div>
+
+                    {hasActual && (
+                      <div className="space-y-1">
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mb-2">
+                          Actual
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className={`font-mono font-black text-3xl tabular-nums leading-none ${spreadResultColor}`}>
+                            {actualAway}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className={`font-mono font-black text-3xl tabular-nums leading-none ${spreadResultColor}`}>
+                            {actualHome}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Margin + delta pill row */}
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div className="font-mono text-xs text-muted-foreground space-y-1">
+                      <div>
+                        Pred margin:{' '}
+                        <span className="text-foreground">
+                          {predFavored} -{predMarginAbs.toFixed(1)}
+                        </span>
+                      </div>
+                      {actualFavored && actualMargin != null && (
+                        <div>
+                          Actual margin:{' '}
+                          <span className="text-foreground">
+                            {actualFavored} -{actualMargin}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {/* Margin accuracy delta pill */}
+                      {marginDelta != null && (
+                        <div className="px-2 py-1 bg-muted/50 border border-border rounded-md font-mono text-[10px] text-muted-foreground">
+                          off by{' '}
+                          <span className="text-foreground font-semibold">
+                            {marginDelta.toFixed(1)} pts
+                          </span>
+                        </div>
+                      )}
+
+                      {spreadPred.marketSpreadLine !== null && spreadPred.spreadResult ? (
+                        <Badge
+                          className={
+                            spreadPred.spreadResult === 'WON'
+                              ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                              : spreadPred.spreadResult === 'PUSH'
+                              ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
+                              : 'bg-destructive/20 text-destructive border-destructive/30'
+                          }
+                          data-testid="badge-spread-result"
+                        >
+                          {spreadPred.spreadResult === 'WON'
+                            ? 'ON TARGET'
+                            : spreadPred.spreadResult === 'PUSH'
+                            ? 'PUSH'
+                            : 'OFF TARGET'}
+                        </Badge>
+                      ) : spreadPred.marketSpreadLine === null ? (
+                        <span
+                          className="font-mono text-[10px] text-muted-foreground"
+                          data-testid="badge-spread-result"
+                        >
+                          projection only
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* O/U row */}
+                  {(spreadPred.aiTotalPick || spreadPred.marketTotalLine !== null) && (
+                    <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-border">
+                      <div className="font-mono text-xs text-muted-foreground">
+                        {spreadPred.aiTotalPick && spreadPred.marketTotalLine !== null ? (
+                          <>
+                            O/U Pick:{' '}
+                            <span className="text-foreground font-semibold">{spreadPred.aiTotalPick}</span>
+                            {' '}{spreadPred.marketTotalLine.toFixed(1)}
+                          </>
+                        ) : (
+                          <>
+                            Projected Total:{' '}
+                            <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)} pts</span>
+                          </>
+                        )}
+                        {hasActual && (() => {
+                          const actualTotal = (actualAway as number) + (actualHome as number);
+                          return (
+                            <span className="ml-2 text-foreground">
+                              · Actual {actualTotal}
+                              {spreadPred.marketTotalLine !== null && (
+                                <> · Line {spreadPred.marketTotalLine.toFixed(1)}</>
+                              )}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                      {spreadPred.marketTotalLine !== null && spreadPred.totalResult ? (
+                        <Badge
+                          className={
+                            spreadPred.totalResult === 'OVER_WON' || spreadPred.totalResult === 'UNDER_WON'
+                              ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                              : spreadPred.totalResult === 'PUSH'
+                              ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
+                              : 'bg-destructive/20 text-destructive border-destructive/30'
+                          }
+                          data-testid="badge-total-result"
+                        >
+                          {spreadPred.totalResult === 'OVER_WON' || spreadPred.totalResult === 'UNDER_WON'
+                            ? 'ON TARGET'
+                            : spreadPred.totalResult === 'PUSH'
+                            ? 'PUSH'
+                            : 'OFF TARGET'}
+                        </Badge>
+                      ) : spreadPred.marketTotalLine === null ? (
+                        <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-total-result">
+                          projection only
+                        </span>
+                      ) : null}
                     </div>
                   )}
                 </div>
-                {propTip.playerRecentAvg !== null && (
-                  <div className="font-mono text-xs text-muted-foreground">Recent avg: {propTip.playerRecentAvg}</div>
+              );
+            })()}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── PLAYER PROP ──────────────────────────────────────────── */}
+      {propTip && (
+        <Card>
+          <CardContent className="pt-5 space-y-4" data-testid="section-player-prop">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <SectionHeading>Player Prop</SectionHeading>
+              {propTip.result && (
+                <Badge
+                  className={
+                    propTip.result === 'WON'
+                      ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                      : propTip.result === 'LOST'
+                      ? 'bg-destructive/20 text-destructive border-destructive/30'
+                      : 'bg-muted text-muted-foreground'
+                  }
+                  data-testid="badge-prop-result"
+                >
+                  {propTip.result === 'WON' ? 'HIT' : propTip.result === 'LOST' ? 'MISS' : propTip.result}
+                </Badge>
+              )}
+            </div>
+            <SectionDivider />
+
+            <div className="space-y-2">
+              <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">
+                {propTip.market}
+              </div>
+              <div className="font-mono text-base font-semibold text-foreground">
+                {propTip.playerName}
+              </div>
+              <div className="flex items-baseline gap-4 flex-wrap">
+                <div className="flex items-baseline gap-2">
+                  <span
+                    className={`font-mono font-black tabular-nums leading-none ${
+                      propTip.pick === 'OVER'
+                        ? 'text-sky-400'
+                        : propTip.pick === 'UNDER'
+                        ? 'text-amber-400'
+                        : 'text-foreground'
+                    }`}
+                    style={{ fontSize: '2.25rem' }}
+                  >
+                    {propTip.pick}
+                  </span>
+                  <span className="font-mono font-black tabular-nums text-foreground" style={{ fontSize: '2.25rem' }}>
+                    {propTip.line}
+                  </span>
+                </div>
+                {propTip.actualValue !== null && (
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">actual</span>
+                    <span
+                      className={`font-mono font-black tabular-nums leading-none ${
+                        propTip.result === 'WON'
+                          ? 'text-green-400'
+                          : propTip.result === 'LOST'
+                          ? 'text-destructive'
+                          : 'text-foreground'
+                      }`}
+                      style={{ fontSize: '2.25rem' }}
+                    >
+                      {propTip.actualValue}
+                    </span>
+                  </div>
                 )}
               </div>
-              <div className="space-y-1 mt-3">
+              {propTip.playerRecentAvg !== null && (
+                <div className="font-mono text-xs text-muted-foreground">
+                  Recent avg: {propTip.playerRecentAvg}
+                </div>
+              )}
+            </div>
+
+            {(propTip.confidence !== null || propTip.rationale) && (
+              <div className="space-y-1 pt-1 border-t border-border">
                 {propTip.confidence !== null && (
                   <div className="font-mono text-xs text-muted-foreground">
                     Confidence: {propTip.confidence}%
@@ -580,295 +952,166 @@ export default function CompletedDetail() {
                   </div>
                 )}
               </div>
-            </div>
-          )}
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-          {spreadPred && (
-            <div className="border-t border-border pt-6" data-testid="section-score-projection">
-              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-                <div className="text-xs font-mono text-muted-foreground tracking-widest uppercase">
-                  Machine's Score Projection
-                </div>
-                <div className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
-                  Projection accuracy tracking
-                </div>
+      {/* ── MACHINE'S ANALYSIS ───────────────────────────────────── */}
+      {prediction && (
+        <Card>
+          <CardContent className="pt-5 space-y-4" data-testid="section-machine-analysis">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <SectionHeading>Machine's Analysis</SectionHeading>
+              <div className="font-mono text-[10px] text-muted-foreground">
+                {prediction.analysisAt && (
+                  <>Captured {format(new Date(prediction.analysisAt), 'MMM d')} · </>
+                )}
+                Model {prediction.modelVersion ?? 'unknown'}
+                {prediction.contentHash && prediction.contentHash.length >= 9
+                  ? ` · ${prediction.contentHash.slice(0, 6)}…${prediction.contentHash.slice(-3)}`
+                  : prediction.contentHash
+                  ? ` · ${prediction.contentHash}`
+                  : ''}
               </div>
-              <div className="border-t border-border my-2" />
+            </div>
+            <SectionDivider />
 
-              {(() => {
-                const actualAway = spreadPred.actualAwayScore ?? match.scoreAway;
-                const actualHome = spreadPred.actualHomeScore ?? match.scoreHome;
-                const hasActual = actualAway != null && actualHome != null;
-                const spreadResultColor = spreadPred.spreadResult === "WON"
-                  ? "text-green-400"
-                  : spreadPred.spreadResult === "LOST"
-                  ? "text-destructive"
-                  : "text-foreground";
-                return (
-                  <div className="space-y-3 mt-3">
-                    <div className="flex items-start gap-8 flex-wrap">
-                      <div className="space-y-0.5">
-                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mb-1">Projected</div>
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">{spreadPred.predictedAwayScore.toFixed(0)}</span>
-                          <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
-                        </div>
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">{spreadPred.predictedHomeScore.toFixed(0)}</span>
-                          <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
-                        </div>
-                      </div>
-                      {hasActual && (
-                        <div className="space-y-0.5">
-                          <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mb-1">Actual</div>
-                          <div className="flex items-baseline gap-2">
-                            <span className={`font-mono font-black text-3xl tabular-nums leading-none ${spreadResultColor}`}>{actualAway}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
-                          </div>
-                          <div className="flex items-baseline gap-2">
-                            <span className={`font-mono font-black text-3xl tabular-nums leading-none ${spreadResultColor}`}>{actualHome}</span>
-                            <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
-                          </div>
+            <div data-testid="text-machine-analysis">
+              {prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
+                <div className="space-y-2">
+                  {prediction.rationaleBullets.map((bullet, i) => (
+                    <div key={i} className="flex items-start gap-3">
+                      <span className="font-mono text-[10px] text-muted-foreground/60 pt-0.5 shrink-0 tabular-nums w-4 text-right">
+                        {i + 1}.
+                      </span>
+                      <span className="text-sm font-mono text-muted-foreground leading-relaxed">
+                        {bullet}
+                      </span>
+                    </div>
+                  ))}
+
+                  {prediction.fullAnalysis && (
+                    <>
+                      {fullAnalysisExpanded && (
+                        <div className="mt-4 pt-4 border-t border-border">
+                          <FormattedAnalysis
+                            text={prediction.fullAnalysis}
+                            className="text-sm font-mono text-muted-foreground leading-relaxed"
+                          />
                         </div>
                       )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 flex-wrap">
-                      <div className="text-xs font-mono text-muted-foreground space-y-1">
-                        {(() => {
-                          const predMargin = Math.abs(spreadPred.predictedSpread);
-                          const predFavored = spreadPred.predictedSpread < 0 ? match.homeTeam : match.awayTeam;
-                          return (
-                            <div>
-                              Pred margin:{" "}
-                              <span className="text-foreground">{predFavored} -{predMargin.toFixed(1)}</span>
-                            </div>
-                          );
-                        })()}
-                        {hasActual && (() => {
-                          const actualDiff = (actualAway as number) - (actualHome as number);
-                          const actualFavored = actualDiff < 0 ? match.homeTeam : match.awayTeam;
-                          const actualMargin = Math.abs(actualDiff);
-                          return (
-                            <div>
-                              Actual margin:{" "}
-                              <span className="text-foreground">{actualFavored} -{actualMargin}</span>
-                            </div>
-                          );
-                        })()}
-                      </div>
-                      {spreadPred.marketSpreadLine !== null && spreadPred.spreadResult ? (
-                        <Badge
-                          className={
-                            spreadPred.spreadResult === "WON"
-                              ? "bg-green-500/20 text-green-400 border-green-500/30"
-                              : spreadPred.spreadResult === "PUSH"
-                              ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                              : "bg-destructive/20 text-destructive border-destructive/30"
-                          }
-                          data-testid="badge-spread-result"
-                        >
-                          {spreadPred.spreadResult === "WON" ? "ON TARGET" : spreadPred.spreadResult === "LOST" ? "OFF TARGET" : "PUSH"}
-                        </Badge>
-                      ) : spreadPred.marketSpreadLine === null ? (
-                        <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-spread-result">
-                          projection only
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 flex-wrap">
-                      <div className="text-xs font-mono text-muted-foreground space-y-1">
-                        {spreadPred.aiTotalPick && spreadPred.marketTotalLine !== null ? (
-                          <div>
-                            O/U Pick:{" "}
-                            <span className="text-foreground font-semibold">{spreadPred.aiTotalPick}</span>
-                            {" "}{spreadPred.marketTotalLine.toFixed(1)}
-                          </div>
+                      <button
+                        onClick={() => setFullAnalysisExpanded(v => !v)}
+                        className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
+                        data-testid="button-toggle-full-analysis"
+                      >
+                        {fullAnalysisExpanded ? (
+                          <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
                         ) : (
-                          <div>
-                            Projected Total:{" "}
-                            <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)} pts</span>
-                          </div>
+                          <>FULL ANALYSIS <ChevronDown className="h-3 w-3" /></>
                         )}
-                        {hasActual && (() => {
-                          const actualTotal = (actualAway as number) + (actualHome as number);
-                          return (
-                            <div>
-                              Pred total:{" "}
-                              <span className="text-foreground">{spreadPred.predictedTotal.toFixed(0)}</span>
-                              {" | "}Actual total:{" "}
-                              <span className="text-foreground">{actualTotal}</span>
-                              {spreadPred.marketTotalLine !== null && (
-                                <>
-                                  {" | "}Line:{" "}
-                                  <span className="text-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
-                                </>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </div>
-                      {spreadPred.marketTotalLine !== null && spreadPred.totalResult ? (
-                        <Badge
-                          className={
-                            spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
-                              ? "bg-green-500/20 text-green-400 border-green-500/30"
-                              : spreadPred.totalResult === "PUSH"
-                              ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                              : "bg-destructive/20 text-destructive border-destructive/30"
-                          }
-                          data-testid="badge-total-result"
-                        >
-                          {spreadPred.totalResult === "OVER_WON" || spreadPred.totalResult === "UNDER_WON"
-                            ? "ON TARGET"
-                            : spreadPred.totalResult === "PUSH"
-                            ? "PUSH"
-                            : "OFF TARGET"}
-                        </Badge>
-                      ) : spreadPred.marketTotalLine === null ? (
-                        <span className="font-mono text-[10px] text-muted-foreground" data-testid="badge-total-result">
-                          projection only
-                        </span>
-                      ) : null}
-                    </div>
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : prediction.fullAnalysis ? (
+                <FormattedAnalysis
+                  text={prediction.fullAnalysis}
+                  className="text-sm font-mono text-muted-foreground leading-relaxed"
+                />
+              ) : (
+                <div className="text-sm font-mono text-muted-foreground">
+                  Analysis data unavailable for this match.
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── H2H HISTORY ──────────────────────────────────────────── */}
+      {h2hData && h2hData.total > 0 && (
+        <Card>
+          <CardContent className="pt-5 space-y-4" data-testid="section-h2h">
+            <SectionHeading>Head-to-Head History</SectionHeading>
+            <SectionDivider />
+
+            {/* Win record */}
+            <div className="flex items-center justify-between">
+              <div className="text-center min-w-[60px]">
+                <div className="font-mono text-2xl font-black text-sky-500">{h2hData.teamAWins}</div>
+                <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
+              </div>
+              {h2hData.draws > 0 && (
+                <div className="text-center min-w-[40px]">
+                  <div className="font-mono text-2xl font-black text-muted-foreground">{h2hData.draws}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground">DRAW</div>
+                </div>
+              )}
+              <div className="text-center min-w-[60px]">
+                <div className="font-mono text-2xl font-black text-amber-500">{h2hData.teamBWins}</div>
+                <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
+              </div>
+            </div>
+
+            {/* Recent meetings */}
+            <div className="space-y-1">
+              {h2hData.recentMatches.slice(0, 5).map((m, i) => {
+                const aWon = m.winner === 'A';
+                const bWon = m.winner === 'B';
+                return (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between py-1 border-b border-border last:border-0"
+                    data-testid={`h2h-match-${i}`}
+                  >
+                    <span className="font-mono text-xs text-muted-foreground w-16 shrink-0">
+                      {format(new Date(m.date), 'MMM d')}
+                    </span>
+                    <span className="font-mono text-xs flex-1 text-center">
+                      <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>
+                        {match.awayTeam.split(' ').pop()} {m.teamAScore}
+                      </span>
+                      <span className="text-muted-foreground"> – </span>
+                      <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>
+                        {m.teamBScore} {match.homeTeam.split(' ').pop()}
+                      </span>
+                    </span>
+                    <span className={`font-mono text-xs font-bold w-20 text-right shrink-0 ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                      {aWon ? match.awayTeam.split(' ').pop() : bWon ? match.homeTeam.split(' ').pop() : 'DRAW'}{m.winner !== 'DRAW' ? ' W' : ''}
+                    </span>
                   </div>
                 );
-              })()}
+              })}
             </div>
-          )}
-
-          {prediction && (
-            <div className="border-t border-border pt-6">
-              <div className="text-sm font-mono mb-2">
-                The Machine's Analysis
-              </div>
-              <div className="text-xs text-muted-foreground mb-2">
-                {prediction.analysisAt && (
-                  <>Captured {new Date(prediction.analysisAt).toLocaleString()} • </>
-                )}
-                Model {prediction.modelVersion ?? "unknown"}
-                {prediction.contentHash && prediction.contentHash.length >= 9 ? (
-                  <> • Hash {prediction.contentHash.slice(0, 6)}...{prediction.contentHash.slice(-3)}</>
-                ) : prediction.contentHash ? (
-                  <> • Hash {prediction.contentHash}</>
-                ) : null}
-              </div>
-              <div className="border-t border-border my-2" />
-
-              <div data-testid="text-machine-analysis">
-                {prediction.rationaleBullets && prediction.rationaleBullets.length > 0 ? (
-                  <div className="space-y-1">
-                    {prediction.rationaleBullets.map((bullet, i) => (
-                      <div key={i} className="text-sm font-mono text-muted-foreground">
-                        • {bullet}
-                      </div>
-                    ))}
-                    {prediction.fullAnalysis && (
-                      <>
-                        {fullAnalysisExpanded && (
-                          <div className="mt-4 pt-3 border-t border-border">
-                            <FormattedAnalysis
-                              text={prediction.fullAnalysis}
-                              className="text-sm font-mono text-muted-foreground leading-relaxed"
-                            />
-                          </div>
-                        )}
-                        <button
-                          onClick={() => setFullAnalysisExpanded(v => !v)}
-                          className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
-                          data-testid="button-toggle-full-analysis"
-                        >
-                          {fullAnalysisExpanded ? (
-                            <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
-                          ) : (
-                            <>FULL ANALYSIS <ChevronDown className="h-3 w-3" /></>
-                          )}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ) : prediction.fullAnalysis ? (
-                  <FormattedAnalysis
-                    text={prediction.fullAnalysis}
-                    className="text-sm font-mono text-muted-foreground leading-relaxed"
-                  />
-                ) : (
-                  <div className="text-sm font-mono text-muted-foreground">
-                    Analysis data unavailable for this match.
-                  </div>
-                )}
-              </div>
+            <div className="text-[10px] font-mono text-muted-foreground">
+              Last {h2hData.total} meetings
             </div>
-          )}
+          </CardContent>
+        </Card>
+      )}
 
-          {h2hData && h2hData.total > 0 && (
-            <div className="border-t border-border pt-6" data-testid="section-h2h">
-              <div className="text-sm font-mono mb-3">Head-to-Head History</div>
-              <div className="border-t border-border my-2" />
-              {/* Win record */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="text-center min-w-[60px]">
-                  <div className="font-mono text-2xl font-bold text-sky-500">{h2hData.teamAWins}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
-                </div>
-                {h2hData.draws > 0 && (
-                  <div className="text-center min-w-[40px]">
-                    <div className="font-mono text-2xl font-bold text-muted-foreground">{h2hData.draws}</div>
-                    <div className="font-mono text-[10px] text-muted-foreground">DRAW</div>
-                  </div>
-                )}
-                <div className="text-center min-w-[60px]">
-                  <div className="font-mono text-2xl font-bold text-amber-500">{h2hData.teamBWins}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
-                </div>
-              </div>
-              {/* Recent meetings */}
-              <div className="space-y-1">
-                {h2hData.recentMatches.slice(0, 5).map((m, i) => {
-                  const aWon = m.winner === 'A';
-                  const bWon = m.winner === 'B';
-                  return (
-                    <div key={i} className="flex items-center justify-between py-1 border-b border-border last:border-0" data-testid={`h2h-match-${i}`}>
-                      <span className="font-mono text-xs text-muted-foreground w-16 shrink-0">
-                        {format(new Date(m.date), 'MMM d')}
-                      </span>
-                      <span className="font-mono text-xs flex-1 text-center">
-                        <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>
-                          {match.awayTeam.split(' ').pop()} {m.teamAScore}
-                        </span>
-                        <span className="text-muted-foreground"> – </span>
-                        <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>
-                          {m.teamBScore} {match.homeTeam.split(' ').pop()}
-                        </span>
-                      </span>
-                      <span className={`font-mono text-xs font-bold w-20 text-right shrink-0 ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
-                        {aWon ? match.awayTeam.split(' ').pop() : bWon ? match.homeTeam.split(' ').pop() : 'DRAW'}{m.winner !== 'DRAW' ? ' W' : ''}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-2 text-[10px] font-mono text-muted-foreground">
-                Last {h2hData.total} meetings
-              </div>
-            </div>
-          )}
-
-          {match.sport?.toLowerCase() === 'basketball' && playerStatsData && ((playerStatsData.homePlayerStats?.length ?? 0) > 0 || (playerStatsData.awayPlayerStats?.length ?? 0) > 0) && (
-            <div className="border-t border-border pt-6">
+      {/* ── BOX SCORE (basketball) ───────────────────────────────── */}
+      {match.sport?.toLowerCase() === 'basketball' &&
+        playerStatsData &&
+        ((playerStatsData.homePlayerStats?.length ?? 0) > 0 ||
+          (playerStatsData.awayPlayerStats?.length ?? 0) > 0) && (
+          <Card>
+            <CardContent className="pt-5 space-y-4">
               <button
                 onClick={() => setStatsOpen(!statsOpen)}
-                className="flex items-center gap-2 text-sm font-mono mb-4 hover:text-foreground transition-colors"
+                className="w-full flex items-center justify-between hover-elevate active-elevate-2"
                 data-testid="button-toggle-stats"
               >
-                Player Statistics
+                <SectionHeading>Player Statistics</SectionHeading>
                 {statsOpen ? (
-                  <ChevronUp className="h-4 w-4" />
+                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
                 ) : (
-                  <ChevronDown className="h-4 w-4" />
+                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
                 )}
               </button>
+              <SectionDivider />
 
               {statsOpen && (
                 <div className="space-y-6" data-testid="section-player-stats">
@@ -879,54 +1122,56 @@ export default function CompletedDetail() {
                   ) : (
                     <>
                       {(playerStatsData.awayPlayerStats?.length ?? 0) > 0 && (
-                        <BoxScore 
-                          teamName={playerStatsData.match?.awayTeamName ?? ''} 
-                          playerStats={playerStatsData.awayPlayerStats} 
+                        <BoxScore
+                          teamName={playerStatsData.match?.awayTeamName ?? ''}
+                          playerStats={playerStatsData.awayPlayerStats}
                         />
                       )}
                       {(playerStatsData.homePlayerStats?.length ?? 0) > 0 && (
-                        <BoxScore 
-                          teamName={playerStatsData.match?.homeTeamName ?? ''} 
-                          playerStats={playerStatsData.homePlayerStats} 
+                        <BoxScore
+                          teamName={playerStatsData.match?.homeTeamName ?? ''}
+                          playerStats={playerStatsData.homePlayerStats}
                         />
                       )}
                     </>
                   )}
                 </div>
               )}
-            </div>
-          )}
+            </CardContent>
+          </Card>
+        )}
 
-          {prediction && prediction.sources && prediction.sources.length > 0 && (
-            <div className="border-t border-border pt-6">
-              <button
-                onClick={() => setSourcesOpen(!sourcesOpen)}
-                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                data-testid="button-toggle-sources"
-              >
+      {/* ── SOURCES (collapsed) ──────────────────────────────────── */}
+      {prediction && prediction.sources && prediction.sources.length > 0 && (
+        <Card>
+          <CardContent className="pt-5">
+            <button
+              onClick={() => setSourcesOpen(!sourcesOpen)}
+              className="w-full flex items-center justify-between hover-elevate active-elevate-2"
+              data-testid="button-toggle-sources"
+            >
+              <span className="font-mono text-xs text-muted-foreground">
                 Sources ({prediction.sources.length})
-                {sourcesOpen ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
-
-              {sourcesOpen && (
-                <div className="mt-2 space-y-1 pl-4">
-                  {prediction.sources.map((source, i) => (
-                    <div key={i} className="text-sm font-mono text-muted-foreground">
-                      - {source.title} ({source.kind})
-                    </div>
-                  ))}
-                </div>
+              </span>
+              {sourcesOpen ? (
+                <ChevronUp className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
               )}
-            </div>
-          )}
-          </>}
+            </button>
 
-        </CardContent>
-      </Card>
+            {sourcesOpen && (
+              <div className="mt-3 space-y-1 border-t border-border pt-3">
+                {prediction.sources.map((source, i) => (
+                  <div key={i} className="text-sm font-mono text-muted-foreground">
+                    - {source.title} ({source.kind})
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
