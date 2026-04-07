@@ -396,67 +396,59 @@ export default function CompletedDetail() {
           </div>
 
           {(spreadPred || propTip) && (
-            <div className="space-y-1.5">
+            <div className="space-y-2 pt-1">
               {spreadPred && (
-                <div className="border border-border bg-muted/20 px-3 py-2 flex items-center justify-between gap-3 flex-wrap" data-testid="text-score-summary">
-                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase shrink-0">
-                    Score Proj.
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap flex-1 justify-end">
-                    <span className="font-mono text-sm">
-                      <span className="text-muted-foreground text-xs">{match.awayTeam}</span>
-                      {" "}<span className="font-bold tabular-nums text-foreground">{spreadPred.predictedAwayScore.toFixed(0)}</span>
-                      <span className="text-muted-foreground mx-1.5">–</span>
-                      <span className="font-bold tabular-nums text-foreground">{spreadPred.predictedHomeScore.toFixed(0)}</span>
-                      {" "}<span className="text-muted-foreground text-xs">{match.homeTeam}</span>
-                    </span>
-                    {spreadPred.spreadResult ? (
-                      <Badge
-                        className={
-                          spreadPred.spreadResult === "WON"
-                            ? "bg-green-500/20 text-green-400 border-green-500/30"
-                            : spreadPred.spreadResult === "PUSH"
-                            ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                            : "bg-muted text-muted-foreground"
-                        }
-                        data-testid="badge-score-summary-result"
-                      >
-                        {spreadPred.spreadResult === "WON" ? "ON TARGET" : spreadPred.spreadResult === "LOST" ? "OFF TARGET" : "PUSH"}
-                      </Badge>
-                    ) : (
-                      <span className="font-mono text-[10px] text-muted-foreground">projection only</span>
-                    )}
-                  </div>
+                <div className="flex items-center gap-2 flex-wrap" data-testid="text-score-summary">
+                  <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase shrink-0">Proj</span>
+                  <span className="font-mono font-black tabular-nums text-foreground text-lg leading-none">{spreadPred.predictedAwayScore.toFixed(0)}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
+                  <span className="text-muted-foreground/40 text-xs">vs</span>
+                  <span className="font-mono font-black tabular-nums text-foreground text-lg leading-none">{spreadPred.predictedHomeScore.toFixed(0)}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
+                  {spreadPred.spreadResult ? (
+                    <Badge
+                      className={
+                        spreadPred.spreadResult === "WON"
+                          ? "bg-green-500/20 text-green-400 border-green-500/30"
+                          : spreadPred.spreadResult === "PUSH"
+                          ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                      data-testid="badge-score-summary-result"
+                    >
+                      {spreadPred.spreadResult === "WON" ? "ON TARGET" : spreadPred.spreadResult === "LOST" ? "OFF TARGET" : "PUSH"}
+                    </Badge>
+                  ) : (
+                    <span className="font-mono text-[10px] text-muted-foreground">projection only</span>
+                  )}
                 </div>
               )}
 
               {propTip && (
-                <div className="border border-border bg-muted/20 px-3 py-2 flex items-center justify-between gap-3 flex-wrap" data-testid="text-prop-summary">
-                  <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase shrink-0">
-                    Prop
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap flex-1 justify-end">
-                    <span className="font-mono text-sm">
-                      <span className="font-semibold text-foreground">{propTip.playerName}</span>
-                      <span className="text-muted-foreground mx-1.5">·</span>
-                      <span className="font-semibold text-foreground">{propTip.pick} {propTip.line}</span>
-                      <span className="text-muted-foreground ml-1.5 text-xs">{propTip.market}</span>
-                    </span>
-                    {propTip.result ? (
-                      <Badge
-                        className={
-                          propTip.result === "WON"
-                            ? "bg-green-500/20 text-green-400 border-green-500/30"
-                            : propTip.result === "LOST"
-                            ? "bg-destructive/20 text-destructive border-destructive/30"
-                            : "bg-muted text-muted-foreground"
-                        }
-                        data-testid="badge-prop-summary-result"
-                      >
-                        {propTip.result === "WON" ? "HIT" : propTip.result === "LOST" ? "MISS" : propTip.result}
-                      </Badge>
-                    ) : null}
-                  </div>
+                <div className="flex items-center gap-2 flex-wrap" data-testid="text-prop-summary">
+                  <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase shrink-0">Prop</span>
+                  <span className={`font-mono font-black text-lg leading-none tracking-tight ${
+                    propTip.pick === "OVER" ? "text-sky-400" :
+                    propTip.pick === "UNDER" ? "text-amber-400" :
+                    "text-foreground"
+                  }`}>{propTip.pick}</span>
+                  <span className="font-mono font-black text-lg leading-none tabular-nums text-foreground">{propTip.line}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{propTip.playerName}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground/60">{propTip.market}</span>
+                  {propTip.result ? (
+                    <Badge
+                      className={
+                        propTip.result === "WON"
+                          ? "bg-green-500/20 text-green-400 border-green-500/30"
+                          : propTip.result === "LOST"
+                          ? "bg-destructive/20 text-destructive border-destructive/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                      data-testid="badge-prop-summary-result"
+                    >
+                      {propTip.result === "WON" ? "HIT" : propTip.result === "LOST" ? "MISS" : propTip.result}
+                    </Badge>
+                  ) : null}
                 </div>
               )}
             </div>
@@ -548,34 +540,32 @@ export default function CompletedDetail() {
                   </Badge>
                 )}
               </div>
-              <div className="border border-border bg-muted/20 p-3 space-y-1">
-                <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">
-                  {propTip.market}
+              <div className="space-y-1 mt-1">
+                <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">{propTip.market}</div>
+                <div className="font-mono text-base font-semibold text-foreground">{propTip.playerName}</div>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <span className={`font-mono font-black tabular-nums leading-none ${
+                    propTip.pick === "OVER" ? "text-sky-400 text-4xl" :
+                    propTip.pick === "UNDER" ? "text-amber-400 text-4xl" :
+                    "text-foreground text-4xl"
+                  }`}>{propTip.pick}</span>
+                  <span className="font-mono font-black text-4xl tabular-nums leading-none text-foreground">{propTip.line}</span>
+                  {propTip.actualValue !== null && (
+                    <div className="flex items-baseline gap-1.5 ml-2">
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">actual</span>
+                      <span className={`font-mono font-bold text-xl tabular-nums leading-none ${
+                        propTip.result === "WON" ? "text-green-400" :
+                        propTip.result === "LOST" ? "text-destructive" :
+                        "text-foreground"
+                      }`}>{propTip.actualValue}</span>
+                    </div>
+                  )}
                 </div>
-                <div className="font-mono">
-                  <span className="text-base font-bold text-foreground">{propTip.playerName}</span>
-                </div>
-                <div className="font-mono flex items-baseline gap-2 pt-0.5">
-                  <span className="text-xl font-bold tabular-nums text-foreground">{propTip.pick}</span>
-                  <span className="text-xl font-bold tabular-nums text-foreground">{propTip.line}</span>
-                </div>
-                {propTip.actualValue !== null && (
-                  <div className="font-mono text-xs text-muted-foreground pt-1">
-                    Actual:{" "}
-                    <span className={
-                      propTip.result === "WON" ? "text-green-400 font-semibold" :
-                      propTip.result === "LOST" ? "text-destructive font-semibold" :
-                      "text-foreground font-semibold"
-                    }>
-                      {propTip.actualValue}
-                    </span>
-                    {propTip.playerRecentAvg !== null && (
-                      <span className="ml-2">(Recent avg: {propTip.playerRecentAvg})</span>
-                    )}
-                  </div>
+                {propTip.playerRecentAvg !== null && (
+                  <div className="font-mono text-xs text-muted-foreground">Recent avg: {propTip.playerRecentAvg}</div>
                 )}
               </div>
-              <div className="space-y-1.5 mt-3">
+              <div className="space-y-1 mt-3">
                 {propTip.confidence !== null && (
                   <div className="font-mono text-xs text-muted-foreground">
                     Confidence: {propTip.confidence}%
@@ -616,32 +606,28 @@ export default function CompletedDetail() {
                   : "text-foreground";
                 return (
                   <div className="space-y-3 mt-3">
-                    <div className={`grid gap-2 ${hasActual ? "grid-cols-2" : "grid-cols-1"}`}>
-                      <div className="border border-border bg-muted/20 p-3 space-y-2">
-                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">Projected</div>
-                        <div className="font-mono space-y-0.5">
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-2xl font-bold tabular-nums text-foreground">{spreadPred.predictedAwayScore.toFixed(0)}</span>
-                            <span className="text-xs text-muted-foreground truncate">{match.awayTeam}</span>
-                          </div>
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-2xl font-bold tabular-nums text-foreground">{spreadPred.predictedHomeScore.toFixed(0)}</span>
-                            <span className="text-xs text-muted-foreground truncate">{match.homeTeam}</span>
-                          </div>
+                    <div className="flex items-start gap-8 flex-wrap">
+                      <div className="space-y-0.5">
+                        <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mb-1">Projected</div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">{spreadPred.predictedAwayScore.toFixed(0)}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">{spreadPred.predictedHomeScore.toFixed(0)}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
                         </div>
                       </div>
                       {hasActual && (
-                        <div className="border border-border bg-muted/20 p-3 space-y-2">
-                          <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">Actual</div>
-                          <div className="font-mono space-y-0.5">
-                            <div className="flex items-baseline gap-2">
-                              <span className={`text-2xl font-bold tabular-nums ${spreadResultColor}`}>{actualAway}</span>
-                              <span className="text-xs text-muted-foreground truncate">{match.awayTeam}</span>
-                            </div>
-                            <div className="flex items-baseline gap-2">
-                              <span className={`text-2xl font-bold tabular-nums ${spreadResultColor}`}>{actualHome}</span>
-                              <span className="text-xs text-muted-foreground truncate">{match.homeTeam}</span>
-                            </div>
+                        <div className="space-y-0.5">
+                          <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mb-1">Actual</div>
+                          <div className="flex items-baseline gap-2">
+                            <span className={`font-mono font-black text-3xl tabular-nums leading-none ${spreadResultColor}`}>{actualAway}</span>
+                            <span className="font-mono text-[10px] text-muted-foreground">{match.awayTeam}</span>
+                          </div>
+                          <div className="flex items-baseline gap-2">
+                            <span className={`font-mono font-black text-3xl tabular-nums leading-none ${spreadResultColor}`}>{actualHome}</span>
+                            <span className="font-mono text-[10px] text-muted-foreground">{match.homeTeam}</span>
                           </div>
                         </div>
                       )}
