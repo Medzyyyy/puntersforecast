@@ -256,6 +256,9 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
     catch { return null; }
   });
   const [localCommunityStats, setLocalCommunityStats] = useState<typeof data.communityStats>(null);
+  // Optimistic auth choice — set immediately on mutation success so the reveal
+  // appears instantly without waiting for the cache refetch to complete
+  const [authChoice, setAuthChoice] = useState<"AGREE" | "DISAGREE" | null>(null);
 
   // Fetch overview for machine accuracy (cached; shared with MatchDetail if user navigated from there)
   const { data: overviewData } = useQuery<{
@@ -352,6 +355,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         (data.prediction.machinePick === "HOME" ? "home" : "away") :
         (data.prediction.machinePick === "HOME" ? "away" : "home");
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
+      setAuthChoice(choice);
 
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
@@ -385,7 +389,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
     },
   });
 
-  const hasPicked = (isAuthenticated && !!data.userPick) || !!guestChoice;
+  const hasPicked = (isAuthenticated && (!!data.userPick || !!authChoice)) || !!guestChoice;
   const hasGuestVoted = !isAuthenticated && !!guestChoice;
   const displayStats = localCommunityStats ?? data.communityStats;
   const formattedDate = new Date(data.match.startTime).toLocaleString();
