@@ -412,7 +412,7 @@ export default function CompletedDetail() {
                           ? "bg-green-500/20 text-green-400 border-green-500/30"
                           : spreadPred.spreadResult === "PUSH"
                           ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                          : "bg-muted text-muted-foreground"
+                          : "bg-destructive/20 text-destructive border-destructive/30"
                       }
                       data-testid="badge-score-summary-result"
                     >
@@ -544,16 +544,16 @@ export default function CompletedDetail() {
                 <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">{propTip.market}</div>
                 <div className="font-mono text-base font-semibold text-foreground">{propTip.playerName}</div>
                 <div className="flex items-baseline gap-3 flex-wrap">
-                  <span className={`font-mono font-black tabular-nums leading-none ${
-                    propTip.pick === "OVER" ? "text-sky-400 text-4xl" :
-                    propTip.pick === "UNDER" ? "text-amber-400 text-4xl" :
-                    "text-foreground text-4xl"
+                  <span className={`font-mono font-black text-3xl tabular-nums leading-none ${
+                    propTip.pick === "OVER" ? "text-sky-400" :
+                    propTip.pick === "UNDER" ? "text-amber-400" :
+                    "text-foreground"
                   }`}>{propTip.pick}</span>
-                  <span className="font-mono font-black text-4xl tabular-nums leading-none text-foreground">{propTip.line}</span>
+                  <span className="font-mono font-black text-3xl tabular-nums leading-none text-foreground">{propTip.line}</span>
                   {propTip.actualValue !== null && (
                     <div className="flex items-baseline gap-1.5 ml-2">
                       <span className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">actual</span>
-                      <span className={`font-mono font-bold text-xl tabular-nums leading-none ${
+                      <span className={`font-mono font-black text-3xl tabular-nums leading-none ${
                         propTip.result === "WON" ? "text-green-400" :
                         propTip.result === "LOST" ? "text-destructive" :
                         "text-foreground"
@@ -664,7 +664,7 @@ export default function CompletedDetail() {
                               ? "bg-green-500/20 text-green-400 border-green-500/30"
                               : spreadPred.spreadResult === "PUSH"
                               ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                              : "bg-muted text-muted-foreground"
+                              : "bg-destructive/20 text-destructive border-destructive/30"
                           }
                           data-testid="badge-spread-result"
                         >
@@ -716,7 +716,7 @@ export default function CompletedDetail() {
                               ? "bg-green-500/20 text-green-400 border-green-500/30"
                               : spreadPred.totalResult === "PUSH"
                               ? "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
-                              : "bg-muted text-muted-foreground"
+                              : "bg-destructive/20 text-destructive border-destructive/30"
                           }
                           data-testid="badge-total-result"
                         >
