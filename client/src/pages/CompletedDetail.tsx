@@ -228,9 +228,9 @@ function SectionDivider() {
 export default function CompletedDetail() {
   const [, params] = useRoute("/completed/:id");
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(true);
   const [fullAnalysisExpanded, setFullAnalysisExpanded] = useState(false);
-  const [postMortemExpanded, setPostMortemExpanded] = useState(false);
+  const [postMortemExpanded, setPostMortemExpanded] = useState(true);
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
