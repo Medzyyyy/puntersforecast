@@ -509,6 +509,202 @@ function Divider({ label }: { label: string }) {
   );
 }
 
+// ── computeKeyFactors ─────────────────────────────────────────────────────────
+
+interface KeyFactor {
+  label: string;
+  detail: string;
+  side: 'home' | 'away' | 'neutral';
+}
+
+function computeKeyFactors(data: OverviewData): KeyFactor[] {
+  const factors: KeyFactor[] = [];
+  const { match, comparison, headToHead, injuries, keyPlayers, mlbEnrichment, aflEnrichment } = data;
+  const { home, away } = comparison;
+
+  const last = (name: string) => name.split(' ').pop()!;
+  const sh = last(match.homeTeam);
+  const sa = last(match.awayTeam);
+  const sign = (n: number) => n >= 0 ? `+${n}` : `${n}`;
+  const pct = (n: number) => `${n.toFixed(0)}%`;
+
+  // 1 — ELO rating
+  if (comparison.home.eloRating && comparison.away.eloRating) {
+    const delta = comparison.home.eloRating - comparison.away.eloRating;
+    const absDelta = Math.abs(delta);
+    const side: KeyFactor['side'] = absDelta >= 50 ? (delta > 0 ? 'home' : 'away') : 'neutral';
+    factors.push({
+      label: 'ELO',
+      detail: `${sh} ${comparison.home.eloRating} · ${sa} ${comparison.away.eloRating}  (${sign(delta)} home)`,
+      side,
+    });
+  }
+
+  // 2 — Season record
+  if (home.wins + home.losses > 0 || away.wins + away.losses > 0) {
+    const hw = home.winPct != null ? ` ${pct(home.winPct)}` : '';
+    const aw = away.winPct != null ? ` ${pct(away.winPct)}` : '';
+    const side: KeyFactor['side'] = (home.winPct ?? 0) > (away.winPct ?? 0) + 10 ? 'home'
+      : (away.winPct ?? 0) > (home.winPct ?? 0) + 10 ? 'away' : 'neutral';
+    factors.push({
+      label: 'SEASON',
+      detail: `${sh} ${home.wins}-${home.losses}${hw} · ${sa} ${away.wins}-${away.losses}${aw}`,
+      side,
+    });
+  }
+
+  // 3 — Recent form
+  if (home.recentForm.length >= 3 && away.recentForm.length >= 3) {
+    const hW = home.recentForm.filter(f => f === 'W').length;
+    const aW = away.recentForm.filter(f => f === 'W').length;
+    const n = Math.min(home.recentForm.length, away.recentForm.length, 5);
+    const side: KeyFactor['side'] = hW > aW + 1 ? 'home' : aW > hW + 1 ? 'away' : 'neutral';
+    factors.push({
+      label: `FORM L${n}`,
+      detail: `${sh} ${hW}-${n - hW} · ${sa} ${aW}-${n - aW}`,
+      side,
+    });
+  }
+
+  // 4 — H2H
+  if (headToHead) {
+    const total = headToHead.homeWins + headToHead.awayWins + headToHead.draws;
+    if (total >= 3) {
+      const drawNote = headToHead.draws > 0 ? ` · ${headToHead.draws}D` : '';
+      const side: KeyFactor['side'] = headToHead.homeWins / total >= 0.6 ? 'home'
+        : headToHead.awayWins / total >= 0.6 ? 'away' : 'neutral';
+      factors.push({
+        label: `H2H L${total}`,
+        detail: `${sh} ${headToHead.homeWins}W · ${sa} ${headToHead.awayWins}W${drawNote}`,
+        side,
+      });
+    }
+  }
+
+  // 5 — Current streak (only if >= 3)
+  const streakTeam = (home.streak?.count ?? 0) >= 3 ? { t: sh, s: home.streak!, side: 'home' as const }
+    : (away.streak?.count ?? 0) >= 3 ? { t: sa, s: away.streak!, side: 'away' as const }
+    : null;
+  if (streakTeam) {
+    const typeLabel = streakTeam.s.type === 'W' ? 'win' : streakTeam.s.type === 'L' ? 'loss' : 'draw';
+    factors.push({
+      label: 'STREAK',
+      detail: `${streakTeam.t}  ${streakTeam.s.count}-game ${typeLabel} run`,
+      side: streakTeam.s.type === 'W' ? streakTeam.side : (streakTeam.side === 'home' ? 'away' : 'home'),
+    });
+  }
+
+  // 6 — Scoring differential (PPG)
+  if (home.ppg != null && away.ppg != null && home.oppPpg != null && away.oppPpg != null) {
+    const hNet = home.ppg - home.oppPpg;
+    const aNet = away.ppg - away.oppPpg;
+    const side: KeyFactor['side'] = hNet > aNet + 2 ? 'home' : aNet > hNet + 2 ? 'away' : 'neutral';
+    factors.push({
+      label: 'PPG / NET',
+      detail: `${sh} ${home.ppg.toFixed(1)} (${sign(Math.round(hNet * 10) / 10)}) · ${sa} ${away.ppg.toFixed(1)} (${sign(Math.round(aNet * 10) / 10)})`,
+      side,
+    });
+  }
+
+  // 7 — Home court / venue strength (only if notable >= 65%)
+  if (home.homeWins + home.homeLosses >= 5) {
+    const homePct = home.homeWins / (home.homeWins + home.homeLosses);
+    if (homePct >= 0.65) {
+      factors.push({
+        label: 'HOME RECORD',
+        detail: `${sh} ${home.homeWins}-${home.homeLosses} at home (${pct(homePct * 100)})`,
+        side: 'home',
+      });
+    }
+  }
+
+  // 8 — Key absences from player_impact
+  const homeOut = (keyPlayers?.home ?? []).filter(p => p.status === 'OUT' || p.status === 'DOUBTFUL');
+  const awayOut = (keyPlayers?.away ?? []).filter(p => p.status === 'OUT' || p.status === 'DOUBTFUL');
+  for (const p of homeOut.slice(0, 2)) {
+    const pos = p.position ? ` ${p.position}` : '';
+    const rat = p.rating != null ? ` ★${p.rating.toFixed(1)}` : '';
+    factors.push({ label: 'ABSENCE', detail: `${p.playerName}${pos}${rat} — ${p.status} (${sh})`, side: 'away' });
+  }
+  for (const p of awayOut.slice(0, 2)) {
+    const pos = p.position ? ` ${p.position}` : '';
+    const rat = p.rating != null ? ` ★${p.rating.toFixed(1)}` : '';
+    factors.push({ label: 'ABSENCE', detail: `${p.playerName}${pos}${rat} — ${p.status} (${sa})`, side: 'home' });
+  }
+
+  // 9 — League injuries (HIGH tier only, no duplication with player_impact)
+  const piNames = new Set([
+    ...(keyPlayers?.home ?? []).map(p => p.playerName.toLowerCase()),
+    ...(keyPlayers?.away ?? []).map(p => p.playerName.toLowerCase()),
+  ]);
+  const highInjuries = [
+    ...injuries.home.filter(i => i.tier === 'HIGH' && !piNames.has(i.playerName.toLowerCase())),
+    ...injuries.away.filter(i => i.tier === 'HIGH' && !piNames.has(i.playerName.toLowerCase())),
+  ].slice(0, 2);
+  for (const inj of highInjuries) {
+    const teamShort = last(inj.teamName);
+    const isHome = injuries.home.includes(inj);
+    factors.push({ label: 'INJURY', detail: `${inj.playerName} — ${inj.status} (${teamShort})`, side: isHome ? 'away' : 'home' });
+  }
+
+  // 10 — Machine pick accuracy (if >= 5 tracked picks)
+  const hAcc = home.machineAccuracy;
+  const aAcc = away.machineAccuracy;
+  if (hAcc && hAcc.total >= 5 && (!aAcc || hAcc.total >= aAcc.total)) {
+    factors.push({
+      label: 'MACHINE',
+      detail: `${hAcc.correct}/${hAcc.total} backing ${sh} (${hAcc.pct}%)`,
+      side: hAcc.pct >= 55 ? 'home' : 'neutral',
+    });
+  } else if (aAcc && aAcc.total >= 5) {
+    factors.push({
+      label: 'MACHINE',
+      detail: `${aAcc.correct}/${aAcc.total} backing ${sa} (${aAcc.pct}%)`,
+      side: aAcc.pct >= 55 ? 'away' : 'neutral',
+    });
+  }
+
+  // 11 — MLB: starting pitchers + team ERA
+  if (mlbEnrichment?.probablePitchers) {
+    const hp = mlbEnrichment.probablePitchers.home;
+    const ap = mlbEnrichment.probablePitchers.away;
+    if (hp) {
+      const era = hp.stats?.era != null ? `  ERA ${hp.stats.era.toFixed(2)}  WHIP ${hp.stats.whip?.toFixed(2) ?? '—'}` : '';
+      factors.push({ label: 'HOME SP', detail: `${hp.name} (${hp.throws})${era}`, side: 'neutral' });
+    }
+    if (ap) {
+      const era = ap.stats?.era != null ? `  ERA ${ap.stats.era.toFixed(2)}  WHIP ${ap.stats.whip?.toFixed(2) ?? '—'}` : '';
+      factors.push({ label: 'AWAY SP', detail: `${ap.name} (${ap.throws})${era}`, side: 'neutral' });
+    }
+  }
+  if (mlbEnrichment?.teamStats.home?.ops != null && mlbEnrichment?.teamStats.away?.ops != null) {
+    const hOps = mlbEnrichment.teamStats.home.ops!;
+    const aOps = mlbEnrichment.teamStats.away.ops!;
+    const side: KeyFactor['side'] = hOps > aOps + 0.03 ? 'home' : aOps > hOps + 0.03 ? 'away' : 'neutral';
+    factors.push({
+      label: 'OPS',
+      detail: `${sh} ${hOps.toFixed(3)} · ${sa} ${aOps.toFixed(3)}`,
+      side,
+    });
+  }
+
+  // 12 — AFL: ladder position + percentage
+  if (aflEnrichment?.homeStanding || aflEnrichment?.awayStanding) {
+    const hs = aflEnrichment.homeStanding;
+    const as_ = aflEnrichment.awayStanding;
+    if (hs && as_) {
+      const side: KeyFactor['side'] = hs.rank < as_.rank ? 'home' : as_.rank < hs.rank ? 'away' : 'neutral';
+      factors.push({
+        label: 'AFL LADDER',
+        detail: `${sh} #${hs.rank} (${hs.percentage.toFixed(0)}% pct) · ${sa} #${as_.rank} (${as_.percentage.toFixed(0)}% pct)`,
+        side,
+      });
+    }
+  }
+
+  return factors;
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function MatchDetail() {
@@ -772,25 +968,33 @@ export default function MatchDetail() {
               )}
 
               {/* ── KEY FACTORS */}
-              {(prediction.rationaleBullets ?? []).length > 0 && (
-                <div className="border-t-2 border-border">
-                  <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
-                    <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY FACTORS</span>
+              {(() => {
+                const factors = computeKeyFactors(data);
+                if (factors.length === 0) return null;
+                return (
+                  <div className="border-t-2 border-border">
+                    <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
+                      <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY FACTORS</span>
+                    </div>
+                    <div className="divide-y divide-border">
+                      {factors.map((factor, i) => (
+                        <div key={i} className="px-4 py-2.5 flex items-start gap-3" data-testid={`text-bullet-${i}`}>
+                          <span className="font-mono text-[9px] font-bold text-muted-foreground/50 shrink-0 w-24 pt-px tracking-widest leading-tight">
+                            {factor.label}
+                          </span>
+                          <span className={`font-mono text-xs leading-relaxed ${
+                            factor.side === 'home' ? 'text-amber-500' :
+                            factor.side === 'away' ? 'text-sky-500' : ''
+                          }`}>
+                            {factor.detail}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="divide-y divide-border">
-                    {(prediction.rationaleBullets ?? []).map((bullet, i) => (
-                      <div key={i} className="px-4 py-2.5 flex items-start gap-3">
-                        <span className="font-mono text-[9px] font-black text-muted-foreground/40 mt-0.5 shrink-0 w-5 tabular-nums">
-                          {String(i + 1).padStart(2, '0')}
-                        </span>
-                        <ChevronRight className="w-3 h-3 text-muted-foreground/40 mt-0.5 shrink-0" />
-                        <span className="font-mono text-xs leading-relaxed" data-testid={`text-bullet-${i}`}>{bullet}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
             </div>
           )}
