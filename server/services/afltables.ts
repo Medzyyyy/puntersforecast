@@ -19,17 +19,21 @@ const TEAM_GAMES_TTL_MS = 10 * 60 * 1000;
 const GAME_STATS_TTL_MS = 10 * 60 * 1000;
 
 // ── In-memory cache with null sentinel ──────────────────────────────────────
-// Use { value: T | null } wrapper so null results are cached (avoids repeat scrape misses)
-const cache = new Map<string, { value: any; expiry: number }>();
+// { value: unknown } wrapper caches both data and null (null = "scrape attempted; no result").
+// This avoids repeated scrape misses hammering afltables.com on every request.
+type CacheEntry = { value: unknown; expiry: number };
+const cache = new Map<string, CacheEntry>();
 
 function getCached<T>(key: string): { found: true; value: T | null } | { found: false } {
   const entry = cache.get(key);
-  if (entry && Date.now() < entry.expiry) return { found: true, value: entry.value as T | null };
+  if (entry && Date.now() < entry.expiry) {
+    return { found: true, value: entry.value as T | null };
+  }
   return { found: false };
 }
 
 function setCached<T>(key: string, value: T | null, ttlMs: number): void {
-  cache.set(key, { value, expiry: Date.now() + ttlMs });
+  cache.set(key, { value: value as unknown, expiry: Date.now() + ttlMs });
 }
 
 async function aflFetch(url: string): Promise<string> {
@@ -45,33 +49,36 @@ async function aflFetch(url: string): Promise<string> {
 }
 
 // ── Team slug mapping ────────────────────────────────────────────────────────
+// Verified against live afltables.com team URLs (April 2026):
+// https://afltables.com/afl/teams/{slug}/allgames.html must return HTTP 200
 const TEAM_SLUG_MAP: Record<string, string> = {
   'Adelaide Crows': 'adelaide',
   Adelaide: 'adelaide',
-  'Brisbane Lions': 'brisbane_lions',
-  Brisbane: 'brisbane_lions',
+  'Brisbane Lions': 'brisbanel',
+  Brisbane: 'brisbanel',
   Carlton: 'carlton',
   Collingwood: 'collingwood',
   Essendon: 'essendon',
   Fremantle: 'fremantle',
   Geelong: 'geelong',
   'Geelong Cats': 'geelong',
-  'Gold Coast Suns': 'gold_coast',
-  'Gold Coast': 'gold_coast',
+  'Gold Coast Suns': 'goldcoast',
+  'Gold Coast': 'goldcoast',
   'GWS Giants': 'gws',
   'Greater Western Sydney': 'gws',
   Hawthorn: 'hawthorn',
   Melbourne: 'melbourne',
-  'North Melbourne': 'north_melbourne',
-  'Port Adelaide': 'port_adelaide',
+  'North Melbourne': 'kangaroos',
+  Kangaroos: 'kangaroos',
+  'Port Adelaide': 'padelaide',
   Richmond: 'richmond',
-  'St Kilda': 'st_kilda',
-  Sydney: 'sydney',
-  'Sydney Swans': 'sydney',
-  'West Coast Eagles': 'west_coast',
-  'West Coast': 'west_coast',
-  'Western Bulldogs': 'western_bulldogs',
-  Bulldogs: 'western_bulldogs',
+  'St Kilda': 'stkilda',
+  Sydney: 'swans',
+  'Sydney Swans': 'swans',
+  'West Coast Eagles': 'westcoast',
+  'West Coast': 'westcoast',
+  'Western Bulldogs': 'bullldogs',
+  Bulldogs: 'bullldogs',
 };
 
 export function getTeamSlug(teamName: string): string | null {
