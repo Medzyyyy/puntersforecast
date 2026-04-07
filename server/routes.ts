@@ -379,8 +379,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     const totalCount = counter.agreeCount + counter.disagreeCount;
 
-    // Only surface stats once there are enough picks to be meaningful
-    if (totalCount < 10) {
+    // Surface stats as long as at least one vote exists — the bar is post-pick only
+    // so there is no risk of anchoring users before they decide
+    if (totalCount < 1) {
       return null;
     }
 

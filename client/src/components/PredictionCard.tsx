@@ -566,7 +566,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         {hasPicked && (
           <div className="pt-2 space-y-3">
             {/* Consensus reveal — THE CROWD PICKED */}
-            {displayStats && (
+            {displayStats ? (
               <div data-testid="community-consensus-bar">
                 <div className="border border-border p-3 space-y-2">
                   <div className="flex items-center justify-between font-mono text-xs">
@@ -586,7 +586,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                     <div className="h-full flex-1 transition-all duration-500 bg-muted-foreground/30" />
                   </div>
                   <div className="flex justify-between font-mono text-xs">
-                    <span className="text-green-600 dark:text-green-400" data-testid="text-agree-percent">
+                    <span className="text-muted-foreground" data-testid="text-agree-percent">
                       AGREE {displayStats.agreePercent}%
                     </span>
                     <span className="text-muted-foreground" data-testid="text-disagree-percent">
@@ -594,6 +594,11 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                     </span>
                   </div>
                 </div>
+              </div>
+            ) : (
+              <div className="border border-border p-3 font-mono text-xs text-center text-muted-foreground" data-testid="community-consensus-bar">
+                <span className="tracking-widest font-bold">THE CROWD PICKED:</span>
+                <p className="mt-1">No community votes yet — be the first.</p>
               </div>
             )}
 
