@@ -110,12 +110,12 @@ interface OverviewData {
   keyPlayers?: { home: KeyPlayer[]; away: KeyPlayer[] };
   mlbEnrichment: {
     probablePitchers: {
-      home: { id: number; name: string; throws: string; stats: { era: number | null; whip: number | null; wins: number; losses: number; strikeOuts: number; inningsPitched: string } | null } | null;
-      away: { id: number; name: string; throws: string; stats: { era: number | null; whip: number | null; wins: number; losses: number; strikeOuts: number; inningsPitched: string } | null } | null;
+      home: { id: string; name: string; stats: { era: number | null; whip: number | null; wins: number | null; losses: number | null; strikeouts: number | null; inningsPitched: number | null } | null } | null;
+      away: { id: string; name: string; stats: { era: number | null; whip: number | null; wins: number | null; losses: number | null; strikeouts: number | null; inningsPitched: number | null } | null } | null;
     } | null;
     teamStats: {
-      home: { battingAvg: number | null; ops: number | null; homeRuns: number | null; runsScored: number | null; gamesPlayed: number | null; teamEra: number | null; teamWhip: number | null } | null;
-      away: { battingAvg: number | null; ops: number | null; homeRuns: number | null; runsScored: number | null; gamesPlayed: number | null; teamEra: number | null; teamWhip: number | null } | null;
+      home: { wins: number; losses: number; homeWins: number; homeLosses: number; roadWins: number; roadLosses: number; avgRunsFor: number; avgRunsAgainst: number; winPercent: number } | null;
+      away: { wins: number; losses: number; homeWins: number; homeLosses: number; roadWins: number; roadLosses: number; avgRunsFor: number; avgRunsAgainst: number; winPercent: number } | null;
     };
     savant: {
       home: { teamName: string; pitcherXEra: number; pitcherXwOba: number; batterXwOba: number; barrelPct: number; pitcherSampleSize: number; batterSampleSize: number } | null;
@@ -687,26 +687,28 @@ function computeKeyFactors(data: OverviewData): KeyFactor[] {
     });
   }
 
-  // 11 — MLB: starting pitchers + team ERA
+  // 11 — MLB: starting pitchers + win percentage
   if (mlbEnrichment?.probablePitchers) {
     const hp = mlbEnrichment.probablePitchers.home;
     const ap = mlbEnrichment.probablePitchers.away;
     if (hp) {
       const era = hp.stats?.era != null ? `  ERA ${hp.stats.era.toFixed(2)}  WHIP ${hp.stats.whip?.toFixed(2) ?? '—'}` : '';
-      factors.push({ label: 'HOME SP', detail: `${hp.name} (${hp.throws})${era}`, side: 'neutral' });
+      factors.push({ label: 'HOME SP', detail: `${hp.name}${era}`, side: 'neutral' });
     }
     if (ap) {
       const era = ap.stats?.era != null ? `  ERA ${ap.stats.era.toFixed(2)}  WHIP ${ap.stats.whip?.toFixed(2) ?? '—'}` : '';
-      factors.push({ label: 'AWAY SP', detail: `${ap.name} (${ap.throws})${era}`, side: 'neutral' });
+      factors.push({ label: 'AWAY SP', detail: `${ap.name}${era}`, side: 'neutral' });
     }
   }
-  if (mlbEnrichment?.teamStats.home?.ops != null && mlbEnrichment?.teamStats.away?.ops != null) {
-    const hOps = mlbEnrichment.teamStats.home.ops!;
-    const aOps = mlbEnrichment.teamStats.away.ops!;
-    const side: KeyFactor['side'] = hOps > aOps + 0.03 ? 'home' : aOps > hOps + 0.03 ? 'away' : 'neutral';
+  if (mlbEnrichment?.teamStats.home?.winPercent != null && mlbEnrichment?.teamStats.away?.winPercent != null) {
+    const hWp = mlbEnrichment.teamStats.home.winPercent;
+    const aWp = mlbEnrichment.teamStats.away.winPercent;
+    const side: KeyFactor['side'] = hWp > aWp + 0.03 ? 'home' : aWp > hWp + 0.03 ? 'away' : 'neutral';
+    const hRec = `${mlbEnrichment.teamStats.home.wins}-${mlbEnrichment.teamStats.home.losses}`;
+    const aRec = `${mlbEnrichment.teamStats.away.wins}-${mlbEnrichment.teamStats.away.losses}`;
     factors.push({
-      label: 'OPS',
-      detail: `${sh} ${hOps.toFixed(3)} · ${sa} ${aOps.toFixed(3)}`,
+      label: 'RECORD',
+      detail: `${sh} ${hRec} (${(hWp * 100).toFixed(0)}%) · ${sa} ${aRec} (${(aWp * 100).toFixed(0)}%)`,
       side,
     });
   }
@@ -1290,7 +1292,6 @@ export default function MatchDetail() {
                             <>
                               <div className="font-mono text-xs font-bold leading-tight" data-testid="mlb-away-pitcher-name">
                                 {mlbEnrichment.probablePitchers.away.name}
-                                <span className="font-normal text-muted-foreground ml-1 text-[9px]">({mlbEnrichment.probablePitchers.away.throws}HP)</span>
                               </div>
                               {mlbEnrichment.probablePitchers.away.stats && (
                                 <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
@@ -1309,7 +1310,6 @@ export default function MatchDetail() {
                           {mlbEnrichment.probablePitchers.home ? (
                             <>
                               <div className="font-mono text-xs font-bold leading-tight" data-testid="mlb-home-pitcher-name">
-                                <span className="font-normal text-muted-foreground mr-1 text-[9px]">({mlbEnrichment.probablePitchers.home.throws}HP)</span>
                                 {mlbEnrichment.probablePitchers.home.name}
                               </div>
                               {mlbEnrichment.probablePitchers.home.stats && (
@@ -1331,74 +1331,49 @@ export default function MatchDetail() {
                   {(mlbEnrichment.teamStats.home || mlbEnrichment.teamStats.away) && (() => {
                     const hs = mlbEnrichment.teamStats.home;
                     const as_ = mlbEnrichment.teamStats.away;
-                    const hasOffense = hs?.battingAvg != null || as_?.battingAvg != null || hs?.ops != null || as_?.ops != null;
-                    const hasPitching = hs?.teamEra != null || as_?.teamEra != null;
-                    const fmt3 = (v: number | null) => v != null ? v.toFixed(3) : '—';
-                    const fmt2 = (v: number | null) => v != null ? v.toFixed(2) : '—';
-                    const fmtN = (v: number | null) => v != null ? String(v) : '—';
+                    const fmt1 = (v: number) => v.toFixed(1);
                     return (
                       <>
-                        {hasOffense && (
-                          <div data-testid="mlb-team-offense">
-                            <Divider label="TEAM OFFENSE" />
-                            <div className="space-y-3">
-                              {(hs?.battingAvg != null || as_?.battingAvg != null) && (
-                                <div>
-                                  <div className="flex justify-between mb-1">
-                                    <span className="font-mono text-xs font-bold">{fmt3(as_?.battingAvg ?? null)}</span>
-                                    <span className="font-mono text-[9px] text-muted-foreground tracking-widest">AVG</span>
-                                    <span className="font-mono text-xs font-bold">{fmt3(hs?.battingAvg ?? null)}</span>
-                                  </div>
-                                  <SplitBar homeValue={(hs?.battingAvg ?? 0) * 1000} awayValue={(as_?.battingAvg ?? 0) * 1000} homeLabel="" awayLabel="" />
-                                </div>
+                        <div data-testid="mlb-team-record">
+                          <Divider label="SEASON RECORD" />
+                          <div className="space-y-3">
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{as_ ? `${as_.wins}-${as_.losses}` : '—'}</span>
+                                <span className="font-mono text-[9px] text-muted-foreground tracking-widest">W-L</span>
+                                <span className="font-mono text-xs font-bold">{hs ? `${hs.wins}-${hs.losses}` : '—'}</span>
+                              </div>
+                              {hs && as_ && (
+                                <SplitBar homeValue={hs.winPercent * 100} awayValue={as_.winPercent * 100} homeLabel="" awayLabel="" />
                               )}
-                              {(hs?.ops != null || as_?.ops != null) && (
-                                <div>
-                                  <div className="flex justify-between mb-1">
-                                    <span className="font-mono text-xs font-bold">{fmt3(as_?.ops ?? null)}</span>
-                                    <span className="font-mono text-[9px] text-muted-foreground tracking-widest">OPS</span>
-                                    <span className="font-mono text-xs font-bold">{fmt3(hs?.ops ?? null)}</span>
-                                  </div>
-                                  <SplitBar homeValue={(hs?.ops ?? 0) * 1000} awayValue={(as_?.ops ?? 0) * 1000} homeLabel="" awayLabel="" />
-                                </div>
+                            </div>
+                            <div className="flex justify-between items-center">
+                              <span className="font-mono text-xs font-bold">{as_ ? `${as_.roadWins}-${as_.roadLosses}` : '—'}</span>
+                              <span className="font-mono text-[9px] text-muted-foreground tracking-widest">ROAD RECORD</span>
+                              <span className="font-mono text-xs font-bold">{hs ? `${hs.homeWins}-${hs.homeLosses}` : '—'}</span>
+                            </div>
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{as_ ? fmt1(as_.avgRunsFor) : '—'}</span>
+                                <span className="font-mono text-[9px] text-muted-foreground tracking-widest">AVG RUNS/G</span>
+                                <span className="font-mono text-xs font-bold">{hs ? fmt1(hs.avgRunsFor) : '—'}</span>
+                              </div>
+                              {hs && as_ && (
+                                <SplitBar homeValue={hs.avgRunsFor} awayValue={as_.avgRunsFor} homeLabel="" awayLabel="" />
                               )}
-                              {(hs?.homeRuns != null || as_?.homeRuns != null) && (
-                                <div className="flex justify-between items-center">
-                                  <span className="font-mono text-xs font-bold">{fmtN(as_?.homeRuns ?? null)}</span>
-                                  <span className="font-mono text-[9px] text-muted-foreground tracking-widest">HR</span>
-                                  <span className="font-mono text-xs font-bold">{fmtN(hs?.homeRuns ?? null)}</span>
-                                </div>
+                            </div>
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <span className="font-mono text-xs font-bold">{as_ ? fmt1(as_.avgRunsAgainst) : '—'}</span>
+                                <span className="font-mono text-[9px] text-muted-foreground tracking-widest">AVG RUNS AGAINST</span>
+                                <span className="font-mono text-xs font-bold">{hs ? fmt1(hs.avgRunsAgainst) : '—'}</span>
+                              </div>
+                              {hs && as_ && (
+                                <SplitBar homeValue={as_.avgRunsAgainst > 0 ? 1 / as_.avgRunsAgainst : 0} awayValue={hs.avgRunsAgainst > 0 ? 1 / hs.avgRunsAgainst : 0} homeLabel="" awayLabel="" />
                               )}
                             </div>
                           </div>
-                        )}
-                        {hasPitching && (
-                          <div data-testid="mlb-team-pitching">
-                            <Divider label="TEAM PITCHING" />
-                            <div className="space-y-3">
-                              {(hs?.teamEra != null || as_?.teamEra != null) && (
-                                <div>
-                                  <div className="flex justify-between mb-1">
-                                    <span className="font-mono text-xs font-bold">{fmt2(as_?.teamEra ?? null)}</span>
-                                    <span className="font-mono text-[9px] text-muted-foreground tracking-widest">TEAM ERA</span>
-                                    <span className="font-mono text-xs font-bold">{fmt2(hs?.teamEra ?? null)}</span>
-                                  </div>
-                                  <SplitBar homeValue={hs?.teamEra != null && hs.teamEra > 0 ? 1 / hs.teamEra : 0} awayValue={as_?.teamEra != null && as_.teamEra > 0 ? 1 / as_.teamEra : 0} homeLabel="" awayLabel="" />
-                                </div>
-                              )}
-                              {(hs?.teamWhip != null || as_?.teamWhip != null) && (
-                                <div>
-                                  <div className="flex justify-between mb-1">
-                                    <span className="font-mono text-xs font-bold">{fmt2(as_?.teamWhip ?? null)}</span>
-                                    <span className="font-mono text-[9px] text-muted-foreground tracking-widest">TEAM WHIP</span>
-                                    <span className="font-mono text-xs font-bold">{fmt2(hs?.teamWhip ?? null)}</span>
-                                  </div>
-                                  <SplitBar homeValue={hs?.teamWhip != null && hs.teamWhip > 0 ? 1 / hs.teamWhip : 0} awayValue={as_?.teamWhip != null && as_.teamWhip > 0 ? 1 / as_.teamWhip : 0} homeLabel="" awayLabel="" />
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
+                        </div>
                       </>
                     );
                   })()}

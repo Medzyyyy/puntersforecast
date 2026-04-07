@@ -17,7 +17,7 @@ import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryR
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
-import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB, MLB_TEAM_ABBR_MAP } from "./services/mlb-stats";
+import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB, MLB_TEAM_ABBR_MAP } from "./services/espn-mlb";
 import { getNBAAdvancedStats, getNFLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats } from "./services/espn-advanced-stats";
 import { getBaseballSavantStats, type BaseballSavantStats } from "./services/baseball-savant";
 import { 

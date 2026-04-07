@@ -446,24 +446,20 @@ export async function syncNFLMatches(dates?: string[]): Promise<number> {
   return synced;
 }
 
-export async function fetchMLBScoreboard(date?: string): Promise<any[]> {
+export async function fetchMLBScoreboard(date?: string): Promise<ESPNEvent[]> {
   try {
     const raw = date || new Date().toISOString().split('T')[0];
-    // Convert YYYYMMDD → YYYY-MM-DD; MLB Stats API requires dashes
-    const dateStr = /^\d{8}$/.test(raw)
-      ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
-      : raw;
-    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${dateStr}&hydrate=team,linescore`;
-    
+    // Accept YYYYMMDD or YYYY-MM-DD; ESPN uses YYYYMMDD
+    const yyyymmdd = /^\d{8}$/.test(raw)
+      ? raw
+      : raw.replace(/-/g, '');
+    const url = `${ESPN_BASE_URL}/baseball/mlb/scoreboard?dates=${yyyymmdd}`;
     const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`MLB API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data.dates?.[0]?.games || [];
+    if (!response.ok) throw new Error(`ESPN MLB API error: ${response.status}`);
+    const data: ESPNScoreboardResponse = await response.json();
+    return data.events || [];
   } catch (error) {
-    console.error("[MLB API] Error fetching MLB scoreboard:", error);
+    console.error("[ESPN-MLB] Error fetching MLB scoreboard:", error);
     return [];
   }
 }
@@ -471,78 +467,84 @@ export async function fetchMLBScoreboard(date?: string): Promise<any[]> {
 export async function syncMLBMatches(dates?: string[]): Promise<number> {
   console.log(`[SYNC] Syncing MLB matches for ${dates ? dates.join(', ') : "today"}...`);
 
-  const allGames: any[] = [];
+  const allEvents: ESPNEvent[] = [];
   if (dates && dates.length > 0) {
     for (const date of dates) {
-      const games = await fetchMLBScoreboard(date);
-      allGames.push(...games);
+      allEvents.push(...await fetchMLBScoreboard(date));
     }
   } else {
-    allGames.push(...await fetchMLBScoreboard());
+    allEvents.push(...await fetchMLBScoreboard());
   }
-  
+
   let synced = 0;
 
-  for (const game of allGames) {
+  for (const event of allEvents) {
     try {
-      const homeTeamName = game.teams?.home?.team?.name;
-      const awayTeamName = game.teams?.away?.team?.name;
-      
-      if (!homeTeamName || !awayTeamName) continue;
+      const competition = event.competitions?.[0];
+      if (!competition) continue;
+
+      const homeCompetitor = competition.competitors.find(c => c.homeAway === 'home');
+      const awayCompetitor = competition.competitors.find(c => c.homeAway === 'away');
+      if (!homeCompetitor || !awayCompetitor) continue;
+
+      const homeTeamName = homeCompetitor.team.displayName;
+      const awayTeamName = awayCompetitor.team.displayName;
 
       let homeTeam = await storage.getTeamByName(homeTeamName);
       if (!homeTeam) {
-        const teamData: InsertTeam = {
+        await storage.createTeam({
           name: homeTeamName,
-          shortCode: game.teams.home.team.abbreviation || homeTeamName.substring(0, 3).toUpperCase(),
-          abbreviation: game.teams.home.team.abbreviation,
-          logo: "",
-          league: "MLB",
-        };
-        await storage.createTeam(teamData);
+          shortCode: homeCompetitor.team.abbreviation || homeTeamName.slice(0, 3).toUpperCase(),
+          abbreviation: homeCompetitor.team.abbreviation,
+          logo: homeCompetitor.team.logo || '',
+          league: 'MLB',
+          espnTeamId: homeCompetitor.team.id || null,
+        });
         homeTeam = await storage.getTeamByName(homeTeamName);
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
       }
 
       let awayTeam = await storage.getTeamByName(awayTeamName);
       if (!awayTeam) {
-        const teamData: InsertTeam = {
+        await storage.createTeam({
           name: awayTeamName,
-          shortCode: game.teams.away.team.abbreviation || awayTeamName.substring(0, 3).toUpperCase(),
-          abbreviation: game.teams.away.team.abbreviation,
-          logo: "",
-          league: "MLB",
-        };
-        await storage.createTeam(teamData);
+          shortCode: awayCompetitor.team.abbreviation || awayTeamName.slice(0, 3).toUpperCase(),
+          abbreviation: awayCompetitor.team.abbreviation,
+          logo: awayCompetitor.team.logo || '',
+          league: 'MLB',
+          espnTeamId: awayCompetitor.team.id || null,
+        });
         awayTeam = await storage.getTeamByName(awayTeamName);
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
       }
 
       if (!homeTeam || !awayTeam) continue;
 
-      const gameId = `mlb-${game.gamePk}`;
-      const existingMatch = await storage.getMatchByExternalId(gameId);
-      
-      const status = game.status?.detailedState || game.status?.abstractGameState;
-      const matchStatus = status === "Final" 
-        ? "FINAL"
-        : status === "In Progress" || status === "Live"
-        ? "LIVE"
-        : "SCHEDULED";
+      const statusState = competition.status?.type?.state;
+      const completed = competition.status?.type?.completed;
+      const matchStatus = completed ? 'FINAL'
+        : statusState === 'in' ? 'LIVE'
+        : 'SCHEDULED';
 
       const matchData: InsertMatch = {
-        externalId: gameId,
-        sport: "BASEBALL",
-        league: "MLB",
+        externalId: event.id,
+        sport: 'BASEBALL',
+        league: 'MLB',
         homeTeamId: homeTeam.id,
         awayTeamId: awayTeam.id,
-        startTime: new Date(game.gameDate),
+        startTime: new Date(event.date),
         status: matchStatus,
-        scoreHome: game.teams?.home?.score || 0,
-        scoreAway: game.teams?.away?.score || 0,
+        scoreHome: parseInt(homeCompetitor.score || '0') || 0,
+        scoreAway: parseInt(awayCompetitor.score || '0') || 0,
       };
 
+      const existingMatch = await storage.getMatchByExternalId(event.id);
       if (existingMatch) {
         await storage.updateMatch(existingMatch.id, matchData);
-        
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
@@ -694,12 +696,6 @@ export async function updateLiveScores(): Promise<void> {
     
     console.log(`[SYNC] Found ${liveMatches.length} LIVE/potentially-live matches to update`);
     
-    // MLB uses its own API — sync once up-front if any live MLB matches exist, then skip them in the loop
-    const hasLiveMLB = liveMatches.some(m => m.league === "MLB");
-    if (hasLiveMLB) {
-      await syncMLBMatches();
-    }
-
     // AFL uses the Squiggle API — sync once if any live AFL matches exist
     const hasLiveAFL = liveMatches.some(m => m.league === "AFL");
     if (hasLiveAFL) {
@@ -709,11 +705,10 @@ export async function updateLiveScores(): Promise<void> {
     // Update each live match from ESPN play-by-play
     for (const match of liveMatches) {
       try {
-        // Skip MLB and AFL — already handled above via their own sync functions
-        if (match.league === "MLB" || match.league === "AFL") {
-          continue;
-        }
-        
+        // Skip AFL — handled above; skip old-format MLB records (mlb-{gamePk}) which are already FINAL
+        if (match.league === "AFL") continue;
+        if (match.league === "MLB" && match.externalId?.startsWith('mlb-')) continue;
+
         // Fetch ESPN summary data directly
         let url: string;
         switch (match.league) {
@@ -725,6 +720,9 @@ export async function updateLiveScores(): Promise<void> {
             break;
           case "NFL":
             url = `${ESPN_BASE_URL}/football/nfl/summary?event=${match.externalId}`;
+            break;
+          case "MLB":
+            url = `${ESPN_BASE_URL}/baseball/mlb/summary?event=${match.externalId}`;
             break;
           default:
             continue;

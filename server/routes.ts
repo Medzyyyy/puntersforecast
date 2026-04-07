@@ -34,7 +34,7 @@ import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-pre
 import { getESPNInjuries } from "./services/espn-injuries";
 import { getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries } from "./services/espn-nfl";
-import { getMLBInjuries } from "./services/mlb-stats";
+import { getMLBInjuries } from "./services/espn-mlb";
 import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
 // Premium system removed - focusing on community building instead of monetization
 
@@ -5624,29 +5624,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let homeInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, homeTeamName));
       let awayInjuries = normalizedInjuries.filter(i => matchesTeam(i.teamName, awayTeamName));
 
-      // ── MLB enrichment (probable pitchers, team stats, Baseball Savant, direct injuries) ──
+      // ── MLB enrichment (probable pitchers via ESPN, team record via ESPN, Baseball Savant) ──
       interface MLBEnrichmentPitcherStats {
         era: number | null;
         whip: number | null;
-        wins: number;
-        losses: number;
-        strikeOuts: number;
-        inningsPitched: string;
+        wins: number | null;
+        losses: number | null;
+        strikeouts: number | null;
+        inningsPitched: number | null;
       }
       interface MLBEnrichmentPitcher {
-        id: number;
+        id: string;
         name: string;
-        throws: string;
         stats: MLBEnrichmentPitcherStats | null;
       }
       interface MLBTeamStatsEnrichment {
-        battingAvg: number | null;
-        ops: number | null;
-        homeRuns: number | null;
-        runsScored: number | null;
-        gamesPlayed: number | null;
-        teamEra: number | null;
-        teamWhip: number | null;
+        wins: number;
+        losses: number;
+        homeWins: number;
+        homeLosses: number;
+        roadWins: number;
+        roadLosses: number;
+        avgRunsFor: number;
+        avgRunsAgainst: number;
+        winPercent: number;
       }
       interface MLBSavantEnrichment {
         teamName: string;
@@ -5679,30 +5680,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
             getMLBProbablePitchers,
             getMLBPitcherSeasonStats,
             getMLBTeamSeasonStats,
-            getMLBInjuries,
-            MLB_TEAM_ID_MAPPING,
-          } = await import('./services/mlb-stats');
+          } = await import('./services/espn-mlb');
           const { getBaseballSavantStats } = await import('./services/baseball-savant');
 
-          const mlbSeason = new Date().getFullYear();
-          const homeMLBId = MLB_TEAM_ID_MAPPING[homeTeamName] ?? null;
-          const awayMLBId = MLB_TEAM_ID_MAPPING[awayTeamName] ?? null;
-          const gamePk = match.externalId?.startsWith('mlb-')
-            ? parseInt(match.externalId.slice(4))
+          // ESPN event ID is the externalId for games synced via ESPN (new format)
+          // Old records use 'mlb-{gamePk}' format — probables not available for those
+          const espnEventId = match.externalId && !match.externalId.startsWith('mlb-')
+            ? match.externalId
             : null;
 
           // getBaseballSavantStats is memoized (24h TTL) so this reuses the
           // prediction-engine's cached result rather than making a new fetch.
-          const [pitchers, homeTeamMLBStats, awayTeamMLBStats, homeSavant, awaySavant, mlbInjuryList] = await Promise.all([
-            gamePk ? getMLBProbablePitchers(gamePk) : Promise.resolve(null),
-            homeMLBId ? getMLBTeamSeasonStats(homeMLBId, mlbSeason) : Promise.resolve(null),
-            awayMLBId ? getMLBTeamSeasonStats(awayMLBId, mlbSeason) : Promise.resolve(null),
+          const [pitchers, homeTeamStats, awayTeamStats, homeSavant, awaySavant, mlbInjuryList] = await Promise.all([
+            espnEventId ? getMLBProbablePitchers(espnEventId) : Promise.resolve(null),
+            getMLBTeamSeasonStats(homeTeamName),
+            getMLBTeamSeasonStats(awayTeamName),
             getBaseballSavantStats(homeTeamName),
             getBaseballSavantStats(awayTeamName),
             getMLBInjuries(homeTeamName, awayTeamName),
           ]);
 
-          // Merge direct MLB injuries (dedupe by playerName)
+          // Merge ESPN injuries (dedupe by playerName)
           const existingHomeNames = new Set(homeInjuries.map(i => i.playerName.toLowerCase()));
           const existingAwayNames = new Set(awayInjuries.map(i => i.playerName.toLowerCase()));
           for (const inj of mlbInjuryList) {
@@ -5725,8 +5723,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           let awayPitcherStats: MLBEnrichmentPitcherStats | null = null;
           if (pitchers?.home?.id || pitchers?.away?.id) {
             const [hps, aps] = await Promise.all([
-              pitchers?.home?.id ? getMLBPitcherSeasonStats(pitchers.home.id, mlbSeason) : Promise.resolve(null),
-              pitchers?.away?.id ? getMLBPitcherSeasonStats(pitchers.away.id, mlbSeason) : Promise.resolve(null),
+              pitchers?.home?.id ? getMLBPitcherSeasonStats(pitchers.home.id) : Promise.resolve(null),
+              pitchers?.away?.id ? getMLBPitcherSeasonStats(pitchers.away.id) : Promise.resolve(null),
             ]);
             homePitcherStats = hps;
             awayPitcherStats = aps;
@@ -5734,12 +5732,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           mlbEnrichment = {
             probablePitchers: pitchers ? {
-              home: pitchers.home ? { ...pitchers.home, stats: homePitcherStats } : null,
-              away: pitchers.away ? { ...pitchers.away, stats: awayPitcherStats } : null,
+              home: pitchers.home ? {
+                id: pitchers.home.id,
+                name: pitchers.home.fullName,
+                stats: homePitcherStats,
+              } : null,
+              away: pitchers.away ? {
+                id: pitchers.away.id,
+                name: pitchers.away.fullName,
+                stats: awayPitcherStats,
+              } : null,
             } : null,
             teamStats: {
-              home: homeTeamMLBStats,
-              away: awayTeamMLBStats,
+              home: homeTeamStats,
+              away: awayTeamStats,
             },
             savant: {
               home: homeSavant,
