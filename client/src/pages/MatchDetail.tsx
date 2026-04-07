@@ -270,6 +270,198 @@ function EdgeIcon({ type }: { type: string }) {
   return <Zap className={cls} />;
 }
 
+// ── StructuredAnalysis ─────────────────────────────────────────────────────────
+
+interface AnalysisSection {
+  type: 'verdict' | 'metrics' | 'injuries' | 'edge' | 'score' | 'xfactor' | 'misc';
+  lines: string[];
+}
+
+function parseFullAnalysis(text: string): AnalysisSection[] {
+  const sections: AnalysisSection[] = [];
+  let cur: AnalysisSection | null = null;
+
+  const flush = () => {
+    if (cur && cur.lines.length > 0) sections.push(cur);
+    cur = null;
+  };
+
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    if (/^VERDICT:\s*/i.test(line)) {
+      flush();
+      cur = { type: 'verdict', lines: [] };
+      const content = line.replace(/^VERDICT:\s*/i, '').trim();
+      if (content) cur.lines.push(content);
+    } else if (/key\s*metrics/i.test(line) || line.startsWith('📊')) {
+      flush();
+      cur = { type: 'metrics', lines: [] };
+    } else if (/injur/i.test(line) || line.startsWith('🩼')) {
+      flush();
+      cur = { type: 'injuries', lines: [] };
+    } else if (/the\s*edge/i.test(line) || line.startsWith('🔑')) {
+      flush();
+      cur = { type: 'edge', lines: [] };
+    } else if (/^projected\s*score:\s*/i.test(line)) {
+      flush();
+      const content = line.replace(/^projected\s*score:\s*/i, '').trim();
+      sections.push({ type: 'score', lines: [content] });
+    } else if (/x.factor/i.test(line) || line.startsWith('⚡')) {
+      flush();
+      cur = { type: 'xfactor', lines: [] };
+      const content = line.replace(/^[⚡]?\s*x.factor[:\s]*/i, '').trim();
+      if (content) cur.lines.push(content);
+    } else {
+      if (!cur) cur = { type: 'misc', lines: [] };
+      cur.lines.push(line);
+    }
+  }
+  flush();
+
+  return sections;
+}
+
+function StructuredAnalysis({ text, testId }: { text: string; testId?: string }) {
+  const sections = parseFullAnalysis(text);
+
+  if (sections.length === 0) {
+    return (
+      <div className="divide-y divide-border">
+        {text.split('\n').filter(l => l.trim()).map((line, i) => (
+          <div key={i} className="px-4 py-3">
+            <p className="font-mono text-xs leading-relaxed text-muted-foreground" data-testid={i === 0 ? testId : undefined}>{line}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  let testIdPlaced = false;
+
+  return (
+    <div className="divide-y divide-border">
+      {sections.map((section, si) => {
+        if (section.lines.length === 0) return null;
+
+        if (section.type === 'verdict') {
+          const tid = !testIdPlaced ? testId : undefined;
+          testIdPlaced = true;
+          return (
+            <div key={si} className="px-4 py-5">
+              <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">VERDICT</div>
+              <p className="font-mono text-sm font-black leading-snug" data-testid={tid}>
+                {section.lines.join(' ')}
+              </p>
+            </div>
+          );
+        }
+
+        if (section.type === 'metrics') {
+          const items = section.lines.filter(l => /^[-•]/.test(l));
+          if (items.length === 0) return null;
+          testIdPlaced = true;
+          return (
+            <div key={si}>
+              <div className="px-4 py-2 bg-muted/20 border-b border-border flex items-center gap-2">
+                <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY METRICS</span>
+              </div>
+              <div className="divide-y divide-border">
+                {items.map((item, i) => (
+                  <div key={i} className="px-4 py-2.5 flex items-start gap-3">
+                    <span className="font-mono text-[9px] font-black text-muted-foreground/40 mt-0.5 shrink-0 w-5 tabular-nums text-right">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <ChevronRight className="w-3 h-3 text-muted-foreground/40 mt-0.5 shrink-0" />
+                    <span className="font-mono text-xs leading-relaxed">{item.replace(/^[-•]\s*/, '')}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
+        if (section.type === 'injuries') {
+          const nonEmpty = section.lines.filter(l => l && !/no significant/i.test(l) && !/none/i.test(l));
+          if (nonEmpty.length === 0) return null;
+          testIdPlaced = true;
+          return (
+            <div key={si}>
+              <div className="px-4 py-2 bg-muted/20 border-b border-border flex items-center gap-2">
+                <AlertTriangle className="w-3 h-3 text-red-500" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">INJURIES</span>
+              </div>
+              <div className="divide-y divide-border">
+                {nonEmpty.map((line, i) => (
+                  <div key={i} className="px-4 py-2.5">
+                    <p className="font-mono text-xs leading-relaxed text-muted-foreground">{line}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
+        if (section.type === 'edge') {
+          const sentences = section.lines.filter(l => l && !/^projected score/i.test(l));
+          if (sentences.length === 0) return null;
+          testIdPlaced = true;
+          return (
+            <div key={si}>
+              <div className="px-4 py-2 bg-muted/20 border-b border-border flex items-center gap-2">
+                <Zap className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE EDGE</span>
+              </div>
+              <div className="divide-y divide-border">
+                {sentences.map((line, i) => (
+                  <div key={i} className="px-4 py-3 flex items-start gap-3">
+                    <div className="w-1 h-1 rounded-full bg-muted-foreground/40 shrink-0 mt-2" />
+                    <p className="font-mono text-xs leading-relaxed">{line}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
+        if (section.type === 'score') {
+          testIdPlaced = true;
+          return (
+            <div key={si} className="px-4 py-3 flex items-center gap-3">
+              <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold shrink-0">PROJECTED SCORE</span>
+              <span className="font-mono text-xs font-bold text-foreground">{section.lines.join(' ')}</span>
+            </div>
+          );
+        }
+
+        if (section.type === 'xfactor') {
+          testIdPlaced = true;
+          return (
+            <div key={si} className="px-4 py-4">
+              <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2 flex items-center gap-1.5">
+                <Zap className="w-2.5 h-2.5" />
+                X-FACTOR
+              </div>
+              <p className="font-mono text-xs leading-relaxed text-muted-foreground">{section.lines.join(' ')}</p>
+            </div>
+          );
+        }
+
+        testIdPlaced = true;
+        return (
+          <div key={si} className="px-4 py-3">
+            {section.lines.map((line, i) => (
+              <p key={i} className="font-mono text-xs leading-relaxed text-muted-foreground">{line}</p>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── PlayerChip ────────────────────────────────────────────────────────────────
 
 function PlayerChip({ player, side }: { player: KeyPlayer; side: 'home' | 'away' }) {
@@ -1363,18 +1555,7 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
-              <div className="p-4">
-                <div className="space-y-0 border border-border">
-                  {prediction.fullAnalysis.split('\n').filter(l => l.trim()).map((line, i) => (
-                    <div key={i} className="flex items-start gap-3 px-3 py-1.5 border-b border-border/50 last:border-b-0">
-                      <span className="font-mono text-[9px] text-muted-foreground/30 shrink-0 w-5 text-right tabular-nums mt-0.5">{i + 1}</span>
-                      <p className="font-mono text-xs text-muted-foreground leading-relaxed" data-testid={i === 0 ? 'text-full-analysis' : undefined}>
-                        {line}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" />
             </div>
           )}
 
