@@ -360,12 +360,10 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/today-picks"] }),
-        queryClient.invalidateQueries({ 
-          predicate: (query) => {
-            const key = query.queryKey[0];
-            return typeof key === 'string' && key.startsWith('/api/predictions/random');
-          }
-        }),
+        // NOTE: do NOT invalidate the random prediction query here — that would refetch
+        // a new random match, change the card key, and auto-advance before the user
+        // sees the consensus reveal. The random query refreshes naturally when the
+        // user clicks "Next prediction" (which increments refreshKey in Home.tsx).
       ]).catch(err => console.error('Cache invalidation failed:', err));
     },
     onError: (error) => {
