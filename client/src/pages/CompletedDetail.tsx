@@ -343,8 +343,6 @@ export default function CompletedDetail() {
           Back to Completed
         </Button>
       </Link>
-
-      {/* ── HERO SCOREBOARD ─────────────────────────────────────── */}
       <Card>
         <div className="px-6 pt-5 pb-0">
           {/* Meta row */}
@@ -468,8 +466,6 @@ export default function CompletedDetail() {
             </div>
           )}
         </div>
-
-        {/* ── TLDR CHIPS ─────────────────────────────────────────── */}
         <div className="px-6 py-4 flex flex-wrap gap-2 border-t border-border" data-testid="section-tldr-chips">
           {/* LIVE indicator */}
           {match.status === 'LIVE' && (
@@ -564,8 +560,6 @@ export default function CompletedDetail() {
           )}
         </div>
       </Card>
-
-      {/* ── POST-MORTEM (machine wrong only) ─────────────────────── */}
       {grading && !grading.isMachineCorrect && (
         <Card>
           <CardContent className="pt-5">
@@ -616,8 +610,6 @@ export default function CompletedDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── YOUR PICK ────────────────────────────────────────────── */}
       {userResult && (
         <Card>
           <CardContent className="pt-5 space-y-3">
@@ -659,8 +651,6 @@ export default function CompletedDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── SCORE PROJECTION ─────────────────────────────────────── */}
       {spreadPred && (
         <Card>
           <CardContent className="pt-5 space-y-4" data-testid="section-score-projection">
@@ -862,8 +852,6 @@ export default function CompletedDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── PLAYER PROP ──────────────────────────────────────────── */}
       {propTip && (
         <Card>
           <CardContent className="pt-5 space-y-4" data-testid="section-player-prop">
@@ -956,8 +944,6 @@ export default function CompletedDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── MACHINE'S ANALYSIS ───────────────────────────────────── */}
       {prediction && (
         <Card>
           <CardContent className="pt-5 space-y-4" data-testid="section-machine-analysis">
@@ -1029,8 +1015,6 @@ export default function CompletedDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── H2H HISTORY ──────────────────────────────────────────── */}
       {h2hData && h2hData.total > 0 && (
         <Card>
           <CardContent className="pt-5 space-y-4" data-testid="section-h2h">
@@ -1091,8 +1075,6 @@ export default function CompletedDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── BOX SCORE (basketball) ───────────────────────────────── */}
       {match.sport?.toLowerCase() === 'basketball' &&
         playerStatsData &&
         ((playerStatsData.homePlayerStats?.length ?? 0) > 0 ||
@@ -1140,8 +1122,6 @@ export default function CompletedDetail() {
             </CardContent>
           </Card>
         )}
-
-      {/* ── SOURCES (collapsed) ──────────────────────────────────── */}
       {prediction && prediction.sources && prediction.sources.length > 0 && (
         <Card>
           <CardContent className="pt-5">
