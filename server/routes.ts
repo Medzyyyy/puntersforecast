@@ -956,14 +956,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (existingPick) {
         // Allow updating pick choice before game starts
         const { db } = await import("./db");
-        const { picks } = await import("@shared/schema");
-        const { eq } = await import("drizzle-orm");
-        
+        const { picks, communityCounter } = await import("@shared/schema");
+        const { eq, sql: sqlFn } = await import("drizzle-orm");
+
         await db.update(picks)
           .set({ choice: validated.choice })
           .where(eq(picks.id, existingPick.id));
-        
-        return res.json({ success: true, updated: true });
+
+        // Adjust community counter if choice changed (swap one vote)
+        if (existingPick.choice !== validated.choice) {
+          const agreeAdj  = validated.choice === "AGREE"    ?  1 : -1;
+          const disagreeAdj = validated.choice === "DISAGREE" ?  1 : -1;
+          await db.update(communityCounter).set({
+            agreeCount:    sqlFn`GREATEST(0, ${communityCounter.agreeCount} + ${agreeAdj})`,
+            disagreeCount: sqlFn`GREATEST(0, ${communityCounter.disagreeCount} + ${disagreeAdj})`,
+          }).where(eq(communityCounter.matchId, validated.matchId));
+        }
+
+        const updatedCommunity = await getCommunityStatsWithAuth(validated.matchId);
+        return res.json({ success: true, updated: true, community: updatedCommunity });
       }
 
       // Fetch user for username generation
@@ -974,7 +985,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Create the pick (no power-ups — flat, fair scoring)
       const { db } = await import("./db");
-      const { picks } = await import("@shared/schema");
+      const { picks, communityCounter } = await import("@shared/schema");
+      const { eq: eqPick, sql: sqlPick } = await import("drizzle-orm");
       await db.insert(picks).values({
         matchId: validated.matchId,
         userId,
@@ -985,6 +997,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         usedConsensusPeek: false,
         usedSafetyNet: false,
       });
+
+      // Increment community counter for this pick
+      const agreeInc = validated.choice === "AGREE" ? 1 : 0;
+      const disagreeInc = validated.choice === "DISAGREE" ? 1 : 0;
+      const [existingCounter] = await db.select().from(communityCounter).where(eqPick(communityCounter.matchId, validated.matchId));
+      if (existingCounter) {
+        await db.update(communityCounter).set({
+          agreeCount:    sqlPick`${communityCounter.agreeCount} + ${agreeInc}`,
+          disagreeCount: sqlPick`${communityCounter.disagreeCount} + ${disagreeInc}`,
+        }).where(eqPick(communityCounter.matchId, validated.matchId));
+      } else {
+        try {
+          await db.insert(communityCounter).values({ matchId: validated.matchId, agreeCount: agreeInc, disagreeCount: disagreeInc });
+        } catch (e: any) {
+          if (e.code === '23505') {
+            await db.update(communityCounter).set({
+              agreeCount:    sqlPick`${communityCounter.agreeCount} + ${agreeInc}`,
+              disagreeCount: sqlPick`${communityCounter.disagreeCount} + ${disagreeInc}`,
+            }).where(eqPick(communityCounter.matchId, validated.matchId));
+          } else throw e;
+        }
+      }
 
       // Generate username if needed
       if (!user.username) {
