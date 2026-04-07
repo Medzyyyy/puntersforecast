@@ -1127,6 +1127,17 @@ export default function CompletedDetail() {
             </CardContent>
           </Card>
         )}
+      {match.league === 'AFL' && !data.aflTableStats && (
+        <Card data-testid="section-afl-stats-unavailable">
+          <CardContent className="pt-5">
+            <SectionHeading>AFL Match Stats</SectionHeading>
+            <SectionDivider />
+            <p className="font-mono text-xs text-muted-foreground mt-3">
+              Quarter-by-quarter stats not yet available for this match.
+            </p>
+          </CardContent>
+        </Card>
+      )}
       {data.aflTableStats && match.league === 'AFL' && (
         <Card data-testid="section-afl-match-stats">
           <CardContent className="pt-5 space-y-4">

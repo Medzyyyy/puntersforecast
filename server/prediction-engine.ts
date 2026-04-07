@@ -1569,6 +1569,8 @@ function buildAFLAnalyticsGuidance(
   aflH2H: any | null,
   aflHomeForm: Array<{ homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string }>,
   aflAwayForm: Array<{ homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string }>,
+  homeSeasonAvgs: import('./services/afltables').AFLTeamSeasonAverages | null,
+  awaySeasonAvgs: import('./services/afltables').AFLTeamSeasonAverages | null,
 ): string {
   const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
   const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
@@ -1753,6 +1755,10 @@ ${squiggleTipsBlock}
 
 ${h2hBlock}
 
+${(homeSeasonAvgs || awaySeasonAvgs) ? `SEASON AVERAGES (afltables.com — current ${new Date().getFullYear()} season to date):
+${homeSeasonAvgs ? `  ${homeTeam.name}: ${homeSeasonAvgs.gamesPlayed}G played | Avg pts for: ${homeSeasonAvgs.avgPointsFor} (${homeSeasonAvgs.avgGoalsFor} goals) | Avg pts against: ${homeSeasonAvgs.avgPointsAgainst} (${homeSeasonAvgs.avgGoalsAgainst} goals) | Win%: ${homeSeasonAvgs.winPct}% | Home win%: ${homeSeasonAvgs.homeWinPct}%` : `  ${homeTeam.name}: Season averages unavailable`}
+${awaySeasonAvgs ? `  ${awayTeam.name}: ${awaySeasonAvgs.gamesPlayed}G played | Avg pts for: ${awaySeasonAvgs.avgPointsFor} (${awaySeasonAvgs.avgGoalsFor} goals) | Avg pts against: ${awaySeasonAvgs.avgPointsAgainst} (${awaySeasonAvgs.avgGoalsAgainst} goals) | Win%: ${awaySeasonAvgs.winPct}% | Away win%: ${awaySeasonAvgs.awayWinPct}%` : `  ${awayTeam.name}: Season averages unavailable`}` : ''}
+
 PROJECTED SCORES:
   ${goalsBehindNote || `${homeTeam.name}: ${homeScore ?? 'N/A'} | ${awayTeam.name}: ${awayScore ?? 'N/A'}`}
   Projected margin: ${projectedMargin} pts${projectedMargin !== 'N/A' ? ` favour ${parseFloat(projectedMargin) >= 0 ? homeTeam.name : awayTeam.name}` : ''}
@@ -1845,7 +1851,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1932,6 +1938,19 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // AFL: recent form (last 5 completed matches per team from database)
     match.league === 'AFL' ? getEPLRecentMatches(storage, homeTeam.id, homeTeam.name, 5, 'AFL') : Promise.resolve([]),
     match.league === 'AFL' ? getEPLRecentMatches(storage, awayTeam.id, awayTeam.name, 5, 'AFL') : Promise.resolve([]),
+    // AFL: season averages from afltables.com (goals for/against, win%, avg points)
+    match.league === 'AFL' ? (async () => {
+      try {
+        const { getAFLTeamSeasonAverages } = await import('./services/afltables');
+        return await getAFLTeamSeasonAverages(homeTeam.name, match.startTime.getFullYear());
+      } catch { return null; }
+    })() : Promise.resolve(null),
+    match.league === 'AFL' ? (async () => {
+      try {
+        const { getAFLTeamSeasonAverages } = await import('./services/afltables');
+        return await getAFLTeamSeasonAverages(awayTeam.name, match.startTime.getFullYear());
+      } catch { return null; }
+    })() : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -2455,7 +2474,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'MLB':
         return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, mlbHomeAdvanced, mlbAwayAdvanced);
       case 'AFL':
-        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? []);
+        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? [], aflHomeSeasonAvgs ?? null, aflAwaySeasonAvgs ?? null);
       default:
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
     }
