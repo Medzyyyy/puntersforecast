@@ -301,7 +301,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       try { localStorage.setItem(`guest_vote_${data.match.id}`, choice); } catch {}
       setGuestChoice(choice);
       if (result.community) setLocalCommunityStats(result.community);
-      toast({ title: "Vote counted", description: "Sign up to earn ★ stars for correct picks.", duration: 3000 });
     },
     onError: () => {
       toast({ title: "Failed to record vote", description: "Please try again.", variant: "destructive" });
@@ -354,12 +353,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         (data.prediction.machinePick === "HOME" ? "away" : "home");
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
 
-      toast({
-        title: "Pick recorded",
-        description: `${choice} locked in.`,
-        duration: 1000,
-      });
-
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/today-picks"] }),
@@ -370,10 +363,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           }
         }),
       ]).catch(err => console.error('Cache invalidation failed:', err));
-
-      if (onPickSuccess) {
-        onPickSuccess();
-      }
     },
     onError: (error) => {
       console.error("Pick mutation error:", error);
@@ -396,7 +385,9 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
     },
   });
 
-  const hasPicked = isAuthenticated && !!data.userPick;
+  const hasPicked = (isAuthenticated && !!data.userPick) || !!guestChoice;
+  const hasGuestVoted = !isAuthenticated && !!guestChoice;
+  const displayStats = localCommunityStats ?? data.communityStats;
   const formattedDate = new Date(data.match.startTime).toLocaleString();
 
   return (
@@ -531,71 +522,125 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
           )}
         </div>
 
-        {/* Community Consensus Bar — shown pre-pick and post-pick */}
-        {data.communityStats && (
-          <div className="pt-2" data-testid="community-consensus-bar">
-            <div className="border border-border p-3 space-y-2">
-              <div className="flex items-center justify-between font-mono text-xs">
-                <span className="text-muted-foreground font-bold tracking-widest">
-                  {hasPicked ? "THE CROWD PICKED:" : "THE CROWD"}
-                </span>
-                <span className="text-muted-foreground">
-                  {data.communityStats.totalCount} picks
-                </span>
-              </div>
-              <div className="flex h-4 w-full overflow-hidden" data-testid="consensus-bar">
-                <div
-                  className="bg-green-500 transition-all duration-500"
-                  style={{ width: `${data.communityStats.agreePercent}%` }}
-                />
-                <div
-                  className="bg-muted flex-1 transition-all duration-500"
-                />
-              </div>
-              <div className="flex justify-between font-mono text-xs">
-                <span className="text-green-600 dark:text-green-400" data-testid="text-agree-percent">
-                  AGREE {data.communityStats.agreePercent}%
-                </span>
-                <span className="text-muted-foreground" data-testid="text-disagree-percent">
-                  DISAGREE {data.communityStats.disagreePercent}%
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
         {!hasPicked && (
-          <div className="space-y-4 pt-2">
+          <div className="space-y-3 pt-2">
             {/* AGREE/DISAGREE Buttons */}
             <div className="flex gap-3">
               <Button
                 className="flex-1 font-mono text-base h-auto py-3 flex-col"
                 onClick={() => handlePickAttempt("AGREE")}
-                disabled={pickMutation.isPending}
+                disabled={pickMutation.isPending || guestVoteMutation.isPending}
                 data-testid="button-agree"
               >
                 <div>[ AGREE ]</div>
-                <div className="text-xs opacity-70">+1★ / 0★</div>
+                {isAuthenticated && <div className="text-xs opacity-70">+1★ / 0★</div>}
               </Button>
               <Button
                 variant="secondary"
                 className="flex-1 font-mono text-base h-auto py-3 flex-col"
                 onClick={() => handlePickAttempt("DISAGREE")}
-                disabled={pickMutation.isPending}
+                disabled={pickMutation.isPending || guestVoteMutation.isPending}
                 data-testid="button-disagree"
               >
                 <div>[ DISAGREE ]</div>
-                <div className="text-xs opacity-70">+1★ / 0★</div>
+                {isAuthenticated && <div className="text-xs opacity-70">+1★ / 0★</div>}
               </Button>
             </div>
+            {!isAuthenticated && (
+              <p className="text-center font-mono text-[10px] text-muted-foreground tracking-wide" data-testid="text-anon-hint">
+                Anonymous votes don't count on the leaderboard —{" "}
+                <button
+                  className="underline underline-offset-2 hover:text-foreground transition-colors"
+                  onClick={() => showLoginModal()}
+                  data-testid="link-sign-in-hint"
+                >
+                  sign in to earn stars
+                </button>
+              </p>
+            )}
           </div>
         )}
 
         {hasPicked && (
-          <div className="pt-2">
-            <div className="text-center font-mono text-muted-foreground" data-testid="text-locked">
-              Your prediction is locked.
-            </div>
+          <div className="pt-2 space-y-3">
+            {/* Consensus reveal — THE CROWD PICKED */}
+            {displayStats && (
+              <div data-testid="community-consensus-bar">
+                <div className="border border-border p-3 space-y-2">
+                  <div className="flex items-center justify-between font-mono text-xs">
+                    <span className="text-muted-foreground font-bold tracking-widest">
+                      THE CROWD PICKED:
+                    </span>
+                    <span className="text-muted-foreground">
+                      {displayStats.totalCount} votes
+                    </span>
+                  </div>
+                  <div className="flex h-4 w-full overflow-hidden" data-testid="consensus-bar">
+                    <div
+                      className="bg-green-500 transition-all duration-500"
+                      style={{ width: `${displayStats.agreePercent}%` }}
+                    />
+                    <div className="bg-muted flex-1 transition-all duration-500" />
+                  </div>
+                  <div className="flex justify-between font-mono text-xs">
+                    <span className="text-green-600 dark:text-green-400" data-testid="text-agree-percent">
+                      AGREE {displayStats.agreePercent}%
+                    </span>
+                    <span className="text-muted-foreground" data-testid="text-disagree-percent">
+                      DISAGREE {displayStats.disagreePercent}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Auth user locked state */}
+            {!hasGuestVoted && (
+              <div className="text-center font-mono text-muted-foreground text-sm" data-testid="text-locked">
+                Your prediction is locked.
+              </div>
+            )}
+
+            {/* Guest user post-vote state */}
+            {hasGuestVoted && (
+              <div className="border border-border p-3 space-y-2 font-mono" data-testid="guest-voted-state">
+                <div className="text-sm text-center">
+                  You voted{" "}
+                  <span className={guestChoice === "AGREE" ? "text-green-500 font-bold" : "text-muted-foreground font-bold"}>
+                    {guestChoice}
+                  </span>
+                </div>
+                <p className="text-[10px] text-muted-foreground text-center tracking-wide">
+                  Sign in to earn stars and join the leaderboard
+                </p>
+                <div className="flex justify-center">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono text-xs"
+                    onClick={() => showLoginModal()}
+                    data-testid="button-sign-in-leaderboard"
+                  >
+                    Sign in →
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Manual advance button */}
+            {onPickSuccess && (
+              <div className="flex justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="font-mono text-xs gap-2"
+                  onClick={onPickSuccess}
+                  data-testid="button-next-prediction"
+                >
+                  Next prediction →
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
