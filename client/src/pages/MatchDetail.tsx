@@ -323,7 +323,26 @@ function parseFullAnalysis(text: string): AnalysisSection[] {
   return sections;
 }
 
-function StructuredAnalysis({ text, testId }: { text: string; testId?: string }) {
+function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string): React.ReactNode[] {
+  if (!homeTeam && !awayTeam) return [text];
+  const terms: Array<{ term: string; cls: string }> = [];
+  const addTerms = (name: string, cls: string) => {
+    terms.push({ term: name, cls });
+    const last = name.split(' ').pop();
+    if (last && last !== name) terms.push({ term: last, cls });
+  };
+  if (awayTeam) addTerms(awayTeam, 'text-sky-500 font-bold');
+  if (homeTeam) addTerms(homeTeam, 'text-amber-500 font-bold');
+  terms.sort((a, b) => b.term.length - a.term.length);
+  const escaped = terms.map(t => t.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'gi'));
+  return parts.map((part, i) => {
+    const match = terms.find(t => t.term.toLowerCase() === part.toLowerCase());
+    return match ? <span key={i} className={match.cls}>{part}</span> : part;
+  });
+}
+
+function StructuredAnalysis({ text, testId, homeTeam, awayTeam }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string }) {
   const sections = parseFullAnalysis(text);
 
   if (sections.length === 0) {
@@ -374,7 +393,9 @@ function StructuredAnalysis({ text, testId }: { text: string; testId?: string })
                     <span className="font-mono text-[9px] font-black text-muted-foreground/40 shrink-0 w-5 tabular-nums text-right pt-0.5">
                       {String(i + 1).padStart(2, '0')}
                     </span>
-                    <span className="font-mono text-xs leading-relaxed">{item.replace(/^[-•]\s*/, '')}</span>
+                    <span className="font-mono text-xs leading-relaxed">
+                      {colorizeTeamMentions(item.replace(/^[-•]\s*/, ''), homeTeam, awayTeam)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -1817,7 +1838,7 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
-              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" />
+              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} />
             </div>
           )}
 
