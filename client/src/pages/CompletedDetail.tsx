@@ -91,6 +91,11 @@ interface CompletedDetailData {
     correct: number;
     pct: number;
   } | null;
+  aflTableStats?: {
+    quarters: { home: (number | null)[]; away: (number | null)[] };
+    homeTopPerformers: Array<{ name: string; disposals: number; goals: number; tackles: number }>;
+    awayTopPerformers: Array<{ name: string; disposals: number; goals: number; tackles: number }>;
+  } | null;
 }
 
 interface PlayerStat {
@@ -1122,6 +1127,95 @@ export default function CompletedDetail() {
             </CardContent>
           </Card>
         )}
+      {data.aflTableStats && match.league === 'AFL' && (
+        <Card data-testid="section-afl-match-stats">
+          <CardContent className="pt-5 space-y-4">
+            <SectionHeading>AFL Match Stats</SectionHeading>
+            <SectionDivider />
+
+            {/* Quarter-by-quarter scoring grid */}
+            {(data.aflTableStats.quarters.home.some(q => q !== null) ||
+              data.aflTableStats.quarters.away.some(q => q !== null)) && (
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-xs border-collapse" data-testid="table-quarters">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-1 pr-3 text-muted-foreground font-normal">TEAM</th>
+                      {['Q1', 'Q2', 'Q3', 'Q4'].map(q => (
+                        <th key={q} className="text-center py-1 px-2 text-muted-foreground font-normal w-10">{q}</th>
+                      ))}
+                      <th className="text-center py-1 px-2 text-foreground font-bold w-14">FINAL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-border/50">
+                      <td className="py-1.5 pr-3 font-semibold text-sky-500">{match.awayTeam}</td>
+                      {data.aflTableStats.quarters.away.map((q, i) => (
+                        <td key={i} className="text-center py-1.5 px-2 text-muted-foreground">
+                          {q ?? '–'}
+                        </td>
+                      ))}
+                      <td className="text-center py-1.5 px-2 font-bold text-foreground">
+                        {match.scoreAway ?? '–'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5 pr-3 font-semibold text-amber-500">{match.homeTeam}</td>
+                      {data.aflTableStats.quarters.home.map((q, i) => (
+                        <td key={i} className="text-center py-1.5 px-2 text-muted-foreground">
+                          {q ?? '–'}
+                        </td>
+                      ))}
+                      <td className="text-center py-1.5 px-2 font-bold text-foreground">
+                        {match.scoreHome ?? '–'}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Top performers */}
+            {(data.aflTableStats.homeTopPerformers.length > 0 ||
+              data.aflTableStats.awayTopPerformers.length > 0) && (
+              <div className="space-y-3">
+                <div className="font-mono text-xs text-muted-foreground uppercase tracking-wider">Top Performers</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    { teamName: match.awayTeam, performers: data.aflTableStats.awayTopPerformers, colorClass: 'text-sky-500' },
+                    { teamName: match.homeTeam, performers: data.aflTableStats.homeTopPerformers, colorClass: 'text-amber-500' },
+                  ].map(({ teamName, performers, colorClass }) => performers.length > 0 && (
+                    <div key={teamName} className="space-y-1.5">
+                      <div className={`font-mono text-xs font-semibold ${colorClass}`}>{teamName}</div>
+                      {performers.map((p, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 bg-muted/30 rounded-md"
+                          data-testid={`row-afl-performer-${i}`}
+                        >
+                          <span className="font-mono text-xs text-foreground truncate">{p.name}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              <span className="text-foreground font-semibold">{p.disposals}</span> dis
+                            </span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              <span className="text-foreground font-semibold">{p.goals}</span> gl
+                            </span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              <span className="text-foreground font-semibold">{p.tackles}</span> tk
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {prediction && prediction.sources && prediction.sources.length > 0 && (
         <Card>
           <CardContent className="pt-5">

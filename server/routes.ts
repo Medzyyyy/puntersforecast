@@ -1388,6 +1388,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ]);
       const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
 
+      // ── AFL afltables enrichment (FINAL matches only) ─────────────────────
+      let aflTableStats: {
+        quarters: { home: (number | null)[]; away: (number | null)[] };
+        homeTopPerformers: Array<{ name: string; disposals: number; goals: number; tackles: number }>;
+        awayTopPerformers: Array<{ name: string; disposals: number; goals: number; tackles: number }>;
+      } | null = null;
+
+      if (match.league === 'AFL' && match.status === 'FINAL') {
+        try {
+          const { getAFLMatchStats, getTopPerformers } = await import('./services/afltables');
+          const homeTeamName = homeTeam?.name ?? '';
+          const awayTeamName = awayTeam?.name ?? '';
+          const year = new Date(match.startTime).getFullYear();
+          const stats = await getAFLMatchStats(homeTeamName, awayTeamName, match.startTime.toString(), year);
+          if (stats) {
+            aflTableStats = {
+              quarters: stats.quarters,
+              homeTopPerformers: getTopPerformers(stats.homePlayerStats, 3).map(p => ({
+                name: p.name,
+                disposals: p.disposals,
+                goals: p.goals,
+                tackles: p.tackles,
+              })),
+              awayTopPerformers: getTopPerformers(stats.awayPlayerStats, 3).map(p => ({
+                name: p.name,
+                disposals: p.disposals,
+                goals: p.goals,
+                tackles: p.tackles,
+              })),
+            };
+          }
+        } catch (aflErr) {
+          console.error('[RECAP] AFL afltables enrichment failed:', aflErr);
+        }
+      }
+
       const matchDate = new Date(match.startTime);
       const goldDate = getETDateKey(matchDate);
       const dailyGold = await storage.getDailyGold(goldDate);
@@ -1483,6 +1519,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userResult,
         isGold,
         teamBackingStats,
+        aflTableStats,
       });
     } catch (error) {
       console.error("Error fetching recap:", error);
