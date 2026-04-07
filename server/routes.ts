@@ -1007,7 +1007,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         delete req.session.activePowerUps[validated.matchId];
       }
 
-      res.json({ success: true });
+      // Return updated community stats so the frontend can show the consensus reveal
+      // immediately without waiting for a separate fetch
+      const updatedCommunity = await getCommunityStatsWithAuth(validated.matchId);
+      res.json({ success: true, community: updatedCommunity });
 
       setImmediate(async () => {
         try {

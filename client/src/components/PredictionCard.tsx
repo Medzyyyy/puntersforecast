@@ -350,12 +350,13 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       });
       return await response.json();
     },
-    onSuccess: (_, choice) => {
+    onSuccess: (result, choice) => {
       const team = choice === "AGREE" ? 
         (data.prediction.machinePick === "HOME" ? "home" : "away") :
         (data.prediction.machinePick === "HOME" ? "away" : "home");
       analytics.prediction.pick(data.match.id, data.match.league as 'NBA' | 'EPL', team);
       setAuthChoice(choice);
+      if (result?.community) setLocalCommunityStats(result.community);
 
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
