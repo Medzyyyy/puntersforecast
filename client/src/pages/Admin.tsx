@@ -831,13 +831,13 @@ export default function Admin() {
           {/* Visitor Breakdown (collapsible) */}
           {showVisitorBreakdown && (<>
 
-          {/* Daily chart + date picker */}
+          {/* Weekly chart (aggregated by day-of-week, Mon → Sun) */}
           {visitorStats?.daily && visitorStats.daily.length > 0 && (
             <div className="border border-border">
               <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">DAILY VISITORS — LAST 30 DAYS</span>
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITORS BY DAY OF WEEK — LAST 30 DAYS</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[10px] text-muted-foreground">Browse day:</span>
@@ -861,34 +861,45 @@ export default function Admin() {
               </div>
               <div className="p-4">
                 {(() => {
-                  const max = Math.max(...visitorStats.daily!.map(d => d.count), 1);
+                  const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Mon → Sun (JS: 0=Sun)
+                  const DOW_LABELS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+                  const totals = new Array(7).fill(0);
+                  for (const d of visitorStats.daily!) {
+                    const dow = new Date(d.date + 'T12:00:00').getDay();
+                    const idx = DOW_ORDER.indexOf(dow);
+                    if (idx !== -1) totals[idx] += d.count;
+                  }
+                  const max = Math.max(...totals, 1);
                   return (
-                    <div className="flex items-end gap-0.5 h-16">
-                      {visitorStats.daily!.map(d => {
-                        const pct = Math.round((d.count / max) * 100);
-                        const isSelected = selectedVisitorDate === d.date;
-                        return (
-                          <button
-                            key={d.date}
-                            onClick={() => setSelectedVisitorDate(isSelected ? '' : d.date)}
-                            title={`${d.date}: ${d.count} visitors`}
-                            data-testid={`bar-day-${d.date}`}
-                            className="flex-1 flex flex-col items-center justify-end gap-0.5 group h-full"
-                          >
-                            <div
-                              className={`w-full transition-colors ${isSelected ? 'bg-foreground' : 'bg-muted-foreground/40 group-hover:bg-muted-foreground/70'}`}
-                              style={{ height: `${Math.max(pct, 4)}%` }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <>
+                      <div className="flex items-end gap-1 h-20">
+                        {totals.map((count, i) => {
+                          const pct = Math.round((count / max) * 100);
+                          return (
+                            <div key={i} className="flex-1 flex flex-col items-center justify-end h-full gap-0.5 group">
+                              <span className="font-mono text-[8px] text-muted-foreground/60 invisible group-hover:visible">
+                                {count}
+                              </span>
+                              <div
+                                title={`${DOW_LABELS[i]}: ${count} visitors`}
+                                className="w-full bg-muted-foreground/40 hover:bg-muted-foreground/70 transition-colors cursor-default"
+                                style={{ height: `${Math.max(pct, 4)}%` }}
+                                data-testid={`bar-dow-${DOW_LABELS[i]}`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="flex mt-1">
+                        {DOW_LABELS.map(label => (
+                          <div key={label} className="flex-1 text-center">
+                            <span className="font-mono text-[9px] text-muted-foreground">{label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
                   );
                 })()}
-                <div className="flex justify-between mt-1">
-                  <span className="font-mono text-[9px] text-muted-foreground">{visitorStats.daily![0]?.date.slice(5)}</span>
-                  <span className="font-mono text-[9px] text-muted-foreground">{visitorStats.daily![visitorStats.daily!.length - 1]?.date.slice(5)}</span>
-                </div>
               </div>
             </div>
           )}
