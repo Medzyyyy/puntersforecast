@@ -5757,24 +5757,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // ── Structured edge breakdown ──
       const edgePartsStructured: Array<{ type: string; label: string; description: string; side: 'home' | 'away' | 'neutral' }> = [];
+
+      // Helper: short team label (last word)
+      const shortHome = homeTeamName.split(' ').pop() ?? homeTeamName;
+      const shortAway = awayTeamName.split(' ').pop() ?? awayTeamName;
+
       if (strongerTeam && absEloDelta >= 20) {
-        edgePartsStructured.push({ type: 'elo', label: 'ELO ADVANTAGE', description: `${strongerTeam} hold a +${absEloDelta} ELO rating edge`, side: eloDelta > 0 ? 'home' : 'away' });
+        const weakerElo = eloDelta > 0 ? awayElo : homeElo;
+        const strongerElo = eloDelta > 0 ? homeElo : awayElo;
+        const weakerTeam = eloDelta > 0 ? awayTeamName : homeTeamName;
+        edgePartsStructured.push({
+          type: 'elo', label: 'ELO RATING',
+          description: `${strongerTeam} ${strongerElo} vs ${weakerTeam} ${weakerElo} (+${absEloDelta})`,
+          side: eloDelta > 0 ? 'home' : 'away',
+        });
       }
       if (homeForm.length >= 3 && awayForm.length >= 3) {
+        const n = Math.min(homeForm.length, awayForm.length, 5);
         if (homeFormWins > awayFormWins + 1) {
-          const streakNote = homeStreak?.type === 'W' && homeStreak.count >= 3 ? ` — ${homeStreak.count}-game win streak` : '';
-          edgePartsStructured.push({ type: 'form', label: 'FORM GUIDE', description: `${homeTeamName} in better recent form (${homeFormWins}/${homeForm.length} last ${homeForm.length})${streakNote}`, side: 'home' });
+          const homeL = homeForm.length - homeFormWins;
+          const awayL = awayForm.length - awayFormWins;
+          const streakNote = homeStreak?.type === 'W' && homeStreak.count >= 3 ? ` · ${shortHome} W${homeStreak.count} streak` : '';
+          edgePartsStructured.push({
+            type: 'form', label: `FORM (LAST ${n})`,
+            description: `${shortHome} ${homeFormWins}-${homeL} · ${shortAway} ${awayFormWins}-${awayL}${streakNote}`,
+            side: 'home',
+          });
         } else if (awayFormWins > homeFormWins + 1) {
-          const streakNote = awayStreak?.type === 'W' && awayStreak.count >= 3 ? ` — ${awayStreak.count}-game win streak` : '';
-          edgePartsStructured.push({ type: 'form', label: 'FORM GUIDE', description: `${awayTeamName} in better recent form (${awayFormWins}/${awayForm.length} last ${awayForm.length})${streakNote}`, side: 'away' });
+          const homeL = homeForm.length - homeFormWins;
+          const awayL = awayForm.length - awayFormWins;
+          const streakNote = awayStreak?.type === 'W' && awayStreak.count >= 3 ? ` · ${shortAway} W${awayStreak.count} streak` : '';
+          edgePartsStructured.push({
+            type: 'form', label: `FORM (LAST ${n})`,
+            description: `${shortAway} ${awayFormWins}-${awayL} · ${shortHome} ${homeFormWins}-${homeL}${streakNote}`,
+            side: 'away',
+          });
         }
       }
       if (h2h && h2h.matches && h2h.matches.length >= 3) {
         const h2hTotal = h2h.homeWins + h2h.awayWins + (h2h.draws ?? 0);
         if (h2hTotal >= 3 && h2h.homeWins / h2hTotal >= 0.6) {
-          edgePartsStructured.push({ type: 'h2h', label: 'H2H HISTORY', description: `${homeTeamName} have won ${h2h.homeWins} of the last ${h2hTotal} meetings`, side: 'home' });
+          const drawNote = h2h.draws > 0 ? ` · ${h2h.draws}D` : '';
+          edgePartsStructured.push({
+            type: 'h2h', label: `H2H (LAST ${h2hTotal})`,
+            description: `${shortHome} ${h2h.homeWins}W · ${shortAway} ${h2h.awayWins}W${drawNote}`,
+            side: 'home',
+          });
         } else if (h2hTotal >= 3 && h2h.awayWins / h2hTotal >= 0.6) {
-          edgePartsStructured.push({ type: 'h2h', label: 'H2H HISTORY', description: `${awayTeamName} have won ${h2h.awayWins} of the last ${h2hTotal} meetings`, side: 'away' });
+          const drawNote = h2h.draws > 0 ? ` · ${h2h.draws}D` : '';
+          edgePartsStructured.push({
+            type: 'h2h', label: `H2H (LAST ${h2hTotal})`,
+            description: `${shortAway} ${h2h.awayWins}W · ${shortHome} ${h2h.homeWins}W${drawNote}`,
+            side: 'away',
+          });
         }
       }
 
@@ -5790,15 +5825,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const homePlayers = dedupByName(homePlayerRows);
       const awayPlayers = dedupByName(awayPlayerRows);
 
-      // Key absences in structured edge
+      // Key absences — factual: name, position, rating, status
       for (const p of homePlayers.filter(p => (p.rating ?? 0) >= 7 && (p.status === 'OUT' || p.status === 'DOUBTFUL')).slice(0, 1)) {
-        edgePartsStructured.push({ type: 'absence', label: 'KEY ABSENCE', description: `${p.playerName} (${p.status}) — significant loss for ${homeTeamName}`, side: 'away' });
+        const posNote = p.position ? ` ${p.position}` : '';
+        const ratingNote = p.rating != null ? ` ★${p.rating.toFixed(1)}` : '';
+        edgePartsStructured.push({
+          type: 'absence', label: 'KEY ABSENCE',
+          description: `${p.playerName}${posNote}${ratingNote} — ${p.status} (${shortHome})`,
+          side: 'away',
+        });
       }
       for (const p of awayPlayers.filter(p => (p.rating ?? 0) >= 7 && (p.status === 'OUT' || p.status === 'DOUBTFUL')).slice(0, 1)) {
-        edgePartsStructured.push({ type: 'absence', label: 'KEY ABSENCE', description: `${p.playerName} (${p.status}) — significant loss for ${awayTeamName}`, side: 'home' });
+        const posNote = p.position ? ` ${p.position}` : '';
+        const ratingNote = p.rating != null ? ` ★${p.rating.toFixed(1)}` : '';
+        edgePartsStructured.push({
+          type: 'absence', label: 'KEY ABSENCE',
+          description: `${p.playerName}${posNote}${ratingNote} — ${p.status} (${shortAway})`,
+          side: 'home',
+        });
       }
+
+      // Neutral fallback — show raw numbers, not a vague sentence
       if (edgePartsStructured.length === 0) {
-        edgePartsStructured.push({ type: 'neutral', label: 'MATCH OUTLOOK', description: 'Closely matched teams — this one could go either way', side: 'neutral' });
+        const n = Math.min(homeForm.length, awayForm.length, 5);
+        const eloPart = `${shortHome} ${homeElo} vs ${shortAway} ${awayElo}`;
+        const formPart = n > 0 ? ` · ${shortHome} ${homeFormWins}-${homeForm.length - homeFormWins} ${shortAway} ${awayFormWins}-${awayForm.length - awayFormWins} L${n}` : '';
+        edgePartsStructured.push({ type: 'neutral', label: 'STATS', description: `${eloPart}${formPart}`, side: 'neutral' });
       }
 
       const keyPlayersData = {
