@@ -1074,6 +1074,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Guest vote endpoint — no auth required, increments community counter only (no stars)
+  app.post('/api/picks/guest', async (req: any, res) => {
+    try {
+      const { matchId, choice } = req.body;
+      if (!matchId || !['AGREE', 'DISAGREE'].includes(choice)) {
+        return res.status(400).json({ message: 'Invalid request' });
+      }
+      const match = await storage.getMatch(matchId);
+      if (!match) return res.status(404).json({ message: 'Match not found' });
+      if (match.status !== 'SCHEDULED') {
+        return res.status(400).json({ message: 'Match has already started' });
+      }
+      if (Date.now() > new Date(match.startTime).getTime()) {
+        return res.status(400).json({ message: 'Match has already started' });
+      }
+
+      const { db } = await import('./db');
+      const { communityCounter } = await import('@shared/schema');
+      const { eq, sql } = await import('drizzle-orm');
+
+      const agreeInc = choice === 'AGREE' ? 1 : 0;
+      const disagreeInc = choice === 'DISAGREE' ? 1 : 0;
+
+      const [existing] = await db.select().from(communityCounter).where(eq(communityCounter.matchId, matchId));
+      if (existing) {
+        await db.update(communityCounter).set({
+          agreeCount: sql`${communityCounter.agreeCount} + ${agreeInc}`,
+          disagreeCount: sql`${communityCounter.disagreeCount} + ${disagreeInc}`,
+        }).where(eq(communityCounter.matchId, matchId));
+      } else {
+        try {
+          await db.insert(communityCounter).values({ matchId, agreeCount: agreeInc, disagreeCount: disagreeInc });
+        } catch (e: any) {
+          if (e.code === '23505') {
+            await db.update(communityCounter).set({
+              agreeCount: sql`${communityCounter.agreeCount} + ${agreeInc}`,
+              disagreeCount: sql`${communityCounter.disagreeCount} + ${disagreeInc}`,
+            }).where(eq(communityCounter.matchId, matchId));
+          } else throw e;
+        }
+      }
+
+      const [updated] = await db.select().from(communityCounter).where(eq(communityCounter.matchId, matchId));
+      const total = (updated?.agreeCount ?? 0) + (updated?.disagreeCount ?? 0);
+      res.json({
+        success: true,
+        community: {
+          agreeCount: updated?.agreeCount ?? 0,
+          disagreeCount: updated?.disagreeCount ?? 0,
+          totalCount: total,
+          agreePercent: total > 0 ? Math.round(((updated?.agreeCount ?? 0) / total) * 100) : 50,
+          disagreePercent: total > 0 ? Math.round(((updated?.disagreeCount ?? 0) / total) * 100) : 50,
+        },
+      });
+    } catch (error) {
+      console.error('Error recording guest vote:', error);
+      res.status(500).json({ message: 'Failed to record vote' });
+    }
+  });
+
   // DELETE pick endpoint - allows removing pick before game starts
   app.delete('/api/picks/:matchId', isAuthenticated, async (req: any, res) => {
     try {

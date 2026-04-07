@@ -250,6 +250,13 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const [linkCopied, setLinkCopied] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
+  // Guest vote state — persisted in localStorage so it survives page refresh
+  const [guestChoice, setGuestChoice] = useState<"AGREE" | "DISAGREE" | null>(() => {
+    try { return localStorage.getItem(`guest_vote_${data.match.id}`) as "AGREE" | "DISAGREE" | null; }
+    catch { return null; }
+  });
+  const [localCommunityStats, setLocalCommunityStats] = useState<typeof data.communityStats>(null);
+
   // Fetch overview for machine accuracy (cached; shared with MatchDetail if user navigated from there)
   const { data: overviewData } = useQuery<{
     comparison: {
@@ -280,9 +287,31 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   });
   const commentCount = comments.length;
 
+  const guestVoteMutation = useMutation({
+    mutationFn: async (choice: "AGREE" | "DISAGREE") => {
+      const res = await fetch('/api/picks/guest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matchId: data.match.id, choice }),
+      });
+      if (!res.ok) throw new Error('Failed to vote');
+      return res.json();
+    },
+    onSuccess: (result, choice) => {
+      try { localStorage.setItem(`guest_vote_${data.match.id}`, choice); } catch {}
+      setGuestChoice(choice);
+      if (result.community) setLocalCommunityStats(result.community);
+      toast({ title: "Vote counted", description: "Sign up to earn ★ stars for correct picks.", duration: 3000 });
+    },
+    onError: () => {
+      toast({ title: "Failed to record vote", description: "Please try again.", variant: "destructive" });
+    },
+  });
+
   const handlePickAttempt = (choice: "AGREE" | "DISAGREE") => {
     if (!isAuthenticated) {
-      showLoginModal();
+      if (guestChoice) return;
+      guestVoteMutation.mutate(choice);
       return;
     }
     pickMutation.mutate(choice);
