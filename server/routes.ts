@@ -172,10 +172,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let vid = getVisitorCookie(req);
       if (!vid) {
         vid = randomBytes(16).toString('hex');
-        // Secure, SameSite=Strict, 1-year expiry, no JS access needed
+        // SameSite=Lax so the cookie IS sent on top-level navigations from external links
+        // (SameSite=Strict would drop it on arrival from Google/social, creating a new visitor each time)
         const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
         const existing = res.getHeader('Set-Cookie');
-        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Strict`;
+        const isSecure = process.env.NODE_ENV === 'production';
+        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax${isSecure ? '; Secure' : ''}`;
         res.setHeader('Set-Cookie', existing
           ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
           : newCookie);
