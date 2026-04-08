@@ -657,20 +657,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
               </div>
             )}
 
-            {/* Manual advance button — auth users only (guests get it inside the guest state box) */}
-            {!hasGuestVoted && onPickSuccess && (
-              <div className="flex justify-center">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="font-mono text-xs gap-2"
-                  onClick={onPickSuccess}
-                  data-testid="button-next-prediction"
-                >
-                  Next prediction →
-                </Button>
-              </div>
-            )}
           </div>
         )}
 
