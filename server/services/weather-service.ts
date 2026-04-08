@@ -137,11 +137,19 @@ export async function fetchMatchWeather(matchId: string): Promise<WeatherConditi
     const venue = await getVenueForMatch(matchId);
     if (!venue) return null;
 
-    // Dome games: store flag, zero weather impact
+    // Dome games: write neutral weather columns so the row exits the null filter permanently.
+    // This prevents the backfill/cron from re-visiting dome matches on every run.
     if (venue.isDome) {
       await db
         .update(matches)
-        .set({ isDomeGame: true })
+        .set({
+          isDomeGame: true,
+          weatherTempC: 20,       // neutral indoor temperature — no weather effect
+          weatherPrecipMm: 0,
+          weatherWindKph: 0,
+          weatherWindDir: 0,
+          weatherConditions: "clear",
+        })
         .where(eq(matches.id, matchId));
       return {
         tempC: 20,
