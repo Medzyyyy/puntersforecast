@@ -203,8 +203,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Country: Cloudflare header first, then server-side geo lookup (async, non-blocking)
       const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
       const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
+      const clientIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
+        || (req.headers['x-real-ip'] as string | undefined)
+        || req.socket?.remoteAddress
+        || req.ip
+        || '';
       if (process.env.NODE_ENV === 'production') {
-        console.log(`[VISIT] vid=${vid.slice(0, 8)} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} device=${device} path=${pathSegment}`);
+        const xff = req.headers['x-forwarded-for'] ?? 'none';
+        const xri = req.headers['x-real-ip'] ?? 'none';
+        const xci = req.headers['x-client-ip'] ?? 'none';
+        const xrci = req.headers['x-replit-client-ip'] ?? 'none';
+        console.log(`[VISIT] vid=${vid.slice(0, 8)} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} ip=${clientIp.slice(0, 20)} xff=${String(xff).slice(0,30)} xri=${xri} xci=${xci} xrci=${xrci} device=${device} path=${pathSegment}`);
       }
 
       // Upsert: if a row already exists for this visitor today, backfill any NULL columns
@@ -223,23 +232,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // If Cloudflare header was missing, do a server-side geo lookup using the client's real IP
       if (!country) {
-        const clientIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || '';
-        if (clientIp && clientIp !== '127.0.0.1' && clientIp !== '::1') {
-          fetch(`https://ipwho.is/${clientIp}`, { signal: AbortSignal.timeout(4000) })
+        const isPrivateIp = !clientIp || clientIp === '127.0.0.1' || clientIp === '::1' || clientIp.startsWith('10.') || clientIp.startsWith('172.') || clientIp.startsWith('192.168.');
+        if (!isPrivateIp) {
+          fetch(`https://ipwho.is/${clientIp}`, { signal: AbortSignal.timeout(6000) })
             .then(r => r.json())
             .then((geo: any) => {
               const code: string | undefined = geo?.country_code;
+              if (process.env.NODE_ENV === 'production') {
+                console.log(`[GEO] vid=${vid.slice(0, 8)} ip=${clientIp.slice(0, 15)} raw_code=${code ?? 'none'} success=${geo?.success}`);
+              }
               if (code && /^[A-Z]{2}$/.test(code)) {
                 db.update(siteVisits)
                   .set({ country: code })
                   .where(sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`)
                   .catch(() => {});
-                if (process.env.NODE_ENV === 'production') {
-                  console.log(`[GEO] vid=${vid.slice(0, 8)} ip=${clientIp} resolved country=${code}`);
-                }
               }
             })
-            .catch(() => {});
+            .catch((err: any) => {
+              if (process.env.NODE_ENV === 'production') {
+                console.log(`[GEO] vid=${vid.slice(0, 8)} lookup failed: ${err?.message ?? 'unknown'}`);
+              }
+            });
+        } else if (process.env.NODE_ENV === 'production') {
+          console.log(`[GEO] vid=${vid.slice(0, 8)} skipped - private/missing ip: "${clientIp}"`);
         }
       }
     } catch (_) {}
