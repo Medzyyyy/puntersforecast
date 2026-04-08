@@ -8,6 +8,8 @@ import { ArrowLeft, Check, X, ChevronDown, ChevronUp, TrendingUp, Target, Zap } 
 import { useState, type ReactNode } from "react";
 import { format } from "date-fns";
 import { FormattedAnalysis } from "@/lib/formatAnalysis";
+import { useTheme } from "@/contexts/ThemeContext";
+import { getTeamColor } from "@/lib/teamColors";
 import {
   Table,
   TableBody,
@@ -303,6 +305,10 @@ export default function CompletedDetail() {
   }
 
   const { match, prediction, grading, propTip, userResult, isGold } = data;
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+  const homeColor = getTeamColor(match.homeTeam, isDark);
+  const awayColor = getTeamColor(match.awayTeam, isDark);
 
   const scoreMargin =
     match.scoreAway != null && match.scoreHome != null
@@ -370,8 +376,8 @@ export default function CompletedDetail() {
           <div className="flex items-stretch justify-center gap-4 mb-5" data-testid="section-score-hero">
             <div className="text-center flex-1">
               <div
-                className="font-mono font-black tabular-nums leading-none text-sky-500"
-                style={{ fontSize: 'clamp(2.5rem, 10vw, 5rem)' }}
+                className="font-mono font-black tabular-nums leading-none"
+                style={{ fontSize: 'clamp(2.5rem, 10vw, 5rem)', color: awayColor }}
                 data-testid="text-score-away"
               >
                 {match.scoreAway ?? '–'}
@@ -395,8 +401,8 @@ export default function CompletedDetail() {
 
             <div className="text-center flex-1">
               <div
-                className="font-mono font-black tabular-nums leading-none text-amber-500"
-                style={{ fontSize: 'clamp(2.5rem, 10vw, 5rem)' }}
+                className="font-mono font-black tabular-nums leading-none"
+                style={{ fontSize: 'clamp(2.5rem, 10vw, 5rem)', color: homeColor }}
                 data-testid="text-score-home"
               >
                 {match.scoreHome ?? '–'}
@@ -1029,7 +1035,7 @@ export default function CompletedDetail() {
             {/* Win record */}
             <div className="flex items-center justify-between">
               <div className="text-center min-w-[60px]">
-                <div className="font-mono text-2xl font-black text-sky-500">{h2hData.teamAWins}</div>
+                <div className="font-mono text-2xl font-black" style={{ color: awayColor }}>{h2hData.teamAWins}</div>
                 <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
               </div>
               {h2hData.draws > 0 && (
@@ -1039,7 +1045,7 @@ export default function CompletedDetail() {
                 </div>
               )}
               <div className="text-center min-w-[60px]">
-                <div className="font-mono text-2xl font-black text-amber-500">{h2hData.teamBWins}</div>
+                <div className="font-mono text-2xl font-black" style={{ color: homeColor }}>{h2hData.teamBWins}</div>
                 <div className="font-mono text-[10px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
               </div>
             </div>
@@ -1059,15 +1065,15 @@ export default function CompletedDetail() {
                       {format(new Date(m.date), 'MMM d')}
                     </span>
                     <span className="font-mono text-xs flex-1 text-center">
-                      <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>
+                      <span className={aWon ? 'font-bold' : 'text-muted-foreground'} style={aWon ? { color: awayColor } : undefined}>
                         {match.awayTeam.split(' ').pop()} {m.teamAScore}
                       </span>
                       <span className="text-muted-foreground"> – </span>
-                      <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>
+                      <span className={bWon ? 'font-bold' : 'text-muted-foreground'} style={bWon ? { color: homeColor } : undefined}>
                         {m.teamBScore} {match.homeTeam.split(' ').pop()}
                       </span>
                     </span>
-                    <span className={`font-mono text-xs font-bold w-20 text-right shrink-0 ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                    <span className="font-mono text-xs font-bold w-20 text-right shrink-0" style={{ color: aWon ? awayColor : bWon ? homeColor : undefined }}>
                       {aWon ? match.awayTeam.split(' ').pop() : bWon ? match.homeTeam.split(' ').pop() : 'DRAW'}{m.winner !== 'DRAW' ? ' W' : ''}
                     </span>
                   </div>
@@ -1160,7 +1166,7 @@ export default function CompletedDetail() {
                   </thead>
                   <tbody>
                     <tr className="border-b border-border/50">
-                      <td className="py-1.5 pr-3 font-semibold text-sky-500">{match.awayTeam}</td>
+                      <td className="py-1.5 pr-3 font-semibold" style={{ color: awayColor }}>{match.awayTeam}</td>
                       {data.aflTableStats.quarters.away.map((q, i) => (
                         <td key={i} className="text-center py-1.5 px-2 text-muted-foreground">
                           {q ?? '–'}
@@ -1171,7 +1177,7 @@ export default function CompletedDetail() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="py-1.5 pr-3 font-semibold text-amber-500">{match.homeTeam}</td>
+                      <td className="py-1.5 pr-3 font-semibold" style={{ color: homeColor }}>{match.homeTeam}</td>
                       {data.aflTableStats.quarters.home.map((q, i) => (
                         <td key={i} className="text-center py-1.5 px-2 text-muted-foreground">
                           {q ?? '–'}
@@ -1193,11 +1199,11 @@ export default function CompletedDetail() {
                 <div className="font-mono text-xs text-muted-foreground uppercase tracking-wider">Top Performers</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
-                    { teamName: match.awayTeam, performers: data.aflTableStats.awayTopPerformers, colorClass: 'text-sky-500' },
-                    { teamName: match.homeTeam, performers: data.aflTableStats.homeTopPerformers, colorClass: 'text-amber-500' },
-                  ].map(({ teamName, performers, colorClass }) => performers.length > 0 && (
+                    { teamName: match.awayTeam, performers: data.aflTableStats.awayTopPerformers, teamColor: awayColor },
+                    { teamName: match.homeTeam, performers: data.aflTableStats.homeTopPerformers, teamColor: homeColor },
+                  ].map(({ teamName, performers, teamColor }) => performers.length > 0 && (
                     <div key={teamName} className="space-y-1.5">
-                      <div className={`font-mono text-xs font-semibold ${colorClass}`}>{teamName}</div>
+                      <div className="font-mono text-xs font-semibold" style={{ color: teamColor }}>{teamName}</div>
                       {performers.map((p, i) => (
                         <div
                           key={i}

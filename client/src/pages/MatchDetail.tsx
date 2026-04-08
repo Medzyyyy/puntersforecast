@@ -9,6 +9,8 @@ import {
   ChevronRight, BarChart2, Shield
 } from "lucide-react";
 import { format } from "date-fns";
+import { useTheme } from "@/contexts/ThemeContext";
+import { getTeamColor } from "@/lib/teamColors";
 
 interface KeyPlayer {
   playerName: string;
@@ -174,12 +176,14 @@ interface PlayerPropsData {
 
 // ── SplitBar ─────────────────────────────────────────────────────────────────
 
-function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = false }: {
+function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = false, homeColor = '#F59E0B', awayColor = '#0EA5E9' }: {
   homeValue: number;
   awayValue: number;
   homeLabel: string;
   awayLabel: string;
   independent?: boolean;
+  homeColor?: string;
+  awayColor?: string;
 }) {
   let homePct: number;
   let awayPct: number;
@@ -199,16 +203,16 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
       <div className="w-1/2 mx-auto h-3 flex">
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className="absolute inset-y-0 right-0 h-full bg-sky-500 transition-all"
-            style={{ width: `${awayPct}%` }}
+            className="absolute inset-y-0 right-0 h-full transition-all"
+            style={{ width: `${awayPct}%`, backgroundColor: awayColor }}
             data-testid="split-bar-away"
           />
         </div>
         <div className="w-px h-full flex-shrink-0 bg-border z-10" />
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className="absolute inset-y-0 left-0 h-full bg-amber-500 transition-all"
-            style={{ width: `${homePct}%` }}
+            className="absolute inset-y-0 left-0 h-full transition-all"
+            style={{ width: `${homePct}%`, backgroundColor: homeColor }}
             data-testid="split-bar-home"
           />
         </div>
@@ -323,26 +327,26 @@ function parseFullAnalysis(text: string): AnalysisSection[] {
   return sections;
 }
 
-function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string): React.ReactNode[] {
+function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string, homeColor?: string, awayColor?: string): React.ReactNode[] {
   if (!homeTeam && !awayTeam) return [text];
-  const terms: Array<{ term: string; cls: string }> = [];
-  const addTerms = (name: string, cls: string) => {
-    terms.push({ term: name, cls });
+  const terms: Array<{ term: string; color: string }> = [];
+  const addTerms = (name: string, color: string) => {
+    terms.push({ term: name, color });
     const last = name.split(' ').pop();
-    if (last && last !== name) terms.push({ term: last, cls });
+    if (last && last !== name) terms.push({ term: last, color });
   };
-  if (awayTeam) addTerms(awayTeam, 'text-sky-500 font-bold');
-  if (homeTeam) addTerms(homeTeam, 'text-amber-500 font-bold');
+  if (awayTeam) addTerms(awayTeam, awayColor ?? '#0EA5E9');
+  if (homeTeam) addTerms(homeTeam, homeColor ?? '#F59E0B');
   terms.sort((a, b) => b.term.length - a.term.length);
   const escaped = terms.map(t => t.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'gi'));
   return parts.map((part, i) => {
     const match = terms.find(t => t.term.toLowerCase() === part.toLowerCase());
-    return match ? <span key={i} className={match.cls}>{part}</span> : part;
+    return match ? <span key={i} style={{ color: match.color }} className="font-bold">{part}</span> : part;
   });
 }
 
-function StructuredAnalysis({ text, testId, homeTeam, awayTeam }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string }) {
+function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeColor, awayColor }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string; homeColor?: string; awayColor?: string }) {
   const sections = parseFullAnalysis(text);
 
   if (sections.length === 0) {
@@ -394,7 +398,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam }: { text: string
                       {String(i + 1).padStart(2, '0')}
                     </span>
                     <span className="font-mono text-xs leading-relaxed">
-                      {colorizeTeamMentions(item.replace(/^[-•]\s*/, ''), homeTeam, awayTeam)}
+                      {colorizeTeamMentions(item.replace(/^[-•]\s*/, ''), homeTeam, awayTeam, homeColor, awayColor)}
                     </span>
                   </div>
                 ))}
@@ -487,15 +491,14 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam }: { text: string
 
 // ── PlayerChip ────────────────────────────────────────────────────────────────
 
-function PlayerChip({ player, side }: { player: KeyPlayer; side: 'home' | 'away' }) {
+function PlayerChip({ player, teamColor = '#6366F1' }: { player: KeyPlayer; teamColor?: string }) {
   const isOut = player.status === 'OUT';
   const isDoubtful = player.status === 'DOUBTFUL';
   const isQuestionable = player.status === 'QUESTIONABLE';
-  const nameColor = side === 'home' ? 'text-amber-500' : 'text-sky-500';
   return (
     <div className={`border border-border p-2 space-y-1 ${isOut ? 'opacity-60' : ''}`}>
       <div className="flex items-start justify-between gap-1 flex-wrap">
-        <span className={`font-mono text-xs font-black leading-tight ${nameColor}`}>{player.playerName}</span>
+        <span className="font-mono text-xs font-black leading-tight" style={{ color: teamColor }}>{player.playerName}</span>
         {isOut && <span className="font-mono text-[9px] font-bold text-red-500 border border-red-500/60 px-1">OUT</span>}
         {isDoubtful && <span className="font-mono text-[9px] font-bold text-amber-500 border border-amber-500/60 px-1">DOUBT</span>}
         {isQuestionable && <span className="font-mono text-[9px] text-muted-foreground border border-border px-1">?</span>}
@@ -508,7 +511,8 @@ function PlayerChip({ player, side }: { player: KeyPlayer; side: 'home' | 'away'
               {Array.from({ length: 10 }).map((_, i) => (
                 <div
                   key={i}
-                  className={`w-1.5 h-1.5 ${i < Math.round(player.rating!) ? (side === 'home' ? 'bg-amber-500' : 'bg-sky-500') : 'bg-muted'}`}
+                  className={`w-1.5 h-1.5 ${i < Math.round(player.rating!) ? '' : 'bg-muted'}`}
+                  style={i < Math.round(player.rating!) ? { backgroundColor: teamColor } : undefined}
                 />
               ))}
             </div>
@@ -779,6 +783,10 @@ export default function MatchDetail() {
   const { match, prediction, comparison, headToHead, injuries, community, edge, edgeParts, keyPlayers, mlbEnrichment, aflEnrichment, propTip } = data;
   const isMLB = match.league === 'MLB';
   const isAFL = match.league === 'AFL';
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+  const homeColor = getTeamColor(match.homeTeam, isDark);
+  const awayColor = getTeamColor(match.awayTeam, isDark);
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';
   const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
 
@@ -830,19 +838,19 @@ export default function MatchDetail() {
           <div className="space-y-1" data-testid="match-header">
             {(isLive || isFinal) && match.scoreHome !== null && match.scoreAway !== null ? (
               <div className="flex items-baseline gap-4 flex-wrap">
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-sky-500" data-testid="text-away-team">{match.awayTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none" style={{ color: awayColor }} data-testid="text-away-team">{match.awayTeam}</span>
                 <span className="font-mono font-black text-3xl sm:text-4xl tabular-nums" data-testid="text-score">
                   {match.scoreAway}
                   <span className="text-muted-foreground/40 mx-1">–</span>
                   {match.scoreHome}
                 </span>
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-amber-500" data-testid="text-home-team">{match.homeTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none" style={{ color: homeColor }} data-testid="text-home-team">{match.homeTeam}</span>
               </div>
             ) : (
               <div className="flex items-baseline gap-4 flex-wrap">
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-sky-500" data-testid="text-away-team">{match.awayTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none" style={{ color: awayColor }} data-testid="text-away-team">{match.awayTeam}</span>
                 <span className="font-mono text-sm text-muted-foreground/40 tracking-widest">VS</span>
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-amber-500" data-testid="text-home-team">{match.homeTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none" style={{ color: homeColor }} data-testid="text-home-team">{match.homeTeam}</span>
               </div>
             )}
             <div className="font-mono text-[10px] text-muted-foreground">
@@ -892,7 +900,8 @@ export default function MatchDetail() {
                 <div className="flex-1">
                   <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
                   <div
-                    className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-amber-500' : pickSide === 'away' ? 'text-sky-500' : 'text-foreground'}`}
+                    className="font-mono font-black text-3xl sm:text-4xl leading-none"
+                    style={{ color: pickSide === 'home' ? homeColor : pickSide === 'away' ? awayColor : undefined }}
                     data-testid="text-machine-pick"
                   >
                     {machinePickLabel}
@@ -927,17 +936,10 @@ export default function MatchDetail() {
                 </div>
                 <div className="divide-y divide-border">
                   {(edgeParts && edgeParts.length > 0 ? edgeParts : [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }]).map((part, i) => {
-                    const sideColor =
-                      part.side === 'home' ? 'text-amber-500' :
-                      part.side === 'away' ? 'text-sky-500' :
-                      'text-muted-foreground';
-                    const sideDot =
-                      part.side === 'home' ? 'bg-amber-500' :
-                      part.side === 'away' ? 'bg-sky-500' :
-                      'bg-muted-foreground/40';
+                    const sideColor = part.side === 'home' ? homeColor : part.side === 'away' ? awayColor : undefined;
                     return (
                       <div key={i} className="px-4 py-3 flex items-start gap-3">
-                        <div className={`mt-0.5 text-muted-foreground`}>
+                        <div className="mt-0.5 text-muted-foreground">
                           <EdgeIcon type={part.type} />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -945,8 +947,8 @@ export default function MatchDetail() {
                             <span className="font-mono text-[9px] tracking-widest text-muted-foreground">{part.label}</span>
                             {part.side !== 'neutral' && (
                               <div className="flex items-center gap-1">
-                                <div className={`w-1.5 h-1.5 ${sideDot}`} />
-                                <span className={`font-mono text-[9px] font-bold ${sideColor}`}>
+                                <div className="w-1.5 h-1.5" style={{ backgroundColor: sideColor }} />
+                                <span className="font-mono text-[9px] font-bold" style={{ color: sideColor }}>
                                   {part.side === 'home' ? match.homeTeam.split(' ').pop() : match.awayTeam.split(' ').pop()}
                                 </span>
                               </div>
@@ -971,18 +973,18 @@ export default function MatchDetail() {
                   </div>
                   <div className="p-4 grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <div className="font-mono text-[9px] text-sky-500 tracking-widest mb-1">{match.awayTeam.toUpperCase()}</div>
+                      <div className="font-mono text-[9px] tracking-widest mb-1" style={{ color: awayColor }}>{match.awayTeam.toUpperCase()}</div>
                       {(keyPlayers?.away ?? []).map((p, i) => (
-                        <PlayerChip key={i} player={p} side="away" />
+                        <PlayerChip key={i} player={p} teamColor={awayColor} />
                       ))}
                       {(keyPlayers?.away?.length ?? 0) === 0 && (
                         <span className="font-mono text-[10px] text-muted-foreground">No data yet</span>
                       )}
                     </div>
                     <div className="space-y-2">
-                      <div className="font-mono text-[9px] text-amber-500 tracking-widest mb-1">{match.homeTeam.toUpperCase()}</div>
+                      <div className="font-mono text-[9px] tracking-widest mb-1" style={{ color: homeColor }}>{match.homeTeam.toUpperCase()}</div>
                       {(keyPlayers?.home ?? []).map((p, i) => (
-                        <PlayerChip key={i} player={p} side="home" />
+                        <PlayerChip key={i} player={p} teamColor={homeColor} />
                       ))}
                       {(keyPlayers?.home?.length ?? 0) === 0 && (
                         <span className="font-mono text-[10px] text-muted-foreground">No data yet</span>
@@ -1008,10 +1010,10 @@ export default function MatchDetail() {
                           <span className="font-mono text-[9px] font-bold text-muted-foreground/50 shrink-0 w-24 pt-px tracking-widest leading-tight">
                             {factor.label}
                           </span>
-                          <span className={`font-mono text-xs leading-relaxed ${
-                            factor.side === 'home' ? 'text-amber-500' :
-                            factor.side === 'away' ? 'text-sky-500' : ''
-                          }`}>
+                          <span
+                            className="font-mono text-xs leading-relaxed"
+                            style={{ color: factor.side === 'home' ? homeColor : factor.side === 'away' ? awayColor : undefined }}
+                          >
                             {factor.detail}
                           </span>
                         </div>
@@ -1035,7 +1037,7 @@ export default function MatchDetail() {
               <div className="p-4">
                 <div className="flex items-end justify-between mb-3">
                   <div>
-                    <div className="font-mono font-black text-3xl text-sky-500" data-testid="text-agree-pct">{community.agreePercent}%</div>
+                    <div className="font-mono font-black text-3xl" style={{ color: pickSide === 'home' ? homeColor : awayColor }} data-testid="text-agree-pct">{community.agreePercent}%</div>
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">WITH THE MACHINE</div>
                   </div>
                   <div className="text-right">
@@ -1045,8 +1047,8 @@ export default function MatchDetail() {
                 </div>
                 <div className="h-3 w-full flex overflow-hidden border border-border">
                   <div
-                    className="h-full bg-sky-500 transition-all"
-                    style={{ width: `${community.agreePercent}%` }}
+                    className="h-full transition-all"
+                    style={{ width: `${community.agreePercent}%`, backgroundColor: pickSide === 'home' ? homeColor : awayColor }}
                     data-testid="consensus-agree-bar"
                   />
                   <div className="w-px h-full bg-background shrink-0" />
@@ -1089,9 +1091,9 @@ export default function MatchDetail() {
             <div className="p-4 space-y-5">
 
               <div className="flex justify-between items-center">
-                <span className="font-mono font-black text-sm text-sky-500" data-testid="text-comparison-away">{match.awayTeam}</span>
+                <span className="font-mono font-black text-sm" style={{ color: awayColor }} data-testid="text-comparison-away">{match.awayTeam}</span>
                 <span className="font-mono text-[9px] text-muted-foreground/50 tracking-widest">VS</span>
-                <span className="font-mono font-black text-sm text-amber-500" data-testid="text-comparison-home">{match.homeTeam}</span>
+                <span className="font-mono font-black text-sm" style={{ color: homeColor }} data-testid="text-comparison-home">{match.homeTeam}</span>
               </div>
 
               {(comparison.home.eloRating || comparison.away.eloRating) && (
@@ -1104,11 +1106,11 @@ export default function MatchDetail() {
                   {hasEloRange && homeEloPct !== null && awayEloPct !== null ? (
                     <SplitBar homeValue={homeEloPct} awayValue={awayEloPct}
                       homeLabel={homeElo > awayElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
-                      awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''} independent />
+                      awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''} independent homeColor={homeColor} awayColor={awayColor} />
                   ) : (
                     <SplitBar homeValue={homeElo} awayValue={awayElo}
                       homeLabel={homeElo > awayElo ? `+${Math.abs(comparison.eloDelta)}` : ''}
-                      awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''} />
+                      awayLabel={awayElo > homeElo ? `+${Math.abs(comparison.eloDelta)}` : ''} homeColor={homeColor} awayColor={awayColor} />
                   )}
                 </div>
               )}
@@ -1125,7 +1127,7 @@ export default function MatchDetail() {
                     awayValue={comparison.away.winPct !== null ? comparison.away.winPct * 100 : 0}
                     homeLabel={comparison.home.winPct !== null ? `${Math.round(comparison.home.winPct * 100)}%` : ''}
                     awayLabel={comparison.away.winPct !== null ? `${Math.round(comparison.away.winPct * 100)}%` : ''}
-                    independent
+                    independent homeColor={homeColor} awayColor={awayColor}
                   />
                 </div>
               )}
@@ -1215,7 +1217,7 @@ export default function MatchDetail() {
               <div className="p-4">
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-border">
                   <div className="text-center">
-                    <div className="font-mono text-3xl font-black text-sky-500" data-testid="h2h-away-wins">{headToHead.awayWins}</div>
+                    <div className="font-mono text-3xl font-black" style={{ color: awayColor }} data-testid="h2h-away-wins">{headToHead.awayWins}</div>
                     <div className="font-mono text-[9px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
                   </div>
                   {headToHead.draws > 0 && (
@@ -1225,7 +1227,7 @@ export default function MatchDetail() {
                     </div>
                   )}
                   <div className="text-center">
-                    <div className="font-mono text-3xl font-black text-amber-500" data-testid="h2h-home-wins">{headToHead.homeWins}</div>
+                    <div className="font-mono text-3xl font-black" style={{ color: homeColor }} data-testid="h2h-home-wins">{headToHead.homeWins}</div>
                     <div className="font-mono text-[9px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
                   </div>
                 </div>
@@ -1236,7 +1238,7 @@ export default function MatchDetail() {
                       (winnerName.split(' ').pop()?.toLowerCase() === match.awayTeam.split(' ').pop()?.toLowerCase());
                     const isHomeWin = !isAwayWin && (winnerName === match.homeTeam ||
                       (winnerName.split(' ').pop()?.toLowerCase() === match.homeTeam.split(' ').pop()?.toLowerCase()));
-                    const winnerColour = isAwayWin ? 'text-sky-500' : isHomeWin ? 'text-amber-500' : 'text-muted-foreground';
+                    const winnerColor = isAwayWin ? awayColor : isHomeWin ? homeColor : undefined;
                     return (
                       <div
                         key={i}
@@ -1247,15 +1249,15 @@ export default function MatchDetail() {
                           {format(new Date(m.date), 'MMM d')}
                         </span>
                         <span className="font-mono text-xs flex-1 text-center">
-                          <span className={isAwayWin ? 'font-black text-sky-500' : 'text-muted-foreground'}>
+                          <span className={isAwayWin ? 'font-black' : 'text-muted-foreground'} style={isAwayWin ? { color: awayColor } : undefined}>
                             {m.awayTeam?.split(' ').pop()} {m.awayScore}
                           </span>
                           <span className="text-muted-foreground/40"> – </span>
-                          <span className={isHomeWin ? 'font-black text-amber-500' : 'text-muted-foreground'}>
+                          <span className={isHomeWin ? 'font-black' : 'text-muted-foreground'} style={isHomeWin ? { color: homeColor } : undefined}>
                             {m.homeScore} {m.homeTeam?.split(' ').pop()}
                           </span>
                         </span>
-                        <span className={`font-mono text-[9px] font-bold w-16 text-right shrink-0 ${winnerColour}`}>
+                        <span className="font-mono text-[9px] font-bold w-16 text-right shrink-0" style={{ color: winnerColor }}>
                           {m.winner?.split(' ').pop()} W
                         </span>
                       </div>
@@ -1578,14 +1580,14 @@ export default function MatchDetail() {
                       <div className="space-y-2">
                         <div>
                           <div className="flex justify-between mb-1">
-                            <span className="font-mono text-xs font-bold text-sky-500" data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
+                            <span className="font-mono text-xs font-bold" style={{ color: awayColor }} data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
                             <span className="font-mono text-[9px] text-muted-foreground tracking-widest">
                               H2H WINS{aflEnrichment.h2h.draws > 0 ? ` · ${aflEnrichment.h2h.draws}D` : ''}
                             </span>
-                            <span className="font-mono text-xs font-bold text-amber-500" data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
+                            <span className="font-mono text-xs font-bold" style={{ color: homeColor }} data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
                           </div>
                           {(aflEnrichment.h2h.homeWins + aflEnrichment.h2h.awayWins) > 0 && (
-                            <SplitBar homeValue={aflEnrichment.h2h.homeWins} awayValue={aflEnrichment.h2h.awayWins} homeLabel="" awayLabel="" />
+                            <SplitBar homeValue={aflEnrichment.h2h.homeWins} awayValue={aflEnrichment.h2h.awayWins} homeLabel="" awayLabel="" homeColor={homeColor} awayColor={awayColor} />
                           )}
                         </div>
                         <div className="flex justify-between">
@@ -1611,7 +1613,7 @@ export default function MatchDetail() {
               <div className="p-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="font-mono text-[9px] text-sky-500 tracking-widest mb-2 truncate">{match.awayTeam.toUpperCase()}</div>
+                    <div className="font-mono text-[9px] tracking-widest mb-2 truncate" style={{ color: awayColor }}>{match.awayTeam.toUpperCase()}</div>
                     {injuries.away.length === 0 ? (
                       <span className="font-mono text-xs text-muted-foreground">None reported</span>
                     ) : (
@@ -1637,7 +1639,7 @@ export default function MatchDetail() {
                     )}
                   </div>
                   <div>
-                    <div className="font-mono text-[9px] text-amber-500 tracking-widest mb-2 truncate">{match.homeTeam.toUpperCase()}</div>
+                    <div className="font-mono text-[9px] tracking-widest mb-2 truncate" style={{ color: homeColor }}>{match.homeTeam.toUpperCase()}</div>
                     {injuries.home.length === 0 ? (
                       <span className="font-mono text-xs text-muted-foreground">None reported</span>
                     ) : (
@@ -1813,7 +1815,7 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
-              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} />
+              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeColor={homeColor} awayColor={awayColor} />
             </div>
           )}
 

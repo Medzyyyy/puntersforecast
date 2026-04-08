@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { AlertTriangle, TrendingUp } from "lucide-react";
 import { format } from "date-fns";
+import { useTheme } from "@/contexts/ThemeContext";
+import { getTeamColor } from "@/lib/teamColors";
 
 interface OverviewData {
   match: {
@@ -50,30 +52,30 @@ interface OverviewData {
   };
 }
 
-function SplitBar({ homeValue, awayValue, homeLabel, awayLabel }: {
+function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, homeColor = '#F59E0B', awayColor = '#0EA5E9' }: {
   homeValue: number;
   awayValue: number;
   homeLabel: string;
   awayLabel: string;
+  homeColor?: string;
+  awayColor?: string;
 }) {
   const total = homeValue + awayValue;
   if (total === 0) return null;
   const homePct = Math.round((homeValue / total) * 100);
   const awayPct = 100 - homePct;
-  const homeWins = homeValue > awayValue;
-  const awayWins = awayValue > homeValue;
 
   return (
     <div className="w-full">
       <div className="flex items-center gap-0 h-4 w-full overflow-hidden">
         <div
-          className={`h-full transition-all ${homeWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-          style={{ width: `${homePct}%` }}
+          className="h-full transition-all"
+          style={{ width: `${homePct}%`, backgroundColor: homeColor }}
         />
         <div className="w-px h-full bg-background shrink-0" />
         <div
-          className={`h-full transition-all ${awayWins ? 'bg-foreground' : 'bg-muted-foreground/30'}`}
-          style={{ width: `${awayPct}%` }}
+          className="h-full transition-all"
+          style={{ width: `${awayPct}%`, backgroundColor: awayColor }}
         />
       </div>
       {(homeLabel || awayLabel) && (
@@ -107,6 +109,8 @@ interface MatchupDrawerProps {
 }
 
 export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
     queryFn: () => fetch(`/api/matches/${matchId}/overview`).then(r => {
@@ -119,6 +123,8 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
 
   const homeElo = data?.comparison.home.eloRating ?? 1500;
   const awayElo = data?.comparison.away.eloRating ?? 1500;
+  const homeColor = data ? getTeamColor(data.match.homeTeam, isDark) : '#F59E0B';
+  const awayColor = data ? getTeamColor(data.match.awayTeam, isDark) : '#0EA5E9';
 
   const highImpactHome = data?.injuries.home.filter(i => i.tier === 'HIGH') ?? [];
   const highImpactAway = data?.injuries.away.filter(i => i.tier === 'HIGH') ?? [];
@@ -167,9 +173,9 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
                 </div>
 
                 <div className="flex justify-between items-center">
-                  <span className="font-mono font-bold text-sm">{data.match.awayTeam}</span>
+                  <span className="font-mono font-bold text-sm" style={{ color: awayColor }}>{data.match.awayTeam}</span>
                   <span className="font-mono text-xs text-muted-foreground">vs</span>
-                  <span className="font-mono font-bold text-sm">{data.match.homeTeam}</span>
+                  <span className="font-mono font-bold text-sm" style={{ color: homeColor }}>{data.match.homeTeam}</span>
                 </div>
 
                 {/* ELO Rating */}
@@ -185,6 +191,7 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
                       awayValue={awayElo}
                       homeLabel={homeElo > awayElo ? `+${Math.abs(data.comparison.eloDelta)}` : ''}
                       awayLabel={awayElo > homeElo ? `+${Math.abs(data.comparison.eloDelta)}` : ''}
+                      homeColor={homeColor} awayColor={awayColor}
                     />
                   </div>
                 )}
@@ -206,6 +213,7 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
                       awayValue={data.comparison.away.wins || 0}
                       homeLabel={data.comparison.home.winPct !== null ? `${Math.round(data.comparison.home.winPct * 100)}%` : ''}
                       awayLabel={data.comparison.away.winPct !== null ? `${Math.round(data.comparison.away.winPct * 100)}%` : ''}
+                      homeColor={homeColor} awayColor={awayColor}
                     />
                   </div>
                 )}
@@ -238,6 +246,7 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
                         awayValue={data.comparison.away.recentForm.filter(r => r === 'W').length}
                         homeLabel={`${data.comparison.home.recentForm.filter(r => r === 'W').length}/${data.comparison.home.recentForm.length} W`}
                         awayLabel={`${data.comparison.away.recentForm.filter(r => r === 'W').length}/${data.comparison.away.recentForm.length} W`}
+                        homeColor={homeColor} awayColor={awayColor}
                       />
                     )}
                   </div>
@@ -251,7 +260,7 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
 
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-center">
-                      <div className="font-mono text-2xl font-bold">{data.headToHead.awayWins}</div>
+                      <div className="font-mono text-2xl font-bold" style={{ color: awayColor }}>{data.headToHead.awayWins}</div>
                       <div className="font-mono text-[10px] text-muted-foreground truncate max-w-16">
                         {data.match.awayTeam.split(' ').pop()}
                       </div>
@@ -266,7 +275,7 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
                       LAST {data.headToHead.matches?.length ?? 0}
                     </div>
                     <div className="text-center">
-                      <div className="font-mono text-2xl font-bold">{data.headToHead.homeWins}</div>
+                      <div className="font-mono text-2xl font-bold" style={{ color: homeColor }}>{data.headToHead.homeWins}</div>
                       <div className="font-mono text-[10px] text-muted-foreground truncate max-w-16">
                         {data.match.homeTeam.split(' ').pop()}
                       </div>
@@ -279,6 +288,7 @@ export function MatchupDrawer({ matchId, open, onClose }: MatchupDrawerProps) {
                       awayValue={data.headToHead.awayWins}
                       homeLabel=""
                       awayLabel=""
+                      homeColor={homeColor} awayColor={awayColor}
                     />
                   )}
 
