@@ -195,15 +195,28 @@ export default function Admin() {
     enabled: currentUserIsAdmin,
   });
 
-  const visitorQueryUrl = selectedVisitorDate
-    ? `/api/admin/stats/visitors?date=${selectedVisitorDate}`
-    : '/api/admin/stats/visitors';
+  // Query A — stable main stats (never changes when a bar is clicked)
   const { data: visitorStats } = useQuery<VisitorStats>({
-    queryKey: ['/api/admin/stats/visitors', selectedVisitorDate],
-    queryFn: () => fetch(visitorQueryUrl).then(r => r.json()),
+    queryKey: ['/api/admin/stats/visitors'],
+    queryFn: () => fetch('/api/admin/stats/visitors').then(r => r.json()),
     refetchInterval: 60000,
     staleTime: 5 * 60 * 1000,
     enabled: currentUserIsAdmin,
+  });
+
+  // Query B — day detail only (fires when a specific date bar is selected)
+  const { data: dayDetail, isLoading: dayDetailLoading } = useQuery<{
+    count: number;
+    countries: Array<{ country: string; count: number }>;
+    devices: Array<{ device: string; count: number }>;
+  } | null>({
+    queryKey: ['/api/admin/stats/visitors', selectedVisitorDate],
+    queryFn: () =>
+      fetch(`/api/admin/stats/visitors?date=${selectedVisitorDate}`)
+        .then(r => r.json())
+        .then((d: VisitorStats) => d.dayDetail ?? null),
+    enabled: currentUserIsAdmin && !!selectedVisitorDate,
+    staleTime: 5 * 60 * 1000,
   });
 
   const { data: recentSignups, isLoading: signupsLoading } = useQuery<RecentSignup[]>({
@@ -909,23 +922,26 @@ export default function Admin() {
             </div>
           )}
 
-          {/* Day detail (when a specific date is selected) */}
-          {selectedVisitorDate && visitorStats?.dayDetail && (
+          {/* Day detail (when a specific date is selected) — uses separate query so main stats never flash */}
+          {selectedVisitorDate && (
             <div className="border border-border">
               <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <Activity className="w-3 h-3 text-muted-foreground" />
                   <span className="font-mono text-[10px] tracking-widest text-muted-foreground">DAY BREAKDOWN — {selectedVisitorDate}</span>
                 </div>
-                <span className="font-mono text-sm font-bold">{visitorStats.dayDetail.count} visitors</span>
+                {dayDetail && <span className="font-mono text-sm font-bold">{dayDetail.count} visitors</span>}
               </div>
               <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {visitorStats.dayDetail.countries.length > 0 && (
+                {dayDetailLoading && (
+                  <div className="font-mono text-xs text-muted-foreground col-span-2">Loading…</div>
+                )}
+                {!dayDetailLoading && dayDetail && dayDetail.countries.length > 0 && (
                   <div className="space-y-2">
                     <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">By country</div>
                     {(() => {
-                      const total = visitorStats.dayDetail!.countries.reduce((s, r) => s + r.count, 0);
-                      return visitorStats.dayDetail!.countries.map(r => (
+                      const total = dayDetail.countries.reduce((s, r) => s + r.count, 0);
+                      return dayDetail.countries.map(r => (
                         <div key={r.country} className="flex items-center gap-3">
                           <span className="font-mono text-xs w-8 shrink-0">{r.country}</span>
                           <div className="flex-1 h-1.5 bg-muted overflow-hidden">
@@ -937,12 +953,12 @@ export default function Admin() {
                     })()}
                   </div>
                 )}
-                {visitorStats.dayDetail.devices.length > 0 && (
+                {!dayDetailLoading && dayDetail && dayDetail.devices.length > 0 && (
                   <div className="space-y-2">
                     <div className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase">By device</div>
                     {(() => {
-                      const total = visitorStats.dayDetail!.devices.reduce((s, r) => s + r.count, 0);
-                      return visitorStats.dayDetail!.devices.map(r => (
+                      const total = dayDetail.devices.reduce((s, r) => s + r.count, 0);
+                      return dayDetail.devices.map(r => (
                         <div key={r.device} className="flex items-center gap-3">
                           <span className="font-mono text-xs w-16 shrink-0 capitalize">{r.device}</span>
                           <div className="flex-1 h-1.5 bg-muted overflow-hidden">
@@ -954,7 +970,7 @@ export default function Admin() {
                     })()}
                   </div>
                 )}
-                {visitorStats.dayDetail.countries.length === 0 && visitorStats.dayDetail.devices.length === 0 && (
+                {!dayDetailLoading && dayDetail && dayDetail.countries.length === 0 && dayDetail.devices.length === 0 && (
                   <div className="font-mono text-xs text-muted-foreground col-span-2">No detailed data recorded for this day.</div>
                 )}
               </div>
@@ -1052,7 +1068,7 @@ export default function Admin() {
                   <div className="p-4 space-y-2">
                     {(() => {
                       const ret = visitorStats.returning ?? 0;
-                      const nw = visitorStats.newVisitors ?? 0;
+                      const nw = Math.max(0, visitorStats.newVisitors ?? 0);
                       const total = ret + nw;
                       return [
                         { label: 'New', count: nw },

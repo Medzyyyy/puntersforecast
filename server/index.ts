@@ -10,6 +10,20 @@ import { eq, and } from "drizzle-orm";
 
 const app = express();
 
+// Canonical domain redirect — must run before all other middleware.
+// Both punter-win-MedwinTomales.replit.app and www.puntersforecast.com serve the same app,
+// but cookies are domain-scoped, so visitors who switch between domains get a fresh _vid
+// cookie each time and are always counted as new. Force everything to the custom domain.
+if (process.env.NODE_ENV === 'production') {
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const host = (req.headers.host ?? '').toLowerCase();
+    if (host.includes('replit.app')) {
+      return res.redirect(301, `https://www.puntersforecast.com${req.originalUrl}`);
+    }
+    next();
+  });
+}
+
 // Security headers — apply before any other middleware so all responses are covered
 app.use(helmet({
   // Allow inline scripts used by Vite/React in development; CSP tuning deferred.
