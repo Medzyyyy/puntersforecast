@@ -238,6 +238,8 @@ export default function CompletedDetail() {
   const [statsOpen, setStatsOpen] = useState(true);
   const [fullAnalysisExpanded, setFullAnalysisExpanded] = useState(false);
   const [postMortemExpanded, setPostMortemExpanded] = useState(true);
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
 
   const { data, isLoading, isError, error, refetch } = useQuery<CompletedDetailData>({
     queryKey: ["/api/completed", params?.id, "recap"],
@@ -305,8 +307,6 @@ export default function CompletedDetail() {
   }
 
   const { match, prediction, grading, propTip, userResult, isGold } = data;
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const homeColor = getTeamColor(match.homeTeam, isDark);
   const awayColor = getTeamColor(match.awayTeam, isDark);
 

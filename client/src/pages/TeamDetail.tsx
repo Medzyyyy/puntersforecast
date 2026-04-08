@@ -283,6 +283,8 @@ export default function TeamDetail() {
   const [location] = useLocation();
   const teamName = decodeURIComponent(location.split('/analytics/team/')[1] || '');
   const [showAllPlayers, setShowAllPlayers] = useState(false);
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
@@ -329,8 +331,6 @@ export default function TeamDetail() {
   }
 
   const { team, memories, recentMatches } = teamData;
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const teamColor = getTeamColor(team.name, isDark);
 
   const gradedMatches = recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');

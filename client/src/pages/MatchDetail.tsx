@@ -740,6 +740,8 @@ export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
   const [showStatcast, setShowStatcast] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
 
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
@@ -783,8 +785,6 @@ export default function MatchDetail() {
   const { match, prediction, comparison, headToHead, injuries, community, edge, edgeParts, keyPlayers, mlbEnrichment, aflEnrichment, propTip } = data;
   const isMLB = match.league === 'MLB';
   const isAFL = match.league === 'AFL';
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
   const homeColor = getTeamColor(match.homeTeam, isDark);
   const awayColor = getTeamColor(match.awayTeam, isDark);
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';

@@ -12,6 +12,8 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { analytics } from "@/lib/analytics";
+import { useTheme } from "@/contexts/ThemeContext";
+import { getTeamColor } from "@/lib/teamColors";
 
 // Team abbreviation mapping for proper display (e.g., "GSW" not "GOL" for Golden State)
 const TEAM_ABBREVIATIONS: Record<string, string> = {
@@ -247,6 +249,10 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+  const homeColor = getTeamColor(data.match.homeTeam, isDark);
+  const awayColor = getTeamColor(data.match.awayTeam, isDark);
   const [linkCopied, setLinkCopied] = useState(false);
   const countdown = useCountdown(data.match.startTime);
 
@@ -405,7 +411,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
               className="text-2xl font-mono"
               data-testid="text-match-title"
             >
-              {data.match.awayTeam} @ {data.match.homeTeam}
+              <span style={{ color: awayColor }}>{data.match.awayTeam}</span> @ <span style={{ color: homeColor }}>{data.match.homeTeam}</span>
             </CardTitle>
           </div>
           <div className="flex gap-2">
@@ -501,10 +507,21 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
         <div className="text-center py-2">
           <div className="text-sm font-mono text-muted-foreground mb-1">The Machine predicts</div>
-          <div className={`text-2xl font-mono font-bold ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`} data-testid="text-machine-pick">
-            {data.prediction.machinePick === "HOME" ? data.match.homeTeam : 
-             data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
-             "DRAW"}
+          <div
+            className="text-2xl font-mono font-bold"
+            style={{ color: data.isGold ? undefined : data.prediction.machinePick === "HOME" ? homeColor : data.prediction.machinePick === "AWAY" ? awayColor : undefined }}
+            data-testid="text-machine-pick"
+          >
+            {data.isGold && <span className="text-yellow-600 dark:text-yellow-500">
+              {data.prediction.machinePick === "HOME" ? data.match.homeTeam :
+               data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
+               "DRAW"}
+            </span>}
+            {!data.isGold && (
+              data.prediction.machinePick === "HOME" ? data.match.homeTeam :
+              data.prediction.machinePick === "AWAY" ? data.match.awayTeam :
+              "DRAW"
+            )}
           </div>
           {pickedTeamAccuracy && (
             <div className="mt-1 font-mono text-xs text-muted-foreground flex items-center justify-center gap-1" data-testid="text-machine-accuracy">
