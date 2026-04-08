@@ -40,7 +40,6 @@ const NFL_VENUES: VenueSeed[] = [
   { venueName: "Empower Field at Mile High", league: "NFL", latitude: 39.744, longitude: -105.020, altitudeM: 1609 },
   { venueName: "Arrowhead Stadium", league: "NFL", latitude: 39.049, longitude: -94.484 },
   { venueName: "Levi's Stadium", league: "NFL", latitude: 37.403, longitude: -121.970 },
-  { venueName: "SoFi Stadium", league: "NFL", latitude: 33.954, longitude: -118.339 },
   { venueName: "Lambeau Field", league: "NFL", latitude: 44.501, longitude: -88.062 },
   { venueName: "Soldier Field", league: "NFL", latitude: 41.862, longitude: -87.617 },
   { venueName: "Cleveland Browns Stadium", league: "NFL", latitude: 41.506, longitude: -81.700 },
@@ -161,8 +160,7 @@ export async function seedVenues(): Promise<void> {
         ${v.altitudeM ?? 0},
         ${v.parkFactor ?? 1.0}
       )
-      ON CONFLICT (venue_name) DO UPDATE SET
-        league      = EXCLUDED.league,
+      ON CONFLICT (venue_name, league) DO UPDATE SET
         latitude    = EXCLUDED.latitude,
         longitude   = EXCLUDED.longitude,
         is_dome     = EXCLUDED.is_dome,

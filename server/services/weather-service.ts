@@ -66,7 +66,8 @@ function classifyConditions(
   precip: number,
   wind: number
 ): WeatherConditions["conditions"] {
-  if (temp < 0) return "snow";
+  // Only classify as snow when there is actual precipitation and freezing temps
+  if (temp < 0 && precip > 0) return "snow";
   if (precip > 5) return "rain";
   if (temp < 5) return "cold";
   if (wind > 30) return "windy";
@@ -88,11 +89,13 @@ async function getVenueForMatch(matchId: string): Promise<{
 
   if (!matchRow.length || !matchRow[0].venue) return null;
   const venueName = matchRow[0].venue;
+  const league = matchRow[0].league;
 
+  // Look up by (venue_name, league) composite key to avoid cross-league collisions
   const venueRow = await db
     .select({ latitude: venueLocations.latitude, longitude: venueLocations.longitude, isDome: venueLocations.isDome })
     .from(venueLocations)
-    .where(eq(venueLocations.venueName, venueName))
+    .where(and(eq(venueLocations.venueName, venueName), eq(venueLocations.league, league)))
     .limit(1);
 
   if (!venueRow.length) return null;
@@ -262,7 +265,8 @@ export async function backfillHistoricalWeather(): Promise<void> {
   console.log("[WEATHER-BACKFILL] Starting full historical backfill for all outdoor FINAL matches...");
 
   while (true) {
-    // Fetch a page of all-time FINAL outdoor matches with no weather data yet
+    // Always fetch from offset=0 because processed rows are removed from the filter
+    // (weather_temp_c goes from NULL to non-null after fetch, shrinking the pool each iteration)
     const page = await db
       .select({ id: matches.id, league: matches.league })
       .from(matches)
@@ -273,13 +277,12 @@ export async function backfillHistoricalWeather(): Promise<void> {
         )
       )
       .orderBy(matches.startTime)
-      .limit(PAGE_SIZE)
-      .offset(offset);
+      .limit(PAGE_SIZE);
 
     const outdoorPage = page.filter(m => OUTDOOR_LEAGUES.includes(m.league ?? ""));
-    if (page.length === 0) break; // no more rows
+    if (page.length === 0) break; // no more unprocessed rows
 
-    console.log(`[WEATHER-BACKFILL] Page offset=${offset}: ${page.length} rows, ${outdoorPage.length} outdoor`);
+    console.log(`[WEATHER-BACKFILL] Page: ${page.length} unprocessed rows, ${outdoorPage.length} outdoor`);
 
     for (const m of outdoorPage) {
       await fetchMatchWeather(m.id);
@@ -288,8 +291,19 @@ export async function backfillHistoricalWeather(): Promise<void> {
       totalProcessed++;
     }
 
+    // If none in this page were outdoor, mark them as processed (dome/NBA) to avoid infinite loop
+    if (outdoorPage.length === 0) {
+      // Mark non-outdoor rows so they exit the null filter next iteration
+      // (they're NBA/indoor, so mark isDomeGame=null but set weatherTempC=0 as sentinel)
+      for (const m of page) {
+        await db.update(matches).set({ isDomeGame: null }).where(eq(matches.id, m.id));
+      }
+      // Force them out of the NULL filter by setting a placeholder
+      const ids = page.map(m => `'${m.id}'`).join(",");
+      await db.execute(sql`UPDATE matches SET weather_temp_c = 0 WHERE id = ANY(ARRAY[${sql.raw(ids)}]::varchar[])`);
+    }
+
     if (page.length < PAGE_SIZE) break; // last page
-    offset += PAGE_SIZE;
   }
 
   console.log(`[WEATHER-BACKFILL] Complete. Processed ${totalProcessed} outdoor matches.`);
@@ -326,8 +340,7 @@ export function applyWeatherToProjection(
     case "NFL":
       if (precipMm > 5) adj -= 0.03;    // -3% in rain
       if (windKph > 30) adj -= 0.05;    // -5% in heavy wind
-      if (tempC < 0) adj -= 0.07;       // -7% in freezing cold
-      if (conditions === "snow") adj -= 0.09; // snow compounds
+      if (tempC < 0) adj -= 0.07;       // -7% in freezing cold (snow already implies this)
       break;
 
     case "MLB":

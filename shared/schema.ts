@@ -130,14 +130,16 @@ export type InsertTeam = typeof teams.$inferInsert;
 // Venue geocoding — used to fetch weather for outdoor matches
 export const venueLocations = pgTable("venue_locations", {
   id: serial("id").primaryKey(),
-  venueName: varchar("venue_name").notNull().unique(),
+  venueName: varchar("venue_name").notNull(),
   league: varchar("league").notNull(),
   latitude: real("latitude").notNull(),
   longitude: real("longitude").notNull(),
   isDome: boolean("is_dome").default(false),
   altitudeM: integer("altitude_m").default(0),
   parkFactor: real("park_factor").default(1.0),
-});
+}, (table) => [
+  unique("uniq_venue_league").on(table.venueName, table.league),
+]);
 
 export const insertVenueLocationSchema = createInsertSchema(venueLocations).omit({ id: true });
 export type InsertVenueLocation = z.infer<typeof insertVenueLocationSchema>;
