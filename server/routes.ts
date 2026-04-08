@@ -200,7 +200,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Top-level path (first segment, max 100 chars)
       const pathSegment = ('/' + (req.path.split('/')[1] || '')).slice(0, 100);
 
-      // Country: Cloudflare header first, fallback to free geo API (async, non-blocking)
+      // Country: Cloudflare header first, then server-side geo lookup (async, non-blocking)
       const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
       const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
       if (process.env.NODE_ENV === 'production') {
@@ -221,7 +221,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         })
         .catch(() => {});
 
-      // Country is detected client-side via POST /api/visitor/country
+      // If Cloudflare header was missing, do a server-side geo lookup using the client's real IP
+      if (!country) {
+        const clientIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || '';
+        if (clientIp && clientIp !== '127.0.0.1' && clientIp !== '::1') {
+          fetch(`https://ipwho.is/${clientIp}`, { signal: AbortSignal.timeout(4000) })
+            .then(r => r.json())
+            .then((geo: any) => {
+              const code: string | undefined = geo?.country_code;
+              if (code && /^[A-Z]{2}$/.test(code)) {
+                db.update(siteVisits)
+                  .set({ country: code })
+                  .where(sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`)
+                  .catch(() => {});
+                if (process.env.NODE_ENV === 'production') {
+                  console.log(`[GEO] vid=${vid.slice(0, 8)} ip=${clientIp} resolved country=${code}`);
+                }
+              }
+            })
+            .catch(() => {});
+        }
+      }
     } catch (_) {}
     next();
   });
