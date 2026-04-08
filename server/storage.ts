@@ -2951,8 +2951,8 @@ export class DatabaseStorage implements IStorage {
       .select({ count: sql<number>`COUNT(*)` })
       .from(appInstallPings)
       .where(sql`${appInstallPings.type} = 'android'`);
-    const pwa = pwaResult?.count || 0;
-    const android = androidResult?.count || 0;
+    const pwa = Number(pwaResult?.count || 0);
+    const android = Number(androidResult?.count || 0);
     return { pwa, android, total: pwa + android };
   }
   
