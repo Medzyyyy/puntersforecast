@@ -148,6 +148,22 @@ interface OverviewData {
   } | null;
 }
 
+interface SpreadPredictionData {
+  id: string;
+  matchId: string;
+  predictedHomeScore: number;
+  predictedAwayScore: number;
+  predictedSpread: number;
+  predictedTotal: number;
+  spreadConfidence: number | null;
+  totalConfidence: number | null;
+  marketTotalLine: number | null;
+  marketSpreadLine: number | null;
+  aiTotalPick: string | null;
+  spreadResult: string | null;
+  totalResult: string | null;
+}
+
 interface PropSignal {
   playerName: string;
   teamSide: 'home' | 'away';
@@ -752,6 +768,15 @@ export default function MatchDetail() {
     enabled: !!matchId && data?.match.league === 'NBA',
   });
 
+  const { data: spreadPred } = useQuery<SpreadPredictionData | null>({
+    queryKey: ['/api/spread-predictions/match', matchId],
+    queryFn: () => fetch(`/api/spread-predictions/match/${matchId}`).then(r => {
+      if (r.status === 404) return null;
+      return r.json();
+    }),
+    enabled: !!matchId,
+  });
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -915,9 +940,56 @@ export default function MatchDetail() {
                     <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
                       {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore?.toFixed(0)} — {prediction.projectedHomeScore?.toFixed(0)} {match.homeTeam.split(' ').pop()}
                     </div>
+                    {spreadPred?.marketTotalLine != null && (() => {
+                      const projTotal = prediction.projectedHomeScore! + prediction.projectedAwayScore!;
+                      const ouPick = projTotal > spreadPred.marketTotalLine ? 'OVER' : projTotal < spreadPred.marketTotalLine ? 'UNDER' : null;
+                      if (!ouPick) return null;
+                      return (
+                        <div className="mt-1.5 flex items-center gap-1.5 sm:justify-end" data-testid="text-ou-pick">
+                          <span className="font-mono text-xs font-black border border-border px-1.5 py-0.5">
+                            {ouPick}
+                          </span>
+                          <span className="font-mono text-xs text-muted-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
+
+              {/* ── SPREAD PICK (upcoming only) */}
+              {spreadPred && spreadPred.marketSpreadLine !== null && !isFinal && !isLive && !isMLB && !isAFL && (() => {
+                const spreadLine = spreadPred.marketSpreadLine;
+                const predictedMargin = spreadPred.predictedSpread;
+                const aiSpreadPick = predictedMargin < spreadLine ? 'HOME' : predictedMargin > spreadLine ? 'AWAY' : null;
+                if (!aiSpreadPick) return null;
+                const coverTeam = aiSpreadPick === 'HOME' ? match.homeTeam : match.awayTeam;
+                const coverShort = coverTeam.split(' ').pop();
+                const coverColor = aiSpreadPick === 'HOME' ? 'text-team-home' : 'text-team-away';
+                const spreadDisplay = aiSpreadPick === 'HOME'
+                  ? (spreadLine <= 0 ? spreadLine.toFixed(1) : `+${spreadLine.toFixed(1)}`)
+                  : (spreadLine >= 0 ? `-${spreadLine.toFixed(1)}` : `+${Math.abs(spreadLine).toFixed(1)}`);
+                return (
+                  <div className="border-t-2 border-border">
+                    <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
+                      <Target className="w-3 h-3 text-muted-foreground" />
+                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">SPREAD PICK</span>
+                    </div>
+                    <div className="px-4 py-3 flex items-center gap-4 flex-wrap" data-testid="spread-pick">
+                      <div>
+                        <span className={`font-mono font-black text-xl ${coverColor}`}>{coverShort}</span>
+                        <span className="font-mono text-lg font-bold text-muted-foreground ml-1.5">{spreadDisplay}</span>
+                        <span className="font-mono text-[10px] text-muted-foreground ml-2 tracking-widest">→ COVER</span>
+                      </div>
+                      {spreadPred.spreadConfidence != null && (
+                        <div className="font-mono text-[9px] text-muted-foreground ml-auto">
+                          {spreadPred.spreadConfidence}% conf
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* ── THE EDGE — structured breakdown */}
               <div className="border-t-2 border-border">
@@ -1217,6 +1289,144 @@ export default function MatchDetail() {
               )}
             </div>
           </div>
+
+          {/* ── PROP TIP ──────────────────────────────────── */}
+          {propTip && match.league === 'NBA' && (
+            <div className="border-2 border-border" data-testid="prop-tip-section">
+              {/* Header */}
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <TrendingUp className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
+                  {propTip.result ? 'PROP TIP RESULT' : 'PROP TIP'}
+                </span>
+                <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">NBA</span>
+              </div>
+
+              {/* Player name + direction + result badge */}
+              <div className="px-4 pt-5 pb-4 border-b border-border">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
+                    <div className="font-mono font-black text-3xl sm:text-4xl leading-none" data-testid="prop-tip-player">
+                      {propTip.playerName}
+                    </div>
+                    <div className="flex items-center gap-2 mt-2 flex-wrap">
+                      <span className="font-mono text-xs font-black border border-border px-2 py-1">
+                        {propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER'}
+                      </span>
+                      <span className="font-mono text-xs font-black border border-border px-2 py-1">{propTip.line}</span>
+                      <span className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5">
+                        {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-2">
+                    {!propTip.result && (
+                      <span className="font-mono text-[9px] text-muted-foreground border border-border px-2 py-1" data-testid="prop-tip-pending">PENDING</span>
+                    )}
+                    {propTip.result === 'WIN' && (
+                      <span className="font-mono text-xs font-black text-green-500 border border-green-500/40 px-2 py-1" data-testid="prop-tip-result-win">WIN</span>
+                    )}
+                    {propTip.result === 'LOSS' && (
+                      <span className="font-mono text-xs font-black text-red-500 border border-red-500/40 px-2 py-1" data-testid="prop-tip-result-loss">LOSS</span>
+                    )}
+                    {propTip.result === 'PUSH' && (
+                      <span className="font-mono text-xs font-black text-muted-foreground border border-border px-2 py-1" data-testid="prop-tip-result-push">PUSH</span>
+                    )}
+                    {propTip.result && propTip.actualValue !== null && (
+                      <div className="text-right mt-1" data-testid="prop-tip-actual">
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest">ACTUAL</div>
+                        <div className="font-mono text-2xl font-black">{propTip.actualValue}</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Confidence bar */}
+              <div className="px-4 py-3 border-b border-border flex items-center gap-4">
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">CONFIDENCE</span>
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`h-2 w-4 ${i < Math.round(propTip.confidence / 10) ? 'bg-foreground' : 'bg-muted-foreground/20'}`}
+                    />
+                  ))}
+                </div>
+                <span className="font-mono text-[9px] text-muted-foreground/60">{propTip.confidence}%</span>
+              </div>
+
+              {/* Recent avg vs line */}
+              {propTip.playerRecentAvg !== null && (
+                <div className="px-4 py-3 border-b border-border flex items-center gap-4">
+                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">RECENT AVG</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-black">{propTip.playerRecentAvg.toFixed(1)}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {propTip.playerRecentAvg > propTip.line ? '↑' : propTip.playerRecentAvg < propTip.line ? '↓' : '→'}
+                    </span>
+                    <span className="font-mono text-xs text-muted-foreground">line {propTip.line}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Rationale */}
+              {propTip.rationale && (
+                <div className="px-4 py-3">
+                  <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-1.5">RATIONALE</div>
+                  <p className="font-mono text-[10px] text-muted-foreground leading-relaxed" data-testid="prop-tip-rationale">
+                    {propTip.rationale}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── PLAYER PROP SIGNALS ───────────────────────── */}
+          {playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
+            <div className="border-2 border-border" data-testid="player-prop-signals">
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <Activity className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYER PROP SIGNALS</span>
+              </div>
+              <div className="p-4 space-y-1.5">
+                {playerPropsData.activeSignals.map((signal, i) => {
+                  const isHot = signal.patternType === 'hot' || signal.patternType === 'home_boost' || signal.patternType === 'away_boost' || signal.patternType === 'btb_boost';
+                  const isCold = signal.patternType === 'cold' || signal.patternType === 'home_decline' || signal.patternType === 'away_decline' || signal.patternType === 'btb_decline';
+                  const Icon = isHot ? Flame : isCold ? Wind : Activity;
+                  const signalColor = isHot ? 'text-team-home' : isCold ? 'text-team-away' : 'text-muted-foreground';
+                  const pctAbs = Math.abs(signal.pctChange * 100);
+                  const statLabel = signal.statType === 'points' ? 'PTS' : signal.statType === 'rebounds' ? 'REB' : signal.statType === 'assists' ? 'AST' : 'TPM';
+                  return (
+                    <div
+                      key={`${signal.playerName}-${i}`}
+                      className="flex items-center gap-2 p-2 border border-border"
+                      data-testid={`prop-signal-${i}`}
+                    >
+                      <Icon className={`w-3 h-3 shrink-0 ${signalColor}`} />
+                      <div className="flex-1 min-w-0">
+                        <span className="font-mono font-bold text-xs">{signal.playerName}</span>
+                        <span className="font-mono text-xs text-muted-foreground ml-1.5">{signal.patternLabel}</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-[9px] text-muted-foreground">{statLabel}</span>
+                        <span className={`font-mono text-xs font-bold ${signalColor}`}>
+                          {signal.contextAvg.toFixed(1)}
+                          <span className="text-muted-foreground font-normal text-[9px] ml-0.5">
+                            ({isHot ? '+' : '-'}{pctAbs.toFixed(0)}%)
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+                <p className="font-mono text-[9px] text-muted-foreground/50 mt-0.5">
+                  {playerPropsData.activeSignals.length} active signal{playerPropsData.activeSignals.length !== 1 ? 's' : ''} · season avg → context avg
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* ── HEAD-TO-HEAD ──────────────────────────────── */}
           {headToHead && headToHead.matches?.length > 0 && (
@@ -1677,144 +1887,6 @@ export default function MatchDetail() {
                   </div>
                 </div>
               </div>
-            </div>
-          )}
-
-          {/* ── PLAYER PROP SIGNALS ───────────────────────── */}
-          {playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
-            <div className="border-2 border-border" data-testid="player-prop-signals">
-              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-                <Activity className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYER PROP SIGNALS</span>
-              </div>
-              <div className="p-4 space-y-1.5">
-                {playerPropsData.activeSignals.map((signal, i) => {
-                  const isHot = signal.patternType === 'hot' || signal.patternType === 'home_boost' || signal.patternType === 'away_boost' || signal.patternType === 'btb_boost';
-                  const isCold = signal.patternType === 'cold' || signal.patternType === 'home_decline' || signal.patternType === 'away_decline' || signal.patternType === 'btb_decline';
-                  const Icon = isHot ? Flame : isCold ? Wind : Activity;
-                  const signalColor = isHot ? 'text-team-home' : isCold ? 'text-team-away' : 'text-muted-foreground';
-                  const pctAbs = Math.abs(signal.pctChange * 100);
-                  const statLabel = signal.statType === 'points' ? 'PTS' : signal.statType === 'rebounds' ? 'REB' : signal.statType === 'assists' ? 'AST' : 'TPM';
-                  return (
-                    <div
-                      key={`${signal.playerName}-${i}`}
-                      className="flex items-center gap-2 p-2 border border-border"
-                      data-testid={`prop-signal-${i}`}
-                    >
-                      <Icon className={`w-3 h-3 shrink-0 ${signalColor}`} />
-                      <div className="flex-1 min-w-0">
-                        <span className="font-mono font-bold text-xs">{signal.playerName}</span>
-                        <span className="font-mono text-xs text-muted-foreground ml-1.5">{signal.patternLabel}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-[9px] text-muted-foreground">{statLabel}</span>
-                        <span className={`font-mono text-xs font-bold ${signalColor}`}>
-                          {signal.contextAvg.toFixed(1)}
-                          <span className="text-muted-foreground font-normal text-[9px] ml-0.5">
-                            ({isHot ? '+' : '-'}{pctAbs.toFixed(0)}%)
-                          </span>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-                <p className="font-mono text-[9px] text-muted-foreground/50 mt-0.5">
-                  {playerPropsData.activeSignals.length} active signal{playerPropsData.activeSignals.length !== 1 ? 's' : ''} · season avg → context avg
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* ── PROP TIP ──────────────────────────────────── */}
-          {propTip && match.league === 'NBA' && (
-            <div className="border-2 border-border" data-testid="prop-tip-section">
-              {/* Header */}
-              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-                <TrendingUp className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-                  {propTip.result ? 'PROP TIP RESULT' : 'PROP TIP'}
-                </span>
-                <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">NBA</span>
-              </div>
-
-              {/* Player name + direction + result badge */}
-              <div className="px-4 pt-5 pb-4 border-b border-border">
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div>
-                    <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
-                    <div className="font-mono font-black text-3xl sm:text-4xl leading-none" data-testid="prop-tip-player">
-                      {propTip.playerName}
-                    </div>
-                    <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <span className="font-mono text-xs font-black border border-border px-2 py-1">
-                        {propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER'}
-                      </span>
-                      <span className="font-mono text-xs font-black border border-border px-2 py-1">{propTip.line}</span>
-                      <span className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5">
-                        {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
-                    {!propTip.result && (
-                      <span className="font-mono text-[9px] text-muted-foreground border border-border px-2 py-1" data-testid="prop-tip-pending">PENDING</span>
-                    )}
-                    {propTip.result === 'WIN' && (
-                      <span className="font-mono text-xs font-black text-green-500 border border-green-500/40 px-2 py-1" data-testid="prop-tip-result-win">WIN</span>
-                    )}
-                    {propTip.result === 'LOSS' && (
-                      <span className="font-mono text-xs font-black text-red-500 border border-red-500/40 px-2 py-1" data-testid="prop-tip-result-loss">LOSS</span>
-                    )}
-                    {propTip.result === 'PUSH' && (
-                      <span className="font-mono text-xs font-black text-muted-foreground border border-border px-2 py-1" data-testid="prop-tip-result-push">PUSH</span>
-                    )}
-                    {propTip.result && propTip.actualValue !== null && (
-                      <div className="text-right mt-1" data-testid="prop-tip-actual">
-                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest">ACTUAL</div>
-                        <div className="font-mono text-2xl font-black">{propTip.actualValue}</div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Confidence bar */}
-              <div className="px-4 py-3 border-b border-border flex items-center gap-4">
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">CONFIDENCE</span>
-                <div className="flex items-center gap-0.5">
-                  {Array.from({ length: 10 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className={`h-2 w-4 ${i < Math.round(propTip.confidence / 10) ? 'bg-foreground' : 'bg-muted-foreground/20'}`}
-                    />
-                  ))}
-                </div>
-                <span className="font-mono text-[9px] text-muted-foreground/60">{propTip.confidence}%</span>
-              </div>
-
-              {/* Recent avg vs line */}
-              {propTip.playerRecentAvg !== null && (
-                <div className="px-4 py-3 border-b border-border flex items-center gap-4">
-                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">RECENT AVG</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-black">{propTip.playerRecentAvg.toFixed(1)}</span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {propTip.playerRecentAvg > propTip.line ? '↑' : propTip.playerRecentAvg < propTip.line ? '↓' : '→'}
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground">line {propTip.line}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Rationale */}
-              {propTip.rationale && (
-                <div className="px-4 py-3">
-                  <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-1.5">RATIONALE</div>
-                  <p className="font-mono text-[10px] text-muted-foreground leading-relaxed" data-testid="prop-tip-rationale">
-                    {propTip.rationale}
-                  </p>
-                </div>
-              )}
             </div>
           )}
 
