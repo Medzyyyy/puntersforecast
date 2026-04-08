@@ -837,7 +837,7 @@ export default function Admin() {
               <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITORS BY WEEK</span>
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">VISITORS — LAST 7 DAYS</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[10px] text-muted-foreground">Browse day:</span>
@@ -861,43 +861,33 @@ export default function Admin() {
               </div>
               <div className="p-4">
                 {(() => {
-                  // Group daily data into calendar weeks (Monday as week start)
-                  const weekMap = new Map<string, number>();
-                  for (const d of visitorStats.daily!) {
-                    const date = new Date(d.date + 'T12:00:00');
-                    const dow = date.getDay(); // 0=Sun
-                    const daysFromMonday = dow === 0 ? 6 : dow - 1;
-                    const monday = new Date(date);
-                    monday.setDate(date.getDate() - daysFromMonday);
-                    const weekKey = monday.toISOString().slice(0, 10);
-                    weekMap.set(weekKey, (weekMap.get(weekKey) || 0) + d.count);
-                  }
-                  const weeks = Array.from(weekMap.entries())
-                    .sort((a, b) => a[0].localeCompare(b[0]))
-                    .slice(-12); // last 12 weeks max
-                  const max = Math.max(...weeks.map(w => w[1]), 1);
+                  // Show last 7 days as individual bars with actual dates
+                  const days = [...visitorStats.daily!]
+                    .sort((a, b) => a.date.localeCompare(b.date))
+                    .slice(-7);
+                  const max = Math.max(...days.map(d => d.count), 1);
                   const BAR_MAX_PX = 96;
-                  const formatWeekDate = (dateStr: string) => {
+                  const formatDate = (dateStr: string) => {
                     const d = new Date(dateStr + 'T12:00:00');
                     return d.toLocaleDateString('en-AU', { month: 'short', day: 'numeric' });
                   };
                   return (
                     <div className="flex items-end gap-1" style={{ height: `${BAR_MAX_PX + 32}px` }}>
-                      {weeks.map(([weekStart, count]) => {
+                      {days.map(({ date, count }) => {
                         const barPx = Math.max(Math.round((count / max) * BAR_MAX_PX), 3);
                         return (
-                          <div key={weekStart} className="flex-1 flex flex-col items-center justify-end gap-1 group" style={{ height: `${BAR_MAX_PX + 32}px` }}>
+                          <div key={date} className="flex-1 flex flex-col items-center justify-end gap-1 group" style={{ height: `${BAR_MAX_PX + 32}px` }}>
                             <span className="font-mono text-[8px] text-muted-foreground/60 invisible group-hover:visible leading-none">
                               {count}
                             </span>
                             <div
-                              title={`Week of ${formatWeekDate(weekStart)}: ${count} visitors`}
+                              title={`${formatDate(date)}: ${count} visitors`}
                               className="w-full bg-muted-foreground/40 hover:bg-muted-foreground/70 transition-colors cursor-default"
                               style={{ height: `${barPx}px` }}
-                              data-testid={`bar-week-${weekStart}`}
+                              data-testid={`bar-day-${date}`}
                             />
                             <span className="font-mono text-[8px] text-muted-foreground leading-none mt-1 whitespace-nowrap">
-                              {formatWeekDate(weekStart)}
+                              {formatDate(date)}
                             </span>
                           </div>
                         );
