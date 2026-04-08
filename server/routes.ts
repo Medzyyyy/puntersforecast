@@ -4291,70 +4291,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Non-NBA leagues: fall back to player_impact table (populated during prediction runs)
-      const players = await db
-        .select()
-        .from(playerImpact)
-        .where(eq(playerImpact.teamId, teamData.id))
-        .orderBy(desc(playerImpact.gameDate));
-      
-      const playerMap = new Map<string, typeof players[0]>();
-      for (const player of players) {
-        if (!playerMap.has(player.playerName)) {
-          playerMap.set(player.playerName, player);
-        }
-      }
+      // Non-NBA leagues: use live API sources via unified team-players service
+      // (EPL → ESPN soccer roster + injuries, NFL → ESPN NFL roster + injuries,
+      //  MLB → ESPN MLB roster + injuries, AFL → afltables season game stats)
+      const { getTeamPlayersForProfile } = await import('./services/team-players');
+      const liveResult = await getTeamPlayersForProfile(teamData.name, teamData.league);
 
-      const LEAGUE_HIGH_MINUTES: Record<string, number> = {
-        'NFL': 45, 'EPL': 75, 'MLB': 6, 'AFL': 75,
-      };
-      const LEAGUE_MED_MINUTES: Record<string, number> = {
-        'NFL': 25, 'EPL': 45, 'MLB': 3, 'AFL': 45,
-      };
-      const highMinutes = LEAGUE_HIGH_MINUTES[teamData.league] || 30;
-      const medMinutes = LEAGUE_MED_MINUTES[teamData.league] || 20;
-
-      const enrichedPlayers = Array.from(playerMap.values()).map(player => {
-        const netDelta = player.impactNetPer100 || 0;
-        const minutes = player.projectedMinutes || 0;
-        
-        let tier: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
-        if (netDelta > 5 || minutes >= highMinutes) tier = 'HIGH';
-        else if (netDelta > 2 || minutes >= medMinutes) tier = 'MEDIUM';
-
-        const importanceRating = Math.min(10, Math.max(1,
-          Math.round((minutes / 40) * 7.5 + Math.max(netDelta * 0.25, 0))
-        ));
-        
-        return {
-          playerName: player.playerName,
-          tier,
-          netRating: netDelta,
-          estimatedBPM: null,
-          projectedMinutes: minutes,
-          importanceRating,
-          roleTag: player.roleTag || 'UNKNOWN',
-          status: player.status,
-          injuryDescription: player.injuryDescription,
-          gameDate: player.gameDate,
-        };
-      });
-      
-      const tierOrder: Record<string, number> = { 'HIGH': 0, 'MEDIUM': 1, 'LOW': 2 };
-      enrichedPlayers.sort((a, b) => {
-        if (tierOrder[a.tier] !== tierOrder[b.tier]) {
-          return tierOrder[a.tier] - tierOrder[b.tier];
-        }
-        return b.netRating - a.netRating;
-      });
-      
       res.json({
-        hasData: enrichedPlayers.length > 0,
+        hasData: liveResult.hasData,
         teamId: teamData.id,
         teamName: teamData.name,
         league: teamData.league,
-        players: enrichedPlayers,
-        message: enrichedPlayers.length === 0 ? "No player impact data available for this team yet" : undefined,
+        players: liveResult.players,
+        message: liveResult.message,
       });
     } catch (error) {
       console.error("Error fetching team player impact data:", error);
