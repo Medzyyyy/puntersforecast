@@ -561,6 +561,19 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                 </button>
               </p>
             )}
+            {onPickSuccess && (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="font-mono text-xs text-muted-foreground"
+                  onClick={onPickSuccess}
+                  data-testid="button-next-prediction-pre"
+                >
+                  Next prediction →
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

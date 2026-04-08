@@ -3,7 +3,7 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
+import { Clock, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { Card, CardContent } from "@/components/ui/card";
@@ -487,17 +487,6 @@ export default function Home() {
                   </motion.div>
                 </AnimatePresence>
                 
-                <div className="flex justify-center">
-                  <Button
-                    onClick={handleRefresh}
-                    variant="outline"
-                    className="gap-2 hover-elevate active-elevate-2"
-                    data-testid="button-refresh"
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                    Next Prediction
-                  </Button>
-                </div>
               </div>
               
             </div>
