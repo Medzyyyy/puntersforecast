@@ -1048,21 +1048,25 @@ export default function MatchDetail() {
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">AGAINST</div>
                   </div>
                 </div>
-                <div className="relative w-full h-3 border border-border">
-                  {/* Agree: grows leftward from centre */}
-                  <div
-                    className="absolute inset-y-0 right-1/2 bg-sky-500 transition-all"
-                    style={{ width: `${community.agreePercent / 2}%` }}
-                    data-testid="consensus-agree-bar"
-                  />
-                  {/* Disagree: grows rightward from centre */}
-                  <div
-                    className="absolute inset-y-0 left-1/2 bg-muted-foreground/30 transition-all"
-                    style={{ width: `${community.disagreePercent / 2}%` }}
-                    data-testid="consensus-disagree-bar"
-                  />
-                  {/* Centre divider — hardcoded at 50%, never moves */}
-                  <div className="absolute inset-y-0 left-1/2 w-px -translate-x-px bg-border z-10" />
+                <div className="w-full h-3 flex border border-border">
+                  {/* Left half — agree fills from centre outward */}
+                  <div className="relative w-1/2 h-full overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 right-0 bg-sky-500 transition-all"
+                      style={{ width: `${community.agreePercent}%` }}
+                      data-testid="consensus-agree-bar"
+                    />
+                  </div>
+                  {/* Permanent centre divider */}
+                  <div className="w-px shrink-0 bg-border" />
+                  {/* Right half — disagree fills from centre outward */}
+                  <div className="relative w-1/2 h-full overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-muted-foreground/30 transition-all"
+                      style={{ width: `${community.disagreePercent}%` }}
+                      data-testid="consensus-disagree-bar"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
