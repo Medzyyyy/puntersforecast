@@ -578,13 +578,23 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
                       {displayStats.totalCount} votes
                     </span>
                   </div>
-                  <div className="flex items-center gap-0 h-4 w-full overflow-hidden" data-testid="consensus-bar">
-                    <div
-                      className="h-full transition-all duration-500 bg-foreground"
-                      style={{ width: `${displayStats.agreePercent}%` }}
-                    />
-                    <div className="w-px h-full bg-background shrink-0" />
-                    <div className="h-full flex-1 transition-all duration-500 bg-muted-foreground/30" />
+                  <div className="flex h-3 w-full border border-border" data-testid="consensus-bar">
+                    {/* Left half — agree fills from centre leftward */}
+                    <div className="relative w-1/2 h-full overflow-hidden">
+                      <div
+                        className="absolute inset-y-0 right-0 bg-team-away transition-all duration-500"
+                        style={{ width: `${displayStats.agreePercent}%` }}
+                      />
+                    </div>
+                    {/* Permanent centre divider */}
+                    <div className="w-px shrink-0 bg-border" />
+                    {/* Right half — disagree fills from centre rightward */}
+                    <div className="relative w-1/2 h-full overflow-hidden">
+                      <div
+                        className="absolute inset-y-0 left-0 bg-muted-foreground/30 transition-all duration-500"
+                        style={{ width: `${displayStats.disagreePercent}%` }}
+                      />
+                    </div>
                   </div>
                   <div className="flex justify-between font-mono text-xs">
                     <span className="text-muted-foreground" data-testid="text-agree-percent">
