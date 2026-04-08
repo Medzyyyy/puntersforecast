@@ -1044,7 +1044,7 @@ export default function MatchDetail() {
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">WITH THE MACHINE</div>
                   </div>
                   <div className="text-right">
-                    <div className="font-mono font-black text-3xl text-rose-500" data-testid="text-disagree-pct">{community.disagreePercent}%</div>
+                    <div className="font-mono font-black text-3xl text-muted-foreground/60" data-testid="text-disagree-pct">{community.disagreePercent}%</div>
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">AGAINST</div>
                   </div>
                 </div>
@@ -1057,7 +1057,7 @@ export default function MatchDetail() {
                   />
                   {/* Disagree: grows rightward from centre */}
                   <div
-                    className="absolute inset-y-0 left-1/2 bg-rose-500 transition-all"
+                    className="absolute inset-y-0 left-1/2 bg-muted-foreground/30 transition-all"
                     style={{ width: `${community.disagreePercent / 2}%` }}
                     data-testid="consensus-disagree-bar"
                   />
