@@ -234,12 +234,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!country) {
         const isPrivateIp = !clientIp || clientIp === '127.0.0.1' || clientIp === '::1' || clientIp.startsWith('10.') || clientIp.startsWith('172.') || clientIp.startsWith('192.168.');
         if (!isPrivateIp) {
-          fetch(`https://ipwho.is/${clientIp}`, { signal: AbortSignal.timeout(6000) })
+          // ip-api.com: free, reliable, 1000 req/min, no key needed
+          fetch(`http://ip-api.com/json/${clientIp}?fields=countryCode,status`, { signal: AbortSignal.timeout(6000) })
             .then(r => r.json())
             .then((geo: any) => {
-              const code: string | undefined = geo?.country_code;
+              const code: string | undefined = geo?.countryCode;
               if (process.env.NODE_ENV === 'production') {
-                console.log(`[GEO] vid=${vid.slice(0, 8)} ip=${clientIp.slice(0, 15)} raw_code=${code ?? 'none'} success=${geo?.success}`);
+                console.log(`[GEO] vid=${vid.slice(0, 8)} ip=${clientIp.slice(0, 15)} code=${code ?? 'none'} status=${geo?.status}`);
               }
               if (code && /^[A-Z]{2}$/.test(code)) {
                 db.update(siteVisits)
