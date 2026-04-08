@@ -1008,12 +1008,22 @@ export default function MatchDetail() {
                           <span className="font-mono text-[9px] font-bold text-muted-foreground/50 shrink-0 w-24 pt-px tracking-widest leading-tight">
                             {factor.label}
                           </span>
-                          <span className={`font-mono text-xs leading-relaxed ${
-                            factor.side === 'home' ? 'text-amber-500' :
-                            factor.side === 'away' ? 'text-sky-500' : ''
-                          }`}>
-                            {factor.detail}
-                          </span>
+                          <div className="flex-1 min-w-0">
+                            {factor.side !== 'neutral' && (
+                              <div className="flex items-center gap-1 mb-0.5">
+                                <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${factor.side === 'home' ? 'bg-amber-500' : 'bg-sky-500'}`} />
+                                <span className={`font-mono text-[9px] font-bold tracking-widest ${factor.side === 'home' ? 'text-amber-500' : 'text-sky-500'}`}>
+                                  {factor.side === 'home' ? 'HOME' : 'AWAY'}
+                                </span>
+                              </div>
+                            )}
+                            <span className={`font-mono text-xs leading-relaxed ${
+                              factor.side === 'home' ? 'text-amber-500' :
+                              factor.side === 'away' ? 'text-sky-500' : ''
+                            }`}>
+                              {factor.detail}
+                            </span>
+                          </div>
                         </div>
                       ))}
                     </div>
