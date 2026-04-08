@@ -861,10 +861,14 @@ export default function Admin() {
               </div>
               <div className="p-4">
                 {(() => {
-                  // Show last 7 days as individual bars with actual dates
-                  const days = [...visitorStats.daily!]
-                    .sort((a, b) => a.date.localeCompare(b.date))
-                    .slice(-7);
+                  // Build a full 7-day window (today − 6 → today), filling zeros for days with no data
+                  const dataMap = new Map(visitorStats.daily!.map(d => [d.date, d.count]));
+                  const days = Array.from({ length: 7 }, (_, i) => {
+                    const d = new Date();
+                    d.setDate(d.getDate() - (6 - i));
+                    const date = d.toISOString().slice(0, 10);
+                    return { date, count: dataMap.get(date) ?? 0 };
+                  });
                   const max = Math.max(...days.map(d => d.count), 1);
                   const BAR_MAX_PX = 96;
                   const formatDate = (dateStr: string) => {
