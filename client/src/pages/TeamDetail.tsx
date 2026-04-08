@@ -339,12 +339,12 @@ function PatternRow({
 
 // ── Stat Cell ────────────────────────────────────────────────────────────────
 
-function StatCell({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
+function StatCell({ label, value, sub, color, compact }: { label: string; value: string; sub?: string; color?: string; compact?: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center p-4 text-center">
-      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">{label}</div>
-      <div className={`font-mono font-bold text-2xl ${color ?? 'text-foreground'}`}>{value}</div>
-      {sub && <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-1">{sub}</div>}
+    <div className={`flex flex-col items-center justify-center text-center ${compact ? 'p-2' : 'p-4'}`}>
+      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">{label}</div>
+      <div className={`font-mono font-bold ${compact ? 'text-base' : 'text-xl'} ${color ?? 'text-foreground'}`}>{value}</div>
+      {sub && <div className="font-mono text-[9px] tracking-widest text-muted-foreground mt-0.5">{sub}</div>}
     </div>
   );
 }
@@ -599,318 +599,251 @@ export default function TeamDetail() {
                 {bettingPatternsData?.message ?? "Computing patterns from match history…"}
               </div>
             ) : (
-              <div className="border border-border space-y-px">
+              <div className="border border-border divide-y divide-border">
 
-                {/* Row 1: Pattern confidence + ATS record */}
-                <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-                  <div className="p-4 text-center" data-testid="stat-pattern-confidence">
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">PATTERN CONFIDENCE</div>
-                    <div className={`font-mono font-bold text-2xl ${
-                      (bettingPatternsData.scorePatternConfidence ?? 0) >= 60 ? 'text-green-500' :
-                      (bettingPatternsData.scorePatternConfidence ?? 0) >= 51 ? 'text-foreground' : 'text-red-500'
-                    }`}>
-                      {bettingPatternsData.scorePatternConfidence != null
-                        ? `${bettingPatternsData.scorePatternConfidence}%`
-                        : '—'}
-                    </div>
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-1">
-                      {bettingPatternsData.scorePatternConfidence != null
-                        ? bettingPatternsData.scorePatternConfidence >= 51 ? 'OVER SIGNAL' : 'UNDER SIGNAL'
-                        : 'NO DATA YET'}
-                    </div>
+                {/* ── GROUP 1: Betting Signal ─────────────────── */}
+                <div>
+                  <div className="px-3 py-1 bg-muted/40 border-b border-border">
+                    <span className="font-mono text-[9px] tracking-widest text-muted-foreground">BETTING SIGNAL</span>
                   </div>
-                  <div className="p-4 text-center" data-testid="stat-ats-record">
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">ATS RECORD</div>
-                    <div className="font-mono font-bold text-2xl">
-                      {(bettingPatternsData.atsWins ?? 0) + (bettingPatternsData.atsLosses ?? 0) + (bettingPatternsData.atsPushes ?? 0) > 0
-                        ? `${bettingPatternsData.atsWins}W-${bettingPatternsData.atsLosses}L`
-                        : '—'}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
+                    <div className="flex flex-col items-center justify-center p-3 text-center" data-testid="stat-pattern-confidence">
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">CONFIDENCE</div>
+                      <div className={`font-mono font-bold text-lg ${
+                        (bettingPatternsData.scorePatternConfidence ?? 0) >= 60 ? 'text-green-500' :
+                        (bettingPatternsData.scorePatternConfidence ?? 0) >= 51 ? 'text-foreground' : 'text-red-500'
+                      }`}>
+                        {bettingPatternsData.scorePatternConfidence != null ? `${bettingPatternsData.scorePatternConfidence}%` : '—'}
+                      </div>
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mt-0.5">PATTERN SCORE</div>
                     </div>
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-1">
-                      {bettingPatternsData.atsPushes ? `${bettingPatternsData.atsPushes} PUSH` : 'AGAINST SPREAD'}
+                    <div className="flex flex-col items-center justify-center p-3 text-center">
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">O/U SIGNAL</div>
+                      <div className={`font-mono font-bold text-lg ${
+                        bettingPatternsData.scorePatternConfidence != null && bettingPatternsData.scorePatternConfidence >= 51 ? 'text-green-500' : 'text-red-500'
+                      }`}>
+                        {bettingPatternsData.scorePatternConfidence != null
+                          ? bettingPatternsData.scorePatternConfidence >= 51 ? 'OVER' : 'UNDER'
+                          : '—'}
+                      </div>
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mt-0.5">PREDICTED CALL</div>
                     </div>
-                  </div>
-                  <div className="p-4 text-center" data-testid="stat-score-error">
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">AVG SCORE ERROR</div>
-                    <div className="font-mono font-bold text-2xl">
-                      {bettingPatternsData.avgScoreError != null ? `±${bettingPatternsData.avgScoreError}` : '—'}
+                    <div className="flex flex-col items-center justify-center p-3 text-center" data-testid="stat-ats-record">
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">ATS RECORD</div>
+                      <div className="font-mono font-bold text-lg">
+                        {(bettingPatternsData.atsWins ?? 0) + (bettingPatternsData.atsLosses ?? 0) > 0
+                          ? `${bettingPatternsData.atsWins}W-${bettingPatternsData.atsLosses}L`
+                          : '—'}
+                      </div>
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mt-0.5">
+                        {bettingPatternsData.atsPushes ? `${bettingPatternsData.atsPushes} PUSH` : 'VS SPREAD'}
+                      </div>
                     </div>
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-1">
-                      {bettingPatternsData.scorePredictionsTotal
-                        ? `${bettingPatternsData.scorePredictionsTotal} GRADED`
-                        : 'PROJECTION ERROR'}
+                    <div className="flex flex-col items-center justify-center p-3 text-center" data-testid="stat-score-error">
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">SCORE ERROR</div>
+                      <div className="font-mono font-bold text-lg">
+                        {bettingPatternsData.avgScoreError != null ? `±${bettingPatternsData.avgScoreError}` : '—'}
+                      </div>
+                      <div className="font-mono text-[9px] tracking-widest text-muted-foreground mt-0.5">
+                        {bettingPatternsData.scorePredictionsTotal ? `${bettingPatternsData.scorePredictionsTotal} GRADED` : 'AVG ERROR'}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Row 2: Home/Away ATS splits */}
-                {((bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 0) > 0) && (
-                  <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
-                    <div className="p-4 text-center" data-testid="stat-home-ats">
-                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">HOME ATS</div>
-                      <div className="font-mono font-bold text-xl">
-                        {bettingPatternsData.atsHomeWins}W-{bettingPatternsData.atsHomeLosses}L
-                      </div>
-                      <div className="font-mono text-[10px] text-muted-foreground mt-1">
-                        {(bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 0) > 0
-                          ? `${Math.round(((bettingPatternsData.atsHomeWins ?? 0) / ((bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 1))) * 100)}% COVER RATE`
-                          : ''}
-                      </div>
+                {/* ── GROUP 2: Home vs Away ───────────────────── */}
+                {((bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 0) > 0 ||
+                  bettingPatternsData.avgScoredHome != null) && (
+                  <div>
+                    <div className="px-3 py-1 bg-muted/40 border-b border-border">
+                      <span className="font-mono text-[9px] tracking-widest text-muted-foreground">HOME vs AWAY</span>
                     </div>
-                    <div className="p-4 text-center" data-testid="stat-away-ats">
-                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">AWAY ATS</div>
-                      <div className="font-mono font-bold text-xl">
-                        {bettingPatternsData.atsAwayWins}W-{bettingPatternsData.atsAwayLosses}L
+                    <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
+                      <div className="flex flex-col items-center justify-center p-3 text-center" data-testid="stat-home-ats">
+                        <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">HOME ATS</div>
+                        <div className="font-mono font-bold text-lg">
+                          {(bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 0) > 0
+                            ? `${bettingPatternsData.atsHomeWins}W-${bettingPatternsData.atsHomeLosses}L`
+                            : '—'}
+                        </div>
+                        <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
+                          {(bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 0) > 0
+                            ? `${Math.round(((bettingPatternsData.atsHomeWins ?? 0) / ((bettingPatternsData.atsHomeWins ?? 0) + (bettingPatternsData.atsHomeLosses ?? 1))) * 100)}% COVER`
+                            : 'NO DATA'}
+                        </div>
                       </div>
-                      <div className="font-mono text-[10px] text-muted-foreground mt-1">
-                        {(bettingPatternsData.atsAwayWins ?? 0) + (bettingPatternsData.atsAwayLosses ?? 0) > 0
-                          ? `${Math.round(((bettingPatternsData.atsAwayWins ?? 0) / ((bettingPatternsData.atsAwayWins ?? 0) + (bettingPatternsData.atsAwayLosses ?? 1))) * 100)}% COVER RATE`
-                          : ''}
+                      <div className="flex flex-col items-center justify-center p-3 text-center" data-testid="stat-away-ats">
+                        <div className="font-mono text-[9px] tracking-widest text-muted-foreground mb-0.5">AWAY ATS</div>
+                        <div className="font-mono font-bold text-lg">
+                          {(bettingPatternsData.atsAwayWins ?? 0) + (bettingPatternsData.atsAwayLosses ?? 0) > 0
+                            ? `${bettingPatternsData.atsAwayWins}W-${bettingPatternsData.atsAwayLosses}L`
+                            : '—'}
+                        </div>
+                        <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
+                          {(bettingPatternsData.atsAwayWins ?? 0) + (bettingPatternsData.atsAwayLosses ?? 0) > 0
+                            ? `${Math.round(((bettingPatternsData.atsAwayWins ?? 0) / ((bettingPatternsData.atsAwayWins ?? 0) + (bettingPatternsData.atsAwayLosses ?? 1))) * 100)}% COVER`
+                            : 'NO DATA'}
+                        </div>
                       </div>
+                      <StatCell compact label="AVG SCORED (H)"
+                        value={bettingPatternsData.avgScoredHome?.toFixed(1) ?? '—'}
+                        sub={`ALLOWED ${bettingPatternsData.avgAllowedHome?.toFixed(1) ?? '—'}`}
+                      />
+                      <StatCell compact label="AVG SCORED (A)"
+                        value={bettingPatternsData.avgScoredAway?.toFixed(1) ?? '—'}
+                        sub={`ALLOWED ${bettingPatternsData.avgAllowedAway?.toFixed(1) ?? '—'}`}
+                      />
                     </div>
+                    {bettingPatternsData.avgMarginHome != null && (
+                      <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
+                        <StatCell compact label="HOME MARGIN"
+                          value={`${bettingPatternsData.avgMarginHome > 0 ? '+' : ''}${bettingPatternsData.avgMarginHome.toFixed(1)}`}
+                          sub="AVG POINT DIFF"
+                          color={bettingPatternsData.avgMarginHome > 0 ? 'text-green-500' : 'text-red-500'}
+                        />
+                        <StatCell compact label="AWAY MARGIN"
+                          value={bettingPatternsData.avgMarginAway != null
+                            ? `${bettingPatternsData.avgMarginAway > 0 ? '+' : ''}${bettingPatternsData.avgMarginAway.toFixed(1)}`
+                            : '—'}
+                          sub="AVG POINT DIFF"
+                          color={bettingPatternsData.avgMarginAway != null
+                            ? bettingPatternsData.avgMarginAway > 0 ? 'text-green-500' : 'text-red-500'
+                            : undefined}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Row 3: Scoring splits */}
-                {(bettingPatternsData.avgScoredHome != null || bettingPatternsData.avgScoredAway != null) && (
-                  <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="AVG SCORED (H)"
-                      value={bettingPatternsData.avgScoredHome?.toFixed(1) ?? '—'}
-                      sub={`ALLOWED: ${bettingPatternsData.avgAllowedHome?.toFixed(1) ?? '—'}`}
-                    />
-                    <StatCell
-                      label="AVG SCORED (A)"
-                      value={bettingPatternsData.avgScoredAway?.toFixed(1) ?? '—'}
-                      sub={`ALLOWED: ${bettingPatternsData.avgAllowedAway?.toFixed(1) ?? '—'}`}
-                    />
-                    <StatCell
-                      label="NET MARGIN"
-                      value={bettingPatternsData.avgMarginHome != null
-                        ? `${bettingPatternsData.avgMarginHome > 0 ? '+' : ''}${bettingPatternsData.avgMarginHome.toFixed(1)}`
-                        : '—'}
-                      sub={`AWAY: ${bettingPatternsData.avgMarginAway != null
-                        ? `${bettingPatternsData.avgMarginAway > 0 ? '+' : ''}${bettingPatternsData.avgMarginAway.toFixed(1)}`
-                        : '—'}`}
-                      color={bettingPatternsData.avgMarginHome != null
-                        ? bettingPatternsData.avgMarginHome > 0 ? 'text-green-500' : 'text-red-500'
-                        : undefined}
-                    />
+                {/* ── GROUP 3: Situational ────────────────────── */}
+                {(bettingPatternsData.avgScore1DayRest != null || bettingPatternsData.avgScoreFullRoster != null) && (
+                  <div>
+                    <div className="px-3 py-1 bg-muted/40 border-b border-border">
+                      <span className="font-mono text-[9px] tracking-widest text-muted-foreground">SITUATIONAL</span>
+                    </div>
+                    {bettingPatternsData.avgScore1DayRest != null && (
+                      <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
+                        <StatCell compact label="BACK-TO-BACK" value={bettingPatternsData.avgScore1DayRest.toFixed(1)} sub="1-DAY REST" color="text-red-500" />
+                        <StatCell compact label="2-3 DAY REST" value={bettingPatternsData.avgScore2_3DayRest?.toFixed(1) ?? '—'} sub="AVG SCORED" />
+                        <StatCell compact label="FRESH (4+ DAYS)" value={bettingPatternsData.avgScore4PlusRest?.toFixed(1) ?? '—'} sub="AVG SCORED" color="text-green-500" />
+                      </div>
+                    )}
+                    {bettingPatternsData.avgScoreFullRoster != null && (
+                      <div className="grid grid-cols-2 divide-x divide-border">
+                        <StatCell compact label="FULL ROSTER" value={bettingPatternsData.avgScoreFullRoster.toFixed(1)} sub="NO KEY ABSENCES" color="text-green-500" />
+                        <StatCell compact label="KEY PLAYER OUT" value={bettingPatternsData.avgScoreKeyOut?.toFixed(1) ?? '—'} sub={`${bettingPatternsData.keyPlayerAbsenceGames ?? 0} GAMES`} color="text-red-500" />
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Row 4: Rest-day scoring (NBA/NFL primarily) */}
-                {bettingPatternsData.avgScore1DayRest != null && (
-                  <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="BACK-TO-BACK"
-                      value={bettingPatternsData.avgScore1DayRest?.toFixed(1) ?? '—'}
-                      sub="1-DAY REST"
-                      color="text-red-500"
-                    />
-                    <StatCell
-                      label="2-3 DAY REST"
-                      value={bettingPatternsData.avgScore2_3DayRest?.toFixed(1) ?? '—'}
-                      sub="AVG SCORED"
-                    />
-                    <StatCell
-                      label="FRESH (4+ DAYS)"
-                      value={bettingPatternsData.avgScore4PlusRest?.toFixed(1) ?? '—'}
-                      sub="AVG SCORED"
-                      color="text-green-500"
-                    />
-                  </div>
-                )}
-
-                {/* Row 5: Opponent strength scoring */}
+                {/* ── GROUP 4: Opponent Tier ──────────────────── */}
                 {bettingPatternsData.avgScoreVsElite != null && (
-                  <div className="grid grid-cols-4 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="VS ELITE OPP"
-                      value={bettingPatternsData.avgScoreVsElite?.toFixed(1) ?? '—'}
-                      sub="ELO 1650+"
-                      color="text-red-500"
-                    />
-                    <StatCell
-                      label="VS STRONG OPP"
-                      value={bettingPatternsData.avgScoreVsStrong?.toFixed(1) ?? '—'}
-                      sub="ELO 1500-1649"
-                    />
-                    <StatCell
-                      label="VS AVERAGE OPP"
-                      value={bettingPatternsData.avgScoreVsAverage?.toFixed(1) ?? '—'}
-                      sub="ELO 1350-1499"
-                    />
-                    <StatCell
-                      label="VS WEAK OPP"
-                      value={bettingPatternsData.avgScoreVsWeak?.toFixed(1) ?? '—'}
-                      sub="ELO < 1350"
-                      color="text-green-500"
-                    />
+                  <div>
+                    <div className="px-3 py-1 bg-muted/40 border-b border-border">
+                      <span className="font-mono text-[9px] tracking-widest text-muted-foreground">BY OPPONENT TIER</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
+                      <StatCell compact label="VS ELITE" value={bettingPatternsData.avgScoreVsElite.toFixed(1)} sub="ELO 1650+" color="text-red-500" />
+                      <StatCell compact label="VS STRONG" value={bettingPatternsData.avgScoreVsStrong?.toFixed(1) ?? '—'} sub="1500-1649" />
+                      <StatCell compact label="VS AVERAGE" value={bettingPatternsData.avgScoreVsAverage?.toFixed(1) ?? '—'} sub="1350-1499" />
+                      <StatCell compact label="VS WEAK" value={bettingPatternsData.avgScoreVsWeak?.toFixed(1) ?? '—'} sub="ELO < 1350" color="text-green-500" />
+                    </div>
                   </div>
                 )}
 
-                {/* Row 6: Injury impact */}
-                {(bettingPatternsData.avgScoreFullRoster != null || bettingPatternsData.avgScoreKeyOut != null) && (
-                  <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="FULL ROSTER"
-                      value={bettingPatternsData.avgScoreFullRoster?.toFixed(1) ?? '—'}
-                      sub="NO KEY ABSENCES"
-                      color="text-green-500"
-                    />
-                    <StatCell
-                      label="KEY PLAYER OUT"
-                      value={bettingPatternsData.avgScoreKeyOut?.toFixed(1) ?? '—'}
-                      sub={`${bettingPatternsData.keyPlayerAbsenceGames ?? 0} GAMES`}
-                      color="text-red-500"
-                    />
+                {/* ── GROUP 5: Sport-Specific ─────────────────── */}
+                {bettingPatternsData.sportData && (
+                  <div>
+                    <div className="px-3 py-1 bg-muted/40 border-b border-border">
+                      <span className="font-mono text-[9px] tracking-widest text-muted-foreground">
+                        {bettingPatternsData.league} SPECIFICS
+                      </span>
+                    </div>
+                    {bettingPatternsData.league === 'NBA' && (
+                      <div className="grid grid-cols-3 divide-x divide-border">
+                        <StatCell compact label="B2B RECORD" value={`${bettingPatternsData.sportData.b2bWins ?? 0}W-${bettingPatternsData.sportData.b2bLosses ?? 0}L`} sub="BACK-TO-BACK" />
+                        <StatCell compact label="B2B AVG PTS" value={bettingPatternsData.sportData.b2bAvgScore?.toFixed(1) ?? '—'} sub="IN B2B GAMES" color="text-red-500" />
+                        <StatCell compact label="PACE" value={bettingPatternsData.sportData.pace?.toFixed(0) ?? '—'} sub="POSS/GAME" />
+                      </div>
+                    )}
+                    {bettingPatternsData.league === 'EPL' && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
+                        <StatCell compact label="CLEAN SHEETS (H)" value={String(bettingPatternsData.sportData.cleanSheetsHome ?? '—')} sub="HOME GAMES" />
+                        <StatCell compact label="CLEAN SHEETS (A)" value={String(bettingPatternsData.sportData.cleanSheetsAway ?? '—')} sub="AWAY GAMES" />
+                        <StatCell compact label="BTTS RATE" value={bettingPatternsData.sportData.bttsRate != null ? `${bettingPatternsData.sportData.bttsRate}%` : '—'} sub="BOTH SCORE" />
+                        <StatCell compact label="OVER 2 GOALS" value={bettingPatternsData.sportData.over2GoalsRate != null ? `${bettingPatternsData.sportData.over2GoalsRate}%` : '—'} sub="MATCH RATE" />
+                      </div>
+                    )}
+                    {bettingPatternsData.league === 'MLB' && (
+                      <div className="grid grid-cols-3 divide-x divide-border">
+                        <StatCell compact label="RUNS/GAME (H)" value={bettingPatternsData.sportData.runsPerGameHome?.toFixed(1) ?? '—'} sub="HOME AVG" />
+                        <StatCell compact label="RUNS/GAME (A)" value={bettingPatternsData.sportData.runsPerGameAway?.toFixed(1) ?? '—'} sub="AWAY AVG" />
+                        <StatCell compact label="PARK FACTOR"
+                          value={bettingPatternsData.sportData.parkFactor?.toFixed(2) ?? '1.00'}
+                          sub={bettingPatternsData.sportData.parkFactor != null && bettingPatternsData.sportData.parkFactor > 1 ? "HITTER-FRIENDLY" : "PITCHER-FRIENDLY"}
+                          color={bettingPatternsData.sportData.parkFactor != null && bettingPatternsData.sportData.parkFactor > 1.05 ? 'text-green-500' : bettingPatternsData.sportData.parkFactor != null && bettingPatternsData.sportData.parkFactor < 0.95 ? 'text-red-500' : undefined}
+                        />
+                      </div>
+                    )}
+                    {bettingPatternsData.league === 'NFL' && (
+                      <div className="grid grid-cols-3 divide-x divide-border">
+                        <StatCell compact label="PTS/GAME (H)" value={bettingPatternsData.sportData.ptsForHome?.toFixed(1) ?? '—'} sub="HOME AVG" />
+                        <StatCell compact label="PTS/GAME (A)" value={bettingPatternsData.sportData.ptsForAway?.toFixed(1) ?? '—'} sub="AWAY AVG" />
+                        <StatCell compact label="VENUE TYPE"
+                          value={bettingPatternsData.sportData.isDomeTeam ? 'DOME' : 'OUTDOOR'}
+                          sub={bettingPatternsData.sportData.isDomeTeam ? 'INDOOR' : 'WEATHER AFFECTS'}
+                        />
+                      </div>
+                    )}
+                    {bettingPatternsData.league === 'AFL' && bettingPatternsData.sportData && (
+                      <div className="grid grid-cols-2 divide-x divide-border">
+                        <StatCell compact label="AVG SCORE (H)" value={bettingPatternsData.sportData.avgScoreHome?.toFixed(1) ?? bettingPatternsData.avgScoredHome?.toFixed(1) ?? '—'} sub="HOME GAMES" />
+                        <StatCell compact label="AVG SCORE (A)" value={bettingPatternsData.sportData.avgScoreAway?.toFixed(1) ?? bettingPatternsData.avgScoredAway?.toFixed(1) ?? '—'} sub="AWAY GAMES" />
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Sport-specific extras */}
-                {bettingPatternsData.league === 'NBA' && bettingPatternsData.sportData && (
-                  <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="B2B RECORD"
-                      value={`${bettingPatternsData.sportData.b2bWins ?? 0}W-${bettingPatternsData.sportData.b2bLosses ?? 0}L`}
-                      sub="BACK-TO-BACK GAMES"
-                    />
-                    <StatCell
-                      label="B2B AVG PTS"
-                      value={bettingPatternsData.sportData.b2bAvgScore?.toFixed(1) ?? '—'}
-                      sub="SCORING IN B2B"
-                      color="text-red-500"
-                    />
-                    <StatCell
-                      label="PACE"
-                      value={bettingPatternsData.sportData.pace?.toFixed(0) ?? '—'}
-                      sub="POSS/GAME"
-                    />
-                  </div>
-                )}
-
-                {bettingPatternsData.league === 'EPL' && bettingPatternsData.sportData && (
-                  <div className="grid grid-cols-4 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="CLEAN SHEETS (H)"
-                      value={String(bettingPatternsData.sportData.cleanSheetsHome ?? '—')}
-                      sub="HOME GAMES"
-                    />
-                    <StatCell
-                      label="CLEAN SHEETS (A)"
-                      value={String(bettingPatternsData.sportData.cleanSheetsAway ?? '—')}
-                      sub="AWAY GAMES"
-                    />
-                    <StatCell
-                      label="BTTS RATE"
-                      value={bettingPatternsData.sportData.bttsRate != null
-                        ? `${bettingPatternsData.sportData.bttsRate}%`
-                        : '—'}
-                      sub="BOTH TEAMS SCORE"
-                    />
-                    <StatCell
-                      label="OVER 2 GOALS"
-                      value={bettingPatternsData.sportData.over2GoalsRate != null
-                        ? `${bettingPatternsData.sportData.over2GoalsRate}%`
-                        : '—'}
-                      sub="MATCH RATE"
-                    />
-                  </div>
-                )}
-
-                {bettingPatternsData.league === 'MLB' && bettingPatternsData.sportData && (
-                  <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="RUNS/GAME (HOME)"
-                      value={bettingPatternsData.sportData.runsPerGameHome?.toFixed(1) ?? '—'}
-                      sub="HOME AVERAGE"
-                    />
-                    <StatCell
-                      label="RUNS/GAME (AWAY)"
-                      value={bettingPatternsData.sportData.runsPerGameAway?.toFixed(1) ?? '—'}
-                      sub="AWAY AVERAGE"
-                    />
-                    <StatCell
-                      label="PARK FACTOR"
-                      value={bettingPatternsData.sportData.parkFactor?.toFixed(2) ?? '1.00'}
-                      sub={bettingPatternsData.sportData.parkFactor != null && bettingPatternsData.sportData.parkFactor > 1
-                        ? "HITTER-FRIENDLY"
-                        : "PITCHER-FRIENDLY"}
-                      color={bettingPatternsData.sportData.parkFactor != null && bettingPatternsData.sportData.parkFactor > 1.05
-                        ? 'text-green-500'
-                        : bettingPatternsData.sportData.parkFactor != null && bettingPatternsData.sportData.parkFactor < 0.95
-                        ? 'text-red-500' : undefined}
-                    />
-                  </div>
-                )}
-
-                {bettingPatternsData.league === 'NFL' && bettingPatternsData.sportData && (
-                  <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="PTS/GAME (HOME)"
-                      value={bettingPatternsData.sportData.ptsForHome?.toFixed(1) ?? '—'}
-                      sub="HOME AVERAGE"
-                    />
-                    <StatCell
-                      label="PTS/GAME (AWAY)"
-                      value={bettingPatternsData.sportData.ptsForAway?.toFixed(1) ?? '—'}
-                      sub="AWAY AVERAGE"
-                    />
-                    <StatCell
-                      label="VENUE TYPE"
-                      value={bettingPatternsData.sportData.isDomeTeam ? 'DOME' : 'OUTDOOR'}
-                      sub={bettingPatternsData.sportData.isDomeTeam ? 'WEATHER IRRELEVANT' : 'WEATHER IMPACTS'}
-                    />
-                  </div>
-                )}
-
-                {/* Weather performance patterns (outdoor leagues only) */}
+                {/* ── GROUP 6: Weather ────────────────────────── */}
                 {bettingPatternsData.league !== 'NBA' &&
                   bettingPatternsData.sportData &&
                   (bettingPatternsData.sportData.avgScoreRain != null || bettingPatternsData.sportData.avgScoreClear != null) && (
-                  <div className="grid grid-cols-4 divide-x divide-border border-b border-border">
-                    <StatCell
-                      label="IN CLEAR WEATHER"
-                      value={bettingPatternsData.sportData.avgScoreClear?.toFixed(1) ?? '—'}
-                      sub="AVG SCORED"
-                      color="text-green-500"
-                    />
-                    <StatCell
-                      label="IN RAIN/WET"
-                      value={bettingPatternsData.sportData.avgScoreRain?.toFixed(1) ?? '—'}
-                      sub="AVG SCORED"
-                      color="text-red-500"
-                    />
-                    <StatCell
-                      label="IN STRONG WIND"
-                      value={bettingPatternsData.sportData.avgScoreWind?.toFixed(1) ?? '—'}
-                      sub="25+ KPH"
-                    />
-                    <StatCell
-                      label="WEATHER RESILIENCE"
-                      value={bettingPatternsData.sportData.weatherResilience != null
-                        ? bettingPatternsData.sportData.weatherResilience.toFixed(2)
-                        : '—'}
-                      sub={bettingPatternsData.sportData.weatherResilience != null
-                        ? bettingPatternsData.sportData.weatherResilience >= 1.0
-                          ? 'HANDLES RAIN WELL'
-                          : 'RAIN HURTS SCORING'
-                        : 'RAIN/CLEAR RATIO'}
-                      color={bettingPatternsData.sportData.weatherResilience != null
-                        ? bettingPatternsData.sportData.weatherResilience >= 1.0 ? 'text-green-500' : 'text-red-500'
-                        : undefined}
-                    />
+                  <div>
+                    <div className="px-3 py-1 bg-muted/40 border-b border-border">
+                      <span className="font-mono text-[9px] tracking-widest text-muted-foreground">WEATHER PERFORMANCE</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
+                      <StatCell compact label="CLEAR WEATHER" value={bettingPatternsData.sportData.avgScoreClear?.toFixed(1) ?? '—'} sub="AVG SCORED" color="text-green-500" />
+                      <StatCell compact label="RAIN / WET" value={bettingPatternsData.sportData.avgScoreRain?.toFixed(1) ?? '—'} sub="AVG SCORED" color="text-red-500" />
+                      <StatCell compact label="STRONG WIND" value={bettingPatternsData.sportData.avgScoreWind?.toFixed(1) ?? '—'} sub="25+ KPH" />
+                      <StatCell compact label="RESILIENCE"
+                        value={bettingPatternsData.sportData.weatherResilience != null ? bettingPatternsData.sportData.weatherResilience.toFixed(2) : '—'}
+                        sub={bettingPatternsData.sportData.weatherResilience != null
+                          ? bettingPatternsData.sportData.weatherResilience >= 1.0 ? 'RAIN RESISTANT' : 'RAIN SENSITIVE'
+                          : 'RAIN/CLEAR RATIO'}
+                        color={bettingPatternsData.sportData.weatherResilience != null
+                          ? bettingPatternsData.sportData.weatherResilience >= 1.0 ? 'text-green-500' : 'text-red-500'
+                          : undefined}
+                      />
+                    </div>
                   </div>
                 )}
 
-                {/* Last 10 form dots */}
+                {/* ── GROUP 7: Form Strip ─────────────────────── */}
                 {bettingPatternsData.last10Results && bettingPatternsData.last10Results.length > 0 && (
-                  <div className="px-4 py-4 border-b border-border">
-                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">
-                      LAST {bettingPatternsData.last10Results.length} GAMES — SCORE TREND
+                  <div className="px-3 py-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-mono text-[9px] tracking-widest text-muted-foreground">
+                        LAST {bettingPatternsData.last10Results.length} GAMES
+                      </span>
+                      {bettingPatternsData.last5AvgScored != null && (
+                        <span className="font-mono text-[9px] text-muted-foreground">
+                          L5 AVG: <span className="text-foreground font-bold">{bettingPatternsData.last5AvgScored.toFixed(1)}</span>
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-end gap-1.5 flex-wrap">
+                    <div className="flex items-end gap-1 flex-wrap">
                       {bettingPatternsData.last10Results.map((result, i) => {
                         const scored = bettingPatternsData.last10Scored?.[i];
                         const allowed = bettingPatternsData.last10Allowed?.[i];
@@ -919,13 +852,13 @@ export default function TeamDetail() {
                           result === 'L' ? 'bg-red-500 text-white' :
                           'bg-muted text-muted-foreground';
                         return (
-                          <div key={i} className="flex flex-col items-center gap-1">
-                            <div className="font-mono text-[10px] text-muted-foreground">
-                              {scored != null ? scored.toFixed(0) : '—'}
+                          <div key={i} className="flex flex-col items-center gap-0.5">
+                            <div className="font-mono text-[9px] text-muted-foreground leading-none">
+                              {scored != null ? scored.toFixed(0) : '·'}
                             </div>
                             <div
-                              className={`w-7 h-7 flex items-center justify-center text-xs font-mono font-bold ${color}`}
-                              title={`${result} · Scored: ${scored ?? '?'} · Allowed: ${allowed ?? '?'}`}
+                              className={`w-6 h-6 flex items-center justify-center text-[10px] font-mono font-bold ${color}`}
+                              title={`${result} · ${scored ?? '?'} scored · ${allowed ?? '?'} allowed`}
                               data-testid={`pattern-form-${i}`}
                             >
                               {result}
@@ -934,18 +867,13 @@ export default function TeamDetail() {
                         );
                       })}
                     </div>
-                    {bettingPatternsData.last5AvgScored != null && (
-                      <div className="font-mono text-[10px] text-muted-foreground mt-3">
-                        LAST 5 AVG: <span className="text-foreground font-bold">{bettingPatternsData.last5AvgScored.toFixed(1)}</span> pts/goals/runs scored
-                      </div>
-                    )}
                   </div>
                 )}
 
                 {/* Footer */}
-                <div className="px-4 py-3">
-                  <p className="font-mono text-[10px] tracking-wide text-muted-foreground leading-relaxed">
-                    Pattern confidence = % of predictions within accuracy threshold vs actual result. ≥51% signals OVER; &lt;51% signals UNDER. Refreshed daily at 4:30 AM UTC.
+                <div className="px-3 py-2">
+                  <p className="font-mono text-[9px] tracking-wide text-muted-foreground leading-relaxed">
+                    Confidence = % of score predictions within accuracy threshold. ≥51% → OVER · &lt;51% → UNDER. Refreshed daily 4:30 AM UTC.
                   </p>
                 </div>
               </div>

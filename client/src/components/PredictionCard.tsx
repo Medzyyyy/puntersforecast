@@ -615,8 +615,19 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
             {/* Auth user locked state */}
             {!hasGuestVoted && (
-              <div className="text-center font-mono text-muted-foreground text-sm" data-testid="text-locked">
-                Your prediction is locked.
+              <div className="flex items-center justify-center gap-3" data-testid="text-locked">
+                <span className="font-mono text-muted-foreground text-sm">Your prediction is locked.</span>
+                {onPickSuccess && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono text-xs"
+                    onClick={onPickSuccess}
+                    data-testid="button-next-prediction"
+                  >
+                    Next prediction →
+                  </Button>
+                )}
               </div>
             )}
 
