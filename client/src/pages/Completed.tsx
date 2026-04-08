@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
 import { Check, X, Radio } from "lucide-react";
 import { useState } from "react";
-import { useTheme } from "@/contexts/ThemeContext";
-import { getTeamColor } from "@/lib/teamColors";
 
 interface SportStreak {
   league: string;
@@ -50,8 +48,6 @@ const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
 
 export default function Completed() {
   const [sportFilter, setSportFilter] = useState<SportFilter>('ALL');
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
 
   const { data: matches, isLoading } = useQuery<CompletedMatch[]>({
     queryKey: ["/api/completed/live"],
@@ -94,11 +90,7 @@ export default function Completed() {
     return grouped;
   };
 
-  const renderMatchCard = (match: CompletedMatch) => {
-    const homeColor = getTeamColor(match.homeTeam, isDark);
-    const awayColor = getTeamColor(match.awayTeam, isDark);
-    const pickColor = match.machinePick === "HOME" ? homeColor : match.machinePick === "AWAY" ? awayColor : undefined;
-    return (
+  const renderMatchCard = (match: CompletedMatch) => (
     <Link key={match.id} href={`/completed/${match.id}`}>
       <div
         className="flex items-center justify-between p-4 border border-border hover-elevate active-elevate-2 cursor-pointer"
@@ -118,7 +110,7 @@ export default function Completed() {
           </div>
 
           <div className="font-mono font-semibold text-lg">
-            <span style={{ color: awayColor }}>{match.awayTeam}</span> {match.scoreAway} - {match.scoreHome} <span style={{ color: homeColor }}>{match.homeTeam}</span>
+            {match.awayTeam} {match.scoreAway} - {match.scoreHome} {match.homeTeam}
           </div>
 
           {match.clock && (
@@ -128,7 +120,7 @@ export default function Completed() {
           <div className="flex items-center gap-4 text-sm flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-muted-foreground">
-                Machine: <span style={{ color: pickColor }}>{match.machinePick === "HOME" ? match.homeTeam : match.machinePick === "AWAY" ? match.awayTeam : match.machinePick}</span>
+                Machine: {match.machinePick === "HOME" ? match.homeTeam : match.machinePick === "AWAY" ? match.awayTeam : match.machinePick}
               </span>
               {match.isMachineCorrect !== undefined && (
                 match.isMachineCorrect ? (
@@ -167,7 +159,6 @@ export default function Completed() {
       </div>
     </Link>
   );
-  };
 
   const renderSection = (title: string, matchList: CompletedMatch[], isLive: boolean) => {
     if (matchList.length === 0) return null;

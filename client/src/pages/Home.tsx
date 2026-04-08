@@ -10,8 +10,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { useTheme } from "@/contexts/ThemeContext";
-import { getTeamColor } from "@/lib/teamColors";
 
 type LeagueFilter = 'ALL' | 'AFL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
 
@@ -43,8 +41,6 @@ function PickReviewList({ picks, leagueFilter, onRowClick }: {
   onRowClick: (matchId: string) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
 
   const filtered = leagueFilter === 'ALL'
     ? picks
@@ -72,14 +68,11 @@ function PickReviewList({ picks, leagueFilter, onRowClick }: {
       </div>
       <div className="space-y-1">
         {visible.map((row) => {
-          const homeColor = getTeamColor(row.match.homeTeam, isDark);
-          const awayColor = getTeamColor(row.match.awayTeam, isDark);
           const machineTeam = row.machinePick === 'HOME'
             ? row.match.homeTeam
             : row.machinePick === 'AWAY'
             ? row.match.awayTeam
             : row.machinePick ?? '—';
-          const machineTeamColor = row.machinePick === 'HOME' ? homeColor : row.machinePick === 'AWAY' ? awayColor : undefined;
 
           return (
             <button
@@ -92,8 +85,8 @@ function PickReviewList({ picks, leagueFilter, onRowClick }: {
                 {row.match.league}
               </Badge>
               <div className="flex-1 min-w-0 space-y-1">
-                <div className="font-mono text-xs truncate">
-                  <span style={{ color: awayColor }}>{row.match.awayTeam}</span> @ <span style={{ color: homeColor }}>{row.match.homeTeam}</span>
+                <div className="font-mono text-xs text-foreground truncate">
+                  {row.match.awayTeam} @ {row.match.homeTeam}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {row.userPickChoice && (
@@ -110,7 +103,7 @@ function PickReviewList({ picks, leagueFilter, onRowClick }: {
                     </span>
                   )}
                   <span className="font-mono text-[10px] text-muted-foreground">
-                    Machine: <span style={{ color: machineTeamColor }}>{machineTeam}</span>
+                    Machine: <span className="text-foreground">{machineTeam}</span>
                   </span>
                 </div>
                 {row.communityStats && (

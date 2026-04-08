@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { FormattedAnalysis } from "@/lib/formatAnalysis";
-import { useTheme } from "@/contexts/ThemeContext";
-import { getTeamColor } from "@/lib/teamColors";
 
 interface FeedItem {
   prediction: {
@@ -36,9 +34,6 @@ interface FeedItem {
 }
 
 export default function MachineFeed() {
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
-
   const { data: feedData, isLoading } = useQuery<FeedItem[]>({
     queryKey: ["/api/predictions/export-feed"],
   });
@@ -134,9 +129,6 @@ export default function MachineFeed() {
                   item.homeTeam.name,
                   item.awayTeam.name
                 );
-                const homeColor = getTeamColor(item.homeTeam.name, isDark);
-                const awayColor = getTeamColor(item.awayTeam.name, isDark);
-                const pickedColor = item.prediction.machinePick === 'HOME' ? homeColor : item.prediction.machinePick === 'AWAY' ? awayColor : undefined;
                 const keyPoints = extractKeyPoints(
                   item.prediction.fullAnalysis,
                   item.prediction.rationaleBullets
@@ -146,7 +138,7 @@ export default function MachineFeed() {
                   <div key={item.prediction.id} className="mb-8 pb-6 border-b border-border">
                     <div className="mb-3">
                       <div className="text-lg font-bold">
-                        {getSportEmoji(item.match.sport)} <span style={{ color: homeColor }}>{item.homeTeam.name}</span> vs <span style={{ color: awayColor }}>{item.awayTeam.name}</span>
+                        {getSportEmoji(item.match.sport)} {item.homeTeam.name} vs {item.awayTeam.name}
                       </div>
                       <div className="text-sm text-muted-foreground">
                         {item.match.league} · {format(new Date(item.match.startTime), "h:mm a")}
@@ -155,7 +147,7 @@ export default function MachineFeed() {
 
                     <div className="mb-2">
                       <span className="font-bold">The Machine's Pick: </span>
-                      <span className="font-bold" style={{ color: pickedColor }}>
+                      <span className="font-bold text-primary">
                         {pickedTeam}
                         {isGraded && (
                           <span className={isCorrect ? "text-green-500" : "text-red-500"}>
@@ -168,7 +160,7 @@ export default function MachineFeed() {
                     {isGraded && item.match.homeScore !== null && item.match.awayScore !== null && (
                       <div className="mb-2 text-sm">
                         <span className="font-bold">Final Score: </span>
-                        <span style={{ color: homeColor }}>{item.homeTeam.name}</span> {item.match.homeScore} - <span style={{ color: awayColor }}>{item.awayTeam.name}</span> {item.match.awayScore}
+                        {item.homeTeam.name} {item.match.homeScore} - {item.awayTeam.name} {item.match.awayScore}
                       </div>
                     )}
 

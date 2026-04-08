@@ -8,8 +8,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useTheme } from "@/contexts/ThemeContext";
-import { getTeamColor } from "@/lib/teamColors";
 
 interface TeamEloData {
   hasData: boolean;
@@ -283,8 +281,6 @@ export default function TeamDetail() {
   const [location] = useLocation();
   const teamName = decodeURIComponent(location.split('/analytics/team/')[1] || '');
   const [showAllPlayers, setShowAllPlayers] = useState(false);
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
@@ -331,7 +327,6 @@ export default function TeamDetail() {
   }
 
   const { team, memories, recentMatches } = teamData;
-  const teamColor = getTeamColor(team.name, isDark);
 
   const gradedMatches = recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');
   const correctCount = gradedMatches.filter(m => m.machineResult === 'CORRECT').length;
@@ -372,7 +367,6 @@ export default function TeamDetail() {
               </div>
               <h1
                 className="font-mono font-bold text-2xl sm:text-3xl leading-none tracking-tight"
-                style={{ color: teamColor }}
                 data-testid="text-team-name"
               >
                 {team.name}
