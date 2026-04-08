@@ -217,14 +217,6 @@ export function Header({ onMenuClick }: HeaderProps) {
                           Moderator
                         </DropdownMenuItem>
                       )}
-                      {(isAdmin || isAnalyst) && (
-                        <DropdownMenuItem
-                          onSelect={() => setLocation("/staff/data")}
-                          data-testid="link-staff-data"
-                        >
-                          Staff Data Manager
-                        </DropdownMenuItem>
-                      )}
                       {isAnalyst && (
                         <DropdownMenuItem
                           onSelect={() => setLocation("/analyst")}

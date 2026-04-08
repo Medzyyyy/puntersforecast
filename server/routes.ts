@@ -27,7 +27,7 @@ import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "driz
 import { isProfaneUsername } from "./profanity-filter";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
-import { registerStaffRoutes } from "./staff-routes";
+
 import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
 import { calculateTeamBPM, enrichInjuriesWithTiers } from "./services/spread-prediction-service";
@@ -312,9 +312,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Mount admin routes
   registerAdminRoutes(app);
-
-  // Mount staff data management routes
-  registerStaffRoutes(app);
 
   // Mount player impact workflow routes
   registerPlayerImpactRoutes(app);

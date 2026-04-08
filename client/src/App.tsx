@@ -43,7 +43,7 @@ import TeamDetail from "@/pages/TeamDetail";
 import Whitepaper from "@/pages/Whitepaper";
 import Admin from "@/pages/Admin";
 import Moderator from "@/pages/Moderator";
-import StaffDataManager from "@/pages/StaffDataManager";
+
 import Analyst from "@/pages/Analyst";
 import Socials from "@/pages/Socials";
 import CommunityBoard from "@/pages/CommunityBoard";
@@ -132,7 +132,7 @@ function Router() {
           <Route path="/analytics/team/:teamId" component={TeamDetail} />
           <Route path="/admin" component={Admin} />
           <Route path="/moderator" component={Moderator} />
-          <Route path="/staff/data" component={StaffDataManager} />
+
           <Route path="/analyst" component={Analyst} />
           <Route path="/socials" component={Socials} />
           <Route path="/community-board" component={CommunityBoard} />
