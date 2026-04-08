@@ -1,7 +1,6 @@
 import { db } from "../db";
 import { matches, venueLocations } from "@shared/schema";
-import { eq, and, gte, lte, isNull, inArray } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { eq, and, gte, lte, isNull, gt } from "drizzle-orm";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -252,74 +251,82 @@ export async function fetchUpcomingMatchWeather(): Promise<void> {
 }
 
 /**
- * Backfill historical weather for ALL completed outdoor matches that have venue data.
- * Designed to run once (or on-demand); safe to call multiple times (skips already-filled rows).
- * Processes in pages of 100 to avoid memory/timeout issues.
+ * Backfill historical weather for all FINAL outdoor-league matches that have
+ * no weather data yet.
+ *
+ * Uses ID-based cursor pagination so each row is visited exactly once,
+ * regardless of whether the weather fetch succeeds.  Rows that fail
+ * (unknown venue, API error) are simply skipped — they will not block
+ * the loop or trigger an infinite retry.
  */
 export async function backfillHistoricalWeather(): Promise<void> {
-  const OUTDOOR_LEAGUES = ["NFL", "MLB", "EPL", "AFL"];
+  const OUTDOOR_LEAGUES = new Set(["NFL", "MLB", "EPL", "AFL"]);
   const PAGE_SIZE = 100;
-  let offset = 0;
+  let cursor: string | null = null;
+  let totalVisited = 0;
   let totalProcessed = 0;
 
   console.log("[WEATHER-BACKFILL] Starting full historical backfill for all outdoor FINAL matches...");
 
   while (true) {
-    // Always fetch from offset=0 because processed rows are removed from the filter
-    // (weather_temp_c goes from NULL to non-null after fetch, shrinking the pool each iteration)
+    // Cursor-based fetch: always stable regardless of which rows change their weather columns
     const page = await db
-      .select({ id: matches.id, league: matches.league })
+      .select({ id: matches.id, league: matches.league, weatherTempC: matches.weatherTempC })
       .from(matches)
       .where(
-        and(
-          eq(matches.status, "FINAL"),
-          isNull(matches.weatherTempC)
-        )
+        cursor
+          ? and(eq(matches.status, "FINAL"), gt(matches.id, cursor))
+          : eq(matches.status, "FINAL")
       )
-      .orderBy(matches.startTime)
+      .orderBy(matches.id)
       .limit(PAGE_SIZE);
 
-    const outdoorPage = page.filter(m => OUTDOOR_LEAGUES.includes(m.league ?? ""));
-    if (page.length === 0) break; // no more unprocessed rows
+    if (!page.length) break;
 
-    console.log(`[WEATHER-BACKFILL] Page: ${page.length} unprocessed rows, ${outdoorPage.length} outdoor`);
+    totalVisited += page.length;
+    cursor = page[page.length - 1].id;
 
-    for (const m of outdoorPage) {
-      await fetchMatchWeather(m.id);
-      // Small delay to avoid hammering the free Open-Meteo API
-      await new Promise(r => setTimeout(r, 400));
-      totalProcessed++;
-    }
+    for (const m of page) {
+      // Only process outdoor leagues; skip indoor (NBA) and already-filled rows
+      if (!OUTDOOR_LEAGUES.has(m.league ?? "")) continue;
+      if (m.weatherTempC !== null) continue;
 
-    // If none in this page were outdoor, mark them as processed (dome/NBA) to avoid infinite loop
-    if (outdoorPage.length === 0) {
-      // Mark non-outdoor rows so they exit the null filter next iteration
-      // (they're NBA/indoor, so mark isDomeGame=null but set weatherTempC=0 as sentinel)
-      for (const m of page) {
-        await db.update(matches).set({ isDomeGame: null }).where(eq(matches.id, m.id));
+      try {
+        await fetchMatchWeather(m.id);
+        totalProcessed++;
+      } catch (err) {
+        console.warn(`[WEATHER-BACKFILL] Skipping match ${m.id} (${m.league}): ${err}`);
       }
-      // Force them out of the NULL filter by setting a placeholder
-      const ids = page.map(m => `'${m.id}'`).join(",");
-      await db.execute(sql`UPDATE matches SET weather_temp_c = 0 WHERE id = ANY(ARRAY[${sql.raw(ids)}]::varchar[])`);
+
+      // Throttle to avoid hammering the free Open-Meteo API
+      await new Promise(r => setTimeout(r, 400));
     }
 
     if (page.length < PAGE_SIZE) break; // last page
   }
 
-  console.log(`[WEATHER-BACKFILL] Complete. Processed ${totalProcessed} outdoor matches.`);
+  console.log(
+    `[WEATHER-BACKFILL] Complete. Visited=${totalVisited} outdoor-fetched=${totalProcessed}.`
+  );
 }
 
 // ─── Weather → score adjustment ───────────────────────────────────────────────
 
 /**
- * Returns a multiplier to apply to the projected total score.
+ * Returns a weather-adjusted projected total score.
  * All adjustments are based on empirical research in the task spec.
- * Dome games always return 1.0.
+ * Dome games always return the original total.
+ *
+ * @param projectedTotal  Raw projected combined score
+ * @param weather         Weather conditions at match time
+ * @param league          League identifier
+ * @param parkFactor      MLB venue park factor (1.0 = neutral); ignored for other leagues
  */
 export function applyWeatherToProjection(
   projectedTotal: number,
   weather: WeatherConditions | null,
-  league: string
+  league: string,
+  parkFactor = 1.0
 ): number {
   if (!weather || weather.isDome || league === "NBA") return projectedTotal;
 
@@ -340,20 +347,49 @@ export function applyWeatherToProjection(
     case "NFL":
       if (precipMm > 5) adj -= 0.03;    // -3% in rain
       if (windKph > 30) adj -= 0.05;    // -5% in heavy wind
-      if (tempC < 0) adj -= 0.07;       // -7% in freezing cold (snow already implies this)
+      if (tempC < 0) adj -= 0.07;       // -7% in freezing cold
       break;
 
-    case "MLB":
-      // Wind blowing out at 15+ kph is modelled as a park factor at venue seed time;
-      // here we just handle precipitation dampening
+    case "MLB": {
+      // Rain suppresses scoring
       if (precipMm > 5) adj -= 0.04;
+      // Wind ≥ 24 kph (15 mph): boosts run totals on average (ball carries farther)
+      // Effect amplified/reduced by park_factor (Coors 1.29 → bigger boost)
+      if (windKph >= 24) adj += 0.07 * parkFactor;
+      // Park factor: deviation from neutral (1.0) applied at 30% weight
+      // e.g. Coors 1.29 → +8.7%; Petco 0.94 → -1.8%
+      adj += (parkFactor - 1.0) * 0.30;
       break;
+    }
   }
 
   // Cap the maximum total adjustment at ±15%
   adj = Math.max(0.85, Math.min(1.15, adj));
 
   const adjusted = Math.round(projectedTotal * adj * 2) / 2;
-  console.log(`[WEATHER-ADJ] ${league}: raw=${projectedTotal} adj=${adj.toFixed(3)} final=${adjusted} (${conditions}, ${tempC}°C, ${precipMm}mm, ${windKph}kph)`);
+  const pfNote = league === "MLB" ? ` parkFactor=${parkFactor}` : "";
+  console.log(`[WEATHER-ADJ] ${league}: raw=${projectedTotal} adj=${adj.toFixed(3)} final=${adjusted} (${conditions}, ${tempC}°C, ${precipMm}mm, ${windKph}kph${pfNote})`);
   return adjusted;
+}
+
+/**
+ * Look up the park factor for a match's home venue (MLB only).
+ * Returns 1.0 if not found.
+ */
+export async function getVenueParkFactor(matchId: string): Promise<number> {
+  const row = await db
+    .select({ venue: matches.venue, league: matches.league })
+    .from(matches)
+    .where(eq(matches.id, matchId))
+    .limit(1);
+
+  if (!row.length || !row[0].venue || row[0].league !== "MLB") return 1.0;
+
+  const vRow = await db
+    .select({ parkFactor: venueLocations.parkFactor })
+    .from(venueLocations)
+    .where(and(eq(venueLocations.venueName, row[0].venue), eq(venueLocations.league, "MLB")))
+    .limit(1);
+
+  return vRow[0]?.parkFactor ?? 1.0;
 }

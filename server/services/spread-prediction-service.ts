@@ -2,7 +2,7 @@ import { db } from "../db";
 import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, staffMatchIntel, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { getPatternOUPick } from "./team-pattern-calculator";
-import { fetchMatchWeather, getStoredWeather, applyWeatherToProjection } from "./weather-service";
+import { fetchMatchWeather, getStoredWeather, applyWeatherToProjection, getVenueParkFactor } from "./weather-service";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getNBARecentMatches } from "./espn-team-stats";
 import { getESPNInjuries } from "./espn-injuries";
@@ -1246,9 +1246,12 @@ export async function createSpreadPrediction(
     let weatherAdjustedSpread = scores.spread;
     if (league !== "NBA") {
       try {
-        const weather = (await getStoredWeather(matchId)) ?? (await fetchMatchWeather(matchId));
+        const [weather, parkFactor] = await Promise.all([
+          getStoredWeather(matchId).then(w => w ?? fetchMatchWeather(matchId)),
+          getVenueParkFactor(matchId),
+        ]);
         if (weather && !weather.isDome) {
-          weatherAdjustedTotal = applyWeatherToProjection(scores.total, weather, league);
+          weatherAdjustedTotal = applyWeatherToProjection(scores.total, weather, league, parkFactor);
           // Scale individual scores and spread proportionally so home/away sum matches adjusted total
           if (scores.total > 0 && weatherAdjustedTotal !== scores.total) {
             const ratio = weatherAdjustedTotal / scores.total;
