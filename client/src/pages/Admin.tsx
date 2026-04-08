@@ -970,6 +970,9 @@ export default function Admin() {
                     })()}
                   </div>
                 )}
+                {!dayDetailLoading && !dayDetail && (
+                  <div className="font-mono text-xs text-muted-foreground col-span-2">No data available for this day.</div>
+                )}
                 {!dayDetailLoading && dayDetail && dayDetail.countries.length === 0 && dayDetail.devices.length === 0 && (
                   <div className="font-mono text-xs text-muted-foreground col-span-2">No detailed data recorded for this day.</div>
                 )}
