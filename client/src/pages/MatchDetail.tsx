@@ -1049,22 +1049,26 @@ export default function MatchDetail() {
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">WITH THE MACHINE</div>
                   </div>
                   <div className="text-right">
-                    <div className="font-mono font-black text-3xl text-muted-foreground/60" data-testid="text-disagree-pct">{community.disagreePercent}%</div>
+                    <div className="font-mono font-black text-3xl text-rose-500" data-testid="text-disagree-pct">{community.disagreePercent}%</div>
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">AGAINST</div>
                   </div>
                 </div>
-                <div className="h-3 w-full flex overflow-hidden border border-border">
-                  <div
-                    className="h-full bg-sky-500 transition-all"
-                    style={{ width: `${community.agreePercent}%` }}
-                    data-testid="consensus-agree-bar"
-                  />
-                  <div className="w-px h-full bg-background shrink-0" />
-                  <div
-                    className="h-full bg-muted-foreground/20 transition-all"
-                    style={{ width: `${community.disagreePercent}%` }}
-                    data-testid="consensus-disagree-bar"
-                  />
+                <div className="w-full h-3 flex">
+                  <div className="relative w-1/2 h-full overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 right-0 h-full bg-sky-500 transition-all"
+                      style={{ width: `${community.agreePercent}%` }}
+                      data-testid="consensus-agree-bar"
+                    />
+                  </div>
+                  <div className="w-px h-full bg-border shrink-0" />
+                  <div className="relative w-1/2 h-full overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 left-0 h-full bg-rose-500 transition-all"
+                      style={{ width: `${community.disagreePercent}%` }}
+                      data-testid="consensus-disagree-bar"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
