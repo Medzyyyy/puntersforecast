@@ -1,0 +1,563 @@
+/**
+ * Team Pattern Calculator
+ *
+ * Computes and stores per-team betting + score patterns from actual post-game results.
+ * No market lines are used — all validation is against real outcomes.
+ *
+ * Over/Under rule:
+ *   combined pattern confidence >= 51% → OVER
+ *   combined pattern confidence < 51%  → UNDER
+ */
+
+import { db } from "../db";
+import {
+  teams,
+  matches,
+  spreadPredictions,
+  teamBettingPatterns,
+  teamEloDaily,
+  playerGameStats,
+} from "@shared/schema";
+import {
+  eq,
+  sql,
+  and,
+  or,
+  isNotNull,
+  inArray,
+} from "drizzle-orm";
+
+// Accuracy thresholds per league — "validated" if projected score is within this margin
+const ACCURACY_THRESHOLD: Record<string, number> = {
+  NBA: 15,   // ±15 pts on a ~110pt projection
+  MLB: 1.5,  // ±1.5 runs
+  EPL: 1,    // ±1 goal
+  NFL: 10,   // ±10 pts
+  AFL: 15,   // ±15 pts
+};
+
+// MLB park factors (run scoring multiplier vs league average = 1.0)
+// Source: Baseball Reference multi-year averages
+const MLB_PARK_FACTORS: Record<string, number> = {
+  "Coors Field": 1.30,
+  "Great American Ball Park": 1.15,
+  "Minute Maid Park": 1.10,
+  "Chase Field": 1.08,
+  "Fenway Park": 1.06,
+  "Globe Life Field": 1.04,
+  "Wrigley Field": 1.03,
+  "Kauffman Stadium": 0.97,
+  "PNC Park": 0.96,
+  "Petco Park": 0.94,
+  "Oracle Park": 0.93,
+  "Dodger Stadium": 0.92,
+  "T-Mobile Park": 0.91,
+};
+
+// NFL dome stadiums (weather has no effect)
+const NFL_DOME_TEAMS: Set<string> = new Set([
+  "Las Vegas Raiders", "Indianapolis Colts", "Atlanta Falcons",
+  "New Orleans Saints", "Arizona Cardinals", "Detroit Lions",
+  "Minnesota Vikings", "Los Angeles Rams", "Los Angeles Chargers",
+  "Dallas Cowboys", "Houston Texans",
+]);
+
+// ── Internal query helpers ────────────────────────────────────────────────────
+
+interface MatchRow {
+  matchId: string;
+  league: string;
+  startTime: Date;
+  wasHome: boolean;
+  teamScore: number;
+  oppScore: number;
+  oppId: string;
+  scoreHome: number;
+  scoreAway: number;
+}
+
+async function getCompletedMatchRows(teamId: string): Promise<MatchRow[]> {
+  const rows = await db.execute(sql`
+    SELECT
+      m.id            AS "matchId",
+      m.league,
+      m.start_time    AS "startTime",
+      (m.home_team_id = ${teamId}) AS "wasHome",
+      CASE WHEN m.home_team_id = ${teamId} THEN m.score_home ELSE m.score_away END AS "teamScore",
+      CASE WHEN m.home_team_id = ${teamId} THEN m.score_away ELSE m.score_home END AS "oppScore",
+      CASE WHEN m.home_team_id = ${teamId} THEN m.away_team_id ELSE m.home_team_id END AS "oppId",
+      m.score_home    AS "scoreHome",
+      m.score_away    AS "scoreAway"
+    FROM matches m
+    WHERE (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+      AND m.status = 'FINAL'
+      AND m.score_home IS NOT NULL
+      AND m.score_away IS NOT NULL
+    ORDER BY m.start_time ASC
+  `);
+  return rows.rows as MatchRow[];
+}
+
+interface SpreadRow {
+  matchId: string;
+  wasHome: boolean;
+  predictedTeamScore: number | null;
+  actualTeamScore: number | null;
+  spreadResult: string | null;
+  injuriesJson: string | null;
+}
+
+async function getSpreadRows(teamId: string): Promise<SpreadRow[]> {
+  const rows = await db.execute(sql`
+    SELECT
+      sp.match_id       AS "matchId",
+      (m.home_team_id = ${teamId}) AS "wasHome",
+      CASE WHEN m.home_team_id = ${teamId}
+        THEN sp.predicted_home_score
+        ELSE sp.predicted_away_score END AS "predictedTeamScore",
+      CASE WHEN m.home_team_id = ${teamId}
+        THEN sp.actual_home_score
+        ELSE sp.actual_away_score END AS "actualTeamScore",
+      sp.spread_result  AS "spreadResult",
+      sp.injuries       AS "injuriesJson"
+    FROM spread_predictions sp
+    JOIN matches m ON m.id = sp.match_id
+    WHERE (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+      AND sp.spread_result IS NOT NULL
+      AND sp.actual_home_score IS NOT NULL
+  `);
+  return rows.rows as SpreadRow[];
+}
+
+async function getOpponentElos(matchRows: MatchRow[]): Promise<Map<string, number>> {
+  if (matchRows.length === 0) return new Map();
+
+  const eloMap = new Map<string, number>();
+
+  for (const row of matchRows) {
+    const dateStr = row.startTime.toISOString().split("T")[0];
+    const result = await db.execute(sql`
+      SELECT elo_post FROM team_elo_daily
+      WHERE team_id = ${row.oppId} AND date <= ${dateStr}
+      ORDER BY date DESC LIMIT 1
+    `);
+    if (result.rows.length > 0) {
+      eloMap.set(row.matchId, (result.rows[0] as any).elo_post as number);
+    }
+  }
+  return eloMap;
+}
+
+function eloTier(elo: number): "elite" | "strong" | "average" | "weak" {
+  if (elo >= 1650) return "elite";
+  if (elo >= 1500) return "strong";
+  if (elo >= 1350) return "average";
+  return "weak";
+}
+
+function restDayBucket(daysBetween: number): "1day" | "2_3day" | "4plus" {
+  if (daysBetween < 2) return "1day";
+  if (daysBetween < 4) return "2_3day";
+  return "4plus";
+}
+
+function avg(nums: number[]): number | null {
+  if (nums.length === 0) return null;
+  return nums.reduce((a, b) => a + b, 0) / nums.length;
+}
+
+function stddev(nums: number[]): number | null {
+  if (nums.length < 2) return null;
+  const mean = avg(nums)!;
+  const variance = nums.reduce((s, v) => s + (v - mean) ** 2, 0) / nums.length;
+  return Math.sqrt(variance);
+}
+
+function r1(n: number | null): number | null {
+  return n === null ? null : Math.round(n * 10) / 10;
+}
+
+// ── Core computation ──────────────────────────────────────────────────────────
+
+export async function computeTeamPatterns(teamId: string, league: string): Promise<void> {
+  const threshold = ACCURACY_THRESHOLD[league] ?? 12;
+
+  const [matchRows, spreadRows] = await Promise.all([
+    getCompletedMatchRows(teamId),
+    getSpreadRows(teamId),
+  ]);
+
+  if (matchRows.length === 0) return;
+
+  const oppElos = await getOpponentElos(matchRows);
+
+  // ── ATS record ─────────────────────────────────────────────────────────────
+  let atsWins = 0, atsLosses = 0, atsPushes = 0;
+  let atsHomeWins = 0, atsHomeLosses = 0;
+  let atsAwayWins = 0, atsAwayLosses = 0;
+
+  for (const row of spreadRows) {
+    const result = row.spreadResult;
+    const isWin = result === "WON";
+    const isLoss = result === "LOST";
+    const isPush = result === "PUSH";
+
+    if (isWin) { atsWins++; row.wasHome ? atsHomeWins++ : atsAwayWins++; }
+    else if (isLoss) { atsLosses++; row.wasHome ? atsHomeLosses++ : atsAwayLosses++; }
+    else if (isPush) atsPushes++;
+  }
+
+  // ── Score pattern accuracy ─────────────────────────────────────────────────
+  let scorePredictionsTotal = 0;
+  let scoreValidatedCount = 0;
+  let totalError = 0;
+
+  for (const row of spreadRows) {
+    if (row.predictedTeamScore == null || row.actualTeamScore == null) continue;
+    const error = Math.abs(row.predictedTeamScore - row.actualTeamScore);
+    scorePredictionsTotal++;
+    totalError += error;
+    if (error <= threshold) scoreValidatedCount++;
+  }
+
+  const avgScoreError = scorePredictionsTotal > 0
+    ? r1(totalError / scorePredictionsTotal)
+    : null;
+  const scorePatternConfidence = scorePredictionsTotal > 0
+    ? Math.round((scoreValidatedCount / scorePredictionsTotal) * 100)
+    : null;
+
+  // ── Home/Away scoring splits ────────────────────────────────────────────────
+  const homeScored: number[] = [];
+  const homeAllowed: number[] = [];
+  const awayScored: number[] = [];
+  const awayAllowed: number[] = [];
+  const allScored: number[] = [];
+
+  for (const row of matchRows) {
+    allScored.push(row.teamScore);
+    if (row.wasHome) {
+      homeScored.push(row.teamScore);
+      homeAllowed.push(row.oppScore);
+    } else {
+      awayScored.push(row.teamScore);
+      awayAllowed.push(row.oppScore);
+    }
+  }
+
+  const avgScoredHome = r1(avg(homeScored));
+  const avgScoredAway = r1(avg(awayScored));
+  const avgAllowedHome = r1(avg(homeAllowed));
+  const avgAllowedAway = r1(avg(awayAllowed));
+
+  const avgMarginHome = homeScored.length > 0
+    ? r1(avg(homeScored.map((s, i) => s - homeAllowed[i])))
+    : null;
+  const avgMarginAway = awayScored.length > 0
+    ? r1(avg(awayScored.map((s, i) => s - awayAllowed[i])))
+    : null;
+
+  const scoreStdDev = r1(stddev(allScored));
+
+  // ── Rest-day splits ────────────────────────────────────────────────────────
+  const restBuckets: Record<string, number[]> = {
+    "1day": [], "2_3day": [], "4plus": [],
+  };
+
+  for (let i = 1; i < matchRows.length; i++) {
+    const prev = matchRows[i - 1];
+    const curr = matchRows[i];
+    const daysBetween =
+      (curr.startTime.getTime() - prev.startTime.getTime()) / 86_400_000;
+    const bucket = restDayBucket(daysBetween);
+    restBuckets[bucket].push(curr.teamScore);
+  }
+
+  const avgScore1DayRest = r1(avg(restBuckets["1day"]));
+  const avgScore2_3DayRest = r1(avg(restBuckets["2_3day"]));
+  const avgScore4PlusRest = r1(avg(restBuckets["4plus"]));
+
+  // ── Opponent strength tier scoring ─────────────────────────────────────────
+  const tierScores: Record<string, number[]> = {
+    elite: [], strong: [], average: [], weak: [],
+  };
+
+  for (const row of matchRows) {
+    const oppElo = oppElos.get(row.matchId);
+    if (oppElo != null) {
+      const tier = eloTier(oppElo);
+      tierScores[tier].push(row.teamScore);
+    }
+  }
+
+  const avgScoreVsElite = r1(avg(tierScores.elite));
+  const avgScoreVsStrong = r1(avg(tierScores.strong));
+  const avgScoreVsAverage = r1(avg(tierScores.average));
+  const avgScoreVsWeak = r1(avg(tierScores.weak));
+
+  // ── Recent scoring trend (last 10) ─────────────────────────────────────────
+  const last10 = matchRows.slice(-10);
+  const last10Scored = last10.map(r => r.teamScore);
+  const last10Allowed = last10.map(r => r.oppScore);
+  const last10Results = last10.map(r =>
+    r.teamScore > r.oppScore ? "W" : r.teamScore < r.oppScore ? "L" : "D"
+  );
+
+  const last5 = matchRows.slice(-5);
+  const last5AvgScored = r1(avg(last5.map(r => r.teamScore)));
+
+  // ── Injury impact on scoring ───────────────────────────────────────────────
+  const fullRosterScores: number[] = [];
+  const keyOutScores: number[] = [];
+  let keyPlayerAbsenceGames = 0;
+
+  for (const row of spreadRows) {
+    if (row.actualTeamScore == null) continue;
+    try {
+      const injuries: Array<{ tier?: string; player?: string }> =
+        row.injuriesJson ? JSON.parse(row.injuriesJson) : [];
+      const hasKeyAbsence = injuries.some(
+        inj => inj.tier === "HIGH" || inj.tier === "MEDIUM"
+      );
+      if (hasKeyAbsence) {
+        keyOutScores.push(row.actualTeamScore);
+        keyPlayerAbsenceGames++;
+      } else {
+        fullRosterScores.push(row.actualTeamScore);
+      }
+    } catch {
+      fullRosterScores.push(row.actualTeamScore);
+    }
+  }
+
+  const avgScoreFullRoster = r1(avg(fullRosterScores));
+  const avgScoreKeyOut = r1(avg(keyOutScores));
+
+  // ── Sport-specific extras ──────────────────────────────────────────────────
+  let sportData: Record<string, unknown> = {};
+
+  if (league === "NBA") {
+    // B2B record (games where rest was ≤ 1 day)
+    let b2bWins = 0, b2bLosses = 0;
+    const b2bScores: number[] = [];
+    for (let i = 1; i < matchRows.length; i++) {
+      const daysBetween =
+        (matchRows[i].startTime.getTime() - matchRows[i - 1].startTime.getTime()) / 86_400_000;
+      if (daysBetween < 2) {
+        const row = matchRows[i];
+        b2bScores.push(row.teamScore);
+        if (row.teamScore > row.oppScore) b2bWins++;
+        else if (row.teamScore < row.oppScore) b2bLosses++;
+      }
+    }
+
+    // Pace from player_game_stats (FGA + 0.44*FTA + TOV approximation)
+    const paceRows = await db.execute(sql`
+      SELECT
+        ROUND(AVG(
+          COALESCE(pgs_home.team_fga, 0) * 2 + COALESCE(pgs_home.team_fta, 0) * 0.44
+        )::numeric, 1) AS pace
+      FROM (
+        SELECT
+          m.id,
+          SUM(pgs.field_goals_attempted) AS team_fga,
+          SUM(pgs.free_throws_attempted) AS team_fta
+        FROM player_game_stats pgs
+        JOIN matches m ON m.id = pgs.match_id
+        WHERE pgs.team_id = ${teamId}
+        GROUP BY m.id
+      ) pgs_home
+    `);
+    const pace = (paceRows.rows[0] as any)?.pace ?? null;
+
+    sportData = {
+      b2bWins,
+      b2bLosses,
+      b2bAvgScore: r1(avg(b2bScores)),
+      pace: pace ? parseFloat(pace) : null,
+    };
+  } else if (league === "EPL") {
+    let cleanSheetsHome = 0, cleanSheetsAway = 0;
+    let bttsCount = 0, over2Count = 0;
+    const totalGames = matchRows.length;
+
+    for (const row of matchRows) {
+      const didNotAllow = row.oppScore === 0;
+      const oppScored = row.teamScore > 0;
+      const bothScored = row.teamScore > 0 && row.oppScore > 0;
+      const totalGoals = row.teamScore + row.oppScore;
+
+      if (didNotAllow) { row.wasHome ? cleanSheetsHome++ : cleanSheetsAway++; }
+      if (bothScored) bttsCount++;
+      if (totalGoals > 2) over2Count++;
+    }
+
+    sportData = {
+      cleanSheetsHome,
+      cleanSheetsAway,
+      bttsRate: totalGames > 0 ? Math.round((bttsCount / totalGames) * 100) : null,
+      over2GoalsRate: totalGames > 0 ? Math.round((over2Count / totalGames) * 100) : null,
+    };
+  } else if (league === "MLB") {
+    const parkFactor = 1.0; // Default; would be overridden with venue lookup once venue stored
+    sportData = {
+      runsPerGameHome: r1(avg(homeScored)),
+      runsPerGameAway: r1(avg(awayScored)),
+      parkFactor,
+    };
+  } else if (league === "NFL") {
+    const teamResult = await db
+      .select({ name: teams.name })
+      .from(teams)
+      .where(eq(teams.id, teamId))
+      .limit(1);
+    const teamName = teamResult[0]?.name ?? "";
+    sportData = {
+      ptsForHome: r1(avg(homeScored)),
+      ptsForAway: r1(avg(awayScored)),
+      isDomeTeam: NFL_DOME_TEAMS.has(teamName),
+    };
+  } else if (league === "AFL") {
+    sportData = {
+      avgScoreHome: r1(avg(homeScored)),
+      avgScoreAway: r1(avg(awayScored)),
+      homeGames: homeScored.length,
+      awayGames: awayScored.length,
+    };
+  }
+
+  // ── Upsert into team_betting_patterns ──────────────────────────────────────
+  // Delete existing row then insert fresh (simpler than ON CONFLICT with arrays)
+  await db.execute(sql`DELETE FROM team_betting_patterns WHERE team_id = ${teamId}`);
+
+  await db.execute(sql`
+    INSERT INTO team_betting_patterns (
+      team_id, league, computed_at,
+      ats_wins, ats_losses, ats_pushes,
+      ats_home_wins, ats_home_losses, ats_away_wins, ats_away_losses,
+      score_predictions_total, score_validated_count,
+      score_pattern_confidence, avg_score_error,
+      avg_scored_home, avg_scored_away,
+      avg_allowed_home, avg_allowed_away,
+      avg_margin_home, avg_margin_away,
+      score_std_dev,
+      avg_score_1day_rest, avg_score_2_3day_rest, avg_score_4plus_rest,
+      avg_score_vs_elite, avg_score_vs_strong, avg_score_vs_average, avg_score_vs_weak,
+      last10_scored, last10_allowed, last10_results, last5_avg_scored,
+      avg_score_full_roster, avg_score_key_out, key_player_absence_games,
+      sport_data
+    ) VALUES (
+      ${teamId}, ${league}, NOW(),
+      ${atsWins}, ${atsLosses}, ${atsPushes},
+      ${atsHomeWins}, ${atsHomeLosses}, ${atsAwayWins}, ${atsAwayLosses},
+      ${scorePredictionsTotal}, ${scoreValidatedCount},
+      ${scorePatternConfidence}, ${avgScoreError},
+      ${avgScoredHome}, ${avgScoredAway},
+      ${avgAllowedHome}, ${avgAllowedAway},
+      ${avgMarginHome}, ${avgMarginAway},
+      ${scoreStdDev},
+      ${avgScore1DayRest}, ${avgScore2_3DayRest}, ${avgScore4PlusRest},
+      ${avgScoreVsElite}, ${avgScoreVsStrong}, ${avgScoreVsAverage}, ${avgScoreVsWeak},
+      ${last10Scored.length > 0
+        ? sql`${sql.raw(`ARRAY[${last10Scored.join(",")}]::real[]`)}`
+        : sql`ARRAY[]::real[]`},
+      ${last10Allowed.length > 0
+        ? sql`${sql.raw(`ARRAY[${last10Allowed.join(",")}]::real[]`)}`
+        : sql`ARRAY[]::real[]`},
+      ${last10Results.length > 0
+        ? sql`${sql.raw(`ARRAY[${last10Results.map(r => `'${r}'`).join(",")}]::varchar[]`)}`
+        : sql`ARRAY[]::varchar[]`},
+      ${last5AvgScored},
+      ${avgScoreFullRoster}, ${avgScoreKeyOut}, ${keyPlayerAbsenceGames},
+      ${JSON.stringify(sportData)}::jsonb
+    )
+  `);
+}
+
+// ── Run for all active teams ──────────────────────────────────────────────────
+
+export async function computeAllTeamPatterns(): Promise<void> {
+  console.log("[TEAM-PATTERNS] Starting daily pattern computation for all teams...");
+
+  const allTeams = await db
+    .select({ id: teams.id, name: teams.name, league: teams.league })
+    .from(teams);
+
+  let processed = 0;
+  let failed = 0;
+
+  for (const team of allTeams) {
+    if (!team.league) continue;
+    try {
+      await computeTeamPatterns(team.id, team.league);
+      processed++;
+    } catch (err) {
+      console.error(`[TEAM-PATTERNS] Failed for ${team.name} (${team.league}):`, err);
+      failed++;
+    }
+  }
+
+  console.log(`[TEAM-PATTERNS] Complete: ${processed} teams processed, ${failed} failed.`);
+}
+
+// ── Pattern confidence lookup for O/U prediction ────────────────────────────
+
+/**
+ * Returns pattern confidence (0-100) for a given team, or null if no data.
+ * Used by the spread prediction service to determine OVER/UNDER picks.
+ */
+export async function getTeamPatternConfidence(teamId: string): Promise<number | null> {
+  const result = await db.execute(sql`
+    SELECT score_pattern_confidence
+    FROM team_betting_patterns
+    WHERE team_id = ${teamId}
+    LIMIT 1
+  `);
+  if (result.rows.length === 0) return null;
+  const val = (result.rows[0] as any).score_pattern_confidence;
+  return val != null ? parseFloat(val) : null;
+}
+
+/**
+ * Returns combined O/U pick for a matchup based on pattern confidence.
+ * >= 51% → OVER, < 51% → UNDER, null if insufficient data.
+ */
+export async function getPatternOUPick(
+  homeTeamId: string,
+  awayTeamId: string
+): Promise<{ pick: "OVER" | "UNDER" | null; confidence: number | null }> {
+  const [homeConf, awayConf] = await Promise.all([
+    getTeamPatternConfidence(homeTeamId),
+    getTeamPatternConfidence(awayTeamId),
+  ]);
+
+  if (homeConf === null && awayConf === null) {
+    return { pick: null, confidence: null };
+  }
+
+  const values = [homeConf, awayConf].filter((v): v is number => v !== null);
+  const combined = values.reduce((a, b) => a + b, 0) / values.length;
+  const rounded = Math.round(combined);
+
+  return {
+    pick: rounded >= 51 ? "OVER" : "UNDER",
+    confidence: rounded,
+  };
+}
+
+/**
+ * Fetch the latest stored pattern row for a team (by team name lookup).
+ */
+export async function getTeamBettingPatternsByName(
+  teamName: string
+): Promise<Record<string, unknown> | null> {
+  const result = await db.execute(sql`
+    SELECT tbp.*
+    FROM team_betting_patterns tbp
+    JOIN teams t ON t.id = tbp.team_id
+    WHERE t.name ILIKE ${teamName}
+    LIMIT 1
+  `);
+  if (result.rows.length === 0) return null;
+  return result.rows[0] as Record<string, unknown>;
+}

@@ -1732,6 +1732,79 @@ export const insertStaffPlayerStatsSchema = createInsertSchema(staffPlayerStats)
 export type InsertStaffPlayerStats = z.infer<typeof insertStaffPlayerStatsSchema>;
 export type StaffPlayerStats = typeof staffPlayerStats.$inferSelect;
 
+// Per-team betting and score pattern data (computed daily from actual match results)
+export const teamBettingPatterns = pgTable("team_betting_patterns", {
+  id: serial("id").primaryKey(),
+  teamId: varchar("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
+  league: varchar("league").notNull(),
+  computedAt: timestamp("computed_at").defaultNow().notNull(),
+
+  // ATS (Against the Spread) record — from graded spread_predictions
+  atsWins: integer("ats_wins").notNull().default(0),
+  atsLosses: integer("ats_losses").notNull().default(0),
+  atsPushes: integer("ats_pushes").notNull().default(0),
+  atsHomeWins: integer("ats_home_wins").notNull().default(0),
+  atsHomeLosses: integer("ats_home_losses").notNull().default(0),
+  atsAwayWins: integer("ats_away_wins").notNull().default(0),
+  atsAwayLosses: integer("ats_away_losses").notNull().default(0),
+
+  // Score pattern accuracy: how accurately our projections matched real results
+  scorePredictionsTotal: integer("score_predictions_total").notNull().default(0),
+  scoreValidatedCount: integer("score_validated_count").notNull().default(0),
+  scorePatternConfidence: real("score_pattern_confidence"), // validated/total as %
+  avgScoreError: real("avg_score_error"), // mean absolute error in pts/goals/runs
+
+  // Home vs away scoring (from actual completed match scores)
+  avgScoredHome: real("avg_scored_home"),
+  avgScoredAway: real("avg_scored_away"),
+  avgAllowedHome: real("avg_allowed_home"),
+  avgAllowedAway: real("avg_allowed_away"),
+  avgMarginHome: real("avg_margin_home"),
+  avgMarginAway: real("avg_margin_away"),
+  scoreStdDev: real("score_std_dev"), // scoring consistency metric
+
+  // Rest-day scoring splits (from start_time gaps between consecutive games)
+  avgScore1DayRest: real("avg_score_1day_rest"),   // back-to-back (key for NBA)
+  avgScore2_3DayRest: real("avg_score_2_3day_rest"),
+  avgScore4PlusRest: real("avg_score_4plus_rest"),
+
+  // Opponent strength tier scoring (using ELO at match time)
+  avgScoreVsElite: real("avg_score_vs_elite"),   // opponent ELO ≥ 1650
+  avgScoreVsStrong: real("avg_score_vs_strong"),  // 1500–1649
+  avgScoreVsAverage: real("avg_score_vs_average"), // 1350–1499
+  avgScoreVsWeak: real("avg_score_vs_weak"),     // < 1350
+
+  // Recent scoring trend (last 10 completed matches, oldest→newest)
+  last10Scored: real("last10_scored").array(),
+  last10Allowed: real("last10_allowed").array(),
+  last10Results: varchar("last10_results").array(), // ['W','L','D',...]
+  last5AvgScored: real("last5_avg_scored"),
+
+  // Injury impact on scoring
+  avgScoreFullRoster: real("avg_score_full_roster"),
+  avgScoreKeyOut: real("avg_score_key_out"),
+  keyPlayerAbsenceGames: integer("key_player_absence_games").notNull().default(0),
+
+  // Sport-specific extras stored as JSON
+  sportData: jsonb("sport_data"),
+  // NBA:  { pace, offRating, defRating, b2bAvgScore, b2bWins, b2bLosses }
+  // EPL:  { cleanSheetsHome, cleanSheetsAway, bttsRate, over2GoalsRate }
+  // MLB:  { runsPerGameHome, runsPerGameAway, parkFactor }
+  // NFL:  { ptsForHome, ptsForAway, domePct }
+  // AFL:  { avgScoreHome, avgScoreAway, interstateRecord }
+},
+(table) => [
+  unique("uniq_team_betting_patterns_team_id").on(table.teamId),
+  index("idx_team_betting_patterns_league").on(table.league),
+]);
+
+export const insertTeamBettingPatternsSchema = createInsertSchema(teamBettingPatterns).omit({
+  id: true,
+  computedAt: true,
+});
+export type InsertTeamBettingPatterns = z.infer<typeof insertTeamBettingPatternsSchema>;
+export type TeamBettingPatterns = typeof teamBettingPatterns.$inferSelect;
+
 // Staff-specific audit log for data submissions
 export const staffAuditLog = pgTable("staff_audit_log", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

@@ -1,6 +1,7 @@
 import { db } from "../db";
 import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, staffMatchIntel, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
+import { getPatternOUPick } from "./team-pattern-calculator";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getNBARecentMatches } from "./espn-team-stats";
 import { getESPNInjuries } from "./espn-injuries";
@@ -1217,16 +1218,24 @@ export async function createSpreadPrediction(
       }
     }
 
-    // Determine AI's O/U pick against market total line
-    if (marketTotalLine != null) {
-      if (scores.total > marketTotalLine) {
-        aiTotalPick = 'OVER';
-      } else if (scores.total < marketTotalLine) {
-        aiTotalPick = 'UNDER';
-      } else {
-        aiTotalPick = null;
+    // Determine AI's O/U pick using pattern confidence (primary method)
+    // Pattern confidence >= 51% → OVER (trust our projection), < 51% → UNDER
+    // Falls back to market line comparison only when no pattern data exists
+    try {
+      const patternOU = await getPatternOUPick(homeTeamId, awayTeamId);
+      if (patternOU.pick !== null) {
+        aiTotalPick = patternOU.pick;
+        console.log(`[SPREAD-PREDICT] Pattern O/U: ${aiTotalPick} (combined confidence: ${patternOU.confidence}%)`);
+      } else if (marketTotalLine != null) {
+        // Fallback to market line if no pattern data yet
+        aiTotalPick = scores.total > marketTotalLine ? 'OVER' : scores.total < marketTotalLine ? 'UNDER' : null;
+        console.log(`[SPREAD-PREDICT] Market line fallback O/U: ${aiTotalPick} (projected: ${scores.total}, line: ${marketTotalLine})`);
       }
-      console.log(`[SPREAD-PREDICT] Market total line: ${marketTotalLine}, AI predicted: ${scores.total}, AI pick: ${aiTotalPick}`);
+    } catch (patternErr) {
+      console.log(`[SPREAD-PREDICT] Pattern O/U lookup failed, using market line:`, patternErr);
+      if (marketTotalLine != null) {
+        aiTotalPick = scores.total > marketTotalLine ? 'OVER' : scores.total < marketTotalLine ? 'UNDER' : null;
+      }
     }
 
     const [prediction] = await db

@@ -36,6 +36,7 @@ import { getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries } from "./services/espn-nfl";
 import { getMLBInjuries } from "./services/espn-mlb";
 import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
+import { getTeamBettingPatternsByName, computeTeamPatterns } from "./services/team-pattern-calculator";
 // Premium system removed - focusing on community building instead of monetization
 
 // Helper to compute live factor weights for a match
@@ -4558,6 +4559,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching player patterns:", error);
       res.status(500).json({ message: "Failed to fetch player patterns" });
+    }
+  });
+
+  // Team betting & score patterns — computed from actual post-game results
+  app.get('/api/analytics/team/:teamName/betting-patterns', async (req, res) => {
+    try {
+      const { teamName } = req.params;
+
+      const team = await db
+        .select()
+        .from(teams)
+        .where(eq(teams.name, teamName))
+        .limit(1);
+
+      if (team.length === 0) {
+        return res.status(404).json({ hasData: false, message: "Team not found" });
+      }
+
+      const teamData = team[0];
+
+      // Fetch cached patterns; compute on-demand if missing
+      let pattern = await getTeamBettingPatternsByName(teamName);
+
+      if (!pattern) {
+        try {
+          await computeTeamPatterns(teamData.id, teamData.league ?? "");
+          pattern = await getTeamBettingPatternsByName(teamName);
+        } catch (computeErr) {
+          console.error("[BETTING-PATTERNS] On-demand compute failed:", computeErr);
+        }
+      }
+
+      if (!pattern) {
+        return res.json({
+          hasData: false,
+          teamId: teamData.id,
+          teamName: teamData.name,
+          league: teamData.league,
+          message: "Not enough match data to compute patterns yet.",
+        });
+      }
+
+      return res.json({
+        hasData: true,
+        teamId: teamData.id,
+        teamName: teamData.name,
+        league: teamData.league,
+        ...pattern,
+      });
+    } catch (error) {
+      console.error("[BETTING-PATTERNS] Error fetching patterns:", error);
+      res.status(500).json({ message: "Failed to fetch betting patterns" });
     }
   });
 
