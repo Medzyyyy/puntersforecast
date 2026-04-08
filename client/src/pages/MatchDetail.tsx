@@ -1004,12 +1004,20 @@ export default function MatchDetail() {
                     </div>
                     <div className="divide-y divide-border">
                       {factors.map((factor, i) => (
-                        <div key={i} className="px-4 py-2.5 flex items-start gap-3" data-testid={`text-bullet-${i}`}>
-                          <span className="font-mono text-[9px] font-bold text-muted-foreground/50 shrink-0 w-24 pt-px tracking-widest leading-tight">
+                        <div key={i} className="px-4 py-2.5 grid grid-cols-[1fr_auto_1fr] items-start gap-x-3" data-testid={`text-bullet-${i}`}>
+                          {/* Away (left) */}
+                          <span className="font-mono text-xs leading-relaxed text-right">
+                            {factor.side === 'away' && colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)}
+                          </span>
+                          {/* Label (centre) */}
+                          <span className="font-mono text-[9px] font-bold text-muted-foreground/50 shrink-0 tracking-widest leading-tight text-center pt-px">
                             {factor.label}
                           </span>
+                          {/* Home (right) */}
                           <span className="font-mono text-xs leading-relaxed">
-                            {colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)}
+                            {factor.side === 'home'
+                              ? colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)
+                              : factor.side === 'neutral' && colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)}
                           </span>
                         </div>
                       ))}
