@@ -947,30 +947,67 @@ export async function calculateWinProbability(params: {
   else if (maxProb < 70) confidence = "high";
   else confidence = "very_high";
 
-  // Build key factors explanation
+  // Build key factors with real numbers so the AI has concrete data to cite
   const keyFactors: string[] = [];
-  
+
+  // Elo gap — only flag when meaningful (>30 points)
+  const homeEloVal = homeAnalytics.eloRating || 1500;
+  const awayEloVal = awayAnalytics.eloRating || 1500;
+  const eloDiffAbs = Math.abs(homeEloVal - awayEloVal);
+  if (eloDiffAbs > 30) {
+    const betterTeam = homeEloVal > awayEloVal ? homeTeam.name : awayTeam.name;
+    const higherElo = Math.max(homeEloVal, awayEloVal).toFixed(0);
+    const lowerElo = Math.min(homeEloVal, awayEloVal).toFixed(0);
+    keyFactors.push(`${betterTeam} hold a ${eloDiffAbs.toFixed(0)}-point Elo advantage (${higherElo} vs ${lowerElo})`);
+  }
+
+  // Offensive output gap with actual scores
   if (Math.abs(homeAnalytics.offensiveRating - awayAnalytics.offensiveRating) > 15) {
     const better = homeAnalytics.offensiveRating > awayAnalytics.offensiveRating ? homeTeam.name : awayTeam.name;
-    keyFactors.push(`${better} has superior offensive firepower`);
+    const higherOff = Math.max(homeAnalytics.offensiveRating, awayAnalytics.offensiveRating).toFixed(1);
+    const lowerOff = Math.min(homeAnalytics.offensiveRating, awayAnalytics.offensiveRating).toFixed(1);
+    const gap = (Math.abs(homeAnalytics.offensiveRating - awayAnalytics.offensiveRating)).toFixed(1);
+    keyFactors.push(`${better} offensive output ${higherOff}/100 vs ${lowerOff}/100 — a ${gap}-point gap`);
   }
-  
+
+  // Form comparison with actual scores
   if (Math.abs(homeAnalytics.recentFormScore - awayAnalytics.recentFormScore) > 20) {
     const better = homeAnalytics.recentFormScore > awayAnalytics.recentFormScore ? homeTeam.name : awayTeam.name;
-    keyFactors.push(`${better} in much better recent form`);
+    const homeForm = homeAnalytics.recentFormScore.toFixed(0);
+    const awayForm = awayAnalytics.recentFormScore.toFixed(0);
+    const gap = Math.abs(homeAnalytics.recentFormScore - awayAnalytics.recentFormScore).toFixed(0);
+    keyFactors.push(`${better} in sharply better recent form — ${homeTeam.name} ${homeForm}/100 vs ${awayTeam.name} ${awayForm}/100 (${gap}-point gap)`);
   }
-  
+
+  // Injury impact with actual scores (lower = worse)
   if (homeAnalytics.injuryImpact < 85 || awayAnalytics.injuryImpact < 85) {
-    const affected = homeAnalytics.injuryImpact < awayAnalytics.injuryImpact ? homeTeam.name : awayTeam.name;
-    keyFactors.push(`${affected} dealing with significant injuries`);
+    const homeInj = homeAnalytics.injuryImpact.toFixed(0);
+    const awayInj = awayAnalytics.injuryImpact.toFixed(0);
+    if (homeAnalytics.injuryImpact < awayAnalytics.injuryImpact) {
+      keyFactors.push(`${homeTeam.name} injury-depleted — roster health ${homeInj}/100 vs ${awayTeam.name} ${awayInj}/100`);
+    } else {
+      keyFactors.push(`${awayTeam.name} injury-depleted — roster health ${awayInj}/100 vs ${homeTeam.name} ${homeInj}/100`);
+    }
   }
-  
-  if (Math.abs(h2h.homeAdvantage) > 10 || Math.abs(h2h.awayAdvantage) > 10) {
-    const dominant = h2h.homeAdvantage > h2h.awayAdvantage ? homeTeam.name : awayTeam.name;
-    keyFactors.push(`${dominant} dominates recent head-to-head matchups`);
+
+  // H2H with actual win counts — only if at least one team has recorded wins
+  if (historicalMatchups.length > 0 && (Math.abs(h2h.homeAdvantage) > 10 || Math.abs(h2h.awayAdvantage) > 10)) {
+    let h2hHomeWins = 0;
+    let h2hAwayWins = 0;
+    for (const g of historicalMatchups) {
+      if (g.winnerId === homeTeam.id) h2hHomeWins++;
+      else if (g.winnerId === awayTeam.id) h2hAwayWins++;
+    }
+    if (h2hHomeWins + h2hAwayWins > 0) {
+      const dominant = h2hHomeWins > h2hAwayWins ? homeTeam.name : awayTeam.name;
+      const domWins = Math.max(h2hHomeWins, h2hAwayWins);
+      const subWins = Math.min(h2hHomeWins, h2hAwayWins);
+      keyFactors.push(`${dominant} leads head-to-head ${domWins}-${subWins} in last ${historicalMatchups.length} meetings`);
+    }
   }
-  
-  keyFactors.push(`${homeTeam.name} has home court/field advantage`);
+
+  // Home advantage — always include but with actual point value
+  keyFactors.push(`${homeTeam.name} at home (+${homeAnalytics.homeAdvantage.toFixed(1)} pts field advantage, Elo ${homeEloVal.toFixed(0)} vs away Elo ${awayEloVal.toFixed(0)})`);
 
   // Market comparison
   let marketComparison: AnalyticsResult["marketComparison"] | undefined;

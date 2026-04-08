@@ -2701,7 +2701,23 @@ Respond in this exact JSON format:
     }
     
     responseText = jsonMatch[0];
-    
+
+    // Pre-process: convert backtick-delimited string values to proper JSON strings.
+    // Groq sometimes emits: "fullAnalysis": `...multiline...` instead of valid JSON strings.
+    const convertBacktickStrings = (text: string): string => {
+      return text.replace(/"(\w+)":\s*`([\s\S]*?)`/g, (_m, key, content) => {
+        const escaped = content
+          .replace(/\\/g, '\\\\')
+          .replace(/"/g, '\\"')
+          .replace(/\r\n/g, '\\n')
+          .replace(/\n/g, '\\n')
+          .replace(/\r/g, '\\n')
+          .replace(/\t/g, '\\t');
+        return `"${key}": "${escaped}"`;
+      });
+    };
+    responseText = convertBacktickStrings(responseText);
+
     // Robust JSON parsing that handles control characters and malformed strings
     // Strategy: Normalize control characters BEFORE attempting to parse
     const normalizeJsonString = (json: string): string => {
