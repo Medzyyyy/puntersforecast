@@ -875,18 +875,24 @@ export default function Admin() {
                     <div className="flex items-end gap-1" style={{ height: `${BAR_MAX_PX + 32}px` }}>
                       {days.map(({ date, count }) => {
                         const barPx = Math.max(Math.round((count / max) * BAR_MAX_PX), 3);
+                        const isSelected = selectedVisitorDate === date;
                         return (
-                          <div key={date} className="flex-1 flex flex-col items-center justify-end gap-1 group" style={{ height: `${BAR_MAX_PX + 32}px` }}>
+                          <div
+                            key={date}
+                            className="flex-1 flex flex-col items-center justify-end gap-1 group cursor-pointer"
+                            style={{ height: `${BAR_MAX_PX + 32}px` }}
+                            onClick={() => setSelectedVisitorDate(isSelected ? '' : date)}
+                            data-testid={`bar-day-${date}`}
+                          >
                             <span className="font-mono text-[8px] text-muted-foreground/60 invisible group-hover:visible leading-none">
                               {count}
                             </span>
                             <div
                               title={`${formatDate(date)}: ${count} visitors`}
-                              className="w-full bg-muted-foreground/40 hover:bg-muted-foreground/70 transition-colors cursor-default"
+                              className={`w-full transition-colors ${isSelected ? 'bg-foreground/70' : 'bg-muted-foreground/40 hover:bg-muted-foreground/70'}`}
                               style={{ height: `${barPx}px` }}
-                              data-testid={`bar-day-${date}`}
                             />
-                            <span className="font-mono text-[8px] text-muted-foreground leading-none mt-1 whitespace-nowrap">
+                            <span className={`font-mono text-[8px] leading-none mt-1 whitespace-nowrap ${isSelected ? 'text-foreground font-bold' : 'text-muted-foreground'}`}>
                               {formatDate(date)}
                             </span>
                           </div>
