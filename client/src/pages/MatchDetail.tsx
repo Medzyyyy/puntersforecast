@@ -1004,21 +1004,22 @@ export default function MatchDetail() {
                     </div>
                     <div className="divide-y divide-border">
                       {factors.map((factor, i) => (
-                        <div key={i} className="px-4 py-2.5 grid grid-cols-[1fr_auto_1fr] items-start gap-x-3" data-testid={`text-bullet-${i}`}>
-                          {/* Away (left) */}
-                          <span className="font-mono text-xs leading-relaxed text-right">
-                            {factor.side === 'away' && colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)}
-                          </span>
-                          {/* Label (centre) */}
-                          <span className="font-mono text-[9px] font-bold text-muted-foreground/50 shrink-0 tracking-widest leading-tight text-center pt-px">
-                            {factor.label}
-                          </span>
-                          {/* Home (right) */}
-                          <span className="font-mono text-xs leading-relaxed">
-                            {factor.side === 'home'
-                              ? colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)
-                              : factor.side === 'neutral' && colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)}
-                          </span>
+                        <div key={i} className="px-4 py-2.5 flex items-start gap-3" data-testid={`text-bullet-${i}`}>
+                          {/* Side dot */}
+                          <div className={`mt-1.5 w-1.5 h-1.5 shrink-0 rounded-full ${
+                            factor.side === 'home' ? 'bg-team-home' :
+                            factor.side === 'away' ? 'bg-team-away' :
+                            'bg-muted-foreground/40'
+                          }`} />
+                          {/* Label + detail */}
+                          <div className="flex-1 min-w-0">
+                            <div className="font-mono text-[9px] font-bold text-muted-foreground/50 tracking-widest mb-0.5">
+                              {factor.label}
+                            </div>
+                            <div className="font-mono text-xs leading-relaxed">
+                              {colorizeTeamMentions(factor.detail, match.homeTeam, match.awayTeam)}
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
