@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, messages, matches, staffMatchIntel, playerImpactJobs } from "@shared/schema";
+import { users, messages, matches, playerImpactJobs } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
@@ -873,83 +873,6 @@ export async function nightlyMultiplierFreeze() {
   }
 }
 
-/**
- * Daily midnight UTC job:
- * - Auto-creates PENDING staff_match_intel rows for upcoming SCHEDULED matches (next 72h)
- *   that don't already have an intel entry.
- * - Auto-expires (deletes) intel rows whose match has already started (past matches).
- */
-async function staffIntelDailyMaintenance() {
-  console.log("[CRON] Running staff intel daily maintenance");
-
-  try {
-    const now = new Date();
-    const windowEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7-day window
-
-    // 1. Find upcoming scheduled matches without existing intel entries
-    const upcomingMatches = await db
-      .select({ id: matches.id, sport: matches.sport })
-      .from(matches)
-      .where(
-        and(
-          gte(matches.startTime, now),
-          lte(matches.startTime, windowEnd),
-          eq(matches.status, "SCHEDULED"),
-          sql`NOT EXISTS (SELECT 1 FROM staff_match_intel smi WHERE smi.match_id = matches.id)`
-        )
-      );
-
-    if (upcomingMatches.length > 0) {
-      for (const match of upcomingMatches) {
-        try {
-          await db
-            .insert(staffMatchIntel)
-            .values({
-              matchId: match.id,
-              sport: match.sport as "NBA" | "EPL" | "NFL" | "MLB" | "AFL",
-              submittedBy: null,
-              homeInjuries: [],
-              awayInjuries: [],
-              homeLineup: [],
-              awayLineup: [],
-              status: "pending",
-            })
-            .onConflictDoNothing();
-        } catch (e: any) {
-          // Ignore unique constraint violations (already exists), but warn on other errors
-          if (!e?.message?.includes("unique") && !e?.message?.includes("duplicate")) {
-            console.warn(`[CRON] Staff intel: failed to insert pending row for match ${match.id}:`, e?.message);
-          }
-        }
-      }
-      console.log(`[CRON] Staff intel: auto-created entries for ${upcomingMatches.length} upcoming matches`);
-    }
-
-    // 2. Mark stale pending intel entries as 'expired' (match start time is now in the past)
-    // Preserves lifecycle history instead of deleting records.
-    const expired = await db
-      .update(staffMatchIntel)
-      .set({ status: "expired", updatedAt: now })
-      .where(
-        and(
-          eq(staffMatchIntel.status, "pending"),
-          sql`EXISTS (
-            SELECT 1 FROM matches m
-            WHERE m.id = staff_match_intel.match_id
-            AND m.start_time < ${now}
-          )`
-        )
-      )
-      .returning({ id: staffMatchIntel.id });
-
-    if (expired.length > 0) {
-      console.log(`[CRON] Staff intel: marked ${expired.length} pending entries as expired`);
-    }
-  } catch (error) {
-    console.error("[CRON] Error in staff intel daily maintenance:", error);
-  }
-}
-
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1028,10 +951,6 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: Phase 1/2 multiplier freeze daily at 00:05 ET");
 
-  cron.schedule("0 0 * * *", staffIntelDailyMaintenance, {
-    timezone: "UTC",
-  });
-  console.log("[CRON] Scheduled: Staff intel daily maintenance at 00:00 UTC");
 
   console.log("[CRON] All cron jobs initialized successfully");
 
