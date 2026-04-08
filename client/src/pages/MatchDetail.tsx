@@ -199,7 +199,7 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
       <div className="w-1/2 mx-auto h-3 flex">
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className="absolute inset-y-0 right-0 h-full bg-sky-500 transition-all"
+            className="absolute inset-y-0 right-0 h-full bg-team-away transition-all"
             style={{ width: `${awayPct}%` }}
             data-testid="split-bar-away"
           />
@@ -207,7 +207,7 @@ function SplitBar({ homeValue, awayValue, homeLabel, awayLabel, independent = fa
         <div className="w-px h-full flex-shrink-0 bg-border z-10" />
         <div className="relative w-1/2 h-full overflow-hidden">
           <div
-            className="absolute inset-y-0 left-0 h-full bg-amber-500 transition-all"
+            className="absolute inset-y-0 left-0 h-full bg-team-home transition-all"
             style={{ width: `${homePct}%` }}
             data-testid="split-bar-home"
           />
@@ -331,8 +331,8 @@ function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string
     const last = name.split(' ').pop();
     if (last && last !== name) terms.push({ term: last, cls });
   };
-  if (awayTeam) addTerms(awayTeam, 'text-sky-500 font-bold');
-  if (homeTeam) addTerms(homeTeam, 'text-amber-500 font-bold');
+  if (awayTeam) addTerms(awayTeam, 'text-team-away font-bold');
+  if (homeTeam) addTerms(homeTeam, 'text-team-home font-bold');
   terms.sort((a, b) => b.term.length - a.term.length);
   const escaped = terms.map(t => t.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'gi'));
@@ -491,13 +491,13 @@ function PlayerChip({ player, side }: { player: KeyPlayer; side: 'home' | 'away'
   const isOut = player.status === 'OUT';
   const isDoubtful = player.status === 'DOUBTFUL';
   const isQuestionable = player.status === 'QUESTIONABLE';
-  const nameColor = side === 'home' ? 'text-amber-500' : 'text-sky-500';
+  const nameColor = side === 'home' ? 'text-team-home' : 'text-team-away';
   return (
     <div className={`border border-border p-2 space-y-1 ${isOut ? 'opacity-60' : ''}`}>
       <div className="flex items-start justify-between gap-1 flex-wrap">
         <span className={`font-mono text-xs font-black leading-tight ${nameColor}`}>{player.playerName}</span>
         {isOut && <span className="font-mono text-[9px] font-bold text-red-500 border border-red-500/60 px-1">OUT</span>}
-        {isDoubtful && <span className="font-mono text-[9px] font-bold text-amber-500 border border-amber-500/60 px-1">DOUBT</span>}
+        {isDoubtful && <span className="font-mono text-[9px] font-bold text-team-home border border-team-home/60 px-1">DOUBT</span>}
         {isQuestionable && <span className="font-mono text-[9px] text-muted-foreground border border-border px-1">?</span>}
       </div>
       <div className="flex items-center gap-2">
@@ -508,7 +508,7 @@ function PlayerChip({ player, side }: { player: KeyPlayer; side: 'home' | 'away'
               {Array.from({ length: 10 }).map((_, i) => (
                 <div
                   key={i}
-                  className={`w-1.5 h-1.5 ${i < Math.round(player.rating!) ? (side === 'home' ? 'bg-amber-500' : 'bg-sky-500') : 'bg-muted'}`}
+                  className={`w-1.5 h-1.5 ${i < Math.round(player.rating!) ? (side === 'home' ? 'bg-team-home' : 'bg-team-away') : 'bg-muted'}`}
                 />
               ))}
             </div>
@@ -830,19 +830,19 @@ export default function MatchDetail() {
           <div className="space-y-1" data-testid="match-header">
             {(isLive || isFinal) && match.scoreHome !== null && match.scoreAway !== null ? (
               <div className="flex items-baseline gap-4 flex-wrap">
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-sky-500" data-testid="text-away-team">{match.awayTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-team-away" data-testid="text-away-team">{match.awayTeam}</span>
                 <span className="font-mono font-black text-3xl sm:text-4xl tabular-nums" data-testid="text-score">
                   {match.scoreAway}
                   <span className="text-muted-foreground/40 mx-1">–</span>
                   {match.scoreHome}
                 </span>
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-amber-500" data-testid="text-home-team">{match.homeTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-team-home" data-testid="text-home-team">{match.homeTeam}</span>
               </div>
             ) : (
               <div className="flex items-baseline gap-4 flex-wrap">
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-sky-500" data-testid="text-away-team">{match.awayTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-team-away" data-testid="text-away-team">{match.awayTeam}</span>
                 <span className="font-mono text-sm text-muted-foreground/40 tracking-widest">VS</span>
-                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-amber-500" data-testid="text-home-team">{match.homeTeam}</span>
+                <span className="font-mono font-black text-3xl sm:text-4xl leading-none text-team-home" data-testid="text-home-team">{match.homeTeam}</span>
               </div>
             )}
             <div className="font-mono text-[10px] text-muted-foreground">
@@ -892,7 +892,7 @@ export default function MatchDetail() {
                 <div className="flex-1">
                   <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
                   <div
-                    className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-amber-500' : pickSide === 'away' ? 'text-sky-500' : 'text-foreground'}`}
+                    className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-team-home' : pickSide === 'away' ? 'text-team-away' : 'text-foreground'}`}
                     data-testid="text-machine-pick"
                   >
                     {machinePickLabel}
@@ -928,12 +928,12 @@ export default function MatchDetail() {
                 <div className="divide-y divide-border">
                   {(edgeParts && edgeParts.length > 0 ? edgeParts : [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }]).map((part, i) => {
                     const sideColor =
-                      part.side === 'home' ? 'text-amber-500' :
-                      part.side === 'away' ? 'text-sky-500' :
+                      part.side === 'home' ? 'text-team-home' :
+                      part.side === 'away' ? 'text-team-away' :
                       'text-muted-foreground';
                     const sideDot =
-                      part.side === 'home' ? 'bg-amber-500' :
-                      part.side === 'away' ? 'bg-sky-500' :
+                      part.side === 'home' ? 'bg-team-home' :
+                      part.side === 'away' ? 'bg-team-away' :
                       'bg-muted-foreground/40';
                     return (
                       <div key={i} className="px-4 py-3 flex items-start gap-3">
@@ -971,7 +971,7 @@ export default function MatchDetail() {
                   </div>
                   <div className="p-4 grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <div className="font-mono text-[9px] text-sky-500 tracking-widest mb-1">{match.awayTeam.toUpperCase()}</div>
+                      <div className="font-mono text-[9px] text-team-away tracking-widest mb-1">{match.awayTeam.toUpperCase()}</div>
                       {(keyPlayers?.away ?? []).map((p, i) => (
                         <PlayerChip key={i} player={p} side="away" />
                       ))}
@@ -980,7 +980,7 @@ export default function MatchDetail() {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <div className="font-mono text-[9px] text-amber-500 tracking-widest mb-1">{match.homeTeam.toUpperCase()}</div>
+                      <div className="font-mono text-[9px] text-team-home tracking-widest mb-1">{match.homeTeam.toUpperCase()}</div>
                       {(keyPlayers?.home ?? []).map((p, i) => (
                         <PlayerChip key={i} player={p} side="home" />
                       ))}
@@ -1040,7 +1040,7 @@ export default function MatchDetail() {
               <div className="p-4">
                 <div className="flex items-end justify-between mb-3">
                   <div>
-                    <div className="font-mono font-black text-3xl text-sky-500" data-testid="text-agree-pct">{community.agreePercent}%</div>
+                    <div className="font-mono font-black text-3xl text-team-away" data-testid="text-agree-pct">{community.agreePercent}%</div>
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">WITH THE MACHINE</div>
                   </div>
                   <div className="text-right">
@@ -1052,7 +1052,7 @@ export default function MatchDetail() {
                   {/* Left half — agree fills from centre outward */}
                   <div className="relative w-1/2 h-full overflow-hidden">
                     <div
-                      className="absolute inset-y-0 right-0 bg-sky-500 transition-all"
+                      className="absolute inset-y-0 right-0 bg-team-away transition-all"
                       style={{ width: `${community.agreePercent}%` }}
                       data-testid="consensus-agree-bar"
                     />
@@ -1101,9 +1101,9 @@ export default function MatchDetail() {
             <div className="p-4 space-y-5">
 
               <div className="flex justify-between items-center">
-                <span className="font-mono font-black text-sm text-sky-500" data-testid="text-comparison-away">{match.awayTeam}</span>
+                <span className="font-mono font-black text-sm text-team-away" data-testid="text-comparison-away">{match.awayTeam}</span>
                 <span className="font-mono text-[9px] text-muted-foreground/50 tracking-widest">VS</span>
-                <span className="font-mono font-black text-sm text-amber-500" data-testid="text-comparison-home">{match.homeTeam}</span>
+                <span className="font-mono font-black text-sm text-team-home" data-testid="text-comparison-home">{match.homeTeam}</span>
               </div>
 
               {(comparison.home.eloRating || comparison.away.eloRating) && (
@@ -1227,7 +1227,7 @@ export default function MatchDetail() {
               <div className="p-4">
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-border">
                   <div className="text-center">
-                    <div className="font-mono text-3xl font-black text-sky-500" data-testid="h2h-away-wins">{headToHead.awayWins}</div>
+                    <div className="font-mono text-3xl font-black text-team-away" data-testid="h2h-away-wins">{headToHead.awayWins}</div>
                     <div className="font-mono text-[9px] text-muted-foreground uppercase">{match.awayTeam.split(' ').pop()}</div>
                   </div>
                   {headToHead.draws > 0 && (
@@ -1237,7 +1237,7 @@ export default function MatchDetail() {
                     </div>
                   )}
                   <div className="text-center">
-                    <div className="font-mono text-3xl font-black text-amber-500" data-testid="h2h-home-wins">{headToHead.homeWins}</div>
+                    <div className="font-mono text-3xl font-black text-team-home" data-testid="h2h-home-wins">{headToHead.homeWins}</div>
                     <div className="font-mono text-[9px] text-muted-foreground uppercase">{match.homeTeam.split(' ').pop()}</div>
                   </div>
                 </div>
@@ -1248,7 +1248,7 @@ export default function MatchDetail() {
                       (winnerName.split(' ').pop()?.toLowerCase() === match.awayTeam.split(' ').pop()?.toLowerCase());
                     const isHomeWin = !isAwayWin && (winnerName === match.homeTeam ||
                       (winnerName.split(' ').pop()?.toLowerCase() === match.homeTeam.split(' ').pop()?.toLowerCase()));
-                    const winnerColour = isAwayWin ? 'text-sky-500' : isHomeWin ? 'text-amber-500' : 'text-muted-foreground';
+                    const winnerColour = isAwayWin ? 'text-team-away' : isHomeWin ? 'text-team-home' : 'text-muted-foreground';
                     return (
                       <div
                         key={i}
@@ -1259,11 +1259,11 @@ export default function MatchDetail() {
                           {format(new Date(m.date), 'MMM d')}
                         </span>
                         <span className="font-mono text-xs flex-1 text-center">
-                          <span className={isAwayWin ? 'font-black text-sky-500' : 'text-muted-foreground'}>
+                          <span className={isAwayWin ? 'font-black text-team-away' : 'text-muted-foreground'}>
                             {m.awayTeam?.split(' ').pop()} {m.awayScore}
                           </span>
                           <span className="text-muted-foreground/40"> – </span>
-                          <span className={isHomeWin ? 'font-black text-amber-500' : 'text-muted-foreground'}>
+                          <span className={isHomeWin ? 'font-black text-team-home' : 'text-muted-foreground'}>
                             {m.homeScore} {m.homeTeam?.split(' ').pop()}
                           </span>
                         </span>
@@ -1590,11 +1590,11 @@ export default function MatchDetail() {
                       <div className="space-y-2">
                         <div>
                           <div className="flex justify-between mb-1">
-                            <span className="font-mono text-xs font-bold text-sky-500" data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
+                            <span className="font-mono text-xs font-bold text-team-away" data-testid="afl-h2h-away-wins">{aflEnrichment.h2h.awayWins}W</span>
                             <span className="font-mono text-[9px] text-muted-foreground tracking-widest">
                               H2H WINS{aflEnrichment.h2h.draws > 0 ? ` · ${aflEnrichment.h2h.draws}D` : ''}
                             </span>
-                            <span className="font-mono text-xs font-bold text-amber-500" data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
+                            <span className="font-mono text-xs font-bold text-team-home" data-testid="afl-h2h-home-wins">{aflEnrichment.h2h.homeWins}W</span>
                           </div>
                           {(aflEnrichment.h2h.homeWins + aflEnrichment.h2h.awayWins) > 0 && (
                             <SplitBar homeValue={aflEnrichment.h2h.homeWins} awayValue={aflEnrichment.h2h.awayWins} homeLabel="" awayLabel="" />
@@ -1623,7 +1623,7 @@ export default function MatchDetail() {
               <div className="p-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="font-mono text-[9px] text-sky-500 tracking-widest mb-2 truncate">{match.awayTeam.toUpperCase()}</div>
+                    <div className="font-mono text-[9px] text-team-away tracking-widest mb-2 truncate">{match.awayTeam.toUpperCase()}</div>
                     {injuries.away.length === 0 ? (
                       <span className="font-mono text-xs text-muted-foreground">None reported</span>
                     ) : (
@@ -1649,7 +1649,7 @@ export default function MatchDetail() {
                     )}
                   </div>
                   <div>
-                    <div className="font-mono text-[9px] text-amber-500 tracking-widest mb-2 truncate">{match.homeTeam.toUpperCase()}</div>
+                    <div className="font-mono text-[9px] text-team-home tracking-widest mb-2 truncate">{match.homeTeam.toUpperCase()}</div>
                     {injuries.home.length === 0 ? (
                       <span className="font-mono text-xs text-muted-foreground">None reported</span>
                     ) : (
@@ -1691,7 +1691,7 @@ export default function MatchDetail() {
                   const isHot = signal.patternType === 'hot' || signal.patternType === 'home_boost' || signal.patternType === 'away_boost' || signal.patternType === 'btb_boost';
                   const isCold = signal.patternType === 'cold' || signal.patternType === 'home_decline' || signal.patternType === 'away_decline' || signal.patternType === 'btb_decline';
                   const Icon = isHot ? Flame : isCold ? Wind : Activity;
-                  const signalColor = isHot ? 'text-amber-500' : isCold ? 'text-sky-500' : 'text-muted-foreground';
+                  const signalColor = isHot ? 'text-team-home' : isCold ? 'text-team-away' : 'text-muted-foreground';
                   const pctAbs = Math.abs(signal.pctChange * 100);
                   const statLabel = signal.statType === 'points' ? 'PTS' : signal.statType === 'rebounds' ? 'REB' : signal.statType === 'assists' ? 'AST' : 'TPM';
                   return (

@@ -90,6 +90,9 @@
   --rank-sage: 270 85% 45%;
   --rank-prophet: 50 95% 50%;
   --rank-admin: 0 0% 10%;
+
+  --team-away: 184 100% 50%;
+  --team-home: 22 100% 50%;
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-sm: 0px 0px 0px 0px hsl(0 0% 0% / 0.00), 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
@@ -212,6 +215,9 @@
   --rank-sage: 270 85% 70%;
   --rank-prophet: 50 95% 65%;
   --rank-admin: 0 0% 100%;
+
+  --team-away: 184 100% 50%;
+  --team-home: 22 100% 50%;
 
   --shadow-2xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);
   --shadow-xs: 0px 0px 0px 0px hsl(0 0% 0% / 0.00);

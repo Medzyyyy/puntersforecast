@@ -81,6 +81,8 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        'team-away': "hsl(var(--team-away) / <alpha-value>)",
+        'team-home': "hsl(var(--team-home) / <alpha-value>)",
         rank: {
           rookie: "hsl(var(--rank-rookie) / <alpha-value>)",
           challenger: "hsl(var(--rank-challenger) / <alpha-value>)",

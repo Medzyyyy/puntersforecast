@@ -1841,8 +1841,8 @@ function AnalyticsContent() {
                   if (total === 0) return <div className="w-full h-2 bg-border" />;
                   return (
                     <div className="flex w-full h-2 gap-px">
-                      <div className="h-full bg-sky-500 transition-all" style={{ width: `${(a / total) * 100}%` }} />
-                      <div className="h-full bg-amber-500 transition-all" style={{ width: `${(b / total) * 100}%` }} />
+                      <div className="h-full bg-team-away transition-all" style={{ width: `${(a / total) * 100}%` }} />
+                      <div className="h-full bg-team-home transition-all" style={{ width: `${(b / total) * 100}%` }} />
                     </div>
                   );
                 };
@@ -1862,9 +1862,9 @@ function AnalyticsContent() {
                 }) => (
                   <div className="py-2 border-b border-border last:border-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`font-mono text-xs font-bold text-left flex-1 ${a >= b ? 'text-sky-500' : 'text-muted-foreground'}`}>{aLabel}</span>
+                      <span className={`font-mono text-xs font-bold text-left flex-1 ${a >= b ? 'text-team-away' : 'text-muted-foreground'}`}>{aLabel}</span>
                       <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
-                      <span className={`font-mono text-xs font-bold text-right flex-1 ${b > a ? 'text-amber-500' : 'text-muted-foreground'}`}>{bLabel}</span>
+                      <span className={`font-mono text-xs font-bold text-right flex-1 ${b > a ? 'text-team-home' : 'text-muted-foreground'}`}>{bLabel}</span>
                     </div>
                     <Bar a={a} b={b} />
                   </div>
@@ -1926,12 +1926,12 @@ function AnalyticsContent() {
                     {/* ── Team header ── */}
                     <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
                       <div className="flex-1">
-                        <Link href={`/analytics/team/${encodeURIComponent(teamA)}`} className="font-mono font-bold text-sm text-sky-500 hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA}</Link>
+                        <Link href={`/analytics/team/${encodeURIComponent(teamA)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA}</Link>
                         <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamAData.league}</div>
                       </div>
                       <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">VS</span>
                       <div className="flex-1 text-right">
-                        <Link href={`/analytics/team/${encodeURIComponent(teamB)}`} className="font-mono font-bold text-sm text-amber-500 hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB}</Link>
+                        <Link href={`/analytics/team/${encodeURIComponent(teamB)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB}</Link>
                         <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamBData.league}</div>
                       </div>
                     </div>
@@ -1963,7 +1963,7 @@ function AnalyticsContent() {
                           {eloWinner === 'TIE' ? (
                             <span className="font-mono text-xs text-muted-foreground">EVENLY MATCHED</span>
                           ) : (
-                            <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-sky-500' : 'text-amber-500'}`}>
+                            <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-team-away' : 'text-team-home'}`}>
                               {eloWinner === 'A' ? teamA : teamB} +{eloDiff} ELO ADVANTAGE
                             </span>
                           )}
@@ -2028,11 +2028,11 @@ function AnalyticsContent() {
                       {h2hData && h2hData.total > 0 && (
                         <div className="space-y-2">
                           <div className="flex justify-between items-center py-1">
-                            <span className="font-mono text-sm font-bold text-sky-500" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
+                            <span className="font-mono text-sm font-bold text-team-away" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
                             <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
                               {h2hData.total} MEETINGS{h2hData.draws > 0 ? ` · ${h2hData.draws}D` : ''}
                             </span>
-                            <span className="font-mono text-sm font-bold text-amber-500" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
+                            <span className="font-mono text-sm font-bold text-team-home" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
                           </div>
                           {(h2hData.teamAWins + h2hData.teamBWins) > 0 && (
                             <Bar a={h2hData.teamAWins} b={h2hData.teamBWins} />
@@ -2045,11 +2045,11 @@ function AnalyticsContent() {
                                 <div key={i} className="flex items-center justify-between py-1.5 border-b border-border last:border-0 font-mono text-xs" data-testid={`h2h-row-${i}`}>
                                   <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
                                   <span className="flex-1 text-center">
-                                    <span className={aWon ? 'font-bold text-sky-500' : 'text-muted-foreground'}>{teamA.split(' ').pop()} {m.teamAScore}</span>
+                                    <span className={aWon ? 'font-bold text-team-away' : 'text-muted-foreground'}>{teamA.split(' ').pop()} {m.teamAScore}</span>
                                     <span className="text-muted-foreground"> – </span>
-                                    <span className={bWon ? 'font-bold text-amber-500' : 'text-muted-foreground'}>{m.teamBScore} {teamB.split(' ').pop()}</span>
+                                    <span className={bWon ? 'font-bold text-team-home' : 'text-muted-foreground'}>{m.teamBScore} {teamB.split(' ').pop()}</span>
                                   </span>
-                                  <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-sky-500' : bWon ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                                  <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-team-away' : bWon ? 'text-team-home' : 'text-muted-foreground'}`}>
                                     {aWon ? `${teamA.split(' ').pop()} W` : bWon ? `${teamB.split(' ').pop()} W` : 'DRAW'}
                                   </span>
                                 </div>
