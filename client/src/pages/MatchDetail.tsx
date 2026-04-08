@@ -1048,22 +1048,21 @@ export default function MatchDetail() {
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest">AGAINST</div>
                   </div>
                 </div>
-                <div className="w-full h-3 flex">
-                  <div className="relative w-1/2 h-full overflow-hidden">
-                    <div
-                      className="absolute inset-y-0 right-0 h-full bg-sky-500 transition-all"
-                      style={{ width: `${community.agreePercent}%` }}
-                      data-testid="consensus-agree-bar"
-                    />
-                  </div>
-                  <div className="w-px h-full bg-border shrink-0" />
-                  <div className="relative w-1/2 h-full overflow-hidden">
-                    <div
-                      className="absolute inset-y-0 left-0 h-full bg-rose-500 transition-all"
-                      style={{ width: `${community.disagreePercent}%` }}
-                      data-testid="consensus-disagree-bar"
-                    />
-                  </div>
+                <div className="relative w-full h-3 border border-border">
+                  {/* Agree: grows leftward from centre */}
+                  <div
+                    className="absolute inset-y-0 right-1/2 bg-sky-500 transition-all"
+                    style={{ width: `${community.agreePercent / 2}%` }}
+                    data-testid="consensus-agree-bar"
+                  />
+                  {/* Disagree: grows rightward from centre */}
+                  <div
+                    className="absolute inset-y-0 left-1/2 bg-rose-500 transition-all"
+                    style={{ width: `${community.disagreePercent / 2}%` }}
+                    data-testid="consensus-disagree-bar"
+                  />
+                  {/* Centre divider — hardcoded at 50%, never moves */}
+                  <div className="absolute inset-y-0 left-1/2 w-px -translate-x-px bg-border z-10" />
                 </div>
               </div>
             </div>
