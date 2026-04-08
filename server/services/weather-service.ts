@@ -249,31 +249,50 @@ export async function fetchUpcomingMatchWeather(): Promise<void> {
 }
 
 /**
- * Backfill historical weather for completed outdoor matches that have venue data.
- * Designed to run once; safe to call multiple times (skips already-filled rows).
+ * Backfill historical weather for ALL completed outdoor matches that have venue data.
+ * Designed to run once (or on-demand); safe to call multiple times (skips already-filled rows).
+ * Processes in pages of 100 to avoid memory/timeout issues.
  */
 export async function backfillHistoricalWeather(): Promise<void> {
   const OUTDOOR_LEAGUES = ["NFL", "MLB", "EPL", "AFL"];
-  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000); // last 90 days
+  const PAGE_SIZE = 100;
+  let offset = 0;
+  let totalProcessed = 0;
 
-  const historical = await db
-    .select({ id: matches.id })
-    .from(matches)
-    .where(
-      and(
-        eq(matches.status, "FINAL"),
-        gte(matches.startTime, cutoff),
-        isNull(matches.weatherTempC)
+  console.log("[WEATHER-BACKFILL] Starting full historical backfill for all outdoor FINAL matches...");
+
+  while (true) {
+    // Fetch a page of all-time FINAL outdoor matches with no weather data yet
+    const page = await db
+      .select({ id: matches.id, league: matches.league })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.status, "FINAL"),
+          isNull(matches.weatherTempC)
+        )
       )
-    )
-    .limit(200);
+      .orderBy(matches.startTime)
+      .limit(PAGE_SIZE)
+      .offset(offset);
 
-  console.log(`[WEATHER-BACKFILL] Processing ${historical.length} historical matches`);
+    const outdoorPage = page.filter(m => OUTDOOR_LEAGUES.includes(m.league ?? ""));
+    if (page.length === 0) break; // no more rows
 
-  for (const m of historical) {
-    await fetchMatchWeather(m.id);
-    await new Promise(r => setTimeout(r, 400));
+    console.log(`[WEATHER-BACKFILL] Page offset=${offset}: ${page.length} rows, ${outdoorPage.length} outdoor`);
+
+    for (const m of outdoorPage) {
+      await fetchMatchWeather(m.id);
+      // Small delay to avoid hammering the free Open-Meteo API
+      await new Promise(r => setTimeout(r, 400));
+      totalProcessed++;
+    }
+
+    if (page.length < PAGE_SIZE) break; // last page
+    offset += PAGE_SIZE;
   }
+
+  console.log(`[WEATHER-BACKFILL] Complete. Processed ${totalProcessed} outdoor matches.`);
 }
 
 // ─── Weather → score adjustment ───────────────────────────────────────────────

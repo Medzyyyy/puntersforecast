@@ -174,10 +174,17 @@ export async function seedVenues(): Promise<void> {
   console.log("[SEED-VENUES] Done.");
 }
 
-// ─── Direct execution ─────────────────────────────────────────────────────────
-seedVenues()
-  .then(() => process.exit(0))
-  .catch(err => {
-    console.error(err);
-    process.exit(1);
-  });
+// ─── Direct execution only ────────────────────────────────────────────────────
+// Guard: only run when invoked directly (npx tsx server/seed-venues.ts)
+// Never runs on import (e.g. from routes.ts admin endpoint)
+const isMainModule = process.argv[1]?.endsWith("seed-venues.ts") ||
+  process.argv[1]?.endsWith("seed-venues.js");
+
+if (isMainModule) {
+  seedVenues()
+    .then(() => process.exit(0))
+    .catch(err => {
+      console.error(err);
+      process.exit(1);
+    });
+}

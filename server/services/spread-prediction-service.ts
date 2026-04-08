@@ -1239,24 +1239,27 @@ export async function createSpreadPrediction(
       }
     }
 
-    // Apply weather adjustment to projected total for outdoor sports
+    // Apply weather adjustment to projected scores and spread for outdoor sports
     let weatherAdjustedTotal = scores.total;
     let weatherAdjustedHome = scores.homeScore;
     let weatherAdjustedAway = scores.awayScore;
+    let weatherAdjustedSpread = scores.spread;
     if (league !== "NBA") {
       try {
         const weather = (await getStoredWeather(matchId)) ?? (await fetchMatchWeather(matchId));
         if (weather && !weather.isDome) {
           weatherAdjustedTotal = applyWeatherToProjection(scores.total, weather, league);
-          // Scale individual scores proportionally so home/away sum matches adjusted total
+          // Scale individual scores and spread proportionally so home/away sum matches adjusted total
           if (scores.total > 0 && weatherAdjustedTotal !== scores.total) {
             const ratio = weatherAdjustedTotal / scores.total;
             weatherAdjustedHome = Math.round(scores.homeScore * ratio * 2) / 2;
             weatherAdjustedAway = Math.round(scores.awayScore * ratio * 2) / 2;
+            // Spread = home - away, scales with the same ratio
+            weatherAdjustedSpread = Math.round(scores.spread * ratio * 2) / 2;
           }
         }
       } catch (weatherErr) {
-        console.log(`[SPREAD-PREDICT] Weather lookup failed, using unadjusted total:`, weatherErr);
+        console.log(`[SPREAD-PREDICT] Weather lookup failed, using unadjusted scores:`, weatherErr);
       }
     }
 
@@ -1267,7 +1270,7 @@ export async function createSpreadPrediction(
         league,
         predictedHomeScore: weatherAdjustedHome,
         predictedAwayScore: weatherAdjustedAway,
-        predictedSpread: scores.spread,
+        predictedSpread: weatherAdjustedSpread,
         predictedTotal: weatherAdjustedTotal,
         spreadConfidence: scores.spreadConfidence,
         totalConfidence: scores.totalConfidence,
