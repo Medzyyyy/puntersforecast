@@ -333,6 +333,65 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
   const avgScoreFullRoster = r1(avg(fullRosterScores));
   const avgScoreKeyOut = r1(avg(keyOutScores));
 
+  // ── Weather patterns (all outdoor leagues) ─────────────────────────────────
+  let weatherPatterns: Record<string, unknown> = {};
+  if (league !== "NBA") {
+    try {
+      const wRows = await db.execute(sql`
+        SELECT
+          m.weather_precip_mm  AS "precipMm",
+          m.weather_wind_kph   AS "windKph",
+          m.weather_conditions AS "conditions",
+          m.is_dome_game       AS "isDome",
+          CASE WHEN m.home_team_id = ${teamId} THEN m.score_home ELSE m.score_away END AS "teamScore"
+        FROM matches m
+        WHERE (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+          AND m.status = 'FINAL'
+          AND m.weather_conditions IS NOT NULL
+          AND m.is_dome_game IS NOT TRUE
+      `);
+
+      const wData = wRows.rows as Array<{
+        precipMm: number | null;
+        windKph: number | null;
+        conditions: string | null;
+        isDome: boolean | null;
+        teamScore: number;
+      }>;
+
+      const rainScores: number[] = [];
+      const clearScores: number[] = [];
+      const windScores: number[] = [];
+
+      for (const w of wData) {
+        const score = w.teamScore;
+        if (w.precipMm != null && w.precipMm > 5) rainScores.push(score);
+        if (w.windKph != null && w.windKph > 25) windScores.push(score);
+        if (w.conditions === "clear") clearScores.push(score);
+      }
+
+      const avgRain = r1(avg(rainScores));
+      const avgClear = r1(avg(clearScores));
+      const avgWind = r1(avg(windScores));
+      const weatherResilience =
+        avgRain != null && avgClear != null && avgClear > 0
+          ? r1(avgRain / avgClear)
+          : null;
+
+      if (wData.length >= 3) {
+        weatherPatterns = {
+          avgScoreRain: avgRain,
+          avgScoreClear: avgClear,
+          avgScoreWind: avgWind,
+          weatherResilience,
+          weatherGamesTracked: wData.length,
+        };
+      }
+    } catch (wErr) {
+      console.warn(`[TEAM-PATTERNS] Weather pattern query failed for ${teamId}:`, wErr);
+    }
+  }
+
   // ── Sport-specific extras ──────────────────────────────────────────────────
   let sportData: Record<string, unknown> = {};
 
@@ -397,6 +456,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       cleanSheetsAway,
       bttsRate: totalGames > 0 ? Math.round((bttsCount / totalGames) * 100) : null,
       over2GoalsRate: totalGames > 0 ? Math.round((over2Count / totalGames) * 100) : null,
+      ...weatherPatterns,
     };
   } else if (league === "MLB") {
     const parkFactor = 1.0; // Default; would be overridden with venue lookup once venue stored
@@ -404,6 +464,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       runsPerGameHome: r1(avg(homeScored)),
       runsPerGameAway: r1(avg(awayScored)),
       parkFactor,
+      ...weatherPatterns,
     };
   } else if (league === "NFL") {
     const teamResult = await db
@@ -416,6 +477,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       ptsForHome: r1(avg(homeScored)),
       ptsForAway: r1(avg(awayScored)),
       isDomeTeam: NFL_DOME_TEAMS.has(teamName),
+      ...weatherPatterns,
     };
   } else if (league === "AFL") {
     sportData = {
@@ -423,6 +485,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       avgScoreAway: r1(avg(awayScored)),
       homeGames: homeScored.length,
       awayGames: awayScored.length,
+      ...weatherPatterns,
     };
   }
 

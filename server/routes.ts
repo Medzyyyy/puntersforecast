@@ -6720,6 +6720,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Seed venue geocoding data for weather integration
+  app.post('/api/admin/seed-venues', isAuthenticated, async (req: any, res) => {
+    try {
+      if (req.user?.role !== "admin") {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const { seedVenues } = await import('./seed-venues');
+      await seedVenues();
+      res.json({ success: true, message: "Venue geocoding data seeded." });
+    } catch (error) {
+      console.error("[ADMIN] Venue seed failed:", error);
+      res.status(500).json({ message: "Failed to seed venues" });
+    }
+  });
+
+  // Trigger weather backfill for historical matches
+  app.post('/api/admin/backfill-weather', isAuthenticated, async (req: any, res) => {
+    try {
+      if (req.user?.role !== "admin") {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const { backfillHistoricalWeather } = await import('./services/weather-service');
+      // Fire-and-forget; returns immediately
+      backfillHistoricalWeather().catch(err =>
+        console.error("[ADMIN] Weather backfill error:", err)
+      );
+      res.json({ success: true, message: "Weather backfill started in background." });
+    } catch (error) {
+      console.error("[ADMIN] Weather backfill failed:", error);
+      res.status(500).json({ message: "Failed to start weather backfill" });
+    }
+  });
+
   // Recalculate Elo ratings from season start
   app.post('/api/admin/recalculate-elo', isAuthenticated, async (req: any, res) => {
     try {

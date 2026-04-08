@@ -12,6 +12,7 @@ import { trainAndSaveIsotonic } from "./services/ml/calibration";
 import { trainAllModels } from "./services/ml/trainer";
 import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
 import { computeAllTeamPatterns } from "./services/team-pattern-calculator";
+import { fetchUpcomingMatchWeather, backfillHistoricalWeather } from "./services/weather-service";
 
 // Helper function to get today's date in ET timezone for gold lottery
 // Returns a normalized UTC date key based on ET's calendar date
@@ -951,6 +952,16 @@ export function initializeCronJobs() {
     }
   }, { timezone: "UTC" });
   console.log("[CRON] Scheduled: Team betting patterns daily at 4:30 AM UTC");
+
+  cron.schedule("0 6 * * *", async () => {
+    try {
+      console.log("[CRON] Running daily weather fetch for upcoming outdoor matches...");
+      await fetchUpcomingMatchWeather();
+    } catch (err) {
+      console.error("[CRON] Weather fetch failed:", err);
+    }
+  }, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Weather fetch for outdoor matches daily at 6:00 AM UTC");
 
   cron.schedule("0 5 * * *", runModelTraining, {
     timezone: "UTC",

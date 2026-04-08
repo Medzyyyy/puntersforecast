@@ -2,6 +2,7 @@ import { db } from "../db";
 import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, staffMatchIntel, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { getPatternOUPick } from "./team-pattern-calculator";
+import { fetchMatchWeather, getStoredWeather, applyWeatherToProjection } from "./weather-service";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getNBARecentMatches } from "./espn-team-stats";
 import { getESPNInjuries } from "./espn-injuries";
@@ -1238,15 +1239,36 @@ export async function createSpreadPrediction(
       }
     }
 
+    // Apply weather adjustment to projected total for outdoor sports
+    let weatherAdjustedTotal = scores.total;
+    let weatherAdjustedHome = scores.homeScore;
+    let weatherAdjustedAway = scores.awayScore;
+    if (league !== "NBA") {
+      try {
+        const weather = (await getStoredWeather(matchId)) ?? (await fetchMatchWeather(matchId));
+        if (weather && !weather.isDome) {
+          weatherAdjustedTotal = applyWeatherToProjection(scores.total, weather, league);
+          // Scale individual scores proportionally so home/away sum matches adjusted total
+          if (scores.total > 0 && weatherAdjustedTotal !== scores.total) {
+            const ratio = weatherAdjustedTotal / scores.total;
+            weatherAdjustedHome = Math.round(scores.homeScore * ratio * 2) / 2;
+            weatherAdjustedAway = Math.round(scores.awayScore * ratio * 2) / 2;
+          }
+        }
+      } catch (weatherErr) {
+        console.log(`[SPREAD-PREDICT] Weather lookup failed, using unadjusted total:`, weatherErr);
+      }
+    }
+
     const [prediction] = await db
       .insert(spreadPredictions)
       .values({
         matchId,
         league,
-        predictedHomeScore: scores.homeScore,
-        predictedAwayScore: scores.awayScore,
+        predictedHomeScore: weatherAdjustedHome,
+        predictedAwayScore: weatherAdjustedAway,
         predictedSpread: scores.spread,
-        predictedTotal: scores.total,
+        predictedTotal: weatherAdjustedTotal,
         spreadConfidence: scores.spreadConfidence,
         totalConfidence: scores.totalConfidence,
         marketTotalLine,

@@ -149,6 +149,11 @@ interface BettingPatternsData {
     avgScoreAway?: number | null;
     homeGames?: number;
     awayGames?: number;
+    avgScoreRain?: number | null;
+    avgScoreClear?: number | null;
+    avgScoreWind?: number | null;
+    weatherResilience?: number | null;
+    weatherGamesTracked?: number;
   };
 }
 
@@ -856,6 +861,45 @@ export default function TeamDetail() {
                       label="VENUE TYPE"
                       value={bettingPatternsData.sportData.isDomeTeam ? 'DOME' : 'OUTDOOR'}
                       sub={bettingPatternsData.sportData.isDomeTeam ? 'WEATHER IRRELEVANT' : 'WEATHER IMPACTS'}
+                    />
+                  </div>
+                )}
+
+                {/* Weather performance patterns (outdoor leagues only) */}
+                {bettingPatternsData.league !== 'NBA' &&
+                  bettingPatternsData.sportData &&
+                  (bettingPatternsData.sportData.avgScoreRain != null || bettingPatternsData.sportData.avgScoreClear != null) && (
+                  <div className="grid grid-cols-4 divide-x divide-border border-b border-border">
+                    <StatCell
+                      label="IN CLEAR WEATHER"
+                      value={bettingPatternsData.sportData.avgScoreClear?.toFixed(1) ?? '—'}
+                      sub="AVG SCORED"
+                      color="text-green-500"
+                    />
+                    <StatCell
+                      label="IN RAIN/WET"
+                      value={bettingPatternsData.sportData.avgScoreRain?.toFixed(1) ?? '—'}
+                      sub="AVG SCORED"
+                      color="text-red-500"
+                    />
+                    <StatCell
+                      label="IN STRONG WIND"
+                      value={bettingPatternsData.sportData.avgScoreWind?.toFixed(1) ?? '—'}
+                      sub="25+ KPH"
+                    />
+                    <StatCell
+                      label="WEATHER RESILIENCE"
+                      value={bettingPatternsData.sportData.weatherResilience != null
+                        ? bettingPatternsData.sportData.weatherResilience.toFixed(2)
+                        : '—'}
+                      sub={bettingPatternsData.sportData.weatherResilience != null
+                        ? bettingPatternsData.sportData.weatherResilience >= 1.0
+                          ? 'HANDLES RAIN WELL'
+                          : 'RAIN HURTS SCORING'
+                        : 'RAIN/CLEAR RATIO'}
+                      color={bettingPatternsData.sportData.weatherResilience != null
+                        ? bettingPatternsData.sportData.weatherResilience >= 1.0 ? 'text-green-500' : 'text-red-500'
+                        : undefined}
                     />
                   </div>
                 )}

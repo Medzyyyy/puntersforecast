@@ -127,6 +127,22 @@ export const teams = pgTable("teams", {
 export type Team = typeof teams.$inferSelect;
 export type InsertTeam = typeof teams.$inferInsert;
 
+// Venue geocoding — used to fetch weather for outdoor matches
+export const venueLocations = pgTable("venue_locations", {
+  id: serial("id").primaryKey(),
+  venueName: varchar("venue_name").notNull().unique(),
+  league: varchar("league").notNull(),
+  latitude: real("latitude").notNull(),
+  longitude: real("longitude").notNull(),
+  isDome: boolean("is_dome").default(false),
+  altitudeM: integer("altitude_m").default(0),
+  parkFactor: real("park_factor").default(1.0),
+});
+
+export const insertVenueLocationSchema = createInsertSchema(venueLocations).omit({ id: true });
+export type InsertVenueLocation = z.infer<typeof insertVenueLocationSchema>;
+export type VenueLocation = typeof venueLocations.$inferSelect;
+
 // Matches table
 export const matches = pgTable("matches", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -145,6 +161,13 @@ export const matches = pgTable("matches", {
   feedUrl: varchar("feed_url"),
   roomThreadId: varchar("room_thread_id"),
   venue: varchar("venue"), // Stadium/venue name (from ESPN/API response)
+  // Weather data — populated for outdoor sports (NFL/MLB/EPL/AFL) at prediction time
+  weatherTempC: real("weather_temp_c"),
+  weatherPrecipMm: real("weather_precip_mm"),
+  weatherWindKph: real("weather_wind_kph"),
+  weatherWindDir: integer("weather_wind_dir"),
+  weatherConditions: varchar("weather_conditions"), // 'clear' | 'rain' | 'snow' | 'windy' | 'cold'
+  isDomeGame: boolean("is_dome_game"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_matches_home_team").on(table.homeTeamId),
