@@ -43,18 +43,15 @@ function resultSequence(results: string[] | null | undefined): string {
 
 // ── Team scoring profile block ────────────────────────────────────────────────
 
-async function buildScoringProfileBlock(
+type TeamPattern = typeof teamBettingPatterns.$inferSelect;
+
+function buildScoringProfileBlock(
   team: Team,
   isHome: boolean,
   actualScore: number,
   actualAllowed: number,
-): Promise<string> {
-  const [pattern] = await db
-    .select()
-    .from(teamBettingPatterns)
-    .where(eq(teamBettingPatterns.teamId, team.id))
-    .limit(1);
-
+  pattern: TeamPattern | undefined,
+): string {
   if (!pattern) return "";
 
   const venue = isHome ? "home" : "away";
@@ -187,11 +184,11 @@ async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): P
     const topHome = homePlayers
       .filter(p => p.points != null)
       .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
-      .slice(0, 4);
+      .slice(0, 3);
     const topAway = awayPlayers
       .filter(p => p.points != null)
       .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
-      .slice(0, 4);
+      .slice(0, 3);
 
     // Also flag extreme +/- players
     const extremePM = players
@@ -271,7 +268,7 @@ function buildWeatherBlock(
   const isWindy = wind != null && wind > 20;
   const isCold = temp != null && temp < 5;
 
-  if (!isRainy && !isWindy && !isCold && !cond) return "";
+  if (!isRainy && !isWindy && !isCold) return "";
 
   let block = "\nWEATHER CONTEXT:";
   if (cond) block += `\n  Conditions: ${cond.charAt(0).toUpperCase() + cond.slice(1)}`;
@@ -308,27 +305,25 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
   const sportName = match.league as "NBA" | "EPL" | "NFL" | "MLB";
   const gameDate = match.startTime.toISOString().split("T")[0];
 
-  // Fetch all data in parallel
-  const [injuryData, gameRecaps, homeScoringBlock, awayScoringBlock, playerBlock] = await Promise.all([
+  // Fetch all data in parallel — patterns fetched once and reused for scoring blocks + weather
+  const [injuryData, gameRecaps, homePatternRows, awayPatternRows, playerBlock] = await Promise.all([
     match.league === "NBA" ? getNBAInjuries(match.startTime) : Promise.resolve([]),
     searchGameRecap(homeTeamName, awayTeamName, sportName, gameDate),
-    buildScoringProfileBlock(homeTeam, true, match.scoreHome ?? 0, match.scoreAway ?? 0),
-    buildScoringProfileBlock(awayTeam, false, match.scoreAway ?? 0, match.scoreHome ?? 0),
+    db.select().from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, homeTeam.id)).limit(1),
+    db.select().from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, awayTeam.id)).limit(1),
     buildPlayerBlock(match, homeTeam, awayTeam),
   ]);
 
-  // Fetch home/away avg scored for weather block (already queried above but extract from block isn't clean — re-query quickly)
-  const [homePattern, awayPattern] = await Promise.all([
-    db.select({ avgScoredHome: teamBettingPatterns.avgScoredHome })
-      .from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, homeTeam.id)).limit(1),
-    db.select({ avgScoredAway: teamBettingPatterns.avgScoredAway })
-      .from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, awayTeam.id)).limit(1),
-  ]);
+  const homePattern = homePatternRows[0];
+  const awayPattern = awayPatternRows[0];
+
+  const homeScoringBlock = buildScoringProfileBlock(homeTeam, true, match.scoreHome ?? 0, match.scoreAway ?? 0, homePattern);
+  const awayScoringBlock = buildScoringProfileBlock(awayTeam, false, match.scoreAway ?? 0, match.scoreHome ?? 0, awayPattern);
 
   const weatherBlock = buildWeatherBlock(
     match,
-    homePattern[0]?.avgScoredHome ?? null,
-    awayPattern[0]?.avgScoredAway ?? null,
+    homePattern?.avgScoredHome ?? null,
+    awayPattern?.avgScoredAway ?? null,
   );
 
   const actualWinnerName = actualWinner === "HOME" ? homeTeamName : actualWinner === "AWAY" ? awayTeamName : "DRAW";
