@@ -180,7 +180,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
         const existing = res.getHeader('Set-Cookie');
         const isSecure = process.env.NODE_ENV === 'production';
-        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax${isSecure ? '; Secure' : ''}`;
+        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${isSecure ? '; Secure' : ''}`;
         res.setHeader('Set-Cookie', existing
           ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
           : newCookie);
