@@ -999,7 +999,7 @@ export function initializeCronJobs() {
       const { buildEloFromMatches } = await import("./services/ml/elo-engine");
       const { pool } = await import("./db");
 
-      const SPORTS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+      const SPORTS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
       for (const sport of SPORTS) {
         const { rows } = await pool.query<{ cnt: string }>(
           `SELECT COUNT(ted.id) AS cnt

@@ -253,6 +253,133 @@ async function getAFLTeamPlayers(teamName: string): Promise<PlayerProfileEntry[]
   }
 }
 
+// ── Soccer position map (shared across EPL / La Liga / Bundesliga / UCL / MLS) ─
+
+const SOCCER_POS: PosMap = {
+  F: [8, 'FORWARD'], ST: [8, 'STRIKER'], CF: [8, 'STRIKER'],
+  SS: [8, 'SECOND STRIKER'], FW: [8, 'FORWARD'],
+  AM: [8, 'ATTACKING MID'], CAM: [8, 'ATTACKING MID'],
+  MF: [6, 'MIDFIELDER'], CM: [6, 'MIDFIELDER'],
+  DM: [5, 'DEFENSIVE MID'], CDM: [5, 'DEFENSIVE MID'],
+  LM: [6, 'MIDFIELDER'], RM: [6, 'MIDFIELDER'],
+  LW: [6, 'WINGER'], RW: [6, 'WINGER'], WF: [6, 'WINGER'], W: [6, 'WINGER'],
+  DF: [4, 'DEFENDER'], CB: [4, 'CENTRE-BACK'],
+  LB: [4, 'FULLBACK'], RB: [4, 'FULLBACK'],
+  LWB: [4, 'WING-BACK'], RWB: [4, 'WING-BACK'],
+  GK: [3, 'GOALKEEPER'], G: [3, 'GOALKEEPER'],
+};
+
+// ESPN soccer league slugs for the premium soccer leagues
+const SOCCER_LEAGUE_SLUGS: Record<string, string> = {
+  LA_LIGA: 'esp.1',
+  BUNDESLIGA: 'ger.1',
+  UCL: 'uefa.champions',
+  MLS: 'usa.1',
+  EPL: 'eng.1',
+};
+
+// ── Generic ESPN Soccer (La Liga / Bundesliga / UCL / MLS) ──────────────────
+
+async function getESPNSoccerTeamPlayers(teamName: string, leagueSlug: string): Promise<PlayerProfileEntry[]> {
+  // Step 1: find team ESPN ID by searching all teams for this league
+  const teamsData = await safeFetch(
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/teams`
+  );
+  const allTeams: Array<{ id: string; displayName: string; name: string; shortDisplayName: string }> =
+    (teamsData?.sports?.[0]?.leagues?.[0]?.teams ?? []).map((t: { team: { id: string; displayName: string; name: string; shortDisplayName: string } }) => t.team);
+
+  const nameLower = teamName.toLowerCase();
+  const found = allTeams.find(t =>
+    t.displayName?.toLowerCase() === nameLower ||
+    t.name?.toLowerCase() === nameLower ||
+    t.shortDisplayName?.toLowerCase() === nameLower ||
+    t.displayName?.toLowerCase().includes(nameLower) ||
+    nameLower.includes(t.displayName?.toLowerCase() ?? '')
+  );
+  if (!found) return [];
+
+  // Step 2: fetch roster for found team
+  const rosterData = await safeFetch(
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/teams/${found.id}/roster`
+  );
+  const all: Array<{ displayName?: string; fullName?: string; position?: { abbreviation?: string; name?: string } }> =
+    (rosterData?.athletes ?? []).flatMap((g: { items?: unknown[]; displayName?: string }) => g.items ?? [g]).filter(Boolean);
+  if (all.length === 0) return [];
+
+  return all
+    .filter(p => p?.displayName || p?.fullName)
+    .map(p => {
+      const name = p.displayName ?? p.fullName ?? '';
+      const pos = p.position?.abbreviation ?? p.position?.name ?? '';
+      const [imp, role] = posLookup(SOCCER_POS, pos, [5, pos || 'PLAYER']);
+      return {
+        playerName: name,
+        tier: toTier(imp),
+        netRating: 0,
+        projectedMinutes: 0,
+        importanceRating: imp,
+        roleTag: role,
+        status: 'ACTIVE',
+        injuryDescription: null,
+      };
+    })
+    .sort((a, b) => b.importanceRating - a.importanceRating);
+}
+
+// ── NHL ───────────────────────────────────────────────────────────────────────
+
+const NHL_POS: PosMap = {
+  C: [8, 'CENTER'], LW: [7, 'LEFT WING'], RW: [7, 'RIGHT WING'], W: [7, 'WINGER'],
+  D: [6, 'DEFENSEMAN'], LD: [6, 'DEFENSEMAN'], RD: [6, 'DEFENSEMAN'],
+  G: [5, 'GOALIE'], GK: [5, 'GOALIE'],
+  F: [7, 'FORWARD'],
+};
+
+async function getNHLTeamPlayers(teamName: string): Promise<PlayerProfileEntry[]> {
+  // Look up NHL team ESPN ID dynamically
+  const teamsData = await safeFetch(
+    'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams'
+  );
+  const allTeams: Array<{ id: string; displayName: string; name: string; shortDisplayName: string }> =
+    (teamsData?.sports?.[0]?.leagues?.[0]?.teams ?? []).map((t: { team: { id: string; displayName: string; name: string; shortDisplayName: string } }) => t.team);
+
+  const nameLower = teamName.toLowerCase();
+  const found = allTeams.find(t =>
+    t.displayName?.toLowerCase() === nameLower ||
+    t.name?.toLowerCase() === nameLower ||
+    t.shortDisplayName?.toLowerCase() === nameLower ||
+    t.displayName?.toLowerCase().includes(nameLower) ||
+    nameLower.includes(t.displayName?.toLowerCase() ?? '')
+  );
+  if (!found) return [];
+
+  const rosterData = await safeFetch(
+    `https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams/${found.id}/roster`
+  );
+  const all: Array<{ displayName?: string; fullName?: string; position?: { abbreviation?: string; name?: string } }> =
+    (rosterData?.athletes ?? []).flatMap((g: { items?: unknown[]; displayName?: string }) => g.items ?? [g]).filter(Boolean);
+  if (all.length === 0) return [];
+
+  return all
+    .filter(p => p?.displayName || p?.fullName)
+    .map(p => {
+      const name = p.displayName ?? p.fullName ?? '';
+      const pos = p.position?.abbreviation ?? p.position?.name ?? '';
+      const [imp, role] = posLookup(NHL_POS, pos, [5, pos || 'PLAYER']);
+      return {
+        playerName: name,
+        tier: toTier(imp),
+        netRating: 0,
+        projectedMinutes: 0,
+        importanceRating: imp,
+        roleTag: role,
+        status: 'ACTIVE',
+        injuryDescription: null,
+      };
+    })
+    .sort((a, b) => b.importanceRating - a.importanceRating);
+}
+
 // ── Unified entry point ───────────────────────────────────────────────────────
 
 export async function getTeamPlayersForProfile(
@@ -266,6 +393,10 @@ export async function getTeamPlayersForProfile(
     else if (league === 'NFL') players = await getNFLTeamPlayers(teamName);
     else if (league === 'MLB') players = await getMLBTeamPlayers(teamName);
     else if (league === 'AFL') players = await getAFLTeamPlayers(teamName);
+    else if (league === 'NHL') players = await getNHLTeamPlayers(teamName);
+    else if (SOCCER_LEAGUE_SLUGS[league]) {
+      players = await getESPNSoccerTeamPlayers(teamName, SOCCER_LEAGUE_SLUGS[league]);
+    }
 
     return {
       hasData: players.length > 0,
