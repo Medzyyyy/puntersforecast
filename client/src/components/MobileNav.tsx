@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 const MOBILE_NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home, testId: "mobile-nav-home" },
   { href: "/analytics", label: "Intel", icon: BarChart3, testId: "mobile-nav-analytics" },
-  { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "mobile-nav-leaderboards" },
-  { href: "/socials", label: "Social", icon: Users, testId: "mobile-nav-socials" },
+  { href: "/leaderboards", label: "Machine", icon: Trophy, testId: "mobile-nav-leaderboards" },
+  { href: "/socials", label: "Community", icon: Users, testId: "mobile-nav-community" },
 ];
 
 export function MobileNav() {

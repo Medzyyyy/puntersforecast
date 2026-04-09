@@ -639,8 +639,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const activeLeaguesUser = activeLeaguesUserId ? await storage.getUser(activeLeaguesUserId) : null;
       const activeLeaguesCanPremium = canAccessPremiumLeagues(activeLeaguesUser);
 
+      // 48-hour window, only matches that have a machine pick
+      const { isNotNull: isNotNullAL } = await import('drizzle-orm');
       const now = new Date();
-      const allActive = await storage.getActiveMatchesForHero(now);
+      const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+      const { getTableColumns } = await import('drizzle-orm');
+      const allActive = await db
+        .select(getTableColumns(matches))
+        .from(matches)
+        .innerJoin(predictions, eq(predictions.matchId, matches.id))
+        .where(
+          and(
+            eq(matches.status, 'SCHEDULED'),
+            gte(matches.startTime, now),
+            lte(matches.startTime, windowEnd),
+            isNotNullAL(predictions.machinePick)
+          )
+        )
+        .orderBy(asc(matches.startTime));
+
       const visible = activeLeaguesCanPremium
         ? allActive
         : allActive.filter(m => !isPremiumLeague(m.league));

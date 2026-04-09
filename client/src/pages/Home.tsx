@@ -284,22 +284,30 @@ export default function Home() {
     ...visibleActiveCodes.sort((a, b) => a.localeCompare(b)),
   ];
 
-  // Restore persisted filter — only if that league is still active
+  // Initialize to saved value (or ALL). Will be validated once active leagues load.
   const [leagueFilter, setLeagueFilterState] = useState<LeagueFilter>(() => {
     try {
       const saved = localStorage.getItem(LS_FILTER_KEY);
-      if (saved && (saved === 'ALL' || activeCodes.includes(saved))) return saved;
+      if (saved) return saved;
     } catch {}
     return 'ALL';
   });
 
-  // Sync persisted filter once activeLeaguesData loads
+  // Once active leagues load, validate & restore persisted filter:
+  // - if saved league is still active, keep it
+  // - if saved league is no longer active (or invalid), fall back to ALL
+  const hasAppliedPersistedFilter = useRef(false);
   useEffect(() => {
-    if (!activeLeaguesData) return;
+    if (!activeLeaguesData || hasAppliedPersistedFilter.current) return;
+    hasAppliedPersistedFilter.current = true;
     try {
       const saved = localStorage.getItem(LS_FILTER_KEY);
-      if (saved && saved !== 'ALL' && !activeCodes.includes(saved)) {
-        // Previously saved league is no longer active — silently fall back
+      if (!saved || saved === 'ALL') return;
+      if (activeCodes.includes(saved)) {
+        // Saved league is still active — apply it
+        setLeagueFilterState(saved);
+      } else {
+        // Saved league no longer has picks — silently fall back
         setLeagueFilterState('ALL');
         localStorage.setItem(LS_FILTER_KEY, 'ALL');
       }
