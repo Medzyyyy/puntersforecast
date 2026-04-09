@@ -135,7 +135,7 @@ async function getOpponentElos(matchRows: MatchRow[]): Promise<Map<string, numbe
   const eloMap = new Map<string, number>();
 
   for (const row of matchRows) {
-    const dateStr = row.startTime.toISOString().split("T")[0];
+    const dateStr = new Date(row.startTime).toISOString().split("T")[0];
     const result = await db.execute(sql`
       SELECT elo_post FROM team_elo_daily
       WHERE team_id = ${row.oppId} AND date <= ${dateStr}
@@ -268,7 +268,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
     const prev = matchRows[i - 1];
     const curr = matchRows[i];
     const daysBetween =
-      (curr.startTime.getTime() - prev.startTime.getTime()) / 86_400_000;
+      (new Date(curr.startTime).getTime() - new Date(prev.startTime).getTime()) / 86_400_000;
     const bucket = restDayBucket(daysBetween);
     restBuckets[bucket].push(curr.teamScore);
   }
@@ -401,7 +401,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
     const b2bScores: number[] = [];
     for (let i = 1; i < matchRows.length; i++) {
       const daysBetween =
-        (matchRows[i].startTime.getTime() - matchRows[i - 1].startTime.getTime()) / 86_400_000;
+        (new Date(matchRows[i].startTime).getTime() - new Date(matchRows[i - 1].startTime).getTime()) / 86_400_000;
       if (daysBetween < 2) {
         const row = matchRows[i];
         b2bScores.push(row.teamScore);
