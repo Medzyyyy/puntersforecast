@@ -1851,7 +1851,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, homeTeamMemories, awayTeamMemories, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1886,8 +1886,6 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.externalId && (match.league === 'NBA' || match.league === 'EPL')
       ? (match.league === 'NBA' ? fetchNBAGameSummary(match.externalId) : fetchEPLGameSummary(match.externalId)) 
       : Promise.resolve(null),
-    storage.getTeamMemories(homeTeam.id, 10),
-    storage.getTeamMemories(awayTeam.id, 10),
     // NFL-specific data from ESPN schedule
     match.league === 'NFL' ? getNFLTeamStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLTeamStats(awayTeam.name) : Promise.resolve(null),
@@ -1983,13 +1981,6 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     } else {
       console.log(`[PREDICTION ENGINE] xG ${awayTeam.name}: no Understat data available`);
     }
-  }
-
-  // Log team memories
-  if (homeTeamMemories.length > 0 || awayTeamMemories.length > 0) {
-    console.log(`[PREDICTION ENGINE] 🧠 Team memories: ${homeTeam.name} (${homeTeamMemories.length} patterns), ${awayTeam.name} (${awayTeamMemories.length} patterns)`);
-  } else {
-    console.log(`[PREDICTION ENGINE] No team-specific memories available yet for this matchup`);
   }
 
   // Get team recent results - NBA and NFL use ESPN schedule API, EPL/MLB use database matches
@@ -2166,8 +2157,6 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     homeESPNInfo: espnHomeTeamInfo,
     awayESPNInfo: espnAwayTeamInfo,
     oddsData,
-    homeTeamMemories,
-    awayTeamMemories,
     projectedHomeMargin,
   });
 
@@ -2499,51 +2488,11 @@ The Machine's pick is based purely on statistical analysis above.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ` : '';
 
-  // Format team performance memories
-  const formatTeamMemories = (memories: any[], teamName: string) => {
-    if (!memories || memories.length === 0) return '';
-    
-    const strengths = memories.filter(m => m.memoryType === 'strength');
-    const weaknesses = memories.filter(m => m.memoryType === 'weakness');
-    
-    let formatted = `\n📚 ${teamName} PERFORMANCE MEMORY (Learned from Past Matches):\n`;
-    
-    if (strengths.length > 0) {
-      formatted += `\n✓ STRENGTHS DEMONSTRATED:\n`;
-      strengths.slice(0, 5).forEach(m => {
-        formatted += `  • ${m.insight} (${m.context})\n`;
-      });
-    }
-    
-    if (weaknesses.length > 0) {
-      formatted += `\n✗ WEAKNESSES EXPOSED:\n`;
-      weaknesses.slice(0, 5).forEach(m => {
-        formatted += `  • ${m.insight} (${m.context})\n`;
-      });
-    }
-    
-    return formatted;
-  };
-  
-  const teamMemoriesSection = (homeTeamMemories.length > 0 || awayTeamMemories.length > 0) ? `
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🧠 THE MACHINE'S TEAM-SPECIFIC LEARNING SYSTEM
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-The Machine has learned team-specific patterns from analyzing past matchups.
-These memories reveal ACTIONABLE strengths and weaknesses for EACH team independently.
-
-${formatTeamMemories(homeTeamMemories, homeTeam.name)}${formatTeamMemories(awayTeamMemories, awayTeam.name)}
-⚠️ CRITICAL: Apply these team-specific memories to your prediction.
-- If a team has shown a consistent weakness, factor it into your analysis
-- If a team has demonstrated a particular strength, give it proper weight
-- These patterns are extracted from actual performance, not assumptions
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-` : '';
 
   const propSignalsBlock = (propSignals && propSignals.promptBlock) ? `\n${propSignals.promptBlock}\n` : '';
 
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${propSignalsBlock}${teamMemoriesSection}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${propSignalsBlock}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}

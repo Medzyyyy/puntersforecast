@@ -5,8 +5,6 @@ import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { searchGameRecap } from "./services/brave-search-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
-import { extractTeamMemoriesFromAnalysis } from "./services/team-memory-extraction";
-import { storage } from "./storage";
 
 const groq = new OpenAI({
   apiKey: process.env.GROQ_API_KEY || "",
@@ -424,49 +422,6 @@ LENGTH: 220-280 words total.
 
     const analysis = completion.choices[0]?.message?.content?.trim() || "Analysis unavailable";
     console.log(`[POST-MORTEM] Generated analysis (${analysis.length} chars): ${analysis.substring(0, 100)}...`);
-
-    // Extract team-specific memories from the analysis (unchanged)
-    try {
-      let existingMemories: Array<{ id: string; teamId: string; category: string; insight: string; memoryType: string }> = [];
-      if (isMachineCorrect) {
-        const homeMemories = await storage.getTeamMemories(homeTeam.id);
-        const awayMemories = await storage.getTeamMemories(awayTeam.id);
-        existingMemories = [...homeMemories, ...awayMemories];
-      }
-
-      const memories = await extractTeamMemoriesFromAnalysis(
-        analysis,
-        match,
-        homeTeam,
-        awayTeam,
-        actualWinner,
-        isMachineCorrect,
-        existingMemories,
-      );
-
-      console.log(`[POST-MORTEM] Extracted ${memories.length} team-specific memories`);
-
-      for (const memory of memories) {
-        if (memory.shouldValidateExisting && memory.existingMemoryId) {
-          await storage.incrementMemoryValidation(memory.existingMemoryId, true);
-        } else {
-          await storage.createTeamPerformanceMemory({
-            teamId: memory.teamId,
-            matchId: match.id,
-            league: match.league,
-            memoryType: memory.memoryType,
-            category: memory.category,
-            insight: memory.insight,
-            context: memory.context,
-            timesValidated: 0,
-            timesInvalidated: 0,
-            lastSeenAt: new Date(),
-          });
-        }
-      }
-    } catch (learningError) {
-      console.error("[POST-MORTEM] Error extracting/storing team memories:", learningError);
-    }
 
     return analysis;
   } catch (error) {

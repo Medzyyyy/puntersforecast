@@ -2,9 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  ArrowLeft, TrendingUp, TrendingDown,
-  Shield, Zap, AlertTriangle, Clock, Home, ArrowLeftRight, Crosshair,
-  CheckCircle2, XCircle, Flame, Thermometer, Activity,
+  ArrowLeft,
+  Flame, Thermometer, Activity,
   Target, BarChart2, Percent,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -170,25 +169,6 @@ interface TeamDetailData {
     totalSampleSize: number;
     validationCount: number;
   };
-  memories: Array<{
-    id: string;
-    type: string;
-    insight: string;
-    timesValidated: number;
-    timesInvalidated: number;
-    confidenceScore: string;
-    avgOpponentStrength: string;
-    lastValidatedAt: string | null;
-    lastSeenAt: string;
-  }>;
-  validationHistory: Array<{
-    matchId: string;
-    date: string;
-    wasValidated: boolean;
-    recencyWeight: string;
-    opponentMultiplier: string;
-    finalWeight: string;
-  }>;
   recentMatches: Array<{
     matchId: string;
     date: string;
@@ -214,128 +194,6 @@ function getMatchResult(match: TeamDetailData['recentMatches'][0]): 'W' | 'L' | 
   return 'D';
 }
 
-function oppStrengthLabel(raw: string): string {
-  const val = parseFloat(raw);
-  if (isNaN(val) || val === 0) return 'All Opponents';
-  if (val >= 1650) return 'vs. Elite Opponents';
-  if (val >= 1500) return 'vs. Strong Opponents';
-  if (val >= 1350) return 'vs. Average Opponents';
-  return 'vs. Weaker Opponents';
-}
-
-type FactorType = 'defense' | 'offense' | 'injuries' | 'rest' | 'home' | 'h2h' | 'form' | 'general';
-
-const FACTOR_PATTERNS: Array<{ factor: FactorType; keywords: string[] }> = [
-  { factor: 'defense',  keywords: ['defense', 'defensive', 'defending', 'conceded', 'clean sheet', 'shutout', 'rim protection', 'perimeter defense'] },
-  { factor: 'offense',  keywords: ['offense', 'offensive', 'attack', 'attacking', 'scoring', 'firepower', 'clinical', 'finishing', 'goals', 'points', 'possession'] },
-  { factor: 'injuries', keywords: ['injur', 'absence', 'missing', 'depleted', 'roster', 'lineup', 'unavailable', 'health', 'healthy'] },
-  { factor: 'rest',     keywords: ['rest', 'fatigue', 'tired', 'exhausted', 'fresh', 'back-to-back', 'schedule', 'days off', 'recovery'] },
-  { factor: 'home',     keywords: ['home court', 'home field', 'home advantage', 'road', 'away', 'traveling', 'venue', 'home crowd', 'home'] },
-  { factor: 'h2h',      keywords: ['head-to-head', 'h2h', 'history', 'past matchups', 'previous games', 'historical', 'rivalry'] },
-  { factor: 'form',     keywords: ['form', 'momentum', 'streak', 'recent results', 'recent performance', 'run of form', 'struggling'] },
-];
-
-function detectFactor(text: string): FactorType {
-  const lower = text.toLowerCase();
-  for (const { factor, keywords } of FACTOR_PATTERNS) {
-    if (keywords.some(k => lower.includes(k))) return factor;
-  }
-  return 'general';
-}
-
-function cleanInsightText(raw: string): string {
-  let text = raw
-    .replace(/^(Under|Over)estimated\s+[^:]+:\s*/i, '')
-    .replace(/^[^:]+\s+was a critical factor in actual outcome:\s*/i, '')
-    .replace(/Factor needs more weight in analysis\.?/gi, 'This factor carried more weight than expected.')
-    .replace(/Factor was given too much weight\.?/gi, 'This factor was less decisive than expected.')
-    .trim();
-  if (text.length > 0) text = text[0].toUpperCase() + text.slice(1);
-  if (text.length > 0 && !/[.!?]$/.test(text)) text += '.';
-  return text || raw;
-}
-
-function factorMeta(factor: FactorType, league: string): { label: string; Icon: typeof Shield } {
-  const isBasket = league === 'NBA';
-  const map: Record<FactorType, { label: string; Icon: typeof Shield }> = {
-    defense:  { label: isBasket ? 'Defensive Strength' : 'Defensive Organisation', Icon: Shield },
-    offense:  { label: isBasket ? 'Offensive Output' : 'Attacking Threat', Icon: Zap },
-    injuries: { label: 'Injury Impact', Icon: AlertTriangle },
-    rest:     { label: 'Rest & Fatigue', Icon: Clock },
-    home:     { label: isBasket ? 'Home Court Edge' : 'Home Field Advantage', Icon: Home },
-    h2h:      { label: 'Head-to-Head History', Icon: ArrowLeftRight },
-    form:     { label: 'Recent Form & Momentum', Icon: TrendingUp },
-    general:  { label: 'Key Insight', Icon: Crosshair },
-  };
-  return map[factor];
-}
-
-function isTestedPattern(m: TeamDetailData['memories'][0]) {
-  return (m.timesValidated + m.timesInvalidated) > 0;
-}
-
-// ── Pattern Row ─────────────────────────────────────────────────────────────
-
-function PatternRow({
-  memory,
-  type,
-  league,
-  testId,
-  last,
-}: {
-  memory: TeamDetailData['memories'][0];
-  type: 'strength' | 'weakness';
-  league: string;
-  testId: string;
-  last: boolean;
-}) {
-  const factor = detectFactor(memory.insight);
-  const { label, Icon } = factorMeta(factor, league);
-  const cleanText = cleanInsightText(memory.insight);
-  const oppLabel = oppStrengthLabel(memory.avgOpponentStrength);
-  const total = memory.timesValidated + memory.timesInvalidated;
-  const reliabilityPct = total > 0 ? Math.round((memory.timesValidated / total) * 100) : 0;
-  const confidence = parseFloat(memory.confidenceScore) || 0;
-  const accentColor = type === 'strength' ? 'text-green-500' : 'text-red-500';
-
-  return (
-    <div
-      className={`p-4 space-y-2 ${last ? '' : 'border-b border-border'}`}
-      data-testid={testId}
-    >
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <Icon className={`w-3.5 h-3.5 shrink-0 ${accentColor}`} />
-          <span className={`font-mono text-[10px] tracking-widest font-bold ${accentColor}`}>
-            {label.toUpperCase()}
-          </span>
-        </div>
-        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-          {confidence.toFixed(0)}% RELIABLE · {oppLabel.toUpperCase()}
-        </span>
-      </div>
-      <p className="font-mono text-xs leading-relaxed text-foreground">{cleanText}</p>
-      {total > 0 && (
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-1 bg-muted overflow-hidden">
-            <div
-              className={`h-full ${reliabilityPct >= 70 ? 'bg-green-500' : reliabilityPct >= 50 ? 'bg-foreground' : 'bg-red-500'}`}
-              style={{ width: `${reliabilityPct}%` }}
-            />
-          </div>
-          <span className="font-mono text-[10px] text-muted-foreground flex items-center gap-2 shrink-0">
-            <span className="flex items-center gap-0.5 text-green-500">
-              <CheckCircle2 className="w-2.5 h-2.5" />{memory.timesValidated}W
-            </span>
-            <span className="flex items-center gap-0.5 text-red-500">
-              <XCircle className="w-2.5 h-2.5" />{memory.timesInvalidated}L
-            </span>
-          </span>
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ── Stat Cell ────────────────────────────────────────────────────────────────
 
@@ -405,17 +263,12 @@ export default function TeamDetail() {
     );
   }
 
-  const { team, memories, recentMatches } = teamData;
+  const { team, recentMatches } = teamData;
 
   const gradedMatches = recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');
   const correctCount = gradedMatches.filter(m => m.machineResult === 'CORRECT').length;
   const machineAccuracyPct = gradedMatches.length > 0 ? Math.round((correctCount / gradedMatches.length) * 100) : null;
   const last5 = recentMatches.slice(0, 5);
-
-  const testedMemories = memories.filter(isTestedPattern);
-  const untestedCount = memories.length - testedMemories.length;
-  const strengthMemories = testedMemories.filter(m => m.type === 'strength');
-  const weaknessMemories = testedMemories.filter(m => m.type === 'weakness');
 
   const injured = playerData?.hasData
     ? playerData.players.filter(p => p.status !== 'ACTIVE' && p.status !== 'active')
@@ -1154,77 +1007,7 @@ export default function TeamDetail() {
             </div>
           )}
 
-          {/* ── 05 VALIDATED PATTERNS ────────────────────── */}
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">{nextNum()}</span>
-              <h2 className="font-mono font-bold text-xl">VALIDATED PATTERNS</h2>
-            </div>
-            <p className="font-mono text-[10px] tracking-wide text-muted-foreground mb-4 ml-8">
-              Patterns The Machine has learned about {team.name} — tested across real games and ranked by reliability.
-              {untestedCount > 0 && ` (${untestedCount} pattern${untestedCount !== 1 ? 's' : ''} awaiting first game test not shown.)`}
-            </p>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Strengths */}
-              <div className="border border-border">
-                <div className="px-4 py-3 border-b border-border flex items-center gap-2">
-                  <TrendingUp className="w-3.5 h-3.5 text-green-500 shrink-0" />
-                  <span className="font-mono text-[10px] tracking-widest font-bold text-green-500">
-                    PROVEN STRENGTHS ({strengthMemories.length})
-                  </span>
-                </div>
-                {strengthMemories.length === 0 ? (
-                  <div className="p-8 text-center font-mono text-xs text-muted-foreground">
-                    No confirmed strengths yet.
-                  </div>
-                ) : (
-                  <div className="max-h-[600px] overflow-y-auto">
-                    {strengthMemories.map((memory, i) => (
-                      <PatternRow
-                        key={memory.id}
-                        memory={memory}
-                        type="strength"
-                        league={team.league}
-                        testId={`memory-strength-${memory.id}`}
-                        last={i === strengthMemories.length - 1}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Weaknesses */}
-              <div className="border border-border">
-                <div className="px-4 py-3 border-b border-border flex items-center gap-2">
-                  <TrendingDown className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                  <span className="font-mono text-[10px] tracking-widest font-bold text-red-500">
-                    KNOWN WEAKNESSES ({weaknessMemories.length})
-                  </span>
-                </div>
-                {weaknessMemories.length === 0 ? (
-                  <div className="p-8 text-center font-mono text-xs text-muted-foreground">
-                    No confirmed weaknesses yet.
-                  </div>
-                ) : (
-                  <div className="max-h-[600px] overflow-y-auto">
-                    {weaknessMemories.map((memory, i) => (
-                      <PatternRow
-                        key={memory.id}
-                        memory={memory}
-                        type="weakness"
-                        league={team.league}
-                        testId={`memory-weakness-${memory.id}`}
-                        last={i === weaknessMemories.length - 1}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* ── 06 RECENT MATCHES ────────────────────────── */}
+          {/* ── 05 RECENT MATCHES ────────────────────────── */}
           <div>
             <div className="flex items-center gap-3 mb-4">
               <span className="font-mono text-[10px] tracking-widest text-muted-foreground">{nextNum()}</span>

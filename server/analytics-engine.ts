@@ -251,7 +251,6 @@ function calculateInjuryImpactSimple(
   injuries: InjuryReport[],
   teamName: string,
   roster: string,
-  teamMemories: any[] = []
 ): number {
   if (!injuries || injuries.length === 0) return 100;
 
@@ -276,24 +275,6 @@ function calculateInjuryImpactSimple(
     }
   }
 
-  // TEAM MEMORY RESILIENCE CHECK: If team has recent offensive strength memories,
-  // they've proven they can perform well despite roster challenges
-  if (teamMemories && teamMemories.length > 0) {
-    const offensiveStrengths = teamMemories.filter(
-      (m: any) => m.memoryType === 'strength' && 
-                  (m.category === 'offense' || m.category === 'tactical')
-    );
-    
-    // Each recent offensive strength memory reduces injury impact by 10%
-    // (e.g., if calculated impact is 70, with 2 strength memories it becomes 77)
-    const resilienceBonus = Math.min(20, offensiveStrengths.length * 5);
-    
-    if (resilienceBonus > 0) {
-      impact += resilienceBonus;
-      console.log(`[ANALYTICS] Team memory resilience: ${teamName} +${resilienceBonus}% injury mitigation from ${offensiveStrengths.length} offensive strengths`);
-    }
-  }
-
   return Math.min(100, Math.max(0, impact));
 }
 
@@ -310,7 +291,6 @@ async function calculateInjuryImpactEnhanced(
   teamName: string,
   teamId: string,
   roster: string,
-  teamMemories: any[] = []
 ): Promise<number> {
   if (!injuries || injuries.length === 0) return 100;
 
@@ -350,21 +330,6 @@ async function calculateInjuryImpactEnhanced(
         }
         console.log(`  Total Impact Score: ${playerImpact.totalImpactScore.toFixed(1)}, Adjusted Rating: ${playerImpact.adjustedInjuryRating.toFixed(1)}, Final: ${impact.toFixed(0)}/100`);
 
-        // Apply team memory resilience bonus
-        if (teamMemories && teamMemories.length > 0) {
-          const offensiveStrengths = teamMemories.filter(
-            (m: any) => m.memoryType === 'strength' && 
-                        (m.category === 'offense' || m.category === 'tactical')
-          );
-          
-          const resilienceBonus = Math.min(20, offensiveStrengths.length * 5);
-          
-          if (resilienceBonus > 0) {
-            impact += resilienceBonus;
-            console.log(`[ANALYTICS-ENHANCED] ${teamName} +${resilienceBonus}% resilience from ${offensiveStrengths.length} team memories`);
-          }
-        }
-
         return Math.min(100, Math.max(0, impact));
       }
     }
@@ -374,7 +339,7 @@ async function calculateInjuryImpactEnhanced(
 
   // Fallback to simple calculation
   console.log(`[ANALYTICS-ENHANCED] Using simple injury calculation for ${teamName} (no player stats available)`);
-  return calculateInjuryImpactSimple(injuries, teamName, roster, teamMemories);
+  return calculateInjuryImpactSimple(injuries, teamName, roster);
 }
 
 /**
@@ -385,9 +350,8 @@ function calculateInjuryImpact(
   injuries: InjuryReport[],
   teamName: string,
   roster: string,
-  teamMemories: any[] = []
 ): number {
-  return calculateInjuryImpactSimple(injuries, teamName, roster, teamMemories);
+  return calculateInjuryImpactSimple(injuries, teamName, roster);
 }
 
 /**
@@ -667,8 +631,6 @@ export async function calculateWinProbability(params: {
   homeESPNInfo: ESPNTeamInfo | null;
   awayESPNInfo: ESPNTeamInfo | null;
   oddsData: any;
-  homeTeamMemories: any[];
-  awayTeamMemories: any[];
   projectedHomeMargin?: number; // Optional: from spread prediction service
 }): Promise<AnalyticsResult> {
   const {
@@ -686,8 +648,6 @@ export async function calculateWinProbability(params: {
     homeESPNInfo,
     awayESPNInfo,
     oddsData,
-    homeTeamMemories,
-    awayTeamMemories,
     projectedHomeMargin,
   } = params;
 
@@ -722,11 +682,11 @@ export async function calculateWinProbability(params: {
   // Use parallel async calls for better performance
   const [homeInjuryImpact, awayInjuryImpact] = await Promise.all([
     match.league === 'NBA' 
-      ? calculateInjuryImpactEnhanced(injuries, homeTeam.name, homeTeam.id, homeRoster, homeTeamMemories)
-      : Promise.resolve(calculateInjuryImpact(injuries, homeTeam.name, homeRoster, homeTeamMemories)),
+      ? calculateInjuryImpactEnhanced(injuries, homeTeam.name, homeTeam.id, homeRoster)
+      : Promise.resolve(calculateInjuryImpact(injuries, homeTeam.name, homeRoster)),
     match.league === 'NBA'
-      ? calculateInjuryImpactEnhanced(injuries, awayTeam.name, awayTeam.id, awayRoster, awayTeamMemories)
-      : Promise.resolve(calculateInjuryImpact(injuries, awayTeam.name, awayRoster, awayTeamMemories)),
+      ? calculateInjuryImpactEnhanced(injuries, awayTeam.name, awayTeam.id, awayRoster)
+      : Promise.resolve(calculateInjuryImpact(injuries, awayTeam.name, awayRoster)),
   ]);
   
   const homeAnalytics: TeamAnalytics = {
