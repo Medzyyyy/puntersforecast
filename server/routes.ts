@@ -2401,13 +2401,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           league: matches.league,
           isMachineCorrect: grading.isMachineCorrect,
           userChoice: picks.choice,
-          gradedAt: grading.gradedAt,
+          finalizedAt: grading.finalizedAt,
         })
         .from(picks)
         .innerJoin(matches, eq(picks.matchId, matches.id))
         .innerJoin(grading, eq(picks.matchId, grading.matchId))
         .where(eq(picks.userId, userId))
-        .orderBy(desc(grading.gradedAt));
+        .orderBy(desc(grading.finalizedAt));
 
       const picksByLeague: Record<string, { wasCorrect: boolean }[]> = {};
       for (const pick of allGradedPicksWithLeague) {
