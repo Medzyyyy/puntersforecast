@@ -1,5 +1,8 @@
 import OpenAI from "openai";
 import type { Match, Prediction, Team } from "@shared/schema";
+import { teamBettingPatterns, playerGameStats } from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, sql } from "drizzle-orm";
 import { getNBATeamInfo } from "./services/espn-team-stats";
 import { searchGameRecap } from "./services/brave-search-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
@@ -20,124 +23,403 @@ interface PostMortemContext {
   isMachineCorrect: boolean;
 }
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function fmt(n: number | null | undefined, decimals = 1): string {
+  return n != null ? n.toFixed(decimals) : "—";
+}
+
+function delta(actual: number, average: number | null | undefined): string {
+  if (average == null) return "";
+  const diff = actual - average;
+  const sign = diff >= 0 ? "+" : "";
+  return ` (${sign}${diff.toFixed(1)} vs avg)`;
+}
+
+function resultSequence(results: string[] | null | undefined): string {
+  if (!results || results.length === 0) return "—";
+  return results.slice(-10).join("-");
+}
+
+// ── Team scoring profile block ────────────────────────────────────────────────
+
+async function buildScoringProfileBlock(
+  team: Team,
+  isHome: boolean,
+  actualScore: number,
+  actualAllowed: number,
+): Promise<string> {
+  const [pattern] = await db
+    .select()
+    .from(teamBettingPatterns)
+    .where(eq(teamBettingPatterns.teamId, team.id))
+    .limit(1);
+
+  if (!pattern) return "";
+
+  const venue = isHome ? "home" : "away";
+  const avgScored = isHome ? pattern.avgScoredHome : pattern.avgScoredAway;
+  const avgAllowed = isHome ? pattern.avgAllowedHome : pattern.avgAllowedAway;
+
+  const scoredDelta = delta(actualScore, avgScored);
+  const allowedDelta = delta(actualAllowed, avgAllowed);
+
+  let block = `\n${team.name.toUpperCase()} SCORING PROFILE (${venue.toUpperCase()}):`;
+  block += `\n  Scored today: ${actualScore}${scoredDelta}`;
+  if (avgScored != null) block += `  |  Season avg scored (${venue}): ${fmt(avgScored)}`;
+  block += `\n  Allowed today: ${actualAllowed}${allowedDelta}`;
+  if (avgAllowed != null) block += `  |  Season avg allowed (${venue}): ${fmt(avgAllowed)}`;
+
+  if (pattern.last5AvgScored != null) {
+    block += `\n  Last-5 avg scored: ${fmt(pattern.last5AvgScored)}`;
+  }
+  if (pattern.last10Results && pattern.last10Results.length > 0) {
+    block += `  |  Last ${pattern.last10Results.length} results: ${resultSequence(pattern.last10Results)}`;
+  }
+
+  if (pattern.scorePatternConfidence != null) {
+    block += `\n  Score prediction accuracy: ${(pattern.scorePatternConfidence * 100).toFixed(0)}%`;
+    if (pattern.avgScoreError != null) block += `  |  Avg error: ±${fmt(pattern.avgScoreError)} pts`;
+  }
+
+  if (pattern.atsWins + pattern.atsLosses > 0) {
+    block += `\n  ATS record: ${pattern.atsWins}W-${pattern.atsLosses}L`;
+  }
+
+  // Rest-day splits
+  if (pattern.avgScore1DayRest != null || pattern.avgScore2_3DayRest != null) {
+    const restParts: string[] = [];
+    if (pattern.avgScore1DayRest != null) restParts.push(`B2B: ${fmt(pattern.avgScore1DayRest)}`);
+    if (pattern.avgScore2_3DayRest != null) restParts.push(`2-3 days: ${fmt(pattern.avgScore2_3DayRest)}`);
+    if (pattern.avgScore4PlusRest != null) restParts.push(`4+ days: ${fmt(pattern.avgScore4PlusRest)}`);
+    if (restParts.length > 0) block += `\n  Rest-day scoring — ${restParts.join(" | ")}`;
+  }
+
+  // Opponent-tier splits
+  if (pattern.avgScoreVsElite != null || pattern.avgScoreVsWeak != null) {
+    const tierParts: string[] = [];
+    if (pattern.avgScoreVsElite != null) tierParts.push(`vs Elite (ELO 1650+): ${fmt(pattern.avgScoreVsElite)}`);
+    if (pattern.avgScoreVsStrong != null) tierParts.push(`vs Strong: ${fmt(pattern.avgScoreVsStrong)}`);
+    if (pattern.avgScoreVsWeak != null) tierParts.push(`vs Weak: ${fmt(pattern.avgScoreVsWeak)}`);
+    if (tierParts.length > 0) block += `\n  Opponent-tier scoring — ${tierParts.join(" | ")}`;
+  }
+
+  // Sport-specific extras
+  if (pattern.sportData) {
+    const sd = pattern.sportData as Record<string, unknown>;
+    const league = pattern.league;
+
+    if (league === "NBA") {
+      const extras: string[] = [];
+      if (sd.pace != null) extras.push(`Pace: ${Number(sd.pace).toFixed(0)} poss/game`);
+      if (sd.offRating != null) extras.push(`OffRtg: ${Number(sd.offRating).toFixed(1)}`);
+      if (sd.defRating != null) extras.push(`DefRtg: ${Number(sd.defRating).toFixed(1)}`);
+      if (sd.b2bWins != null) extras.push(`B2B record: ${sd.b2bWins}W-${sd.b2bLosses ?? 0}L`);
+      if (extras.length > 0) block += `\n  NBA specifics — ${extras.join(" | ")}`;
+    } else if (league === "EPL") {
+      const extras: string[] = [];
+      if (sd.cleanSheetsHome != null) extras.push(`Clean sheets (H): ${sd.cleanSheetsHome}`);
+      if (sd.cleanSheetsAway != null) extras.push(`Clean sheets (A): ${sd.cleanSheetsAway}`);
+      if (sd.bttsRate != null) extras.push(`BTTS rate: ${sd.bttsRate}%`);
+      if (sd.over2GoalsRate != null) extras.push(`Over 2 goals: ${sd.over2GoalsRate}%`);
+      if (extras.length > 0) block += `\n  EPL specifics — ${extras.join(" | ")}`;
+    } else if (league === "MLB") {
+      const extras: string[] = [];
+      if (sd.runsPerGameHome != null) extras.push(`RPG (H): ${Number(sd.runsPerGameHome).toFixed(1)}`);
+      if (sd.runsPerGameAway != null) extras.push(`RPG (A): ${Number(sd.runsPerGameAway).toFixed(1)}`);
+      if (sd.parkFactor != null) extras.push(`Park factor: ${Number(sd.parkFactor).toFixed(2)} (${Number(sd.parkFactor) > 1 ? "hitter-friendly" : "pitcher-friendly"})`);
+      if (extras.length > 0) block += `\n  MLB specifics — ${extras.join(" | ")}`;
+    } else if (league === "AFL") {
+      const extras: string[] = [];
+      if (sd.avgScoreHome != null) extras.push(`Avg score (H): ${Number(sd.avgScoreHome).toFixed(1)}`);
+      if (sd.avgScoreAway != null) extras.push(`Avg score (A): ${Number(sd.avgScoreAway).toFixed(1)}`);
+      if (sd.interstateRecord != null) extras.push(`Interstate record: ${sd.interstateRecord}`);
+      if (extras.length > 0) block += `\n  AFL specifics — ${extras.join(" | ")}`;
+    }
+  }
+
+  return block;
+}
+
+// ── Player box score block ─────────────────────────────────────────────────────
+
+async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): Promise<string> {
+  const players = await db
+    .select()
+    .from(playerGameStats)
+    .where(eq(playerGameStats.matchId, match.id));
+
+  if (players.length === 0) return "";
+
+  const homePlayers = players.filter(p => p.teamId === homeTeam.id);
+  const awayPlayers = players.filter(p => p.teamId === awayTeam.id);
+
+  const league = match.league;
+
+  function formatNBAPlayer(p: typeof players[0]): string {
+    const mins = p.minutes ?? "?";
+    const pts = p.points ?? 0;
+    const reb = p.rebounds ?? 0;
+    const ast = p.assists ?? 0;
+    const pm = p.plusMinus != null ? ` (${p.plusMinus >= 0 ? "+" : ""}${p.plusMinus})` : "";
+    return `  ${p.playerName}: ${pts}pts / ${reb}reb / ${ast}ast in ${mins}min${pm}`;
+  }
+
+  function formatEPLPlayer(p: typeof players[0]): string {
+    const goals = p.goals ?? 0;
+    const shots = p.shots ?? 0;
+    const sot = p.shotsOnTarget ?? 0;
+    const ast = p.assists ?? 0;
+    const yellow = p.yellowCards ? ` [YC]` : "";
+    const red = p.redCards ? ` [RC]` : "";
+    return `  ${p.playerName}: ${goals}G / ${sot}/${shots} shots on target / ${ast}ast${yellow}${red}`;
+  }
+
+  function formatGenericPlayer(p: typeof players[0]): string {
+    const pts = p.points ?? 0;
+    const ast = p.assists ?? 0;
+    return `  ${p.playerName}: ${pts}pts / ${ast}ast`;
+  }
+
+  let block = "\nPLAYER PERFORMANCES (ACTUAL BOX SCORES):";
+
+  if (league === "NBA") {
+    const topHome = homePlayers
+      .filter(p => p.points != null)
+      .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
+      .slice(0, 4);
+    const topAway = awayPlayers
+      .filter(p => p.points != null)
+      .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
+      .slice(0, 4);
+
+    // Also flag extreme +/- players
+    const extremePM = players
+      .filter(p => p.plusMinus != null && Math.abs(p.plusMinus) >= 15)
+      .sort((a, b) => Math.abs(b.plusMinus ?? 0) - Math.abs(a.plusMinus ?? 0))
+      .slice(0, 3);
+
+    if (topHome.length > 0) {
+      block += `\n${homeTeam.name}:`;
+      topHome.forEach(p => { block += `\n${formatNBAPlayer(p)}`; });
+    }
+    if (topAway.length > 0) {
+      block += `\n${awayTeam.name}:`;
+      topAway.forEach(p => { block += `\n${formatNBAPlayer(p)}`; });
+    }
+    if (extremePM.length > 0) {
+      block += `\nExtreme +/- players: ${extremePM.map(p => `${p.playerName} (${p.plusMinus! >= 0 ? "+" : ""}${p.plusMinus})`).join(", ")}`;
+    }
+  } else if (league === "EPL") {
+    const topHome = homePlayers
+      .sort((a, b) => ((b.goals ?? 0) + (b.shotsOnTarget ?? 0)) - ((a.goals ?? 0) + (a.shotsOnTarget ?? 0)))
+      .slice(0, 4);
+    const topAway = awayPlayers
+      .sort((a, b) => ((b.goals ?? 0) + (b.shotsOnTarget ?? 0)) - ((a.goals ?? 0) + (a.shotsOnTarget ?? 0)))
+      .slice(0, 4);
+
+    if (topHome.length > 0) {
+      block += `\n${homeTeam.name}:`;
+      topHome.forEach(p => { block += `\n${formatEPLPlayer(p)}`; });
+    }
+    if (topAway.length > 0) {
+      block += `\n${awayTeam.name}:`;
+      topAway.forEach(p => { block += `\n${formatEPLPlayer(p)}`; });
+    }
+  } else {
+    // MLB / NFL / AFL — use generic format for whatever is available
+    const topHome = homePlayers
+      .filter(p => p.points != null)
+      .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
+      .slice(0, 4);
+    const topAway = awayPlayers
+      .filter(p => p.points != null)
+      .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
+      .slice(0, 4);
+
+    if (topHome.length > 0) {
+      block += `\n${homeTeam.name}:`;
+      topHome.forEach(p => { block += `\n${formatGenericPlayer(p)}`; });
+    }
+    if (topAway.length > 0) {
+      block += `\n${awayTeam.name}:`;
+      topAway.forEach(p => { block += `\n${formatGenericPlayer(p)}`; });
+    }
+  }
+
+  return block;
+}
+
+// ── Weather block ─────────────────────────────────────────────────────────────
+
+function buildWeatherBlock(
+  match: Match,
+  homeAvgScored: number | null | undefined,
+  awayAvgScored: number | null | undefined,
+): string {
+  // NBA is always indoors
+  if (match.league === "NBA") return "";
+  if (match.isDomeGame) return "";
+
+  const cond = match.weatherConditions;
+  const wind = match.weatherWindKph;
+  const temp = match.weatherTempC;
+  const precip = match.weatherPrecipMm;
+
+  // Only include if conditions are non-trivial
+  const isRainy = cond === "rain" || cond === "snow" || (precip != null && precip > 2);
+  const isWindy = wind != null && wind > 20;
+  const isCold = temp != null && temp < 5;
+
+  if (!isRainy && !isWindy && !isCold && !cond) return "";
+
+  let block = "\nWEATHER CONTEXT:";
+  if (cond) block += `\n  Conditions: ${cond.charAt(0).toUpperCase() + cond.slice(1)}`;
+  if (temp != null) block += `  |  Temp: ${temp.toFixed(0)}°C`;
+  if (wind != null) block += `  |  Wind: ${wind.toFixed(0)} kph`;
+  if (precip != null && precip > 0) block += `  |  Precip: ${precip.toFixed(1)} mm`;
+
+  const homeActual = match.scoreHome ?? 0;
+  const awayActual = match.scoreAway ?? 0;
+  const totalActual = homeActual + awayActual;
+
+  if (homeAvgScored != null && awayAvgScored != null) {
+    const expectedTotal = homeAvgScored + awayAvgScored;
+    const totalDiff = totalActual - expectedTotal;
+    const sign = totalDiff >= 0 ? "+" : "";
+    block += `\n  Combined actual total: ${totalActual} vs expected ~${expectedTotal.toFixed(0)} (${sign}${totalDiff.toFixed(1)})`;
+    if (isRainy || isWindy) {
+      block += ` — weather may have ${totalDiff < -3 ? "suppressed" : "had minimal impact on"} scoring`;
+    }
+  }
+
+  return block;
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
+
 export async function generatePostMortemAnalysis(context: PostMortemContext): Promise<string> {
   const { match, prediction, homeTeam, awayTeam, actualWinner, isMachineCorrect } = context;
   const homeTeamName = homeTeam.name;
   const awayTeamName = awayTeam.name;
-  
-  console.log(`[POST-MORTEM] Analyzing ${isMachineCorrect ? 'CORRECT' : 'INCORRECT'} prediction for team-specific learnings: ${homeTeamName} vs ${awayTeamName}`);
 
-  const sportMap: Record<string, string> = {
-    'NBA': 'basketball_nba',
-    'EPL': 'soccer_epl',
-    'NFL': 'americanfootball_nfl',
-    'MLB': 'baseball_mlb'
-  };
-  const sport = sportMap[match.league] || 'basketball_nba';
-  const sportName = match.league as 'NBA' | 'EPL' | 'NFL' | 'MLB';
+  console.log(`[POST-MORTEM] Analyzing ${isMachineCorrect ? "CORRECT" : "INCORRECT"} prediction for ${homeTeamName} vs ${awayTeamName}`);
 
-  // Fetch injury data for NBA matches (other sports use different injury sources)
-  const injuryData = match.league === 'NBA' ? await getNBAInjuries(match.startTime) : [];
+  const sportName = match.league as "NBA" | "EPL" | "NFL" | "MLB";
+  const gameDate = match.startTime.toISOString().split("T")[0];
 
-  // Format game date for more targeted recap search
-  const gameDate = match.startTime.toISOString().split('T')[0];
-  
-  // Fetch team info via ESPN schedule stats
-  const [homeTeamInfo, awayTeamInfo, gameRecaps] = await Promise.all([
-    match.league === 'NBA' ? getNBATeamInfo(homeTeamName) : Promise.resolve(null),
-    match.league === 'NBA' ? getNBATeamInfo(awayTeamName) : Promise.resolve(null),
+  // Fetch all data in parallel
+  const [injuryData, gameRecaps, homeScoringBlock, awayScoringBlock, playerBlock] = await Promise.all([
+    match.league === "NBA" ? getNBAInjuries(match.startTime) : Promise.resolve([]),
     searchGameRecap(homeTeamName, awayTeamName, sportName, gameDate),
+    buildScoringProfileBlock(homeTeam, true, match.scoreHome ?? 0, match.scoreAway ?? 0),
+    buildScoringProfileBlock(awayTeam, false, match.scoreAway ?? 0, match.scoreHome ?? 0),
+    buildPlayerBlock(match, homeTeam, awayTeam),
   ]);
+
+  // Fetch home/away avg scored for weather block (already queried above but extract from block isn't clean — re-query quickly)
+  const [homePattern, awayPattern] = await Promise.all([
+    db.select({ avgScoredHome: teamBettingPatterns.avgScoredHome })
+      .from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, homeTeam.id)).limit(1),
+    db.select({ avgScoredAway: teamBettingPatterns.avgScoredAway })
+      .from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, awayTeam.id)).limit(1),
+  ]);
+
+  const weatherBlock = buildWeatherBlock(
+    match,
+    homePattern[0]?.avgScoredHome ?? null,
+    awayPattern[0]?.avgScoredAway ?? null,
+  );
 
   const actualWinnerName = actualWinner === "HOME" ? homeTeamName : actualWinner === "AWAY" ? awayTeamName : "DRAW";
   const predictedWinner = prediction.machinePick === "HOME" ? homeTeamName : prediction.machinePick === "AWAY" ? awayTeamName : "DRAW";
 
-  const matchResult = `Final Score: ${homeTeamName} ${match.scoreHome} - ${match.scoreAway} ${awayTeamName}`;
-
   const newsInfo = gameRecaps.length > 0
-    ? `\nPOST-GAME ANALYSIS & RECAPS:\n${gameRecaps.slice(0, 5).map((a: any) => `- ${a.title} (${a.source})\n  ${a.snippet.substring(0, 150)}...`).join('\n\n')}`
-    : '\n⚠️ No post-game recaps available - analyze based on the final score and match context.';
+    ? `POST-GAME RECAPS:\n${gameRecaps.slice(0, 4).map((a: any) => `- ${a.title} (${a.source})\n  ${a.snippet.substring(0, 150)}...`).join("\n\n")}`
+    : "⚠️ No post-game recaps available — analyze from the platform data and final score.";
 
-  const injuryInfo = injuryData.length > 0 
-    ? `\n\nINJURY CONTEXT:\n${formatInjuriesForAI(injuryData)}`
-    : '';
+  const injuryInfo = injuryData.length > 0
+    ? `\nINJURY CONTEXT:\n${formatInjuriesForAI(injuryData)}`
+    : "";
 
-  // Determine analysis structure based on result
   const isDraw = actualWinner === "DRAW";
-  
-  // Sport-specific analysis lens — what actually matters in each league
-  const sportLens: Record<string, string> = {
-    NBA: `NBA lens: Focus on whichever 2-3 of these were decisive — pace control, foul trouble on key players, fourth-quarter execution, bench depth, three-point shooting variance, paint scoring vs perimeter defence, pick-and-roll coverage, transition points. Ignore factors that weren't relevant to this game.`,
-    EPL: `EPL lens: Focus on whichever 2-3 of these were decisive — pressing intensity and effectiveness, formation matchup (who exploited which flank), set-piece danger, fullback attacking contribution, goalkeeper decision-making, how subs changed the game. Ignore factors that weren't relevant.`,
-    NFL: `NFL lens: Focus on whichever 2-3 of these were decisive — turnover margin (the most predictive NFL stat), red zone efficiency (TDs vs field goals), QB performance under pressure, offensive vs defensive line battle, third-down conversion rate, special teams impact. Ignore factors that weren't relevant.`,
-    MLB: `MLB lens: Focus on whichever 2-3 of these were decisive — starting pitcher performance (innings, earned runs, K/BB ratio), bullpen usage and effectiveness, batting average with runners in scoring position, defensive errors, how the lineup attacked the opposing starter. Ignore factors that weren't relevant.`,
-  };
-  const leagueLens = sportLens[match.league] || sportLens.NBA;
-
   const team1 = isDraw ? homeTeamName : actualWinnerName;
   const team2 = isDraw ? awayTeamName : (actualWinner === "HOME" ? awayTeamName : homeTeamName);
 
-  const prompt = `You are "The Machine" — a cold, honest sports prediction system writing a post-match autopsy. Your job is to extract 2-3 specific, useful insights per team from this game to sharpen future predictions.
+  const sportLens: Record<string, string> = {
+    NBA: `NBA lens: pace control, foul trouble on key players, fourth-quarter execution, bench depth, three-point shooting variance, paint scoring vs perimeter defence. Focus on the 2-3 that actually mattered.`,
+    EPL: `EPL lens: pressing intensity, formation matchup, set-piece danger, fullback attacking contribution, goalkeeper decisions, impact of subs. Focus on the 2-3 that actually mattered.`,
+    NFL: `NFL lens: turnover margin, red zone efficiency (TDs vs field goals), QB performance under pressure, third-down conversion rate, special teams. Focus on the 2-3 that actually mattered.`,
+    MLB: `MLB lens: starting pitcher performance (innings, ERs, K/BB), bullpen usage, batting average with RISP, defensive errors, how the lineup attacked the opposing starter. Focus on the 2-3 that actually mattered.`,
+    AFL: `AFL lens: clearance rate, contested ball, forward-line efficiency, rebound-50 defence, pressure acts. Focus on the 2-3 that actually mattered.`,
+  };
+  const leagueLens = sportLens[match.league] || sportLens.NBA;
 
-MATCH: ${homeTeamName} ${match.scoreHome} – ${match.scoreAway} ${awayTeamName} (${match.league})
-RESULT: ${isDraw ? 'DRAW' : `${actualWinnerName} won`}
-YOUR PREDICTION: ${predictedWinner} — ${isMachineCorrect ? 'CORRECT ✓' : 'WRONG ✗'}
-CONFIDENCE CALLED: ${prediction.confidencePct}%
+  // Build the platform data section
+  const platformData = [homeScoringBlock, awayScoringBlock, playerBlock, weatherBlock]
+    .filter(Boolean)
+    .join("\n");
 
+  const hasPlatformData = platformData.trim().length > 0;
+
+  const prompt = `You are "The Machine" — a cold, honest sports prediction system writing a post-match autopsy. Your job is to explain what actually happened and why, using the platform's own data as your primary source.
+
+MATCH: ${homeTeamName} ${match.scoreHome ?? "?"} – ${match.scoreAway ?? "?"} ${awayTeamName} (${match.league})
+RESULT: ${isDraw ? "DRAW" : `${actualWinnerName} won`}
+YOUR PREDICTION: ${predictedWinner} — ${isMachineCorrect ? "CORRECT ✓" : "WRONG ✗"}
+CONFIDENCE: ${prediction.confidencePct}%
+${hasPlatformData ? `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PLATFORM DATA (use this as your primary reference — these are real numbers from the database):
+${platformData}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━` : ""}
 ${newsInfo}${injuryInfo}
 
 ${leagueLens}
 
 ${isMachineCorrect
-  ? `YOUR PREDICTION WAS CORRECT. Write an honest account of which signals held up and why they were reliable — not self-congratulation. If something went right for the wrong reason, say so. If there was a factor you didn't model that still ended up helping, acknowledge it.`
-  : `YOUR PREDICTION WAS WRONG. Write an honest autopsy. Identify what you underestimated, what you overestimated, and what you missed entirely. Be specific about the gap between your model and reality. Don't make excuses — find the correctable pattern.`}
+  ? `YOUR PREDICTION WAS CORRECT. Write an honest account of which signals held up. Reference the actual scores vs averages from the platform data. If a team over or underperformed their average, explain why. Name specific players. If something went right for the wrong reason, say so.`
+  : `YOUR PREDICTION WAS WRONG. Write an honest autopsy. Reference the actual scores vs averages from the platform data — specifically call out if a team dramatically over or underperformed their season average. Name specific players who made the difference. Identify what you underestimated, overestimated, or missed.`}
 
-FORMAT (required):
-Write exactly two team sections. Each section must begin with the header **[Team Name] Analysis:** on its own line, followed by 2-3 paragraphs of flowing prose — no bullet points, no numbered lists.
+${hasPlatformData ? `MANDATORY: Reference the scoring averages from the platform data block above. If a team scored significantly above or below their average, explain it. If weather was listed, assess whether it affected the total.` : ""}
 
-Pick the 2-3 factors that actually explain each team's performance in THIS game. Ignore the rest.
-Name specific players from the recaps where available. Describe what happened concretely.
-Use natural analytical language — words like "struggled", "dominated", "exploited", "failed", "overestimated", "underestimated", "missed", "overlooked" belong in a real autopsy.
+FORMAT:
+Write exactly two sections. Begin each with **[Team Name] Analysis:** on its own line, followed by 2-3 paragraphs of flowing prose — no bullet points.
+Name specific players. Describe what actually happened, not what typically happens.
+Use words like "struggled", "dominated", "exploited", "overestimated", "missed".
 
-FACT-GROUNDING RULE (mandatory):
-Only cite specific stats or numbers that appear in the post-game recaps provided above.
-If exact numbers aren't available, describe performance qualitatively — never invent figures.
-
-BANNED PHRASES (do not use these):
-- "As I analyze the match, I identified that..."
-- "will be a reliable pattern to consider in future predictions"
-- "proved accurate" repeated as a closing formula
+BANNED:
+- "As I analyze the match..."
+- "will be a reliable pattern to consider in future predictions"  
 - Any sentence that could apply to any game in any sport
+- Made-up statistics not in the platform data or recaps above
 
-LENGTH: 200-260 words total across both sections.
+LENGTH: 220-280 words total.
 
 **${team1} Analysis:**
 
 **${team2} Analysis:**`;
 
-
   try {
     const completion = await groq.chat.completions.create({
       model: "llama-3.3-70b-versatile",
       messages: [{ role: "user", content: prompt }],
-      temperature: 0.85,
-      max_tokens: 800,
+      temperature: 0.8,
+      max_tokens: 900,
     });
 
     const analysis = completion.choices[0]?.message?.content?.trim() || "Analysis unavailable";
-    console.log(`[POST-MORTEM] Generated dual-team analysis: ${analysis.substring(0, 100)}...`);
-    
-    // Extract team-specific memories from the analysis
+    console.log(`[POST-MORTEM] Generated analysis (${analysis.length} chars): ${analysis.substring(0, 100)}...`);
+
+    // Extract team-specific memories from the analysis (unchanged)
     try {
-      // If prediction was correct, fetch existing memories to check for pattern validation
-      let existingMemories: Array<{id: string, teamId: string, category: string, insight: string, memoryType: string}> = [];
+      let existingMemories: Array<{ id: string; teamId: string; category: string; insight: string; memoryType: string }> = [];
       if (isMachineCorrect) {
         const homeMemories = await storage.getTeamMemories(homeTeam.id);
         const awayMemories = await storage.getTeamMemories(awayTeam.id);
         existingMemories = [...homeMemories, ...awayMemories];
-        console.log(`[POST-MORTEM] Fetched ${existingMemories.length} existing memories for validation check`);
       }
-      
+
       const memories = await extractTeamMemoriesFromAnalysis(
         analysis,
         match,
@@ -145,19 +427,15 @@ LENGTH: 200-260 words total across both sections.
         awayTeam,
         actualWinner,
         isMachineCorrect,
-        existingMemories
+        existingMemories,
       );
-      
+
       console.log(`[POST-MORTEM] Extracted ${memories.length} team-specific memories`);
-      
-      // Store each memory or validate existing patterns
+
       for (const memory of memories) {
         if (memory.shouldValidateExisting && memory.existingMemoryId) {
-          // Increment validation counter for existing memory
           await storage.incrementMemoryValidation(memory.existingMemoryId, true);
-          console.log(`[POST-MORTEM] ✓ Validated existing pattern: ${memory.insight.substring(0, 60)}...`);
         } else {
-          // Create new memory
           await storage.createTeamPerformanceMemory({
             teamId: memory.teamId,
             matchId: match.id,
@@ -170,15 +448,12 @@ LENGTH: 200-260 words total across both sections.
             timesInvalidated: 0,
             lastSeenAt: new Date(),
           });
-          
-          console.log(`[POST-MORTEM] Stored new memory for ${memory.teamId}: ${memory.insight.substring(0, 60)}...`);
         }
       }
     } catch (learningError) {
       console.error("[POST-MORTEM] Error extracting/storing team memories:", learningError);
-      // Don't fail the whole post-mortem if memory extraction fails
     }
-    
+
     return analysis;
   } catch (error) {
     console.error("[POST-MORTEM] Error generating analysis:", error);
