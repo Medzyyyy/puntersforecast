@@ -195,32 +195,7 @@ function CollapsibleSection({ children, title, icon, extra, defaultCollapsed = t
   );
 }
 
-interface UnlockedPrediction {
-  matchId: string;
-  match: {
-    homeTeam: string;
-    awayTeam: string;
-    league: string;
-    startTime: string;
-    status: string;
-    scoreHome: number | null;
-    scoreAway: number | null;
-  };
-  prediction: {
-    machinePick: string;
-    confidencePct: number;
-    rationaleBullets: string[];
-    fullAnalysis: string | null;
-    projectedHomeScore: number | null;
-    projectedAwayScore: number | null;
-  };
-  userPick: {
-    choice: string;
-    wasCorrect: boolean | null;
-  };
-}
-
-function UnlockedPredictionsSection() {
+function UnlockedPredictionsSection_REMOVED() {
   const { user } = useAuth();
 
   const { data, isLoading } = useQuery<{ predictions: UnlockedPrediction[] }>({
