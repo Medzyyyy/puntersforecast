@@ -1,8 +1,8 @@
 /**
- * Understat.com EPL xG (Expected Goals) Data Service
+ * Understat.com xG (Expected Goals) Data Service
  *
- * Fetches post-match xG, xGA, shots, and form data for EPL teams.
- * Understat is the gold standard for free EPL analytics — no API key required.
+ * Fetches post-match xG, xGA, shots, and form data for EPL, La Liga, and Bundesliga teams.
+ * Understat is the gold standard for free European football analytics — no API key required.
  *
  * Data includes: xG per match, xGA, actual goals, result, opponent, home/away
  */
@@ -11,7 +11,9 @@ const UNDERSTAT_BASE = 'https://understat.com';
 const CURRENT_SEASON = 2024; // 2024/25 season (use starting year)
 
 // Map from our internal team names → Understat URL slugs
+// Covers EPL, La Liga, and Bundesliga teams
 const TEAM_URL_MAP: Record<string, string> = {
+  // ── EPL ──────────────────────────────────────────────────────────────────
   'Arsenal': 'Arsenal',
   'Aston Villa': 'Aston_Villa',
   'Bournemouth': 'Bournemouth',
@@ -44,6 +46,82 @@ const TEAM_URL_MAP: Record<string, string> = {
   'Wolves': 'Wolverhampton_Wanderers',
   'Wolverhampton': 'Wolverhampton_Wanderers',
   'Wolverhampton Wanderers': 'Wolverhampton_Wanderers',
+  // ── LA LIGA ──────────────────────────────────────────────────────────────
+  'Real Madrid': 'Real_Madrid',
+  'Barcelona': 'Barcelona',
+  'FC Barcelona': 'Barcelona',
+  'Atletico Madrid': 'Atletico_Madrid',
+  'Atlético Madrid': 'Atletico_Madrid',
+  'Atletico de Madrid': 'Atletico_Madrid',
+  'Athletic Club': 'Athletic_Club',
+  'Athletic Bilbao': 'Athletic_Club',
+  'Real Betis': 'Real_Betis',
+  'Betis': 'Real_Betis',
+  'Real Sociedad': 'Real_Sociedad',
+  'Villarreal': 'Villarreal',
+  'Sevilla': 'Sevilla',
+  'Valencia': 'Valencia',
+  'Girona': 'Girona',
+  'Celta Vigo': 'Celta_Vigo',
+  'Celta': 'Celta_Vigo',
+  'Osasuna': 'Osasuna',
+  'Las Palmas': 'Las_Palmas',
+  'Rayo Vallecano': 'Rayo_Vallecano',
+  'Rayo': 'Rayo_Vallecano',
+  'Leganes': 'Leganes',
+  'Leganés': 'Leganes',
+  'Alaves': 'Alaves',
+  'Alavés': 'Alaves',
+  'Deportivo Alaves': 'Alaves',
+  'Getafe': 'Getafe',
+  'Espanyol': 'Espanyol',
+  'RCD Espanyol': 'Espanyol',
+  'Valladolid': 'Valladolid',
+  'Real Valladolid': 'Valladolid',
+  'Mallorca': 'Mallorca',
+  'RCD Mallorca': 'Mallorca',
+  // ── BUNDESLIGA ───────────────────────────────────────────────────────────
+  'Bayern Munich': 'Bayern_Munich',
+  'FC Bayern': 'Bayern_Munich',
+  'FC Bayern Munich': 'Bayern_Munich',
+  'Borussia Dortmund': 'Borussia_Dortmund',
+  'Dortmund': 'Borussia_Dortmund',
+  'BVB': 'Borussia_Dortmund',
+  'RB Leipzig': 'RasenBallsport_Leipzig',
+  'Leipzig': 'RasenBallsport_Leipzig',
+  'Bayer Leverkusen': 'Bayer_Leverkusen',
+  'Leverkusen': 'Bayer_Leverkusen',
+  'Eintracht Frankfurt': 'Eintracht_Frankfurt',
+  'Frankfurt': 'Eintracht_Frankfurt',
+  'Borussia Monchengladbach': 'Borussia_Moenchengladbach',
+  "Borussia M'gladbach": 'Borussia_Moenchengladbach',
+  'Borussia Mönchengladbach': 'Borussia_Moenchengladbach',
+  "M'gladbach": 'Borussia_Moenchengladbach',
+  'SC Freiburg': 'Freiburg',
+  'Freiburg': 'Freiburg',
+  'Wolfsburg': 'Wolfsburg',
+  'VfL Wolfsburg': 'Wolfsburg',
+  'Mainz': 'Mainz_05',
+  'Mainz 05': 'Mainz_05',
+  'FSV Mainz 05': 'Mainz_05',
+  'Union Berlin': 'Union_Berlin',
+  '1. FC Union Berlin': 'Union_Berlin',
+  'Hoffenheim': 'Hoffenheim',
+  'TSG Hoffenheim': 'Hoffenheim',
+  'Werder Bremen': 'Werder_Bremen',
+  'Bremen': 'Werder_Bremen',
+  'Heidenheim': 'Heidenheim',
+  '1. FC Heidenheim': 'Heidenheim',
+  'Augsburg': 'Augsburg',
+  'FC Augsburg': 'Augsburg',
+  'Stuttgart': 'Stuttgart',
+  'VfB Stuttgart': 'Stuttgart',
+  'Bochum': 'Bochum',
+  'VfL Bochum': 'Bochum',
+  'St. Pauli': 'St._Pauli',
+  'FC St. Pauli': 'St._Pauli',
+  'Holstein Kiel': 'Holstein_Kiel',
+  'Kiel': 'Holstein_Kiel',
 };
 
 export interface EPLXGMatch {

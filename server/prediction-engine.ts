@@ -18,7 +18,7 @@ import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/esp
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
 import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB, MLB_TEAM_ABBR_MAP } from "./services/espn-mlb";
-import { getNBAAdvancedStats, getNFLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats } from "./services/espn-advanced-stats";
+import { getNBAAdvancedStats, getNFLAdvancedStats, getNHLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats, type NHLAdvancedStats } from "./services/espn-advanced-stats";
 import { getBaseballSavantStats, type BaseballSavantStats } from "./services/baseball-savant";
 import { 
   fetchNBANews, 
@@ -1572,6 +1572,95 @@ function formatAFLStanding(standing: any | undefined, teamName: string): string 
   return `${teamName}: Ladder ${rank}, ${pts} pts, Pct ${pct} (${standing.wins ?? '?'}W-${standing.losses ?? '?'}L-${standing.draws ?? '?'}D)`;
 }
 
+// ── buildNHLAnalyticsGuidance ───────────────────────────────────────────────
+
+function buildNHLAnalyticsGuidance(
+  analyticsResult: any,
+  homeTeam: Team,
+  awayTeam: Team,
+  match: Match,
+  hasOdds: boolean,
+  homeRanking: TeamRanking | undefined,
+  awayRanking: TeamRanking | undefined,
+  homeAdvanced: NHLAdvancedStats | null,
+  awayAdvanced: NHLAdvancedStats | null,
+): string {
+  const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
+  const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
+  const eloDiff = homeElo - awayElo;
+
+  const rankingsSection = (homeRanking || awayRanking) ? `
+📊 TEAM POWER RANKINGS (Memory-Validated Performance):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeRanking ? `${homeTeam.name}: Rank #${homeRanking.rank} | Net Strength: ${homeRanking.netStrength > 0 ? '+' : ''}${homeRanking.netStrength} | Edge: ${homeRanking.edgeScore}% | Signal: ${homeRanking.signal} (${homeRanking.totalValidations} validations)` : `${homeTeam.name}: Not yet ranked`}
+${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${awayRanking.netStrength > 0 ? '+' : ''}${awayRanking.netStrength} | Edge: ${awayRanking.edgeScore}% | Signal: ${awayRanking.signal} (${awayRanking.totalValidations} validations)` : `${awayTeam.name}: Not yet ranked`}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : '';
+
+  const advancedSection = (homeAdvanced || awayAdvanced) ? `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏒 NHL SEASON STATISTICS (ESPN):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeAdvanced ? `${homeTeam.name} (HOME):
+  • Record: ${homeAdvanced.wins}-${homeAdvanced.losses}-${homeAdvanced.otLosses} (${homeAdvanced.points} pts)
+  • Goals/Game: ${homeAdvanced.goalsPerGame} | GA/Game: ${homeAdvanced.goalsAgainstPerGame} | Net: ${(homeAdvanced.goalsPerGame - homeAdvanced.goalsAgainstPerGame).toFixed(2)}
+  • Power Play: ${homeAdvanced.powerPlayPct}% | Penalty Kill: ${homeAdvanced.penaltyKillPct}%
+  • Shots/Game: ${homeAdvanced.shotsPerGame} | Save%: ${homeAdvanced.savePercent}%` : `${homeTeam.name}: Advanced stats unavailable`}
+${awayAdvanced ? `${awayTeam.name} (AWAY):
+  • Record: ${awayAdvanced.wins}-${awayAdvanced.losses}-${awayAdvanced.otLosses} (${awayAdvanced.points} pts)
+  • Goals/Game: ${awayAdvanced.goalsPerGame} | GA/Game: ${awayAdvanced.goalsAgainstPerGame} | Net: ${(awayAdvanced.goalsPerGame - awayAdvanced.goalsAgainstPerGame).toFixed(2)}
+  • Power Play: ${awayAdvanced.powerPlayPct}% | Penalty Kill: ${awayAdvanced.penaltyKillPct}%
+  • Shots/Game: ${awayAdvanced.shotsPerGame} | Save%: ${awayAdvanced.savePercent}%` : `${awayTeam.name}: Advanced stats unavailable`}
+${homeAdvanced && awayAdvanced ? `
+SPECIAL TEAMS MATCHUP:
+  • PP% edge: ${homeAdvanced.powerPlayPct > awayAdvanced.powerPlayPct ? `${homeTeam.name} +${(homeAdvanced.powerPlayPct - awayAdvanced.powerPlayPct).toFixed(1)}%` : `${awayTeam.name} +${(awayAdvanced.powerPlayPct - homeAdvanced.powerPlayPct).toFixed(1)}%`}
+  • PK% edge: ${homeAdvanced.penaltyKillPct > awayAdvanced.penaltyKillPct ? `${homeTeam.name} kills penalties better (+${(homeAdvanced.penaltyKillPct - awayAdvanced.penaltyKillPct).toFixed(1)}%)` : `${awayTeam.name} kills penalties better (+${(awayAdvanced.penaltyKillPct - homeAdvanced.penaltyKillPct).toFixed(1)}%)`}
+  • Combined special teams: ${homeTeam.name} ${(homeAdvanced.powerPlayPct + homeAdvanced.penaltyKillPct).toFixed(1)} vs ${awayTeam.name} ${(awayAdvanced.powerPlayPct + awayAdvanced.penaltyKillPct).toFixed(1)}
+  • Shot volume: ${homeAdvanced.shotsPerGame > awayAdvanced.shotsPerGame ? `${homeTeam.name} generating more shots (${homeAdvanced.shotsPerGame} vs ${awayAdvanced.shotsPerGame}/game)` : `${awayTeam.name} generating more shots (${awayAdvanced.shotsPerGame} vs ${homeAdvanced.shotsPerGame}/game)`}
+` : ''}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━` : '';
+
+  const projectedHomeScore = analyticsResult?.homeScore ?? null;
+  const projectedAwayScore = analyticsResult?.awayScore ?? null;
+
+  return `
+=================================================================
+NHL ANALYTICS ENGINE — ${homeTeam.name.toUpperCase()} vs ${awayTeam.name.toUpperCase()}
+=================================================================
+
+METHODOLOGY WEIGHTS (NHL-specific):
+  • Elo Rating Differential ........ 35%
+  • Goals For/Against (GPG/GAPG) ... 20%
+  • Special Teams (PP% + PK%) ...... 15%
+  • Recent Form (last 5 games) ..... 15%
+  • Goaltender Matchup ............. 10%
+  • Head-to-Head History ............. 5%
+
+ELO RATINGS (current):
+  ${homeTeam.name}: ${homeElo.toFixed(0)} | ${awayTeam.name}: ${awayElo.toFixed(0)}
+  Differential: ${eloDiff >= 0 ? '+' : ''}${eloDiff.toFixed(0)} pts favour ${eloDiff >= 0 ? homeTeam.name : awayTeam.name}
+${rankingsSection}${advancedSection}
+
+PROJECTED SCORES:
+  ${homeTeam.name}: ${projectedHomeScore ?? 'N/A'} | ${awayTeam.name}: ${projectedAwayScore ?? 'N/A'}
+  Analytics confidence: ${analyticsResult?.confidence ?? 'N/A'}%
+
+NHL-SPECIFIC RULES & FACTORS:
+  • Overtime/Shootout (OT/SO) losses count differently from regulation losses — teams earn 1 point for OT loss
+  • Home ice advantage is real but smaller than in other sports (~55% home win rate vs ~58% in NBA)
+  • Goaltender matchup is THE most critical factor — starting goalie has the single largest impact on outcome
+  • Special teams efficiency (PP% and PK%) often decides tight games — 1 power play goal can swing the game
+  • Back-to-back game disadvantage: teams playing second night in a row face significant fatigue
+  • NHL draws are NOT possible in regulation — overtime is played until a winner is determined
+  • Playoff hockey is fundamentally different from regular season (goaltenders become more dominant)
+  • Trade deadline acquisitions can dramatically change team quality mid-season
+  • Injury to starting goalie is an immediate game-changer — backup goalie quality matters enormously
+  • Check if either team is on a long road trip or playing 3rd game in 4 nights (fatigue multiplier)
+${hasOdds ? '\nBetting market odds provided for comparison — pay close attention to line movement for NHL goalie news.' : '\nNo betting odds available — prediction is purely analytics-driven.'}
+=================================================================
+`;
+}
+
 // ── buildAFLAnalyticsGuidance ───────────────────────────────────────────────
 type AFLGameTipsResult = {
   consensusHomeConfidence: number;
@@ -1779,9 +1868,20 @@ ${squiggleTipsBlock}
 
 ${h2hBlock}
 
-${(homeSeasonAvgs || awaySeasonAvgs) ? `SEASON AVERAGES (afltables.com — current ${new Date().getFullYear()} season to date):
-${homeSeasonAvgs ? `  ${homeTeam.name}: ${homeSeasonAvgs.gamesPlayed}G played | Avg pts for: ${homeSeasonAvgs.avgPointsFor} (${homeSeasonAvgs.avgGoalsFor} goals) | Avg pts against: ${homeSeasonAvgs.avgPointsAgainst} (${homeSeasonAvgs.avgGoalsAgainst} goals) | Win%: ${homeSeasonAvgs.winPct}% | Home win%: ${homeSeasonAvgs.homeWinPct}%` : `  ${homeTeam.name}: Season averages unavailable`}
-${awaySeasonAvgs ? `  ${awayTeam.name}: ${awaySeasonAvgs.gamesPlayed}G played | Avg pts for: ${awaySeasonAvgs.avgPointsFor} (${awaySeasonAvgs.avgGoalsFor} goals) | Avg pts against: ${awaySeasonAvgs.avgPointsAgainst} (${awaySeasonAvgs.avgGoalsAgainst} goals) | Win%: ${awaySeasonAvgs.winPct}% | Away win%: ${awaySeasonAvgs.awayWinPct}%` : `  ${awayTeam.name}: Season averages unavailable`}` : ''}
+${(homeSeasonAvgs || awaySeasonAvgs) ? (() => {
+  // Compute kicking accuracy: goals / (goals + behinds) where behinds = pts - goals*6
+  const kickAcc = (avgs: typeof homeSeasonAvgs): string => {
+    if (!avgs || avgs.avgGoalsFor <= 0) return '';
+    const behinds = avgs.avgPointsFor - avgs.avgGoalsFor * 6;
+    const total = avgs.avgGoalsFor + behinds;
+    const acc = total > 0 ? (avgs.avgGoalsFor / total * 100).toFixed(1) : '?';
+    const grade = parseFloat(acc) >= 60 ? ' (elite accuracy)' : parseFloat(acc) >= 52 ? ' (average accuracy)' : ' (poor accuracy)';
+    return ` | Kicking acc: ${acc}%${grade}`;
+  };
+  return `SEASON AVERAGES (afltables.com — current ${new Date().getFullYear()} season to date):
+${homeSeasonAvgs ? `  ${homeTeam.name}: ${homeSeasonAvgs.gamesPlayed}G played | Avg pts: ${homeSeasonAvgs.avgPointsFor} for (${homeSeasonAvgs.avgGoalsFor} goals${kickAcc(homeSeasonAvgs)}) / ${homeSeasonAvgs.avgPointsAgainst} against | Win%: ${homeSeasonAvgs.winPct}% | Home win%: ${homeSeasonAvgs.homeWinPct}%` : `  ${homeTeam.name}: Season averages unavailable`}
+${awaySeasonAvgs ? `  ${awayTeam.name}: ${awaySeasonAvgs.gamesPlayed}G played | Avg pts: ${awaySeasonAvgs.avgPointsFor} for (${awaySeasonAvgs.avgGoalsFor} goals${kickAcc(awaySeasonAvgs)}) / ${awaySeasonAvgs.avgPointsAgainst} against | Win%: ${awaySeasonAvgs.winPct}% | Away win%: ${awaySeasonAvgs.awayWinPct}%` : `  ${awayTeam.name}: Season averages unavailable`}`;
+})() : ''}
 
 PROJECTED SCORES:
   ${goalsBehindNote || `${homeTeam.name}: ${homeScore ?? 'N/A'} | ${awayTeam.name}: ${awayScore ?? 'N/A'}`}
@@ -1884,7 +1984,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -1923,9 +2023,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.league === 'NFL' ? getNFLTeamStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLTeamStats(awayTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLH2H(homeTeam.name, awayTeam.name) : Promise.resolve(null),
-    // EPL xG form data from Understat (gold-standard expected goals analytics)
-    match.league === 'EPL' ? getTeamXGForm(homeTeam.name, 5) : Promise.resolve(null),
-    match.league === 'EPL' ? getTeamXGForm(awayTeam.name, 5) : Promise.resolve(null),
+    // Soccer xG form data from Understat (EPL, La Liga, Bundesliga — gold-standard expected goals)
+    ['EPL', 'LA_LIGA', 'BUNDESLIGA'].includes(match.league) ? getTeamXGForm(homeTeam.name, 5) : Promise.resolve(null),
+    ['EPL', 'LA_LIGA', 'BUNDESLIGA'].includes(match.league) ? getTeamXGForm(awayTeam.name, 5) : Promise.resolve(null),
     // NBA advanced stats from ESPN (TS%, AST/TOV, PPG, defensive metrics)
     match.league === 'NBA' ? getNBAAdvancedStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NBA' ? getNBAAdvancedStats(awayTeam.name) : Promise.resolve(null),
@@ -1982,6 +2082,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         return await getAFLTeamSeasonAverages(awayTeam.name, match.startTime.getFullYear());
       } catch { return null; }
     })() : Promise.resolve(null),
+    // NHL advanced stats from ESPN (GPG, GAPG, PP%, PK%, shots, save%)
+    match.league === 'NHL' ? getNHLAdvancedStats(homeTeam.name) : Promise.resolve(null),
+    match.league === 'NHL' ? getNHLAdvancedStats(awayTeam.name) : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -2493,9 +2596,11 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
       case 'LA_LIGA':
       case 'BUNDESLIGA':
+        // La Liga and Bundesliga use the EPL analytics structure with Understat xG data
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
       case 'UCL':
       case 'MLS':
-        // New soccer leagues reuse the EPL analytics guidance structure (same sport)
+        // UCL/MLS use EPL analytics structure; no Understat xG (UCL=multi-league, MLS=not on Understat)
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
       case 'NFL':
         return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nflHomeAdvanced, nflAwayAdvanced);
@@ -2504,8 +2609,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'AFL':
         return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? [], aflHomeSeasonAvgs ?? null, aflAwaySeasonAvgs ?? null);
       case 'NHL':
-        // NHL uses the NBA analytics structure (both are high-scoring team sports without draws)
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null, null, null, null, null);
+        return buildNHLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nhlHomeAdvanced, nhlAwayAdvanced);
       default:
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
     }

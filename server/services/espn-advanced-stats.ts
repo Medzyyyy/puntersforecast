@@ -2,6 +2,7 @@ import memoizee from "memoizee";
 
 const NBA_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const NFL_BASE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
+const NHL_BASE = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl";
 
 export const NBA_TEAM_ESPN_ID: Record<string, string> = {
   'Atlanta Hawks': '1',
@@ -95,6 +96,55 @@ export interface NFLAdvancedStats {
   rushingYardsPerGame: number;
   sacks: number;
   redzoneScoringPct: number;
+}
+
+export const NHL_TEAM_ESPN_ID: Record<string, string> = {
+  'Anaheim Ducks': '25',
+  'Boston Bruins': '1',
+  'Buffalo Sabres': '2',
+  'Calgary Flames': '3',
+  'Carolina Hurricanes': '12',
+  'Chicago Blackhawks': '4',
+  'Colorado Avalanche': '17',
+  'Columbus Blue Jackets': '29',
+  'Dallas Stars': '14',
+  'Detroit Red Wings': '5',
+  'Edmonton Oilers': '22',
+  'Florida Panthers': '13',
+  'Los Angeles Kings': '26',
+  'Minnesota Wild': '30',
+  'Montreal Canadiens': '8',
+  'Nashville Predators': '18',
+  'New Jersey Devils': '28',
+  'New York Islanders': '16',
+  'New York Rangers': '21',
+  'Ottawa Senators': '9',
+  'Philadelphia Flyers': '6',
+  'Pittsburgh Penguins': '7',
+  'San Jose Sharks': '28',
+  'Seattle Kraken': '55',
+  'St. Louis Blues': '19',
+  'Tampa Bay Lightning': '14',
+  'Toronto Maple Leafs': '10',
+  'Utah Hockey Club': '53',
+  'Vancouver Canucks': '23',
+  'Vegas Golden Knights': '54',
+  'Washington Capitals': '15',
+  'Winnipeg Jets': '52',
+};
+
+export interface NHLAdvancedStats {
+  teamName: string;
+  goalsPerGame: number;
+  goalsAgainstPerGame: number;
+  powerPlayPct: number;
+  penaltyKillPct: number;
+  shotsPerGame: number;
+  savePercent: number;
+  wins: number;
+  losses: number;
+  otLosses: number;
+  points: number;
 }
 
 async function fetchJSON(url: string): Promise<any> {
@@ -228,6 +278,48 @@ export const getNBAAdvancedStats = memoizee(getNBAAdvancedStatsUncached, {
 });
 
 export const getNFLAdvancedStats = memoizee(getNFLAdvancedStatsUncached, {
+  maxAge: 12 * 60 * 60 * 1000,
+  promise: true,
+  normalizer: (args) => args[0],
+});
+
+async function getNHLAdvancedStatsUncached(teamName: string): Promise<NHLAdvancedStats | null> {
+  const espnId = NHL_TEAM_ESPN_ID[teamName];
+  if (!espnId) return null;
+
+  const data = await fetchJSON(`${NHL_BASE}/teams/${espnId}/statistics`);
+  if (!data?.results?.stats?.categories) return null;
+  const cats = data.results.stats.categories;
+
+  const goalsPerGame = getStatValue(cats, 'goalsPerGame') ?? getStatValue(cats, 'avgGoals') ?? 0;
+  const goalsAgainstPerGame = getStatValue(cats, 'goalsAgainstPerGame') ?? getStatValue(cats, 'avgGoalsAgainst') ?? 0;
+  const powerPlayPct = getStatValue(cats, 'powerPlayPct') ?? getStatValue(cats, 'powerPlayPercentage') ?? 0;
+  const penaltyKillPct = getStatValue(cats, 'penaltyKillPct') ?? getStatValue(cats, 'penaltyKillPercentage') ?? 0;
+  const shotsPerGame = getStatValue(cats, 'shotsPerGame') ?? getStatValue(cats, 'avgShots') ?? 0;
+  const savePercent = getStatValue(cats, 'savePct') ?? getStatValue(cats, 'savePercentage') ?? 0;
+  const wins = getStatValue(cats, 'wins') ?? 0;
+  const losses = getStatValue(cats, 'losses') ?? 0;
+  const otLosses = getStatValue(cats, 'otLosses') ?? getStatValue(cats, 'overtimeLosses') ?? 0;
+  const points = getStatValue(cats, 'points') ?? (wins * 2 + otLosses);
+
+  if (goalsPerGame === 0 && powerPlayPct === 0 && shotsPerGame === 0) return null;
+
+  return {
+    teamName,
+    goalsPerGame: Math.round(goalsPerGame * 100) / 100,
+    goalsAgainstPerGame: Math.round(goalsAgainstPerGame * 100) / 100,
+    powerPlayPct: Math.round(powerPlayPct * 10) / 10,
+    penaltyKillPct: Math.round(penaltyKillPct * 10) / 10,
+    shotsPerGame: Math.round(shotsPerGame * 10) / 10,
+    savePercent: Math.round(savePercent * 1000) / 10,
+    wins: Math.round(wins),
+    losses: Math.round(losses),
+    otLosses: Math.round(otLosses),
+    points: Math.round(points),
+  };
+}
+
+export const getNHLAdvancedStats = memoizee(getNHLAdvancedStatsUncached, {
   maxAge: 12 * 60 * 60 * 1000,
   promise: true,
   normalizer: (args) => args[0],
