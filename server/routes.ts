@@ -6633,18 +6633,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         keyPlayers: keyPlayersData,
         mlbEnrichment,
         aflEnrichment,
-        propTip: propTip ? {
-          playerName: propTip.playerName,
-          market: propTip.market,
-          line: propTip.line,
-          pick: propTip.pick,
-          odds: propTip.odds,
-          confidence: propTip.confidence,
-          rationale: propTip.rationale,
-          playerRecentAvg: propTip.playerRecentAvg ?? null,
-          result: propTip.result ?? null,
-          actualValue: propTip.actualValue ?? null,
-        } : null,
+        propTip: (() => {
+          if (!propTip) return null;
+          // Don't surface a prop tip for an injured player
+          const injuredNames = new Set(
+            [...homeInjuries, ...awayInjuries].map(i => i.playerName.toLowerCase().trim())
+          );
+          if (injuredNames.size > 0 && injuredNames.has(propTip.playerName.toLowerCase().trim())) {
+            console.log(`[PROP-TIP] Suppressing prop tip for injured player: ${propTip.playerName}`);
+            return null;
+          }
+          return {
+            playerName: propTip.playerName,
+            market: propTip.market,
+            line: propTip.line,
+            pick: propTip.pick,
+            odds: propTip.odds,
+            confidence: propTip.confidence,
+            rationale: propTip.rationale,
+            playerRecentAvg: propTip.playerRecentAvg ?? null,
+            result: propTip.result ?? null,
+            actualValue: propTip.actualValue ?? null,
+          };
+        })(),
       });
     } catch (error: any) {
       console.error('Error fetching match overview:', error);
