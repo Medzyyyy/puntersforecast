@@ -69,6 +69,7 @@ interface ProfileData {
   canMessage?: boolean;
   followersCount: number;
   followingCount: number;
+  streaksByLeague?: Array<{ league: string; currentStreak: number; bestStreak: number }>;
 }
 
 export default function Profile() {
@@ -267,11 +268,23 @@ export default function Profile() {
               <div className="text-sm text-muted-foreground">Win Rate</div>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-2">
               <div className="text-2xl font-mono font-bold" data-testid="text-streak">
                 {data.user.currentStreak}/{data.user.bestStreak}
               </div>
               <div className="text-sm text-muted-foreground">Current/Best Streak</div>
+              {data.streaksByLeague && data.streaksByLeague.length > 0 && (
+                <div className="pt-1 space-y-0.5">
+                  {data.streaksByLeague.map(s => (
+                    <div key={s.league} className="flex items-center gap-2" data-testid={`streak-league-${s.league}`}>
+                      <span className="font-mono text-[10px] tracking-widest text-muted-foreground w-8 shrink-0">{s.league}</span>
+                      <span className="font-mono text-xs text-foreground">{s.currentStreak}</span>
+                      <span className="text-muted-foreground/50 text-[10px]">/</span>
+                      <span className="font-mono text-xs text-muted-foreground">{s.bestStreak}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

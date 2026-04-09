@@ -2394,6 +2394,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Always recalculate rank from lifetime stars to ensure consistency
       const correctRank = calculateRank(user.stars);
+
+      // Per-league streak calculation
+      const allGradedPicksWithLeague = await db
+        .select({
+          league: matches.league,
+          isMachineCorrect: grading.isMachineCorrect,
+          userChoice: picks.choice,
+          gradedAt: grading.gradedAt,
+        })
+        .from(picks)
+        .innerJoin(matches, eq(picks.matchId, matches.id))
+        .innerJoin(grading, eq(picks.matchId, grading.matchId))
+        .where(eq(picks.userId, userId))
+        .orderBy(desc(grading.gradedAt));
+
+      const picksByLeague: Record<string, { wasCorrect: boolean }[]> = {};
+      for (const pick of allGradedPicksWithLeague) {
+        const league = pick.league;
+        if (!picksByLeague[league]) picksByLeague[league] = [];
+        const userAgreed = pick.userChoice === 'AGREE';
+        const wasCorrect = (userAgreed && pick.isMachineCorrect) || (!userAgreed && !pick.isMachineCorrect);
+        picksByLeague[league].push({ wasCorrect });
+      }
+
+      const streaksByLeague = Object.entries(picksByLeague).map(([league, leaguePicks]) => {
+        // Current win streak (consecutive correct from newest)
+        let currentStreak = 0;
+        for (const pick of leaguePicks) {
+          if (pick.wasCorrect) currentStreak++;
+          else break;
+        }
+        // Best win streak (all-time)
+        let bestStreak = 0;
+        let running = 0;
+        for (const pick of [...leaguePicks].reverse()) {
+          if (pick.wasCorrect) { running++; if (running > bestStreak) bestStreak = running; }
+          else running = 0;
+        }
+        return { league, currentStreak, bestStreak };
+      }).filter(s => s.bestStreak > 0 || s.currentStreak > 0)
+        .sort((a, b) => a.league.localeCompare(b.league));
       
       res.json({
         user: {
@@ -2415,6 +2456,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         followersCount: followers.length,
         followingCount: following.length,
         following,
+        streaksByLeague,
       });
     } catch (error) {
       console.error("Error fetching user summary:", error);
