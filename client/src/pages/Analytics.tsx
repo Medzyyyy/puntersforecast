@@ -1409,6 +1409,12 @@ function AnalyticsContent() {
 
   const h2hEnabled = !!(teamA && teamB && teamA !== teamB);
 
+  // Derive league from team rankings so sub-queries use league-qualified API paths
+  const teamALeague = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA)?.league ?? '';
+  const teamBLeague = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB)?.league ?? '';
+  const teamAPath = teamALeague ? `${encodeURIComponent(teamALeague)}/${encodeURIComponent(teamA)}` : encodeURIComponent(teamA);
+  const teamBPath = teamBLeague ? `${encodeURIComponent(teamBLeague)}/${encodeURIComponent(teamB)}` : encodeURIComponent(teamB);
+
   const { data: h2hData, isLoading: h2hLoading } = useQuery<H2HData>({
     queryKey: ['/api/analytics/h2h', teamA, teamB],
     queryFn: async () => {
@@ -1420,23 +1426,23 @@ function AnalyticsContent() {
     staleTime: 1000 * 60 * 5,
   });
   const { data: teamAElo } = useQuery<H2HEloData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamA)}/elo`],
-    enabled: h2hEnabled,
+    queryKey: [`/api/analytics/team/${teamAPath}/elo`],
+    enabled: h2hEnabled && !!teamALeague,
     staleTime: 1000 * 60 * 5,
   });
   const { data: teamBElo } = useQuery<H2HEloData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamB)}/elo`],
-    enabled: h2hEnabled,
+    queryKey: [`/api/analytics/team/${teamBPath}/elo`],
+    enabled: h2hEnabled && !!teamBLeague,
     staleTime: 1000 * 60 * 5,
   });
   const { data: teamADetail } = useQuery<H2HTeamDetail>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamA)}`],
-    enabled: h2hEnabled,
+    queryKey: [`/api/analytics/team/${teamAPath}`],
+    enabled: h2hEnabled && !!teamALeague,
     staleTime: 1000 * 60 * 5,
   });
   const { data: teamBDetail } = useQuery<H2HTeamDetail>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamB)}`],
-    enabled: h2hEnabled,
+    queryKey: [`/api/analytics/team/${teamBPath}`],
+    enabled: h2hEnabled && !!teamBLeague,
     staleTime: 1000 * 60 * 5,
   });
 
@@ -1629,7 +1635,7 @@ function AnalyticsContent() {
                   </div>
                   <div>
                     <Link 
-                      href={`/analytics/team/${encodeURIComponent(biggestRiser.teamName)}`}
+                      href={`/analytics/team/${encodeURIComponent(biggestRiser.league)}/${encodeURIComponent(biggestRiser.teamName)}`}
                       className="font-mono font-bold text-sm sm:text-base hover:text-green-500 transition-colors"
                       data-testid="link-biggest-mover-up"
                     >
@@ -1655,7 +1661,7 @@ function AnalyticsContent() {
                   </div>
                   <div>
                     <Link 
-                      href={`/analytics/team/${encodeURIComponent(biggestFaller.teamName)}`}
+                      href={`/analytics/team/${encodeURIComponent(biggestFaller.league)}/${encodeURIComponent(biggestFaller.teamName)}`}
                       className="font-mono font-bold text-sm sm:text-base hover:text-red-500 transition-colors"
                       data-testid="link-biggest-mover-down"
                     >
@@ -1703,7 +1709,7 @@ function AnalyticsContent() {
                             <td className="p-2 sm:p-3 text-muted-foreground font-mono text-[10px]">{index + 1}</td>
                             <td className="p-2 sm:p-3">
                               <Link 
-                                href={`/analytics/team/${encodeURIComponent(team.teamName)}`}
+                                href={`/analytics/team/${encodeURIComponent(team.league)}/${encodeURIComponent(team.teamName)}`}
                                 className="font-mono font-bold text-xs sm:text-sm hover:text-muted-foreground transition-colors"
                                 data-testid={`link-team-${team.teamName}`}
                               >
@@ -1931,12 +1937,12 @@ function AnalyticsContent() {
                     {/* ── Team header ── */}
                     <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
                       <div className="flex-1">
-                        <Link href={`/analytics/team/${encodeURIComponent(teamA)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA}</Link>
+                        <Link href={`/analytics/team/${encodeURIComponent(teamAData.league)}/${encodeURIComponent(teamA)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA}</Link>
                         <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamAData.league}</div>
                       </div>
                       <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">VS</span>
                       <div className="flex-1 text-right">
-                        <Link href={`/analytics/team/${encodeURIComponent(teamB)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB}</Link>
+                        <Link href={`/analytics/team/${encodeURIComponent(teamBData.league)}/${encodeURIComponent(teamB)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB}</Link>
                         <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamBData.league}</div>
                       </div>
                     </div>

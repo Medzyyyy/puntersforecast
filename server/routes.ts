@@ -1023,7 +1023,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const canPremium = canAccessPremiumLeagues(exportUser);
       const filtered = canPremium
         ? allData
-        : allData.filter((item: any) => !isPremiumLeague(item?.match?.league));
+        : allData.filter((item: { match?: { league?: string } } | null) => !isPremiumLeague(item?.match?.league ?? ''));
       res.json(filtered);
     } catch (error) {
       console.error("Error fetching export feed:", error);
@@ -3319,12 +3319,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team-specific analytics endpoint
-  app.get('/api/analytics/team/:teamName', async (req: any, res) => {
+  app.get('/api/analytics/team/:league/:teamName', async (req: any, res) => {
     try {
+      const leagueParam = decodeURIComponent(req.params.league);
       const teamName = decodeURIComponent(req.params.teamName);
       
-      // Get team info
-      const team = await storage.getTeamByName(teamName);
+      // Get team info scoped to league to prevent cross-league collisions
+      const team = await storage.getTeamByNameAndLeague(teamName, leagueParam);
       if (!team) {
         return res.status(404).json({ message: 'Team not found' });
       }
@@ -4226,15 +4227,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Elo Data - Get individual team Elo rating, rank, and trend (premium only)
-  app.get('/api/analytics/team/:teamName/elo', async (req: any, res) => {
+  app.get('/api/analytics/team/:league/:teamName/elo', async (req: any, res) => {
     try {
-      const { teamName } = req.params;
+      const leagueParam = decodeURIComponent(req.params.league);
+      const teamName = decodeURIComponent(req.params.teamName);
       
-      // Find the team
+      // Find the team scoped to league to prevent cross-league collisions
       const team = await db
         .select()
         .from(teams)
-        .where(eq(teams.name, teamName))
+        .where(and(eq(teams.name, teamName), eq(teams.league, leagueParam)))
         .limit(1);
       
       if (team.length === 0) {
@@ -4330,15 +4332,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Box Plus/Minus (BPM) - Net rating from match history
-  app.get('/api/analytics/team/:teamName/bpm', async (req: any, res) => {
+  app.get('/api/analytics/team/:league/:teamName/bpm', async (req: any, res) => {
     try {
-      const { teamName } = req.params;
+      const leagueParam = decodeURIComponent(req.params.league);
+      const teamName = decodeURIComponent(req.params.teamName);
       
-      // Find the team
+      // Find the team scoped to league to prevent cross-league collisions
       const team = await db
         .select()
         .from(teams)
-        .where(eq(teams.name, teamName))
+        .where(and(eq(teams.name, teamName), eq(teams.league, leagueParam)))
         .limit(1);
       
       if (team.length === 0) {
@@ -4382,15 +4385,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Player Impact - Get individual player impact data for a team
-  app.get('/api/analytics/team/:teamName/players', async (req: any, res) => {
+  app.get('/api/analytics/team/:league/:teamName/players', async (req: any, res) => {
     try {
-      const { teamName } = req.params;
+      const leagueParam = decodeURIComponent(req.params.league);
+      const teamName = decodeURIComponent(req.params.teamName);
       
-      // Find the team
+      // Find the team scoped to league to prevent cross-league collisions
       const team = await db
         .select()
         .from(teams)
-        .where(eq(teams.name, teamName))
+        .where(and(eq(teams.name, teamName), eq(teams.league, leagueParam)))
         .limit(1);
       
       if (team.length === 0) {
@@ -4503,15 +4507,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Player Prop Patterns - per-player statistical tendencies for NBA teams
-  app.get('/api/analytics/team/:teamName/player-patterns', async (req: any, res) => {
+  app.get('/api/analytics/team/:league/:teamName/player-patterns', async (req: any, res) => {
     try {
-      const { teamName } = req.params;
+      const leagueParam = decodeURIComponent(req.params.league);
+      const teamName = decodeURIComponent(req.params.teamName);
 
-      // Find the team
+      // Find the team scoped to league to prevent cross-league collisions
       const team = await db
         .select()
         .from(teams)
-        .where(eq(teams.name, teamName))
+        .where(and(eq(teams.name, teamName), eq(teams.league, leagueParam)))
         .limit(1);
 
       if (team.length === 0) {
@@ -4964,14 +4969,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team betting & score patterns — computed from actual post-game results
-  app.get('/api/analytics/team/:teamName/betting-patterns', async (req: any, res) => {
+  app.get('/api/analytics/team/:league/:teamName/betting-patterns', async (req: any, res) => {
     try {
-      const { teamName } = req.params;
+      const leagueParam = decodeURIComponent(req.params.league);
+      const teamName = decodeURIComponent(req.params.teamName);
 
+      // Find the team scoped to league to prevent cross-league collisions
       const team = await db
         .select()
         .from(teams)
-        .where(eq(teams.name, teamName))
+        .where(and(eq(teams.name, teamName), eq(teams.league, leagueParam)))
         .limit(1);
 
       if (team.length === 0) {

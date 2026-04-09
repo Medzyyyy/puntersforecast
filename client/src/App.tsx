@@ -129,7 +129,7 @@ function Router() {
           <Route path="/privacy" component={Privacy} />
           <Route path="/terms" component={Terms} />
           <Route path="/analytics" component={Analytics} />
-          <Route path="/analytics/team/:teamId" component={TeamDetail} />
+          <Route path="/analytics/team/:league/:teamId" component={TeamDetail} />
           <Route path="/admin" component={Admin} />
           <Route path="/moderator" component={Moderator} />
 

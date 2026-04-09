@@ -287,13 +287,19 @@ function StatCell({ label, value, sub, color, compact }: { label: string; value:
 
 export default function TeamDetail() {
   const [location, navigate] = useLocation();
-  const teamName = decodeURIComponent(location.split('/analytics/team/')[1] || '');
+  // URL format: /analytics/team/:league/:teamName
+  const afterPrefix = location.split('/analytics/team/')[1] || '';
+  const slashIdx = afterPrefix.indexOf('/');
+  const league = slashIdx >= 0 ? decodeURIComponent(afterPrefix.slice(0, slashIdx)) : '';
+  const teamName = slashIdx >= 0 ? decodeURIComponent(afterPrefix.slice(slashIdx + 1)) : decodeURIComponent(afterPrefix);
+  const teamPath = league ? `${encodeURIComponent(league)}/${encodeURIComponent(teamName)}` : encodeURIComponent(teamName);
+
   const [showAllPlayers, setShowAllPlayers] = useState(false);
   const { isPremium, isAdmin, isModerator } = useAuth();
   const canAccessPremium = isPremium || isAdmin || isModerator;
 
   const { data: teamData, isLoading, error: teamError } = useQuery<TeamDetailData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
+    queryKey: [`/api/analytics/team/${teamPath}`],
     enabled: !!teamName,
     retry: (failureCount, error: unknown) => {
       if (error instanceof Error && error.message.startsWith('403')) return false;
@@ -302,27 +308,27 @@ export default function TeamDetail() {
   });
 
   const { data: eloData } = useQuery<TeamEloData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/elo`],
+    queryKey: [`/api/analytics/team/${teamPath}/elo`],
     enabled: !!teamName,
   });
 
   const { data: bpmData } = useQuery<TeamBPMData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/bpm`],
+    queryKey: [`/api/analytics/team/${teamPath}/bpm`],
     enabled: !!teamName,
   });
 
   const { data: playerData } = useQuery<PlayerImpactData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/players`],
+    queryKey: [`/api/analytics/team/${teamPath}/players`],
     enabled: !!teamName,
   });
 
   const { data: playerPatternsData } = useQuery<PlayerPatternsData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/player-patterns`],
+    queryKey: [`/api/analytics/team/${teamPath}/player-patterns`],
     enabled: !!teamName,
   });
 
   const { data: bettingPatternsData } = useQuery<BettingPatternsData>({
-    queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}/betting-patterns`],
+    queryKey: [`/api/analytics/team/${teamPath}/betting-patterns`],
     enabled: !!teamName,
   });
 
