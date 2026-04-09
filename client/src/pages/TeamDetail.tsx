@@ -220,9 +220,14 @@ export default function TeamDetail() {
   const { isPremium, isAdmin, isModerator } = useAuth();
   const canAccessPremium = isPremium || isAdmin || isModerator;
 
-  const { data: teamData, isLoading } = useQuery<TeamDetailData>({
+  const { data: teamData, isLoading, error: teamError } = useQuery<TeamDetailData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
     enabled: !!teamName,
+    retry: (failureCount, error: any) => {
+      // Don't retry on 403 (premium access required)
+      if (error?.message?.startsWith('403')) return false;
+      return failureCount < 2;
+    },
   });
 
   const { data: eloData } = useQuery<TeamEloData>({
@@ -261,16 +266,12 @@ export default function TeamDetail() {
     );
   }
 
-  if (!teamData) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">TEAM NOT FOUND</div>
-      </div>
-    );
-  }
+  // Gate premium league teams: check before the generic "not found" since 403 means !teamData
+  const isPremiumGated =
+    (teamError && (teamError as any)?.message?.startsWith('403')) ||
+    (teamData?.team && isPremiumLeague(teamData.team.league) && !canAccessPremium);
 
-  // Gate premium league teams for non-privileged users
-  if (teamData.team && isPremiumLeague(teamData.team.league) && !canAccessPremium) {
+  if (isPremiumGated) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4">
         <Lock className="w-8 h-8 text-muted-foreground" />
@@ -285,6 +286,14 @@ export default function TeamDetail() {
             <ArrowLeft className="w-3 h-3 mr-1" /> BACK TO ANALYTICS
           </Button>
         </Link>
+      </div>
+    );
+  }
+
+  if (!teamData) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">TEAM NOT FOUND</div>
       </div>
     );
   }

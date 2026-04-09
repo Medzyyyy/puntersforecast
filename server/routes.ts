@@ -485,6 +485,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({ endOfDay: true, message: "This match is no longer accepting picks." });
       }
 
+      // Gate premium leagues for non-privileged users
+      if (isPremiumLeague(match.league)) {
+        const byMatchUser = userId ? await storage.getUser(userId) : null;
+        if (!canAccessPremiumLeagues(byMatchUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this prediction.' });
+        }
+      }
+
       // Parallelise all independent DB calls after we have the match
       const [prediction, homeTeam, awayTeam, userPick, dailyGold, user, factorWeights, confSettingRows, communityStats] = await Promise.all([
         storage.getPredictionByMatchId(match.id),
@@ -562,7 +570,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const now = new Date();
       // Reuse the same active-match window used by the random prediction endpoint
-      const matchesWithPredictions = await storage.getActiveMatchesForHero(now);
+      const rawMatchesWithPredictions = await storage.getActiveMatchesForHero(now);
+
+      // Gate premium leagues
+      const todayPicksUser = await storage.getUser(userId);
+      const todayPicksCanPremium = canAccessPremiumLeagues(todayPicksUser);
+      const matchesWithPredictions = todayPicksCanPremium
+        ? rawMatchesWithPredictions
+        : rawMatchesWithPredictions.filter(m => !isPremiumLeague(m.league));
 
       if (matchesWithPredictions.length === 0) {
         return res.json({ picks: [] });
@@ -783,6 +798,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/predictions/spotlight', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
+
+      // Check premium access for this user
+      const spotlightUser = userId ? await storage.getUser(userId) : null;
+      const spotlightCanPremium = canAccessPremiumLeagues(spotlightUser);
       
       // Only show SCHEDULED matches that haven't started yet (same logic as random endpoint)
       const currentTime = Date.now();
@@ -790,7 +809,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const scheduledMatch = matches.find(m => {
         if (m.status !== "SCHEDULED") return false;
         const matchTime = new Date(m.startTime).getTime();
-        return currentTime <= matchTime;
+        if (currentTime > matchTime) return false;
+        // Skip premium leagues for non-privileged users
+        if (!spotlightCanPremium && isPremiumLeague(m.league)) return false;
+        return true;
       });
       
       if (!scheduledMatch) {
@@ -904,6 +926,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         db.select().from(spreadPredictions).where(inArray(spreadPredictions.matchId, matchIds)),
       ]);
 
+      // Gate premium leagues: only privileged users see premium league predictions
+      const unlockedUser = await storage.getUser(userId);
+      const unlockedCanPremium = canAccessPremiumLeagues(unlockedUser);
+
       const matchMap = new Map(matchRows.map(m => [m.id, m]));
       const predMap = new Map(predictionRows.map(p => [p.matchId, p]));
       const gradeMap = new Map(gradingRows.map(g => [g.matchId, g]));
@@ -924,6 +950,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (!ACTIVE_STATUSES.has(m.status)) return false;
           // Don't show stuck LIVE/SCHEDULED matches older than 48h
           if (new Date(m.startTime) < cutoff48h) return false;
+          // Filter premium leagues for non-privileged users
+          if (!unlockedCanPremium && isPremiumLeague(m.league)) return false;
           return true;
         })
         .map(mid => {
