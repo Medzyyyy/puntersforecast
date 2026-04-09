@@ -697,9 +697,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
          ORDER BY league`
       );
 
-      const premiumLeagues = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
       const leagues = result.rows
-        .filter(r => canPremiumAnalytics || !premiumLeagues.includes(r.league))
+        .filter(r => canPremiumAnalytics || !PREMIUM_LEAGUES.includes(r.league))
         .map(r => ({ code: r.league, count: Number(r.team_count) }));
 
       return res.json({ leagues });
