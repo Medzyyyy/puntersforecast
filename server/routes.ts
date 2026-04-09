@@ -5024,10 +5024,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Live Injury Report - aggregated injuries for upcoming games across all leagues
-  app.get('/api/analytics/injuries', async (req, res) => {
+  app.get('/api/analytics/injuries', async (req: any, res) => {
     try {
       const leagueFilter = (req.query.league as string | undefined)?.toUpperCase();
-      
+      const injuriesUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const injuriesCanPremium = canAccessPremiumLeagues(injuriesUser);
+
       // Get upcoming matches within the next 48 hours
       const now = new Date();
       const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);
@@ -5055,10 +5057,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         : [];
       const teamMap = new Map(teamsList.map(t => [t.id, t]));
       
-      // Filter by league if requested
-      const filtered = leagueFilter && leagueFilter !== 'ALL'
-        ? scheduledMatches.filter(m => m.league === leagueFilter)
-        : scheduledMatches;
+      // Filter by league if requested, also strip premium leagues for non-privileged users
+      const filtered = scheduledMatches
+        .filter(m => injuriesCanPremium || !isPremiumLeague(m.league))
+        .filter(m => !leagueFilter || leagueFilter === 'ALL' || m.league === leagueFilter);
       
       // Group by league
       const byLeague = new Map<string, typeof filtered>();
@@ -5191,7 +5193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Head-to-Head comparison between two teams (by name)
-  app.get('/api/analytics/h2h', async (req, res) => {
+  app.get('/api/analytics/h2h', async (req: any, res) => {
     try {
       const { teamA: teamAName, teamB: teamBName } = req.query as { teamA?: string; teamB?: string };
       if (!teamAName || !teamBName) {
@@ -5203,6 +5205,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const [teamBRow] = await db.select().from(teams).where(eq(teams.name, teamBName)).limit(1);
       if (!teamARow || !teamBRow) {
         return res.status(404).json({ message: 'One or both teams not found' });
+      }
+
+      // Block access to premium league team H2H for non-privileged users
+      const h2hUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const h2hCanPremium = canAccessPremiumLeagues(h2hUser);
+      if (!h2hCanPremium && (isPremiumLeague(teamARow.league) || isPremiumLeague(teamBRow.league))) {
+        return res.status(403).json({ message: 'Premium subscription required' });
       }
 
       const teamAId = teamARow.id;
@@ -5264,8 +5273,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Crowd vs Machine case study analytics
-  app.get('/api/analytics/crowd-vs-machine', async (req, res) => {
+  app.get('/api/analytics/crowd-vs-machine', async (req: any, res) => {
     try {
+      const cvsUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const cvsCanPremium = canAccessPremiumLeagues(cvsUser);
+
       const rows = await db.execute(sql`
         SELECT
           p.crowd_agree_percent,
@@ -5291,7 +5303,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       type Row = { crowd_agree_percent: number; crowd_total_picks: number; is_machine_correct: boolean; league: string };
-      const data = rows.rows as Row[];
+      const allData = rows.rows as Row[];
+      // Strip premium league rows for non-privileged users
+      const data = cvsCanPremium ? allData : allData.filter(r => !isPremiumLeague(r.league));
 
       // Crowd alignment with Machine:
       // AGREE % >= 60 → crowd aligns with Machine
