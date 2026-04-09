@@ -1019,7 +1019,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/predictions/export-feed', async (req: any, res) => {
     try {
       const allData = await storage.getAllPredictionsForExport();
-      res.json(allData);
+      const exportUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const canPremium = canAccessPremiumLeagues(exportUser);
+      const filtered = canPremium
+        ? allData
+        : allData.filter((item: any) => !isPremiumLeague(item?.match?.league));
+      res.json(filtered);
     } catch (error) {
       console.error("Error fetching export feed:", error);
       res.status(500).json({ message: "Failed to fetch export feed" });

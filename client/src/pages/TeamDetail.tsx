@@ -6,7 +6,7 @@ import {
   AlertTriangle,
   Home, Clock,
   Flame, Thermometer, Activity,
-  Target, BarChart2, Percent, Lock,
+  Target, BarChart2, Percent,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -286,7 +286,7 @@ function StatCell({ label, value, sub, color, compact }: { label: string; value:
 // ── Main Component ──────────────────────────────────────────────────────────
 
 export default function TeamDetail() {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   const teamName = decodeURIComponent(location.split('/analytics/team/')[1] || '');
   const [showAllPlayers, setShowAllPlayers] = useState(false);
   const { isPremium, isAdmin, isModerator } = useAuth();
@@ -343,22 +343,8 @@ export default function TeamDetail() {
     (teamData?.team && isPremiumLeague(teamData.team.league) && !canAccessPremium);
 
   if (isPremiumGated) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4">
-        <Lock className="w-8 h-8 text-muted-foreground" />
-        <div className="font-mono text-sm text-center text-muted-foreground">
-          PREMIUM SUBSCRIPTION REQUIRED
-        </div>
-        <p className="text-xs text-muted-foreground text-center max-w-xs">
-          Analytics for this team are only available to premium members.
-        </p>
-        <Link href="/analytics">
-          <Button variant="outline" size="sm" className="font-mono text-xs">
-            <ArrowLeft className="w-3 h-3 mr-1" /> BACK TO ANALYTICS
-          </Button>
-        </Link>
-      </div>
-    );
+    navigate('/analytics');
+    return null;
   }
 
   if (!teamData) {
