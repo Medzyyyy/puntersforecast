@@ -13,7 +13,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { ChevronDown, ChevronUp, Copy, Share2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Share2, Flame } from "lucide-react";
 import { SiX, SiWhatsapp, SiFacebook } from "react-icons/si";
 import { useState } from "react";
 
@@ -268,25 +268,68 @@ export default function Profile() {
               <div className="text-sm text-muted-foreground">Win Rate</div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1">
               <div className="text-2xl font-mono font-bold" data-testid="text-streak">
                 {data.user.currentStreak}/{data.user.bestStreak}
               </div>
               <div className="text-sm text-muted-foreground">Current/Best Streak</div>
-              {data.streaksByLeague && data.streaksByLeague.length > 0 && (
-                <div className="pt-1 space-y-0.5">
-                  {data.streaksByLeague.map(s => (
-                    <div key={s.league} className="flex items-center gap-2" data-testid={`streak-league-${s.league}`}>
-                      <span className="font-mono text-[10px] tracking-widest text-muted-foreground w-8 shrink-0">{s.league}</span>
-                      <span className="font-mono text-xs text-foreground">{s.currentStreak}</span>
-                      <span className="text-muted-foreground/50 text-[10px]">/</span>
-                      <span className="font-mono text-xs text-muted-foreground">{s.bestStreak}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
+
+          {/* ── STREAK TRACKER ────────────────────────────── */}
+          {data.streaksByLeague && data.streaksByLeague.length > 0 && (() => {
+            const streakColor = (n: number) => {
+              if (n >= 8) return 'text-red-500 dark:text-red-400';
+              if (n >= 5) return 'text-orange-500 dark:text-orange-400';
+              if (n >= 3) return 'text-green-500 dark:text-green-400';
+              return 'text-foreground';
+            };
+            return (
+              <div className="border-2 border-border" data-testid="streak-tracker">
+                {/* header */}
+                <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                  <Flame className="w-3 h-3 text-muted-foreground" />
+                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">STREAK TRACKER</span>
+                  <span className="ml-auto font-mono text-[9px] text-muted-foreground/50 tracking-widest">CUR / BEST</span>
+                </div>
+                {/* rows */}
+                <div className="divide-y divide-border">
+                  {data.streaksByLeague.map(s => {
+                    const pct = s.bestStreak > 0 ? Math.round((s.currentStreak / s.bestStreak) * 100) : 0;
+                    const isOnFire = s.currentStreak >= 5;
+                    const isNewBest = s.currentStreak > 0 && s.currentStreak === s.bestStreak;
+                    return (
+                      <div key={s.league} className="px-4 py-3 flex items-center gap-3" data-testid={`streak-league-${s.league}`}>
+                        {/* league */}
+                        <span className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground w-8 shrink-0">{s.league}</span>
+                        {/* bar */}
+                        <div className="flex-1 h-1 bg-muted rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${s.currentStreak >= 5 ? 'bg-orange-500' : s.currentStreak >= 3 ? 'bg-green-500' : 'bg-muted-foreground/40'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        {/* flame badge for hot streaks */}
+                        {isOnFire && (
+                          <Flame className="w-3 h-3 text-orange-500 shrink-0" />
+                        )}
+                        {/* numbers */}
+                        <div className="flex items-baseline gap-1 shrink-0">
+                          <span className={`font-mono text-sm font-bold tabular-nums ${streakColor(s.currentStreak)}`}>{s.currentStreak}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground/40">/</span>
+                          <span className="font-mono text-xs text-muted-foreground tabular-nums">{s.bestStreak}</span>
+                        </div>
+                        {/* new best tag */}
+                        {isNewBest && s.currentStreak > 0 && (
+                          <span className="font-mono text-[8px] tracking-widest text-orange-500 border border-orange-500/40 px-1 py-0.5 shrink-0">BEST</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid sm:grid-cols-2 gap-4 border-t border-border pt-6">
             <Sheet open={followersOpen} onOpenChange={setFollowersOpen}>
