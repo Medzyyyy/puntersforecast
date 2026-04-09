@@ -1,11 +1,10 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { 
-  Brain, 
-  Target, 
-  TrendingUp, 
-  Shield, 
+import {
+  Brain,
+  Target,
+  TrendingUp,
+  Shield,
   Zap,
   BarChart3,
   Users,
@@ -13,371 +12,632 @@ import {
   Cpu,
   Database,
   LineChart,
-  Activity
+  Activity,
+  FlaskConical,
+  GitBranch,
+  Globe,
+  Layers,
+  Lock,
+  Map,
+  Radio,
+  Repeat,
+  Star,
+  ChevronRight,
 } from "lucide-react";
 
-export default function Whitepaper() {
+const TOC = [
+  { id: "executive-summary", label: "Executive Summary" },
+  { id: "the-machine", label: "The Machine" },
+  { id: "ml-pipeline", label: "ML Pipeline" },
+  { id: "data-pipeline", label: "Data Pipeline" },
+  { id: "leagues", label: "Leagues & Coverage" },
+  { id: "calibration", label: "Calibration & Accuracy" },
+  { id: "platform", label: "Platform Features" },
+  { id: "community", label: "Community & Gamification" },
+  { id: "roadmap", label: "Roadmap" },
+  { id: "architecture", label: "Technical Architecture" },
+  { id: "philosophy", label: "Philosophy & Ethics" },
+];
+
+function SectionHeader({ id, icon: Icon, title, subtitle }: { id: string; icon: any; title: string; subtitle?: string }) {
   return (
-    <div className="container max-w-4xl mx-auto py-8 px-4 space-y-8">
-      <div className="text-center space-y-4">
-        <Badge variant="outline" className="font-mono">
-          Technical Whitepaper v1.0
-        </Badge>
-        <h1 className="text-4xl font-mono font-bold tracking-tight">
-          PuntersForecast
-        </h1>
-        <p className="text-xl text-muted-foreground font-mono">
-          AI-Powered Sports Prediction Platform
-        </p>
-        <p className="text-sm text-muted-foreground font-mono">
-          A Multi-Factor Analytics Engine for NBA, EPL, NFL & MLB
-        </p>
+    <div id={id} className="scroll-mt-20 space-y-1 pt-2">
+      <div className="flex items-center gap-3">
+        <div className="flex items-center justify-center w-9 h-9 rounded-md bg-primary/10 text-primary shrink-0">
+          <Icon className="w-4 h-4" />
+        </div>
+        <h2 className="text-xl font-mono font-bold tracking-tight">{title}</h2>
       </div>
+      {subtitle && <p className="text-sm text-muted-foreground font-mono ml-12">{subtitle}</p>}
+    </div>
+  );
+}
 
-      <Separator />
+function FactorCard({ icon: Icon, title, body }: { icon: any; title: string; body: string }) {
+  return (
+    <div className="flex gap-4 p-4 rounded-md border bg-card">
+      <div className="shrink-0 mt-0.5">
+        <Icon className="w-4 h-4 text-muted-foreground" />
+      </div>
+      <div className="space-y-1">
+        <p className="text-sm font-mono font-semibold">{title}</p>
+        <p className="text-xs font-mono text-muted-foreground leading-relaxed">{body}</p>
+      </div>
+    </div>
+  );
+}
 
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold flex items-center gap-2">
-          <Brain className="h-6 w-6" />
-          Executive Summary
-        </h2>
-        <Card>
-          <CardContent className="pt-6 font-mono text-sm leading-relaxed space-y-4">
-            <p>
-              PuntersForecast is an advanced sports prediction platform that leverages machine learning, 
-              statistical modeling, and real-time data analytics to generate daily predictions across 
-              four major sports leagues: NBA, EPL, NFL, and MLB.
-            </p>
-            <p>
-              The platform's core prediction engine—referred to as "The Machine"—combines multiple 
-              analytical factors including Elo ratings, rest differentials, travel fatigue, historical 
-              performance, and real-time injury data to produce calibrated win probabilities.
-            </p>
-            <p>
-              Unlike traditional betting platforms, PuntersForecast focuses on prediction accuracy 
-              and user engagement through gamification, offering a transparent, analytics-driven 
-              approach to sports forecasting.
-            </p>
-          </CardContent>
-        </Card>
-      </section>
+function DataBadge({ label, color }: { label: string; color: string }) {
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-semibold ${color}`}>
+      {label}
+    </span>
+  );
+}
 
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold flex items-center gap-2">
-          <Cpu className="h-6 w-6" />
-          The Prediction Engine
-        </h2>
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-mono text-lg">Multi-Factor Analysis Model</CardTitle>
-          </CardHeader>
-          <CardContent className="font-mono text-sm leading-relaxed space-y-6">
-            <p>
-              The Machine employs a weighted multi-factor model that synthesizes various predictive 
-              signals into a unified confidence score. Each factor is dynamically weighted based on 
-              machine learning optimization.
-            </p>
-            
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2 p-4 border rounded-md">
-                <div className="flex items-center gap-2 font-semibold">
-                  <TrendingUp className="h-4 w-4" />
-                  Elo Rating System
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Custom Elo implementation with sport-specific K-factors and home-court adjustments. 
-                  Ratings update after each game and serve as the foundation for power rankings.
-                </p>
-              </div>
-              
-              <div className="space-y-2 p-4 border rounded-md">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Activity className="h-4 w-4" />
-                  Rest Curve Analysis
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Non-linear rest curve modeling that accounts for diminishing returns on extended rest 
-                  and performance degradation from back-to-back games.
-                </p>
-              </div>
-              
-              <div className="space-y-2 p-4 border rounded-md">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Zap className="h-4 w-4" />
-                  Travel Fatigue Factor
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Penalizes teams on consecutive away games, factoring in time zone changes and 
-                  distance traveled to quantify road trip impact.
-                </p>
-              </div>
-              
-              <div className="space-y-2 p-4 border rounded-md">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Shield className="h-4 w-4" />
-                  Injury Adjustments
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Player Plus/Minus Impact System that adjusts predictions based on injured players' 
-                  historical contribution to team performance.
-                </p>
-              </div>
+function RoadmapItem({ phase, title, items, active }: { phase: string; title: string; items: string[]; active?: boolean }) {
+  return (
+    <div className={`relative pl-6 pb-8 border-l-2 last:pb-0 last:border-l-transparent ${active ? "border-primary" : "border-border"}`}>
+      <div className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 ${active ? "bg-primary border-primary" : "bg-background border-border"}`} />
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Badge variant={active ? "default" : "outline"} className="font-mono text-xs">{phase}</Badge>
+          <span className="font-mono font-semibold text-sm">{title}</span>
+        </div>
+        <ul className="space-y-1">
+          {items.map((item, i) => (
+            <li key={i} className="flex items-start gap-2 text-xs font-mono text-muted-foreground">
+              <ChevronRight className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground/50" />
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export default function Whitepaper() {
+  const scrollTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="max-w-5xl mx-auto px-4 py-10 lg:flex lg:gap-12">
+
+        <aside className="hidden lg:block w-52 shrink-0">
+          <div className="sticky top-6 space-y-1">
+            <p className="text-xs font-mono font-semibold text-muted-foreground uppercase tracking-widest mb-3 px-2">Contents</p>
+            {TOC.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => scrollTo(item.id)}
+                className="w-full text-left px-2 py-1.5 rounded text-xs font-mono text-muted-foreground hover-elevate transition-colors"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        <main className="flex-1 min-w-0 space-y-12">
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v1.1</Badge>
+              <Badge variant="outline" className="font-mono text-xs">April 2026</Badge>
             </div>
-          </CardContent>
-        </Card>
-      </section>
+            <h1 className="text-4xl font-mono font-bold tracking-tight">PuntersForecast</h1>
+            <p className="text-lg font-mono text-muted-foreground">
+              AI-Powered Sports Prediction Platform
+            </p>
+            <p className="text-sm font-mono text-muted-foreground border rounded-md p-3 bg-muted/30">
+              This document describes the methodology, architecture, and philosophy behind the PuntersForecast prediction engine. 
+              It is intended for users, partners, and developers seeking to understand how The Machine works.
+            </p>
+          </div>
 
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold flex items-center gap-2">
-          <LineChart className="h-6 w-6" />
-          Calibration & Accuracy
-        </h2>
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-mono text-lg">Statistical Rigor</CardTitle>
-          </CardHeader>
-          <CardContent className="font-mono text-sm leading-relaxed space-y-4">
-            <div className="space-y-4">
-              <div>
-                <h4 className="font-semibold mb-2">Bayesian Reliability Scoring</h4>
-                <p className="text-muted-foreground text-xs">
-                  Predictions are weighted by sample reliability, with early-season forecasts 
-                  carrying appropriate uncertainty until sufficient data accumulates.
-                </p>
-              </div>
-              
-              <div>
-                <h4 className="font-semibold mb-2">Isotonic Calibration</h4>
-                <p className="text-muted-foreground text-xs">
-                  Post-processing calibration ensures that when The Machine predicts a 70% win 
-                  probability, approximately 70% of such predictions are correct over time.
-                </p>
-              </div>
-              
-              <div>
-                <h4 className="font-semibold mb-2">Monte Carlo Uncertainty Quantification</h4>
-                <p className="text-muted-foreground text-xs">
-                  Simulation-based uncertainty estimation provides confidence intervals around 
-                  projected scores, accounting for inherent game variance.
-                </p>
-              </div>
-              
-              <div>
-                <h4 className="font-semibold mb-2">Automated ML Pipeline</h4>
-                <p className="text-muted-foreground text-xs">
-                  Daily model training and weight optimization ensures the prediction engine 
-                  continuously improves as new data becomes available.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
+          <Separator />
 
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold flex items-center gap-2">
-          <Database className="h-6 w-6" />
-          Data Sources
-        </h2>
-        <Card>
-          <CardContent className="pt-6 font-mono text-sm leading-relaxed">
-            <div className="grid gap-3">
-              <div className="flex items-start gap-3 p-3 border rounded-md">
-                <Badge variant="secondary" className="shrink-0">LIVE</Badge>
-                <div>
-                  <p className="font-semibold">Real-Time Score Feeds</p>
-                  <p className="text-xs text-muted-foreground">
-                    Live scores, play-by-play data, and in-game statistics updated every minute.
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex items-start gap-3 p-3 border rounded-md">
-                <Badge variant="secondary" className="shrink-0">STATS</Badge>
-                <div>
-                  <p className="font-semibold">Historical Performance Data</p>
-                  <p className="text-xs text-muted-foreground">
-                    Multi-season historical data including head-to-head records, venue performance, 
-                    and situational statistics.
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex items-start gap-3 p-3 border rounded-md">
-                <Badge variant="secondary" className="shrink-0">INJURY</Badge>
-                <div>
-                  <p className="font-semibold">Injury Reports</p>
-                  <p className="text-xs text-muted-foreground">
-                    Real-time injury tracking with player impact quantification for roster adjustments.
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex items-start gap-3 p-3 border rounded-md">
-                <Badge variant="secondary" className="shrink-0">NEWS</Badge>
-                <div>
-                  <p className="font-semibold">Sports Intelligence</p>
-                  <p className="text-xs text-muted-foreground">
-                    Web search integration for breaking news, lineup changes, and contextual factors.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold flex items-center gap-2">
-          <Users className="h-6 w-6" />
-          Platform Features
-        </h2>
-        <Card>
-          <CardContent className="pt-6 font-mono text-sm leading-relaxed">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <h4 className="font-semibold flex items-center gap-2">
-                  <Trophy className="h-4 w-4" />
-                  Gamification System
-                </h4>
-                <ul className="text-xs text-muted-foreground space-y-1 ml-6 list-disc">
-                  <li>Star-based progression system</li>
-                  <li>Rank tiers with visual badges</li>
-                  <li>Weekly/monthly competitions</li>
-                  <li>Achievement unlocks</li>
-                  <li>Streak tracking and rewards</li>
-                </ul>
-              </div>
-              
-              <div className="space-y-2">
-                <h4 className="font-semibold flex items-center gap-2">
-                  <Target className="h-4 w-4" />
-                  Prediction Tracking
-                </h4>
-                <ul className="text-xs text-muted-foreground space-y-1 ml-6 list-disc">
-                  <li>AGREE/DISAGREE reaction system</li>
-                  <li>Personal accuracy tracking</li>
-                  <li>Victory log with detailed history</li>
-                  <li>Community consensus metrics</li>
-                </ul>
-              </div>
-              
-              <div className="space-y-2">
-                <h4 className="font-semibold flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4" />
-                  Analytics Dashboard
-                </h4>
-                <ul className="text-xs text-muted-foreground space-y-1 ml-6 list-disc">
-                  <li>Team power rankings (Elo-based)</li>
-                  <li>Historical performance trends</li>
-                  <li>Factor weight transparency</li>
-                  <li>Calibration curve monitoring</li>
-                </ul>
-              </div>
-              
-              <div className="space-y-2">
-                <h4 className="font-semibold flex items-center gap-2">
-                  <Zap className="h-4 w-4" />
-                  Real-Time Features
-                </h4>
-                <ul className="text-xs text-muted-foreground space-y-1 ml-6 list-disc">
-                  <li>Live match chat</li>
-                  <li>In-game score updates</li>
-                  <li>Play-by-play integration</li>
-                  <li>Push notifications</li>
-                </ul>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold flex items-center gap-2">
-          <Shield className="h-6 w-6" />
-          Philosophy & Ethics
-        </h2>
-        <Card>
-          <CardContent className="pt-6 font-mono text-sm leading-relaxed space-y-4">
-            <div className="p-4 border-l-4 border-primary bg-muted/30">
-              <p className="italic">
-                "The Machine predicts outcomes based on data and probability—not certainty. 
-                Sports are inherently unpredictable, and that's what makes them exciting."
+          <section className="space-y-5">
+            <SectionHeader id="executive-summary" icon={Brain} title="Executive Summary" />
+            <div className="font-mono text-sm leading-relaxed space-y-4 text-foreground/80">
+              <p>
+                PuntersForecast is an advanced sports prediction platform that combines proprietary machine learning models, 
+                statistical pattern recognition, and real-time analytics to generate daily match predictions across 
+                multiple professional leagues — NBA, EPL, NFL, MLB, and AFL.
+              </p>
+              <p>
+                At its core is <strong className="text-foreground">The Machine</strong> — a multi-factor prediction engine that synthesises Elo ratings, 
+                rest differentials, injury impact scores, travel fatigue, head-to-head history, and form streaks 
+                into a single calibrated win probability. Every prediction is accompanied by an AI-generated rationale 
+                that explains the key drivers in plain language.
+              </p>
+              <p>
+                Unlike traditional sports analysis tools, PuntersForecast is built around the concept of 
+                <em> intelligence derived from data</em> — the platform owns the models, the pattern signals, 
+                the Elo ratings, and the calibrated predictions it generates. These are not raw data 
+                redistributed from third parties; they are original analytical outputs trained on years of 
+                historical results.
+              </p>
+              <p>
+                The platform is also a community. Users engage with The Machine by agreeing or disagreeing 
+                with its picks, building accuracy track records, climbing leaderboards, and competing in 
+                monthly prediction challenges.
               </p>
             </div>
-            
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="the-machine"
+              icon={Cpu}
+              title="The Machine"
+              subtitle="A multi-factor predictive intelligence engine"
+            />
+            <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
+              <p>
+                The Machine is the name given to the end-to-end prediction pipeline. It runs once per day 
+                for every upcoming match and produces a winner prediction, a confidence percentage, a projected 
+                final score, spread estimate, and over/under total — all from a unified model.
+              </p>
+              <p>
+                The Machine generates its rationale using a large language model, summarising the key data 
+                signals into bullet-point reasoning that is visible directly on the match detail page. 
+                The entire pipeline from raw data ingestion to published prediction is automated.
+              </p>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <FactorCard
+                icon={TrendingUp}
+                title="Elo Rating System"
+                body="Proprietary Elo implementation with sport-specific K-factors and home-court/field adjustments. Updated after every match result. Serves as the foundational team strength signal."
+              />
+              <FactorCard
+                icon={Activity}
+                title="Rest Curve Analysis"
+                body="Non-linear rest modeling that captures both back-to-back fatigue and diminishing returns from extended rest. Each sport has individually calibrated curves."
+              />
+              <FactorCard
+                icon={Zap}
+                title="Travel Fatigue Factor"
+                body="Quantifies performance degradation from consecutive away games, incorporating time zone crossings and total kilometres travelled across road trips."
+              />
+              <FactorCard
+                icon={Shield}
+                title="Injury Impact Scoring"
+                body="Player Plus/Minus Impact system that estimates a team's win probability shift when key players are injured, doubtful, or rested — derived from historical lineup data."
+              />
+              <FactorCard
+                icon={Repeat}
+                title="Head-to-Head Edge"
+                body="Weighted historical matchup records with recency bias applied. Venue-specific H2H outcomes are tracked separately from neutral-site results."
+              />
+              <FactorCard
+                icon={Radio}
+                title="Form Streak Signals"
+                body="Recent form is extracted from the last 5–10 games with exponential decay weighting. Momentum signals are integrated as a modifier on the base prediction."
+              />
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="ml-pipeline"
+              icon={FlaskConical}
+              title="ML Pipeline"
+              subtitle="From raw signals to calibrated confidence"
+            />
+            <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
+              <p>
+                Each factor above is computed as a differential — the home team's value minus the away team's value. 
+                These differentials are the feature vector fed into the ML model. All features are normalised 
+                before training.
+              </p>
+            </div>
             <div className="space-y-3">
-              <div>
-                <h4 className="font-semibold">Transparency First</h4>
-                <p className="text-xs text-muted-foreground">
-                  All factor weights and methodology are visible to users. No black-box predictions—
-                  users can understand why The Machine made each forecast.
-                </p>
-              </div>
-              
-              <div>
-                <h4 className="font-semibold">No Pay-to-Win</h4>
-                <p className="text-xs text-muted-foreground">
-                  The gamification system is designed to be fair. Progression is based on prediction 
-                  accuracy, not payment. All core features are accessible to all users.
-                </p>
-              </div>
-              
-              <div>
-                <h4 className="font-semibold">Responsible Engagement</h4>
-                <p className="text-xs text-muted-foreground">
-                  PuntersForecast is an entertainment and analytics platform. Predictions are 
-                  for informational purposes and should not be considered financial advice.
-                </p>
-              </div>
+              {[
+                {
+                  step: "01",
+                  title: "Feature Extraction",
+                  body: "Elo delta, rest differential, injury impact delta, travel fatigue delta, H2H edge, form differential, and venue-specific home advantage are computed per match.",
+                },
+                {
+                  step: "02",
+                  title: "Logistic Regression Model",
+                  body: "A trained logistic regression classifier takes the normalised feature vector and outputs a raw win probability. Model weights are retrained periodically as new results accumulate.",
+                },
+                {
+                  step: "03",
+                  title: "Bayesian Reliability Weighting",
+                  body: "The raw probability is adjusted by a league-specific reliability score — a Bayesian estimate of how well the model has been performing in that sport recently. New seasons start with higher uncertainty.",
+                },
+                {
+                  step: "04",
+                  title: "Isotonic Calibration",
+                  body: "Post-processing calibration using isotonic regression ensures the output confidence percentages are meaningful — a 70% confidence should resolve correctly ~70% of the time over large sample sizes.",
+                },
+                {
+                  step: "05",
+                  title: "Monte Carlo Score Projection",
+                  body: "10,000 simulated game outcomes generate a score distribution. The median projected score and confidence interval are surfaced to users. Spread and over/under estimates are derived from this distribution.",
+                },
+                {
+                  step: "06",
+                  title: "LLM Rationale Generation",
+                  body: "A large language model (Llama-3.3-70B via Groq) synthesises the data signals, injury context, and news into a concise, readable explanation of why The Machine made its pick.",
+                },
+              ].map(({ step, title, body }) => (
+                <div key={step} className="flex gap-4 p-4 rounded-md border bg-card">
+                  <div className="font-mono text-xs font-bold text-muted-foreground/50 pt-0.5 shrink-0 w-6">{step}</div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-mono font-semibold">{title}</p>
+                    <p className="text-xs font-mono text-muted-foreground leading-relaxed">{body}</p>
+                  </div>
+                </div>
+              ))}
             </div>
-          </CardContent>
-        </Card>
-      </section>
+          </section>
 
-      <section className="space-y-4">
-        <h2 className="text-2xl font-mono font-semibold">Technical Architecture</h2>
-        <Card>
-          <CardContent className="pt-6 font-mono text-sm">
-            <div className="grid gap-2 text-xs">
-              <div className="flex justify-between p-2 border-b">
-                <span className="text-muted-foreground">Frontend</span>
-                <span>React 18 + TypeScript + Vite</span>
-              </div>
-              <div className="flex justify-between p-2 border-b">
-                <span className="text-muted-foreground">Backend</span>
-                <span>Node.js + Express.js</span>
-              </div>
-              <div className="flex justify-between p-2 border-b">
-                <span className="text-muted-foreground">Database</span>
-                <span>PostgreSQL + Drizzle ORM</span>
-              </div>
-              <div className="flex justify-between p-2 border-b">
-                <span className="text-muted-foreground">AI/ML</span>
-                <span>Groq LLM (Llama-3.3-70B)</span>
-              </div>
-              <div className="flex justify-between p-2 border-b">
-                <span className="text-muted-foreground">Real-Time</span>
-                <span>WebSocket Protocol</span>
-              </div>
-              <div className="flex justify-between p-2">
-                <span className="text-muted-foreground">Authentication</span>
-                <span>OIDC (OpenID Connect)</span>
-              </div>
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="data-pipeline"
+              icon={Database}
+              title="Data Pipeline"
+              subtitle="How raw information becomes prediction inputs"
+            />
+            <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
+              <p>
+                PuntersForecast ingests data from multiple sports data providers and statistical databases 
+                across all supported leagues. All raw data is stored internally and processed through the 
+                feature extraction layer — no raw third-party data is exposed to users directly.
+              </p>
+              <p>
+                The following categories of data are ingested and processed:
+              </p>
             </div>
-          </CardContent>
-        </Card>
-      </section>
+            <div className="space-y-2">
+              {[
+                {
+                  badge: { label: "LIVE", color: "bg-green-500/10 text-green-600 dark:text-green-400" },
+                  title: "Real-Time Score & Play-by-Play Feeds",
+                  body: "Live scores, game status, and play-by-play events updated every minute during active matches. Used to update Elo ratings and trigger post-mortem analysis when a game concludes.",
+                },
+                {
+                  badge: { label: "HISTORICAL", color: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
+                  title: "Multi-Season Historical Results",
+                  body: "Multiple seasons of match results, venue data, team records, and head-to-head history per league. This corpus is the foundation for model training and Elo initialisation.",
+                },
+                {
+                  badge: { label: "ROSTER", color: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
+                  title: "Player & Injury Data",
+                  body: "Active roster composition, injury status (Out / Doubtful / Questionable), and historical player impact scores. For NBA, this is automated. For other leagues, it is curated by the platform's moderation team.",
+                },
+                {
+                  badge: { label: "STATS", color: "bg-orange-500/10 text-orange-600 dark:text-orange-400" },
+                  title: "Advanced Team & Player Statistics",
+                  body: "Offensive and defensive ratings, efficiency metrics, shot-zone data, and pace of play statistics. Used to compute player prop predictions and lineup impact scores.",
+                },
+                {
+                  badge: { label: "CONTEXT", color: "bg-muted text-muted-foreground" },
+                  title: "News & Contextual Intelligence",
+                  body: "Real-time news search integration for breaking lineup changes, travel disruptions, and off-court factors. This context is fed to the LLM rationale generator.",
+                },
+              ].map(({ badge, title, body }, i) => (
+                <div key={i} className="flex gap-4 p-4 rounded-md border bg-card">
+                  <div className="shrink-0 pt-0.5">
+                    <DataBadge label={badge.label} color={badge.color} />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-mono font-semibold">{title}</p>
+                    <p className="text-xs font-mono text-muted-foreground leading-relaxed">{body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
 
-      <Separator />
+          <Separator />
 
-      <div className="text-center py-8 space-y-2">
-        <p className="font-mono text-sm text-muted-foreground">
-          PuntersForecast Whitepaper v1.0
-        </p>
-        <p className="font-mono text-xs text-muted-foreground">
-          For questions and inquiries, visit the platform or contact through official channels.
-        </p>
+          <section className="space-y-5">
+            <SectionHeader
+              id="leagues"
+              icon={Globe}
+              title="Leagues & Coverage"
+              subtitle="Current sports coverage and data depth"
+            />
+            <div className="space-y-2">
+              {[
+                { league: "NBA", sport: "Basketball", depth: "Full", note: "Player props, injury automation, advanced box scores, shot zones, four-factor analysis" },
+                { league: "EPL", sport: "Football", depth: "Full", note: "xG data, team form, injury tracking, H2H history, Elo ratings" },
+                { league: "NFL", sport: "American Football", depth: "Full", note: "Team stats, injury reports, venue-specific home advantage, rest curves" },
+                { league: "MLB", sport: "Baseball", depth: "Full", note: "Team stats, pitcher-specific impact, barrel rate and K-BB% analysis" },
+                { league: "AFL", sport: "Australian Football", depth: "Full", note: "Squiggle-informed tips, venue travel barriers, quarter-by-quarter analysis, historical records" },
+                { league: "NHL", sport: "Ice Hockey", depth: "Planned", note: "Scheduled for future coverage expansion" },
+                { league: "La Liga / Bundesliga", sport: "Football", depth: "Planned", note: "European football expansion planned" },
+              ].map(({ league, sport, depth, note }) => (
+                <div key={league} className="flex items-start gap-4 p-3 rounded-md border bg-card">
+                  <div className="w-16 shrink-0">
+                    <Badge variant={depth === "Full" ? "default" : "outline"} className="font-mono text-xs w-full justify-center">
+                      {league}
+                    </Badge>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                      <span className="text-sm font-mono font-semibold">{sport}</span>
+                      <span className={`text-xs font-mono ${depth === "Full" ? "text-green-600 dark:text-green-400" : "text-muted-foreground"}`}>
+                        {depth === "Full" ? "Live" : "Coming soon"}
+                      </span>
+                    </div>
+                    <p className="text-xs font-mono text-muted-foreground">{note}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="calibration"
+              icon={LineChart}
+              title="Calibration & Accuracy"
+              subtitle="Statistical rigour behind the confidence scores"
+            />
+            <div className="grid gap-3 md:grid-cols-2">
+              <FactorCard
+                icon={Target}
+                title="Calibration Goal"
+                body="A prediction at 65% confidence should win approximately 65% of the time across a large sample. Calibration is validated continuously as results come in."
+              />
+              <FactorCard
+                icon={FlaskConical}
+                title="Isotonic Regression"
+                body="Post-hoc calibration maps raw model probabilities to empirically correct frequencies, removing systematic over- or under-confidence."
+              />
+              <FactorCard
+                icon={Layers}
+                title="Bayesian Reliability"
+                body="League-specific reliability scores adjust model confidence during low-sample periods — early season predictions carry appropriate uncertainty."
+              />
+              <FactorCard
+                icon={BarChart3}
+                title="Track Record Transparency"
+                body="All historical predictions and outcomes are stored and visible. Accuracy by league, market, and confidence band is tracked continuously."
+              />
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="platform"
+              icon={Layers}
+              title="Platform Features"
+              subtitle="What PuntersForecast offers users"
+            />
+            <div className="grid gap-4 md:grid-cols-2">
+              {[
+                {
+                  icon: Brain,
+                  title: "Daily AI Predictions",
+                  items: ["Winner pick with confidence score", "Projected final score", "Spread estimate", "Over/under total", "AI-written rationale"],
+                },
+                {
+                  icon: Target,
+                  title: "Agree / Disagree System",
+                  items: ["React to The Machine's pick", "Track your personal accuracy", "See community consensus post-pick", "Build your prediction history"],
+                },
+                {
+                  icon: BarChart3,
+                  title: "Analytics & Power Rankings",
+                  items: ["Elo-based team power rankings", "Team detail pages with stats", "Prediction accuracy by league", "Factor weight transparency"],
+                },
+                {
+                  icon: Radio,
+                  title: "Live Match Features",
+                  items: ["Real-time score updates", "Play-by-play integration", "Live match chat rooms", "Post-mortem analysis after final whistle"],
+                },
+              ].map(({ icon: Icon, title, items }) => (
+                <div key={title} className="p-4 rounded-md border bg-card space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-muted-foreground" />
+                    <span className="font-mono font-semibold text-sm">{title}</span>
+                  </div>
+                  <ul className="space-y-1">
+                    {items.map((item, i) => (
+                      <li key={i} className="flex items-start gap-2 text-xs font-mono text-muted-foreground">
+                        <ChevronRight className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground/40" />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="community"
+              icon={Users}
+              title="Community & Gamification"
+              subtitle="Turning prediction into a competitive sport"
+            />
+            <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
+              <p>
+                PuntersForecast treats prediction as a skill to be developed, tracked, and rewarded. The platform's 
+                gamification layer turns daily sports picks into a progression journey with real stakes.
+              </p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              {[
+                { icon: Star, title: "Star System", body: "Earn stars for correct predictions. Lose stars for wrong ones. Your star count determines your rank." },
+                { icon: Trophy, title: "Rank Tiers", body: "Progress from Rookie to Prophet through 10+ rank tiers, each with a unique badge and status." },
+                { icon: Map, title: "Monthly Competitions", body: "Compete globally each month. Top predictors claim prizes and permanent recognition in the Victory Log." },
+                { icon: GitBranch, title: "Streak Tracking", body: "Win streaks unlock bonus stars and achievement badges. Streak protection is available for premium subscribers." },
+                { icon: Users, title: "Social Layer", body: "Follow other predictors, view their pick history, send direct messages, and compare accuracy on leaderboards." },
+                { icon: Radio, title: "Match Chats", body: "Every match has a live chat room. Discuss picks, react to plays, and celebrate or commiserate in real time." },
+              ].map(({ icon: Icon, title, body }) => (
+                <div key={title} className="p-4 rounded-md border bg-card space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-muted-foreground" />
+                    <span className="font-mono font-semibold text-sm">{title}</span>
+                  </div>
+                  <p className="text-xs font-mono text-muted-foreground leading-relaxed">{body}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-6">
+            <SectionHeader
+              id="roadmap"
+              icon={Map}
+              title="Roadmap"
+              subtitle="Where PuntersForecast is headed"
+            />
+            <div className="pl-4">
+              <RoadmapItem
+                phase="Stage 1 — Now"
+                title="Platform & Community Growth"
+                active
+                items={[
+                  "Daily predictions across NBA, EPL, NFL, MLB, AFL",
+                  "Premium subscription tier with deep analysis & betting projections",
+                  "Mobile app (Android / iOS via PWA and Capacitor)",
+                  "Public accuracy track record building per league",
+                ]}
+              />
+              <RoadmapItem
+                phase="Stage 2 — Q3 2026"
+                title="Accuracy Validation & Trust Building"
+                items={[
+                  "6-month prediction accuracy report published publicly",
+                  "Player props expanded to EPL and NFL",
+                  "In-app API access preview for power users",
+                  "NHL and La Liga coverage added",
+                ]}
+              />
+              <RoadmapItem
+                phase="Stage 3 — Q4 2026"
+                title="API Product Launch"
+                items={[
+                  "Developer API: predictions, Elo ratings, spread & O/U feeds",
+                  "API key management and usage dashboard",
+                  "Tiered API pricing for media, fantasy, and developer customers",
+                  "Webhook support for real-time prediction delivery",
+                ]}
+              />
+              <RoadmapItem
+                phase="Stage 4 — 2027"
+                title="Expansion & Partnerships"
+                items={[
+                  "Additional leagues and global football coverage",
+                  "White-label prediction feed for media partners",
+                  "Advanced ML model publication (methodology paper)",
+                ]}
+              />
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="architecture"
+              icon={GitBranch}
+              title="Technical Architecture"
+            />
+            <div className="rounded-md border bg-card overflow-hidden">
+              {[
+                { label: "Frontend", value: "React 18 + TypeScript + Vite" },
+                { label: "Backend", value: "Node.js + Express.js" },
+                { label: "Database", value: "PostgreSQL + Drizzle ORM" },
+                { label: "AI Rationale", value: "Groq (Llama-3.3-70B)" },
+                { label: "ML Models", value: "Proprietary — Logistic Regression + Isotonic Calibration + Monte Carlo" },
+                { label: "Real-Time", value: "WebSocket Protocol" },
+                { label: "Authentication", value: "Session-based with OIDC support" },
+                { label: "Mobile", value: "Progressive Web App + Capacitor (Android / iOS)" },
+                { label: "Infrastructure", value: "Autoscaling cloud deployment, global CDN" },
+              ].map(({ label, value }, i, arr) => (
+                <div
+                  key={label}
+                  className={`flex items-start justify-between gap-4 px-4 py-3 font-mono text-sm ${i < arr.length - 1 ? "border-b" : ""}`}
+                >
+                  <span className="text-muted-foreground text-xs shrink-0">{label}</span>
+                  <span className="text-right text-xs">{value}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-5">
+            <SectionHeader
+              id="philosophy"
+              icon={Lock}
+              title="Philosophy & Ethics"
+            />
+            <div className="p-4 rounded-md border bg-muted/30">
+              <p className="font-mono text-sm italic text-foreground/70 leading-relaxed">
+                "The Machine predicts outcomes based on data and probability — not certainty. 
+                Sports are inherently unpredictable, and that's what makes them exciting. 
+                Our job is to quantify the edge, not eliminate the drama."
+              </p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <FactorCard
+                icon={Shield}
+                title="Transparency First"
+                body="Factor weights and prediction methodology are visible to users. No black-box outputs — every pick includes a clear, readable rationale for why The Machine chose it."
+              />
+              <FactorCard
+                icon={Users}
+                title="Skill Over Luck"
+                body="Progression is based entirely on prediction accuracy. There is no pay-to-win mechanic. Free users and premium users compete on the same leaderboard."
+              />
+              <FactorCard
+                icon={Brain}
+                title="Intelligence, Not Data"
+                body="PuntersForecast owns the models, the Elo ratings, the calibrated predictions, and the pattern signals it generates. This is original analytical work, not data redistribution."
+              />
+              <FactorCard
+                icon={Lock}
+                title="Responsible Engagement"
+                body="PuntersForecast is an entertainment and analytics platform. Predictions are for informational purposes only and should not be treated as financial or betting advice."
+              />
+            </div>
+          </section>
+
+          <Separator />
+
+          <div className="text-center py-8 space-y-2">
+            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v1.1 — April 2026</p>
+            <p className="font-mono text-xs text-muted-foreground">
+              For inquiries, visit{" "}
+              <a href="https://www.puntersforecast.com" className="underline hover:text-foreground transition-colors">
+                www.puntersforecast.com
+              </a>
+            </p>
+          </div>
+
+        </main>
       </div>
     </div>
   );
