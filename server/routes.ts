@@ -1427,12 +1427,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session?.userId;
       
-      // 1. Fetch only live/completed matches directly from SQL (not all matches)
+      // 1. Fetch live/completed matches from the last 60 days across all sports.
+      // Using a date window instead of a hard row limit prevents faster-moving
+      // sports (NBA, MLB) from pushing slower-schedule sports (AFL, EPL) off
+      // the list entirely.
+      const cutoff = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
       const liveCompletedMatches = await db.select()
         .from(matches)
-        .where(inArray(matches.status, ["LIVE", "PROVISIONAL", "FINAL"]))
+        .where(and(
+          inArray(matches.status, ["LIVE", "PROVISIONAL", "FINAL"]),
+          gte(matches.startTime, cutoff)
+        ))
         .orderBy(desc(matches.startTime))
-        .limit(100);
+        .limit(500);
       
       if (liveCompletedMatches.length === 0) {
         return res.json([]);
