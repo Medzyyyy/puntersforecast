@@ -6,10 +6,12 @@ import {
   AlertTriangle,
   Home, Clock,
   Flame, Thermometer, Activity,
-  Target, BarChart2, Percent,
+  Target, BarChart2, Percent, Lock,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/useAuth";
+import { isPremiumLeague } from "@/lib/premiumLeagues";
 
 interface TeamEloData {
   hasData: boolean;
@@ -215,6 +217,8 @@ export default function TeamDetail() {
   const [location] = useLocation();
   const teamName = decodeURIComponent(location.split('/analytics/team/')[1] || '');
   const [showAllPlayers, setShowAllPlayers] = useState(false);
+  const { isPremium, isAdmin, isModerator } = useAuth();
+  const canAccessPremium = isPremium || isAdmin || isModerator;
 
   const { data: teamData, isLoading } = useQuery<TeamDetailData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
@@ -261,6 +265,26 @@ export default function TeamDetail() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="font-mono text-[10px] tracking-widest text-muted-foreground">TEAM NOT FOUND</div>
+      </div>
+    );
+  }
+
+  // Gate premium league teams for non-privileged users
+  if (teamData.team && isPremiumLeague(teamData.team.league) && !canAccessPremium) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <Lock className="w-8 h-8 text-muted-foreground" />
+        <div className="font-mono text-sm text-center text-muted-foreground">
+          PREMIUM SUBSCRIPTION REQUIRED
+        </div>
+        <p className="text-xs text-muted-foreground text-center max-w-xs">
+          Analytics for this team are only available to premium members.
+        </p>
+        <Link href="/analytics">
+          <Button variant="outline" size="sm" className="font-mono text-xs">
+            <ArrowLeft className="w-3 h-3 mr-1" /> BACK TO ANALYTICS
+          </Button>
+        </Link>
       </div>
     );
   }

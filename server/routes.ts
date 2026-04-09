@@ -25,6 +25,8 @@ import { computeSeason } from "./services/ml/metrics";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
+import { canAccessPremiumLeagues, isPremiumLeague } from "./utils/premium";
+import { PREMIUM_LEAGUES } from "./config/premium-leagues";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
 
@@ -615,6 +617,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Returns leagues that currently have upcoming predictions visible to this user
+  app.get('/api/predictions/active-leagues', async (req: any, res) => {
+    try {
+      const activeLeaguesUserId = req.session?.userId;
+      const activeLeaguesUser = activeLeaguesUserId ? await storage.getUser(activeLeaguesUserId) : null;
+      const activeLeaguesCanPremium = canAccessPremiumLeagues(activeLeaguesUser);
+
+      const now = new Date();
+      const allActive = await storage.getActiveMatchesForHero(now);
+      const visible = activeLeaguesCanPremium
+        ? allActive
+        : allActive.filter(m => !isPremiumLeague(m.league));
+
+      const leagues = [...new Set(visible.map(m => m.league))].sort();
+      return res.json({ leagues });
+    } catch (error) {
+      console.error("Error fetching active leagues:", error);
+      res.status(500).json({ message: "Failed to fetch active leagues" });
+    }
+  });
+
   // Public endpoint for random predictions (no auth required)
   // The :offset parameter is just for cache-busting on the frontend
   app.get('/api/predictions/random/:offset?', async (req: any, res) => {
@@ -636,10 +659,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Single optimised query: SCHEDULED matches in the 12h window that already have a prediction.
       // This replaces (a) a full-table getMatches() scan and (b) an N+1 getPredictionByMatchId loop.
-      const matchesWithPredictions = await storage.getActiveMatchesForHero(
+      const rawMatchesWithPredictions = await storage.getActiveMatchesForHero(
         now,
         leagueFilter !== 'BOTH' ? leagueFilter : undefined,
       );
+
+      // Gate premium leagues: only allow privileged users to see them
+      const sessionUser = userId ? await storage.getUser(userId) : null;
+      const userCanAccessPremium = canAccessPremiumLeagues(sessionUser);
+      const matchesWithPredictions = userCanAccessPremium
+        ? rawMatchesWithPredictions
+        : rawMatchesWithPredictions.filter(m => !isPremiumLeague(m.league));
 
       if (matchesWithPredictions.length === 0) {
         return res.json({ endOfDay: true });
@@ -2592,8 +2622,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/machine/stats/by-sport', async (_req, res) => {
+  app.get('/api/machine/stats/by-sport', async (req: any, res) => {
     try {
+      const machineStatsUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const machineStatsCanPremium = canAccessPremiumLeagues(machineStatsUser);
+
       const rows = await db
         .select({
           league: matches.league,
@@ -2606,6 +2639,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const byLeague: Record<string, { correct: boolean; }[]> = {};
       for (const row of rows) {
+        // Skip premium leagues for non-privileged users
+        if (!machineStatsCanPremium && isPremiumLeague(row.league)) continue;
         if (!byLeague[row.league]) byLeague[row.league] = [];
         byLeague[row.league].push({ correct: row.isMachineCorrect });
       }
@@ -3067,8 +3102,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/analytics', async (req, res) => {
+  app.get('/api/analytics', async (req: any, res) => {
     try {
+      // Determine premium access for this request
+      const analyticsUserId = req.session?.userId;
+      const analyticsUser = analyticsUserId ? await storage.getUser(analyticsUserId) : null;
+      const analyticsCanAccessPremium = canAccessPremiumLeagues(analyticsUser);
+
       // Get optional league filter from query params
       const leagueFilter = req.query.league as string | undefined;
       
@@ -3086,10 +3126,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .innerJoin(matches, eq(grading.matchId, matches.id))
         .innerJoin(predictions, eq(predictions.matchId, matches.id));
       
-      // Filter by league if specified
+      // Filter by premium league access, then by league if specified
+      const accessFilteredGraded = analyticsCanAccessPremium
+        ? allGradedWithDetails
+        : allGradedWithDetails.filter(m => !isPremiumLeague(m.league));
+
       const filteredForDaily = leagueFilter && leagueFilter !== 'ALL'
-        ? allGradedWithDetails.filter(m => m.league === leagueFilter)
-        : allGradedWithDetails;
+        ? accessFilteredGraded.filter(m => m.league === leagueFilter)
+        : accessFilteredGraded;
       
       // Daily performance breakdown (filtered by league)
       const dailyBreakdown: Record<string, { wins: number; total: number; units: number }> = {};
@@ -3148,9 +3192,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       // TEAM POWER RANKINGS - ELO-BASED SYSTEM (SIMPLIFIED)
-      // Get all teams (all four sports)
+      // Get all teams — include premium leagues only for privileged users
+      const baseLeagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+      const leaguesToQuery = analyticsCanAccessPremium
+        ? [...baseLeagues, ...PREMIUM_LEAGUES]
+        : baseLeagues;
       const allTeams = await db.query.teams.findMany({
-        where: (teams, { inArray }) => inArray(teams.league, ['NBA', 'EPL', 'NFL', 'MLB', 'AFL']),
+        where: (teams, { inArray }) => inArray(teams.league, leaguesToQuery),
       });
       
       // Get all Elo ratings for all teams (latest)
@@ -3238,7 +3286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team-specific analytics endpoint
-  app.get('/api/analytics/team/:teamName', async (req, res) => {
+  app.get('/api/analytics/team/:teamName', async (req: any, res) => {
     try {
       const teamName = decodeURIComponent(req.params.teamName);
       
@@ -3246,6 +3294,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const team = await storage.getTeamByName(teamName);
       if (!team) {
         return res.status(404).json({ message: 'Team not found' });
+      }
+
+      // Gate premium league teams
+      if (isPremiumLeague(team.league)) {
+        const teamAnalyticsUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+        if (!canAccessPremiumLeagues(teamAnalyticsUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this team.' });
+        }
       }
       
       // Get all team memories with validation stats

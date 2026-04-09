@@ -1291,8 +1291,13 @@ function AnalyticsContent() {
     refetchInterval: 60000,
     staleTime: 1000 * 60 * 3, // 3 minutes
   });
+  const { isPremium } = useAuth();
+  const canAccessPremiumAnalytics = isPremium || isAdmin;
   const sportStreaks = bySportData?.bySport.filter(s => s.totalGraded > 0) ?? [];
-  const SPORT_ORDER_ANALYTICS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+  const SPORT_ORDER_ANALYTICS = [
+    'NBA', 'EPL', 'NFL', 'MLB', 'AFL',
+    ...(canAccessPremiumAnalytics ? ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'] : []),
+  ];
 
   type CrowdGroup = { total: number; machineCorrect: number; machineAccuracy: number; avgCrowdAgree: number } | null;
   type CrowdVsMachineData = {
@@ -2091,12 +2096,14 @@ function AnalyticsContent() {
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
             <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
-              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL'] as const).map((league) => (
+              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL',
+                ...(canAccessPremiumAnalytics ? ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'] : [])
+              ] as const).map((league) => (
                 <Button
                   key={league}
                   size="sm"
                   variant={trackRecordLeague === league ? 'default' : 'outline'}
-                  onClick={() => setTrackRecordLeague(league)}
+                  onClick={() => setTrackRecordLeague(league as any)}
                   className="font-mono text-xs"
                   data-testid={`button-track-record-${league.toLowerCase()}`}
                 >

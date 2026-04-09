@@ -186,6 +186,258 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
   return synced;
 }
 
+/**
+ * Generic soccer league sync — reuses exact same ESPN scoreboard structure as EPL.
+ * @param espnSlug  ESPN path segment, e.g. "soccer/esp.1"
+ * @param leagueCode  Internal league code, e.g. "LA_LIGA"
+ */
+export async function syncSoccerLeague(espnSlug: string, leagueCode: string, dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing ${leagueCode} matches for ${dates ? dates.join(', ') : "today"}...`);
+
+  const fetchScoreboard = async (date?: string): Promise<ESPNEvent[]> => {
+    try {
+      const url = date
+        ? `${ESPN_BASE_URL}/${espnSlug}/scoreboard?dates=${date}`
+        : `${ESPN_BASE_URL}/${espnSlug}/scoreboard`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
+      const data: ESPNScoreboardResponse = await response.json();
+      return data.events || [];
+    } catch (error) {
+      console.error(`[ESPN API] Error fetching ${leagueCode} scoreboard:`, error);
+      return [];
+    }
+  };
+
+  const allEvents: ESPNEvent[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) allEvents.push(...await fetchScoreboard(date));
+  } else {
+    allEvents.push(...await fetchScoreboard());
+  }
+
+  let synced = 0;
+  for (const event of allEvents) {
+    try {
+      const competition = event.competitions[0];
+      if (!competition) continue;
+
+      const homeCompetitor = competition.competitors.find((c) => c.homeAway === "home");
+      const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
+      if (!homeCompetitor || !awayCompetitor) continue;
+
+      let homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      if (!homeTeam) {
+        await storage.createTeam({
+          name: homeCompetitor.team.displayName,
+          shortCode: homeCompetitor.team.abbreviation,
+          abbreviation: homeCompetitor.team.abbreviation,
+          logo: homeCompetitor.team.logo || "",
+          league: leagueCode,
+          espnTeamId: homeCompetitor.team.id || null,
+        });
+        homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
+      }
+
+      let awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      if (!awayTeam) {
+        await storage.createTeam({
+          name: awayCompetitor.team.displayName,
+          shortCode: awayCompetitor.team.abbreviation,
+          abbreviation: awayCompetitor.team.abbreviation,
+          logo: awayCompetitor.team.logo || "",
+          league: leagueCode,
+          espnTeamId: awayCompetitor.team.id || null,
+        });
+        awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
+      }
+
+      if (!homeTeam || !awayTeam) continue;
+
+      const existingMatch = await storage.getMatchByExternalId(event.id);
+      const matchStatus = competition.status.type.completed
+        ? "FINAL"
+        : competition.status.type.state === "in"
+        ? "LIVE"
+        : "SCHEDULED";
+
+      const matchData: InsertMatch = {
+        externalId: event.id,
+        apiSportsFixtureId: undefined,
+        sport: "SOCCER",
+        league: leagueCode,
+        homeTeamId: homeTeam.id,
+        awayTeamId: awayTeam.id,
+        startTime: new Date(event.date),
+        status: matchStatus,
+        scoreHome: homeCompetitor.score ? parseInt(homeCompetitor.score) : 0,
+        scoreAway: awayCompetitor.score ? parseInt(awayCompetitor.score) : 0,
+      };
+
+      if (existingMatch) {
+        const oldStatus = existingMatch.status;
+        const oldScoreHome = existingMatch.scoreHome;
+        const oldScoreAway = existingMatch.scoreAway;
+        await storage.updateMatch(existingMatch.id, matchData);
+        const { broadcastScoreUpdate } = await import('./routes');
+        if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
+          broadcastScoreUpdate(existingMatch.id);
+        }
+        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
+          console.log(`[SYNC] ${leagueCode} match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+          await autoGradeMatch(existingMatch.id);
+        }
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) await autoGradeMatch(existingMatch.id);
+          }
+        }
+      } else {
+        await storage.createMatch(matchData);
+      }
+      synced++;
+    } catch (error) {
+      console.error(`[SYNC] Error syncing ${leagueCode} match ${event.id}:`, error);
+    }
+  }
+
+  console.log(`[SYNC] Successfully synced ${synced} ${leagueCode} matches`);
+  return synced;
+}
+
+/**
+ * Sync NHL matches from ESPN scoreboard.
+ */
+export async function syncNHLMatches(dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing NHL matches for ${dates ? dates.join(', ') : "today"}...`);
+
+  const fetchScoreboard = async (date?: string): Promise<ESPNEvent[]> => {
+    try {
+      const url = date
+        ? `${ESPN_BASE_URL}/hockey/nhl/scoreboard?dates=${date}`
+        : `${ESPN_BASE_URL}/hockey/nhl/scoreboard`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
+      const data: ESPNScoreboardResponse = await response.json();
+      return data.events || [];
+    } catch (error) {
+      console.error("[ESPN API] Error fetching NHL scoreboard:", error);
+      return [];
+    }
+  };
+
+  const allEvents: ESPNEvent[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) allEvents.push(...await fetchScoreboard(date));
+  } else {
+    allEvents.push(...await fetchScoreboard());
+  }
+
+  let synced = 0;
+  for (const event of allEvents) {
+    try {
+      const competition = event.competitions[0];
+      if (!competition) continue;
+
+      const homeCompetitor = competition.competitors.find((c) => c.homeAway === "home");
+      const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
+      if (!homeCompetitor || !awayCompetitor) continue;
+
+      let homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      if (!homeTeam) {
+        await storage.createTeam({
+          name: homeCompetitor.team.displayName,
+          shortCode: homeCompetitor.team.abbreviation,
+          abbreviation: homeCompetitor.team.abbreviation,
+          logo: homeCompetitor.team.logo || "",
+          league: "NHL",
+          espnTeamId: homeCompetitor.team.id || null,
+        });
+        homeTeam = await storage.getTeamByName(homeCompetitor.team.displayName);
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
+      }
+
+      let awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      if (!awayTeam) {
+        await storage.createTeam({
+          name: awayCompetitor.team.displayName,
+          shortCode: awayCompetitor.team.abbreviation,
+          abbreviation: awayCompetitor.team.abbreviation,
+          logo: awayCompetitor.team.logo || "",
+          league: "NHL",
+          espnTeamId: awayCompetitor.team.id || null,
+        });
+        awayTeam = await storage.getTeamByName(awayCompetitor.team.displayName);
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
+      }
+
+      if (!homeTeam || !awayTeam) continue;
+
+      const existingMatch = await storage.getMatchByExternalId(event.id);
+      const matchStatus = competition.status.type.completed
+        ? "FINAL"
+        : competition.status.type.state === "in"
+        ? "LIVE"
+        : "SCHEDULED";
+
+      const matchData: InsertMatch = {
+        externalId: event.id,
+        apiSportsFixtureId: undefined,
+        sport: "HOCKEY",
+        league: "NHL",
+        homeTeamId: homeTeam.id,
+        awayTeamId: awayTeam.id,
+        startTime: new Date(event.date),
+        status: matchStatus,
+        scoreHome: homeCompetitor.score ? parseInt(homeCompetitor.score) : 0,
+        scoreAway: awayCompetitor.score ? parseInt(awayCompetitor.score) : 0,
+      };
+
+      if (existingMatch) {
+        const oldStatus = existingMatch.status;
+        const oldScoreHome = existingMatch.scoreHome;
+        const oldScoreAway = existingMatch.scoreAway;
+        await storage.updateMatch(existingMatch.id, matchData);
+        const { broadcastScoreUpdate } = await import('./routes');
+        if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
+          broadcastScoreUpdate(existingMatch.id);
+        }
+        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
+          console.log(`[SYNC] NHL match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+          await autoGradeMatch(existingMatch.id);
+        }
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) await autoGradeMatch(existingMatch.id);
+          }
+        }
+      } else {
+        await storage.createMatch(matchData);
+      }
+      synced++;
+    } catch (error) {
+      console.error(`[SYNC] Error syncing NHL match ${event.id}:`, error);
+    }
+  }
+
+  console.log(`[SYNC] Successfully synced ${synced} NHL matches`);
+  return synced;
+}
+
 export async function syncEPLMatches(dates?: string[]): Promise<number> {
   console.log(`[SYNC] Syncing EPL matches for ${dates ? dates.join(', ') : "today"}...`);
 
@@ -723,6 +975,21 @@ export async function updateLiveScores(): Promise<void> {
             break;
           case "MLB":
             url = `${ESPN_BASE_URL}/baseball/mlb/summary?event=${match.externalId}`;
+            break;
+          case "NHL":
+            url = `${ESPN_BASE_URL}/hockey/nhl/summary?event=${match.externalId}`;
+            break;
+          case "LA_LIGA":
+            url = `${ESPN_BASE_URL}/soccer/esp.1/summary?event=${match.externalId}`;
+            break;
+          case "BUNDESLIGA":
+            url = `${ESPN_BASE_URL}/soccer/ger.1/summary?event=${match.externalId}`;
+            break;
+          case "UCL":
+            url = `${ESPN_BASE_URL}/soccer/uefa.champions/summary?event=${match.externalId}`;
+            break;
+          case "MLS":
+            url = `${ESPN_BASE_URL}/soccer/usa.1/summary?event=${match.externalId}`;
             break;
           default:
             continue;

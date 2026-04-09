@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { PredictionCard } from "@/components/PredictionCard";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Clock, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
@@ -10,10 +10,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { isPremiumLeague, PREMIUM_LEAGUE_DISPLAY } from "@/lib/premiumLeagues";
 
-type LeagueFilter = 'ALL' | 'AFL' | 'NBA' | 'EPL' | 'NFL' | 'MLB';
+type LeagueFilter = string;
 
-const LEAGUES: LeagueFilter[] = ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'];
+const BASE_LEAGUES = ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'];
 
 interface TodayPickRow {
   match: {
@@ -130,11 +131,17 @@ function PickReviewList({ picks, leagueFilter, onRowClick }: {
   );
 }
 
-function SportFilterBar({ value, onChange }: { value: LeagueFilter; onChange: (v: string) => void }) {
+function getLeagueLabel(league: string): string {
+  if (league === 'ALL') return 'ALL';
+  if (PREMIUM_LEAGUE_DISPLAY[league]) return PREMIUM_LEAGUE_DISPLAY[league];
+  return league;
+}
+
+function SportFilterBar({ value, onChange, leagues }: { value: LeagueFilter; onChange: (v: string) => void; leagues: string[] }) {
   return (
     <div className="w-full overflow-x-auto scrollbar-none">
       <div className="flex justify-center gap-1.5 px-4 py-1 min-w-max mx-auto">
-        {LEAGUES.map(league => (
+        {leagues.map(league => (
           <button
             key={league}
             data-testid={`toggle-filter-${league.toLowerCase()}`}
@@ -146,7 +153,7 @@ function SportFilterBar({ value, onChange }: { value: LeagueFilter; onChange: (v
                 : "bg-transparent text-muted-foreground border-border hover:text-foreground hover:border-foreground/50"
             )}
           >
-            {league}
+            {getLeagueLabel(league)}
           </button>
         ))}
       </div>
@@ -155,7 +162,8 @@ function SportFilterBar({ value, onChange }: { value: LeagueFilter; onChange: (v
 }
 
 export default function Home() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();
+  const canAccessPremium = isPremium || isAdmin || isModerator;
   const [, setLocation] = useLocation();
   const searchString = useSearch();
   const targetMatchId = new URLSearchParams(searchString).get("matchId");
@@ -168,6 +176,24 @@ export default function Home() {
       return true;
     }
   });
+
+  // Fetch active leagues from the server (respects premium access)
+  const { data: activeLeaguesData } = useQuery<{ leagues: string[] }>({
+    queryKey: ['/api/predictions/active-leagues'],
+    staleTime: 5 * 60 * 1000,
+  });
+  const activeLeagues = activeLeaguesData?.leagues ?? [];
+  // Build the filter pill list: always show ALL + any currently-active leagues + base leagues
+  const visibleLeagues = Array.from(new Set([
+    ...BASE_LEAGUES,
+    ...(canAccessPremium ? activeLeagues.filter(l => isPremiumLeague(l)) : []),
+  ])).filter(l => l === 'ALL' || BASE_LEAGUES.includes(l) || (canAccessPremium && isPremiumLeague(l)));
+  // Sort: ALL first, then base leagues in order, then premium leagues
+  const sortedLeagues = [
+    'ALL',
+    ...BASE_LEAGUES.filter(l => l !== 'ALL'),
+    ...visibleLeagues.filter(l => l !== 'ALL' && !BASE_LEAGUES.includes(l)),
+  ];
 
   const dismissHowItWorks = () => {
     setShowHowItWorks(false);
@@ -223,7 +249,7 @@ export default function Home() {
   };
 
   const handleLeagueFilterChange = (value: string) => {
-    if (value && ['ALL', 'AFL', 'NBA', 'EPL', 'NFL', 'MLB'].includes(value)) {
+    if (value && sortedLeagues.includes(value)) {
       if (targetMatchId) setLocation('/');
       setLeagueFilter(value as LeagueFilter);
       setRefreshKey(prev => prev + 1);
@@ -239,7 +265,7 @@ export default function Home() {
       <div className="flex flex-col h-[calc(100vh-4rem)]">
         <div className="flex-1 overflow-y-auto">
           <div className="px-4 py-2">
-            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
+            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} leagues={sortedLeagues} />
           </div>
           <div className="max-w-2xl mx-auto px-4 py-2 space-y-3 animate-pulse">
             {/* Card header skeleton */}
@@ -307,7 +333,7 @@ export default function Home() {
         <div className="flex-1 flex flex-col">
           {/* Sport Filter Toggle - Always visible */}
           <div className="pt-8 pb-4">
-            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
+            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} leagues={sortedLeagues} />
           </div>
 
           <div className="flex-1 flex items-center justify-center">
@@ -361,7 +387,7 @@ export default function Home() {
         <div className="flex-1 overflow-y-auto">
           {/* Sport Filter Toggle - Always visible */}
           <div className="pt-8 pb-4">
-            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
+            <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} leagues={sortedLeagues} />
           </div>
 
           {/* Countdown + PLAY button — always shown */}
@@ -397,7 +423,7 @@ export default function Home() {
                 <div className="border-t border-border" />
               </div>
               <PickReviewList
-                picks={todayPicksData.picks}
+                picks={todayPicksData?.picks ?? []}
                 leagueFilter={leagueFilter}
                 onRowClick={handlePickReviewRowClick}
               />
@@ -469,7 +495,7 @@ export default function Home() {
                 )}
 
                 {/* Sport Filter Toggle */}
-                <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} />
+                <SportFilterBar value={leagueFilter} onChange={handleLeagueFilterChange} leagues={sortedLeagues} />
 
                 <AnimatePresence mode="wait">
                   <motion.div

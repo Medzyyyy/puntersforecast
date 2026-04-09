@@ -195,9 +195,18 @@ function getLeagueDefaultScore(league: string): number {
     case 'EPL': return 1.5;
     case 'NFL': return 23;
     case 'MLB': return 4.5;
-    case 'AFL': return 88; // Average AFL score ~88 pts (goals × 6 + behinds)
+    case 'AFL': return 88;
+    case 'NHL': return 2.8;
+    case 'LA_LIGA': return 1.5;
+    case 'BUNDESLIGA': return 1.7;
+    case 'UCL': return 1.4;
+    case 'MLS': return 1.3;
     default: return 100;
   }
+}
+
+function isSoccerLeague(league: string): boolean {
+  return ['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'].includes(league);
 }
 
 /**
@@ -240,9 +249,9 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
         matchTotals.set(stat.matchId, 0);
       }
       
-      // NBA/NFL: sum points, EPL: sum goals, MLB: sum runs (stored as goals)
-      const statValue = (league === 'NBA' || league === 'NFL') 
-        ? (stat.points || 0) 
+      // NBA/NFL: sum points, soccer/NHL: sum goals, MLB: sum runs (stored as goals)
+      const statValue = (league === 'NBA' || league === 'NFL')
+        ? (stat.points || 0)
         : (stat.goals || 0);
       const current = matchTotals.get(stat.matchId) || 0;
       matchTotals.set(stat.matchId, current + statValue);
@@ -459,19 +468,28 @@ async function calculateProjectedScores(
   // Apply home court/field advantage by sport
   switch (league) {
     case 'NBA':
-      homeScore += 3; // NBA home court advantage ~3 points
+      homeScore += 3;
       break;
     case 'EPL':
-      homeScore += 0.3; // EPL home advantage ~0.3 goals
+    case 'LA_LIGA':
+    case 'UCL':
+    case 'MLS':
+      homeScore += 0.3;
+      break;
+    case 'BUNDESLIGA':
+      homeScore += 0.35;
       break;
     case 'NFL':
-      homeScore += getNFLHomeAdvantageByTeam(homeTeam.name, matchVenue).pts; // venue-aware: dome=+2.0, cold-outdoor=+3.5, default=+2.5
+      homeScore += getNFLHomeAdvantageByTeam(homeTeam.name, matchVenue).pts;
       break;
     case 'MLB':
-      homeScore += 0.2; // MLB home field advantage ~0.2 runs
+      homeScore += 0.2;
       break;
     case 'AFL':
-      homeScore += getAFLHomeAdvantage(matchVenue); // venue-aware: Perth=+8, MCG=+6, Marvel=+4, neutral=0, default=+4
+      homeScore += getAFLHomeAdvantage(matchVenue);
+      break;
+    case 'NHL':
+      homeScore += 0.15;
       break;
   }
   
@@ -481,9 +499,15 @@ async function calculateProjectedScores(
     switch (lg) {
       case 'NBA': return { multiplier: 1, cap: 25 };
       case 'NFL': return { multiplier: 0.5, cap: 14 };
-      case 'EPL': return { multiplier: 0.02, cap: 0.5 };
+      case 'EPL':
+      case 'LA_LIGA':
+      case 'BUNDESLIGA':
+      case 'UCL':
+      case 'MLS':
+        return { multiplier: 0.02, cap: 0.5 };
       case 'MLB': return { multiplier: 0.015, cap: 0.4 };
-      case 'AFL': return { multiplier: 1.5, cap: 15 }; // AFL ~7.5 PPG per player, cap at 15
+      case 'AFL': return { multiplier: 1.5, cap: 15 };
+      case 'NHL': return { multiplier: 0.03, cap: 0.6 };
       default: return { multiplier: 1, cap: 25 };
     }
   };
@@ -538,8 +562,8 @@ async function calculateProjectedScores(
   
   // Format scores: round appropriately by sport
   const formatScore = (score: number, lg: string) => {
-    if (lg === 'EPL' || lg === 'MLB') {
-      return Math.round(score * 10) / 10; // One decimal place for goals/runs
+    if (lg === 'MLB' || isSoccerLeague(lg) || lg === 'NHL') {
+      return Math.round(score * 10) / 10;
     }
     return Math.round(score);
   };
@@ -1789,6 +1813,11 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       case 'EPL': return { oddsKey: 'soccer_epl' as const, displayName: 'EPL' };
       case 'NFL': return { oddsKey: 'americanfootball_nfl' as const, displayName: 'NFL' };
       case 'MLB': return { oddsKey: 'baseball_mlb' as const, displayName: 'MLB' };
+      case 'LA_LIGA': return { oddsKey: 'soccer_spain_la_liga' as const, displayName: 'La Liga' };
+      case 'BUNDESLIGA': return { oddsKey: 'soccer_germany_bundesliga' as const, displayName: 'Bundesliga' };
+      case 'UCL': return { oddsKey: 'soccer_uefa_champs_league' as const, displayName: 'UEFA Champions League' };
+      case 'MLS': return { oddsKey: 'soccer_usa_mls' as const, displayName: 'MLS' };
+      case 'NHL': return { oddsKey: 'icehockey_nhl' as const, displayName: 'NHL' };
       default: return { oddsKey: 'basketball_nba' as const, displayName: league };
     }
   };
@@ -1801,16 +1830,20 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   
   if (match.league === 'NBA') {
     injuryData = await getESPNInjuries(homeTeam.name, awayTeam.name);
-  } else if (match.league === 'EPL') {
-    // EPL uses ESPN EPL injuries
-    const eplInjuries = await getEPLInjuries(homeTeam.name, awayTeam.name);
-    injuryData = eplInjuries.map(inj => ({
-      playerName: inj.player,
-      status: inj.type, // "Missing Fixture", "Doubtful", etc.
-      description: inj.status, // "fitness", "Achilles tendon problems", etc.
-      date: new Date().toISOString(),
-      teamName: inj.team,
-    }));
+  } else if (isSoccerLeague(match.league)) {
+    // All soccer leagues reuse the EPL ESPN injury format
+    try {
+      const soccerInjuries = await getEPLInjuries(homeTeam.name, awayTeam.name);
+      injuryData = soccerInjuries.map(inj => ({
+        playerName: inj.player,
+        status: inj.type,
+        description: inj.status,
+        date: new Date().toISOString(),
+        teamName: inj.team,
+      }));
+    } catch (_e) {
+      injuryData = [];
+    }
   } else if (match.league === 'NFL') {
     // NFL uses ESPN NFL injuries
     const nflInjuries = await getNFLInjuries(homeTeam.name, awayTeam.name);
@@ -2458,12 +2491,21 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias);
       case 'EPL':
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
+      case 'LA_LIGA':
+      case 'BUNDESLIGA':
+      case 'UCL':
+      case 'MLS':
+        // New soccer leagues reuse the EPL analytics guidance structure (same sport)
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
       case 'NFL':
         return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nflHomeAdvanced, nflAwayAdvanced);
       case 'MLB':
         return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, mlbHomeAdvanced, mlbAwayAdvanced);
       case 'AFL':
         return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? [], aflHomeSeasonAvgs ?? null, aflAwaySeasonAvgs ?? null);
+      case 'NHL':
+        // NHL uses the NBA analytics structure (both are high-scoring team sports without draws)
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null, null, null, null, null);
       default:
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
     }
@@ -2505,7 +2547,7 @@ ${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 
 TASK: Generate a prediction with the following structure:
 
-1. PREDICTION: ${match.league === 'EPL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : match.league === 'AFL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. AFL draws ARE valid (rare but real) - include DRAW if analytics suggest a very tight, evenly matched contest' : 'Choose either "HOME" or "AWAY" as the winner. This sport does not have draws - you MUST pick either HOME or AWAY'}
+1. PREDICTION: ${isSoccerLeague(match.league) ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : match.league === 'AFL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. AFL draws ARE valid (rare but real) - include DRAW if analytics suggest a very tight, evenly matched contest' : 'Choose either "HOME" or "AWAY" as the winner. This sport does not have draws - you MUST pick either HOME or AWAY'}
 2. CONFIDENCE: Provide a confidence percentage (35-85%) based on ANALYTICS STRENGTH
    - Use 35-50% for very uncertain matches (evenly matched analytics, conflicting factors, limited data quality)
    - Use 50-65% for moderately confident picks (slight analytical edge, one or two favorable factors)

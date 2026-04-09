@@ -1,5 +1,19 @@
 import { User } from "@shared/schema";
 import type { Request, Response, NextFunction } from "express";
+import { isPremiumLeague } from '../config/premium-leagues';
+
+/**
+ * Check if a user can access premium league data.
+ * Only premium subscribers, admins, super admins, and moderators can see premium leagues.
+ * Guests and free users see nothing related to premium leagues.
+ */
+export function canAccessPremiumLeagues(user: User | null | undefined): boolean {
+  if (!user) return false;
+  const hasPremium = user.subscriptionStatus === 'active' || user.subscriptionStatus === 'trialing';
+  return hasPremium || !!user.isAdmin || !!user.isSuperAdmin || !!user.isModerator;
+}
+
+export { isPremiumLeague };
 
 /**
  * Check if a user has premium access

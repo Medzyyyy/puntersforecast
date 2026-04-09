@@ -4,7 +4,8 @@ import { db } from "./db";
 import { users, messages, matches, playerImpactJobs } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
-import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
+import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
+import { SOCCER_ESPN_SLUGS } from "./config/premium-leagues";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
@@ -90,6 +91,11 @@ export async function hourlyPredictionGeneration() {
     await syncMLBMatches(datesToSync);
     // AFL sync fetches the entire current season from Squiggle (date params not needed)
     await syncAFLMatches();
+    // Premium leagues
+    await syncNHLMatches(datesToSync);
+    for (const [leagueCode, espnSlug] of Object.entries(SOCCER_ESPN_SLUGS)) {
+      await syncSoccerLeague(espnSlug, leagueCode, datesToSync);
+    }
 
     // Find scheduled games within prediction window
     // Different windows per sport: NFL/AFL get extended windows (weekly schedule), others get 16h

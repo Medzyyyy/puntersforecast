@@ -15,7 +15,7 @@ interface Match {
  * 
  * @param league - Optional league filter ('NBA', 'EPL', 'NFL', 'MLB', or 'ALL' for all sports)
  */
-export function useNextPredictionCountdown(league: 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' = 'ALL') {
+export function useNextPredictionCountdown(league: string = 'ALL') {
   const [timeRemaining, setTimeRemaining] = useState<string>('');
   const prevLeagueRef = useRef(league);
 

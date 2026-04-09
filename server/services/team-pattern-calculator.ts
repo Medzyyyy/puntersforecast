@@ -29,11 +29,16 @@ import {
 
 // Accuracy thresholds per league — "validated" if projected score is within this margin
 const ACCURACY_THRESHOLD: Record<string, number> = {
-  NBA: 15,   // ±15 pts on a ~110pt projection
-  MLB: 1.5,  // ±1.5 runs
-  EPL: 1,    // ±1 goal
-  NFL: 10,   // ±10 pts
-  AFL: 15,   // ±15 pts
+  NBA: 15,        // ±15 pts on a ~110pt projection
+  MLB: 1.5,       // ±1.5 runs
+  EPL: 1,         // ±1 goal
+  NFL: 10,        // ±10 pts
+  AFL: 15,        // ±15 pts
+  NHL: 2,         // ±2 goals
+  LA_LIGA: 1,     // ±1 goal (same as EPL)
+  BUNDESLIGA: 1,  // ±1 goal
+  UCL: 1,         // ±1 goal
+  MLS: 1,         // ±1 goal
 };
 
 // MLB park factors (run scoring multiplier vs league average = 1.0)
@@ -486,6 +491,49 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       homeGames: homeScored.length,
       awayGames: awayScored.length,
       ...weatherPatterns,
+    };
+  } else if (league === "LA_LIGA" || league === "BUNDESLIGA" || league === "UCL" || league === "MLS") {
+    let cleanSheetsHome = 0, cleanSheetsAway = 0;
+    let bttsCount = 0, over2Count = 0;
+    const totalGames = matchRows.length;
+
+    for (const row of matchRows) {
+      const didNotAllow = row.oppScore === 0;
+      const bothScored = row.teamScore > 0 && row.oppScore > 0;
+      const totalGoals = row.teamScore + row.oppScore;
+      if (didNotAllow) { row.wasHome ? cleanSheetsHome++ : cleanSheetsAway++; }
+      if (bothScored) bttsCount++;
+      if (totalGoals > 2) over2Count++;
+    }
+
+    sportData = {
+      cleanSheetsHome,
+      cleanSheetsAway,
+      bttsRate: totalGames > 0 ? Math.round((bttsCount / totalGames) * 100) : null,
+      over2GoalsRate: totalGames > 0 ? Math.round((over2Count / totalGames) * 100) : null,
+    };
+  } else if (league === "NHL") {
+    let b2bWins = 0, b2bLosses = 0;
+    const b2bScores: number[] = [];
+    for (let i = 1; i < matchRows.length; i++) {
+      const daysBetween =
+        (new Date(matchRows[i].startTime).getTime() - new Date(matchRows[i - 1].startTime).getTime()) / 86_400_000;
+      if (daysBetween < 2) {
+        const row = matchRows[i];
+        b2bScores.push(row.teamScore);
+        if (row.teamScore > row.oppScore) b2bWins++;
+        else if (row.teamScore < row.oppScore) b2bLosses++;
+      }
+    }
+
+    sportData = {
+      b2bWins,
+      b2bLosses,
+      b2bAvgScore: r1(avg(b2bScores)),
+      avgGoalsHome: r1(avg(homeScored)),
+      avgGoalsAway: r1(avg(awayScored)),
+      avgAllowedHome: r1(avg(homeAllowed)),
+      avgAllowedAway: r1(avg(awayAllowed)),
     };
   }
 
