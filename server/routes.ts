@@ -169,6 +169,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const skip = req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.match(/\.(js|css|png|svg|ico|woff|mp3|json|txt|map)$/);
     if (skip) return next();
     try {
+      // Skip internal health checks and private network requests — these have no
+      // _vid cookie and would generate a fresh fake "visitor" entry on every hit.
+      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
+        || (req.headers['x-real-ip'] as string | undefined)
+        || req.socket?.remoteAddress
+        || req.ip
+        || '';
+      const isPrivate = !rawIp || rawIp === '127.0.0.1' || rawIp === '::1'
+        || rawIp.startsWith('10.') || rawIp.startsWith('172.') || rawIp.startsWith('192.168.');
+      if (isPrivate) return next();
+
       const today = new Date().toISOString().slice(0, 10);
 
       // Prefer _vid cookie as stable visitor token; generate one if absent
@@ -177,10 +188,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         vid = randomBytes(16).toString('hex');
         // SameSite=Lax so the cookie IS sent on top-level navigations from external links
         // (SameSite=Strict would drop it on arrival from Google/social, creating a new visitor each time)
+        // Domain=.puntersforecast.com ensures the cookie is shared across www and non-www so
+        // a visitor who first hits puntersforecast.com and later returns via www is recognised.
         const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
         const existing = res.getHeader('Set-Cookie');
         const isSecure = process.env.NODE_ENV === 'production';
-        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${isSecure ? '; Secure' : ''}`;
+        const domain = isSecure ? '; Domain=.puntersforecast.com' : '';
+        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${domain}${isSecure ? '; Secure' : ''}`;
         res.setHeader('Set-Cookie', existing
           ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
           : newCookie);

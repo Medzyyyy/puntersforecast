@@ -17,7 +17,9 @@ const app = express();
 if (process.env.NODE_ENV === 'production') {
   app.use((req: Request, res: Response, next: NextFunction) => {
     const host = (req.headers.host ?? '').toLowerCase();
-    if (host.includes('replit.app')) {
+    // Redirect both the replit.app domain and bare apex domain to www so the
+    // _vid visitor cookie is always set on a single canonical hostname.
+    if (host.includes('replit.app') || host === 'puntersforecast.com') {
       return res.redirect(301, `https://www.puntersforecast.com${req.originalUrl}`);
     }
     next();
