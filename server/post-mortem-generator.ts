@@ -172,12 +172,16 @@ async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): P
   }
 
   function formatGenericPlayer(p: typeof players[0]): string {
-    const pts = p.points ?? 0;
-    const ast = p.assists ?? 0;
-    return `  ${p.playerName}: ${pts}pts / ${ast}ast`;
+    const parts: string[] = [];
+    if (p.points != null) parts.push(`${p.points}pts`);
+    if (p.goals != null) parts.push(`${p.goals}G`);
+    if (p.assists != null) parts.push(`${p.assists}ast`);
+    if (p.rebounds != null) parts.push(`${p.rebounds}reb`);
+    if (parts.length === 0) return "";
+    return `  ${p.playerName}: ${parts.join(" / ")}`;
   }
 
-  let block = "\nPLAYER PERFORMANCES (ACTUAL BOX SCORES):";
+  const lines: string[] = [];
 
   if (league === "NBA") {
     const topHome = homePlayers
@@ -189,22 +193,21 @@ async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): P
       .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
       .slice(0, 3);
 
-    // Also flag extreme +/- players
     const extremePM = players
       .filter(p => p.plusMinus != null && Math.abs(p.plusMinus) >= 15)
       .sort((a, b) => Math.abs(b.plusMinus ?? 0) - Math.abs(a.plusMinus ?? 0))
       .slice(0, 3);
 
     if (topHome.length > 0) {
-      block += `\n${homeTeam.name}:`;
-      topHome.forEach(p => { block += `\n${formatNBAPlayer(p)}`; });
+      lines.push(`${homeTeam.name}:`);
+      topHome.forEach(p => { lines.push(formatNBAPlayer(p)); });
     }
     if (topAway.length > 0) {
-      block += `\n${awayTeam.name}:`;
-      topAway.forEach(p => { block += `\n${formatNBAPlayer(p)}`; });
+      lines.push(`${awayTeam.name}:`);
+      topAway.forEach(p => { lines.push(formatNBAPlayer(p)); });
     }
     if (extremePM.length > 0) {
-      block += `\nExtreme +/- players: ${extremePM.map(p => `${p.playerName} (${p.plusMinus! >= 0 ? "+" : ""}${p.plusMinus})`).join(", ")}`;
+      lines.push(`Extreme +/- players: ${extremePM.map(p => `${p.playerName} (${p.plusMinus! >= 0 ? "+" : ""}${p.plusMinus})`).join(", ")}`);
     }
   } else if (league === "EPL") {
     const topHome = homePlayers
@@ -215,35 +218,39 @@ async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): P
       .slice(0, 4);
 
     if (topHome.length > 0) {
-      block += `\n${homeTeam.name}:`;
-      topHome.forEach(p => { block += `\n${formatEPLPlayer(p)}`; });
+      lines.push(`${homeTeam.name}:`);
+      topHome.forEach(p => { lines.push(formatEPLPlayer(p)); });
     }
     if (topAway.length > 0) {
-      block += `\n${awayTeam.name}:`;
-      topAway.forEach(p => { block += `\n${formatEPLPlayer(p)}`; });
+      lines.push(`${awayTeam.name}:`);
+      topAway.forEach(p => { lines.push(formatEPLPlayer(p)); });
     }
   } else {
-    // MLB / NFL / AFL — use generic format for whatever is available
-    const topHome = homePlayers
-      .filter(p => p.points != null)
-      .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
-      .slice(0, 4);
-    const topAway = awayPlayers
-      .filter(p => p.points != null)
-      .sort((a, b) => (b.points ?? 0) - (a.points ?? 0))
-      .slice(0, 4);
+    // MLB / NFL / AFL — use whatever stats fields are populated
+    const hasAnyStats = (p: typeof players[0]) =>
+      p.points != null || p.goals != null || p.assists != null || p.rebounds != null;
+
+    const topHome = homePlayers.filter(hasAnyStats).slice(0, 4);
+    const topAway = awayPlayers.filter(hasAnyStats).slice(0, 4);
 
     if (topHome.length > 0) {
-      block += `\n${homeTeam.name}:`;
-      topHome.forEach(p => { block += `\n${formatGenericPlayer(p)}`; });
+      lines.push(`${homeTeam.name}:`);
+      topHome.forEach(p => {
+        const line = formatGenericPlayer(p);
+        if (line) lines.push(line);
+      });
     }
     if (topAway.length > 0) {
-      block += `\n${awayTeam.name}:`;
-      topAway.forEach(p => { block += `\n${formatGenericPlayer(p)}`; });
+      lines.push(`${awayTeam.name}:`);
+      topAway.forEach(p => {
+        const line = formatGenericPlayer(p);
+        if (line) lines.push(line);
+      });
     }
   }
 
-  return block;
+  if (lines.length === 0) return "";
+  return "\nPLAYER PERFORMANCES (ACTUAL BOX SCORES):\n" + lines.join("\n");
 }
 
 // ── Weather block ─────────────────────────────────────────────────────────────
@@ -257,20 +264,21 @@ function buildWeatherBlock(
   if (match.league === "NBA") return "";
   if (match.isDomeGame) return "";
 
-  const cond = match.weatherConditions;
+  const condRaw = match.weatherConditions;
+  const cond = condRaw?.toLowerCase().trim() ?? null;
   const wind = match.weatherWindKph;
   const temp = match.weatherTempC;
   const precip = match.weatherPrecipMm;
 
   // Only include if conditions are non-trivial
-  const isRainy = cond === "rain" || cond === "snow" || (precip != null && precip > 2);
-  const isWindy = wind != null && wind > 20;
+  const isRainy = cond != null && (cond.includes("rain") || cond.includes("snow") || cond.includes("storm") || cond.includes("sleet")) || (precip != null && precip > 2);
+  const isWindy = (wind != null && wind > 20) || (cond != null && cond.includes("wind"));
   const isCold = temp != null && temp < 5;
 
   if (!isRainy && !isWindy && !isCold) return "";
 
   let block = "\nWEATHER CONTEXT:";
-  if (cond) block += `\n  Conditions: ${cond.charAt(0).toUpperCase() + cond.slice(1)}`;
+  if (condRaw) block += `\n  Conditions: ${condRaw.charAt(0).toUpperCase() + condRaw.slice(1)}`;
   if (temp != null) block += `  |  Temp: ${temp.toFixed(0)}°C`;
   if (wind != null) block += `  |  Wind: ${wind.toFixed(0)} kph`;
   if (precip != null && precip > 0) block += `  |  Precip: ${precip.toFixed(1)} mm`;
