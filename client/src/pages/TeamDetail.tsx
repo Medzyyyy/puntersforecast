@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft,
+  AlertTriangle,
+  Home, Clock,
   Flame, Thermometer, Activity,
   Target, BarChart2, Percent,
 } from "lucide-react";
