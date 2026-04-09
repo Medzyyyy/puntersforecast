@@ -936,6 +936,8 @@ function AILinesSection() {
                               size="sm"
                               variant="outline"
                               className="text-green-500 border-green-500 hover:bg-green-500/20"
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-sw-to-${pred.id}`}
                               onClick={() => gradeMutation.mutate({
                                 id: pred.id,
                                 spreadResult: 'WON',
@@ -950,6 +952,8 @@ function AILinesSection() {
                               size="sm"
                               variant="outline"
                               className="text-green-500 border-green-500 hover:bg-green-500/20"
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-sw-tu-${pred.id}`}
                               onClick={() => gradeMutation.mutate({
                                 id: pred.id,
                                 spreadResult: 'WON',
@@ -964,6 +968,8 @@ function AILinesSection() {
                               size="sm"
                               variant="outline"
                               className="text-red-500 border-red-500 hover:bg-red-500/20"
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-sl-to-${pred.id}`}
                               onClick={() => gradeMutation.mutate({
                                 id: pred.id,
                                 spreadResult: 'LOST',
@@ -978,6 +984,8 @@ function AILinesSection() {
                               size="sm"
                               variant="outline"
                               className="text-red-500 border-red-500 hover:bg-red-500/20"
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-sl-tu-${pred.id}`}
                               onClick={() => gradeMutation.mutate({
                                 id: pred.id,
                                 spreadResult: 'LOST',
@@ -992,6 +1000,13 @@ function AILinesSection() {
                         </div>
                       )}
                     </div>
+
+                    {pred.analysis && (
+                      <div className="space-y-1 pt-2 border-t border-border">
+                        <div className="font-mono text-xs text-muted-foreground font-bold">ANALYSIS:</div>
+                        <div className="font-mono text-xs text-muted-foreground leading-relaxed">{pred.analysis}</div>
+                      </div>
+                    )}
 
                     {keyFactors.length > 0 && (
                       <div className="space-y-1 pt-2 border-t border-border">
@@ -1017,7 +1032,7 @@ function AILinesSection() {
 
       {graded.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-sm font-mono font-bold text-muted-foreground">RECENTLY GRADED ({graded.length})</h3>
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">GRADED ({graded.length})</h3>
           <Card className="border-2 border-foreground rounded-none">
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -1032,7 +1047,7 @@ function AILinesSection() {
                     </tr>
                   </thead>
                   <tbody>
-                    {graded.slice(0, 10).map(pred => (
+                    {graded.map(pred => (
                       <tr key={pred.id} className="border-b border-border last:border-b-0">
                         <td className="p-2 sm:p-3">
                           <div className="font-bold truncate max-w-[120px] sm:max-w-[200px]">
@@ -1416,7 +1431,7 @@ function AnalyticsContent() {
           </div>
 
           {/* ── OVERVIEW ────────────────────────────────── */}
-          <TabsContent value="overview" className="mt-0 focus-visible:outline-none focus-visible:ring-0">
+          <TabsContent value="overview" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
             <div className="px-4 sm:px-8 pt-6 pb-12 space-y-8">
 
               <AccuracyDashboard />
@@ -1489,7 +1504,7 @@ function AnalyticsContent() {
           </TabsContent>
 
           {/* ── RANKINGS ────────────────────────────────── */}
-          <TabsContent value="rankings" className="mt-0 focus-visible:outline-none focus-visible:ring-0">
+          <TabsContent value="rankings" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
             <div className="px-4 sm:px-8 pt-6 pb-12">
               <div>
                 <div
@@ -1966,7 +1981,7 @@ function AnalyticsContent() {
           </TabsContent>
 
           {/* ── SIGNALS ─────────────────────────────────── */}
-          <TabsContent value="signals" className="mt-0 focus-visible:outline-none focus-visible:ring-0">
+          <TabsContent value="signals" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
             <div className="px-4 sm:px-8 pt-6 pb-12 space-y-8">
 
               <AILinesSection />
@@ -2214,7 +2229,7 @@ function AnalyticsContent() {
           </TabsContent>
 
           {/* ── HISTORY ─────────────────────────────────── */}
-          <TabsContent value="history" className="mt-0 focus-visible:outline-none focus-visible:ring-0">
+          <TabsContent value="history" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
             <div className="px-4 sm:px-8 pt-6 pb-12 space-y-8">
 
               {/* Track Record */}
