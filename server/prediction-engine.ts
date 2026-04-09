@@ -1165,7 +1165,32 @@ This is a VALUE opportunity where analytics identify an edge the market missed.
 Your analysis should HIGHLIGHT why analytics see value that bookmakers don't.
 This disagreement INCREASES confidence - explain the analytical edge clearly.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
-⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+${match.league === 'UCL' ? `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏆 UEFA CHAMPIONS LEAGUE — COMPETITION CONTEXT:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CRITICAL CONTEXT FACTORS (you MUST address these in your analysis):
+  • COMPETITION STAGE matters enormously: group stage (early season, rotation common), knockout (legs 1 or 2 with away-goals implications if applicable), or finals
+  • If this is a knockout LEG 2: the away-goals history and aggregate scoreline completely dominate the tactical picture — one side may need to attack/defend aggressively
+  • UCL experience gap: clubs making deep runs vs. first-time qualifiers shows in big-match composure
+  • Domestic league position is correlated with UCL readiness — teams fighting relegation at home often rotate for UCL
+  • Travel fatigue: clubs from Eastern Europe or beyond face significant travel disadvantage vs. Western European hosts
+  • UCL defensive structures differ from domestic play — compact 4-4-2 blocks from underdog away sides are the norm
+  • Head coach tactical philosophy for European nights (Pep's City, Klopp's Liverpool, Mourinho's counter-attack)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : ''}${match.league === 'MLS' ? `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🇺🇸 MAJOR LEAGUE SOCCER — COMPETITION CONTEXT:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CRITICAL CONTEXT FACTORS (you MUST address these in your analysis):
+  • MLS uses CONFERENCE-BASED standings (East/West) — playoff position and conference ranking are what drives urgency, not overall league table
+  • Schedule density: MLS teams in CONCACAF Champions Cup (or Cup runs) often rotate significantly — check mid-week fixture fatigue
+  • Eastern Conference teams tend to face denser schedules early in the season due to calendar structure
+  • MLS playoff format: top 9 from each conference qualify; late-season positioning urgency differs dramatically between 3rd vs 9th place
+  • DP (Designated Player) availability: injury to a DP (often the star attacking player) is an outsized blow in MLS
+  • Home-field in MLS is particularly strong — some clubs (e.g. Seattle, Atlanta, Portland) generate unique atmospheric advantages
+  • Turf vs grass surfaces: artificial turf teams (e.g. Seattle, Vancouver, New England) have a meaningful home edge on turf
+  • International windows: MLS players called to CONCACAF national teams cause roster disruptions 4-5 times per season
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+` : ''}⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
 The analytics engine ran FIRST and calculated this pick independently.
 Your job: EXPLAIN the analytical reasoning behind this pick using the STORY HOOKS above.
@@ -1238,6 +1263,16 @@ NFL-SPECIFIC ANALYSIS:
   • Special Teams: Field goal accuracy, punt/kick return averages
   • Turnover Margin: Ball security vs takeaways
   • Time of Possession: Ball control and tempo
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NFL QUARTERBACK & KEY SKILL-POSITION CONTEXT (you MUST address):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  • QB COMPLETION RATE: Elite QBs complete >67% of passes; below 60% signals inaccuracy or heavy pressure. If a starter is injured (listed in the injury data above), the backup-vs-starter quality gap is often 15-25 points of PPG difference — this is THE most important single-player factor in NFL.
+  • SKILL POSITION INJURIES: WR1/WR2 injuries reduce the passing attack by 15-30% efficiency. RB1 injuries matter more in run-heavy schemes. TE injuries hurt red zone efficiency most.
+  • OFFENSIVE LINE HEALTH: Multiple OL injuries dramatically inflate sack rate — check the sack differential in the ESPN stats above. A team with 3+ OL starters out typically sees 40-60% more sacks allowed.
+  • DEFENSIVE SECONDARY: CB1 injuries allow opposing WR1 matchup advantages — a top WR vs. a backup CB can be worth 50+ yards/game extra receiving.
+  • SHORT WEEK IMPACT: Thursday Night Games (TNF) — teams on 3 days rest after a Sunday game show a ~4% win-rate drop. Factor this if the prior game was particularly physical.
+  • NOTE: Use the ESPN advanced stats (PPG, 3rd-down %, turnover diff, yards/play above) to quantify these impact points numerically wherever possible.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📌 STORY HOOKS (USE THESE — do not invent alternatives):
@@ -1397,6 +1432,16 @@ BASEBALL-SPECIFIC ANALYSIS:
   • Defense: Fielding percentage, errors, defensive runs saved
   • Run Differential: Season run margin trends
   • Recent Form: Hot/cold streaks, series momentum
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MLB BATTING ORDER DEPTH & BULLPEN CONTEXT (you MUST address):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  • BATTING ORDER DEPTH vs HANDEDNESS: Righties vs. lefties — if the starting pitcher is RHP, a lineup stacked with LHBs (left-handed batters) has a platoon advantage. Teams with mostly right-handed lineups against a RHP starter face an unfavorable platoon split (typically 20-30 OPS points of batting disadvantage).
+  • BATTING ORDER TOP-3 IMPORTANCE: Spots 1-3 generate the most plate appearances and drive the most runs. If any of the top-3 hitters (by batting average or OPS) are injured or on paternity/IL, this disproportionately reduces run production.
+  • BULLPEN DEPTH & AVAILABILITY: Closers and key setup men pitching on consecutive days lose 5-8% effectiveness. After a team plays extra innings or uses their bullpen heavily (3+ relievers), the next-day bullpen is severely compromised.
+  • STARTING PITCHER CONTEXT: SP with 5+ days rest (fully fresh) shows +0.3 ERA improvement vs. 4-day rest. Ace SPs going on 5+ days rest vs. a 5th starter is often the single most decisive pitching context factor.
+  • PLATOON & BULLPEN HOOKS (from injury data above): If an elite reliever or closer is listed as injured/questionable, the team's late-inning hold probability drops significantly — especially in 1-run game scenarios.
+  • NOTE: Use the Baseball Savant Statcast data (xERA, K-BB%, batter xwOBA, barrel rate above) to anchor your pitching and batting quality comparisons with hard numbers.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📌 STORY HOOKS (USE THESE — do not invent alternatives):
@@ -1887,6 +1932,20 @@ PROJECTED SCORES:
   ${goalsBehindNote || `${homeTeam.name}: ${homeScore ?? 'N/A'} | ${awayTeam.name}: ${awayScore ?? 'N/A'}`}
   Projected margin: ${projectedMargin} pts${projectedMargin !== 'N/A' ? ` favour ${parseFloat(projectedMargin) >= 0 ? homeTeam.name : awayTeam.name}` : ''}
   Analytics confidence: ${confidencePct != null ? `${confidencePct}%` : 'N/A'}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+AFL PLAYER-LEVEL IMPACT FACTORS (you MUST consider these):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY POSITIONAL ROLES THAT SWING AFL MATCHES:
+  • FORWARD IMPACT — Top forwards contribute 3-5 goals/game; loss of a Coleman Medal-contending key forward is worth ~15-20 pts in expected margin. Check if a team's leading goalkicker is listed/available.
+  • RUCK DOMINANCE — Ruck clearance wins are the strongest predictor of inside-50s and scoring. A dominant ruckman (Grundy, Gawn, English, De Goey level) against a backup ruck creates a 15-20 contested-ball edge per game.
+  • MIDFIELDER DISPOSAL — Teams that win the clearance and disposal count by 10+ tend to win 75%+ of games. Look for whether the top ball-winners (midfield engine) are fit and available.
+  • INSIDE-50 DIFFERENTIAL — Teams generating 50+ inside-50s per game convert at much higher rates than 40-50 inside-50 teams. Disposal efficiency (% effective disposals) drives this.
+SPECIFIC HOOKS TO REFERENCE (use the injury data and team context above):
+  • If a key forward is injured: estimate the scoring loss and adjust expected margin
+  • If the ruck matchup is uncontested: note the clearance advantage for the dominant ruck team
+  • If a team's disposal efficiency is poor from season avgs: connect this to likely turnover rate
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 AFL-SPECIFIC RULES REMINDER:
   • AFL draws ARE valid outcomes (rare but genuinely possible — include DRAW in options)
