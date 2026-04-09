@@ -230,8 +230,17 @@ async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): P
     const hasAnyStats = (p: typeof players[0]) =>
       p.points != null || p.goals != null || p.assists != null || p.rebounds != null;
 
-    const topHome = homePlayers.filter(hasAnyStats).slice(0, 4);
-    const topAway = awayPlayers.filter(hasAnyStats).slice(0, 4);
+    const scoreContrib = (p: typeof players[0]) =>
+      (p.points ?? 0) + (p.goals ?? 0) * 2 + (p.assists ?? 0) + (p.rebounds ?? 0);
+
+    const topHome = homePlayers
+      .filter(hasAnyStats)
+      .sort((a, b) => scoreContrib(b) - scoreContrib(a))
+      .slice(0, 4);
+    const topAway = awayPlayers
+      .filter(hasAnyStats)
+      .sort((a, b) => scoreContrib(b) - scoreContrib(a))
+      .slice(0, 4);
 
     if (topHome.length > 0) {
       lines.push(`${homeTeam.name}:`);
