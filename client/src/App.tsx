@@ -51,7 +51,6 @@ import Chats from "@/pages/Chats";
 import Play from "@/pages/Play";
 import MatchDetail from "@/pages/MatchDetail";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
-import { MobileNav } from "@/components/MobileNav";
 import NotFound from "@/pages/not-found";
 
 function StaffOnlyRoute({ component: Component }: { component: React.ComponentType }) {
@@ -108,7 +107,7 @@ function Router() {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 overflow-y-auto pb-14 md:pb-0">
+      <main className="flex-1 overflow-y-auto">
         <ErrorBoundary>
         <Switch>
           <Route path="/" component={Home} />
@@ -146,7 +145,6 @@ function Router() {
         </ErrorBoundary>
       </main>
 
-      <MobileNav />
       
       <CookieBanner />
       <LoginModal />
