@@ -12,64 +12,6 @@ import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { analytics } from "@/lib/analytics";
 
-// Team abbreviation mapping for proper display (e.g., "GSW" not "GOL" for Golden State)
-const TEAM_ABBREVIATIONS: Record<string, string> = {
-  // NBA
-  "Atlanta Hawks": "ATL", "Boston Celtics": "BOS", "Brooklyn Nets": "BKN",
-  "Charlotte Hornets": "CHA", "Chicago Bulls": "CHI", "Cleveland Cavaliers": "CLE",
-  "Dallas Mavericks": "DAL", "Denver Nuggets": "DEN", "Detroit Pistons": "DET",
-  "Golden State Warriors": "GSW", "Houston Rockets": "HOU", "Indiana Pacers": "IND",
-  "Los Angeles Clippers": "LAC", "LA Clippers": "LAC", "Los Angeles Lakers": "LAL",
-  "LA Lakers": "LAL", "Memphis Grizzlies": "MEM", "Miami Heat": "MIA",
-  "Milwaukee Bucks": "MIL", "Minnesota Timberwolves": "MIN", "New Orleans Pelicans": "NOP",
-  "New York Knicks": "NYK", "Oklahoma City Thunder": "OKC", "Orlando Magic": "ORL",
-  "Philadelphia 76ers": "PHI", "Phoenix Suns": "PHX", "Portland Trail Blazers": "POR",
-  "Sacramento Kings": "SAC", "San Antonio Spurs": "SAS", "Toronto Raptors": "TOR",
-  "Utah Jazz": "UTA", "Washington Wizards": "WAS",
-  // EPL
-  "Arsenal": "ARS", "Aston Villa": "AVL", "Bournemouth": "BOU", "Brentford": "BRE",
-  "Brighton & Hove Albion": "BHA", "Brighton": "BHA", "Chelsea": "CHE",
-  "Crystal Palace": "CRY", "Everton": "EVE", "Fulham": "FUL", "Ipswich Town": "IPS",
-  "Leicester City": "LEI", "Liverpool": "LIV", "Manchester City": "MCI",
-  "Manchester United": "MUN", "Newcastle United": "NEW", "Nottingham Forest": "NFO",
-  "Southampton": "SOU", "Tottenham Hotspur": "TOT", "West Ham United": "WHU",
-  "Wolverhampton Wanderers": "WOL", "Wolves": "WOL",
-  // NFL
-  "Arizona Cardinals": "ARI", "Atlanta Falcons": "ATL", "Baltimore Ravens": "BAL",
-  "Buffalo Bills": "BUF", "Carolina Panthers": "CAR", "Chicago Bears": "CHI",
-  "Cincinnati Bengals": "CIN", "Cleveland Browns": "CLE", "Dallas Cowboys": "DAL",
-  "Denver Broncos": "DEN", "Detroit Lions": "DET", "Green Bay Packers": "GB",
-  "Houston Texans": "HOU", "Indianapolis Colts": "IND", "Jacksonville Jaguars": "JAX",
-  "Kansas City Chiefs": "KC", "Las Vegas Raiders": "LV", "Los Angeles Chargers": "LAC",
-  "Los Angeles Rams": "LAR", "Miami Dolphins": "MIA", "Minnesota Vikings": "MIN",
-  "New England Patriots": "NE", "New Orleans Saints": "NO", "New York Giants": "NYG",
-  "New York Jets": "NYJ", "Philadelphia Eagles": "PHI", "Pittsburgh Steelers": "PIT",
-  "San Francisco 49ers": "SF", "Seattle Seahawks": "SEA", "Tampa Bay Buccaneers": "TB",
-  "Tennessee Titans": "TEN", "Washington Commanders": "WAS",
-  // MLB
-  "Arizona Diamondbacks": "ARI", "Atlanta Braves": "ATL", "Baltimore Orioles": "BAL",
-  "Boston Red Sox": "BOS", "Chicago Cubs": "CHC", "Chicago White Sox": "CWS",
-  "Cincinnati Reds": "CIN", "Cleveland Guardians": "CLE", "Colorado Rockies": "COL",
-  "Detroit Tigers": "DET", "Houston Astros": "HOU", "Kansas City Royals": "KC",
-  "Los Angeles Angels": "LAA", "Los Angeles Dodgers": "LAD", "Miami Marlins": "MIA",
-  "Milwaukee Brewers": "MIL", "Minnesota Twins": "MIN", "New York Mets": "NYM",
-  "New York Yankees": "NYY", "Oakland Athletics": "OAK", "Philadelphia Phillies": "PHI",
-  "Pittsburgh Pirates": "PIT", "San Diego Padres": "SD", "San Francisco Giants": "SF",
-  "Seattle Mariners": "SEA", "St. Louis Cardinals": "STL", "Tampa Bay Rays": "TB",
-  "Texas Rangers": "TEX", "Toronto Blue Jays": "TOR", "Washington Nationals": "WSH",
-};
-
-function getTeamAbbreviation(teamName: string): string {
-  if (TEAM_ABBREVIATIONS[teamName]) return TEAM_ABBREVIATIONS[teamName];
-  for (const [name, abbr] of Object.entries(TEAM_ABBREVIATIONS)) {
-    if (teamName.toLowerCase().includes(name.toLowerCase()) ||
-        name.toLowerCase().includes(teamName.toLowerCase())) {
-      return abbr;
-    }
-  }
-  return teamName.slice(0, 3).toUpperCase();
-}
-
 interface InjuryReport {
   playerName: string;
   status: string;
@@ -259,8 +201,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
   const hasGuestVoted = !isAuthenticated && !!guestChoice;
   const displayStats = localCommunityStats ?? data.communityStats;
 
-  const awayAbbr = getTeamAbbreviation(data.match.awayTeam);
-  const homeAbbr = getTeamAbbreviation(data.match.homeTeam);
   const pickedTeamName = data.prediction.machinePick === "HOME" ? data.match.homeTeam
     : data.prediction.machinePick === "AWAY" ? data.match.awayTeam
     : "DRAW";
@@ -310,61 +250,47 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
         </div>
       </div>
 
-      {/* ── MATCHUP ──────────────────────────────────── */}
-      <div className="px-4 pt-5 pb-3">
-        <div className="flex items-center justify-between gap-2" data-testid="text-match-title">
-          {/* Away */}
-          <div className="flex-1 text-left">
-            <div className={`font-mono font-black text-3xl sm:text-4xl leading-none tabular-nums ${data.prediction.machinePick === 'AWAY' ? 'text-foreground' : 'text-muted-foreground/40'}`}>
-              {awayAbbr}
-            </div>
-            <div className={`font-mono text-[10px] mt-1 leading-tight ${data.prediction.machinePick === 'AWAY' ? 'text-foreground' : 'text-muted-foreground/50'}`}>
-              {data.match.awayTeam}
-            </div>
-          </div>
-          {/* VS divider */}
-          <div className="shrink-0 font-mono text-[10px] tracking-[0.3em] text-muted-foreground/30 px-2">@</div>
-          {/* Home */}
-          <div className="flex-1 text-right">
-            <div className={`font-mono font-black text-3xl sm:text-4xl leading-none tabular-nums ${data.prediction.machinePick === 'HOME' ? 'text-foreground' : 'text-muted-foreground/40'}`}>
-              {homeAbbr}
-            </div>
-            <div className={`font-mono text-[10px] mt-1 leading-tight ${data.prediction.machinePick === 'HOME' ? 'text-foreground' : 'text-muted-foreground/50'}`}>
-              {data.match.homeTeam}
-            </div>
-          </div>
+      {/* ── MATCHUP + MACHINE PICK ───────────────────── */}
+      <div className="px-5 pt-5 pb-4 space-y-4">
+        {/* Match title */}
+        <div>
+          <p className="font-mono text-sm text-muted-foreground mb-1" data-testid="text-countdown-inline">
+            {countdown}
+          </p>
+          <h2 className="font-mono font-bold text-2xl leading-snug" data-testid="text-match-title">
+            {data.match.awayTeam} @ {data.match.homeTeam}
+          </h2>
         </div>
-      </div>
 
-      {/* ── MACHINE PICK ─────────────────────────────── */}
-      <div className="border-t border-border mx-4" />
-      <div className="px-4 py-4 text-center space-y-1">
-        <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground">THE MACHINE PREDICTS</div>
-        <div
-          className={`font-mono font-black text-xl sm:text-2xl leading-tight ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`}
-          data-testid="text-machine-pick"
-        >
-          {pickedTeamName}
+        {/* Machine pick */}
+        <div className="space-y-1">
+          <p className="font-mono text-sm text-muted-foreground">The Machine predicts</p>
+          <p
+            className={`font-mono font-bold text-2xl ${data.isGold ? "text-yellow-600 dark:text-yellow-500" : "text-foreground"}`}
+            data-testid="text-machine-pick"
+          >
+            {pickedTeamName}
+          </p>
+          {pickedTeamAccuracy && (
+            <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground" data-testid="text-machine-accuracy">
+              <span>Machine:</span>
+              <span className={
+                pickedTeamAccuracy.pct >= 60 ? 'text-green-500 dark:text-green-400 font-bold' :
+                pickedTeamAccuracy.pct >= 45 ? 'text-amber-500 font-bold' :
+                'text-red-500 font-bold'
+              }>{pickedTeamAccuracy.pct}%</span>
+              <span>on this team ({pickedTeamAccuracy.correct}/{pickedTeamAccuracy.total})</span>
+              <Tooltip delayDuration={0}>
+                <TooltipTrigger asChild>
+                  <Info className="w-3.5 h-3.5 text-muted-foreground cursor-help shrink-0" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-52 text-center font-mono text-xs animate-none">
+                  How often the Machine has correctly predicted results when picking this team — correct picks out of total picks.
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          )}
         </div>
-        {pickedTeamAccuracy && (
-          <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-muted-foreground" data-testid="text-machine-accuracy">
-            <span>Machine:</span>
-            <span className={
-              pickedTeamAccuracy.pct >= 60 ? 'text-green-500 dark:text-green-400 font-bold' :
-              pickedTeamAccuracy.pct >= 45 ? 'text-amber-500 font-bold' :
-              'text-red-500 font-bold'
-            }>{pickedTeamAccuracy.pct}%</span>
-            <span>on this team ({pickedTeamAccuracy.correct}/{pickedTeamAccuracy.total})</span>
-            <Tooltip delayDuration={0}>
-              <TooltipTrigger asChild>
-                <Info className="w-3 h-3 text-muted-foreground cursor-help" />
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-52 text-center font-mono text-xs animate-none">
-                How often the Machine has correctly predicted results when picking this team — correct picks out of total picks.
-              </TooltipContent>
-            </Tooltip>
-          </div>
-        )}
       </div>
 
       {/* ── INJURY ALERT ─────────────────────────────── */}
