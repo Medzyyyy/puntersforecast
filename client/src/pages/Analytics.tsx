@@ -4,13 +4,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useState, useRef, useEffect } from "react";
 import { format } from "date-fns";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { RankTag } from "@/components/RankTag";
 
 interface AnalyticsData {
   teamRankings: Array<{
@@ -195,7 +195,32 @@ function CollapsibleSection({ children, title, icon, extra, defaultCollapsed = t
   );
 }
 
-function UnlockedPredictionsSection_REMOVED() {
+interface UnlockedPrediction {
+  matchId: string;
+  match: {
+    homeTeam: string;
+    awayTeam: string;
+    league: string;
+    startTime: string;
+    status: string;
+    scoreHome: number | null;
+    scoreAway: number | null;
+  };
+  prediction: {
+    machinePick: string;
+    confidencePct: number;
+    rationaleBullets: string[];
+    fullAnalysis: string | null;
+    projectedHomeScore: number | null;
+    projectedAwayScore: number | null;
+  };
+  userPick: {
+    choice: string;
+    wasCorrect: boolean | null;
+  };
+}
+
+function UnlockedPredictionsSection() {
   const { user } = useAuth();
 
   const { data, isLoading } = useQuery<{ predictions: UnlockedPrediction[] }>({
@@ -364,6 +389,12 @@ function AccuracyDashboard() {
 
   return (
     <div data-testid="accuracy-dashboard">
+      <div className="flex items-center gap-3 mb-4">
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">01</span>
+        <div className="flex-1 h-px bg-border" />
+        <span className="font-mono text-[10px] tracking-widest text-muted-foreground">MACHINE ACCURACY</span>
+      </div>
+
       {/* Four key stats — simple bordered row */}
       <div className="border border-border divide-y sm:divide-y-0 sm:divide-x divide-border grid grid-cols-2 sm:grid-cols-4">
         <div className="p-4 flex flex-col gap-1" data-testid="overall-accuracy">
@@ -911,8 +942,6 @@ function AILinesSection() {
                               size="sm"
                               variant="outline"
                               className="text-green-500 border-green-500 hover:bg-green-500/20"
-                              disabled={gradeMutation.isPending}
-                              data-testid={`button-grade-sw-to-${pred.id}`}
                               onClick={() => gradeMutation.mutate({
                                 id: pred.id,
                                 spreadResult: 'WON',
@@ -920,47 +949,15 @@ function AILinesSection() {
                                 actualHomeScore: pred.actualHomeScore,
                                 actualAwayScore: pred.actualAwayScore,
                               })}
-                            >
-                              S:W T:O
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="text-green-500 border-green-500 hover:bg-green-500/20"
                               disabled={gradeMutation.isPending}
-                              data-testid={`button-grade-sw-tu-${pred.id}`}
-                              onClick={() => gradeMutation.mutate({
-                                id: pred.id,
-                                spreadResult: 'WON',
-                                totalResult: 'UNDER_WON',
-                                actualHomeScore: pred.actualHomeScore,
-                                actualAwayScore: pred.actualAwayScore,
-                              })}
+                              data-testid={`button-grade-spread-won-${pred.id}`}
                             >
-                              S:W T:U
+                              SPREAD W
                             </Button>
                             <Button
                               size="sm"
                               variant="outline"
                               className="text-red-500 border-red-500 hover:bg-red-500/20"
-                              disabled={gradeMutation.isPending}
-                              data-testid={`button-grade-sl-to-${pred.id}`}
-                              onClick={() => gradeMutation.mutate({
-                                id: pred.id,
-                                spreadResult: 'LOST',
-                                totalResult: 'OVER_WON',
-                                actualHomeScore: pred.actualHomeScore,
-                                actualAwayScore: pred.actualAwayScore,
-                              })}
-                            >
-                              S:L T:O
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="text-red-500 border-red-500 hover:bg-red-500/20"
-                              disabled={gradeMutation.isPending}
-                              data-testid={`button-grade-sl-tu-${pred.id}`}
                               onClick={() => gradeMutation.mutate({
                                 id: pred.id,
                                 spreadResult: 'LOST',
@@ -968,38 +965,36 @@ function AILinesSection() {
                                 actualHomeScore: pred.actualHomeScore,
                                 actualAwayScore: pred.actualAwayScore,
                               })}
+                              disabled={gradeMutation.isPending}
+                              data-testid={`button-grade-spread-lost-${pred.id}`}
                             >
-                              S:L T:U
+                              SPREAD L
                             </Button>
                           </div>
                         </div>
                       )}
                     </div>
-
+                    
                     {pred.analysis && (
-                      <div className="space-y-1 pt-2 border-t border-border">
-                        <div className="font-mono text-xs text-muted-foreground font-bold">ANALYSIS:</div>
-                        <div className="font-mono text-xs text-muted-foreground leading-relaxed">{pred.analysis}</div>
+                      <div className="font-mono text-xs bg-muted/50 p-2 border-t border-border">
+                        <span className="text-muted-foreground">ANALYSIS: </span>
+                        <span>{pred.analysis}</span>
                       </div>
                     )}
-
+                    
                     {keyFactors.length > 0 && (
-                      <div className="space-y-1 pt-2 border-t border-border">
-                        <div className="font-mono text-xs text-muted-foreground font-bold">KEY FACTORS:</div>
-                        <div className="space-y-0.5">
-                          {keyFactors.slice(0, 3).map((factor, i) => (
-                            <div key={i} className="font-mono text-xs text-muted-foreground flex items-start gap-1">
-                              <span className="text-foreground mt-0.5">·</span>
-                              <span>{factor}</span>
-                            </div>
-                          ))}
-                        </div>
+                      <div className="flex flex-wrap gap-1">
+                        {keyFactors.slice(0, 4).map((factor: string, idx: number) => (
+                          <Badge key={idx} variant="outline" className="text-xs font-mono rounded-none">
+                            {factor}
+                          </Badge>
+                        ))}
                       </div>
                     )}
                   </div>
                 </CardContent>
               </Card>
-              );
+            );
             })}
           </div>
         </div>
@@ -1007,66 +1002,226 @@ function AILinesSection() {
 
       {graded.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-sm font-mono font-bold text-muted-foreground">GRADED ({graded.length})</h3>
-          <Card className="border-2 border-foreground rounded-none">
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full font-mono text-xs">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/50">
-                      <th className="p-2 sm:p-3 text-left">MATCHUP</th>
-                      <th className="p-2 sm:p-3 text-center">SPREAD</th>
-                      <th className="p-2 sm:p-3 text-center">TOTAL</th>
-                      <th className="p-2 sm:p-3 text-center hidden sm:table-cell">SCORE</th>
-                      <th className="p-2 sm:p-3 text-center">RESULT</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {graded.map(pred => (
-                      <tr key={pred.id} className="border-b border-border last:border-b-0">
-                        <td className="p-2 sm:p-3">
-                          <div className="font-bold truncate max-w-[120px] sm:max-w-[200px]">
-                            {pred.awayTeamName} @ {pred.homeTeamName}
-                          </div>
-                          <div className="text-muted-foreground text-[10px]">
-                            {formatDate(pred.matchStartTime)} | {pred.league}
-                          </div>
-                        </td>
-                        <td className="p-2 sm:p-3 text-center">
-                          <div>{pred.homeTeamName.split(' ').pop()} {formatSpread(-pred.predictedSpread)}</div>
-                          <div className="text-muted-foreground">({pred.spreadConfidence}%)</div>
-                        </td>
-                        <td className="p-2 sm:p-3 text-center">
-                          <div>{pred.predictedTotal.toFixed(1)}</div>
-                          <div className="text-muted-foreground">({pred.totalConfidence}%)</div>
-                        </td>
-                        <td className="p-2 text-center hidden sm:table-cell">
-                          {pred.actualAwayScore !== undefined && pred.actualHomeScore !== undefined ? (
-                            <span>{pred.actualAwayScore} - {pred.actualHomeScore}</span>
-                          ) : (
-                            <span className="text-muted-foreground">-</span>
-                          )}
-                        </td>
-                        <td className="p-2 text-center">
-                          {pred.spreadResult ? (
-                            <span className={`font-mono text-xs font-bold ${pred.spreadResult === 'WON' ? 'text-green-500' : 'text-red-500'}`}>
-                              {pred.spreadResult === 'WON' ? 'WON' : 'LOST'}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground text-xs">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">PICK HISTORY ({graded.length})</h3>
+          <div className="border-2 border-foreground rounded-none max-h-[300px] overflow-y-auto">
+            <table className="w-full font-mono text-xs">
+              <thead className="sticky top-0 bg-background">
+                <tr className="border-b-2 border-foreground bg-muted/50">
+                  <th className="p-2 text-left">MATCHUP</th>
+                  <th className="p-2 text-center hidden sm:table-cell">PRED</th>
+                  <th className="p-2 text-center hidden sm:table-cell">ACTUAL</th>
+                  <th className="p-2 text-center">SPREAD</th>
+                  <th className="p-2 text-center">TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                {graded.map(pred => (
+                  <tr key={pred.id} className="border-b border-border last:border-b-0" data-testid={`row-history-${pred.id}`}>
+                    <td className="p-2">
+                      <div className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">{pred.awayTeamName} @ {pred.homeTeamName}</div>
+                      <div className="text-muted-foreground text-xs">{new Date(pred.matchStartTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      <div className="text-xs">{pred.predictedAwayScore}-{pred.predictedHomeScore}</div>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      <div className="text-xs">{pred.actualAwayScore ?? '-'}-{pred.actualHomeScore ?? '-'}</div>
+                    </td>
+                    <td className="p-2 text-center">
+                      <div className="text-xs text-muted-foreground">{formatSpread(-pred.predictedSpread)}</div>
+                      <span className={`font-bold ${pred.spreadResult === 'WON' ? 'text-green-500' : pred.spreadResult === 'LOST' ? 'text-red-500' : 'text-yellow-500'}`}>
+                        {pred.spreadResult === 'WON' ? 'W' : pred.spreadResult === 'LOST' ? 'L' : 'P'}
+                      </span>
+                    </td>
+                    <td className="p-2 text-center">
+                      <div className="text-xs text-muted-foreground">{pred.predictedTotal.toFixed(1)}</div>
+                      <span className={`font-bold ${pred.totalResult?.includes('WON') ? 'text-green-500' : pred.totalResult === 'PUSH' ? 'text-yellow-500' : 'text-red-500'}`}>
+                        {pred.totalResult?.includes('OVER') ? 'O' : pred.totalResult?.includes('UNDER') ? 'U' : 'P'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {pending.length === 0 && graded.length === 0 && (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-6">
+            <div className="text-center text-muted-foreground font-mono">
+              No AI Lines yet. Generate predictions for NBA matches to see spread and total projections.
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+interface AIForecast {
+  predictionId: string;
+  matchId: string;
+  machinePick: string;
+  confidencePct: number;
+  matchStartTime: string;
+  matchStatus: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  league: string;
+  isMachineCorrect: boolean | null;
+}
+
+interface AIForecastData {
+  predictions: AIForecast[];
+  stats: {
+    totalPredictions: number;
+    gradedPredictions: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+    currentStreak: number;
+    bestStreak: number;
+  };
+}
+
+function AIForecastHistorySection() {
+  const { data, isLoading } = useQuery<AIForecastData>({
+    queryKey: ['/api/ai-forecast-history'],
+    staleTime: 1000 * 60 * 5, // 5 minutes
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <Brain className="w-5 h-5 sm:w-6 sm:h-6" />
+          <h2 className="text-lg sm:text-2xl font-mono font-bold">THE MACHINE'S FORECAST HISTORY</h2>
+        </div>
+        <Card className="border-2 border-foreground rounded-none animate-pulse">
+          <CardContent className="p-6">
+            <div className="h-24 bg-muted" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const stats = data?.stats;
+  const predictions = data?.predictions || [];
+  const graded = predictions.filter(p => p.isMachineCorrect !== null);
+  const pending = predictions.filter(p => p.isMachineCorrect === null);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <Brain className="w-5 h-5 sm:w-6 sm:h-6" />
+        <h2 className="text-lg sm:text-2xl font-mono font-bold">THE MACHINE'S FORECAST HISTORY</h2>
+      </div>
+
+      {stats && (
+        <Card className="border-2 border-foreground rounded-none">
+          <CardContent className="p-3 sm:p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs sm:text-sm">
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">RECORD</div>
+                <div className="font-bold text-lg mt-1">
+                  <span className="text-green-500">{stats.wins}W</span>
+                  <span className="text-muted-foreground"> - </span>
+                  <span className="text-red-500">{stats.losses}L</span>
+                </div>
+                {stats.gradedPredictions > 0 && (
+                  <div className={`text-xs mt-1 font-bold ${stats.winRate >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                    {stats.winRate.toFixed(1)}% WIN RATE
+                  </div>
+                )}
+              </div>
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">CURRENT STREAK</div>
+                <div className={`font-bold text-lg mt-1 ${stats.currentStreak > 0 ? 'text-green-500' : stats.currentStreak < 0 ? 'text-red-500' : ''}`}>
+                  {stats.currentStreak > 0 ? `${stats.currentStreak}W` : stats.currentStreak < 0 ? `${Math.abs(stats.currentStreak)}L` : '0'}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">in a row</div>
+              </div>
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">BEST STREAK</div>
+                <div className="font-bold text-lg mt-1 text-green-500">
+                  {stats.bestStreak}W
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">all-time</div>
+              </div>
+              <div className="text-center border-2 border-foreground rounded-none p-2">
+                <div className="text-muted-foreground text-xs">TOTAL PICKS</div>
+                <div className="font-bold text-lg mt-1">
+                  {stats.totalPredictions}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">{pending.length} pending</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {graded.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-mono font-bold text-muted-foreground">FORECAST HISTORY ({graded.length})</h3>
+          <div className="border-2 border-foreground rounded-none max-h-[300px] overflow-y-auto">
+            <table className="w-full font-mono text-xs">
+              <thead className="sticky top-0 bg-background">
+                <tr className="border-b-2 border-foreground bg-muted/50">
+                  <th className="p-2 text-left">MATCHUP</th>
+                  <th className="p-2 text-center">PICK</th>
+                  <th className="p-2 text-center hidden sm:table-cell">CONF</th>
+                  <th className="p-2 text-center hidden sm:table-cell">SCORE</th>
+                  <th className="p-2 text-center">RESULT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {graded.map(pred => (
+                  <tr key={pred.predictionId} className="border-b border-border last:border-b-0" data-testid={`row-forecast-${pred.predictionId}`}>
+                    <td className="p-2">
+                      <div className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">
+                        {pred.awayTeamName} @ {pred.homeTeamName}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {new Date(pred.matchStartTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        <Badge variant="outline" className="ml-1 text-xs px-1 py-0">{pred.league}</Badge>
+                      </div>
+                    </td>
+                    <td className="p-2 text-center">
+                      <Badge variant="default" className="font-mono text-xs">
+                        {pred.machinePick}
+                      </Badge>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      <span className="text-muted-foreground">{pred.confidencePct}%</span>
+                    </td>
+                    <td className="p-2 text-center hidden sm:table-cell">
+                      {pred.scoreAway !== null && pred.scoreHome !== null ? (
+                        <span>{pred.scoreAway} - {pred.scoreHome}</span>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
+                    </td>
+                    <td className="p-2 text-center">
+                      {pred.isMachineCorrect ? (
+                        <span className="text-green-500 font-bold">WON</span>
+                      ) : (
+                        <span className="text-red-500 font-bold">LOST</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {predictions.length === 0 && (
         <Card className="border-2 border-foreground rounded-none">
           <CardContent className="p-6 text-center font-mono text-muted-foreground">
             No forecast history yet. The Machine will generate predictions for upcoming matches.
@@ -1367,1170 +1522,1121 @@ function AnalyticsContent() {
           </div>
         </div>
 
-        <Tabs defaultValue="overview" className="w-full">
+        <div className="px-4 sm:px-8 space-y-10 pb-12">
 
-          {/* ── STICKY TAB BAR ─────────────────────────── */}
-          <div className="sticky top-0 z-50 bg-background border-b border-border">
-            <div className="px-4 sm:px-8 overflow-x-auto">
-              <TabsList className="h-auto w-full justify-start rounded-none bg-transparent p-0 gap-0 flex border-0 min-w-max">
-                <TabsTrigger
-                  value="overview"
-                  className="rounded-none font-mono text-[11px] sm:text-xs tracking-widest px-4 sm:px-6 py-3 h-auto border-b-2 border-transparent shadow-none bg-transparent data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:border-foreground text-muted-foreground whitespace-nowrap"
-                  data-testid="tab-overview"
+        <AccuracyDashboard />
+
+        {/* ── TEAM POWER RANKINGS ─────────────────────── */}
+        <div>
+          <div
+            className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none group"
+            onClick={() => setRankingsCollapsed(c => !c)}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">02</span>
+              <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TEAM POWER RANKINGS</h2>
+              {rankingsCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
+            </div>
+            <div className="flex items-center gap-2">
+            {/* Sport Filter — dynamic from analytics active leagues */}
+            <div className="flex flex-wrap gap-1 sm:gap-2" onClick={e => e.stopPropagation()}>
+              <Button
+                size="sm"
+                variant={sportFilter === 'ALL' ? 'default' : 'outline'}
+                onClick={() => setSportFilter('ALL')}
+                className="font-mono text-xs"
+                data-testid="button-filter-all"
+              >
+                ALL
+              </Button>
+              {SPORT_ORDER_ANALYTICS.map(league => (
+                <Button
+                  key={league}
+                  size="sm"
+                  variant={sportFilter === league ? 'default' : 'outline'}
+                  onClick={() => setSportFilter(league)}
+                  className="font-mono text-xs"
+                  data-testid={`button-filter-${league.toLowerCase()}`}
                 >
-                  OVERVIEW
-                </TabsTrigger>
-                <TabsTrigger
-                  value="rankings"
-                  className="rounded-none font-mono text-[11px] sm:text-xs tracking-widest px-4 sm:px-6 py-3 h-auto border-b-2 border-transparent shadow-none bg-transparent data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:border-foreground text-muted-foreground whitespace-nowrap"
-                  data-testid="tab-rankings"
-                >
-                  RANKINGS
-                </TabsTrigger>
-                <TabsTrigger
-                  value="signals"
-                  className="rounded-none font-mono text-[11px] sm:text-xs tracking-widest px-4 sm:px-6 py-3 h-auto border-b-2 border-transparent shadow-none bg-transparent data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:border-foreground text-muted-foreground whitespace-nowrap"
-                  data-testid="tab-signals"
-                >
-                  SIGNALS
-                </TabsTrigger>
-                <TabsTrigger
-                  value="history"
-                  className="rounded-none font-mono text-[11px] sm:text-xs tracking-widest px-4 sm:px-6 py-3 h-auto border-b-2 border-transparent shadow-none bg-transparent data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:border-foreground text-muted-foreground whitespace-nowrap"
-                  data-testid="tab-history"
-                >
-                  HISTORY
-                </TabsTrigger>
-              </TabsList>
+                  {league}
+                </Button>
+              ))}
+            </div>
             </div>
           </div>
 
-          {/* ── OVERVIEW ────────────────────────────────── */}
-          <TabsContent value="overview" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
-            <div className="px-4 sm:px-8 pt-6 pb-12 space-y-8">
-
-              <AccuracyDashboard />
-
-              {/* Biggest Movers — all sports */}
-              {analytics && analytics.teamRankings.length > 0 && (() => {
-                const allTeams = analytics.teamRankings;
-                const biggestRiser = allTeams.reduce((max, team) =>
-                  team.eloChange > max.eloChange ? team : max, allTeams[0]);
-                const biggestFaller = allTeams.reduce((min, team) =>
-                  team.eloChange < min.eloChange ? team : min, allTeams[0]);
-                return (
+          {!rankingsCollapsed && (analyticsError && !analytics ? (
+            <div className="text-center p-8 text-muted-foreground font-mono text-xs border border-border">
+              FAILED TO LOAD RANKINGS — CHECK CONNECTION
+            </div>
+          ) : isLoading && !analytics ? (
+            <div className="animate-pulse space-y-4">
+              <div className="grid grid-cols-2 divide-x divide-border border border-border">
+                {[0, 1].map(i => (
+                  <div key={i} className="p-4 flex flex-col gap-3">
+                    <div className="h-2 w-20 bg-muted rounded" />
+                    <div className="h-6 w-16 bg-muted rounded" />
+                    <div className="h-4 w-28 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+              <div className="border border-border">
+                <div className="p-4 border-b border-border">
+                  <div className="h-2 w-56 bg-muted rounded" />
+                </div>
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
+                    <div className="h-2 w-4 bg-muted rounded" />
+                    <div className="flex-1 space-y-1">
+                      <div className="h-3 w-32 bg-muted rounded" />
+                      <div className="h-2 w-12 bg-muted rounded" />
+                    </div>
+                    <div className="h-3 w-8 bg-muted rounded" />
+                    <div className="h-4 w-12 bg-muted rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : <>
+          {/* BIGGEST MOVERS BANNER - now filtered by sport */}
+          {(() => {
+            const filteredTeams = (analytics?.teamRankings ?? []).filter(
+              team => sportFilter === 'ALL' || team.league === sportFilter
+            );
+            const biggestRiser = filteredTeams.reduce((max, team) => 
+              team.eloChange > (max?.eloChange || -Infinity) ? team : max, filteredTeams[0]);
+            const biggestFaller = filteredTeams.reduce((min, team) => 
+              team.eloChange < (min?.eloChange || Infinity) ? team : min, filteredTeams[0]);
+            
+            if (!biggestRiser || !biggestFaller) return null;
+            
+            return (
+              <div className="grid grid-cols-2 divide-x divide-border border border-border mb-4">
+                {/* Biggest Riser */}
+                <div className="p-4 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-up">
+                  <div className="flex items-center gap-1.5">
+                    <TrendingUp className="w-3 h-3 text-green-500" />
+                    <span className="font-mono text-[10px] tracking-widest text-green-500">BIGGEST RISER</span>
+                  </div>
                   <div>
-                    <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight mb-4">BIGGEST MOVERS</h2>
-                    <div className="grid grid-cols-2 divide-x divide-border border border-border">
-                      <div className="p-4 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-up">
-                        <div className="flex items-center gap-1.5">
-                          <TrendingUp className="w-3 h-3 text-green-500" />
-                          <span className="font-mono text-[10px] tracking-widest text-green-500">BIGGEST RISER</span>
-                        </div>
-                        <div>
-                          <div className="font-mono font-bold text-lg text-green-500 tabular-nums" data-testid="text-biggest-mover-up-change">
-                            {biggestRiser.eloChange > 0 ? '+' : ''}{biggestRiser.eloChange}
-                          </div>
-                          <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
-                        </div>
-                        <div>
-                          <Link
-                            href={`/analytics/team/${encodeURIComponent(biggestRiser.league)}/${encodeURIComponent(biggestRiser.teamName)}`}
-                            className="font-mono font-bold text-sm sm:text-base hover:text-green-500 transition-colors"
-                            data-testid="link-biggest-mover-up"
+                    <div className="font-mono font-bold text-lg text-green-500 tabular-nums" data-testid="text-biggest-mover-up-change">
+                      {biggestRiser.eloChange > 0 ? '+' : ''}{biggestRiser.eloChange}
+                    </div>
+                    <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
+                  </div>
+                  <div>
+                    <Link 
+                      href={`/analytics/team/${encodeURIComponent(biggestRiser.league)}/${encodeURIComponent(biggestRiser.teamName)}`}
+                      className="font-mono font-bold text-sm sm:text-base hover:text-green-500 transition-colors"
+                      data-testid="link-biggest-mover-up"
+                    >
+                      {biggestRiser.teamName}
+                    </Link>
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">
+                      {biggestRiser.league}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Biggest Faller */}
+                <div className="p-4 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-down">
+                  <div className="flex items-center gap-1.5">
+                    <TrendingDown className="w-3 h-3 text-red-500" />
+                    <span className="font-mono text-[10px] tracking-widest text-red-500">BIGGEST FALLER</span>
+                  </div>
+                  <div>
+                    <div className="font-mono font-bold text-lg text-red-500 tabular-nums" data-testid="text-biggest-mover-down-change">
+                      {biggestFaller.eloChange}
+                    </div>
+                    <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
+                  </div>
+                  <div>
+                    <Link 
+                      href={`/analytics/team/${encodeURIComponent(biggestFaller.league)}/${encodeURIComponent(biggestFaller.teamName)}`}
+                      className="font-mono font-bold text-sm sm:text-base hover:text-red-500 transition-colors"
+                      data-testid="link-biggest-mover-down"
+                    >
+                      {biggestFaller.teamName}
+                    </Link>
+                    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">
+                      {biggestFaller.league}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          <Card className="rounded-none border-border">
+            <CardHeader className="p-4 sm:p-5 border-b border-border">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground">TEAMS RANKED BY ELO POWER RATING</div>
+              <p className="text-[10px] text-muted-foreground font-mono mt-1 hidden sm:block">
+                Dynamic rating updates each game. CHG shows movement since last recorded update.
+              </p>
+            </CardHeader>
+            <CardContent className="p-0">
+              {(analytics?.teamRankings ?? []).length === 0 ? (
+                <div className="text-center p-8 text-muted-foreground font-mono text-xs">
+                  No team rankings yet — Elo ratings being calculated
+                </div>
+              ) : (
+                <div className="max-h-[400px] sm:max-h-[600px] overflow-y-auto">
+                  <div className="overflow-x-auto">
+                    <table className="w-full font-mono text-xs">
+                      <thead className="sticky top-0 z-10">
+                        <tr className="border-b border-border bg-muted/80">
+                          <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">#</th>
+                          <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">TEAM</th>
+                          <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">CHG</th>
+                          <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">RCRD</th>
+                          <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground">ELO</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(analytics?.teamRankings ?? [])
+                          .filter(team => sportFilter === 'ALL' || team.league === sportFilter)
+                          .map((team, index) => (
+                          <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
+                            <td className="p-2 sm:p-3 text-muted-foreground font-mono text-[10px]">{index + 1}</td>
+                            <td className="p-2 sm:p-3">
+                              <Link 
+                                href={`/analytics/team/${encodeURIComponent(team.league)}/${encodeURIComponent(team.teamName)}`}
+                                className="font-mono font-bold text-xs sm:text-sm hover:text-muted-foreground transition-colors"
+                                data-testid={`link-team-${team.teamName}`}
+                              >
+                                {team.teamName}
+                              </Link>
+                              <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">{team.league}</div>
+                            </td>
+                            <td className="p-2 sm:p-3 text-center">
+                              <div className={`flex items-center justify-center gap-0.5 font-black text-xs tabular-nums ${
+                                team.eloChange > 5 ? 'text-green-500' : 
+                                team.eloChange < -5 ? 'text-red-500' : 
+                                'text-muted-foreground'
+                              }`}>
+                                {team.eloChange > 5 ? `+${team.eloChange}` : team.eloChange < -5 ? `${team.eloChange}` : '—'}
+                              </div>
+                            </td>
+                            <td className="p-2 sm:p-3 text-center font-mono text-xs text-muted-foreground hidden sm:table-cell">{team.record}</td>
+                            <td className="p-2 sm:p-3 text-right font-mono font-black text-sm tabular-nums">{team.eloRating}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          
+          {/* Head-to-Head Comparison Tool */}
+          <Card className="rounded-none border-border mt-4">
+            <CardHeader className="px-4 sm:px-5 pt-4 pb-0 border-b border-border">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HEAD-TO-HEAD COMPARISON</div>
+            </CardHeader>
+            <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-4">
+
+              {/* Team pickers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Team A combobox */}
+                <div ref={teamARef} className="relative">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">TEAM A</div>
+                  <div
+                    className={`flex items-center border ${teamAOpen ? 'border-foreground' : 'border-border'} bg-background px-3 py-2 gap-2 cursor-text`}
+                    onClick={() => { setTeamAOpen(true); }}
+                  >
+                    <input
+                      data-testid="input-team-a"
+                      className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
+                      placeholder="Search team..."
+                      value={teamAOpen ? teamASearch : (teamA ? `${teamA.name} (${teamA.league})` : '')}
+                      onChange={e => { setTeamASearch(e.target.value); setTeamAOpen(true); }}
+                      onFocus={() => { setTeamASearch(''); setTeamAOpen(true); }}
+                    />
+                    {teamA && (
+                      <button onClick={e => { e.stopPropagation(); setTeamA(null); setTeamASearch(''); }} className="text-muted-foreground hover:text-foreground">
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  {teamAOpen && (
+                    <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
+                      {(analytics?.teamRankings ?? [])
+                        .filter(t => {
+                          const q = teamASearch.toLowerCase();
+                          return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
+                        })
+                        .map((t, i) => (
+                          <button
+                            key={i}
+                            data-testid={`option-team-a-${i}`}
+                            className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
+                            onMouseDown={e => { e.preventDefault(); setTeamA({ name: t.teamName, league: t.league }); setTeamASearch(''); setTeamAOpen(false); }}
                           >
-                            {biggestRiser.teamName}
-                          </Link>
-                          <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">
-                            {biggestRiser.league}
-                          </div>
-                        </div>
+                            <span>{t.teamName}</span>
+                            <span className="text-muted-foreground text-[10px]">{t.league}</span>
+                          </button>
+                        ))}
+                      {(analytics?.teamRankings ?? []).filter(t => { const q = teamASearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
+                        <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Team B combobox */}
+                <div ref={teamBRef} className="relative">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">TEAM B</div>
+                  <div
+                    className={`flex items-center border ${teamBOpen ? 'border-foreground' : 'border-border'} bg-background px-3 py-2 gap-2 cursor-text`}
+                    onClick={() => { setTeamBOpen(true); }}
+                  >
+                    <input
+                      data-testid="input-team-b"
+                      className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
+                      placeholder="Search team..."
+                      value={teamBOpen ? teamBSearch : (teamB ? `${teamB.name} (${teamB.league})` : '')}
+                      onChange={e => { setTeamBSearch(e.target.value); setTeamBOpen(true); }}
+                      onFocus={() => { setTeamBSearch(''); setTeamBOpen(true); }}
+                    />
+                    {teamB && (
+                      <button onClick={e => { e.stopPropagation(); setTeamB(null); setTeamBSearch(''); }} className="text-muted-foreground hover:text-foreground">
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  {teamBOpen && (
+                    <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
+                      {(analytics?.teamRankings ?? [])
+                        .filter(t => {
+                          const q = teamBSearch.toLowerCase();
+                          return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
+                        })
+                        .map((t, i) => (
+                          <button
+                            key={i}
+                            data-testid={`option-team-b-${i}`}
+                            className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
+                            onMouseDown={e => { e.preventDefault(); setTeamB({ name: t.teamName, league: t.league }); setTeamBSearch(''); setTeamBOpen(false); }}
+                          >
+                            <span>{t.teamName}</span>
+                            <span className="text-muted-foreground text-[10px]">{t.league}</span>
+                          </button>
+                        ))}
+                      {(analytics?.teamRankings ?? []).filter(t => { const q = teamBSearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
+                        <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Deep Dive Comparison */}
+              {h2hEnabled && (() => {
+                const teamAData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA?.name && t.league === teamA?.league);
+                const teamBData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB?.name && t.league === teamB?.league);
+                if (!teamAData || !teamBData) return null;
+
+                // ── helpers ──────────────────────────────────────────────
+                const Bar = ({ a, b }: { a: number; b: number }) => {
+                  const total = a + b;
+                  if (total === 0) return <div className="w-full h-2 bg-border" />;
+                  return (
+                    <div className="flex w-full h-2 gap-px">
+                      <div className="h-full bg-team-away transition-all" style={{ width: `${(a / total) * 100}%` }} />
+                      <div className="h-full bg-team-home transition-all" style={{ width: `${(b / total) * 100}%` }} />
+                    </div>
+                  );
+                };
+
+                const Row = ({ labelA, center, labelB, bold }: {
+                  labelA: string; center: string; labelB: string; bold?: boolean;
+                }) => (
+                  <div className="flex items-center justify-between gap-2 py-2 border-b border-border last:border-0">
+                    <span className={`font-mono text-xs ${bold ? 'font-bold' : 'text-muted-foreground'} text-left flex-1`}>{labelA}</span>
+                    <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
+                    <span className={`font-mono text-xs ${bold ? 'font-bold' : 'text-muted-foreground'} text-right flex-1`}>{labelB}</span>
+                  </div>
+                );
+
+                const BarRow = ({ a, b, aLabel, bLabel, center }: {
+                  a: number; b: number; aLabel: string; bLabel: string; center: string;
+                }) => (
+                  <div className="py-2 border-b border-border last:border-0 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`font-mono text-xs font-bold text-left flex-1 ${a >= b ? 'text-team-away' : 'text-muted-foreground'}`}>{aLabel}</span>
+                      <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
+                      <span className={`font-mono text-xs font-bold text-right flex-1 ${b > a ? 'text-team-home' : 'text-muted-foreground'}`}>{bLabel}</span>
+                    </div>
+                    <Bar a={a} b={b} />
+                  </div>
+                );
+
+                const winPctA = teamAData.wins + teamAData.losses > 0 ? teamAData.wins / (teamAData.wins + teamAData.losses) : 0;
+                const winPctB = teamBData.wins + teamBData.losses > 0 ? teamBData.wins / (teamBData.wins + teamBData.losses) : 0;
+                const eloWinner = teamAData.eloRating > teamBData.eloRating ? 'A' : teamBData.eloRating > teamAData.eloRating ? 'B' : 'TIE';
+                const eloDiff = Math.abs(teamAData.eloRating - teamBData.eloRating);
+
+                // machine accuracy from detail data
+                const calcAccuracy = (detail?: H2HTeamDetail) => {
+                  if (!detail) return null;
+                  const graded = detail.recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');
+                  const correct = graded.filter(m => m.machineResult === 'CORRECT').length;
+                  return graded.length > 0 ? { pct: Math.round((correct / graded.length) * 100), correct, total: graded.length } : null;
+                };
+                const accA = calcAccuracy(teamADetail);
+                const accB = calcAccuracy(teamBDetail);
+
+                // recent form from detail data
+                const getForm = (detail?: H2HTeamDetail) => {
+                  if (!detail) return [];
+                  return detail.recentMatches.slice(0, 5).map(m => {
+                    const parts = m.score.split('-').map(s => parseInt(s.trim(), 10));
+                    if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) return '?';
+                    const [h, a] = parts;
+                    const teamScore = m.wasHome ? h : a;
+                    const oppScore = m.wasHome ? a : h;
+                    if (teamScore > oppScore) return 'W';
+                    if (teamScore < oppScore) return 'L';
+                    return 'D';
+                  });
+                };
+                const formA = getForm(teamADetail);
+                const formB = getForm(teamBDetail);
+
+                const FormBlocks = ({ form }: { form: string[] }) => (
+                  <div className="flex gap-0.5">
+                    {form.length === 0
+                      ? <span className="font-mono text-[10px] text-muted-foreground">—</span>
+                      : form.map((r, i) => (
+                        <div
+                          key={i}
+                          className={`w-5 h-5 flex items-center justify-center font-mono text-[10px] font-bold ${
+                            r === 'W' ? 'bg-green-500 text-white' :
+                            r === 'L' ? 'bg-red-500 text-white' :
+                            r === 'D' ? 'bg-muted text-muted-foreground' :
+                            'bg-muted text-muted-foreground'
+                          }`}
+                        >{r}</div>
+                      ))}
+                  </div>
+                );
+
+                return (
+                  <div className="space-y-0">
+
+                    {/* ── Team header ── */}
+                    <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
+                      <div className="flex-1">
+                        <Link href={`/analytics/team/${encodeURIComponent(teamAData.league)}/${encodeURIComponent(teamA!.name)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA!.name}</Link>
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamAData.league}</div>
                       </div>
-                      <div className="p-4 flex flex-col justify-between gap-3" data-testid="card-biggest-mover-down">
-                        <div className="flex items-center gap-1.5">
-                          <TrendingDown className="w-3 h-3 text-red-500" />
-                          <span className="font-mono text-[10px] tracking-widest text-red-500">BIGGEST FALLER</span>
-                        </div>
-                        <div>
-                          <div className="font-mono font-bold text-lg text-red-500 tabular-nums" data-testid="text-biggest-mover-down-change">
-                            {biggestFaller.eloChange}
-                          </div>
-                          <div className="font-mono text-[10px] text-muted-foreground mt-0.5">ELO CHG</div>
-                        </div>
-                        <div>
-                          <Link
-                            href={`/analytics/team/${encodeURIComponent(biggestFaller.league)}/${encodeURIComponent(biggestFaller.teamName)}`}
-                            className="font-mono font-bold text-sm sm:text-base hover:text-red-500 transition-colors"
-                            data-testid="link-biggest-mover-down"
-                          >
-                            {biggestFaller.teamName}
-                          </Link>
-                          <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">
-                            {biggestFaller.league}
-                          </div>
+                      <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">VS</span>
+                      <div className="flex-1 text-right">
+                        <Link href={`/analytics/team/${encodeURIComponent(teamBData.league)}/${encodeURIComponent(teamB!.name)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB!.name}</Link>
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamBData.league}</div>
+                      </div>
+                    </div>
+
+                    {/* ── 01 ELO POWER RATING ── */}
+                    <div className="pt-3 pb-1">
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">01 · ELO POWER RATING</div>
+                      <div className="space-y-0">
+                        <BarRow
+                          a={teamAData.eloRating}
+                          b={teamBData.eloRating}
+                          aLabel={String(teamAData.eloRating)}
+                          bLabel={String(teamBData.eloRating)}
+                          center="ELO"
+                        />
+                        {(teamAElo?.rank || teamBElo?.rank) && (
+                          <Row
+                            labelA={teamAElo?.rank ? `#${teamAElo.rank} of ${teamAElo.totalTeams}` : '—'}
+                            center="LEAGUE RANK"
+                            labelB={teamBElo?.rank ? `#${teamBElo.rank} of ${teamBElo.totalTeams}` : '—'}
+                          />
+                        )}
+                        <Row
+                          labelA={`${teamAData.eloChange > 0 ? '+' : ''}${teamAData.eloChange}`}
+                          center="ELO TREND"
+                          labelB={`${teamBData.eloChange > 0 ? '+' : ''}${teamBData.eloChange}`}
+                        />
+                        <div className="py-2 text-center border-b border-border">
+                          {eloWinner === 'TIE' ? (
+                            <span className="font-mono text-xs text-muted-foreground">EVENLY MATCHED</span>
+                          ) : (
+                            <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-team-away' : 'text-team-home'}`}>
+                              {eloWinner === 'A' ? teamA!.name : teamB!.name} +{eloDiff} ELO ADVANTAGE
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
+
+                    {/* ── 02 SEASON RECORD ── */}
+                    <div className="pt-3 pb-1">
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">02 · SEASON RECORD</div>
+                      <div className="space-y-0">
+                        <BarRow
+                          a={winPctA * 100}
+                          b={winPctB * 100}
+                          aLabel={`${Math.round(winPctA * 100)}%`}
+                          bLabel={`${Math.round(winPctB * 100)}%`}
+                          center="WIN %"
+                        />
+                        <Row labelA={teamAData.record} center="W–L RECORD" labelB={teamBData.record} />
+                      </div>
+                    </div>
+
+                    {/* ── 03 RECENT FORM ── */}
+                    {(formA.length > 0 || formB.length > 0) && (
+                      <div className="pt-3 pb-1">
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">03 · RECENT FORM</div>
+                        <div className="flex items-center justify-between gap-4 py-2 border-b border-border">
+                          <FormBlocks form={formA} />
+                          <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">LAST 5</span>
+                          <FormBlocks form={formB} />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ── 04 MACHINE TRACK RECORD ── */}
+                    {(accA || accB) && (
+                      <div className="pt-3 pb-1">
+                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">04 · MACHINE TRACK RECORD</div>
+                        <div className="space-y-0">
+                          <BarRow
+                            a={accA?.pct ?? 0}
+                            b={accB?.pct ?? 0}
+                            aLabel={accA ? `${accA.pct}%` : '—'}
+                            bLabel={accB ? `${accB.pct}%` : '—'}
+                            center="ACCURACY"
+                          />
+                          <Row
+                            labelA={accA ? `${accA.correct}/${accA.total} picks` : '—'}
+                            center="SAMPLE"
+                            labelB={accB ? `${accB.correct}/${accB.total} picks` : '—'}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ── 05 HEAD-TO-HEAD HISTORY ── */}
+                    <div className="pt-3">
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">05 · HEAD-TO-HEAD HISTORY</div>
+                      {h2hLoading && (
+                        <div className="font-mono text-xs text-muted-foreground text-center py-3 animate-pulse">Loading H2H history...</div>
+                      )}
+                      {h2hData && h2hData.total > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-center py-1">
+                            <span className="font-mono text-sm font-bold text-team-away" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
+                            <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
+                              {h2hData.total} MEETINGS{h2hData.draws > 0 ? ` · ${h2hData.draws}D` : ''}
+                            </span>
+                            <span className="font-mono text-sm font-bold text-team-home" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
+                          </div>
+                          {(h2hData.teamAWins + h2hData.teamBWins) > 0 && (
+                            <Bar a={h2hData.teamAWins} b={h2hData.teamBWins} />
+                          )}
+                          <div className="pt-1">
+                            {h2hData.recentMatches.slice(0, 5).map((m, i) => {
+                              const aWon = m.winner === 'A';
+                              const bWon = m.winner === 'B';
+                              return (
+                                <div key={i} className="flex items-center justify-between py-1.5 border-b border-border last:border-0 font-mono text-xs" data-testid={`h2h-row-${i}`}>
+                                  <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
+                                  <span className="flex-1 text-center">
+                                    <span className={aWon ? 'font-bold text-team-away' : 'text-muted-foreground'}>{teamA!.name.split(' ').pop()} {m.teamAScore}</span>
+                                    <span className="text-muted-foreground"> – </span>
+                                    <span className={bWon ? 'font-bold text-team-home' : 'text-muted-foreground'}>{m.teamBScore} {teamB!.name.split(' ').pop()}</span>
+                                  </span>
+                                  <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-team-away' : bWon ? 'text-team-home' : 'text-muted-foreground'}`}>
+                                    {aWon ? `${teamA!.name.split(' ').pop()} W` : bWon ? `${teamB!.name.split(' ').pop()} W` : 'DRAW'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {h2hData && h2hData.total === 0 && (
+                        <div className="font-mono text-xs text-muted-foreground text-center py-3" data-testid="h2h-no-data">
+                          No completed matches found between these teams
+                        </div>
+                      )}
+                    </div>
+
                   </div>
                 );
               })()}
 
+            </CardContent>
+          </Card>
+          </>)}
+        </div>
+
+        {/* ── TRACK RECORD ─────────────────────────────── */}
+        <div>
+          <div
+            className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none"
+            onClick={() => setTrackRecordCollapsed(c => !c)}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">03</span>
+              <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TRACK RECORD</h2>
+              {isFetching && !isLoading && (
+                <span className="w-1.5 h-1.5 rounded-full bg-foreground/40 animate-pulse shrink-0" />
+              )}
+              {trackRecordCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
-          </TabsContent>
-
-          {/* ── RANKINGS ────────────────────────────────── */}
-          <TabsContent value="rankings" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
-            <div className="px-4 sm:px-8 pt-6 pb-12">
-              <div>
-                <div
-                  className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none group"
-                  onClick={() => setRankingsCollapsed(c => !c)}
+            <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
+              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL',
+                ...(canAccessPremiumAnalytics ? ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'] : [])
+              ] as const).map((league) => (
+                <Button
+                  key={league}
+                  size="sm"
+                  variant={trackRecordLeague === league ? 'default' : 'outline'}
+                  onClick={() => setTrackRecordLeague(league)}
+                  className="font-mono text-xs"
+                  data-testid={`button-track-record-${league.toLowerCase()}`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TEAM POWER RANKINGS</h2>
-                    {rankingsCollapsed
-                      ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-                      : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
-                  </div>
-                  <div className="flex items-center gap-2">
-                  {/* Sport Filter — dynamic from analytics active leagues */}
-                  <div className="flex flex-wrap gap-1 sm:gap-2" onClick={e => e.stopPropagation()}>
-                    <Button
-                      size="sm"
-                      variant={sportFilter === 'ALL' ? 'default' : 'outline'}
-                      onClick={() => setSportFilter('ALL')}
-                      className="font-mono text-xs"
-                      data-testid="button-filter-all"
-                    >
-                      ALL
-                    </Button>
-                    {SPORT_ORDER_ANALYTICS.map(league => (
-                      <Button
-                        key={league}
-                        size="sm"
-                        variant={sportFilter === league ? 'default' : 'outline'}
-                        onClick={() => setSportFilter(league)}
-                        className="font-mono text-xs"
-                        data-testid={`button-filter-${league.toLowerCase()}`}
-                      >
-                        {league}
-                      </Button>
-                    ))}
-                  </div>
-                  </div>
-                </div>
+                  {league}
+                </Button>
+              ))}
+            </div>
+          </div>
 
-                {!rankingsCollapsed && (analyticsError && !analytics ? (
-                  <div className="text-center p-8 text-muted-foreground font-mono text-xs border border-border">
-                    FAILED TO LOAD RANKINGS — CHECK CONNECTION
-                  </div>
-                ) : isLoading && !analytics ? (
-                  <div className="animate-pulse space-y-4">
-                    <div className="border border-border">
-                      <div className="p-4 border-b border-border">
-                        <div className="h-2 w-56 bg-muted rounded" />
+          {!trackRecordCollapsed && (
+            <div>
+              {/* Per-sport streak list */}
+              {sportStreaks.length > 0 && (
+                <div className="border border-border mb-4">
+                  {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map((sport, i, arr) => {
+                    const streak = sportStreaks.find(v => v.league === sport)!;
+                    return (
+                      <div
+                        key={sport}
+                        className={`flex items-center justify-between px-4 py-3 font-mono text-xs ${i < arr.length - 1 ? 'border-b border-border' : ''}`}
+                        data-testid={`intel-streak-${sport.toLowerCase()}`}
+                      >
+                        <span className="text-[10px] tracking-widest text-muted-foreground">{sport}</span>
+                        <div className="flex items-center gap-6">
+                          <span className="text-muted-foreground text-[10px]">BEST {streak.bestStreak}</span>
+                          <span className={`font-bold tabular-nums ${streak.currentStreak > 0 ? 'text-green-500' : ''}`}>
+                            {streak.currentStreak}W {streak.currentStreak > 0 ? 'ACTIVE' : '—'}
+                          </span>
+                        </div>
                       </div>
-                      {[...Array(6)].map((_, i) => (
+                    );
+                  })}
+                </div>
+              )}
+
+              <Card className="rounded-none border-border">
+                <CardHeader className="p-4 sm:p-5 border-b border-border">
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                    {trackRecordLeague === 'ALL' ? 'MACHINE DAILY PERFORMANCE — ALL SPORTS' : `MACHINE DAILY PERFORMANCE — ${trackRecordLeague}`}
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {analyticsError && !analytics ? (
+                    <div className="text-center p-8 text-muted-foreground font-mono text-xs">
+                      FAILED TO LOAD PERFORMANCE DATA — CHECK CONNECTION
+                    </div>
+                  ) : isLoading && !analytics ? (
+                    <div className="animate-pulse">
+                      {[...Array(5)].map((_, i) => (
                         <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
-                          <div className="h-2 w-4 bg-muted rounded" />
-                          <div className="flex-1 space-y-1">
-                            <div className="h-3 w-32 bg-muted rounded" />
-                            <div className="h-2 w-12 bg-muted rounded" />
-                          </div>
-                          <div className="h-3 w-8 bg-muted rounded" />
+                          <div className="h-2 w-20 bg-muted rounded" />
+                          <div className="flex-1" />
+                          <div className="h-3 w-10 bg-muted rounded" />
                           <div className="h-4 w-12 bg-muted rounded" />
                         </div>
                       ))}
                     </div>
-                  </div>
-                ) : <>
-                  <Card className="rounded-none border-border">
-                    <CardHeader className="p-4 sm:p-5 border-b border-border">
-                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground">TEAMS RANKED BY ELO POWER RATING</div>
-                      <p className="text-[10px] text-muted-foreground font-mono mt-1 hidden sm:block">
-                        Dynamic rating updates each game. CHG shows movement since last recorded update.
-                      </p>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                      {(analytics?.teamRankings ?? []).length === 0 ? (
-                        <div className="text-center p-8 text-muted-foreground font-mono text-xs">
-                          No team rankings yet — Elo ratings being calculated
-                        </div>
-                      ) : (
-                        <div className="max-h-[400px] sm:max-h-[600px] overflow-y-auto">
-                          <div className="overflow-x-auto">
-                            <table className="w-full font-mono text-xs">
-                              <thead className="sticky top-0 z-10">
-                                <tr className="border-b border-border bg-muted/80">
-                                  <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">#</th>
-                                  <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">TEAM</th>
-                                  <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">CHG</th>
-                                  <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">RCRD</th>
-                                  <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground">ELO</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {(analytics?.teamRankings ?? [])
-                                  .filter(team => sportFilter === 'ALL' || team.league === sportFilter)
-                                  .map((team, index) => (
-                                  <tr key={index} className="border-b border-border last:border-b-0 hover-elevate">
-                                    <td className="p-2 sm:p-3 text-muted-foreground font-mono text-[10px]">{index + 1}</td>
-                                    <td className="p-2 sm:p-3">
-                                      <Link
-                                        href={`/analytics/team/${encodeURIComponent(team.league)}/${encodeURIComponent(team.teamName)}`}
-                                        className="font-mono font-bold text-xs sm:text-sm hover:text-muted-foreground transition-colors"
-                                        data-testid={`link-team-${team.teamName}`}
-                                      >
-                                        {team.teamName}
-                                      </Link>
-                                      <div className="font-mono text-[10px] text-muted-foreground tracking-widest mt-0.5">{team.league}</div>
-                                    </td>
-                                    <td className="p-2 sm:p-3 text-center">
-                                      <div className={`flex items-center justify-center gap-0.5 font-black text-xs tabular-nums ${
-                                        team.eloChange > 5 ? 'text-green-500' :
-                                        team.eloChange < -5 ? 'text-red-500' :
-                                        'text-muted-foreground'
-                                      }`}>
-                                        {team.eloChange > 5 ? `+${team.eloChange}` : team.eloChange < -5 ? `${team.eloChange}` : '—'}
-                                      </div>
-                                    </td>
-                                    <td className="p-2 sm:p-3 text-center font-mono text-xs text-muted-foreground hidden sm:table-cell">{team.record}</td>
-                                    <td className="p-2 sm:p-3 text-right font-mono font-black text-sm tabular-nums">{team.eloRating}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                  
-                  {/* Head-to-Head Comparison Tool */}
-                  <Card className="rounded-none border-border mt-4">
-                    <CardHeader className="px-4 sm:px-5 pt-4 pb-0 border-b border-border">
-                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground">HEAD-TO-HEAD COMPARISON</div>
-                    </CardHeader>
-                    <CardContent className="px-4 sm:px-5 pb-4 pt-3 space-y-4">
-
-                      {/* Team pickers */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {/* Team A combobox */}
-                        <div ref={teamARef} className="relative">
-                          <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">TEAM A</div>
-                          <div
-                            className={`flex items-center border ${teamAOpen ? 'border-foreground' : 'border-border'} bg-background px-3 py-2 gap-2 cursor-text`}
-                            onClick={() => { setTeamAOpen(true); }}
-                          >
-                            <input
-                              data-testid="input-team-a"
-                              className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
-                              placeholder="Search team..."
-                              value={teamAOpen ? teamASearch : (teamA ? `${teamA.name} (${teamA.league})` : '')}
-                              onChange={e => { setTeamASearch(e.target.value); setTeamAOpen(true); }}
-                              onFocus={() => { setTeamASearch(''); setTeamAOpen(true); }}
-                            />
-                            {teamA && (
-                              <button onClick={e => { e.stopPropagation(); setTeamA(null); setTeamASearch(''); }} className="text-muted-foreground hover:text-foreground">
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                          {teamAOpen && (
-                            <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
-                              {(analytics?.teamRankings ?? [])
-                                .filter(t => {
-                                  const q = teamASearch.toLowerCase();
-                                  return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
-                                })
-                                .map((t, i) => (
-                                  <button
-                                    key={i}
-                                    data-testid={`option-team-a-${i}`}
-                                    className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
-                                    onMouseDown={e => { e.preventDefault(); setTeamA({ name: t.teamName, league: t.league }); setTeamASearch(''); setTeamAOpen(false); }}
-                                  >
-                                    <span>{t.teamName}</span>
-                                    <span className="text-muted-foreground text-[10px]">{t.league}</span>
-                                  </button>
-                                ))}
-                              {(analytics?.teamRankings ?? []).filter(t => { const q = teamASearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
-                                <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Team B combobox */}
-                        <div ref={teamBRef} className="relative">
-                          <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">TEAM B</div>
-                          <div
-                            className={`flex items-center border ${teamBOpen ? 'border-foreground' : 'border-border'} bg-background px-3 py-2 gap-2 cursor-text`}
-                            onClick={() => { setTeamBOpen(true); }}
-                          >
-                            <input
-                              data-testid="input-team-b"
-                              className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
-                              placeholder="Search team..."
-                              value={teamBOpen ? teamBSearch : (teamB ? `${teamB.name} (${teamB.league})` : '')}
-                              onChange={e => { setTeamBSearch(e.target.value); setTeamBOpen(true); }}
-                              onFocus={() => { setTeamBSearch(''); setTeamBOpen(true); }}
-                            />
-                            {teamB && (
-                              <button onClick={e => { e.stopPropagation(); setTeamB(null); setTeamBSearch(''); }} className="text-muted-foreground hover:text-foreground">
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                          {teamBOpen && (
-                            <div className="absolute z-50 top-full left-0 right-0 border border-border bg-background max-h-52 overflow-y-auto shadow-md">
-                              {(analytics?.teamRankings ?? [])
-                                .filter(t => {
-                                  const q = teamBSearch.toLowerCase();
-                                  return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q);
-                                })
-                                .map((t, i) => (
-                                  <button
-                                    key={i}
-                                    data-testid={`option-team-b-${i}`}
-                                    className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
-                                    onMouseDown={e => { e.preventDefault(); setTeamB({ name: t.teamName, league: t.league }); setTeamBSearch(''); setTeamBOpen(false); }}
-                                  >
-                                    <span>{t.teamName}</span>
-                                    <span className="text-muted-foreground text-[10px]">{t.league}</span>
-                                  </button>
-                                ))}
-                              {(analytics?.teamRankings ?? []).filter(t => { const q = teamBSearch.toLowerCase(); return !q || t.teamName.toLowerCase().includes(q) || t.league.toLowerCase().includes(q); }).length === 0 && (
-                                <div className="px-3 py-2 font-mono text-xs text-muted-foreground">No teams found</div>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                  ) : (analytics?.dailyPerformance ?? []).length === 0 ? (
+                    <div className="text-center p-8 text-muted-foreground font-mono text-xs">
+                      No daily performance data yet — waiting for graded matches
+                    </div>
+                  ) : (
+                    <div className="max-h-[400px] sm:max-h-[600px] overflow-y-auto">
+                      <div className="overflow-x-auto">
+                        <table className="w-full font-mono text-xs">
+                          <thead className="sticky top-0 z-10">
+                            <tr className="border-b border-border bg-muted/80">
+                              <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">DATE</th>
+                              <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">RCRD</th>
+                              <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">WIN%</th>
+                              <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">UNITS</th>
+                              <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">ROI</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(analytics?.dailyPerformance ?? []).map((day, index) => (
+                              <tr key={index} className="border-b border-border last:border-b-0 hover-elevate" data-testid={`row-daily-${day.date}`}>
+                                <td className="p-2 sm:p-3 font-mono text-xs text-muted-foreground">{day.date}</td>
+                                <td className="p-2 sm:p-3 text-center font-mono font-bold text-xs">{day.wins}-{day.losses}</td>
+                                <td className="p-2 sm:p-3 text-center">
+                                  <span className={`font-mono font-black text-sm tabular-nums ${parseFloat(day.winRate) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
+                                    {day.winRate}%
+                                  </span>
+                                </td>
+                                <td className={`p-2 sm:p-3 text-right font-mono font-bold text-xs hidden sm:table-cell ${parseFloat(day.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                  {parseFloat(day.units) >= 0 ? '+' : ''}{day.units}U
+                                </td>
+                                <td className={`p-2 sm:p-3 text-right font-mono font-bold text-xs hidden sm:table-cell ${parseFloat(day.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                  {parseFloat(day.roi) >= 0 ? '+' : ''}{day.roi}%
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
-
-                      {/* Deep Dive Comparison */}
-                      {h2hEnabled && (() => {
-                        const teamAData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA?.name && t.league === teamA?.league);
-                        const teamBData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB?.name && t.league === teamB?.league);
-                        if (!teamAData || !teamBData) return null;
-
-                        // ── helpers ──────────────────────────────────────────────
-                        const Bar = ({ a, b }: { a: number; b: number }) => {
-                          const total = a + b;
-                          if (total === 0) return <div className="w-full h-2 bg-border" />;
-                          return (
-                            <div className="flex w-full h-2 gap-px">
-                              <div className="h-full bg-team-away transition-all" style={{ width: `${(a / total) * 100}%` }} />
-                              <div className="h-full bg-team-home transition-all" style={{ width: `${(b / total) * 100}%` }} />
-                            </div>
-                          );
-                        };
-
-                        const Row = ({ labelA, center, labelB, bold }: {
-                          labelA: string; center: string; labelB: string; bold?: boolean;
-                        }) => (
-                          <div className="flex items-center justify-between gap-2 py-2 border-b border-border last:border-0">
-                            <span className={`font-mono text-xs ${bold ? 'font-bold' : 'text-muted-foreground'} text-left flex-1`}>{labelA}</span>
-                            <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
-                            <span className={`font-mono text-xs ${bold ? 'font-bold' : 'text-muted-foreground'} text-right flex-1`}>{labelB}</span>
-                          </div>
-                        );
-
-                        const BarRow = ({ a, b, aLabel, bLabel, center }: {
-                          a: number; b: number; aLabel: string; bLabel: string; center: string;
-                        }) => (
-                          <div className="py-2 border-b border-border last:border-0 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className={`font-mono text-xs font-bold text-left flex-1 ${a >= b ? 'text-team-away' : 'text-muted-foreground'}`}>{aLabel}</span>
-                              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0 text-center">{center}</span>
-                              <span className={`font-mono text-xs font-bold text-right flex-1 ${b > a ? 'text-team-home' : 'text-muted-foreground'}`}>{bLabel}</span>
-                            </div>
-                            <Bar a={a} b={b} />
-                          </div>
-                        );
-
-                        const winPctA = teamAData.wins + teamAData.losses > 0 ? teamAData.wins / (teamAData.wins + teamAData.losses) : 0;
-                        const winPctB = teamBData.wins + teamBData.losses > 0 ? teamBData.wins / (teamBData.wins + teamBData.losses) : 0;
-                        const eloWinner = teamAData.eloRating > teamBData.eloRating ? 'A' : teamBData.eloRating > teamAData.eloRating ? 'B' : 'TIE';
-                        const eloDiff = Math.abs(teamAData.eloRating - teamBData.eloRating);
-
-                        // machine accuracy from detail data
-                        const calcAccuracy = (detail?: H2HTeamDetail) => {
-                          if (!detail) return null;
-                          const graded = detail.recentMatches.filter(m => m.machineResult === 'CORRECT' || m.machineResult === 'WRONG');
-                          const correct = graded.filter(m => m.machineResult === 'CORRECT').length;
-                          return graded.length > 0 ? { pct: Math.round((correct / graded.length) * 100), correct, total: graded.length } : null;
-                        };
-                        const accA = calcAccuracy(teamADetail);
-                        const accB = calcAccuracy(teamBDetail);
-
-                        // recent form from detail data
-                        const getForm = (detail?: H2HTeamDetail) => {
-                          if (!detail) return [];
-                          return detail.recentMatches.slice(0, 5).map(m => {
-                            const parts = m.score.split('-').map(s => parseInt(s.trim(), 10));
-                            if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) return '?';
-                            const [h, a] = parts;
-                            const teamScore = m.wasHome ? h : a;
-                            const oppScore = m.wasHome ? a : h;
-                            if (teamScore > oppScore) return 'W';
-                            if (teamScore < oppScore) return 'L';
-                            return 'D';
-                          });
-                        };
-                        const formA = getForm(teamADetail);
-                        const formB = getForm(teamBDetail);
-
-                        const FormBlocks = ({ form }: { form: string[] }) => (
-                          <div className="flex gap-0.5">
-                            {form.length === 0
-                              ? <span className="font-mono text-[10px] text-muted-foreground">—</span>
-                              : form.map((r, i) => (
-                                <div
-                                  key={i}
-                                  className={`w-5 h-5 flex items-center justify-center font-mono text-[10px] font-bold ${
-                                    r === 'W' ? 'bg-green-500 text-white' :
-                                    r === 'L' ? 'bg-red-500 text-white' :
-                                    r === 'D' ? 'bg-muted text-muted-foreground' :
-                                    'bg-muted text-muted-foreground'
-                                  }`}
-                                >{r}</div>
-                              ))}
-                          </div>
-                        );
-
-                        return (
-                          <div className="space-y-0">
-
-                            {/* ── Team header ── */}
-                            <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
-                              <div className="flex-1">
-                                <Link href={`/analytics/team/${encodeURIComponent(teamAData.league)}/${encodeURIComponent(teamA!.name)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA!.name}</Link>
-                                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamAData.league}</div>
-                              </div>
-                              <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">VS</span>
-                              <div className="flex-1 text-right">
-                                <Link href={`/analytics/team/${encodeURIComponent(teamBData.league)}/${encodeURIComponent(teamB!.name)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB!.name}</Link>
-                                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamBData.league}</div>
-                              </div>
-                            </div>
-
-                            {/* ── 01 ELO POWER RATING ── */}
-                            <div className="pt-3 pb-1">
-                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">01 · ELO POWER RATING</div>
-                              <div className="space-y-0">
-                                <BarRow
-                                  a={teamAData.eloRating}
-                                  b={teamBData.eloRating}
-                                  aLabel={String(teamAData.eloRating)}
-                                  bLabel={String(teamBData.eloRating)}
-                                  center="ELO"
-                                />
-                                {(teamAElo?.rank || teamBElo?.rank) && (
-                                  <Row
-                                    labelA={teamAElo?.rank ? `#${teamAElo.rank} of ${teamAElo.totalTeams}` : '—'}
-                                    center="LEAGUE RANK"
-                                    labelB={teamBElo?.rank ? `#${teamBElo.rank} of ${teamBElo.totalTeams}` : '—'}
-                                  />
-                                )}
-                                <Row
-                                  labelA={`${teamAData.eloChange > 0 ? '+' : ''}${teamAData.eloChange}`}
-                                  center="ELO TREND"
-                                  labelB={`${teamBData.eloChange > 0 ? '+' : ''}${teamBData.eloChange}`}
-                                />
-                                <div className="py-2 text-center border-b border-border">
-                                  {eloWinner === 'TIE' ? (
-                                    <span className="font-mono text-xs text-muted-foreground">EVENLY MATCHED</span>
-                                  ) : (
-                                    <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-team-away' : 'text-team-home'}`}>
-                                      {eloWinner === 'A' ? teamA!.name : teamB!.name} +{eloDiff} ELO ADVANTAGE
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* ── 02 SEASON RECORD ── */}
-                            <div className="pt-3 pb-1">
-                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">02 · SEASON RECORD</div>
-                              <div className="space-y-0">
-                                <BarRow
-                                  a={winPctA * 100}
-                                  b={winPctB * 100}
-                                  aLabel={`${Math.round(winPctA * 100)}%`}
-                                  bLabel={`${Math.round(winPctB * 100)}%`}
-                                  center="WIN %"
-                                />
-                                <Row labelA={teamAData.record} center="W–L RECORD" labelB={teamBData.record} />
-                              </div>
-                            </div>
-
-                            {/* ── 03 RECENT FORM ── */}
-                            {(formA.length > 0 || formB.length > 0) && (
-                              <div className="pt-3 pb-1">
-                                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">03 · RECENT FORM</div>
-                                <div className="flex items-center justify-between gap-4 py-2 border-b border-border">
-                                  <FormBlocks form={formA} />
-                                  <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">LAST 5</span>
-                                  <FormBlocks form={formB} />
-                                </div>
-                              </div>
-                            )}
-
-                            {/* ── 04 MACHINE TRACK RECORD ── */}
-                            {(accA || accB) && (
-                              <div className="pt-3 pb-1">
-                                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">04 · MACHINE TRACK RECORD</div>
-                                <div className="space-y-0">
-                                  <BarRow
-                                    a={accA?.pct ?? 0}
-                                    b={accB?.pct ?? 0}
-                                    aLabel={accA ? `${accA.pct}%` : '—'}
-                                    bLabel={accB ? `${accB.pct}%` : '—'}
-                                    center="ACCURACY"
-                                  />
-                                  <Row
-                                    labelA={accA ? `${accA.correct}/${accA.total} picks` : '—'}
-                                    center="SAMPLE"
-                                    labelB={accB ? `${accB.correct}/${accB.total} picks` : '—'}
-                                  />
-                                </div>
-                              </div>
-                            )}
-
-                            {/* ── 05 HEAD-TO-HEAD HISTORY ── */}
-                            <div className="pt-3">
-                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">05 · HEAD-TO-HEAD HISTORY</div>
-                              {h2hLoading && (
-                                <div className="font-mono text-xs text-muted-foreground text-center py-3 animate-pulse">Loading H2H history...</div>
-                              )}
-                              {h2hData && h2hData.total > 0 && (
-                                <div className="space-y-2">
-                                  <div className="flex justify-between items-center py-1">
-                                    <span className="font-mono text-sm font-bold text-team-away" data-testid="h2h-record-a">{h2hData.teamAWins}W</span>
-                                    <span className="font-mono text-[10px] text-muted-foreground tracking-widest">
-                                      {h2hData.total} MEETINGS{h2hData.draws > 0 ? ` · ${h2hData.draws}D` : ''}
-                                    </span>
-                                    <span className="font-mono text-sm font-bold text-team-home" data-testid="h2h-record-b">{h2hData.teamBWins}W</span>
-                                  </div>
-                                  {(h2hData.teamAWins + h2hData.teamBWins) > 0 && (
-                                    <Bar a={h2hData.teamAWins} b={h2hData.teamBWins} />
-                                  )}
-                                  <div className="pt-1">
-                                    {h2hData.recentMatches.slice(0, 5).map((m, i) => {
-                                      const aWon = m.winner === 'A';
-                                      const bWon = m.winner === 'B';
-                                      return (
-                                        <div key={i} className="flex items-center justify-between py-1.5 border-b border-border last:border-0 font-mono text-xs" data-testid={`h2h-row-${i}`}>
-                                          <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
-                                          <span className="flex-1 text-center">
-                                            <span className={aWon ? 'font-bold text-team-away' : 'text-muted-foreground'}>{teamA!.name.split(' ').pop()} {m.teamAScore}</span>
-                                            <span className="text-muted-foreground"> – </span>
-                                            <span className={bWon ? 'font-bold text-team-home' : 'text-muted-foreground'}>{m.teamBScore} {teamB!.name.split(' ').pop()}</span>
-                                          </span>
-                                          <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-team-away' : bWon ? 'text-team-home' : 'text-muted-foreground'}`}>
-                                            {aWon ? `${teamA!.name.split(' ').pop()} W` : bWon ? `${teamB!.name.split(' ').pop()} W` : 'DRAW'}
-                                          </span>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-                              {h2hData && h2hData.total === 0 && (
-                                <div className="font-mono text-xs text-muted-foreground text-center py-3" data-testid="h2h-no-data">
-                                  No completed matches found between these teams
-                                </div>
-                              )}
-                            </div>
-
-                          </div>
-                        );
-                      })()}
-
-                    </CardContent>
-                  </Card>
-                </>)}
-              </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
-          </TabsContent>
+          )}
+        </div>
 
-          {/* ── SIGNALS ─────────────────────────────────── */}
-          <TabsContent value="signals" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
-            <div className="px-4 sm:px-8 pt-6 pb-12 space-y-8">
+        {/* ── CROWD vs MACHINE ─────────────────────────── */}
+        <div data-testid="crowd-vs-machine-section">
+          <div
+            className="flex items-center gap-3 mb-4 cursor-pointer select-none"
+            onClick={() => setCrowdMachineCollapsed(c => !c)}
+          >
+            <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">04</span>
+            <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">CROWD VS MACHINE</h2>
+            <Badge variant="outline" className="font-mono text-[10px] tracking-widest">CASE STUDY</Badge>
+            {crowdMachineCollapsed
+              ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+              : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
+          </div>
 
-              <AILinesSection />
-
-              {/* Live Injury Report */}
-              <div>
-                <div
-                  className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none"
-                  onClick={() => setInjuryCollapsed(c => !c)}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">LIVE INJURY REPORT</h2>
-                    {injuryCollapsed
-                      ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-                      : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
+          {!crowdMachineCollapsed && (
+            <Card className="rounded-none border-border">
+              <CardContent className="pt-4 sm:pt-6">
+                {crowdLoading ? (
+                  <div className="animate-pulse space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[0, 1, 2].map(i => (
+                        <div key={i} className="border p-3 space-y-2">
+                          <div className="h-2 w-24 bg-muted rounded" />
+                          <div className="h-2 w-32 bg-muted rounded" />
+                          <div className="h-8 w-16 bg-muted rounded" />
+                          <div className="h-2 w-28 bg-muted rounded" />
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1" onClick={e => e.stopPropagation()}>
-                    {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL'] as const).map(l => (
-                      <Button
-                        key={l}
-                        size="sm"
-                        variant={injuryLeague === l ? 'default' : 'outline'}
-                        onClick={() => setInjuryLeague(l)}
-                        className="font-mono text-xs"
-                        data-testid={`button-injury-filter-${l.toLowerCase()}`}
-                      >
-                        {l}
-                      </Button>
-                    ))}
+                ) : !crowdVsMachine?.hasData ? (
+                  <div className="space-y-4">
+                    <div className="font-mono text-xs text-muted-foreground text-center py-4">
+                      NOT ENOUGH DATA YET — building as matches are graded with crowd picks
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[
+                        { label: "CROWD ALIGNED", desc: "≥60% agree with The Machine", color: "text-green-600 dark:text-green-400" },
+                        { label: "CROWD SPLIT", desc: "41–59% agree with The Machine", color: "text-yellow-600 dark:text-yellow-400" },
+                        { label: "CROWD DIVERGED", desc: "≤40% agree with The Machine", color: "text-red-500 dark:text-red-400" },
+                      ].map(g => (
+                        <div key={g.label} className="border p-3 space-y-1">
+                          <div className={`font-mono text-xs font-bold ${g.color}`}>{g.label}</div>
+                          <div className="font-mono text-xs text-muted-foreground">{g.desc}</div>
+                          <div className="font-mono text-lg font-bold text-muted-foreground/40">--%</div>
+                          <div className="font-mono text-xs text-muted-foreground">Machine accuracy</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground border p-3 space-y-1">
+                      <div className="font-bold">WHAT THIS WILL SHOW</div>
+                      <div>When the crowd strongly agrees with The Machine, does accuracy go up? When they disagree, does it drop — or does The Machine hold firm? This section tracks those patterns as data accumulates and reveals whether crowd wisdom can predict Machine errors.</div>
+                    </div>
                   </div>
-                </div>
-                {!injuryCollapsed && <>
-                <p className="font-mono text-[10px] tracking-widest text-muted-foreground mb-4">
-                  UPCOMING GAMES (NEXT 48H) · IMPORTANCE RATING REFLECTS WIN PROBABILITY IMPACT
-                </p>
+                ) : (
+                  <div className="space-y-4 sm:space-y-6">
+                    {/* Summary row */}
+                    <div className="font-mono text-xs text-muted-foreground">
+                      BASED ON {crowdVsMachine.totalMatches} GRADED MATCHES WITH CROWD DATA
+                    </div>
 
-                <Card className="rounded-none border-border">
-                  <CardContent className="p-4 sm:p-6">
-                    {injuryLoading ? (
-                      <div className="animate-pulse space-y-3">
-                        {[...Array(3)].map((_, i) => (
-                          <div key={i} className="border border-border p-4 space-y-2">
-                            <div className="h-3 w-40 bg-muted rounded" />
-                            <div className="h-2 w-56 bg-muted rounded" />
-                            <div className="h-2 w-48 bg-muted rounded" />
-                          </div>
-                        ))}
+                    {/* Three group cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Aligned */}
+                      <div className="border p-3 space-y-2" data-testid="crowd-aligned-card">
+                        <div className="font-mono text-xs font-bold text-green-600 dark:text-green-400">CROWD ALIGNED</div>
+                        <div className="font-mono text-xs text-muted-foreground">≥60% agreed with Machine</div>
+                        {crowdVsMachine.aligned ? (
+                          <>
+                            <div className="font-mono text-2xl font-bold">{crowdVsMachine.aligned.machineAccuracy}%</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              Machine accuracy · {crowdVsMachine.aligned.machineCorrect}/{crowdVsMachine.aligned.total} correct
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              avg crowd agree {crowdVsMachine.aligned.avgCrowdAgree}%
+                            </div>
+                          </>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">No data yet</div>
+                        )}
                       </div>
-                    ) : !injuryReport || injuryReport.leagues.length === 0 ? (
-                      <div className="font-mono text-muted-foreground text-center py-8">
-                        NO UPCOMING GAMES FOUND IN NEXT 48 HOURS
+
+                      {/* Mixed */}
+                      <div className="border p-3 space-y-2" data-testid="crowd-mixed-card">
+                        <div className="font-mono text-xs font-bold text-yellow-600 dark:text-yellow-400">CROWD SPLIT</div>
+                        <div className="font-mono text-xs text-muted-foreground">41–59% agreed with Machine</div>
+                        {crowdVsMachine.mixed ? (
+                          <>
+                            <div className="font-mono text-2xl font-bold">{crowdVsMachine.mixed.machineAccuracy}%</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              Machine accuracy · {crowdVsMachine.mixed.machineCorrect}/{crowdVsMachine.mixed.total} correct
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              avg crowd agree {crowdVsMachine.mixed.avgCrowdAgree}%
+                            </div>
+                          </>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">No data yet</div>
+                        )}
                       </div>
-                    ) : (() => {
-                      const filtered = injuryLeague === 'ALL'
-                        ? injuryReport.leagues
-                        : injuryReport.leagues.filter(l => l.league === injuryLeague);
-                      
-                      if (filtered.length === 0) {
-                        return (
-                          <div className="font-mono text-muted-foreground text-center py-8">
-                            NO {injuryLeague} GAMES SCHEDULED IN NEXT 48 HOURS
+
+                      {/* Diverged */}
+                      <div className="border p-3 space-y-2" data-testid="crowd-diverged-card">
+                        <div className="font-mono text-xs font-bold text-red-500 dark:text-red-400">CROWD DIVERGED</div>
+                        <div className="font-mono text-xs text-muted-foreground">≤40% agreed with Machine</div>
+                        {crowdVsMachine.diverged ? (
+                          <>
+                            <div className="font-mono text-2xl font-bold">{crowdVsMachine.diverged.machineAccuracy}%</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              Machine accuracy · {crowdVsMachine.diverged.machineCorrect}/{crowdVsMachine.diverged.total} correct
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              avg crowd agree {crowdVsMachine.diverged.avgCrowdAgree}%
+                            </div>
+                          </>
+                        ) : (
+                          <div className="font-mono text-xs text-muted-foreground">No data yet</div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Key insight */}
+                    {crowdVsMachine.aligned && crowdVsMachine.diverged && (
+                      <div className="border p-3 font-mono text-xs space-y-1">
+                        <div className="font-bold">INSIGHT</div>
+                        {crowdVsMachine.aligned.machineAccuracy > crowdVsMachine.diverged.machineAccuracy ? (
+                          <div className="text-muted-foreground">
+                            The Machine is {crowdVsMachine.aligned.machineAccuracy - crowdVsMachine.diverged.machineAccuracy}pp more accurate when the crowd agrees.
+                            Crowd consensus is a positive signal.
                           </div>
-                        );
-                      }
-                      
-                      // Helper: colored importance badge
-                      const ImportanceBadge = ({ rating }: { rating: number | null }) => {
-                        if (rating === null) return null;
-                        const color =
-                          rating >= 8 ? 'border-red-500 text-red-500 bg-red-500/10' :
-                          rating >= 6 ? 'border-yellow-500 text-yellow-500 bg-yellow-500/10' :
-                          rating >= 4 ? 'border-blue-500 text-blue-500 bg-blue-500/10' :
-                          'border-muted text-muted-foreground bg-muted/20';
-                        return (
-                          <span className={`font-mono text-[10px] font-bold px-1 py-0.5 border ${color}`}>
-                            {rating}/10
-                          </span>
-                        );
-                      };
+                        ) : crowdVsMachine.diverged.machineAccuracy > crowdVsMachine.aligned.machineAccuracy ? (
+                          <div className="text-muted-foreground">
+                            The Machine is {crowdVsMachine.diverged.machineAccuracy - crowdVsMachine.aligned.machineAccuracy}pp more accurate when the crowd disagrees.
+                            The Machine holds firm against the crowd.
+                          </div>
+                        ) : (
+                          <div className="text-muted-foreground">
+                            Crowd agreement makes no difference to Machine accuracy — The Machine is independent.
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                      // Helper: status chip
-                      const StatusChip = ({ status }: { status: string }) => {
-                        const s = status.toLowerCase();
-                        const style =
-                          s === 'out' ? 'border-red-500/60 text-red-500 bg-red-500/10' :
-                          s === 'doubtful' ? 'border-orange-500/60 text-orange-500 bg-orange-500/10' :
-                          s === 'questionable' ? 'border-yellow-500/60 text-yellow-500 bg-yellow-500/10' :
-                          'border-muted text-muted-foreground bg-muted/20';
-                        const label =
-                          s === 'out' ? 'OUT' :
-                          s === 'doubtful' ? 'DOUBT' :
-                          s === 'questionable' ? 'Q' :
-                          status.toUpperCase().slice(0, 5);
-                        return (
-                          <span className={`font-mono text-[10px] font-bold px-1 py-0.5 border ${style}`}>
-                            {label}
-                          </span>
-                        );
-                      };
-
-                      return (
-                        <div className="space-y-6">
-                          {filtered.map(leagueData => (
-                            <div key={leagueData.league}>
-                              <div className="flex items-center gap-2 mb-3">
-                                <Badge variant="outline" className="font-mono rounded-none font-bold">
-                                  {leagueData.league}
-                                </Badge>
-                                <span className="font-mono text-xs text-muted-foreground">
-                                  {leagueData.games.length} game{leagueData.games.length !== 1 ? 's' : ''}
-                                </span>
+                    {/* Per-league breakdown */}
+                    {crowdVsMachine.byLeague.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="font-mono text-xs font-bold">BY LEAGUE</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {crowdVsMachine.byLeague.map(l => (
+                            <div key={l.league} className="border p-3 space-y-2" data-testid={`crowd-league-${l.league.toLowerCase()}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="font-mono text-xs font-bold">{l.league}</div>
+                                <div className="font-mono text-xs text-muted-foreground">{l.total} matches</div>
                               </div>
-                              
-                              <div className="space-y-3">
-                                {leagueData.games.map(game => {
-                                  const allInjuries = game.injuries;
-                                  const homeInjuries = allInjuries.filter(i => i.teamName === game.homeTeam);
-                                  const awayInjuries = allInjuries.filter(i => i.teamName === game.awayTeam);
-
-                                  const renderTeamInjuries = (teamName: string, injuries: typeof allInjuries) => {
-                                    if (injuries.length === 0) {
-                                      return (
-                                        <div className="flex items-center gap-1.5 font-mono text-xs text-green-500">
-                                          <Shield className="w-3 h-3" />
-                                          <span>Healthy</span>
-                                        </div>
-                                      );
-                                    }
-                                    const keyOnes = injuries.filter(
-                                      i => (i.status === 'Out' || i.status === 'Doubtful') && (i.importanceRating ?? 0) >= 7
-                                    );
-                                    const rest = injuries.filter(
-                                      i => !((i.status === 'Out' || i.status === 'Doubtful') && (i.importanceRating ?? 0) >= 7)
-                                    );
-                                    return (
-                                      <div className="space-y-1.5">
-                                        {keyOnes.map((inj, i) => (
-                                          <div key={i} className="flex items-center justify-between gap-2 p-1.5 bg-red-500/5 border border-red-500/20" data-testid={`injury-key-${i}`}>
-                                            <div className="min-w-0">
-                                              <span className="font-mono font-bold text-xs">{inj.playerName}</span>
-                                              {inj.description && (
-                                                <span className="font-mono text-[10px] text-muted-foreground/60 ml-1.5 hidden sm:inline">· {inj.description.slice(0, 40)}</span>
-                                              )}
-                                            </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                              <ImportanceBadge rating={inj.importanceRating} />
-                                              <StatusChip status={inj.status} />
-                                            </div>
-                                          </div>
-                                        ))}
-                                        {rest.length > 0 && (
-                                          <div className="flex flex-wrap gap-1" data-testid="injury-other-chips">
-                                            {rest.slice(0, 6).map((inj, i) => {
-                                              const s = inj.status.toLowerCase();
-                                              const chipStyle =
-                                                s === 'out' ? 'border-red-500/50 text-red-500 bg-red-500/10' :
-                                                s === 'doubtful' ? 'border-orange-500/50 text-orange-500 bg-orange-500/10' :
-                                                s === 'questionable' ? 'border-yellow-500/50 text-yellow-500 bg-yellow-500/10' :
-                                                'border-muted text-muted-foreground bg-muted/10';
-                                              const statusLabel =
-                                                s === 'out' ? 'OUT' : s === 'doubtful' ? 'DBT' : s === 'questionable' ? 'Q' : inj.status.slice(0,3).toUpperCase();
-                                              return (
-                                                <span
-                                                  key={i}
-                                                  className={`inline-flex items-center gap-1 font-mono text-[11px] px-1 py-0.5 border ${chipStyle}`}
-                                                  title={inj.description || ''}
-                                                >
-                                                  {inj.playerName}
-                                                  <span className="font-bold">{statusLabel}</span>
-                                                </span>
-                                              );
-                                            })}
-                                            {rest.length > 6 && (
-                                              <span className="font-mono text-xs text-muted-foreground self-center">+{rest.length - 6}</span>
-                                            )}
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  };
-
-                                  return (
-                                    <div key={game.matchId} className="border border-border p-3 sm:p-4">
-                                      {/* Game Header */}
-                                      <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-                                        <div className="font-mono font-bold text-sm">
-                                          {game.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {game.awayTeam}
-                                        </div>
-                                        <div className="font-mono text-xs text-muted-foreground">
-                                          {new Date(game.startTime).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · {new Date(game.startTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                                        </div>
-                                      </div>
-
-                                      {allInjuries.length === 0 ? (
-                                        <div className="flex items-center gap-2 font-mono text-xs text-green-500">
-                                          <Shield className="w-3 h-3" />
-                                          Both squads healthy
-                                        </div>
-                                      ) : (
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                          {/* Home team column */}
-                                          <div>
-                                            <div className="font-mono text-[10px] font-bold tracking-widest text-muted-foreground mb-1.5 uppercase">
-                                              {game.homeTeam}
-                                            </div>
-                                            {renderTeamInjuries(game.homeTeam, homeInjuries)}
-                                          </div>
-                                          {/* Away team column */}
-                                          <div className="sm:border-l sm:border-border sm:pl-3">
-                                            <div className="font-mono text-[10px] font-bold tracking-widest text-muted-foreground mb-1.5 uppercase">
-                                              {game.awayTeam}
-                                            </div>
-                                            {renderTeamInjuries(game.awayTeam, awayInjuries)}
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
+                              <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                                <div>
+                                  <div className="text-green-600 dark:text-green-400">ALIGNED</div>
+                                  <div className="font-bold">
+                                    {l.aligned ? `${l.aligned.machineAccuracy}%` : '--'}
+                                  </div>
+                                  {l.aligned && <div className="text-muted-foreground">{l.aligned.total} matches</div>}
+                                </div>
+                                <div>
+                                  <div className="text-red-500 dark:text-red-400">DIVERGED</div>
+                                  <div className="font-bold">
+                                    {l.diverged ? `${l.diverged.machineAccuracy}%` : '--'}
+                                  </div>
+                                  {l.diverged && <div className="text-muted-foreground">{l.diverged.total} matches</div>}
+                                </div>
                               </div>
                             </div>
                           ))}
-                          
-                          <div className="pt-2 border-t border-muted/30">
-                            <p className="font-mono text-xs text-muted-foreground">
-                              <strong>Importance rating (1-10)</strong> — NBA uses estimated Box Plus/Minus from box score data blended with minutes share. Other sports use minutes + net impact per 100 possessions. Players rated 7+ trigger score adjustments in The Machine's projections.
-                              {injuryReport.fetchedAt && (
-                                <span className="ml-2 text-muted-foreground/60">
-                                  · Updated {new Date(injuryReport.fetchedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                              )}
-                            </p>
-                          </div>
                         </div>
-                      );
-                    })()}
-                  </CardContent>
-                </Card>
-                </>}
-              </div>
-
-              <UnlockedPredictionsSection />
-
-            </div>
-          </TabsContent>
-
-          {/* ── HISTORY ─────────────────────────────────── */}
-          <TabsContent value="history" forceMount className="mt-0 focus-visible:outline-none focus-visible:ring-0 data-[state=inactive]:hidden">
-            <div className="px-4 sm:px-8 pt-6 pb-12 space-y-8">
-
-              {/* Track Record */}
-              <div>
-                <div
-                  className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none"
-                  onClick={() => setTrackRecordCollapsed(c => !c)}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">TRACK RECORD</h2>
-                    {isFetching && !isLoading && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-foreground/40 animate-pulse shrink-0" />
-                    )}
-                    {trackRecordCollapsed
-                      ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-                      : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
-                  </div>
-                  <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
-                    {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL',
-                      ...(canAccessPremiumAnalytics ? ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'] : [])
-                    ]).map((league) => (
-                      <Button
-                        key={league}
-                        size="sm"
-                        variant={trackRecordLeague === league ? 'default' : 'outline'}
-                        onClick={() => setTrackRecordLeague(league)}
-                        className="font-mono text-xs"
-                        data-testid={`button-track-record-${league.toLowerCase()}`}
-                      >
-                        {league}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                {!trackRecordCollapsed && (
-                  <div>
-                    {/* Per-sport streak list */}
-                    {sportStreaks.length > 0 && (
-                      <div className="border border-border mb-4">
-                        {SPORT_ORDER_ANALYTICS.filter(s => sportStreaks.some(v => v.league === s)).map((sport, i, arr) => {
-                          const streak = sportStreaks.find(v => v.league === sport)!;
-                          return (
-                            <div
-                              key={sport}
-                              className={`flex items-center justify-between px-4 py-3 font-mono text-xs ${i < arr.length - 1 ? 'border-b border-border' : ''}`}
-                              data-testid={`intel-streak-${sport.toLowerCase()}`}
-                            >
-                              <span className="text-[10px] tracking-widest text-muted-foreground">{sport}</span>
-                              <div className="flex items-center gap-6">
-                                <span className="text-muted-foreground text-[10px]">BEST {streak.bestStreak}</span>
-                                <span className={`font-bold tabular-nums ${streak.currentStreak > 0 ? 'text-green-500' : ''}`}>
-                                  {streak.currentStreak}W {streak.currentStreak > 0 ? 'ACTIVE' : '—'}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
                       </div>
                     )}
-
-                    <Card className="rounded-none border-border">
-                      <CardHeader className="p-4 sm:p-5 border-b border-border">
-                        <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
-                          {trackRecordLeague === 'ALL' ? 'MACHINE DAILY PERFORMANCE — ALL SPORTS' : `MACHINE DAILY PERFORMANCE — ${trackRecordLeague}`}
-                        </div>
-                      </CardHeader>
-                      <CardContent className="p-0">
-                        {analyticsError && !analytics ? (
-                          <div className="text-center p-8 text-muted-foreground font-mono text-xs">
-                            FAILED TO LOAD PERFORMANCE DATA — CHECK CONNECTION
-                          </div>
-                        ) : isLoading && !analytics ? (
-                          <div className="animate-pulse">
-                            {[...Array(5)].map((_, i) => (
-                              <div key={i} className="flex items-center gap-4 px-3 py-3 border-b border-border last:border-b-0">
-                                <div className="h-2 w-20 bg-muted rounded" />
-                                <div className="flex-1" />
-                                <div className="h-3 w-10 bg-muted rounded" />
-                                <div className="h-4 w-12 bg-muted rounded" />
-                              </div>
-                            ))}
-                          </div>
-                        ) : (analytics?.dailyPerformance ?? []).length === 0 ? (
-                          <div className="text-center p-8 text-muted-foreground font-mono text-xs">
-                            No daily performance data yet — waiting for graded matches
-                          </div>
-                        ) : (
-                          <div className="max-h-[400px] sm:max-h-[600px] overflow-y-auto">
-                            <div className="overflow-x-auto">
-                              <table className="w-full font-mono text-xs">
-                                <thead className="sticky top-0 z-10">
-                                  <tr className="border-b border-border bg-muted/80">
-                                    <th className="p-2 sm:p-3 text-left font-mono text-[10px] tracking-widest text-muted-foreground">DATE</th>
-                                    <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">RCRD</th>
-                                    <th className="p-2 sm:p-3 text-center font-mono text-[10px] tracking-widest text-muted-foreground">WIN%</th>
-                                    <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">UNITS</th>
-                                    <th className="p-2 sm:p-3 text-right font-mono text-[10px] tracking-widest text-muted-foreground hidden sm:table-cell">ROI</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {(analytics?.dailyPerformance ?? []).map((day, index) => (
-                                    <tr key={index} className="border-b border-border last:border-b-0 hover-elevate" data-testid={`row-daily-${day.date}`}>
-                                      <td className="p-2 sm:p-3 font-mono text-xs text-muted-foreground">{day.date}</td>
-                                      <td className="p-2 sm:p-3 text-center font-mono font-bold text-xs">{day.wins}-{day.losses}</td>
-                                      <td className="p-2 sm:p-3 text-center">
-                                        <span className={`font-mono font-black text-sm tabular-nums ${parseFloat(day.winRate) >= 50 ? 'text-green-500' : 'text-red-500'}`}>
-                                          {day.winRate}%
-                                        </span>
-                                      </td>
-                                      <td className={`p-2 sm:p-3 text-right font-mono font-bold text-xs hidden sm:table-cell ${parseFloat(day.units) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        {parseFloat(day.units) >= 0 ? '+' : ''}{day.units}U
-                                      </td>
-                                      <td className={`p-2 sm:p-3 text-right font-mono font-bold text-xs hidden sm:table-cell ${parseFloat(day.roi) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        {parseFloat(day.roi) >= 0 ? '+' : ''}{day.roi}%
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
                   </div>
                 )}
-              </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
 
-              {/* Crowd vs Machine */}
-              <div data-testid="crowd-vs-machine-section">
-                <div
-                  className="flex items-center gap-3 mb-4 cursor-pointer select-none"
-                  onClick={() => setCrowdMachineCollapsed(c => !c)}
-                >
-                  <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">CROWD VS MACHINE</h2>
-                  <Badge variant="outline" className="font-mono text-[10px] tracking-widest">CASE STUDY</Badge>
-                  {crowdMachineCollapsed
-                    ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-                    : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
-                </div>
-
-                {!crowdMachineCollapsed && (
-                  <Card className="rounded-none border-border">
-                    <CardContent className="pt-4 sm:pt-6">
-                      {crowdLoading ? (
-                        <div className="animate-pulse space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {[0, 1, 2].map(i => (
-                              <div key={i} className="border p-3 space-y-2">
-                                <div className="h-2 w-24 bg-muted rounded" />
-                                <div className="h-2 w-32 bg-muted rounded" />
-                                <div className="h-8 w-16 bg-muted rounded" />
-                                <div className="h-2 w-28 bg-muted rounded" />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : !crowdVsMachine?.hasData ? (
-                        <div className="space-y-4">
-                          <div className="font-mono text-xs text-muted-foreground text-center py-4">
-                            NOT ENOUGH DATA YET — building as matches are graded with crowd picks
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {[
-                              { label: "CROWD ALIGNED", desc: "≥60% agree with The Machine", color: "text-green-600 dark:text-green-400" },
-                              { label: "CROWD SPLIT", desc: "41–59% agree with The Machine", color: "text-yellow-600 dark:text-yellow-400" },
-                              { label: "CROWD DIVERGED", desc: "≤40% agree with The Machine", color: "text-red-500 dark:text-red-400" },
-                            ].map(g => (
-                              <div key={g.label} className="border p-3 space-y-1">
-                                <div className={`font-mono text-xs font-bold ${g.color}`}>{g.label}</div>
-                                <div className="font-mono text-xs text-muted-foreground">{g.desc}</div>
-                                <div className="font-mono text-lg font-bold text-muted-foreground/40">--%</div>
-                                <div className="font-mono text-xs text-muted-foreground">Machine accuracy</div>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="font-mono text-xs text-muted-foreground border p-3 space-y-1">
-                            <div className="font-bold">WHAT THIS WILL SHOW</div>
-                            <div>When the crowd strongly agrees with The Machine, does accuracy go up? When they disagree, does it drop — or does The Machine hold firm? This section tracks those patterns as data accumulates and reveals whether crowd wisdom can predict Machine errors.</div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-4 sm:space-y-6">
-                          {/* Summary row */}
-                          <div className="font-mono text-xs text-muted-foreground">
-                            BASED ON {crowdVsMachine.totalMatches} GRADED MATCHES WITH CROWD DATA
-                          </div>
-
-                          {/* Three group cards */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {/* Aligned */}
-                            <div className="border p-3 space-y-2" data-testid="crowd-aligned-card">
-                              <div className="font-mono text-xs font-bold text-green-600 dark:text-green-400">CROWD ALIGNED</div>
-                              <div className="font-mono text-xs text-muted-foreground">≥60% agreed with Machine</div>
-                              {crowdVsMachine.aligned ? (
-                                <>
-                                  <div className="font-mono text-2xl font-bold">{crowdVsMachine.aligned.machineAccuracy}%</div>
-                                  <div className="font-mono text-xs text-muted-foreground">
-                                    Machine accuracy · {crowdVsMachine.aligned.machineCorrect}/{crowdVsMachine.aligned.total} correct
-                                  </div>
-                                  <div className="font-mono text-xs text-muted-foreground">
-                                    avg crowd agree {crowdVsMachine.aligned.avgCrowdAgree}%
-                                  </div>
-                                </>
-                              ) : (
-                                <div className="font-mono text-xs text-muted-foreground">No data yet</div>
-                              )}
-                            </div>
-
-                            {/* Mixed */}
-                            <div className="border p-3 space-y-2" data-testid="crowd-mixed-card">
-                              <div className="font-mono text-xs font-bold text-yellow-600 dark:text-yellow-400">CROWD SPLIT</div>
-                              <div className="font-mono text-xs text-muted-foreground">41–59% agreed with Machine</div>
-                              {crowdVsMachine.mixed ? (
-                                <>
-                                  <div className="font-mono text-2xl font-bold">{crowdVsMachine.mixed.machineAccuracy}%</div>
-                                  <div className="font-mono text-xs text-muted-foreground">
-                                    Machine accuracy · {crowdVsMachine.mixed.machineCorrect}/{crowdVsMachine.mixed.total} correct
-                                  </div>
-                                  <div className="font-mono text-xs text-muted-foreground">
-                                    avg crowd agree {crowdVsMachine.mixed.avgCrowdAgree}%
-                                  </div>
-                                </>
-                              ) : (
-                                <div className="font-mono text-xs text-muted-foreground">No data yet</div>
-                              )}
-                            </div>
-
-                            {/* Diverged */}
-                            <div className="border p-3 space-y-2" data-testid="crowd-diverged-card">
-                              <div className="font-mono text-xs font-bold text-red-500 dark:text-red-400">CROWD DIVERGED</div>
-                              <div className="font-mono text-xs text-muted-foreground">≤40% agreed with Machine</div>
-                              {crowdVsMachine.diverged ? (
-                                <>
-                                  <div className="font-mono text-2xl font-bold">{crowdVsMachine.diverged.machineAccuracy}%</div>
-                                  <div className="font-mono text-xs text-muted-foreground">
-                                    Machine accuracy · {crowdVsMachine.diverged.machineCorrect}/{crowdVsMachine.diverged.total} correct
-                                  </div>
-                                  <div className="font-mono text-xs text-muted-foreground">
-                                    avg crowd agree {crowdVsMachine.diverged.avgCrowdAgree}%
-                                  </div>
-                                </>
-                              ) : (
-                                <div className="font-mono text-xs text-muted-foreground">No data yet</div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Key insight */}
-                          {crowdVsMachine.aligned && crowdVsMachine.diverged && (
-                            <div className="border p-3 font-mono text-xs space-y-1">
-                              <div className="font-bold">INSIGHT</div>
-                              {crowdVsMachine.aligned.machineAccuracy > crowdVsMachine.diverged.machineAccuracy ? (
-                                <div className="text-muted-foreground">
-                                  The Machine is {crowdVsMachine.aligned.machineAccuracy - crowdVsMachine.diverged.machineAccuracy}pp more accurate when the crowd agrees.
-                                  Crowd consensus is a positive signal.
-                                </div>
-                              ) : crowdVsMachine.diverged.machineAccuracy > crowdVsMachine.aligned.machineAccuracy ? (
-                                <div className="text-muted-foreground">
-                                  The Machine is {crowdVsMachine.diverged.machineAccuracy - crowdVsMachine.aligned.machineAccuracy}pp more accurate when the crowd disagrees.
-                                  The Machine holds firm against the crowd.
-                                </div>
-                              ) : (
-                                <div className="text-muted-foreground">
-                                  Crowd agreement makes no difference to Machine accuracy — The Machine is independent.
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Per-league breakdown */}
-                          {crowdVsMachine.byLeague.length > 0 && (
-                            <div className="space-y-2">
-                              <div className="font-mono text-xs font-bold">BY LEAGUE</div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {crowdVsMachine.byLeague.map(l => (
-                                  <div key={l.league} className="border p-3 space-y-2" data-testid={`crowd-league-${l.league.toLowerCase()}`}>
-                                    <div className="flex items-center justify-between gap-2">
-                                      <div className="font-mono text-xs font-bold">{l.league}</div>
-                                      <div className="font-mono text-xs text-muted-foreground">{l.total} matches</div>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                                      <div>
-                                        <div className="text-green-600 dark:text-green-400">ALIGNED</div>
-                                        <div className="font-bold">
-                                          {l.aligned ? `${l.aligned.machineAccuracy}%` : '--'}
-                                        </div>
-                                        {l.aligned && <div className="text-muted-foreground">{l.aligned.total} matches</div>}
-                                      </div>
-                                      <div>
-                                        <div className="text-red-500 dark:text-red-400">DIVERGED</div>
-                                        <div className="font-bold">
-                                          {l.diverged ? `${l.diverged.machineAccuracy}%` : '--'}
-                                        </div>
-                                        {l.diverged && <div className="text-muted-foreground">{l.diverged.total} matches</div>}
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
-
+        {/* ── LIVE INJURY REPORT ───────────────────────── */}
+        <div>
+          <div
+            className="flex items-center justify-between flex-wrap gap-3 mb-4 cursor-pointer select-none"
+            onClick={() => setInjuryCollapsed(c => !c)}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground shrink-0">05</span>
+              <h2 className="text-base sm:text-xl font-mono font-bold tracking-tight">LIVE INJURY REPORT</h2>
+              {injuryCollapsed
+                ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
-          </TabsContent>
-
-          {/* ── FOOTER ───────────────────────────────────── */}
-          <div className="px-4 sm:px-8">
-            <div className="border-t border-border pt-6 pb-2">
-              <div className="font-mono text-[10px] tracking-widest text-muted-foreground text-center space-y-1">
-                <div>TRACK RECORD UNITS · STANDARD -110 ODDS · RISK $110 TO WIN $100</div>
-                <div>HIGH CONFIDENCE = PREDICTIONS WITH 70%+ AI CONFIDENCE RATING</div>
-              </div>
+            <div className="flex flex-wrap gap-1" onClick={e => e.stopPropagation()}>
+              {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL'] as const).map(l => (
+                <Button
+                  key={l}
+                  size="sm"
+                  variant={injuryLeague === l ? 'default' : 'outline'}
+                  onClick={() => setInjuryLeague(l)}
+                  className="font-mono text-xs"
+                  data-testid={`button-injury-filter-${l.toLowerCase()}`}
+                >
+                  {l}
+                </Button>
+              ))}
             </div>
           </div>
+          {!injuryCollapsed && <>
+          <p className="font-mono text-[10px] tracking-widest text-muted-foreground mb-4">
+            UPCOMING GAMES (NEXT 48H) · IMPORTANCE RATING REFLECTS WIN PROBABILITY IMPACT
+          </p>
 
-        </Tabs>
+          <Card className="rounded-none border-border">
+            <CardContent className="p-4 sm:p-6">
+              {injuryLoading ? (
+                <div className="animate-pulse space-y-3">
+                  {[...Array(3)].map((_, i) => (
+                    <div key={i} className="border border-border p-4 space-y-2">
+                      <div className="h-3 w-40 bg-muted rounded" />
+                      <div className="h-2 w-56 bg-muted rounded" />
+                      <div className="h-2 w-48 bg-muted rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !injuryReport || injuryReport.leagues.length === 0 ? (
+                <div className="font-mono text-muted-foreground text-center py-8">
+                  NO UPCOMING GAMES FOUND IN NEXT 48 HOURS
+                </div>
+              ) : (() => {
+                const filtered = injuryLeague === 'ALL'
+                  ? injuryReport.leagues
+                  : injuryReport.leagues.filter(l => l.league === injuryLeague);
+                
+                if (filtered.length === 0) {
+                  return (
+                    <div className="font-mono text-muted-foreground text-center py-8">
+                      NO {injuryLeague} GAMES SCHEDULED IN NEXT 48 HOURS
+                    </div>
+                  );
+                }
+                
+                // Helper: colored importance badge
+                const ImportanceBadge = ({ rating }: { rating: number | null }) => {
+                  if (rating === null) return null;
+                  const color =
+                    rating >= 8 ? 'border-red-500 text-red-500 bg-red-500/10' :
+                    rating >= 6 ? 'border-yellow-500 text-yellow-500 bg-yellow-500/10' :
+                    rating >= 4 ? 'border-blue-500 text-blue-500 bg-blue-500/10' :
+                    'border-muted text-muted-foreground bg-muted/20';
+                  return (
+                    <span className={`font-mono text-[10px] font-bold px-1 py-0.5 border ${color}`}>
+                      {rating}/10
+                    </span>
+                  );
+                };
 
+                // Helper: status chip
+                const StatusChip = ({ status }: { status: string }) => {
+                  const s = status.toLowerCase();
+                  const style =
+                    s === 'out' ? 'border-red-500/60 text-red-500 bg-red-500/10' :
+                    s === 'doubtful' ? 'border-orange-500/60 text-orange-500 bg-orange-500/10' :
+                    s === 'questionable' ? 'border-yellow-500/60 text-yellow-500 bg-yellow-500/10' :
+                    'border-muted text-muted-foreground bg-muted/20';
+                  const label =
+                    s === 'out' ? 'OUT' :
+                    s === 'doubtful' ? 'DOUBT' :
+                    s === 'questionable' ? 'Q' :
+                    status.toUpperCase().slice(0, 5);
+                  return (
+                    <span className={`font-mono text-[10px] font-bold px-1 py-0.5 border ${style}`}>
+                      {label}
+                    </span>
+                  );
+                };
+
+                return (
+                  <div className="space-y-6">
+                    {filtered.map(leagueData => (
+                      <div key={leagueData.league}>
+                        <div className="flex items-center gap-2 mb-3">
+                          <Badge variant="outline" className="font-mono rounded-none font-bold">
+                            {leagueData.league}
+                          </Badge>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {leagueData.games.length} game{leagueData.games.length !== 1 ? 's' : ''}
+                          </span>
+                        </div>
+                        
+                        <div className="space-y-3">
+                          {leagueData.games.map(game => {
+                            const allInjuries = game.injuries;
+                            const homeInjuries = allInjuries.filter(i => i.teamName === game.homeTeam);
+                            const awayInjuries = allInjuries.filter(i => i.teamName === game.awayTeam);
+
+                            const renderTeamInjuries = (teamName: string, injuries: typeof allInjuries) => {
+                              if (injuries.length === 0) {
+                                return (
+                                  <div className="flex items-center gap-1.5 font-mono text-xs text-green-500">
+                                    <Shield className="w-3 h-3" />
+                                    <span>Healthy</span>
+                                  </div>
+                                );
+                              }
+                              const keyOnes = injuries.filter(
+                                i => (i.status === 'Out' || i.status === 'Doubtful') && (i.importanceRating ?? 0) >= 7
+                              );
+                              const rest = injuries.filter(
+                                i => !((i.status === 'Out' || i.status === 'Doubtful') && (i.importanceRating ?? 0) >= 7)
+                              );
+                              return (
+                                <div className="space-y-1.5">
+                                  {keyOnes.map((inj, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-2 p-1.5 bg-red-500/5 border border-red-500/20" data-testid={`injury-key-${i}`}>
+                                      <div className="min-w-0">
+                                        <span className="font-mono font-bold text-xs">{inj.playerName}</span>
+                                        {inj.description && (
+                                          <span className="font-mono text-[10px] text-muted-foreground/60 ml-1.5 hidden sm:inline">· {inj.description.slice(0, 40)}</span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <ImportanceBadge rating={inj.importanceRating} />
+                                        <StatusChip status={inj.status} />
+                                      </div>
+                                    </div>
+                                  ))}
+                                  {rest.length > 0 && (
+                                    <div className="flex flex-wrap gap-1" data-testid="injury-other-chips">
+                                      {rest.slice(0, 6).map((inj, i) => {
+                                        const s = inj.status.toLowerCase();
+                                        const chipStyle =
+                                          s === 'out' ? 'border-red-500/50 text-red-500 bg-red-500/10' :
+                                          s === 'doubtful' ? 'border-orange-500/50 text-orange-500 bg-orange-500/10' :
+                                          s === 'questionable' ? 'border-yellow-500/50 text-yellow-500 bg-yellow-500/10' :
+                                          'border-muted text-muted-foreground bg-muted/10';
+                                        const statusLabel =
+                                          s === 'out' ? 'OUT' : s === 'doubtful' ? 'DBT' : s === 'questionable' ? 'Q' : inj.status.slice(0,3).toUpperCase();
+                                        return (
+                                          <span
+                                            key={i}
+                                            className={`inline-flex items-center gap-1 font-mono text-[11px] px-1 py-0.5 border ${chipStyle}`}
+                                            title={inj.description || ''}
+                                          >
+                                            {inj.playerName}
+                                            <span className="font-bold">{statusLabel}</span>
+                                          </span>
+                                        );
+                                      })}
+                                      {rest.length > 6 && (
+                                        <span className="font-mono text-xs text-muted-foreground self-center">+{rest.length - 6}</span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            };
+
+                            return (
+                              <div key={game.matchId} className="border border-border p-3 sm:p-4">
+                                {/* Game Header */}
+                                <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+                                  <div className="font-mono font-bold text-sm">
+                                    {game.homeTeam} <span className="text-muted-foreground font-normal">vs</span> {game.awayTeam}
+                                  </div>
+                                  <div className="font-mono text-xs text-muted-foreground">
+                                    {new Date(game.startTime).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · {new Date(game.startTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                                  </div>
+                                </div>
+
+                                {allInjuries.length === 0 ? (
+                                  <div className="flex items-center gap-2 font-mono text-xs text-green-500">
+                                    <Shield className="w-3 h-3" />
+                                    Both squads healthy
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {/* Home team column */}
+                                    <div>
+                                      <div className="font-mono text-[10px] font-bold tracking-widest text-muted-foreground mb-1.5 uppercase">
+                                        {game.homeTeam}
+                                      </div>
+                                      {renderTeamInjuries(game.homeTeam, homeInjuries)}
+                                    </div>
+                                    {/* Away team column */}
+                                    <div className="sm:border-l sm:border-border sm:pl-3">
+                                      <div className="font-mono text-[10px] font-bold tracking-widest text-muted-foreground mb-1.5 uppercase">
+                                        {game.awayTeam}
+                                      </div>
+                                      {renderTeamInjuries(game.awayTeam, awayInjuries)}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <div className="pt-2 border-t border-muted/30">
+                      <p className="font-mono text-xs text-muted-foreground">
+                        <strong>Importance rating (1-10)</strong> — NBA uses estimated Box Plus/Minus from box score data blended with minutes share. Other sports use minutes + net impact per 100 possessions. Players rated 7+ trigger score adjustments in The Machine's projections.
+                        {injuryReport.fetchedAt && (
+                          <span className="ml-2 text-muted-foreground/60">
+                            · Updated {new Date(injuryReport.fetchedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+          </>}
+        </div>
+
+        {/* ── FOOTER ───────────────────────────────────── */}
+        <div className="border-t border-border pt-6 pb-2">
+          <div className="font-mono text-[10px] tracking-widest text-muted-foreground text-center space-y-1">
+            <div>TRACK RECORD UNITS · STANDARD -110 ODDS · RISK $110 TO WIN $100</div>
+            <div>HIGH CONFIDENCE = PREDICTIONS WITH 70%+ AI CONFIDENCE RATING</div>
+          </div>
+        </div>
+
+        </div>{/* /px-4 sm:px-8 */}
       </div>{/* /max-w-7xl */}
     </div>
   );
 }
+
