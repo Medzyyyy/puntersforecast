@@ -2654,7 +2654,7 @@ Projected Score: [Use the calculated scores provided above]
 
 Respond in this exact JSON format:
 {
-  "pick": ${(match.league === 'EPL' || match.league === 'AFL') ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
+  "pick": ${(isSoccerLeague(match.league) || match.league === 'AFL') ? '"HOME" or "AWAY" or "DRAW"' : '"HOME" or "AWAY"'},
   "confidence": 35-85,
   "verdict": "one punchy sentence about the game outcome",
   "fullAnalysis": "full structured analysis starting with VERDICT line, then sections as shown...",
@@ -2904,7 +2904,7 @@ Respond in this exact JSON format:
     // Aligned player patterns sharpen the edge; conflicting ones flatten it (±5% cap)
     const llmPick: "HOME" | "AWAY" | "DRAW" =
       parsed.pick === "HOME" ? "HOME"
-      : parsed.pick === "DRAW" && (match.league === 'EPL' || match.league === 'AFL') ? "DRAW"
+      : parsed.pick === "DRAW" && (isSoccerLeague(match.league) || match.league === 'AFL') ? "DRAW"
       : "AWAY";
     if (propSignals && propSignals.activeSignals.length > 0) {
       const pickDir = llmPick === 'HOME' ? 'helps_home' : llmPick === 'DRAW' ? 'neutral' : 'helps_away';
@@ -2950,7 +2950,7 @@ Respond in this exact JSON format:
     let finalAnalysis = parsed.fullAnalysis || "Analysis unavailable.";
     const machinePick: "HOME" | "AWAY" | "DRAW" =
       parsed.pick === "HOME" ? "HOME"
-      : parsed.pick === "DRAW" && (match.league === 'EPL' || match.league === 'AFL') ? "DRAW"
+      : parsed.pick === "DRAW" && (isSoccerLeague(match.league) || match.league === 'AFL') ? "DRAW"
       : "AWAY";
 
     // Ensure VERDICT line is embedded at the top of fullAnalysis

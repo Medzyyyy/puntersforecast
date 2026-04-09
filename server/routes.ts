@@ -4193,7 +4193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Elo Data - Get individual team Elo rating, rank, and trend (premium only)
-  app.get('/api/analytics/team/:teamName/elo', async (req, res) => {
+  app.get('/api/analytics/team/:teamName/elo', async (req: any, res) => {
     try {
       const { teamName } = req.params;
       
@@ -4209,6 +4209,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const teamData = team[0];
+
+      // Gate premium leagues
+      if (isPremiumLeague(teamData.league ?? '')) {
+        const eloUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+        if (!canAccessPremiumLeagues(eloUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this team.' });
+        }
+      }
       
       // Get the most recent Elo rating for this team
       const latestElo = await db
@@ -4289,7 +4297,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Box Plus/Minus (BPM) - Net rating from match history
-  app.get('/api/analytics/team/:teamName/bpm', async (req, res) => {
+  app.get('/api/analytics/team/:teamName/bpm', async (req: any, res) => {
     try {
       const { teamName } = req.params;
       
@@ -4305,6 +4313,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const teamData = team[0];
+
+      // Gate premium leagues
+      if (isPremiumLeague(teamData.league ?? '')) {
+        const bpmUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+        if (!canAccessPremiumLeagues(bpmUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this team.' });
+        }
+      }
       
       // Calculate BPM using the spread prediction service
       const bpm = await calculateTeamBPM(teamData.id, teamData.league);
@@ -4333,7 +4349,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team Player Impact - Get individual player impact data for a team
-  app.get('/api/analytics/team/:teamName/players', async (req, res) => {
+  app.get('/api/analytics/team/:teamName/players', async (req: any, res) => {
     try {
       const { teamName } = req.params;
       
@@ -4349,6 +4365,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const teamData = team[0];
+
+      // Gate premium leagues
+      if (isPremiumLeague(teamData.league ?? '')) {
+        const playersUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+        if (!canAccessPremiumLeagues(playersUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this team.' });
+        }
+      }
 
       // For NBA teams: compute player impact dynamically from box score data
       // (player_game_stats table). This avoids dependency on the player_impact
@@ -4446,7 +4470,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Player Prop Patterns - per-player statistical tendencies for NBA teams
-  app.get('/api/analytics/team/:teamName/player-patterns', async (req, res) => {
+  app.get('/api/analytics/team/:teamName/player-patterns', async (req: any, res) => {
     try {
       const { teamName } = req.params;
 
@@ -4463,7 +4487,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const teamData = team[0];
 
-      // This section is NBA-only (box score data is NBA-only)
+      // Gate premium leagues
+      if (isPremiumLeague(teamData.league ?? '')) {
+        const ppUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+        if (!canAccessPremiumLeagues(ppUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this team.' });
+        }
+      }
+
+      // Box score data is only available for NBA (NHL/soccer player tracking not yet synced)
       if (teamData.league !== 'NBA') {
         return res.json({
           hasData: false,
@@ -4661,7 +4693,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Team betting & score patterns — computed from actual post-game results
-  app.get('/api/analytics/team/:teamName/betting-patterns', async (req, res) => {
+  app.get('/api/analytics/team/:teamName/betting-patterns', async (req: any, res) => {
     try {
       const { teamName } = req.params;
 
@@ -4676,6 +4708,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const teamData = team[0];
+
+      // Gate premium leagues
+      if (isPremiumLeague(teamData.league ?? '')) {
+        const bpUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+        if (!canAccessPremiumLeagues(bpUser)) {
+          return res.status(403).json({ message: 'Premium subscription required to view this team.' });
+        }
+      }
 
       // Fetch cached patterns; compute on-demand if missing
       let pattern = await getTeamBettingPatternsByName(teamName);

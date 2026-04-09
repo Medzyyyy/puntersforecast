@@ -1255,7 +1255,7 @@ function AnalyticsContent() {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
   const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
-  const [trackRecordLeague, setTrackRecordLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
+  const [trackRecordLeague, setTrackRecordLeague] = useState<string>('ALL');
   const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
   const [rankingsCollapsed, setRankingsCollapsed] = useState(false);
   const [trackRecordCollapsed, setTrackRecordCollapsed] = useState(false);
@@ -2103,7 +2103,7 @@ function AnalyticsContent() {
                   key={league}
                   size="sm"
                   variant={trackRecordLeague === league ? 'default' : 'outline'}
-                  onClick={() => setTrackRecordLeague(league as any)}
+                  onClick={() => setTrackRecordLeague(league)}
                   className="font-mono text-xs"
                   data-testid={`button-track-record-${league.toLowerCase()}`}
                 >
