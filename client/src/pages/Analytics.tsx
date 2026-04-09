@@ -1254,7 +1254,7 @@ function AnalyticsContent() {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
-  const [sportFilter, setSportFilter] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
+  const [sportFilter, setSportFilter] = useState<string>('ALL');
   const [trackRecordLeague, setTrackRecordLeague] = useState<string>('ALL');
   const [injuryLeague, setInjuryLeague] = useState<'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL'>('ALL');
   const [rankingsCollapsed, setRankingsCollapsed] = useState(false);
@@ -1294,10 +1294,23 @@ function AnalyticsContent() {
   const { isPremium } = useAuth();
   const canAccessPremiumAnalytics = isPremium || isAdmin;
   const sportStreaks = bySportData?.bySport.filter(s => s.totalGraded > 0) ?? [];
-  const SPORT_ORDER_ANALYTICS = [
-    'NBA', 'EPL', 'NFL', 'MLB', 'AFL',
-    ...(canAccessPremiumAnalytics ? ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'] : []),
-  ];
+
+  // Fetch analytics-specific active leagues (broader: any league with ELO data)
+  const { data: analyticsLeaguesData } = useQuery<{ leagues: Array<{ code: string; count: number }> }>({
+    queryKey: ['/api/analytics/active-leagues'],
+    staleTime: 5 * 60 * 1000,
+  });
+  const analyticsActiveCodes = (analyticsLeaguesData?.leagues ?? []).map(l => l.code);
+
+  // Build SPORT_ORDER_ANALYTICS from dynamic data, falling back to base set
+  const BASE_SPORT_ORDER = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+  const PREMIUM_SPORT_ORDER = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
+  const SPORT_ORDER_ANALYTICS = analyticsActiveCodes.length > 0
+    ? analyticsActiveCodes
+    : [
+        ...BASE_SPORT_ORDER,
+        ...(canAccessPremiumAnalytics ? PREMIUM_SPORT_ORDER : []),
+      ];
 
   type CrowdGroup = { total: number; machineCorrect: number; machineAccuracy: number; avgCrowdAgree: number } | null;
   type CrowdVsMachineData = {
@@ -1518,7 +1531,7 @@ function AnalyticsContent() {
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
             <div className="flex items-center gap-2">
-            {/* Sport Filter */}
+            {/* Sport Filter — dynamic from analytics active leagues */}
             <div className="flex flex-wrap gap-1 sm:gap-2" onClick={e => e.stopPropagation()}>
               <Button
                 size="sm"
@@ -1529,51 +1542,18 @@ function AnalyticsContent() {
               >
                 ALL
               </Button>
-              <Button
-                size="sm"
-                variant={sportFilter === 'NBA' ? 'default' : 'outline'}
-                onClick={() => setSportFilter('NBA')}
-                className="font-mono text-xs"
-                data-testid="button-filter-nba"
-              >
-                NBA
-              </Button>
-              <Button
-                size="sm"
-                variant={sportFilter === 'EPL' ? 'default' : 'outline'}
-                onClick={() => setSportFilter('EPL')}
-                className="font-mono text-xs"
-                data-testid="button-filter-epl"
-              >
-                EPL
-              </Button>
-              <Button
-                size="sm"
-                variant={sportFilter === 'NFL' ? 'default' : 'outline'}
-                onClick={() => setSportFilter('NFL')}
-                className="font-mono text-xs"
-                data-testid="button-filter-nfl"
-              >
-                NFL
-              </Button>
-              <Button
-                size="sm"
-                variant={sportFilter === 'MLB' ? 'default' : 'outline'}
-                onClick={() => setSportFilter('MLB')}
-                className="font-mono text-xs"
-                data-testid="button-filter-mlb"
-              >
-                MLB
-              </Button>
-              <Button
-                size="sm"
-                variant={sportFilter === 'AFL' ? 'default' : 'outline'}
-                onClick={() => setSportFilter('AFL')}
-                className="font-mono text-xs"
-                data-testid="button-filter-afl"
-              >
-                AFL
-              </Button>
+              {SPORT_ORDER_ANALYTICS.map(league => (
+                <Button
+                  key={league}
+                  size="sm"
+                  variant={sportFilter === league ? 'default' : 'outline'}
+                  onClick={() => setSportFilter(league)}
+                  className="font-mono text-xs"
+                  data-testid={`button-filter-${league.toLowerCase()}`}
+                >
+                  {league}
+                </Button>
+              ))}
             </div>
             </div>
           </div>

@@ -645,11 +645,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? allActive
         : allActive.filter(m => !isPremiumLeague(m.league));
 
-      const leagues = [...new Set(visible.map(m => m.league))].sort();
+      // Build per-league counts so the frontend can show match count badges
+      const countMap: Record<string, number> = {};
+      for (const m of visible) {
+        countMap[m.league] = (countMap[m.league] ?? 0) + 1;
+      }
+      const leagues = Object.entries(countMap)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([code, count]) => ({ code, count }));
       return res.json({ leagues });
     } catch (error) {
       console.error("Error fetching active leagues:", error);
       res.status(500).json({ message: "Failed to fetch active leagues" });
+    }
+  });
+
+  // Analytics-specific active leagues: broader set (teams with ELO/pattern data)
+  app.get('/api/analytics/active-leagues', async (req: any, res) => {
+    try {
+      const analyticsLeaguesUserId = req.session?.userId;
+      const analyticsLeaguesUser = analyticsLeaguesUserId ? await storage.getUser(analyticsLeaguesUserId) : null;
+      const canPremiumAnalytics = canAccessPremiumLeagues(analyticsLeaguesUser);
+
+      // Get all leagues that have at least one team with ELO data
+      const { pool } = await import('./db');
+      const result = await pool.query<{ league: string; team_count: string }>(
+        `SELECT t.league, COUNT(DISTINCT t.id) AS team_count
+         FROM teams t
+         WHERE EXISTS (
+           SELECT 1 FROM team_elo_daily ted WHERE ted.team_id = t.id
+         )
+         GROUP BY t.league
+         ORDER BY t.league`
+      );
+
+      const premiumLeagues = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
+      const leagues = result.rows
+        .filter(r => canPremiumAnalytics || !premiumLeagues.includes(r.league))
+        .map(r => ({ code: r.league, count: Number(r.team_count) }));
+
+      return res.json({ leagues });
+    } catch (error) {
+      console.error("Error fetching analytics active leagues:", error);
+      res.status(500).json({ message: "Failed to fetch analytics active leagues" });
     }
   });
 
