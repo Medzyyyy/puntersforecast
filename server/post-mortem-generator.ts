@@ -2,8 +2,7 @@ import OpenAI from "openai";
 import type { Match, Prediction, Team } from "@shared/schema";
 import { teamBettingPatterns, playerGameStats } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, sql } from "drizzle-orm";
-import { getNBATeamInfo } from "./services/espn-team-stats";
+import { eq } from "drizzle-orm";
 import { searchGameRecap } from "./services/brave-search-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
 import { extractTeamMemoriesFromAnalysis } from "./services/team-memory-extraction";
@@ -302,7 +301,7 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
 
   console.log(`[POST-MORTEM] Analyzing ${isMachineCorrect ? "CORRECT" : "INCORRECT"} prediction for ${homeTeamName} vs ${awayTeamName}`);
 
-  const sportName = match.league as "NBA" | "EPL" | "NFL" | "MLB";
+  const sportName = match.league as "NBA" | "EPL" | "NFL" | "MLB" | "AFL";
   const gameDate = match.startTime.toISOString().split("T")[0];
 
   // Fetch all data in parallel — patterns fetched once and reused for scoring blocks + weather
@@ -356,6 +355,8 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
     .join("\n");
 
   const hasPlatformData = platformData.trim().length > 0;
+  const hasScoringBlocks = homeScoringBlock.length > 0 || awayScoringBlock.length > 0;
+  const hasWeatherBlock = weatherBlock.length > 0;
 
   const prompt = `You are "The Machine" — a cold, honest sports prediction system writing a post-match autopsy. Your job is to explain what actually happened and why, using the platform's own data as your primary source.
 
@@ -376,7 +377,8 @@ ${isMachineCorrect
   ? `YOUR PREDICTION WAS CORRECT. Write an honest account of which signals held up. Reference the actual scores vs averages from the platform data. If a team over or underperformed their average, explain why. Name specific players. If something went right for the wrong reason, say so.`
   : `YOUR PREDICTION WAS WRONG. Write an honest autopsy. Reference the actual scores vs averages from the platform data — specifically call out if a team dramatically over or underperformed their season average. Name specific players who made the difference. Identify what you underestimated, overestimated, or missed.`}
 
-${hasPlatformData ? `MANDATORY: Reference the scoring averages from the platform data block above. If a team scored significantly above or below their average, explain it. If weather was listed, assess whether it affected the total.` : ""}
+${hasScoringBlocks ? `MANDATORY: Reference the scoring averages from the platform data block above. If a team scored significantly above or below their average, explain it.` : ""}
+${hasWeatherBlock ? `MANDATORY: The weather conditions above are real data. Assess whether they affected the final total.` : ""}
 
 FORMAT:
 Write exactly two sections. Begin each with **[Team Name] Analysis:** on its own line, followed by 2-3 paragraphs of flowing prose — no bullet points.
