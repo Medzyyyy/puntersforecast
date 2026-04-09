@@ -105,6 +105,7 @@ interface OverviewData {
     agreePercent: number;
     disagreePercent: number;
   } | null;
+  userPick: { choice: string } | null;
   edge: string;
   edgeParts?: EdgePart[];
   keyPlayers?: { home: KeyPlayer[]; away: KeyPlayer[] };
@@ -1102,8 +1103,8 @@ export default function MatchDetail() {
             </div>
           )}
 
-          {/* ── COMMUNITY CONSENSUS ──────────────────────── */}
-          {community && (
+          {/* ── COMMUNITY CONSENSUS ─ only shown after user has picked, or game is over ── */}
+          {community && (isFinal || isLive || !!data.userPick) && (
             <div className="border-2 border-border" data-testid="community-consensus">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Shield className="w-3 h-3 text-muted-foreground" />

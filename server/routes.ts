@@ -5825,11 +5825,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const awayTeamName = awayTeam?.name || '';
       const league = match.league;
 
-      // ── Prediction + spread + prop tip (no auth required – free AI analysis) ──
-      const [prediction, spreadRow, propTip] = await Promise.all([
+      const overviewUserId: string | null = (req as any).session?.userId ?? null;
+
+      // ── Prediction + spread + prop tip + user pick ──
+      const [prediction, spreadRow, propTip, overviewUserPick] = await Promise.all([
         storage.getPredictionByMatchId(matchId),
         db.select().from(spreadPredictions).where(eq(spreadPredictions.matchId, matchId)).limit(1),
         storage.getPropTipByMatchId(matchId),
+        overviewUserId ? storage.getUserPickForMatch(overviewUserId, matchId) : Promise.resolve(null),
       ]);
       const spread = spreadRow[0] ?? null;
 
@@ -6628,6 +6631,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           away: awayInjuries,
         },
         community,
+        userPick: overviewUserPick ? { choice: overviewUserPick.choice } : null,
         edge,
         edgeParts: edgePartsStructured,
         keyPlayers: keyPlayersData,
