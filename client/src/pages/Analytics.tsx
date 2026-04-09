@@ -1302,15 +1302,24 @@ function AnalyticsContent() {
   });
   const analyticsActiveCodes = (analyticsLeaguesData?.leagues ?? []).map(l => l.code);
 
-  // Build SPORT_ORDER_ANALYTICS from dynamic data, falling back to base set
+  // Build SPORT_ORDER_ANALYTICS by merging the API-returned leagues with the
+  // full hardcoded list. The API drives what's "active" but known leagues must
+  // never disappear from the filter just because the API returned a smaller set
+  // (e.g. new leagues with no completed matches yet wouldn't pass an ELO check).
   const BASE_SPORT_ORDER = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
   const PREMIUM_SPORT_ORDER = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
+  const GUARANTEED_LEAGUES = [
+    ...BASE_SPORT_ORDER,
+    ...(canAccessPremiumAnalytics ? PREMIUM_SPORT_ORDER : []),
+  ];
+  // Merge: start with API results (in their order), then append any guaranteed
+  // league not already in that list so nothing gets dropped.
   const SPORT_ORDER_ANALYTICS = analyticsActiveCodes.length > 0
-    ? analyticsActiveCodes
-    : [
-        ...BASE_SPORT_ORDER,
-        ...(canAccessPremiumAnalytics ? PREMIUM_SPORT_ORDER : []),
-      ];
+    ? [
+        ...analyticsActiveCodes,
+        ...GUARANTEED_LEAGUES.filter(l => !analyticsActiveCodes.includes(l)),
+      ]
+    : GUARANTEED_LEAGUES;
 
   type CrowdGroup = { total: number; machineCorrect: number; machineAccuracy: number; avgCrowdAgree: number } | null;
   type CrowdVsMachineData = {

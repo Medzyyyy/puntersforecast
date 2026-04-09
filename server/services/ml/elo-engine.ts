@@ -323,7 +323,20 @@ export async function buildEloFromMatches(league: string): Promise<number> {
     return prev + 1;
   }
 
-  // Step 5: Process each match
+  // Step 5a: If no completed matches exist yet, save a seed ELO row for every
+  // team at the default rating so the analytics filter can discover the league.
+  // Without this, the bootstrap clears ELO rows and then saves nothing back,
+  // leaving the league invisible until its first completed match is graded.
+  if (completedMatches.length === 0) {
+    const today = formatDate(new Date());
+    const season = getSeasonFromDate(new Date());
+    for (const teamId of teamIds) {
+      await saveEloSnapshot(teamId, today, season, DEFAULT_ELO, DEFAULT_ELO, 0);
+    }
+    console.log(`[ELO-BACKFILL] Saved seed Elo rows for ${teamIds.length} ${league} teams (no completed matches yet)`);
+  }
+
+  // Step 5b: Process each match
   let processed = 0;
   for (const match of completedMatches) {
     try {

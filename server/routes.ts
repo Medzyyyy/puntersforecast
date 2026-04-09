@@ -684,16 +684,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const analyticsLeaguesUser = analyticsLeaguesUserId ? await storage.getUser(analyticsLeaguesUserId) : null;
       const canPremiumAnalytics = canAccessPremiumLeagues(analyticsLeaguesUser);
 
-      // Get all leagues that have at least one team with ELO data
+      // Get all leagues that have at least one team in the teams table.
+      // We intentionally do NOT require team_elo_daily rows here — new leagues
+      // are seeded with initial ELO rows that may not yet have match history,
+      // and using EXISTS against team_elo_daily caused those leagues to vanish
+      // from the analytics filter until their first completed match was graded.
       const { pool } = await import('./db');
       const result = await pool.query<{ league: string; team_count: string }>(
-        `SELECT t.league, COUNT(DISTINCT t.id) AS team_count
-         FROM teams t
-         WHERE EXISTS (
-           SELECT 1 FROM team_elo_daily ted WHERE ted.team_id = t.id
-         )
-         GROUP BY t.league
-         ORDER BY t.league`
+        `SELECT league, COUNT(id) AS team_count
+         FROM teams
+         GROUP BY league
+         ORDER BY league`
       );
 
       const premiumLeagues = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
