@@ -660,15 +660,25 @@ export async function getPatternOUPick(
  * Fetch the latest stored pattern row for a team (by team name lookup).
  */
 export async function getTeamBettingPatternsByName(
-  teamName: string
+  teamName: string,
+  league?: string
 ): Promise<Record<string, unknown> | null> {
-  const result = await db.execute(sql`
-    SELECT tbp.*
-    FROM team_betting_patterns tbp
-    JOIN teams t ON t.id = tbp.team_id
-    WHERE t.name ILIKE ${teamName}
-    LIMIT 1
-  `);
+  const result = league
+    ? await db.execute(sql`
+        SELECT tbp.*
+        FROM team_betting_patterns tbp
+        JOIN teams t ON t.id = tbp.team_id
+        WHERE t.name ILIKE ${teamName}
+          AND t.league = ${league}
+        LIMIT 1
+      `)
+    : await db.execute(sql`
+        SELECT tbp.*
+        FROM team_betting_patterns tbp
+        JOIN teams t ON t.id = tbp.team_id
+        WHERE t.name ILIKE ${teamName}
+        LIMIT 1
+      `);
   if (result.rows.length === 0) return null;
   return result.rows[0] as Record<string, unknown>;
 }

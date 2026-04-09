@@ -3338,14 +3338,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      // Get all team memories with validation stats
-      const memories = await storage.getTeamMemoriesByName(teamName);
+      // Get all team memories with validation stats (league-scoped to prevent cross-league collisions)
+      const memories = await storage.getTeamMemoriesByName(teamName, leagueParam);
       
-      // Get validation events for the team
-      const validationEvents = await storage.getTeamValidationEvents(teamName);
+      // Get validation events for the team (league-scoped)
+      const validationEvents = await storage.getTeamValidationEvents(teamName, leagueParam);
       
-      // Get recent graded matches
-      const recentMatches = await storage.getTeamGradedMatches(teamName, 10);
+      // Get recent graded matches (league-scoped)
+      const recentMatches = await storage.getTeamGradedMatches(teamName, 10, leagueParam);
       
       // Calculate weighted score breakdown
       const totalValidations = memories.reduce((sum, m) => sum + m.timesValidated, 0);
@@ -4995,13 +4995,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Fetch cached patterns; compute on-demand if missing
-      let pattern = await getTeamBettingPatternsByName(teamName);
+      // Fetch cached patterns; compute on-demand if missing (league-scoped to prevent cross-league collisions)
+      let pattern = await getTeamBettingPatternsByName(teamName, teamData.league ?? undefined);
 
       if (!pattern) {
         try {
           await computeTeamPatterns(teamData.id, teamData.league ?? "");
-          pattern = await getTeamBettingPatternsByName(teamName);
+          pattern = await getTeamBettingPatternsByName(teamName, teamData.league ?? undefined);
         } catch (computeErr) {
           console.error("[BETTING-PATTERNS] On-demand compute failed:", computeErr);
         }

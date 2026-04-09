@@ -1237,8 +1237,8 @@ export default function Analytics() {
 }
 
 function AnalyticsContent() {
-  const [teamA, setTeamA] = useState<string>("");
-  const [teamB, setTeamB] = useState<string>("");
+  const [teamA, setTeamA] = useState<{ name: string; league: string } | null>(null);
+  const [teamB, setTeamB] = useState<{ name: string; league: string } | null>(null);
   const [teamASearch, setTeamASearch] = useState<string>("");
   const [teamBSearch, setTeamBSearch] = useState<string>("");
   const [teamAOpen, setTeamAOpen] = useState(false);
@@ -1407,18 +1407,22 @@ function AnalyticsContent() {
     validationHistory: unknown[];
   }
 
-  const h2hEnabled = !!(teamA && teamB && teamA !== teamB);
+  // H2H enabled when both teams are selected and they are different (composite key comparison)
+  const h2hEnabled = !!(
+    teamA && teamB &&
+    !(teamA.name === teamB.name && teamA.league === teamB.league)
+  );
 
-  // Derive league from team rankings so sub-queries use league-qualified API paths
-  const teamALeague = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA)?.league ?? '';
-  const teamBLeague = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB)?.league ?? '';
-  const teamAPath = teamALeague ? `${encodeURIComponent(teamALeague)}/${encodeURIComponent(teamA)}` : encodeURIComponent(teamA);
-  const teamBPath = teamBLeague ? `${encodeURIComponent(teamBLeague)}/${encodeURIComponent(teamB)}` : encodeURIComponent(teamB);
+  // League and path are taken directly from stored composite identity — no ambiguous name lookup
+  const teamALeague = teamA?.league ?? '';
+  const teamBLeague = teamB?.league ?? '';
+  const teamAPath = teamA ? `${encodeURIComponent(teamA.league)}/${encodeURIComponent(teamA.name)}` : '';
+  const teamBPath = teamB ? `${encodeURIComponent(teamB.league)}/${encodeURIComponent(teamB.name)}` : '';
 
   const { data: h2hData, isLoading: h2hLoading } = useQuery<H2HData>({
-    queryKey: ['/api/analytics/h2h', teamA, teamB],
+    queryKey: ['/api/analytics/h2h', teamA?.name, teamB?.name],
     queryFn: async () => {
-      const res = await fetch(`/api/analytics/h2h?teamA=${encodeURIComponent(teamA)}&teamB=${encodeURIComponent(teamB)}`, { credentials: 'include' });
+      const res = await fetch(`/api/analytics/h2h?teamA=${encodeURIComponent(teamA!.name)}&teamB=${encodeURIComponent(teamB!.name)}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to fetch H2H data');
       return res.json();
     },
@@ -1758,12 +1762,12 @@ function AnalyticsContent() {
                       data-testid="input-team-a"
                       className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
                       placeholder="Search team..."
-                      value={teamAOpen ? teamASearch : teamA}
+                      value={teamAOpen ? teamASearch : (teamA ? `${teamA.name} (${teamA.league})` : '')}
                       onChange={e => { setTeamASearch(e.target.value); setTeamAOpen(true); }}
                       onFocus={() => { setTeamASearch(''); setTeamAOpen(true); }}
                     />
                     {teamA && (
-                      <button onClick={e => { e.stopPropagation(); setTeamA(''); setTeamASearch(''); }} className="text-muted-foreground hover:text-foreground">
+                      <button onClick={e => { e.stopPropagation(); setTeamA(null); setTeamASearch(''); }} className="text-muted-foreground hover:text-foreground">
                         <X className="w-3 h-3" />
                       </button>
                     )}
@@ -1780,7 +1784,7 @@ function AnalyticsContent() {
                             key={i}
                             data-testid={`option-team-a-${i}`}
                             className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
-                            onMouseDown={e => { e.preventDefault(); setTeamA(t.teamName); setTeamASearch(''); setTeamAOpen(false); }}
+                            onMouseDown={e => { e.preventDefault(); setTeamA({ name: t.teamName, league: t.league }); setTeamASearch(''); setTeamAOpen(false); }}
                           >
                             <span>{t.teamName}</span>
                             <span className="text-muted-foreground text-[10px]">{t.league}</span>
@@ -1804,12 +1808,12 @@ function AnalyticsContent() {
                       data-testid="input-team-b"
                       className="flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted-foreground"
                       placeholder="Search team..."
-                      value={teamBOpen ? teamBSearch : teamB}
+                      value={teamBOpen ? teamBSearch : (teamB ? `${teamB.name} (${teamB.league})` : '')}
                       onChange={e => { setTeamBSearch(e.target.value); setTeamBOpen(true); }}
                       onFocus={() => { setTeamBSearch(''); setTeamBOpen(true); }}
                     />
                     {teamB && (
-                      <button onClick={e => { e.stopPropagation(); setTeamB(''); setTeamBSearch(''); }} className="text-muted-foreground hover:text-foreground">
+                      <button onClick={e => { e.stopPropagation(); setTeamB(null); setTeamBSearch(''); }} className="text-muted-foreground hover:text-foreground">
                         <X className="w-3 h-3" />
                       </button>
                     )}
@@ -1826,7 +1830,7 @@ function AnalyticsContent() {
                             key={i}
                             data-testid={`option-team-b-${i}`}
                             className="w-full text-left px-3 py-2 font-mono text-xs hover-elevate flex items-center justify-between gap-2"
-                            onMouseDown={e => { e.preventDefault(); setTeamB(t.teamName); setTeamBSearch(''); setTeamBOpen(false); }}
+                            onMouseDown={e => { e.preventDefault(); setTeamB({ name: t.teamName, league: t.league }); setTeamBSearch(''); setTeamBOpen(false); }}
                           >
                             <span>{t.teamName}</span>
                             <span className="text-muted-foreground text-[10px]">{t.league}</span>
@@ -1841,9 +1845,9 @@ function AnalyticsContent() {
               </div>
 
               {/* Deep Dive Comparison */}
-              {teamA && teamB && teamA !== teamB && (() => {
-                const teamAData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA);
-                const teamBData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB);
+              {h2hEnabled && (() => {
+                const teamAData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamA?.name && t.league === teamA?.league);
+                const teamBData = (analytics?.teamRankings ?? []).find(t => t.teamName === teamB?.name && t.league === teamB?.league);
                 if (!teamAData || !teamBData) return null;
 
                 // ── helpers ──────────────────────────────────────────────
@@ -1937,12 +1941,12 @@ function AnalyticsContent() {
                     {/* ── Team header ── */}
                     <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
                       <div className="flex-1">
-                        <Link href={`/analytics/team/${encodeURIComponent(teamAData.league)}/${encodeURIComponent(teamA)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA}</Link>
+                        <Link href={`/analytics/team/${encodeURIComponent(teamAData.league)}/${encodeURIComponent(teamA!.name)}`} className="font-mono font-bold text-sm text-team-away hover:opacity-80 transition-opacity" data-testid="h2h-team-a-name">{teamA!.name}</Link>
                         <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamAData.league}</div>
                       </div>
                       <span className="font-mono text-[10px] text-muted-foreground tracking-widest shrink-0">VS</span>
                       <div className="flex-1 text-right">
-                        <Link href={`/analytics/team/${encodeURIComponent(teamBData.league)}/${encodeURIComponent(teamB)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB}</Link>
+                        <Link href={`/analytics/team/${encodeURIComponent(teamBData.league)}/${encodeURIComponent(teamB!.name)}`} className="font-mono font-bold text-sm text-team-home hover:opacity-80 transition-opacity" data-testid="h2h-team-b-name">{teamB!.name}</Link>
                         <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">{teamBData.league}</div>
                       </div>
                     </div>
@@ -1975,7 +1979,7 @@ function AnalyticsContent() {
                             <span className="font-mono text-xs text-muted-foreground">EVENLY MATCHED</span>
                           ) : (
                             <span className={`font-mono text-xs font-bold ${eloWinner === 'A' ? 'text-team-away' : 'text-team-home'}`}>
-                              {eloWinner === 'A' ? teamA : teamB} +{eloDiff} ELO ADVANTAGE
+                              {eloWinner === 'A' ? teamA!.name : teamB!.name} +{eloDiff} ELO ADVANTAGE
                             </span>
                           )}
                         </div>
@@ -2056,12 +2060,12 @@ function AnalyticsContent() {
                                 <div key={i} className="flex items-center justify-between py-1.5 border-b border-border last:border-0 font-mono text-xs" data-testid={`h2h-row-${i}`}>
                                   <span className="text-muted-foreground w-14 shrink-0">{format(new Date(m.date), 'MMM d')}</span>
                                   <span className="flex-1 text-center">
-                                    <span className={aWon ? 'font-bold text-team-away' : 'text-muted-foreground'}>{teamA.split(' ').pop()} {m.teamAScore}</span>
+                                    <span className={aWon ? 'font-bold text-team-away' : 'text-muted-foreground'}>{teamA!.name.split(' ').pop()} {m.teamAScore}</span>
                                     <span className="text-muted-foreground"> – </span>
-                                    <span className={bWon ? 'font-bold text-team-home' : 'text-muted-foreground'}>{m.teamBScore} {teamB.split(' ').pop()}</span>
+                                    <span className={bWon ? 'font-bold text-team-home' : 'text-muted-foreground'}>{m.teamBScore} {teamB!.name.split(' ').pop()}</span>
                                   </span>
                                   <span className={`w-16 text-right shrink-0 font-bold ${aWon ? 'text-team-away' : bWon ? 'text-team-home' : 'text-muted-foreground'}`}>
-                                    {aWon ? `${teamA.split(' ').pop()} W` : bWon ? `${teamB.split(' ').pop()} W` : 'DRAW'}
+                                    {aWon ? `${teamA!.name.split(' ').pop()} W` : bWon ? `${teamB!.name.split(' ').pop()} W` : 'DRAW'}
                                   </span>
                                 </div>
                               );

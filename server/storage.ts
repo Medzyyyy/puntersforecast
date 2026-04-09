@@ -256,10 +256,10 @@ export interface IStorage {
   
   createTeamPerformanceMemory(memory: InsertTeamPerformanceMemory): Promise<TeamPerformanceMemory>;
   getTeamMemories(teamId: string, limit?: number): Promise<TeamPerformanceMemory[]>;
-  getTeamMemoriesByName(teamName: string): Promise<TeamPerformanceMemory[]>;
+  getTeamMemoriesByName(teamName: string, league?: string): Promise<TeamPerformanceMemory[]>;
   getMemoryValidationEvents(memoryId: string): Promise<MemoryValidationEvent[]>;
-  getTeamValidationEvents(teamName: string): Promise<MemoryValidationEvent[]>;
-  getTeamGradedMatches(teamName: string, limit?: number): Promise<any[]>;
+  getTeamValidationEvents(teamName: string, league?: string): Promise<MemoryValidationEvent[]>;
+  getTeamGradedMatches(teamName: string, limit?: number, league?: string): Promise<any[]>;
   incrementMemoryValidation(memoryId: string, isValidated: boolean): Promise<void>;
   incrementMemoryValidationWithContext(memoryId: string, matchId: string, isValidated: boolean, opponentTeamId: string, opponentStrengthScore: number, wasHome: boolean): Promise<void>;
   
@@ -1191,8 +1191,10 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async getTeamMemoriesByName(teamName: string): Promise<TeamPerformanceMemory[]> {
-    const team = await this.getTeamByName(teamName);
+  async getTeamMemoriesByName(teamName: string, league?: string): Promise<TeamPerformanceMemory[]> {
+    const team = league
+      ? await this.getTeamByNameAndLeague(teamName, league)
+      : await this.getTeamByName(teamName);
     if (!team) return [];
     
     const memories = await db
@@ -1218,8 +1220,10 @@ export class DatabaseStorage implements IStorage {
     return events;
   }
 
-  async getTeamValidationEvents(teamName: string): Promise<MemoryValidationEvent[]> {
-    const team = await this.getTeamByName(teamName);
+  async getTeamValidationEvents(teamName: string, league?: string): Promise<MemoryValidationEvent[]> {
+    const team = league
+      ? await this.getTeamByNameAndLeague(teamName, league)
+      : await this.getTeamByName(teamName);
     if (!team) return [];
     
     const memories = await db
@@ -1239,8 +1243,10 @@ export class DatabaseStorage implements IStorage {
     return events;
   }
 
-  async getTeamGradedMatches(teamName: string, limit: number = 20): Promise<any[]> {
-    const team = await this.getTeamByName(teamName);
+  async getTeamGradedMatches(teamName: string, limit: number = 20, league?: string): Promise<any[]> {
+    const team = league
+      ? await this.getTeamByNameAndLeague(teamName, league)
+      : await this.getTeamByName(teamName);
     if (!team) return [];
     
     const gradedMatchRecords = await db
