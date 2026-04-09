@@ -1729,6 +1729,8 @@ function buildAFLAnalyticsGuidance(
   aflAwayForm: Array<{ homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string }>,
   homeSeasonAvgs: import('./services/afltables').AFLTeamSeasonAverages | null,
   awaySeasonAvgs: import('./services/afltables').AFLTeamSeasonAverages | null,
+  homePlayerStats: import('./services/afltables').AFLPlayerSeasonAvg[],
+  awayPlayerStats: import('./services/afltables').AFLPlayerSeasonAvg[],
 ): string {
   const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
   const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
@@ -1781,6 +1783,43 @@ function buildAFLAnalyticsGuidance(
   // Venue profile
   const venueProfile = getAFLVenueProfile(match.venue);
   const homeAdv = getAFLHomeAdvantage(match.venue);
+
+  // ── Player-level impact summaries ──────────────────────────────────────────
+  // Derive key positional role summaries from season player stats
+  const buildPlayerImpactBlock = (
+    teamName: string,
+    players: import('./services/afltables').AFLPlayerSeasonAvg[]
+  ): string => {
+    if (!players || players.length === 0) return `  ${teamName}: Player stats unavailable`;
+    const minGames = 3;
+    const eligible = players.filter(p => p.gamesPlayed >= minGames);
+    // Top forward: highest avg goals (minimum 3 games played)
+    const topForward = [...eligible].sort((a, b) => b.avgGoals - a.avgGoals)[0];
+    // Top ruckman: highest avg hit-outs (rucks dominate hitouts; 8+ hitouts/game = key ruckman)
+    const topRuck = [...eligible].sort((a, b) => b.avgHitOuts - a.avgHitOuts)[0];
+    // Top midfielder: highest avg disposals (midfielders dominate disposal counts)
+    const topMid = [...eligible].sort((a, b) => b.avgDisposals - a.avgDisposals)[0];
+    const lines: string[] = [`  ${teamName} KEY PLAYERS (last 8 games avg):`];
+    if (topForward && topForward.avgGoals >= 0.5) {
+      const goalsGrade = topForward.avgGoals >= 2.5 ? 'elite' : topForward.avgGoals >= 1.5 ? 'good' : 'moderate';
+      lines.push(`    • Top forward: ${topForward.name} — ${topForward.avgGoals} goals/game (${goalsGrade} scoring threat, ${topForward.gamesPlayed} games)`);
+    }
+    if (topRuck && topRuck.avgHitOuts >= 5) {
+      const ruckGrade = topRuck.avgHitOuts >= 25 ? 'dominant ruckman' : topRuck.avgHitOuts >= 15 ? 'solid ruck presence' : 'backup ruck level';
+      lines.push(`    • Ruckman: ${topRuck.name} — ${topRuck.avgHitOuts} hit-outs/game (${ruckGrade})`);
+    }
+    if (topMid && topMid.avgDisposals >= 15) {
+      const dispGrade = topMid.avgDisposals >= 30 ? 'elite ball-winner' : topMid.avgDisposals >= 22 ? 'strong midfielder' : 'workrate midfielder';
+      lines.push(`    • Top midfielder: ${topMid.name} — ${topMid.avgDisposals} disposals/game (${dispGrade}, ${topMid.avgKicks} kicks, ${topMid.avgHandballs} handballs)`);
+    }
+    // Team disposal efficiency proxy: avg disposals per player (top 5) vs behinds
+    const top5 = eligible.slice(0, 5);
+    if (top5.length >= 3) {
+      const avgDisp = top5.reduce((s, p) => s + p.avgDisposals, 0) / top5.length;
+      lines.push(`    • Top-5 avg disposals/game: ${avgDisp.toFixed(1)} (${avgDisp >= 25 ? 'high' : avgDisp >= 20 ? 'average' : 'low'} midfield activity)`);
+    }
+    return lines.join('\n');
+  };
 
   // Analytics data extraction (Elo carries most weight)
   const homeScore = analyticsResult?.homeScore ?? null;
@@ -1933,6 +1972,13 @@ PROJECTED SCORES:
   Projected margin: ${projectedMargin} pts${projectedMargin !== 'N/A' ? ` favour ${parseFloat(projectedMargin) >= 0 ? homeTeam.name : awayTeam.name}` : ''}
   Analytics confidence: ${confidencePct != null ? `${confidencePct}%` : 'N/A'}
 
+${(homePlayerStats?.length > 0 || awayPlayerStats?.length > 0) ? `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+AFL PLAYER SEASON STATISTICS (afltables.com — last 8 games avg):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${buildPlayerImpactBlock(homeTeam.name, homePlayerStats ?? [])}
+${buildPlayerImpactBlock(awayTeam.name, awayPlayerStats ?? [])}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━` : ''}
+
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 AFL PLAYER-LEVEL IMPACT FACTORS (you MUST consider these):
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -2043,7 +2089,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -2144,6 +2190,19 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // NHL advanced stats from ESPN (GPG, GAPG, PP%, PK%, shots, save%)
     match.league === 'NHL' ? getNHLAdvancedStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NHL' ? getNHLAdvancedStats(awayTeam.name) : Promise.resolve(null),
+    // AFL: player season averages (top forward goals/game, ruckman hitouts, midfielder disposals)
+    match.league === 'AFL' ? (async () => {
+      try {
+        const { getAFLTeamPlayerSeasonStats } = await import('./services/afltables');
+        return await getAFLTeamPlayerSeasonStats(homeTeam.name, match.startTime.getFullYear(), 8);
+      } catch { return []; }
+    })() : Promise.resolve([]),
+    match.league === 'AFL' ? (async () => {
+      try {
+        const { getAFLTeamPlayerSeasonStats } = await import('./services/afltables');
+        return await getAFLTeamPlayerSeasonStats(awayTeam.name, match.startTime.getFullYear(), 8);
+      } catch { return []; }
+    })() : Promise.resolve([]),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -2666,7 +2725,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'MLB':
         return buildMLBAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, mlbHomeAdvanced, mlbAwayAdvanced);
       case 'AFL':
-        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? [], aflHomeSeasonAvgs ?? null, aflAwaySeasonAvgs ?? null);
+        return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? [], aflHomeSeasonAvgs ?? null, aflAwaySeasonAvgs ?? null, aflHomePlayerStats ?? [], aflAwayPlayerStats ?? []);
       case 'NHL':
         return buildNHLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nhlHomeAdvanced, nhlAwayAdvanced);
       default:
