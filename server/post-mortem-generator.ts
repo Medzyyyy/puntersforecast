@@ -74,7 +74,7 @@ function buildScoringProfileBlock(
   }
 
   if (pattern.scorePatternConfidence != null) {
-    block += `\n  Score prediction accuracy: ${(pattern.scorePatternConfidence * 100).toFixed(0)}%`;
+    block += `\n  Score prediction accuracy: ${pattern.scorePatternConfidence.toFixed(0)}%`;
     if (pattern.avgScoreError != null) block += `  |  Avg error: ±${fmt(pattern.avgScoreError)} pts`;
   }
 
@@ -83,7 +83,7 @@ function buildScoringProfileBlock(
   }
 
   // Rest-day splits
-  if (pattern.avgScore1DayRest != null || pattern.avgScore2_3DayRest != null) {
+  if (pattern.avgScore1DayRest != null || pattern.avgScore2_3DayRest != null || pattern.avgScore4PlusRest != null) {
     const restParts: string[] = [];
     if (pattern.avgScore1DayRest != null) restParts.push(`B2B: ${fmt(pattern.avgScore1DayRest)}`);
     if (pattern.avgScore2_3DayRest != null) restParts.push(`2-3 days: ${fmt(pattern.avgScore2_3DayRest)}`);
@@ -208,10 +208,10 @@ async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): P
     }
   } else if (league === "EPL") {
     const topHome = homePlayers
-      .sort((a, b) => ((b.goals ?? 0) + (b.shotsOnTarget ?? 0)) - ((a.goals ?? 0) + (a.shotsOnTarget ?? 0)))
+      .sort((a, b) => ((b.goals ?? 0) + (b.shots ?? 0)) - ((a.goals ?? 0) + (a.shots ?? 0)))
       .slice(0, 4);
     const topAway = awayPlayers
-      .sort((a, b) => ((b.goals ?? 0) + (b.shotsOnTarget ?? 0)) - ((a.goals ?? 0) + (a.shotsOnTarget ?? 0)))
+      .sort((a, b) => ((b.goals ?? 0) + (b.shots ?? 0)) - ((a.goals ?? 0) + (a.shots ?? 0)))
       .slice(0, 4);
 
     if (topHome.length > 0) {

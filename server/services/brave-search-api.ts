@@ -337,7 +337,7 @@ export async function searchBreakingNews(homeTeam: string, awayTeam: string, spo
 }
 
 // Search for post-game recap and analysis (for post-mortem)
-export async function searchGameRecap(homeTeam: string, awayTeam: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB', gameDate?: string): Promise<NewsArticle[]> {
+export async function searchGameRecap(homeTeam: string, awayTeam: string, sport: 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL', gameDate?: string): Promise<NewsArticle[]> {
   if (!BRAVE_SEARCH_API_KEY) {
     console.error('[BRAVE-SEARCH] API key not configured');
     return [];
