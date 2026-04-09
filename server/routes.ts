@@ -4523,29 +4523,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Box score data is only available for NBA (NHL/soccer player tracking not yet synced)
-      if (teamData.league !== 'NBA') {
+      const league = teamData.league ?? '';
+
+      // Supported leagues for player pattern analysis
+      const NBA_LEAGUES = ['NBA'];
+      const HOCKEY_LEAGUES = ['NHL'];
+      const SOCCER_LEAGUES = ['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
+      const isNBA = NBA_LEAGUES.includes(league);
+      const isHockey = HOCKEY_LEAGUES.includes(league);
+      const isSoccer = SOCCER_LEAGUES.includes(league);
+
+      if (!isNBA && !isHockey && !isSoccer) {
         return res.json({
           hasData: false,
-          league: teamData.league,
-          message: "Player patterns are only available for NBA teams",
+          league,
+          message: "Player pattern analytics not available for this sport",
           players: [],
+          sportType: 'unsupported',
         });
       }
 
-      // Limit to current NBA season: Oct 1 of current/previous year to Sep 30 next year
-      // NBA season: October through June; use a rolling 12-month window for safety
+      // Rolling 12-month window covers any full season
       const now = new Date();
       const seasonCutoff = new Date(now);
-      seasonCutoff.setMonth(seasonCutoff.getMonth() - 12); // Max 12 months back (covers a full season)
+      seasonCutoff.setMonth(seasonCutoff.getMonth() - 12);
 
-      // Fetch player game stats for this team joined with match info (current season only)
+      // Fetch player game stats for this team joined with match info
       const rawStats = await db
         .select({
           playerName: playerGameStats.playerName,
+          position: playerGameStats.position,
+          // NBA stats
           points: playerGameStats.points,
           rebounds: playerGameStats.rebounds,
           assists: playerGameStats.assists,
+          steals: playerGameStats.steals,
+          blocks: playerGameStats.blocks,
+          turnovers: playerGameStats.turnovers,
+          fieldGoalsMade: playerGameStats.fieldGoalsMade,
+          fieldGoalsAttempted: playerGameStats.fieldGoalsAttempted,
+          plusMinus: playerGameStats.plusMinus,
+          // Hockey / Soccer stats
+          goals: playerGameStats.goals,
+          shots: playerGameStats.shots,
+          shotsOnTarget: playerGameStats.shotsOnTarget,
+          saves: playerGameStats.saves,
+          // Universal
           minutes: playerGameStats.minutes,
           isStarter: playerGameStats.isStarter,
           matchId: playerGameStats.matchId,
@@ -4564,28 +4587,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (rawStats.length === 0) {
         return res.json({
           hasData: false,
-          league: teamData.league,
+          league,
           message: "No box score data available yet for this team",
           players: [],
+          sportType: isNBA ? 'nba' : isHockey ? 'hockey' : 'soccer',
         });
       }
 
+      // Define a typed row shape for callbacks to avoid implicit any in reduce/filter/map
+      type StatRow = {
+        playerName: string;
+        position: string | null;
+        points: number | null;
+        rebounds: number | null;
+        assists: number | null;
+        steals: number | null;
+        blocks: number | null;
+        turnovers: number | null;
+        fieldGoalsMade: number | null;
+        fieldGoalsAttempted: number | null;
+        plusMinus: number | null;
+        goals: number | null;
+        shots: number | null;
+        shotsOnTarget: number | null;
+        saves: number | null;
+        minutes: string | null;
+        isStarter: boolean;
+        matchId: string;
+        startTime: Date;
+        isHome: boolean;
+      };
+
       // Group stats by player
-      const playerMap = new Map<string, typeof rawStats>();
+      const playerMap = new Map<string, StatRow[]>();
       for (const row of rawStats) {
         const existing = playerMap.get(row.playerName) ?? [];
-        existing.push(row);
+        existing.push(row as StatRow);
         playerMap.set(row.playerName, existing);
       }
 
-      // Parse minutes string (e.g. "32:15" or "32") into numeric value
+      // Parse minutes string (e.g. "32:15" or "90") into numeric value
       function parseMinutes(m: string | null | undefined): number {
         if (!m) return 0;
         const parts = String(m).split(':');
         return parseInt(parts[0], 10) || 0;
       }
 
-      // Calculate variance (standard deviation)
+      // Calculate standard deviation
       function calcStdDev(values: number[]): number {
         if (values.length === 0) return 0;
         const mean = values.reduce((a, b) => a + b, 0) / values.length;
@@ -4593,16 +4641,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return Math.sqrt(variance);
       }
 
-      // Determine if a game is back-to-back by checking if the previous game for this team
-      // was the day before. We approximate by checking the sorted match dates for the team.
-      // Build a sorted list of all match dates for the team
+      // Build a sorted list of all distinct match dates for B2B detection
       const teamMatchDates = Array.from(new Set(rawStats.map(r => r.startTime.getTime())))
         .sort((a, b) => a - b)
         .map(t => new Date(t));
 
       function isBackToBack(date: Date): boolean {
         const idx = teamMatchDates.findIndex(
-          d => Math.abs(d.getTime() - date.getTime()) < 1000 * 60 * 60 // within 1 hour
+          d => Math.abs(d.getTime() - date.getTime()) < 1000 * 60 * 60
         );
         if (idx <= 0) return false;
         const prevDate = teamMatchDates[idx - 1];
@@ -4610,107 +4656,299 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return diffDays <= 1.5; // next-day game = B2B
       }
 
-      const playerPatterns = [];
+      const playerPatterns: Record<string, unknown>[] = [];
 
       for (const [playerName, games] of playerMap.entries()) {
-        // Only include players with at least 3 games of data (starters + bench contributors)
         if (games.length < 3) continue;
 
-        // Only include starters or players averaging meaningful minutes
         const avgMinAll = games.reduce((sum, g) => sum + parseMinutes(g.minutes), 0) / games.length;
         const hasStarterRecord = games.some(g => g.isStarter);
-        if (!hasStarterRecord && avgMinAll < 10) continue;
+
+        // Minimum qualification: starters or meaningful minutes (NBA: 10 min, hockey/soccer: 5 min)
+        const minThreshold = isNBA ? 10 : 5;
+        if (!hasStarterRecord && avgMinAll < minThreshold) continue;
 
         const last10 = games.slice(0, 10);
         const last5 = games.slice(0, 5);
 
-        // Season averages (all games)
-        const seasonAvgPts = games.reduce((s, g) => s + (g.points ?? 0), 0) / games.length;
-        const seasonAvgReb = games.reduce((s, g) => s + (g.rebounds ?? 0), 0) / games.length;
-        const seasonAvgAst = games.reduce((s, g) => s + (g.assists ?? 0), 0) / games.length;
-        const seasonAvgMin = games.reduce((s, g) => s + parseMinutes(g.minutes), 0) / games.length;
-
-        // Last-10 averages
-        const last10AvgPts = last10.reduce((s, g) => s + (g.points ?? 0), 0) / last10.length;
-        const last10AvgReb = last10.reduce((s, g) => s + (g.rebounds ?? 0), 0) / last10.length;
-        const last10AvgAst = last10.reduce((s, g) => s + (g.assists ?? 0), 0) / last10.length;
-        const last10AvgMin = last10.reduce((s, g) => s + parseMinutes(g.minutes), 0) / last10.length;
-
-        // Last-5 trend vs season avg (hot/cold indicator)
-        const last5AvgPts = last5.reduce((s, g) => s + (g.points ?? 0), 0) / last5.length;
-        const trendDelta = last5AvgPts - seasonAvgPts;
-
-        // Home vs away splits
         const homeGames = games.filter(g => g.isHome);
         const awayGames = games.filter(g => !g.isHome);
-        const homeAvgPts = homeGames.length > 0
-          ? homeGames.reduce((s, g) => s + (g.points ?? 0), 0) / homeGames.length
-          : null;
-        const awayAvgPts = awayGames.length > 0
-          ? awayGames.reduce((s, g) => s + (g.points ?? 0), 0) / awayGames.length
-          : null;
-
-        // Back-to-back vs rested splits (using match dates)
         const b2bGames = games.filter(g => isBackToBack(g.startTime));
         const restedGames = games.filter(g => !isBackToBack(g.startTime));
-        const b2bAvgPts = b2bGames.length > 0
-          ? b2bGames.reduce((s, g) => s + (g.points ?? 0), 0) / b2bGames.length
-          : null;
-        const restedAvgPts = restedGames.length > 0
-          ? restedGames.reduce((s, g) => s + (g.points ?? 0), 0) / restedGames.length
-          : null;
 
-        // Consistency score: lower variance = more consistent (0-100 scale)
-        // Use last-10 points std dev relative to mean; cap at reasonable range
-        const last10Points = last10.map(g => g.points ?? 0);
-        const stdDevPts = calcStdDev(last10Points);
-        const consistencyScore = Math.max(0, Math.min(100, Math.round(100 - (stdDevPts / Math.max(last10AvgPts, 1)) * 50)));
+        // ── NBA pattern ─────────────────────────────────────────────────────
+        if (isNBA) {
+          const seasonAvgPts = games.reduce((s, g) => s + (g.points ?? 0), 0) / games.length;
+          const seasonAvgReb = games.reduce((s, g) => s + (g.rebounds ?? 0), 0) / games.length;
+          const seasonAvgAst = games.reduce((s, g) => s + (g.assists ?? 0), 0) / games.length;
+          const seasonAvgMin = games.reduce((s, g) => s + parseMinutes(g.minutes), 0) / games.length;
 
-        playerPatterns.push({
-          playerName,
-          gamesAnalyzed: games.length,
-          isStarter: hasStarterRecord,
-          seasonAvg: {
-            points: parseFloat(seasonAvgPts.toFixed(1)),
-            rebounds: parseFloat(seasonAvgReb.toFixed(1)),
-            assists: parseFloat(seasonAvgAst.toFixed(1)),
-            minutes: parseFloat(seasonAvgMin.toFixed(1)),
-          },
-          last10Avg: {
-            points: parseFloat(last10AvgPts.toFixed(1)),
-            rebounds: parseFloat(last10AvgReb.toFixed(1)),
-            assists: parseFloat(last10AvgAst.toFixed(1)),
-            minutes: parseFloat(last10AvgMin.toFixed(1)),
-          },
-          last5AvgPts: parseFloat(last5AvgPts.toFixed(1)),
-          trendDelta: parseFloat(trendDelta.toFixed(1)),
-          trendLabel: trendDelta >= 3 ? 'HOT' : trendDelta <= -3 ? 'COLD' : 'NEUTRAL',
-          homeAvgPts: homeAvgPts !== null ? parseFloat(homeAvgPts.toFixed(1)) : null,
-          awayAvgPts: awayAvgPts !== null ? parseFloat(awayAvgPts.toFixed(1)) : null,
-          b2bAvgPts: b2bAvgPts !== null ? parseFloat(b2bAvgPts.toFixed(1)) : null,
-          restedAvgPts: restedAvgPts !== null ? parseFloat(restedAvgPts.toFixed(1)) : null,
-          b2bGamesCount: b2bGames.length,
-          homeGamesCount: homeGames.length,
-          awayGamesCount: awayGames.length,
-          consistencyScore,
-          stdDevPts: parseFloat(stdDevPts.toFixed(1)),
-        });
+          const last10AvgPts = last10.reduce((s, g) => s + (g.points ?? 0), 0) / last10.length;
+          const last10AvgReb = last10.reduce((s, g) => s + (g.rebounds ?? 0), 0) / last10.length;
+          const last10AvgAst = last10.reduce((s, g) => s + (g.assists ?? 0), 0) / last10.length;
+          const last10AvgMin = last10.reduce((s, g) => s + parseMinutes(g.minutes), 0) / last10.length;
+
+          const last5AvgPts = last5.reduce((s, g) => s + (g.points ?? 0), 0) / last5.length;
+          const trendDelta = last5AvgPts - seasonAvgPts;
+
+          const homeAvgPts = homeGames.length > 0 ? homeGames.reduce((s, g) => s + (g.points ?? 0), 0) / homeGames.length : null;
+          const awayAvgPts = awayGames.length > 0 ? awayGames.reduce((s, g) => s + (g.points ?? 0), 0) / awayGames.length : null;
+          const b2bAvgPts = b2bGames.length > 0 ? b2bGames.reduce((s, g) => s + (g.points ?? 0), 0) / b2bGames.length : null;
+          const restedAvgPts = restedGames.length > 0 ? restedGames.reduce((s, g) => s + (g.points ?? 0), 0) / restedGames.length : null;
+
+          const last10Points = last10.map(g => g.points ?? 0);
+          const stdDevPts = calcStdDev(last10Points);
+          const consistencyScore = Math.max(0, Math.min(100, Math.round(100 - (stdDevPts / Math.max(last10AvgPts, 1)) * 50)));
+
+          playerPatterns.push({
+            sportType: 'nba',
+            playerName,
+            gamesAnalyzed: games.length,
+            isStarter: hasStarterRecord,
+            seasonAvg: {
+              points: parseFloat(seasonAvgPts.toFixed(1)),
+              rebounds: parseFloat(seasonAvgReb.toFixed(1)),
+              assists: parseFloat(seasonAvgAst.toFixed(1)),
+              minutes: parseFloat(seasonAvgMin.toFixed(1)),
+            },
+            last10Avg: {
+              points: parseFloat(last10AvgPts.toFixed(1)),
+              rebounds: parseFloat(last10AvgReb.toFixed(1)),
+              assists: parseFloat(last10AvgAst.toFixed(1)),
+              minutes: parseFloat(last10AvgMin.toFixed(1)),
+            },
+            last5AvgPts: parseFloat(last5AvgPts.toFixed(1)),
+            trendDelta: parseFloat(trendDelta.toFixed(1)),
+            trendLabel: trendDelta >= 3 ? 'HOT' : trendDelta <= -3 ? 'COLD' : 'NEUTRAL',
+            homeAvgPts: homeAvgPts !== null ? parseFloat(homeAvgPts.toFixed(1)) : null,
+            awayAvgPts: awayAvgPts !== null ? parseFloat(awayAvgPts.toFixed(1)) : null,
+            b2bAvgPts: b2bAvgPts !== null ? parseFloat(b2bAvgPts.toFixed(1)) : null,
+            restedAvgPts: restedAvgPts !== null ? parseFloat(restedAvgPts.toFixed(1)) : null,
+            b2bGamesCount: b2bGames.length,
+            homeGamesCount: homeGames.length,
+            awayGamesCount: awayGames.length,
+            consistencyScore,
+            stdDevPts: parseFloat(stdDevPts.toFixed(1)),
+          });
+        }
+
+        // ── NHL pattern ─────────────────────────────────────────────────────
+        // NHL: goals, assists (points), shots, plusMinus as contribution metric,
+        //      saves for goalies (position === 'G' or high saves count)
+        if (isHockey) {
+          const position = games[0]?.position ?? '';
+          const isGoalie = position === 'G' || position === 'GK' ||
+            games.some(g => (g.saves ?? 0) >= 5); // heuristic: ≥5 saves = goalie
+
+          // Primary scoring: for skaters = goals+assists (points), for goalies = saves
+          const seasonAvgGoals = games.reduce((s, g) => s + (g.goals ?? 0), 0) / games.length;
+          const seasonAvgAssists = games.reduce((s, g) => s + (g.assists ?? 0), 0) / games.length;
+          const seasonAvgPoints = seasonAvgGoals + seasonAvgAssists; // hockey "points"
+          const seasonAvgShots = games.reduce((s, g) => s + (g.shots ?? 0), 0) / games.length;
+          const seasonAvgSaves = games.reduce((s, g) => s + (g.saves ?? 0), 0) / games.length;
+          const seasonAvgPlusMinus = games.reduce((s, g) => s + (g.plusMinus ?? 0), 0) / games.length;
+          const seasonAvgMin = games.reduce((s, g) => s + parseMinutes(g.minutes), 0) / games.length;
+
+          const last10AvgGoals = last10.reduce((s, g) => s + (g.goals ?? 0), 0) / last10.length;
+          const last10AvgAssists = last10.reduce((s, g) => s + (g.assists ?? 0), 0) / last10.length;
+          const last10AvgPoints = last10AvgGoals + last10AvgAssists;
+          const last10AvgShots = last10.reduce((s, g) => s + (g.shots ?? 0), 0) / last10.length;
+          const last10AvgSaves = last10.reduce((s, g) => s + (g.saves ?? 0), 0) / last10.length;
+          const last10AvgPlusMinus = last10.reduce((s, g) => s + (g.plusMinus ?? 0), 0) / last10.length;
+          const last10AvgMin = last10.reduce((s, g) => s + parseMinutes(g.minutes), 0) / last10.length;
+
+          const last5AvgPoints = last5.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / last5.length;
+          const trendDelta = parseFloat((last5AvgPoints - seasonAvgPoints).toFixed(2));
+
+          // B2B performance: goals+assists on B2B vs rested (fatigue effect in hockey)
+          const b2bAvgPts = b2bGames.length > 0
+            ? b2bGames.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / b2bGames.length : null;
+          const restedAvgPts = restedGames.length > 0
+            ? restedGames.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / restedGames.length : null;
+
+          // Home vs away points
+          const homeAvgPts = homeGames.length > 0
+            ? homeGames.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / homeGames.length : null;
+          const awayAvgPts = awayGames.length > 0
+            ? awayGames.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / awayGames.length : null;
+
+          // Shot conversion: goals / shots (shooting %)
+          const totalGoals = games.reduce((s, g) => s + (g.goals ?? 0), 0);
+          const totalShots = games.reduce((s, g) => s + (g.shots ?? 0), 0);
+          const shootingPct = totalShots > 0 ? parseFloat(((totalGoals / totalShots) * 100).toFixed(1)) : null;
+
+          // Save percentage proxy for goalies (saves / (saves + goals against))
+          // We use team match data: saves vs (goals against = opponent score)
+          // Simple proxy: saves / (saves + 1) gives a floor; real SV% needs opponent goals data
+          // Use per-game: avg_saves / (avg_saves + avg_goals_against_proxy)
+          // For now, compute: savePct = saves / (saves + (goals conceded per game))
+          // We can't derive this cleanly without opponent score here, but we can show saves/game
+          const avgSavesPerGame = seasonAvgSaves;
+
+          // Consistency: based on primary scoring (points for skaters, saves for goalies)
+          const primaryMetric = isGoalie
+            ? last10.map(g => g.saves ?? 0)
+            : last10.map(g => (g.goals ?? 0) + (g.assists ?? 0));
+          const primaryAvg = primaryMetric.reduce((a, b) => a + b, 0) / Math.max(primaryMetric.length, 1);
+          const stdDevPrimary = calcStdDev(primaryMetric);
+          const consistencyScore = Math.max(0, Math.min(100,
+            Math.round(100 - (stdDevPrimary / Math.max(primaryAvg, 0.5)) * 40)));
+
+          playerPatterns.push({
+            sportType: 'hockey',
+            playerName,
+            position,
+            isGoalie,
+            gamesAnalyzed: games.length,
+            isStarter: hasStarterRecord,
+            // Season averages
+            seasonAvgGoals: parseFloat(seasonAvgGoals.toFixed(2)),
+            seasonAvgAssists: parseFloat(seasonAvgAssists.toFixed(2)),
+            seasonAvgPoints: parseFloat(seasonAvgPoints.toFixed(2)),
+            seasonAvgShots: parseFloat(seasonAvgShots.toFixed(1)),
+            seasonAvgSaves: parseFloat(seasonAvgSaves.toFixed(1)),
+            seasonAvgPlusMinus: parseFloat(seasonAvgPlusMinus.toFixed(2)),
+            seasonAvgMin: parseFloat(seasonAvgMin.toFixed(1)),
+            // Last 10 averages
+            last10AvgGoals: parseFloat(last10AvgGoals.toFixed(2)),
+            last10AvgAssists: parseFloat(last10AvgAssists.toFixed(2)),
+            last10AvgPoints: parseFloat(last10AvgPoints.toFixed(2)),
+            last10AvgShots: parseFloat(last10AvgShots.toFixed(1)),
+            last10AvgSaves: parseFloat(last10AvgSaves.toFixed(1)),
+            last10AvgPlusMinus: parseFloat(last10AvgPlusMinus.toFixed(2)),
+            last10AvgMin: parseFloat(last10AvgMin.toFixed(1)),
+            // Trend
+            last5AvgPoints: parseFloat(last5AvgPoints.toFixed(2)),
+            trendDelta: parseFloat(trendDelta.toFixed(2)),
+            trendLabel: trendDelta >= 0.4 ? 'HOT' : trendDelta <= -0.4 ? 'COLD' : 'NEUTRAL',
+            // Splits
+            homeAvgPts: homeAvgPts !== null ? parseFloat(homeAvgPts.toFixed(2)) : null,
+            awayAvgPts: awayAvgPts !== null ? parseFloat(awayAvgPts.toFixed(2)) : null,
+            b2bAvgPts: b2bAvgPts !== null ? parseFloat(b2bAvgPts.toFixed(2)) : null,
+            restedAvgPts: restedAvgPts !== null ? parseFloat(restedAvgPts.toFixed(2)) : null,
+            b2bGamesCount: b2bGames.length,
+            homeGamesCount: homeGames.length,
+            awayGamesCount: awayGames.length,
+            // NHL-specific
+            shootingPct,
+            avgSavesPerGame: parseFloat(avgSavesPerGame.toFixed(1)),
+            consistencyScore,
+          });
+        }
+
+        // ── Soccer pattern ──────────────────────────────────────────────────
+        // Soccer: goals, assists, shots, shotsOnTarget for outfield players,
+        //         saves, cleanSheet proxy for goalkeepers
+        if (isSoccer) {
+          const position = games[0]?.position ?? '';
+          const isGoalkeeper = position === 'GK' || position === 'G' ||
+            games.some(g => (g.saves ?? 0) >= 2); // heuristic
+
+          const seasonAvgGoals = games.reduce((s, g) => s + (g.goals ?? 0), 0) / games.length;
+          const seasonAvgAssists = games.reduce((s, g) => s + (g.assists ?? 0), 0) / games.length;
+          const seasonAvgShots = games.reduce((s, g) => s + (g.shots ?? 0), 0) / games.length;
+          const seasonAvgShotsOnTarget = games.reduce((s, g) => s + (g.shotsOnTarget ?? 0), 0) / games.length;
+          const seasonAvgSaves = games.reduce((s, g) => s + (g.saves ?? 0), 0) / games.length;
+          const seasonAvgMin = games.reduce((s, g) => s + parseMinutes(g.minutes), 0) / games.length;
+
+          const last10AvgGoals = last10.reduce((s, g) => s + (g.goals ?? 0), 0) / last10.length;
+          const last10AvgAssists = last10.reduce((s, g) => s + (g.assists ?? 0), 0) / last10.length;
+          const last10AvgShots = last10.reduce((s, g) => s + (g.shots ?? 0), 0) / last10.length;
+          const last10AvgShotsOnTarget = last10.reduce((s, g) => s + (g.shotsOnTarget ?? 0), 0) / last10.length;
+          const last10AvgSaves = last10.reduce((s, g) => s + (g.saves ?? 0), 0) / last10.length;
+          const last10AvgMin = last10.reduce((s, g) => s + parseMinutes(g.minutes), 0) / last10.length;
+
+          // Goal contributions (G+A) as the primary scoring metric for outfield players
+          const last5AvgContrib = last5.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / last5.length;
+          const seasonAvgContrib = seasonAvgGoals + seasonAvgAssists;
+          const trendDelta = parseFloat((last5AvgContrib - seasonAvgContrib).toFixed(2));
+
+          // Shot accuracy: shots on target / total shots
+          const totalShots = games.reduce((s, g) => s + (g.shots ?? 0), 0);
+          const totalShotsOnTarget = games.reduce((s, g) => s + (g.shotsOnTarget ?? 0), 0);
+          const shotAccuracy = totalShots > 0 ? parseFloat(((totalShotsOnTarget / totalShots) * 100).toFixed(1)) : null;
+
+          // Conversion rate: goals / shots on target
+          const totalGoals = games.reduce((s, g) => s + (g.goals ?? 0), 0);
+          const conversionRate = totalShotsOnTarget > 0 ? parseFloat(((totalGoals / totalShotsOnTarget) * 100).toFixed(1)) : null;
+
+          // Home vs away contribution splits
+          const homeAvgContrib = homeGames.length > 0
+            ? homeGames.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / homeGames.length : null;
+          const awayAvgContrib = awayGames.length > 0
+            ? awayGames.reduce((s, g) => s + (g.goals ?? 0) + (g.assists ?? 0), 0) / awayGames.length : null;
+
+          // Consistency based on shots for outfield, saves for keepers
+          const primaryMetric = isGoalkeeper
+            ? last10.map(g => g.saves ?? 0)
+            : last10.map(g => g.shots ?? 0);
+          const primaryAvg = primaryMetric.reduce((a, b) => a + b, 0) / Math.max(primaryMetric.length, 1);
+          const stdDevPrimary = calcStdDev(primaryMetric);
+          const consistencyScore = Math.max(0, Math.min(100,
+            Math.round(100 - (stdDevPrimary / Math.max(primaryAvg, 0.5)) * 45)));
+
+          playerPatterns.push({
+            sportType: 'soccer',
+            playerName,
+            position,
+            isGoalkeeper,
+            gamesAnalyzed: games.length,
+            isStarter: hasStarterRecord,
+            // Season averages
+            seasonAvgGoals: parseFloat(seasonAvgGoals.toFixed(2)),
+            seasonAvgAssists: parseFloat(seasonAvgAssists.toFixed(2)),
+            seasonAvgContrib: parseFloat(seasonAvgContrib.toFixed(2)),
+            seasonAvgShots: parseFloat(seasonAvgShots.toFixed(1)),
+            seasonAvgShotsOnTarget: parseFloat(seasonAvgShotsOnTarget.toFixed(1)),
+            seasonAvgSaves: parseFloat(seasonAvgSaves.toFixed(1)),
+            seasonAvgMin: parseFloat(seasonAvgMin.toFixed(1)),
+            // Last 10 averages
+            last10AvgGoals: parseFloat(last10AvgGoals.toFixed(2)),
+            last10AvgAssists: parseFloat(last10AvgAssists.toFixed(2)),
+            last10AvgShots: parseFloat(last10AvgShots.toFixed(1)),
+            last10AvgShotsOnTarget: parseFloat(last10AvgShotsOnTarget.toFixed(1)),
+            last10AvgSaves: parseFloat(last10AvgSaves.toFixed(1)),
+            last10AvgMin: parseFloat(last10AvgMin.toFixed(1)),
+            // Trend
+            last5AvgContrib: parseFloat(last5AvgContrib.toFixed(2)),
+            trendDelta,
+            trendLabel: trendDelta >= 0.3 ? 'HOT' : trendDelta <= -0.3 ? 'COLD' : 'NEUTRAL',
+            // Splits
+            homeAvgContrib: homeAvgContrib !== null ? parseFloat(homeAvgContrib.toFixed(2)) : null,
+            awayAvgContrib: awayAvgContrib !== null ? parseFloat(awayAvgContrib.toFixed(2)) : null,
+            homeGamesCount: homeGames.length,
+            awayGamesCount: awayGames.length,
+            // Soccer-specific
+            shotAccuracy,
+            conversionRate,
+            consistencyScore,
+          });
+        }
       }
 
-      // Sort: starters first, then by season avg points desc
+      // Sort: starters first, then by primary scoring metric desc
       playerPatterns.sort((a, b) => {
-        if (a.isStarter !== b.isStarter) return a.isStarter ? -1 : 1;
-        return b.seasonAvg.points - a.seasonAvg.points;
+        if (a.isStarter !== b.isStarter) return (a.isStarter ? -1 : 1);
+        // Primary sort key depends on sport
+        const aPrimary = isNBA ? (a.seasonAvg as {points:number})?.points :
+          isHockey ? (a.seasonAvgPoints as number ?? 0) :
+          (a.seasonAvgContrib as number ?? 0);
+        const bPrimary = isNBA ? (b.seasonAvg as {points:number})?.points :
+          isHockey ? (b.seasonAvgPoints as number ?? 0) :
+          (b.seasonAvgContrib as number ?? 0);
+        return (bPrimary ?? 0) - (aPrimary ?? 0);
       });
 
-      // Cap to top 12 players for predictable UI density and relevance
+      // Cap to top 12 players for predictable UI density
       const topPlayers = playerPatterns.slice(0, 12);
+      const sportType = isNBA ? 'nba' : isHockey ? 'hockey' : 'soccer';
 
       res.json({
         hasData: topPlayers.length > 0,
         teamId: teamData.id,
         teamName: teamData.name,
-        league: teamData.league,
+        league,
+        sportType,
         players: topPlayers,
         message: topPlayers.length === 0 ? "No player pattern data available for this team" : undefined,
       });

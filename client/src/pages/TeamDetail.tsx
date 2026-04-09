@@ -58,7 +58,8 @@ interface PlayerImpactData {
 }
 
 
-interface PlayerPattern {
+interface NBAPlayerPattern {
+  sportType: 'nba';
   playerName: string;
   gamesAnalyzed: number;
   isStarter: boolean;
@@ -78,12 +79,83 @@ interface PlayerPattern {
   stdDevPts: number;
 }
 
+interface HockeyPlayerPattern {
+  sportType: 'hockey';
+  playerName: string;
+  position: string;
+  isGoalie: boolean;
+  gamesAnalyzed: number;
+  isStarter: boolean;
+  seasonAvgGoals: number;
+  seasonAvgAssists: number;
+  seasonAvgPoints: number;
+  seasonAvgShots: number;
+  seasonAvgSaves: number;
+  seasonAvgPlusMinus: number;
+  seasonAvgMin: number;
+  last10AvgGoals: number;
+  last10AvgAssists: number;
+  last10AvgPoints: number;
+  last10AvgShots: number;
+  last10AvgSaves: number;
+  last10AvgPlusMinus: number;
+  last10AvgMin: number;
+  last5AvgPoints: number;
+  trendDelta: number;
+  trendLabel: 'HOT' | 'COLD' | 'NEUTRAL';
+  homeAvgPts: number | null;
+  awayAvgPts: number | null;
+  b2bAvgPts: number | null;
+  restedAvgPts: number | null;
+  b2bGamesCount: number;
+  homeGamesCount: number;
+  awayGamesCount: number;
+  shootingPct: number | null;
+  avgSavesPerGame: number;
+  consistencyScore: number;
+}
+
+interface SoccerPlayerPattern {
+  sportType: 'soccer';
+  playerName: string;
+  position: string;
+  isGoalkeeper: boolean;
+  gamesAnalyzed: number;
+  isStarter: boolean;
+  seasonAvgGoals: number;
+  seasonAvgAssists: number;
+  seasonAvgContrib: number;
+  seasonAvgShots: number;
+  seasonAvgShotsOnTarget: number;
+  seasonAvgSaves: number;
+  seasonAvgMin: number;
+  last10AvgGoals: number;
+  last10AvgAssists: number;
+  last10AvgShots: number;
+  last10AvgShotsOnTarget: number;
+  last10AvgSaves: number;
+  last10AvgMin: number;
+  last5AvgContrib: number;
+  trendDelta: number;
+  trendLabel: 'HOT' | 'COLD' | 'NEUTRAL';
+  homeAvgContrib: number | null;
+  awayAvgContrib: number | null;
+  homeGamesCount: number;
+  awayGamesCount: number;
+  shotAccuracy: number | null;
+  conversionRate: number | null;
+  consistencyScore: number;
+}
+
+type PlayerPattern = NBAPlayerPattern | HockeyPlayerPattern | SoccerPlayerPattern;
+
 interface PlayerPatternsData {
   hasData: boolean;
   message?: string;
   teamId?: string;
   teamName?: string;
   league?: string;
+  sportType?: 'nba' | 'hockey' | 'soccer' | 'unsupported';
   players: PlayerPattern[];
 }
 
@@ -223,9 +295,8 @@ export default function TeamDetail() {
   const { data: teamData, isLoading, error: teamError } = useQuery<TeamDetailData>({
     queryKey: [`/api/analytics/team/${encodeURIComponent(teamName)}`],
     enabled: !!teamName,
-    retry: (failureCount, error: any) => {
-      // Don't retry on 403 (premium access required)
-      if (error?.message?.startsWith('403')) return false;
+    retry: (failureCount, error: unknown) => {
+      if (error instanceof Error && error.message.startsWith('403')) return false;
       return failureCount < 2;
     },
   });
@@ -268,7 +339,7 @@ export default function TeamDetail() {
 
   // Gate premium league teams: check before the generic "not found" since 403 means !teamData
   const isPremiumGated =
-    (teamError && (teamError as any)?.message?.startsWith('403')) ||
+    (teamError instanceof Error && teamError.message.startsWith('403')) ||
     (teamData?.team && isPremiumLeague(teamData.team.league) && !canAccessPremium);
 
   if (isPremiumGated) {
@@ -655,12 +726,21 @@ export default function TeamDetail() {
                         <StatCell compact label="PACE" value={bettingPatternsData.sportData.pace?.toFixed(0) ?? '—'} sub="POSS/GAME" />
                       </div>
                     )}
-                    {bettingPatternsData.league === 'EPL' && (
+                    {['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'].includes(bettingPatternsData.league ?? '') && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
                         <StatCell compact label="CLEAN SHEETS (H)" value={String(bettingPatternsData.sportData.cleanSheetsHome ?? '—')} sub="HOME GAMES" />
                         <StatCell compact label="CLEAN SHEETS (A)" value={String(bettingPatternsData.sportData.cleanSheetsAway ?? '—')} sub="AWAY GAMES" />
                         <StatCell compact label="BTTS RATE" value={bettingPatternsData.sportData.bttsRate != null ? `${bettingPatternsData.sportData.bttsRate}%` : '—'} sub="BOTH SCORE" />
                         <StatCell compact label="OVER 2 GOALS" value={bettingPatternsData.sportData.over2GoalsRate != null ? `${bettingPatternsData.sportData.over2GoalsRate}%` : '—'} sub="MATCH RATE" />
+                      </div>
+                    )}
+                    {bettingPatternsData.league === 'NHL' && (
+                      <div className="grid grid-cols-3 divide-x divide-border">
+                        <StatCell compact label="B2B RECORD" value={`${bettingPatternsData.sportData.b2bWins ?? 0}W-${bettingPatternsData.sportData.b2bLosses ?? 0}L`} sub="BACK-TO-BACK" />
+                        <StatCell compact label="B2B AVG GOALS" value={bettingPatternsData.sportData.b2bAvgScore?.toFixed(2) ?? '—'} sub="IN B2B GAMES" color="text-red-500" />
+                        <StatCell compact label="GOALS/GAME" value={bettingPatternsData.avgScoredHome != null && bettingPatternsData.avgScoredAway != null
+                          ? (((bettingPatternsData.avgScoredHome ?? 0) + (bettingPatternsData.avgScoredAway ?? 0)) / 2).toFixed(2)
+                          : '—'} sub="SEASON AVG" />
                       </div>
                     )}
                     {bettingPatternsData.league === 'MLB' && (
@@ -893,15 +973,19 @@ export default function TeamDetail() {
             )}
           </div>
 
-          {/* ── 04 PLAYER PATTERNS (NBA only) ────────────── */}
-          {playerPatternsData && playerPatternsData.league === 'NBA' && (
+          {/* ── 04 PLAYER PATTERNS (NBA, NHL, Soccer) ────── */}
+          {playerPatternsData && playerPatternsData.sportType !== 'unsupported' && (
             <div>
               <div className="flex items-center gap-3 mb-1">
                 <span className="font-mono text-[10px] tracking-widest text-muted-foreground">{nextNum()}</span>
                 <h2 className="font-mono font-bold text-xl">PLAYER PATTERNS</h2>
               </div>
               <p className="font-mono text-[10px] tracking-wide text-muted-foreground mb-4 ml-8">
-                Statistical tendencies from historical box scores — last 10 games, situational splits, recent form.
+                {playerPatternsData.sportType === 'nba'
+                  ? 'Statistical tendencies from historical box scores — last 10 games, situational splits, recent form.'
+                  : playerPatternsData.sportType === 'hockey'
+                  ? 'Goals, assists, shots, save% proxy, plus/minus and B2B fatigue effects from historical game data.'
+                  : 'Goal contributions, shot accuracy, conversion rates and home/away splits from historical match data.'}
               </p>
 
               {!playerPatternsData.hasData ? (
@@ -911,131 +995,312 @@ export default function TeamDetail() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   {playerPatternsData.players.map((player, idx) => {
-                    const trendColor =
-                      player.trendLabel === 'HOT' ? 'text-foreground' :
-                      player.trendLabel === 'COLD' ? 'text-muted-foreground' :
-                      'text-muted-foreground';
+                    const trendColor = player.trendLabel === 'HOT' ? 'text-foreground' : 'text-muted-foreground';
+                    const TrendIcon = player.trendLabel === 'HOT' ? Flame : player.trendLabel === 'COLD' ? Thermometer : Activity;
 
-                    const TrendIcon =
-                      player.trendLabel === 'HOT' ? Flame :
-                      player.trendLabel === 'COLD' ? Thermometer :
-                      Activity;
-
-                    const homeVsAwayDiff =
-                      player.homeAvgPts !== null && player.awayAvgPts !== null
-                        ? player.homeAvgPts - player.awayAvgPts
-                        : null;
-
-                    const b2bVsRestedDiff =
-                      player.b2bAvgPts !== null && player.restedAvgPts !== null
-                        ? player.b2bAvgPts - player.restedAvgPts
-                        : null;
-
-                    return (
-                      <div
-                        key={player.playerName}
-                        className="border border-border p-4 space-y-3"
-                        data-testid={`player-pattern-${idx}`}
-                      >
-                        <div className="flex items-start justify-between gap-2 flex-wrap">
-                          <div>
-                            <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>
-                              {player.playerName}
-                            </div>
-                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
-                              {player.isStarter ? 'STARTER' : 'BENCH'} · {player.gamesAnalyzed}G
-                            </div>
-                          </div>
-                          <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
-                            <TrendIcon className="w-3.5 h-3.5" />
-                            {player.trendLabel}
-                            {player.trendDelta !== 0 && (
-                              <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta} pts)</span>
-                            )}
-                          </div>
+                    const ConsistencyBar = ({ score }: { score: number }) => (
+                      <div>
+                        <div className="flex items-center justify-between font-mono text-xs mb-1">
+                          <span className="text-muted-foreground">CONSISTENCY</span>
+                          <span className={`font-bold ${score >= 70 ? 'text-green-500' : score >= 45 ? 'text-foreground' : 'text-red-500'}`}
+                            data-testid={`player-consistency-${idx}`}>
+                            {score}/100
+                          </span>
                         </div>
-
-                        <div>
-                          <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
-                          <div className="grid grid-cols-4 divide-x divide-border border border-border">
-                            {[
-                              { label: 'PTS', value: player.last10Avg.points },
-                              { label: 'REB', value: player.last10Avg.rebounds },
-                              { label: 'AST', value: player.last10Avg.assists },
-                              { label: 'MIN', value: player.last10Avg.minutes },
-                            ].map(stat => (
-                              <div key={stat.label} className="p-1.5 text-center">
-                                <div className="font-mono font-bold text-sm">{stat.value}</div>
-                                <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPLITS (PTS)</div>
-
-                          {player.homeAvgPts !== null && player.awayAvgPts !== null && (
-                            <div className="flex items-center justify-between font-mono text-xs">
-                              <span className="flex items-center gap-1 text-muted-foreground">
-                                <Home className="w-3 h-3" /> HOME/AWAY
-                              </span>
-                              <span className="flex items-center gap-2">
-                                <span className="font-bold">{player.homeAvgPts}</span>
-                                <span className="text-muted-foreground">/</span>
-                                <span className="font-bold">{player.awayAvgPts}</span>
-                                {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 1.5 && (
-                                  <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
-                                    ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(1)})
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          )}
-
-                          {player.b2bGamesCount >= 1 && player.restedAvgPts !== null && (
-                            <div className="flex items-center justify-between font-mono text-xs">
-                              <span className="flex items-center gap-1 text-muted-foreground">
-                                <Clock className="w-3 h-3" /> B2B/RESTED
-                              </span>
-                              <span className="flex items-center gap-2">
-                                <span className={`font-bold ${player.b2bAvgPts !== null && player.b2bAvgPts < (player.restedAvgPts ?? 0) - 2 ? 'text-red-500' : ''}`}>
-                                  {player.b2bAvgPts ?? '—'}
-                                </span>
-                                <span className="text-muted-foreground">/</span>
-                                <span className="font-bold">{player.restedAvgPts}</span>
-                                {b2bVsRestedDiff !== null && Math.abs(b2bVsRestedDiff) >= 1.5 && (
-                                  <span className={b2bVsRestedDiff > 0 ? 'text-green-500' : 'text-red-500'}>
-                                    ({b2bVsRestedDiff > 0 ? '+' : ''}{b2bVsRestedDiff.toFixed(1)})
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="flex items-center justify-between font-mono text-xs mb-1">
-                            <span className="text-muted-foreground">CONSISTENCY</span>
-                            <span className={`font-bold ${
-                              player.consistencyScore >= 70 ? 'text-green-500' :
-                              player.consistencyScore >= 45 ? 'text-foreground' : 'text-red-500'
-                            }`} data-testid={`player-consistency-${idx}`}>
-                              {player.consistencyScore}/100
-                            </span>
-                          </div>
-                          <div className="h-1 w-full bg-muted overflow-hidden">
-                            <div
-                              className={`h-full ${
-                                player.consistencyScore >= 70 ? 'bg-green-500' :
-                                player.consistencyScore >= 45 ? 'bg-foreground' : 'bg-red-500'
-                              }`}
-                              style={{ width: `${player.consistencyScore}%` }}
-                            />
-                          </div>
+                        <div className="h-1 w-full bg-muted overflow-hidden">
+                          <div className={`h-full ${score >= 70 ? 'bg-green-500' : score >= 45 ? 'bg-foreground' : 'bg-red-500'}`}
+                            style={{ width: `${score}%` }} />
                         </div>
                       </div>
                     );
+
+                    // ── NBA card ──────────────────────────────────────────
+                    if (player.sportType === 'nba') {
+                      const homeVsAwayDiff = player.homeAvgPts !== null && player.awayAvgPts !== null
+                        ? player.homeAvgPts - player.awayAvgPts : null;
+                      const b2bVsRestedDiff = player.b2bAvgPts !== null && player.restedAvgPts !== null
+                        ? player.b2bAvgPts - player.restedAvgPts : null;
+
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.isStarter ? 'STARTER' : 'BENCH'} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta} pts)</span>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                            <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                              {[
+                                { label: 'PTS', value: player.last10Avg.points },
+                                { label: 'REB', value: player.last10Avg.rebounds },
+                                { label: 'AST', value: player.last10Avg.assists },
+                                { label: 'MIN', value: player.last10Avg.minutes },
+                              ].map(stat => (
+                                <div key={stat.label} className="p-1.5 text-center">
+                                  <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                  <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPLITS (PTS)</div>
+                            {player.homeAvgPts !== null && player.awayAvgPts !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HOME/AWAY</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgPts}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgPts}</span>
+                                  {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 1.5 && (
+                                    <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(1)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                            {player.b2bGamesCount >= 1 && player.restedAvgPts !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Clock className="w-3 h-3" /> B2B/RESTED</span>
+                                <span className="flex items-center gap-2">
+                                  <span className={`font-bold ${player.b2bAvgPts !== null && player.b2bAvgPts < (player.restedAvgPts ?? 0) - 2 ? 'text-red-500' : ''}`}>
+                                    {player.b2bAvgPts ?? '—'}
+                                  </span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.restedAvgPts}</span>
+                                  {b2bVsRestedDiff !== null && Math.abs(b2bVsRestedDiff) >= 1.5 && (
+                                    <span className={b2bVsRestedDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({b2bVsRestedDiff > 0 ? '+' : ''}{b2bVsRestedDiff.toFixed(1)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    // ── NHL card ──────────────────────────────────────────
+                    if (player.sportType === 'hockey') {
+                      const homeVsAwayDiff = player.homeAvgPts !== null && player.awayAvgPts !== null
+                        ? player.homeAvgPts - player.awayAvgPts : null;
+                      const b2bVsRestedDiff = player.b2bAvgPts !== null && player.restedAvgPts !== null
+                        ? player.b2bAvgPts - player.restedAvgPts : null;
+
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.isGoalie ? 'GOALIE' : player.position || (player.isStarter ? 'STARTER' : 'BENCH')} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta} pts)</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {player.isGoalie ? (
+                            <div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                              <div className="grid grid-cols-3 divide-x divide-border border border-border">
+                                {[
+                                  { label: 'SV/G', value: player.last10AvgSaves.toFixed(1) },
+                                  { label: '+/-', value: player.last10AvgPlusMinus > 0 ? `+${player.last10AvgPlusMinus.toFixed(1)}` : player.last10AvgPlusMinus.toFixed(1) },
+                                  { label: 'MIN', value: player.last10AvgMin.toFixed(0) },
+                                ].map(stat => (
+                                  <div key={stat.label} className="p-1.5 text-center">
+                                    <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                    <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="mt-2 font-mono text-[10px] text-muted-foreground">
+                                Season avg: <span className="text-foreground font-bold">{player.seasonAvgSaves.toFixed(1)}</span> saves/game
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                              <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                                {[
+                                  { label: 'G', value: player.last10AvgGoals.toFixed(2) },
+                                  { label: 'A', value: player.last10AvgAssists.toFixed(2) },
+                                  { label: 'SOG', value: player.last10AvgShots.toFixed(1) },
+                                  { label: '+/-', value: player.last10AvgPlusMinus > 0 ? `+${player.last10AvgPlusMinus.toFixed(1)}` : player.last10AvgPlusMinus.toFixed(1) },
+                                ].map(stat => (
+                                  <div key={stat.label} className="p-1.5 text-center">
+                                    <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                    <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5">
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                              {player.isGoalie ? 'GOALIE SPLITS' : 'SKATER SPLITS (PTS)'}
+                            </div>
+                            {player.homeAvgPts !== null && player.awayAvgPts !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HOME/AWAY</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgPts}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgPts}</span>
+                                  {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 0.3 && (
+                                    <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(2)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                            {player.b2bGamesCount >= 1 && player.restedAvgPts !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Clock className="w-3 h-3" /> B2B/RESTED</span>
+                                <span className="flex items-center gap-2">
+                                  <span className={`font-bold ${player.b2bAvgPts !== null && b2bVsRestedDiff !== null && b2bVsRestedDiff < -0.3 ? 'text-red-500' : ''}`}>
+                                    {player.b2bAvgPts ?? '—'}
+                                  </span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.restedAvgPts}</span>
+                                  {b2bVsRestedDiff !== null && Math.abs(b2bVsRestedDiff) >= 0.3 && (
+                                    <span className={b2bVsRestedDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({b2bVsRestedDiff > 0 ? '+' : ''}{b2bVsRestedDiff.toFixed(2)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                            {!player.isGoalie && player.shootingPct !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Target className="w-3 h-3" /> SHOOT%</span>
+                                <span className="font-bold">{player.shootingPct}%</span>
+                              </div>
+                            )}
+                          </div>
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    // ── Soccer card ───────────────────────────────────────
+                    if (player.sportType === 'soccer') {
+                      const homeVsAwayDiff = player.homeAvgContrib !== null && player.awayAvgContrib !== null
+                        ? player.homeAvgContrib - player.awayAvgContrib : null;
+
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.isGoalkeeper ? 'GOALKEEPER' : player.position || (player.isStarter ? 'STARTER' : 'BENCH')} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta})</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {player.isGoalkeeper ? (
+                            <div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                              <div className="grid grid-cols-3 divide-x divide-border border border-border">
+                                {[
+                                  { label: 'SV/G', value: player.last10AvgSaves.toFixed(1) },
+                                  { label: 'MIN', value: player.last10AvgMin.toFixed(0) },
+                                  { label: 'SEA SV', value: player.seasonAvgSaves.toFixed(1) },
+                                ].map(stat => (
+                                  <div key={stat.label} className="p-1.5 text-center">
+                                    <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                    <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                              <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                                {[
+                                  { label: 'G', value: player.last10AvgGoals.toFixed(2) },
+                                  { label: 'A', value: player.last10AvgAssists.toFixed(2) },
+                                  { label: 'SH', value: player.last10AvgShots.toFixed(1) },
+                                  { label: 'SOT', value: player.last10AvgShotsOnTarget.toFixed(1) },
+                                ].map(stat => (
+                                  <div key={stat.label} className="p-1.5 text-center">
+                                    <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                    <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5">
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                              {player.isGoalkeeper ? 'KEEPER SPLITS' : 'CONTRIB SPLITS (G+A)'}
+                            </div>
+                            {player.homeAvgContrib !== null && player.awayAvgContrib !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HOME/AWAY</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgContrib}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgContrib}</span>
+                                  {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 0.2 && (
+                                    <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(2)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                            {!player.isGoalkeeper && player.shotAccuracy !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><BarChart2 className="w-3 h-3" /> SHOT ACC</span>
+                                <span className="font-bold">{player.shotAccuracy}%</span>
+                              </div>
+                            )}
+                            {!player.isGoalkeeper && player.conversionRate !== null && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Percent className="w-3 h-3" /> CONV RATE</span>
+                                <span className="font-bold">{player.conversionRate}%</span>
+                              </div>
+                            )}
+                          </div>
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    return null;
                   })}
                 </div>
               )}
