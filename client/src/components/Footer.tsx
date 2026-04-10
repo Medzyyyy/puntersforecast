@@ -37,14 +37,6 @@ export function Footer() {
               Whitepaper
             </Link>
             <Separator orientation="vertical" className="h-4" />
-            <Link 
-              href="/developer" 
-              className="text-muted-foreground hover:text-foreground transition-colors"
-              data-testid="link-developer-api"
-            >
-              API
-            </Link>
-            <Separator orientation="vertical" className="h-4" />
             <a 
               href="mailto:admin@puntersforecast.com" 
               className="text-muted-foreground hover:text-foreground transition-colors"

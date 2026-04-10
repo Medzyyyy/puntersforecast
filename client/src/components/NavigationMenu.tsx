@@ -16,7 +16,6 @@ const navItems = [
   { href: "/chats", label: "Match Chats", icon: MessageSquare, testId: "link-chats" },
   { href: "/community", label: "Bulletin", icon: Lightbulb, testId: "link-community-board" },
   { href: "/play", label: "Arcade", icon: Gamepad2, testId: "link-arcade" },
-  { href: "/developer", label: "API", icon: Code2, testId: "link-developer-api" },
 ];
 
 interface NavigationMenuProps {
@@ -25,7 +24,7 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const { showLoginModal } = useAuthModal();
 
   const { data: matchChats = [] } = useQuery<any[]>({
@@ -83,6 +82,23 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           </Link>
         );
       })}
+
+      {isAdmin && (
+        <Link href="/developer">
+          <Button
+            variant="ghost"
+            className={cn(
+              "w-full justify-start gap-3 hover-elevate active-elevate-2",
+              location === "/developer" && "bg-accent"
+            )}
+            onClick={onNavigate}
+            data-testid="link-developer-api"
+          >
+            <Code2 className="h-5 w-5" />
+            <span>API</span>
+          </Button>
+        </Link>
+      )}
 
     </nav>
   );

@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CodeBlock } from "@/components/CodeBlock";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { useAuth } from "@/hooks/useAuth";
+import NotFound from "@/pages/not-found";
 
 const QUICKSTART_CURL = `curl https://puntersforecast.com/v1/nba/probabilities \\
   -H "x-api-key: FREE_KEY"`;
@@ -240,11 +242,15 @@ function EndpointCard({
 }
 
 export default function Developer() {
+  const { isAdmin } = useAuth();
+
   usePageMeta(
     "PuntersForecast Developer API — Sports Betting Intelligence",
     "Access model probabilities and value-bet edges for NBA and more via the PuntersForecast REST API. Free and Pro tiers available.",
     "/developer"
   );
+
+  if (!isAdmin) return <NotFound />;
 
   function scrollTo(id: string) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -257,15 +263,35 @@ export default function Developer() {
         <div className="max-w-5xl mx-auto px-4 py-20 md:py-28">
           <div className="mb-4">
             <span className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
-              REST API
+              REST API · ADMIN PREVIEW
             </span>
           </div>
           <h1 className="text-4xl md:text-5xl font-mono font-bold tracking-tight mb-4">
             PuntersForecast API
           </h1>
-          <p className="text-lg md:text-xl text-muted-foreground mb-8 max-w-2xl">
+          <p className="text-lg md:text-xl text-muted-foreground mb-6 max-w-2xl">
             Model probabilities. Value-bet edges. Multi-sport. Pure intelligence.
           </p>
+
+          {/* Who is this for + what it provides */}
+          <div className="bg-muted/40 border border-border rounded-md p-5 mb-8 max-w-2xl space-y-3">
+            <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold">WHO IS THIS FOR</p>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              The PuntersForecast API is built for <span className="text-foreground font-medium">developers, quants, and betting data platforms</span> who want to plug pre-built predictive intelligence directly into their own apps, models, or dashboards — without running their own sports models.
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              It is ideal for <span className="text-foreground font-medium">sports betting apps</span> that want to surface model-backed game probabilities, <span className="text-foreground font-medium">trading bots</span> that need real-time edge signals, and <span className="text-foreground font-medium">research tools</span> tracking historical prediction accuracy across leagues.
+            </p>
+            <div className="border-t border-border pt-3">
+              <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold mb-2">WHAT THE API PROVIDES</p>
+              <ul className="text-sm text-muted-foreground space-y-1">
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Win probability for every upcoming game, driven by our multi-factor ML model</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges: markets where our model disagrees with the odds you supply</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Historical results and prediction accuracy for back-testing and calibration</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> No odds data bundled — you bring your own lines, we provide the intelligence</li>
+              </ul>
+            </div>
+          </div>
           <div className="flex flex-wrap gap-3 mb-10">
             <Button
               onClick={() => scrollTo("pricing")}
