@@ -494,6 +494,19 @@ export default function Settings() {
             </Link>
           </div>
 
+          {/* Whitepaper */}
+          <div className="px-4 py-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="font-mono text-sm font-medium">Technical Whitepaper</p>
+              <p className="font-mono text-[10px] text-muted-foreground mt-0.5">How The Machine works — methodology, ML pipeline, and data</p>
+            </div>
+            <Link href="/whitepaper">
+              <Button variant="outline" size="sm" className="font-mono shrink-0" data-testid="button-whitepaper">
+                <ExternalLink className="h-3.5 w-3.5 mr-1.5" />View
+              </Button>
+            </Link>
+          </div>
+
           {/* Delete account */}
           <div className="px-4 py-4 flex items-center justify-between gap-4">
             <div>
