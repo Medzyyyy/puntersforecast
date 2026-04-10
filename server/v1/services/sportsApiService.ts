@@ -1,6 +1,6 @@
 import { db } from '../../db';
-import { matches, predictions, spreadPredictions, teams, teamEloDaily } from '@shared/schema';
-import { eq, and, inArray, desc, sql } from 'drizzle-orm';
+import { matches, predictions, spreadPredictions, teams, teamEloDaily, teamBettingPatterns, propTips } from '@shared/schema';
+import { eq, and, inArray, desc, sql, isNull, gte } from 'drizzle-orm';
 import { SportConfig } from '../config/sports';
 import { getCache, getStaleEntry, setCache, CACHE_TTL, STALE_MODE } from '../utils/cache';
 import { calculateEdge, confidenceRating, removeVig } from '../utils/odds';
@@ -133,6 +133,16 @@ async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
   }));
 }
 
+function safeParseJsonArray(raw: string | null | undefined): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function probabilitiesViaSpread(
   sport: SportConfig,
   games: GameRow[]
@@ -144,6 +154,10 @@ async function probabilitiesViaSpread(
       matchId: spreadPredictions.matchId,
       predictedHomeScore: spreadPredictions.predictedHomeScore,
       predictedAwayScore: spreadPredictions.predictedAwayScore,
+      predictedSpread: spreadPredictions.predictedSpread,
+      predictedTotal: spreadPredictions.predictedTotal,
+      spreadConfidence: spreadPredictions.spreadConfidence,
+      keyFactors: spreadPredictions.keyFactors,
       modelVersion: spreadPredictions.modelVersion,
       createdAt: spreadPredictions.createdAt,
     })
@@ -173,6 +187,12 @@ async function probabilitiesViaSpread(
       away_team: game.awayTeam,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
+      projected_home_score: spread.predictedHomeScore ?? null,
+      projected_away_score: spread.predictedAwayScore ?? null,
+      predicted_spread: spread.predictedSpread ?? null,
+      predicted_total: spread.predictedTotal ?? null,
+      spread_confidence: spread.spreadConfidence ?? null,
+      key_factors: safeParseJsonArray(spread.keyFactors),
       model_source: `spread_prediction_v${rowVersion}`,
       generated_at: spread.createdAt instanceof Date
         ? spread.createdAt.toISOString()
@@ -241,6 +261,12 @@ async function probabilitiesViaConfidence(
       away_team: game.awayTeam,
       home_team_prob: homeProb,
       away_team_prob: awayProb,
+      projected_home_score: null,
+      projected_away_score: null,
+      predicted_spread: null,
+      predicted_total: null,
+      spread_confidence: null,
+      key_factors: null,
       model_source: 'confidence_pct',
       generated_at: pred.analysisAt instanceof Date
         ? pred.analysisAt.toISOString()
@@ -293,6 +319,12 @@ async function probabilitiesViaElo(
       away_team: game.awayTeam,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
+      projected_home_score: null,
+      projected_away_score: null,
+      predicted_spread: null,
+      predicted_total: null,
+      spread_confidence: null,
+      key_factors: null,
       model_source: 'elo',
       generated_at: new Date().toISOString(),
       cached: false,
@@ -623,6 +655,257 @@ export async function getHistoricalResults(
     throw new DataUnavailableError();
   }
 }
+
+// ─── Team Patterns ────────────────────────────────────────────────────────────
+
+interface TeamPatternData {
+  ats_record: { wins: number; losses: number; pushes: number; win_pct: number | null };
+  last_10_results: string[] | null;
+  last_10_scored: number[] | null;
+  score_pattern_confidence: number | null;
+  avg_score_error: number | null;
+  rest_splits: {
+    one_day: number | null;
+    two_three_day: number | null;
+    four_plus: number | null;
+  };
+  elo_splits: {
+    vs_elite: number | null;
+    vs_strong: number | null;
+    vs_average: number | null;
+    vs_weak: number | null;
+  };
+  injury_splits: {
+    full_roster: number | null;
+    key_player_out: number | null;
+  };
+}
+
+export interface PatternResult {
+  matchId: string;
+  game: string;
+  home_team: string;
+  away_team: string;
+  commence_time: string;
+  home_team_patterns: TeamPatternData | null;
+  away_team_patterns: TeamPatternData | null;
+  model_source: string;
+  generated_at: string;
+}
+
+function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): TeamPatternData {
+  const totalAts = row.atsWins + row.atsLosses;
+  return {
+    ats_record: {
+      wins: row.atsWins,
+      losses: row.atsLosses,
+      pushes: row.atsPushes,
+      win_pct: totalAts > 0 ? round3(row.atsWins / totalAts) : null,
+    },
+    last_10_results: row.last10Results ?? null,
+    last_10_scored: row.last10Scored ?? null,
+    score_pattern_confidence: row.scorePatternConfidence ?? null,
+    avg_score_error: row.avgScoreError ?? null,
+    rest_splits: {
+      one_day: row.avgScore1DayRest ?? null,
+      two_three_day: row.avgScore2_3DayRest ?? null,
+      four_plus: row.avgScore4PlusRest ?? null,
+    },
+    elo_splits: {
+      vs_elite: row.avgScoreVsElite ?? null,
+      vs_strong: row.avgScoreVsStrong ?? null,
+      vs_average: row.avgScoreVsAverage ?? null,
+      vs_weak: row.avgScoreVsWeak ?? null,
+    },
+    injury_splits: {
+      full_roster: row.avgScoreFullRoster ?? null,
+      key_player_out: row.avgScoreKeyOut ?? null,
+    },
+  };
+}
+
+export async function getTeamPatterns(
+  sport: SportConfig
+): Promise<PatternResult[] | StaleResponse<PatternResult>> {
+  const cacheKey = `${sport.id}:patterns`;
+
+  if (STALE_MODE) {
+    const stale = getStaleEntry<PatternResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
+  }
+
+  const cached = getCache<PatternResult[]>(cacheKey);
+  if (cached) return cached.data.map(r => ({ ...r }));
+
+  let games: GameRow[];
+  try {
+    games = await getTodaysGames(sport);
+  } catch (err: unknown) {
+    logApiError('patterns', sport.slug, errorMessage(err));
+    const stale = getStaleEntry<PatternResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
+  }
+
+  if (games.length === 0) {
+    setCache(cacheKey, [], CACHE_TTL.PATTERNS);
+    return [];
+  }
+
+  const allTeamIds = [...new Set([...games.map(g => g.homeTeamId), ...games.map(g => g.awayTeamId)])];
+
+  let patternRows: (typeof teamBettingPatterns.$inferSelect)[];
+  try {
+    patternRows = await db
+      .select()
+      .from(teamBettingPatterns)
+      .where(inArray(teamBettingPatterns.teamId, allTeamIds));
+  } catch (err: unknown) {
+    logApiError('patterns', sport.slug, errorMessage(err));
+    throw new DataUnavailableError();
+  }
+
+  const patternMap = new Map<string, typeof teamBettingPatterns.$inferSelect>();
+  for (const row of patternRows) {
+    patternMap.set(row.teamId, row);
+  }
+
+  const now = new Date().toISOString();
+  const results: PatternResult[] = games.map(game => {
+    const homePattern = patternMap.get(game.homeTeamId);
+    const awayPattern = patternMap.get(game.awayTeamId);
+    return {
+      matchId: game.matchId,
+      game: `${game.homeTeam} vs ${game.awayTeam}`,
+      home_team: game.homeTeam,
+      away_team: game.awayTeam,
+      commence_time: game.commenceTime,
+      home_team_patterns: homePattern ? buildTeamPatternData(homePattern) : null,
+      away_team_patterns: awayPattern ? buildTeamPatternData(awayPattern) : null,
+      model_source: MODEL_VERSION,
+      generated_at: now,
+    };
+  });
+
+  setCache(cacheKey, results, CACHE_TTL.PATTERNS);
+  return results;
+}
+
+// ─── Player Props ──────────────────────────────────────────────────────────────
+
+export interface PlayerPropEntry {
+  player_name: string;
+  market: string;
+  line: number;
+  pick: string;
+  confidence: number;
+  recent_avg: number | null;
+  rationale: string;
+}
+
+export interface PlayerPropResult {
+  matchId: string;
+  game: string;
+  home_team: string;
+  away_team: string;
+  commence_time: string;
+  props: PlayerPropEntry[];
+}
+
+export async function getPlayerProps(
+  sport: SportConfig
+): Promise<PlayerPropResult[] | StaleResponse<PlayerPropResult>> {
+  const cacheKey = `${sport.id}:player-props`;
+
+  if (STALE_MODE) {
+    const stale = getStaleEntry<PlayerPropResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
+  }
+
+  const cached = getCache<PlayerPropResult[]>(cacheKey);
+  if (cached) return cached.data.map(r => ({ ...r }));
+
+  let games: GameRow[];
+  try {
+    games = await getTodaysGames(sport);
+  } catch (err: unknown) {
+    logApiError('player-props', sport.slug, errorMessage(err));
+    const stale = getStaleEntry<PlayerPropResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
+  }
+
+  if (games.length === 0) {
+    setCache(cacheKey, [], CACHE_TTL.PLAYER_PROPS);
+    return [];
+  }
+
+  const matchIds = games.map(g => g.matchId);
+
+  let tipRows: (typeof propTips.$inferSelect)[];
+  try {
+    tipRows = await db
+      .select()
+      .from(propTips)
+      .where(
+        and(
+          inArray(propTips.matchId, matchIds),
+          isNull(propTips.result),
+          gte(propTips.confidence, 55)
+        )
+      )
+      .orderBy(desc(propTips.confidence));
+  } catch (err: unknown) {
+    logApiError('player-props', sport.slug, errorMessage(err));
+    throw new DataUnavailableError();
+  }
+
+  const gameMap = new Map(games.map(g => [g.matchId, g]));
+  const propsByMatch = new Map<string, PlayerPropEntry[]>();
+
+  for (const tip of tipRows) {
+    const existing = propsByMatch.get(tip.matchId) ?? [];
+    existing.push({
+      player_name: tip.playerName,
+      market: tip.market,
+      line: tip.line,
+      pick: tip.pick,
+      confidence: tip.confidence,
+      recent_avg: tip.playerRecentAvg ?? null,
+      rationale: tip.rationale,
+    });
+    propsByMatch.set(tip.matchId, existing);
+  }
+
+  const results: PlayerPropResult[] = [];
+  for (const [matchId, props] of propsByMatch) {
+    const game = gameMap.get(matchId);
+    if (!game) continue;
+    results.push({
+      matchId,
+      game: `${game.homeTeam} vs ${game.awayTeam}`,
+      home_team: game.homeTeam,
+      away_team: game.awayTeam,
+      commence_time: game.commenceTime,
+      props,
+    });
+  }
+
+  setCache(cacheKey, results, CACHE_TTL.PLAYER_PROPS);
+  return results;
+}
+
+// ─── Health Stats ──────────────────────────────────────────────────────────────
 
 export async function getSportHealthStats(sport: SportConfig): Promise<{
   predictions_today: number;

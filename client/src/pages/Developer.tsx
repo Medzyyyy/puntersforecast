@@ -45,22 +45,87 @@ const PROBS_RESPONSE = `[
     "away_team": "Golden State Warriors",
     "home_team_prob": 0.614,
     "away_team_prob": 0.386,
-    "model_source": "spread_prediction_v1.7",
-    "generated_at": "2026-04-10T18:00:00Z"
-  },
-  {
-    "game": "Boston Celtics vs Miami Heat",
-    "home_team": "Boston Celtics",
-    "away_team": "Miami Heat",
-    "home_team_prob": 0.703,
-    "away_team_prob": 0.297,
+    "projected_home_score": 114.2,
+    "projected_away_score": 108.7,
+    "predicted_spread": -5.5,
+    "predicted_total": 222.9,
+    "spread_confidence": 71,
+    "key_factors": [
+      "Anthony Davis back from rest — strong recent pattern",
+      "GSW 3-7 ATS on 1-day rest"
+    ],
     "model_source": "spread_prediction_v1.7",
     "generated_at": "2026-04-10T18:00:00Z"
   }
 ]`;
 
-const VALUEBETS_REQUEST = `GET /v1/nba/value-bets
+const PATTERNS_REQUEST = `GET /v1/nba/patterns
+x-api-key: FREE_KEY`;
+
+const PATTERNS_RESPONSE = `[
+  {
+    "game": "Los Angeles Lakers vs Golden State Warriors",
+    "home_team": "Los Angeles Lakers",
+    "away_team": "Golden State Warriors",
+    "commence_time": "2026-04-10T23:00:00Z",
+    "home_team_patterns": {
+      "ats_record": { "wins": 28, "losses": 19, "pushes": 1, "win_pct": 0.596 },
+      "last_10_results": ["W","W","L","W","W","L","W","W","L","W"],
+      "last_10_scored": [118,104,99,121,115,108,122,109,97,119],
+      "score_pattern_confidence": 74,
+      "rest_splits": { "one_day": 108.3, "two_three_day": 115.1, "four_plus": 118.7 },
+      "elo_splits": { "vs_elite": 109.2, "vs_strong": 114.8, "vs_average": 118.4, "vs_weak": 122.1 },
+      "injury_splits": { "full_roster": 117.3, "key_player_out": 105.8 }
+    },
+    "away_team_patterns": { "..." : "..." },
+    "model_source": "v1.7"
+  }
+]`;
+
+const PLAYERPROPS_REQUEST = `GET /v1/nba/player-props
 x-api-key: PRO_KEY`;
+
+const PLAYERPROPS_RESPONSE = `[
+  {
+    "game": "Los Angeles Lakers vs Golden State Warriors",
+    "home_team": "Los Angeles Lakers",
+    "away_team": "Golden State Warriors",
+    "commence_time": "2026-04-10T23:00:00Z",
+    "props": [
+      {
+        "player_name": "LeBron James",
+        "market": "points",
+        "line": 24.5,
+        "pick": "OVER",
+        "confidence": 73,
+        "recent_avg": 27.8,
+        "rationale": "Averaging +18% at home vs elite defenses in last 8 games"
+      },
+      {
+        "player_name": "Stephen Curry",
+        "market": "threes",
+        "line": 4.5,
+        "pick": "UNDER",
+        "confidence": 67,
+        "recent_avg": 3.9,
+        "rationale": "Back-to-back decline — averaging 3.4 threes on 1-day rest"
+      }
+    ]
+  }
+]`;
+
+const VALUEBETS_POST_REQUEST = `POST /v1/nba/value-bets
+x-api-key: PRO_KEY
+Content-Type: application/json
+
+[
+  {
+    "home_team": "Los Angeles Lakers",
+    "away_team": "Golden State Warriors",
+    "home_decimal_odds": 1.85,
+    "away_decimal_odds": 2.10
+  }
+]`;
 
 const VALUEBETS_RESPONSE = `[
   {
@@ -246,7 +311,7 @@ export default function Developer() {
 
   usePageMeta(
     "PuntersForecast Developer API — Sports Betting Intelligence",
-    "Access model probabilities and value-bet edges for NBA and more via the PuntersForecast REST API. Free and Pro tiers available.",
+    "Access validated team patterns, player prop intelligence, and pattern-driven score projections for NBA and more via the PuntersForecast REST API. Free and Pro tiers available.",
     "/developer"
   );
 
@@ -270,7 +335,7 @@ export default function Developer() {
             PuntersForecast API
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground mb-6 max-w-2xl">
-            Model probabilities. Value-bet edges. Multi-sport. Pure intelligence.
+            Validated team patterns. Player prop intelligence. Pattern-driven projections. Multi-sport.
           </p>
 
           {/* Who is this for + what it provides */}
@@ -280,15 +345,16 @@ export default function Developer() {
               The PuntersForecast API is built for <span className="text-foreground font-medium">developers, quants, and betting data platforms</span> who want to plug pre-built predictive intelligence directly into their own apps, models, or dashboards — without running their own sports models.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              It is ideal for <span className="text-foreground font-medium">sports betting apps</span> that want to surface model-backed game probabilities, <span className="text-foreground font-medium">trading bots</span> that need real-time edge signals, and <span className="text-foreground font-medium">research tools</span> tracking historical prediction accuracy across leagues.
+              It is ideal for <span className="text-foreground font-medium">sports betting apps</span> that want validated team and player patterns, <span className="text-foreground font-medium">trading bots</span> that need pattern-driven projected lines, and <span className="text-foreground font-medium">research tools</span> tracking historical prediction accuracy across leagues.
             </p>
             <div className="border-t border-border pt-3">
               <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold mb-2">WHAT THE API PROVIDES</p>
               <ul className="text-sm text-muted-foreground space-y-1">
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Win probability for every upcoming game, driven by our multi-factor ML model</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges: markets where our model disagrees with the odds you supply</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Historical results and prediction accuracy for back-testing and calibration</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> No odds data bundled — you bring your own lines, we provide the intelligence</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Pattern-driven score projections — projected home &amp; away scores, predicted spread, and O/U line for every game</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Team betting patterns — ATS records, rest-day splits, opponent-strength splits, and last-10 scoring trends validated against real results</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Player prop intelligence (Pro) — validated OVER/UNDER projections per player with confidence and recent-form context</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges (Pro) — POST your bookmaker's decimal odds; we return edge % where our projected lines disagree with the market</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Historical accuracy — back-test and calibrate against our full graded prediction record</li>
               </ul>
             </div>
           </div>
@@ -373,6 +439,8 @@ export default function Developer() {
               </p>
               <p className="text-sm text-muted-foreground">
                 <span className="font-mono text-foreground">probabilities</span>,{" "}
+                <span className="font-mono text-foreground">patterns</span>,{" "}
+                <span className="font-mono text-foreground">player-props</span>,{" "}
                 <span className="font-mono text-foreground">value-bets</span>,{" "}
                 <span className="font-mono text-foreground">historical</span>
               </p>
@@ -406,7 +474,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/probabilities"
-              description="Model win probabilities for today's games, derived from our ML engine."
+              description="Pattern-driven score projections and win probabilities for today's games. Includes projected home/away scores, predicted spread, O/U line, confidence level, and key factors."
               tier="FREE + PRO"
               requestCode={PROBS_REQUEST}
               responseCode={PROBS_RESPONSE}
@@ -414,18 +482,36 @@ export default function Developer() {
             />
             <EndpointCard
               method="GET"
-              path="/v1/{sport}/value-bets"
-              description="Value bets where our model disagrees with the market. Supply your own odds for full edge calculation, or use standalone for model-confidence signals."
+              path="/v1/{sport}/patterns"
+              description="Team betting pattern intelligence for today's matchups — ATS records, rest-day scoring splits, opponent-strength splits, and last-10 form data validated against historical results."
+              tier="FREE + PRO"
+              requestCode={PATTERNS_REQUEST}
+              responseCode={PATTERNS_RESPONSE}
+              endpointKey="patterns"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/player-props"
+              description="Player prop projections validated against recent form and historical splits. Returns OVER/UNDER picks with confidence scores and rationale for targeted markets."
               tier="PRO ONLY"
-              note="Optionally POST your own decimal odds array in the request body for external odds processing."
-              requestCode={VALUEBETS_REQUEST}
+              requestCode={PLAYERPROPS_REQUEST}
+              responseCode={PLAYERPROPS_RESPONSE}
+              endpointKey="player-props"
+            />
+            <EndpointCard
+              method="POST"
+              path="/v1/{sport}/value-bets"
+              description="POST your bookmaker's decimal odds to get value-bet edges. We compare our projected probabilities against the implied odds you supply and surface markets where the model has an edge."
+              tier="PRO ONLY"
+              note="Bring your own odds — POST decimal odds per game to unlock edge calculations."
+              requestCode={VALUEBETS_POST_REQUEST}
               responseCode={VALUEBETS_RESPONSE}
               endpointKey="value-bets"
             />
             <EndpointCard
               method="GET"
               path="/v1/{sport}/historical"
-              description="Past prediction results. Good for model validation and backtesting."
+              description="Past prediction results with graded outcomes. Use for back-testing, model calibration, and accuracy tracking."
               tier="FREE + PRO"
               params={[{ name: "limit", type: "integer", description: "1–50, default 10" }]}
               requestCode={HISTORICAL_REQUEST}
@@ -483,7 +569,7 @@ export default function Developer() {
         <section id="pricing" data-testid="section-pricing">
           <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
           <p className="text-sm text-muted-foreground mb-6">
-            Start free. Upgrade when you need value-bet intelligence.
+            Start free. Upgrade for player props and value-bet edges.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Free */}
@@ -502,7 +588,8 @@ export default function Developer() {
                 </div>
                 <ul className="space-y-2 text-sm">
                   {[
-                    "Model probabilities for active sports",
+                    "Pattern-driven score projections (spread, O/U, win prob)",
+                    "Team betting patterns — ATS, rest splits, strength splits",
                     "Historical prediction results",
                     "20 requests / hour",
                     "NBA live now",
@@ -539,9 +626,9 @@ export default function Developer() {
                 <ul className="space-y-2 text-sm">
                   {[
                     "Everything in Free",
-                    "Value-bet edge calculations",
+                    "Player prop intelligence — validated OVER/UNDER with confidence",
+                    "Value-bet edge calculations — POST your odds, get edge %",
                     "Confidence ratings (HIGH / MEDIUM / LOW)",
-                    "Bring your own odds source",
                     "500 requests / hour",
                     "All active sports included",
                   ].map(f => (

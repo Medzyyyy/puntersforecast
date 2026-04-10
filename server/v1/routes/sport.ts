@@ -6,6 +6,8 @@ import {
   getValueBets,
   getHistoricalResults,
   getSportHealthStats,
+  getTeamPatterns,
+  getPlayerProps,
   DataUnavailableError,
   ExternalOdds,
 } from '../services/sportsApiService';
@@ -52,8 +54,8 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
         predictions_today: health.predictions_today,
       },
       tiers: {
-        free: { endpoints: ['/historical', '/probabilities'], requests_per_hour: 20 },
-        pro: { endpoints: ['/historical', '/probabilities', '/value-bets'], requests_per_hour: 500 },
+        free: { endpoints: ['/probabilities', '/patterns', '/historical'], requests_per_hour: 20 },
+        pro: { endpoints: ['/probabilities', '/patterns', '/historical', '/value-bets', '/player-props'], requests_per_hour: 500 },
       },
       timestamp: new Date().toISOString(),
     });
@@ -119,6 +121,40 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
   } catch (err: unknown) {
     if (!(err instanceof DataUnavailableError)) {
       logApiError('value-bets', sport.slug, errorMessage(err));
+    }
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+router.get('/:sport/patterns', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const result = await getTeamPatterns(sport);
+    res.json(result);
+  } catch (err: unknown) {
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('patterns', sport.slug, errorMessage(err));
+    }
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+router.get('/:sport/player-props', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const result = await getPlayerProps(sport);
+    res.json(result);
+  } catch (err: unknown) {
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('player-props', sport.slug, errorMessage(err));
     }
     res.status(503).json({
       error: 'Data temporarily unavailable',

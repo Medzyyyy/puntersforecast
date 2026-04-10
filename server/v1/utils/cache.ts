@@ -95,4 +95,6 @@ export const CACHE_TTL = {
   VALUE_BETS: 15 * 60,
   HISTORICAL: 60 * 60,
   ODDS_API: 4 * 60 * 60,
+  PATTERNS: 15 * 60,
+  PLAYER_PROPS: 10 * 60,
 } as const;

@@ -203,7 +203,7 @@ export default function MyApiKey() {
             <div>
               <p className="font-semibold text-lg mb-1">Get your free API key</p>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                20 requests/hour. Access model probabilities and historical results for NBA and more.
+                20 requests/hour. Score projections, team betting patterns, and historical results for NBA and more.
               </p>
             </div>
             <Button
