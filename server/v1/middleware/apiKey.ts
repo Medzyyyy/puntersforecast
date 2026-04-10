@@ -1,0 +1,196 @@
+import { Request, Response, NextFunction } from 'express';
+
+export interface KeyRecord {
+  tier: 'free' | 'pro';
+  requests: {
+    total: number;
+    byEndpoint: Record<string, number>;
+    bySport: Record<string, number>;
+    windowStart: number;
+    windowCount: number;
+    lastSeen: string;
+    createdAt: string;
+  };
+}
+
+export const API_KEY_STORE: Record<string, KeyRecord> = {
+  'FREE_KEY': {
+    tier: 'free',
+    requests: {
+      total: 0,
+      byEndpoint: {},
+      bySport: {},
+      windowStart: Date.now(),
+      windowCount: 0,
+      lastSeen: '',
+      createdAt: new Date().toISOString(),
+    },
+  },
+  'PRO_KEY': {
+    tier: 'pro',
+    requests: {
+      total: 0,
+      byEndpoint: {},
+      bySport: {},
+      windowStart: Date.now(),
+      windowCount: 0,
+      lastSeen: '',
+      createdAt: new Date().toISOString(),
+    },
+  },
+};
+
+const RATE_LIMITS: Record<'free' | 'pro', number> = {
+  free: 20,
+  pro: 500,
+};
+
+const WINDOW_MS = 60 * 60 * 1000;
+
+export const API_VERSION = '1.0.0';
+export const MODEL_VERSION = 'v1.7';
+
+export function createApiKey(key: string, tier: 'free' | 'pro'): void {
+  API_KEY_STORE[key] = {
+    tier,
+    requests: {
+      total: 0,
+      byEndpoint: {},
+      bySport: {},
+      windowStart: Date.now(),
+      windowCount: 0,
+      lastSeen: '',
+      createdAt: new Date().toISOString(),
+    },
+  };
+}
+
+export function revokeApiKey(key: string): void {
+  delete API_KEY_STORE[key];
+}
+
+export function updateApiKeyTier(key: string, tier: 'free' | 'pro'): void {
+  if (API_KEY_STORE[key]) {
+    API_KEY_STORE[key].tier = tier;
+  }
+}
+
+export function resetApiKeyUsage(key: string): void {
+  if (API_KEY_STORE[key]) {
+    API_KEY_STORE[key].requests.windowStart = Date.now();
+    API_KEY_STORE[key].requests.windowCount = 0;
+  }
+}
+
+export function getApiKeyStore(): Record<string, KeyRecord> {
+  return API_KEY_STORE;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      apiKey?: string;
+      apiTier?: 'free' | 'pro';
+      sport?: import('../config/sports').SportConfig;
+    }
+  }
+}
+
+function getRateLimitRemaining(record: KeyRecord): { remaining: number; resetAt: Date } {
+  const now = Date.now();
+  const windowElapsed = now - record.requests.windowStart;
+  const limit = RATE_LIMITS[record.tier];
+
+  if (windowElapsed >= WINDOW_MS) {
+    return { remaining: limit, resetAt: new Date(now + WINDOW_MS) };
+  }
+
+  const remaining = Math.max(0, limit - record.requests.windowCount);
+  const resetAt = new Date(record.requests.windowStart + WINDOW_MS);
+  return { remaining, resetAt };
+}
+
+function trackUsage(record: KeyRecord, endpoint: string, sport: string): void {
+  const now = Date.now();
+  const windowElapsed = now - record.requests.windowStart;
+
+  if (windowElapsed >= WINDOW_MS) {
+    record.requests.windowStart = now;
+    record.requests.windowCount = 0;
+  }
+
+  record.requests.total++;
+  record.requests.windowCount++;
+  record.requests.lastSeen = new Date().toISOString();
+  record.requests.byEndpoint[endpoint] = (record.requests.byEndpoint[endpoint] ?? 0) + 1;
+  record.requests.bySport[sport] = (record.requests.bySport[sport] ?? 0) + 1;
+}
+
+export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const key = req.headers['x-api-key'] as string | undefined;
+
+  res.setHeader('X-API-Version', API_VERSION);
+
+  if (!key) {
+    res.status(401).json({
+      error: 'API key required',
+      hint: 'Pass x-api-key header',
+      code: 'MISSING_KEY',
+    });
+    return;
+  }
+
+  const record = API_KEY_STORE[key];
+  if (!record) {
+    res.status(403).json({
+      error: 'Invalid API key',
+      code: 'INVALID_KEY',
+    });
+    return;
+  }
+
+  const now = Date.now();
+  const windowElapsed = now - record.requests.windowStart;
+  const limit = RATE_LIMITS[record.tier];
+
+  if (windowElapsed >= WINDOW_MS) {
+    record.requests.windowStart = now;
+    record.requests.windowCount = 0;
+  }
+
+  if (record.requests.windowCount >= limit) {
+    const retryAfterMs = (record.requests.windowStart + WINDOW_MS) - now;
+    const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+    res.status(429).json({
+      error: 'Rate limit exceeded',
+      retry_after_seconds: retryAfterSeconds,
+      code: 'RATE_LIMITED',
+    });
+    return;
+  }
+
+  const { remaining, resetAt } = getRateLimitRemaining(record);
+  res.setHeader('X-RateLimit-Remaining', remaining - 1);
+  res.setHeader('X-RateLimit-Reset', resetAt.toISOString());
+
+  req.apiKey = key;
+  req.apiTier = record.tier;
+
+  const endpoint = req.path.split('/').filter(Boolean).slice(1).join('/') || 'unknown';
+  const sportSlug = (req as any).params?.sport || 'unknown';
+  trackUsage(record, endpoint, sportSlug);
+
+  next();
+}
+
+export function requirePro(req: Request, res: Response, next: NextFunction): void {
+  if (req.apiTier !== 'pro') {
+    res.status(403).json({
+      error: 'This endpoint requires a Pro subscription',
+      upgrade: 'https://puntersforecast.com/developer',
+      code: 'FORBIDDEN_TIER',
+    });
+    return;
+  }
+  next();
+}

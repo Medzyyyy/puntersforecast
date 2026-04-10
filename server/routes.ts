@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
+import v1Router from './v1/index';
 import path from "path";
 import fs from "fs";
 import { createHash, randomBytes } from "crypto";
@@ -280,6 +281,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (_) {}
     next();
   });
+
+  // Mount v1 API router — must be before the general /api rate limiter
+  app.use('/v1', v1Router);
 
   // ── Rate limiting ──────────────────────────────────────────────────────────
   // Strict limit for auth endpoints (brute-force protection)
