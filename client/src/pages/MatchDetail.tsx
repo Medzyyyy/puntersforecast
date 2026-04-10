@@ -921,55 +921,18 @@ export default function MatchDetail() {
                 )}
               </div>
 
-              {/* Pick + projected */}
-              <div className="px-4 pt-5 pb-4 flex flex-col sm:flex-row sm:items-end gap-5">
-                <div className="flex-1">
-                  <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
-                  <div
-                    className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-team-home' : pickSide === 'away' ? 'text-team-away' : 'text-foreground'}`}
-                    data-testid="text-machine-pick"
-                  >
-                    {machinePickLabel}
-                  </div>
-                  {pickSide && (
-                    <div className="font-mono text-[9px] text-muted-foreground mt-1 tracking-widest">
-                      {pickSide === 'home' ? '▲ HOME' : '▼ AWAY'}
-                    </div>
-                  )}
+              {/* Pick */}
+              <div className="px-4 pt-5 pb-4">
+                <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
+                <div
+                  className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-team-home' : pickSide === 'away' ? 'text-team-away' : 'text-foreground'}`}
+                  data-testid="text-machine-pick"
+                >
+                  {machinePickLabel}
                 </div>
-                {prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL && (
-                  <div className="sm:text-right">
-                    <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">PROJECTED TOTAL</div>
-                    <div className="font-mono font-black text-2xl" data-testid="text-projected-total">
-                      {(prediction.projectedHomeScore + prediction.projectedAwayScore).toFixed(0)}
-                      <span className="text-muted-foreground font-normal text-sm ml-1.5">
-                        {match.league === 'EPL' ? 'goals' : 'pts'}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
-                      {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore?.toFixed(0)} — {prediction.projectedHomeScore?.toFixed(0)} {match.homeTeam.split(' ').pop()}
-                    </div>
-                    {(comparison.home.patternAvgHome !== null || comparison.away.patternAvgAway !== null) && (
-                      <div className="font-mono text-[9px] text-muted-foreground/60 mt-1 sm:text-right" data-testid="text-pattern-basis">
-                        <span className="tracking-widest">PATTERN BASE ·</span>{' '}
-                        {comparison.home.patternAvgHome != null && <span>{match.homeTeam.split(' ').pop()} {comparison.home.patternAvgHome.toFixed(1)}H</span>}
-                        {comparison.home.patternAvgHome != null && comparison.away.patternAvgAway != null && <span> · </span>}
-                        {comparison.away.patternAvgAway != null && <span>{match.awayTeam.split(' ').pop()} {comparison.away.patternAvgAway.toFixed(1)}A</span>}
-                      </div>
-                    )}
-                    {spreadPred?.marketTotalLine != null && (() => {
-                      const projTotal = prediction.projectedHomeScore! + prediction.projectedAwayScore!;
-                      const ouPick = projTotal > spreadPred.marketTotalLine ? 'OVER' : projTotal < spreadPred.marketTotalLine ? 'UNDER' : null;
-                      if (!ouPick) return null;
-                      return (
-                        <div className="mt-1.5 flex items-center gap-1.5 sm:justify-end" data-testid="text-ou-pick">
-                          <span className="font-mono text-xs font-black border border-border px-1.5 py-0.5">
-                            {ouPick}
-                          </span>
-                          <span className="font-mono text-xs text-muted-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
-                        </div>
-                      );
-                    })()}
+                {pickSide && (
+                  <div className="font-mono text-[9px] text-muted-foreground mt-1 tracking-widest">
+                    {pickSide === 'home' ? '▲ HOME' : '▼ AWAY'}
                   </div>
                 )}
               </div>
@@ -1017,35 +980,6 @@ export default function MatchDetail() {
                 </div>
               </div>
 
-              {/* ── KEY PLAYERS */}
-              {hasKeyPlayers && (
-                <div className="border-t-2 border-border">
-                  <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
-                    <Users className="w-3 h-3 text-muted-foreground" />
-                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY PLAYERS</span>
-                  </div>
-                  <div className="p-4 grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <div className="font-mono text-[9px] text-team-away tracking-widest mb-1">{match.awayTeam.toUpperCase()}</div>
-                      {(keyPlayers?.away ?? []).map((p, i) => (
-                        <PlayerChip key={i} player={p} side="away" />
-                      ))}
-                      {(keyPlayers?.away?.length ?? 0) === 0 && (
-                        <span className="font-mono text-[10px] text-muted-foreground">No data yet</span>
-                      )}
-                    </div>
-                    <div className="space-y-2">
-                      <div className="font-mono text-[9px] text-team-home tracking-widest mb-1">{match.homeTeam.toUpperCase()}</div>
-                      {(keyPlayers?.home ?? []).map((p, i) => (
-                        <PlayerChip key={i} player={p} side="home" />
-                      ))}
-                      {(keyPlayers?.home?.length ?? 0) === 0 && (
-                        <span className="font-mono text-[10px] text-muted-foreground">No data yet</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
 
               {/* ── KEY FACTORS */}
               {(() => {
@@ -1085,48 +1019,6 @@ export default function MatchDetail() {
             </div>
           )}
 
-          {/* ── COMMUNITY CONSENSUS ─ only shown after user has picked, or game is over ── */}
-          {community && (isFinal || isLive || !!data.userPick) && (
-            <div className="border-2 border-border" data-testid="community-consensus">
-              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-                <Shield className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">COMMUNITY CONSENSUS</span>
-                <span className="font-mono text-[9px] text-muted-foreground/50 ml-auto">{community.totalCount} picks</span>
-              </div>
-              <div className="p-4">
-                <div className="flex items-end justify-between mb-3">
-                  <div>
-                    <div className="font-mono font-black text-3xl text-team-away" data-testid="text-agree-pct">{community.agreePercent}%</div>
-                    <div className="font-mono text-[9px] text-muted-foreground tracking-widest">WITH THE MACHINE</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-mono font-black text-3xl text-muted-foreground/60" data-testid="text-disagree-pct">{community.disagreePercent}%</div>
-                    <div className="font-mono text-[9px] text-muted-foreground tracking-widest">AGAINST</div>
-                  </div>
-                </div>
-                <div className="w-full h-3 flex border border-border">
-                  {/* Left half — agree fills from centre outward */}
-                  <div className="relative w-1/2 h-full overflow-hidden">
-                    <div
-                      className="absolute inset-y-0 right-0 bg-team-away transition-all"
-                      style={{ width: `${community.agreePercent}%` }}
-                      data-testid="consensus-agree-bar"
-                    />
-                  </div>
-                  {/* Permanent centre divider */}
-                  <div className="w-px shrink-0 bg-border" />
-                  {/* Right half — disagree fills from centre outward */}
-                  <div className="relative w-1/2 h-full overflow-hidden">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-muted-foreground/30 transition-all"
-                      style={{ width: `${community.disagreePercent}%` }}
-                      data-testid="consensus-disagree-bar"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* ── SHOW ANALYSIS toggle ─────────────────────── */}
           <button
@@ -1299,6 +1191,36 @@ export default function MatchDetail() {
             </div>
           </div>
 
+          {/* ── KEY PLAYERS ──────────────────────────────── */}
+          {hasKeyPlayers && (
+            <div className="border-2 border-border" data-testid="key-players-section">
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <Users className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY PLAYERS</span>
+              </div>
+              <div className="p-4 grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <div className="font-mono text-[9px] text-team-away tracking-widest mb-1">{match.awayTeam.toUpperCase()}</div>
+                  {(keyPlayers?.away ?? []).map((p, i) => (
+                    <PlayerChip key={i} player={p} side="away" />
+                  ))}
+                  {(keyPlayers?.away?.length ?? 0) === 0 && (
+                    <span className="font-mono text-[10px] text-muted-foreground">No data yet</span>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <div className="font-mono text-[9px] text-team-home tracking-widest mb-1">{match.homeTeam.toUpperCase()}</div>
+                  {(keyPlayers?.home ?? []).map((p, i) => (
+                    <PlayerChip key={i} player={p} side="home" />
+                  ))}
+                  {(keyPlayers?.home?.length ?? 0) === 0 && (
+                    <span className="font-mono text-[10px] text-muted-foreground">No data yet</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* ── PROP TIP ──────────────────────────────────── */}
           {propTip && match.league === 'NBA' && (
             <div className="border-2 border-border" data-testid="prop-tip-section">
@@ -1389,6 +1311,50 @@ export default function MatchDetail() {
                   </p>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ── PROJECTED TOTAL + PATTERN BASE ───────────── */}
+          {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL && (
+            <div className="border-2 border-border" data-testid="projected-total-section">
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PROJECTED SCORE</span>
+              </div>
+              <div className="px-4 py-4 flex flex-col sm:flex-row sm:items-end gap-4">
+                <div>
+                  <div className="font-mono font-black text-2xl" data-testid="text-projected-total">
+                    {(prediction.projectedHomeScore + prediction.projectedAwayScore).toFixed(0)}
+                    <span className="text-muted-foreground font-normal text-sm ml-1.5">
+                      {match.league === 'EPL' ? 'goals' : 'pts'}
+                    </span>
+                  </div>
+                  <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
+                    {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore?.toFixed(0)} — {prediction.projectedHomeScore?.toFixed(0)} {match.homeTeam.split(' ').pop()}
+                  </div>
+                  {(comparison.home.patternAvgHome !== null || comparison.away.patternAvgAway !== null) && (
+                    <div className="font-mono text-[9px] text-muted-foreground/60 mt-1" data-testid="text-pattern-basis">
+                      <span className="tracking-widest">PATTERN BASE ·</span>{' '}
+                      {comparison.home.patternAvgHome != null && <span>{match.homeTeam.split(' ').pop()} {comparison.home.patternAvgHome.toFixed(1)}H</span>}
+                      {comparison.home.patternAvgHome != null && comparison.away.patternAvgAway != null && <span> · </span>}
+                      {comparison.away.patternAvgAway != null && <span>{match.awayTeam.split(' ').pop()} {comparison.away.patternAvgAway.toFixed(1)}A</span>}
+                    </div>
+                  )}
+                </div>
+                {spreadPred?.marketTotalLine != null && (() => {
+                  const projTotal = prediction.projectedHomeScore! + prediction.projectedAwayScore!;
+                  const ouPick = projTotal > spreadPred.marketTotalLine ? 'OVER' : projTotal < spreadPred.marketTotalLine ? 'UNDER' : null;
+                  if (!ouPick) return null;
+                  return (
+                    <div className="flex items-center gap-1.5" data-testid="text-ou-pick">
+                      <span className="font-mono text-xs font-black border border-border px-1.5 py-0.5">
+                        {ouPick}
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">{spreadPred.marketTotalLine.toFixed(1)}</span>
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           )}
 
@@ -2018,6 +1984,46 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
               <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} />
+            </div>
+          )}
+
+          {/* ── COMMUNITY CONSENSUS ──────────────────────── */}
+          {community && (isFinal || isLive || !!data.userPick) && (
+            <div className="border-2 border-border" data-testid="community-consensus">
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <Shield className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">COMMUNITY CONSENSUS</span>
+                <span className="font-mono text-[9px] text-muted-foreground/50 ml-auto">{community.totalCount} picks</span>
+              </div>
+              <div className="p-4">
+                <div className="flex items-end justify-between mb-3">
+                  <div>
+                    <div className="font-mono font-black text-3xl text-team-away" data-testid="text-agree-pct">{community.agreePercent}%</div>
+                    <div className="font-mono text-[9px] text-muted-foreground tracking-widest">WITH THE MACHINE</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono font-black text-3xl text-muted-foreground/60" data-testid="text-disagree-pct">{community.disagreePercent}%</div>
+                    <div className="font-mono text-[9px] text-muted-foreground tracking-widest">AGAINST</div>
+                  </div>
+                </div>
+                <div className="w-full h-3 flex border border-border">
+                  <div className="relative w-1/2 h-full overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 right-0 bg-team-away transition-all"
+                      style={{ width: `${community.agreePercent}%` }}
+                      data-testid="consensus-agree-bar"
+                    />
+                  </div>
+                  <div className="w-px shrink-0 bg-border" />
+                  <div className="relative w-1/2 h-full overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-muted-foreground/30 transition-all"
+                      style={{ width: `${community.disagreePercent}%` }}
+                      data-testid="consensus-disagree-bar"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
