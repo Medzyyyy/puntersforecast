@@ -1,4 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { Brain, Calendar, RefreshCw, TrendingUp, TrendingDown, Target, Gauge, Minus, Lock, Trophy, Medal, Crown, History, X, CheckCircle2, XCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -308,6 +309,11 @@ function AccuracyDashboard() {
 }
 
 export default function Analytics() {
+  usePageMeta(
+    "Power Rankings & Analytics",
+    "Elo-based team power rankings and advanced analytics across NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS and NRL.",
+    "/analytics"
+  );
   return <AnalyticsContent />;
 }
 

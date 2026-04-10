@@ -1,6 +1,12 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePageMeta } from "@/hooks/usePageMeta";
 
 export default function Privacy() {
+  usePageMeta(
+    "Privacy Policy",
+    "PuntersForecast privacy policy. How we collect, store, and use your data.",
+    "/privacy"
+  );
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <h1 className="text-3xl font-mono font-bold mb-6" data-testid="text-page-title">

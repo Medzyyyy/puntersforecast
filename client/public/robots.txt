@@ -1,0 +1,18 @@
+User-agent: *
+Allow: /
+
+# Private/auth-only pages
+Disallow: /admin
+Disallow: /moderator
+Disallow: /analyst
+Disallow: /settings
+Disallow: /messages
+Disallow: /messages/
+Disallow: /reset-password/
+Disallow: /forgot-password
+Disallow: /signup
+
+# Hidden internal feed
+Disallow: /m7k9p2x8q4n6w3j5
+
+Sitemap: https://www.puntersforecast.com/sitemap.xml

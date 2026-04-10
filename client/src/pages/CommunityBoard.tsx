@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
@@ -39,6 +40,11 @@ const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secon
 };
 
 export default function CommunityBoard() {
+  usePageMeta(
+    "Community Board",
+    "Join the PuntersForecast community. Posts, discussion, and sports talk from predictors around the world.",
+    "/community"
+  );
   const { user, isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { usePageMeta } from "@/hooks/usePageMeta";
 
 interface Achievement {
   id: string;
@@ -15,6 +16,11 @@ interface Achievement {
 }
 
 export default function Achievements() {
+  usePageMeta(
+    "Achievements",
+    "Your PuntersForecast achievements. Unlock badges, track milestones, and show off your prediction history.",
+    "/achievements"
+  );
   const { data: achievements, isLoading } = useQuery<Achievement[]>({
     queryKey: ["/api/achievements"],
   });

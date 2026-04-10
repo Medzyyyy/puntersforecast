@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSessionRole } from "@/hooks/useSessionRole";
 import { Card, CardContent } from "@/components/ui/card";
@@ -575,6 +576,11 @@ function FullLeaderboardTab() {
 }
 
 export default function Socials() {
+  usePageMeta(
+    "Latest News",
+    "Follow the latest from PuntersForecast. News, updates, and highlights across all supported leagues.",
+    "/socials"
+  );
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'most_liked'>('newest');
 
   const { data: posts = [], isLoading } = useQuery<SocialPost[]>({

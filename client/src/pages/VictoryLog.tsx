@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { Trophy, Calendar, Clock } from "lucide-react";
 import { RankTag } from "@/components/RankTag";
 import { format, differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
@@ -51,6 +52,11 @@ interface MonthlyCompetitionData {
 }
 
 export default function VictoryLog() {
+  usePageMeta(
+    "Victory Log",
+    "The permanent record of monthly competition winners. Past champions and top predictors from every season.",
+    "/victory-log"
+  );
   const { user, isAuthenticated } = useAuth();
 
   const { data: weeklyWinners, isLoading: isLoadingWeekly } = useQuery<WeeklyWinner[]>({

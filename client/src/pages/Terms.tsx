@@ -1,6 +1,12 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePageMeta } from "@/hooks/usePageMeta";
 
 export default function Terms() {
+  usePageMeta(
+    "Terms of Service",
+    "PuntersForecast terms of service. Your rights and responsibilities as a user of the platform.",
+    "/terms"
+  );
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <h1 className="text-3xl font-mono font-bold mb-6" data-testid="text-page-title">

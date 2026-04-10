@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RankTag } from "@/components/RankTag";
@@ -370,6 +371,11 @@ function RankProgressionInfo() {
 }
 
 export default function Leaderboards() {
+  usePageMeta(
+    "Leaderboards",
+    "See who's winning at sports prediction. Rankings, accuracy stats, and streak leaders across all PuntersForecast users.",
+    "/leaderboards"
+  );
   const [period, setPeriod] = useState<Period>("weekly");
   const [board, setBoard] = useState<Board>("stars");
   const [sportFilter, setSportFilter] = useState<string>("ALL");

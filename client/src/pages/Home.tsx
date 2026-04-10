@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { PredictionCard } from "@/components/PredictionCard";
 import { useState, useEffect, useRef } from "react";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Clock, X, Trophy, Star, ThumbsUp, Gamepad2, ChevronRight } from "lucide-react";
@@ -248,6 +249,11 @@ function SportFilterBar({
 }
 
 export default function Home() {
+  usePageMeta(
+    "PuntersForecast — Daily AI Sports Predictions",
+    "The Machine picks daily winners across NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS and NRL. Agree or disagree — earn stars and climb the leaderboard.",
+    "/"
+  );
   const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();
   const canAccessPremium = isPremium || isAdmin || isModerator;
   const [, setLocation] = useLocation();

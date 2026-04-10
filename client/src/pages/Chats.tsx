@@ -1,4 +1,5 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { Link } from "wouter";
 import { MessageSquare } from "lucide-react";
 import { format } from "date-fns";
@@ -18,6 +19,11 @@ interface MatchChat {
 }
 
 export default function Chats() {
+  usePageMeta(
+    "Live Match Chats",
+    "Chat live during matches with other PuntersForecast users. React to plays, debate picks, and follow the action in real time.",
+    "/chats"
+  );
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
 

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
@@ -47,6 +48,11 @@ type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL';
 const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
 
 export default function Completed() {
+  usePageMeta(
+    "Past Predictions",
+    "Browse every prediction The Machine has ever made. Results, accuracy, and full match breakdowns across all 11 leagues.",
+    "/completed"
+  );
   const [sportFilter, setSportFilter] = useState<SportFilter>('ALL');
 
   const { data: matches, isLoading } = useQuery<CompletedMatch[]>({

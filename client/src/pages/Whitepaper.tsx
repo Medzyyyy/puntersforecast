@@ -1,3 +1,4 @@
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -100,6 +101,11 @@ function RoadmapItem({ phase, title, items, active, done }: { phase: string; tit
 }
 
 export default function Whitepaper() {
+  usePageMeta(
+    "Technical Whitepaper",
+    "How The Machine works. Methodology, ML pipeline, player prop engine, and data architecture behind PuntersForecast.",
+    "/whitepaper"
+  );
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };

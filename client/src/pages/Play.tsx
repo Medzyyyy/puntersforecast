@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest, buildUrl } from "@/lib/queryClient";
@@ -73,6 +74,11 @@ interface InviteRoom {
 const TIMED_SECONDS = 60;
 
 export default function Play() {
+  usePageMeta(
+    "Hoop Shot Arcade",
+    "Play Hoop Shot — the in-app basketball arcade game. Challenge friends and earn bonus stars.",
+    "/play"
+  );
   const [screen, setScreen] = useState<Screen>("attract");
   const [leaderTab, setLeaderTab] = useState<"alltime" | "today">("alltime");
   const [modeTab, setModeTab] = useState<"classic" | "timed">("classic");
