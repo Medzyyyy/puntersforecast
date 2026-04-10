@@ -653,10 +653,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const activeLeaguesUser = activeLeaguesUserId ? await storage.getUser(activeLeaguesUserId) : null;
       const activeLeaguesCanPremium = canAccessPremiumLeagues(activeLeaguesUser);
 
-      // 48-hour window, only matches that have a machine pick
+      // 12-hour window (matches the hero card window in getActiveMatchesForHero),
+      // only matches that have a machine pick — so badge counts reflect visible cards
       const { isNotNull: isNotNullAL } = await import('drizzle-orm');
       const now = new Date();
-      const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+      const windowEnd = new Date(now.getTime() + 12 * 60 * 60 * 1000);
       const { getTableColumns } = await import('drizzle-orm');
       const allActive = await db
         .select(getTableColumns(matches))
