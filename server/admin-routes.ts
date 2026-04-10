@@ -1970,10 +1970,10 @@ function registerV1AdminRoutes(app: Express) {
         total_requests_alltime: totalAll,
         model_confidence_distribution: confidenceDist,
         revenue_estimate: {
-          note: "Estimate based on tier. Real billing requires Stripe integration.",
-          pro_keys: proKeys,
-          free_keys: freeKeys,
-          estimated_mrr: proKeys * 19,
+          note: "Revenue tracking not yet connected. Stripe integration required.",
+          pro_keys: 0,
+          free_keys: 0,
+          estimated_mrr: 0,
         },
       });
     } catch (err) {
