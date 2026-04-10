@@ -147,7 +147,7 @@ export async function hourlyPredictionGeneration() {
     const outsideWindow = allScheduled.filter(match => {
       const matchTime = new Date(match.startTime).getTime();
       const timeUntilMatch = matchTime - currentTime;
-      const windowMs = match.league === 'NFL' || match.league === 'NRL' ? nflWindowMs : defaultWindowMs;
+      const windowMs = match.league === 'AFL' ? aflWindowMs : (match.league === 'NFL' || match.league === 'NRL' ? nflWindowMs : defaultWindowMs);
       return matchTime >= currentTime && timeUntilMatch > windowMs;
     });
     

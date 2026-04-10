@@ -1453,7 +1453,7 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     // Guard: sports that can't end in a draw (MLB, NBA, AFL, NHL) should never
     // be graded when both scores are 0 — that means ESPN marked the status FINAL
     // before populating the final scores.  We defer and let the next sync retry.
-    const noDrawLeagues = ['MLB', 'NBA', 'AFL', 'NFL', 'NHL', 'NRL'];
+    const noDrawLeagues = ['MLB', 'NBA', 'AFL', 'NFL', 'NHL'];
     if (noDrawLeagues.includes(match.league) && match.scoreHome === 0 && match.scoreAway === 0) {
       console.log(`[AUTO-GRADE] Skipping ${match.league} match ${matchId} — scores not yet populated (0-0). Will retry on next sync.`);
       return;
