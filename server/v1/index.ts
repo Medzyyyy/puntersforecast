@@ -1,12 +1,16 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { getActiveSports } from './config/sports';
 import { API_KEY_STORE, API_VERSION } from './middleware/apiKey';
 import sportRouter from './routes/sport';
 
 const router = Router();
 
-router.get('/status', (req: Request, res: Response) => {
+router.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-API-Version', API_VERSION);
+  next();
+});
+
+router.get('/status', (_req: Request, res: Response) => {
   res.json({
     api: 'PuntersForecast API',
     version: API_VERSION,

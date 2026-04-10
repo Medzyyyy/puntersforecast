@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { getSportBySlug, getActiveSports, SportConfig } from '../config/sports';
-import { apiKeyMiddleware, requirePro, API_VERSION } from '../middleware/apiKey';
+import { apiKeyMiddleware, requirePro } from '../middleware/apiKey';
 import {
   getModelProbabilities,
   getValueBets,
@@ -32,12 +32,11 @@ router.param('sport', (req: SportRequest, res: Response, next, slug: string) => 
 
 router.get('/:sport/status', async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
-  res.setHeader('X-API-Version', API_VERSION);
   try {
     const health = await getSportHealthStats(sport);
     res.json({
       api: 'PuntersForecast API',
-      version: API_VERSION,
+      version: '1.0.0',
       sport: sport.name,
       sport_slug: sport.slug,
       status: 'operational',
@@ -67,12 +66,7 @@ router.get('/:sport/probabilities', apiKeyMiddleware, async (req: SportRequest, 
   const sport = req.sport!;
   try {
     const result = await getModelProbabilities(sport);
-
-    if (Array.isArray(result)) {
-      res.json(result);
-    } else {
-      res.json(result);
-    }
+    res.json(result);
   } catch (err: any) {
     logApiError('probabilities', sport.slug, err?.message ?? 'unknown');
     res.status(503).json({
@@ -87,11 +81,9 @@ router.get('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Sport
   const sport = req.sport!;
   try {
     let externalOdds: ExternalOdds[] | undefined;
-
     if (req.body && Array.isArray(req.body)) {
       externalOdds = req.body as ExternalOdds[];
     }
-
     const result = await getValueBets(sport, externalOdds);
     res.json(result);
   } catch (err: any) {
@@ -109,7 +101,6 @@ router.get('/:sport/historical', apiKeyMiddleware, async (req: SportRequest, res
   try {
     const rawLimit = parseInt(String(req.query.limit ?? '10'), 10);
     const limit = isNaN(rawLimit) ? 10 : Math.min(Math.max(1, rawLimit), 50);
-
     const result = await getHistoricalResults(sport, limit);
     res.json(result);
   } catch (err: any) {
