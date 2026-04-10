@@ -254,7 +254,7 @@ export default function Admin() {
     enabled: currentUserIsAdmin && activeAdminTab === 'power-tools',
   });
   const runGraderMutation = useMutation({
-    mutationFn: (sport?: string) => apiRequest('POST', '/api/admin/grading/run', { sport: sport || undefined }),
+    mutationFn: (sport?: string) => apiRequest('POST', '/api/admin/grading/run', { sport: sport || undefined }).then(r => r.json()),
     onSuccess: async (data: any) => {
       toast({ title: `Grader complete: ${data.graded} graded, ${data.skipped} skipped` });
       await refetchGradingStatus();
@@ -263,7 +263,7 @@ export default function Admin() {
     onError: () => toast({ title: 'Grader run failed', variant: 'destructive' }),
   });
   const regradeMatchMutation = useMutation({
-    mutationFn: (matchId: string) => apiRequest('POST', '/api/admin/grading/regrade-match', { matchId }),
+    mutationFn: (matchId: string) => apiRequest('POST', '/api/admin/grading/regrade-match', { matchId }).then(r => r.json()),
     onSuccess: async () => {
       toast({ title: 'Match re-graded successfully' });
       setRegradeMatchId('');
