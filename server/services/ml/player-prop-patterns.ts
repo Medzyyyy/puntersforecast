@@ -806,8 +806,11 @@ async function analyzePlayer(
 
   const allValues = sorted.map(r => getStat(r, stat));
   const seasonAvg = avg(allValues);
-  // Gate: skip players whose primary stat average is too low to be meaningful for this sport
-  if (seasonAvg < cfg.seedThreshold) return [];
+  // Gate: for the primary stat, apply the full seedThreshold (meaningful volume required).
+  // For secondary stats (e.g. AFL tackles when primary is disposals), only require seasonAvg > 0
+  // so that legitimate but low-count stats aren't silently rejected.
+  const statMinThreshold = stat === primaryStat ? cfg.seedThreshold : 0;
+  if (seasonAvg <= statMinThreshold) return [];
 
   const direction: PlayerPropPattern['direction'] = isHomeTeam ? 'helps_home' : 'helps_away';
   const patterns: PlayerPropPattern[] = [];
