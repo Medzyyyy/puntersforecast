@@ -104,6 +104,14 @@ const LEAGUE_AVG_SCORE: Record<string, number> = {
 // Which stats to analyse per league (primary stat first).
 // NBA rebounds are added conditionally (only for actual rebounders) — not listed here.
 // All stats must be valid StatType values supported by getStat() and RawPlayerGameRow.
+// Per-sport rationale:
+//   NBA:        points (scoring) + assists (creation)
+//   Soccer:     goals (scoring) + shots (shot volume, Corsi-lite proxy)
+//   AFL:        goals (goal kicks, 6pts each) + assists (disposal/handball proxy) + shots (shots at goal)
+//   NHL:        goals + assists (together = "hockey points") + shots (shot generation proxy)
+//   NFL:        points (TD contribution proxy) + assists (reception/yards proxy) + shots (attempt volume)
+//   MLB:        goals (runs scored) + assists (RBI proxy) + shots (hit contact = shotsOnTarget)
+//   NRL:        points (total scoring) + goals (tries scored) + assists (try assists)
 const LEAGUE_STATS: Record<string, StatType[]> = {
   NBA:        ['points', 'assists'],
   EPL:        ['goals', 'shots'],
@@ -111,11 +119,11 @@ const LEAGUE_STATS: Record<string, StatType[]> = {
   BUNDESLIGA: ['goals', 'shots'],
   UCL:        ['goals', 'shots'],
   MLS:        ['goals', 'shots'],
-  AFL:        ['goals', 'assists'],   // goals = AFL goals; assists = handball/kick proxy
-  NHL:        ['goals', 'shots'],     // goals scored; shots on goal as activity metric
-  NFL:        ['points'],             // points contribution (TDs → points proxy)
-  MLB:        ['goals'],              // runs scored (stored in goals column)
-  NRL:        ['points', 'goals'],    // points + tries (stored as goals)
+  AFL:        ['goals', 'assists', 'shots'],
+  NHL:        ['goals', 'assists', 'shots'],
+  NFL:        ['points', 'assists', 'shots'],
+  MLB:        ['goals', 'assists', 'shots'],
+  NRL:        ['points', 'goals', 'assists'],
 };
 
 const statLabel: Record<StatType, string> = {
@@ -272,8 +280,204 @@ async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<s
       }
       if (map.size > 0) return map;
     } catch { /* fall through */ }
+  } else if (league === 'NHL') {
+    // NHL: hockey points (goals + assists) + shot generation
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          goals: playerGameStats.goals,
+          assists: playerGameStats.assists,
+          shots: playerGameStats.shotsOnTarget,
+          saves: playerGameStats.saves,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(and(eq(playerGameStats.teamId, teamId), inArray(matches.status, ['FINAL', 'completed'])))
+        .orderBy(desc(matches.startTime))
+        .limit(200);
+
+      const agg = new Map<string, { goals: number; assists: number; shots: number; saves: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const e = agg.get(key) ?? { goals: 0, assists: 0, shots: 0, saves: 0, games: 0 };
+        e.goals += r.goals ?? 0; e.assists += r.assists ?? 0; e.shots += r.shots ?? 0; e.saves += r.saves ?? 0; e.games += 1;
+        agg.set(key, e);
+      }
+      for (const [key, s] of Array.from(agg.entries())) {
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgPts = (s.goals + s.assists) / s.games;   // hockey "points"
+        const avgShots = s.shots / s.games;
+        const avgSaves = s.saves / s.games;
+        // Scorers: 1+ pts/g → 9-10; role players: → 4-7; goalies by saves
+        const rating = Math.min(10, Math.max(1, Math.round(
+          avgPts >= 1.0 ? 9 + Math.min(1, avgPts - 1.0)
+          : avgSaves > 5 ? 8    // goalie with real save volume
+          : avgPts * 5 + avgShots * 0.3 + 1
+        )));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  } else if (league === 'NFL') {
+    // NFL: scoring (TDs→points) + yards proxy (passes) + tackles (defense)
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          points: playerGameStats.points,
+          passes: playerGameStats.passes,
+          assists: playerGameStats.assists,
+          tackles: playerGameStats.tackles,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(and(eq(playerGameStats.teamId, teamId), inArray(matches.status, ['FINAL', 'completed'])))
+        .orderBy(desc(matches.startTime))
+        .limit(200);
+
+      const agg = new Map<string, { points: number; passes: number; assists: number; tackles: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const e = agg.get(key) ?? { points: 0, passes: 0, assists: 0, tackles: 0, games: 0 };
+        e.points += r.points ?? 0; e.passes += r.passes ?? 0; e.assists += r.assists ?? 0; e.tackles += r.tackles ?? 0; e.games += 1;
+        agg.set(key, e);
+      }
+      for (const [key, s] of Array.from(agg.entries())) {
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgPts = s.points / s.games;
+        const avgPasses = s.passes / s.games;
+        const avgTackles = s.tackles / s.games;
+        // High-usage QB/WR/RB: high passes + points; defensive starters: tackles
+        const rating = Math.min(10, Math.max(1, Math.round(
+          avgPts * 0.8 + avgPasses * 0.04 + avgTackles * 0.4 + 1
+        )));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  } else if (league === 'AFL') {
+    // AFL: goals (6pts each) + disposals proxy (passes) + tackles
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          goals: playerGameStats.goals,
+          passes: playerGameStats.passes,
+          assists: playerGameStats.assists,
+          tackles: playerGameStats.tackles,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(and(eq(playerGameStats.teamId, teamId), inArray(matches.status, ['FINAL', 'completed'])))
+        .orderBy(desc(matches.startTime))
+        .limit(200);
+
+      const agg = new Map<string, { goals: number; passes: number; assists: number; tackles: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const e = agg.get(key) ?? { goals: 0, passes: 0, assists: 0, tackles: 0, games: 0 };
+        e.goals += r.goals ?? 0; e.passes += r.passes ?? 0; e.assists += r.assists ?? 0; e.tackles += r.tackles ?? 0; e.games += 1;
+        agg.set(key, e);
+      }
+      for (const [key, s] of Array.from(agg.entries())) {
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgGoals = s.goals / s.games;
+        const avgDisposals = s.passes / s.games;    // passes ≈ disposals
+        const avgTackles = s.tackles / s.games;
+        // Key forwards: high goals (2+/g) → 9-10; midfielders: high disposals (25+/g)
+        const rating = Math.min(10, Math.max(1, Math.round(
+          avgGoals >= 2 ? 9 + Math.min(1, avgGoals - 2)
+          : avgDisposals >= 25 ? 8
+          : avgGoals * 3 + avgDisposals * 0.12 + avgTackles * 0.4 + 1
+        )));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  } else if (league === 'MLB') {
+    // MLB: runs (goals) + RBI proxy (assists) + hit contact (shots) + pitcher saves
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          goals: playerGameStats.goals,
+          assists: playerGameStats.assists,
+          shots: playerGameStats.shotsOnTarget,
+          saves: playerGameStats.saves,
+          passes: playerGameStats.passes,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(and(eq(playerGameStats.teamId, teamId), inArray(matches.status, ['FINAL', 'completed'])))
+        .orderBy(desc(matches.startTime))
+        .limit(200);
+
+      const agg = new Map<string, { goals: number; assists: number; shots: number; saves: number; passes: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const e = agg.get(key) ?? { goals: 0, assists: 0, shots: 0, saves: 0, passes: 0, games: 0 };
+        e.goals += r.goals ?? 0; e.assists += r.assists ?? 0; e.shots += r.shots ?? 0; e.saves += r.saves ?? 0; e.passes += r.passes ?? 0; e.games += 1;
+        agg.set(key, e);
+      }
+      for (const [key, s] of Array.from(agg.entries())) {
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgRuns = s.goals / s.games;
+        const avgRBI = s.assists / s.games;
+        const avgHits = s.shots / s.games;
+        const avgSaves = s.saves / s.games;
+        const isPitcher = s.saves > 0 || s.passes / s.games > 50;
+        const rating = Math.min(10, Math.max(1, Math.round(
+          isPitcher
+            ? avgSaves * 2 + 5        // starting pitcher/closer by save volume
+            : avgRuns * 2 + avgRBI * 1.5 + avgHits * 0.8 + 1
+        )));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  } else if (league === 'NRL') {
+    // NRL: tries (goals) + try assists + tackles + scoring contribution (points)
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          points: playerGameStats.points,
+          goals: playerGameStats.goals,
+          assists: playerGameStats.assists,
+          tackles: playerGameStats.tackles,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(and(eq(playerGameStats.teamId, teamId), inArray(matches.status, ['FINAL', 'completed'])))
+        .orderBy(desc(matches.startTime))
+        .limit(200);
+
+      const agg = new Map<string, { points: number; goals: number; assists: number; tackles: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const e = agg.get(key) ?? { points: 0, goals: 0, assists: 0, tackles: 0, games: 0 };
+        e.points += r.points ?? 0; e.goals += r.goals ?? 0; e.assists += r.assists ?? 0; e.tackles += r.tackles ?? 0; e.games += 1;
+        agg.set(key, e);
+      }
+      for (const [key, s] of Array.from(agg.entries())) {
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgPts = s.points / s.games;
+        const avgTries = s.goals / s.games;        // tries stored as goals
+        const avgAssists = s.assists / s.games;
+        const avgTackles = s.tackles / s.games;
+        // Try scorers: 0.5+/g → 8-10; halves/playmakers: high assists; big forwards: tackles
+        const rating = Math.min(10, Math.max(1, Math.round(
+          avgTries >= 0.5 ? 8 + Math.min(2, avgTries * 2)
+          : avgAssists >= 1 ? 7
+          : avgPts * 0.5 + avgTackles * 0.3 + 1
+        )));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
   } else {
-    // Generic sports (AFL/NHL/NFL/MLB/NRL): use points + goals as scoring proxy
+    // Generic fallback (unrecognised league): use points + goals as scoring proxy
     try {
       const rows = await db
         .select({

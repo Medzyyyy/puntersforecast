@@ -13,11 +13,26 @@
  *   eGC = (goals*5.0 + assists*2.5 + shotsOnTarget*0.5 + saves*1.5 - yellowCards*0.5)
  *         per 90 mins — minus league-average baseline (~0.8)
  *
- * Other sports (AFL/NHL/NFL/MLB/NRL):
- *   Impact = points*1.0 + goals*2.0 + assists*1.0 + tackles*0.5
- *            per 80 mins — minus sport-specific baseline.
- *   These sports typically have limited player-level data; the function will
- *   return empty results and the caller will fall back to simple injury estimates.
+ * AFL — Estimated Scoring Contribution (eSC):
+ *   eSC = (goals*6.0 + passes*0.06 + assists*0.4 + tackles*0.5) per 80 min − 4.5
+ *   passes ≈ disposals (kicks+handballs); goals = goal kicks (6 pts each)
+ *
+ * NHL — Estimated Hockey Points (eHP):
+ *   eHP = (goals*2.0 + assists*1.0 + shots*0.08 + saves*0.12 + plusMinus*0.3) per 60 min − 0.9
+ *   goals+assists = real NHL "points"; shots = Corsi-lite proxy; saves for goalies
+ *
+ * NFL — Estimated Contribution Rating (eCR):
+ *   eCR = (points*1.0 + passes*0.01 + assists*0.6 + tackles*0.35) per 60 game-min − 1.2
+ *   points = TD contribution; passes = yards-proxy; tackles = defensive contribution
+ *
+ * MLB — Estimated Production Value (ePV), batter/pitcher split:
+ *   Batter:  ePV = (goals*1.0 + assists*0.9 + shots*0.35) per game − 0.5
+ *   Pitcher: ePV = (saves*1.5 + passes*0.03 − goals*2.5) per game − 0.5
+ *   Split: saves>0 or passes>50 → pitcher; otherwise batter
+ *
+ * NRL — Estimated Try Contribution (eTC):
+ *   eTC = (points*0.8 + goals*3.0 + assists*1.5 + tackles*0.2 + passes*0.03) per 80 min − 2.0
+ *   goals = tries (4 pts each); points = total scoring; tackles = defensive work rate
  *
  * Importance Rating (1-10):
  *   Blends usage (minutes share) + production quality.
@@ -77,6 +92,21 @@ const NBA_LEAGUE_AVG_BOX = 28.5;
 
 /** Soccer: league-average goal contribution per 90 minutes */
 const SOCCER_LEAGUE_AVG_GC = 0.8;
+
+/** AFL: average scoring contribution per 80 minutes (goals*6 + disposal/tackle proxy) */
+const AFL_LEAGUE_AVG = 4.5;
+
+/** NHL: average hockey-points contribution per 60 minutes (goals + assists + shot proxy) */
+const NHL_LEAGUE_AVG = 0.9;
+
+/** NFL: average TD/defensive contribution per 60 game-minutes */
+const NFL_LEAGUE_AVG = 1.2;
+
+/** MLB: average run-production value per game (combined batter/pitcher proxy) */
+const MLB_LEAGUE_AVG = 0.5;
+
+/** NRL: average try-contribution per 80 minutes */
+const NRL_LEAGUE_AVG = 2.0;
 
 /** Other sports: generic contribution baseline per 80-minute reference window */
 const OTHER_LEAGUE_AVG = 3.0;
@@ -151,8 +181,141 @@ function estimateSoccerGC(
 }
 
 /**
+ * AFL — Estimated Scoring Contribution (eSC):
+ *   eSC = (goals*6.0 + passes*0.06 + tackles*0.5 + assists*0.4) per 80 min − AFL_avg
+ *
+ * Column mapping (available in playerGameStats):
+ *   goals   → AFL goals kicked (each worth 6 pts)
+ *   passes  → disposals proxy (kicks + handballs = total disposals ≈ passes stored)
+ *   tackles → defensive tackles
+ *   assists → handball/kick assists / clearances proxy
+ */
+function estimateAFLContribution(
+  goals: number,
+  passes: number,
+  assists: number,
+  tackles: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+  const raw = goals * 6.0 + passes * 0.06 + assists * 0.4 + tackles * 0.5;
+  const per80 = (raw / minutes) * 80;
+  return per80 - AFL_LEAGUE_AVG;
+}
+
+/**
+ * NHL — Estimated Hockey Points (eHP):
+ *   eHP = (goals*2.0 + assists*1.0 + shots*0.08 + saves*0.12 + plusMinus*0.3) per 60 min − NHL_avg
+ *
+ * Column mapping:
+ *   goals   → goals scored
+ *   assists → primary + secondary assists (real NHL "points" = goals + assists)
+ *   shots   → shotsOnTarget (shots on goal = Corsi-lite proxy)
+ *   saves   → goalie saves (non-zero only for goalies)
+ *   plusMinus → on-ice goal differential when player is on ice
+ */
+function estimateNHLContribution(
+  goals: number,
+  assists: number,
+  shots: number,
+  saves: number,
+  plusMinus: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+  const raw = goals * 2.0 + assists * 1.0 + shots * 0.08 + saves * 0.12 + plusMinus * 0.3;
+  const per60 = (raw / minutes) * 60;
+  return per60 - NHL_LEAGUE_AVG;
+}
+
+/**
+ * NFL — Estimated Contribution Rating (eCR):
+ *   eCR = (points*1.0 + passes*0.01 + assists*0.6 + tackles*0.35) per 60 game-minutes − NFL_avg
+ *
+ * Column mapping:
+ *   points  → scoring contribution proxy (TDs → 6 pts each, field goals → 3 pts)
+ *   passes  → total pass attempts / yards proxy (volume of involvement)
+ *   assists → passing efficiency proxy (receptions/routes if mapped)
+ *   tackles → solo + assisted defensive tackles
+ */
+function estimateNFLContribution(
+  points: number,
+  passes: number,
+  assists: number,
+  tackles: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+  const raw = points * 1.0 + passes * 0.01 + assists * 0.6 + tackles * 0.35;
+  const per60 = (raw / minutes) * 60;
+  return per60 - NFL_LEAGUE_AVG;
+}
+
+/**
+ * MLB — Estimated Production Value (ePV):
+ * Splits batter vs pitcher based on saves > 0 or passes > 50 (pitcher heuristic).
+ *
+ * Batter: ePV = (goals*1.0 + assists*0.9 + shots*0.35) per game − MLB_bat_avg
+ * Pitcher: ePV = (saves*1.5 + passes*0.03 − goals*2.5) per game − MLB_pitch_avg
+ *
+ * Column mapping:
+ *   goals   → runs scored (batter) / runs allowed proxy (pitcher)
+ *   assists → RBI proxy (batter runs driven in)
+ *   shots   → hits on contact (balls in play; shotsOnTarget as proxy)
+ *   saves   → pitcher saves + holds
+ *   passes  → pitches thrown / batters faced proxy
+ */
+function estimateMLBContribution(
+  goals: number,
+  assists: number,
+  shots: number,
+  saves: number,
+  passes: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+  const isPitcher = saves > 0 || passes > 50;
+  let raw: number;
+  if (isPitcher) {
+    // Pitcher: saves + pitch volume − runs allowed
+    raw = saves * 1.5 + passes * 0.03 - goals * 2.5;
+  } else {
+    // Batter: runs + RBI proxy + contact
+    raw = goals * 1.0 + assists * 0.9 + shots * 0.35;
+  }
+  // Normalize per game-equivalent (using minutes / 18 as proxy for plate appearances)
+  const perGame = (raw / Math.max(minutes, 10)) * 18;
+  return perGame - MLB_LEAGUE_AVG;
+}
+
+/**
+ * NRL — Estimated Try Contribution (eTC):
+ *   eTC = (points*0.8 + goals*3.0 + assists*1.5 + tackles*0.2 + passes*0.03) per 80 min − NRL_avg
+ *
+ * Column mapping:
+ *   points  → total points scored (tries*4 + conversions*2 + field goals*1)
+ *   goals   → tries scored (primary scoring metric in NRL)
+ *   assists → try assists / line breaks
+ *   tackles → defensive tackles (key NRL defensive stat)
+ *   passes  → total passes (ball control + running game proxy)
+ */
+function estimateNRLContribution(
+  points: number,
+  goals: number,
+  assists: number,
+  tackles: number,
+  passes: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+  const raw = points * 0.8 + goals * 3.0 + assists * 1.5 + tackles * 0.2 + passes * 0.03;
+  const per80 = (raw / minutes) * 80;
+  return per80 - NRL_LEAGUE_AVG;
+}
+
+/**
  * Generic: proxy contribution for sports without dedicated stat columns.
- * Uses points + goals + assists + tackles as the scoring contribution proxy.
+ * Used as ultimate fallback when no sport-specific formula is available.
  */
 function estimateGenericContribution(
   points: number,
@@ -241,6 +404,7 @@ export async function getTeamPlayerImpacts(
       let bpmEstimate: number;
 
       if (league === 'NBA') {
+        // NBA: Estimated Box Plus/Minus — per-36-minute, league-average adjusted
         bpmEstimate = estimateNBABPM(
           stat.points || 0,
           stat.rebounds || 0,
@@ -256,6 +420,7 @@ export async function getTeamPlayerImpacts(
           minutes,
         );
       } else if (isSoccer) {
+        // Soccer leagues: Estimated Goal Contribution per 90 min
         bpmEstimate = estimateSoccerGC(
           stat.goals || 0,
           stat.assists || 0,
@@ -264,7 +429,56 @@ export async function getTeamPlayerImpacts(
           stat.yellowCards || 0,
           minutes,
         );
+      } else if (league === 'AFL') {
+        // AFL: Estimated Scoring Contribution — goals*6 + disposals(passes) + tackles
+        bpmEstimate = estimateAFLContribution(
+          stat.goals || 0,
+          stat.passes || 0,
+          stat.assists || 0,
+          stat.tackles || 0,
+          minutes,
+        );
+      } else if (league === 'NHL') {
+        // NHL: Estimated Hockey Points — goals + assists + SOG proxy + +/-
+        bpmEstimate = estimateNHLContribution(
+          stat.goals || 0,
+          stat.assists || 0,
+          stat.shotsOnTarget || 0,
+          stat.saves || 0,
+          stat.plusMinus || 0,
+          minutes,
+        );
+      } else if (league === 'NFL') {
+        // NFL: Estimated Contribution Rating — scoring + yards + tackles
+        bpmEstimate = estimateNFLContribution(
+          stat.points || 0,
+          stat.passes || 0,
+          stat.assists || 0,
+          stat.tackles || 0,
+          minutes,
+        );
+      } else if (league === 'MLB') {
+        // MLB: Estimated Production Value — batter/pitcher split
+        bpmEstimate = estimateMLBContribution(
+          stat.goals || 0,
+          stat.assists || 0,
+          stat.shotsOnTarget || 0,
+          stat.saves || 0,
+          stat.passes || 0,
+          minutes,
+        );
+      } else if (league === 'NRL') {
+        // NRL: Estimated Try Contribution — tries + assists + tackles + passing game
+        bpmEstimate = estimateNRLContribution(
+          stat.points || 0,
+          stat.goals || 0,
+          stat.assists || 0,
+          stat.tackles || 0,
+          stat.passes || 0,
+          minutes,
+        );
       } else {
+        // Fallback for any unrecognised league
         bpmEstimate = estimateGenericContribution(
           stat.points || 0,
           stat.goals || 0,
