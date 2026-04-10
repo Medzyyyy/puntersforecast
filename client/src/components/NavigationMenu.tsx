@@ -83,6 +83,23 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         );
       })}
 
+      {isAuthenticated && (
+        <Link href="/my-api">
+          <Button
+            variant="ghost"
+            className={cn(
+              "w-full justify-start gap-3 hover-elevate active-elevate-2",
+              location === "/my-api" && "bg-accent"
+            )}
+            onClick={onNavigate}
+            data-testid="link-my-api"
+          >
+            <Code2 className="h-5 w-5" />
+            <span>My API Key</span>
+          </Button>
+        </Link>
+      )}
+
       {isAdmin && (
         <Link href="/developer">
           <Button
@@ -95,7 +112,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
             data-testid="link-developer-api"
           >
             <Code2 className="h-5 w-5" />
-            <span>API</span>
+            <span>API Docs</span>
           </Button>
         </Link>
       )}

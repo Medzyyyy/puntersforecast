@@ -42,6 +42,7 @@ import Analytics from "@/pages/Analytics";
 import TeamDetail from "@/pages/TeamDetail";
 import Whitepaper from "@/pages/Whitepaper";
 import Developer from "@/pages/Developer";
+import MyApiKey from "@/pages/MyApiKey";
 import Admin from "@/pages/Admin";
 import Moderator from "@/pages/Moderator";
 
@@ -142,6 +143,7 @@ function Router() {
           <Route path="/play" component={Play} />
           <Route path="/whitepaper" component={Whitepaper} />
           <Route path="/developer" component={Developer} />
+          <Route path="/my-api" component={MyApiKey} />
           <Route component={NotFound} />
         </Switch>
         </ErrorBoundary>

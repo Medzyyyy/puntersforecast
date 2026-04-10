@@ -1841,3 +1841,18 @@ export const staffAuditLog = pgTable("staff_audit_log", {
   detail: text("detail"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// API Keys table — persistent storage for developer API keys
+export const apiKeys = pgTable("api_keys", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id), // nullable: admin-created keys have no userId
+  key: varchar("key").notNull().unique(),
+  tier: varchar("tier").notNull().default("free"), // 'free' | 'pro'
+  stripeSubscriptionId: varchar("stripe_subscription_id"),
+  revokedAt: timestamp("revoked_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type ApiKey = typeof apiKeys.$inferSelect;
+export type InsertApiKey = typeof apiKeys.$inferInsert;
+export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, createdAt: true });

@@ -26,6 +26,9 @@ import {
   follows,
   notifications,
   passwordResetTokens,
+  apiKeys,
+  type ApiKey,
+  type InsertApiKey,
   type User,
   type UpsertUser,
   type Team,
@@ -480,6 +483,14 @@ export interface IStorage {
   hasUserReported(reporterId: string, contentType: string, contentId: string): Promise<boolean>;
   getContentReports(opts: { status?: string; limit?: number; offset?: number }): Promise<{ reports: ContentReport[]; total: number }>;
   updateContentReport(id: string, data: { status: string; reviewedBy: string }): Promise<ContentReport | undefined>;
+
+  // API Keys
+  getApiKeyByUserId(userId: string): Promise<ApiKey | undefined>;
+  getApiKeyByKey(key: string): Promise<ApiKey | undefined>;
+  getAllActiveApiKeys(): Promise<ApiKey[]>;
+  createApiKeyRecord(data: { userId?: string | null; key: string; tier: 'free' | 'pro' }): Promise<ApiKey>;
+  upgradeApiKeyTier(key: string, tier: 'free' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined>;
+  revokeApiKeyRecord(key: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4544,6 +4555,56 @@ export class DatabaseStorage implements IStorage {
       .where(eq(contentReports.id, id))
       .returning();
     return updated;
+  }
+
+  // ── API Keys ─────────────────────────────────────────────────────────────────
+
+  async getApiKeyByUserId(userId: string): Promise<ApiKey | undefined> {
+    const [key] = await db
+      .select()
+      .from(apiKeys)
+      .where(and(eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt)))
+      .limit(1);
+    return key;
+  }
+
+  async getApiKeyByKey(key: string): Promise<ApiKey | undefined> {
+    const [record] = await db
+      .select()
+      .from(apiKeys)
+      .where(and(eq(apiKeys.key, key), isNull(apiKeys.revokedAt)))
+      .limit(1);
+    return record;
+  }
+
+  async getAllActiveApiKeys(): Promise<ApiKey[]> {
+    return db.select().from(apiKeys).where(isNull(apiKeys.revokedAt));
+  }
+
+  async createApiKeyRecord(data: { userId?: string | null; key: string; tier: 'free' | 'pro' }): Promise<ApiKey> {
+    const [record] = await db
+      .insert(apiKeys)
+      .values({ userId: data.userId ?? null, key: data.key, tier: data.tier })
+      .returning();
+    return record;
+  }
+
+  async upgradeApiKeyTier(key: string, tier: 'free' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined> {
+    const updateData: Partial<ApiKey> = { tier };
+    if (stripeSubscriptionId) updateData.stripeSubscriptionId = stripeSubscriptionId;
+    const [updated] = await db
+      .update(apiKeys)
+      .set(updateData)
+      .where(eq(apiKeys.key, key))
+      .returning();
+    return updated;
+  }
+
+  async revokeApiKeyRecord(key: string): Promise<void> {
+    await db
+      .update(apiKeys)
+      .set({ revokedAt: new Date() })
+      .where(eq(apiKeys.key, key));
   }
 }
 

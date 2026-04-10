@@ -1783,16 +1783,24 @@ function registerV1AdminRoutes(app: Express) {
       const schema = z.object({
         key: z.string().regex(/^[a-zA-Z0-9_]{6,40}$/, "Key must be 6–40 alphanumeric/underscore chars"),
         tier: z.enum(['free', 'pro']),
+        userId: z.string().optional(), // optional: admin can assign to a user
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.errors[0].message });
       }
-      const { key, tier } = parsed.data;
+      const { key, tier, userId } = parsed.data;
       if (API_KEY_STORE[key]) {
         return res.status(409).json({ error: "Key already exists" });
       }
       createApiKey(key, tier);
+      // Persist to DB (userId may be null for admin test keys)
+      try {
+        await storage.createApiKeyRecord({ key, tier, userId: userId ?? null });
+      } catch (dbErr: any) {
+        // If key already exists in DB (e.g. seed key), just update the in-memory store
+        console.warn('[Admin] Could not persist API key to DB:', dbErr?.message);
+      }
       logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_CREATED", detail: `key=${key} tier=${tier}` });
       res.status(201).json({ key, tier, created: true });
     } catch (err) {
@@ -1808,6 +1816,12 @@ function registerV1AdminRoutes(app: Express) {
         return res.status(404).json({ error: "Key not found" });
       }
       revokeApiKey(key);
+      // Persist revocation to DB
+      try {
+        await storage.revokeApiKeyRecord(key);
+      } catch (dbErr: any) {
+        console.warn('[Admin] Could not revoke API key in DB:', dbErr?.message);
+      }
       logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_REVOKED", detail: `key=${key}` });
       res.json({ revoked: true });
     } catch (err) {
@@ -1832,6 +1846,12 @@ function registerV1AdminRoutes(app: Express) {
       }
       if (parsed.data.tier) {
         updateApiKeyTier(key, parsed.data.tier);
+        // Persist tier change to DB
+        try {
+          await storage.upgradeApiKeyTier(key, parsed.data.tier);
+        } catch (dbErr: any) {
+          console.warn('[Admin] Could not update API key tier in DB:', dbErr?.message);
+        }
       }
       if (parsed.data.resetUsage) {
         resetApiKeyUsage(key);

@@ -1,0 +1,337 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { usePageMeta } from "@/hooks/usePageMeta";
+import { useLocation } from "wouter";
+
+interface MyKeyResponse {
+  hasKey: boolean;
+  key?: string;
+  tier?: string;
+  createdAt?: string;
+  rateLimit?: number;
+  requestsThisHour?: number;
+  requestsToday?: number;
+  windowResetAt?: string;
+}
+
+function MaskedKey({ apiKey }: { apiKey: string }) {
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  function handleCopy() {
+    navigator.clipboard.writeText(apiKey).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
+
+  const display = revealed
+    ? apiKey
+    : apiKey.slice(0, 7) + "•".repeat(Math.max(0, apiKey.length - 7));
+
+  return (
+    <div
+      className="flex items-center gap-2 bg-zinc-950 dark:bg-zinc-950 rounded-md px-3 py-2 font-mono text-sm text-zinc-200"
+      data-testid="container-api-key"
+    >
+      <span className="flex-1 select-all truncate" data-testid="text-api-key">
+        {display}
+      </span>
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={() => setRevealed(!revealed)}
+        data-testid="button-toggle-reveal"
+        className="text-zinc-400 hover:text-zinc-200 shrink-0"
+        aria-label={revealed ? "Hide key" : "Reveal key"}
+      >
+        {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={handleCopy}
+        data-testid="button-copy-key"
+        className="text-zinc-400 hover:text-zinc-200 shrink-0"
+        aria-label="Copy API key"
+      >
+        {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+      </Button>
+    </div>
+  );
+}
+
+function UsageBar({ used, limit, label }: { used: number; limit: number; label: string }) {
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  const color = pct >= 90 ? "bg-destructive" : pct >= 70 ? "bg-amber-500" : "bg-green-500";
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex justify-between text-xs text-muted-foreground">
+        <span>{label}</span>
+        <span data-testid={`text-usage-${label.toLowerCase().replace(/\s/g, "-")}`}>
+          {used} / {limit}
+        </span>
+      </div>
+      <div className="h-2 bg-muted rounded-full overflow-hidden">
+        <div
+          className={`h-full ${color} rounded-full transition-all`}
+          style={{ width: `${pct}%` }}
+          data-testid={`bar-usage-${label.toLowerCase().replace(/\s/g, "-")}`}
+        />
+      </div>
+    </div>
+  );
+}
+
+const ENDPOINT_REFERENCE = [
+  { method: "GET", path: "/v1/{sport}/probabilities", tier: "FREE + PRO" },
+  { method: "GET", path: "/v1/{sport}/historical", tier: "FREE + PRO" },
+  { method: "GET", path: "/v1/{sport}/value-bets", tier: "PRO ONLY" },
+  { method: "GET", path: "/v1/status", tier: "PUBLIC" },
+];
+
+export default function MyApiKey() {
+  const { isAuthenticated } = useAuth();
+  const { showLoginModal } = useAuthModal();
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+
+  usePageMeta(
+    "My API Key — PuntersForecast",
+    "Manage your PuntersForecast developer API key. View usage stats and upgrade to Pro.",
+    "/my-api"
+  );
+
+  const { data, isLoading } = useQuery<MyKeyResponse>({
+    queryKey: ["/api/developer/my-key"],
+    enabled: isAuthenticated,
+  });
+
+  const requestKeyMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/developer/request-free-key", {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/developer/my-key"] });
+      toast({ title: "API key created", description: "Your free API key is ready to use." });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Failed to create key",
+        description: err?.message || "Something went wrong",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const upgradeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/developer/checkout", {});
+      const data = await res.json();
+      return data as { url: string };
+    },
+    onSuccess: (data) => {
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Upgrade failed",
+        description: err?.message || "Could not start checkout",
+        variant: "destructive",
+      });
+    },
+  });
+
+  if (!isAuthenticated) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+        <Key className="h-10 w-10 mx-auto text-muted-foreground" />
+        <h1 className="text-2xl font-mono font-bold">My API Key</h1>
+        <p className="text-muted-foreground">Sign in to manage your developer API key.</p>
+        <Button onClick={showLoginModal} data-testid="button-sign-in-for-api">
+          Sign in
+        </Button>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center">
+        <div className="h-8 w-8 border-2 border-foreground border-t-transparent rounded-full animate-spin mx-auto" />
+      </div>
+    );
+  }
+
+  const hasKey = data?.hasKey;
+  const isPro = data?.tier === "pro";
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-10 space-y-8">
+      <div>
+        <div className="flex items-center gap-2 mb-1">
+          <h1 className="text-2xl font-mono font-bold">My API Key</h1>
+          {hasKey && (
+            <Badge
+              variant={isPro ? "default" : "secondary"}
+              data-testid="badge-tier"
+            >
+              {isPro ? "PRO" : "FREE"}
+            </Badge>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Your personal access key for the PuntersForecast API.
+        </p>
+      </div>
+
+      {!hasKey ? (
+        <Card>
+          <CardContent className="py-10 text-center space-y-4">
+            <Key className="h-10 w-10 mx-auto text-muted-foreground" />
+            <div>
+              <p className="font-semibold text-lg mb-1">Get your free API key</p>
+              <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                20 requests/hour. Access model probabilities and historical results for NBA and more.
+              </p>
+            </div>
+            <Button
+              onClick={() => requestKeyMutation.mutate()}
+              disabled={requestKeyMutation.isPending}
+              data-testid="button-get-free-key"
+            >
+              {requestKeyMutation.isPending ? "Creating…" : "Get My Free API Key"}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardHeader className="pb-3">
+              <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest">
+                Your API Key
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <MaskedKey apiKey={data!.key!} />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">Tier</p>
+                  <p className="font-mono font-semibold text-sm" data-testid="text-tier">
+                    {isPro ? "Pro" : "Free"} — {data!.rateLimit} req/hr
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">Created</p>
+                  <p className="text-sm" data-testid="text-created-at">
+                    {data?.createdAt
+                      ? new Date(data.createdAt).toLocaleDateString()
+                      : "—"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-4 pt-1">
+                <UsageBar
+                  used={data!.requestsThisHour ?? 0}
+                  limit={data!.rateLimit ?? 20}
+                  label="Requests this hour"
+                />
+                <UsageBar
+                  used={data!.requestsToday ?? 0}
+                  limit={data!.rateLimit! * 24}
+                  label="Requests today"
+                />
+              </div>
+
+              {data?.windowResetAt && (
+                <p className="text-xs text-muted-foreground">
+                  Hourly quota resets at{" "}
+                  {new Date(data.windowResetAt).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {!isPro && (
+            <Card>
+              <CardContent className="py-6 space-y-4">
+                <div className="flex items-start gap-3">
+                  <Zap className="h-5 w-5 text-foreground shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold mb-1">Upgrade to Pro — $19/mo</p>
+                    <p className="text-sm text-muted-foreground">
+                      500 requests/hour, value-bet edge calculations, all active sports.
+                      Early adopter rate — locked in for life.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  onClick={() => upgradeMutation.mutate()}
+                  disabled={upgradeMutation.isPending}
+                  data-testid="button-upgrade-pro"
+                  className="w-full sm:w-auto"
+                >
+                  {upgradeMutation.isPending ? "Redirecting…" : "Upgrade to Pro — $19/mo"}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
+
+      <Card>
+        <CardHeader className="pb-3">
+          <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest">
+            API Endpoints
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            {ENDPOINT_REFERENCE.map((ep) => (
+              <div
+                key={ep.path}
+                className="flex items-center gap-3 text-sm py-2 border-b last:border-b-0"
+                data-testid={`row-endpoint-${ep.path.split("/").pop()}`}
+              >
+                <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md text-muted-foreground shrink-0">
+                  {ep.method}
+                </span>
+                <span className="font-mono text-xs flex-1 truncate">{ep.path}</span>
+                <Badge variant="secondary" className="text-xs shrink-0">
+                  {ep.tier}
+                </Badge>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setLocation("/developer")}
+              data-testid="link-full-api-docs"
+            >
+              Full API Docs
+              <ExternalLink className="h-3 w-3 ml-1.5" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -19,35 +19,26 @@ function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function makeEmptyKeyRecord(tier: 'free' | 'pro', createdAt?: string): KeyRecord {
+  return {
+    tier,
+    requests: {
+      total: 0,
+      byEndpoint: {},
+      bySport: {},
+      windowStart: Date.now(),
+      windowCount: 0,
+      lastSeen: '',
+      createdAt: createdAt ?? new Date().toISOString(),
+      dayKey: todayKey(),
+      dayCount: 0,
+    },
+  };
+}
+
 export const API_KEY_STORE: Record<string, KeyRecord> = {
-  'FREE_KEY': {
-    tier: 'free',
-    requests: {
-      total: 0,
-      byEndpoint: {},
-      bySport: {},
-      windowStart: Date.now(),
-      windowCount: 0,
-      lastSeen: '',
-      createdAt: new Date().toISOString(),
-      dayKey: todayKey(),
-      dayCount: 0,
-    },
-  },
-  'PRO_KEY': {
-    tier: 'pro',
-    requests: {
-      total: 0,
-      byEndpoint: {},
-      bySport: {},
-      windowStart: Date.now(),
-      windowCount: 0,
-      lastSeen: '',
-      createdAt: new Date().toISOString(),
-      dayKey: todayKey(),
-      dayCount: 0,
-    },
-  },
+  'FREE_KEY': makeEmptyKeyRecord('free'),
+  'PRO_KEY': makeEmptyKeyRecord('pro'),
 };
 
 const RATE_LIMITS: Record<'free' | 'pro', number> = {
@@ -61,20 +52,7 @@ export const API_VERSION = '1.0.0';
 export const MODEL_VERSION = 'v1.7';
 
 export function createApiKey(key: string, tier: 'free' | 'pro'): void {
-  API_KEY_STORE[key] = {
-    tier,
-    requests: {
-      total: 0,
-      byEndpoint: {},
-      bySport: {},
-      windowStart: Date.now(),
-      windowCount: 0,
-      lastSeen: '',
-      createdAt: new Date().toISOString(),
-      dayKey: todayKey(),
-      dayCount: 0,
-    },
-  };
+  API_KEY_STORE[key] = makeEmptyKeyRecord(tier);
 }
 
 export function revokeApiKey(key: string): void {
@@ -96,6 +74,25 @@ export function resetApiKeyUsage(key: string): void {
 
 export function getApiKeyStore(): Record<string, KeyRecord> {
   return API_KEY_STORE;
+}
+
+export async function loadKeysFromDatabase(storage: import('../../storage').IStorage): Promise<void> {
+  try {
+    const activeKeys = await storage.getAllActiveApiKeys();
+    for (const keyRecord of activeKeys) {
+      if (!API_KEY_STORE[keyRecord.key]) {
+        API_KEY_STORE[keyRecord.key] = makeEmptyKeyRecord(
+          keyRecord.tier as 'free' | 'pro',
+          keyRecord.createdAt?.toISOString()
+        );
+      } else {
+        API_KEY_STORE[keyRecord.key].tier = keyRecord.tier as 'free' | 'pro';
+      }
+    }
+    console.log(`[API Keys] Loaded ${activeKeys.length} keys from database into memory store`);
+  } catch (err) {
+    console.error('[API Keys] Failed to load keys from database:', err);
+  }
 }
 
 declare global {

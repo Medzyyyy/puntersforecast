@@ -77,6 +77,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// Stripe webhook must receive raw body for signature verification.
+// Register this route BEFORE express.json() so the body is not parsed.
+app.post('/api/webhooks/stripe-developer', express.raw({ type: 'application/json' }), async (req: Request, res: Response) => {
+  // Forward to the registered handler — dynamically imported to avoid circular deps.
+  const { handleStripeDeveloperWebhook } = await import('./routes');
+  return handleStripeDeveloperWebhook(req, res);
+});
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -96,7 +104,12 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        // Redact sensitive fields before logging
+        let safeResponse = capturedJsonResponse;
+        if (safeResponse && typeof safeResponse === 'object' && 'key' in safeResponse) {
+          safeResponse = { ...safeResponse, key: '[REDACTED]' };
+        }
+        logLine += ` :: ${JSON.stringify(safeResponse)}`;
       }
 
       if (logLine.length > 80) {

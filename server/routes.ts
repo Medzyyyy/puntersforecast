@@ -30,6 +30,7 @@ import { canAccessPremiumLeagues, isPremiumLeague } from "./utils/premium";
 import { PREMIUM_LEAGUES } from "./config/premium-leagues";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
+import { loadKeysFromDatabase, API_KEY_STORE, createApiKey as createApiKeyInStore, updateApiKeyTier as updateApiKeyTierInStore } from "./v1/middleware/apiKey";
 
 import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
@@ -10327,7 +10328,151 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── Developer API Self-Serve Endpoints ────────────────────────────────────
+
+  function generateDeveloperKey(): string {
+    return 'pf_' + randomBytes(20).toString('hex');
+  }
+
+  // GET /api/developer/my-key — return the calling user's key record + live usage stats
+  app.get('/api/developer/my-key', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+
+      const keyRecord = await storage.getApiKeyByUserId(userId);
+      if (!keyRecord) {
+        return res.json({ hasKey: false });
+      }
+
+      const liveRecord = API_KEY_STORE[keyRecord.key];
+      const RATE_LIMIT = keyRecord.tier === 'pro' ? 500 : 20;
+      const WINDOW_MS_LOCAL = 60 * 60 * 1000;
+
+      let windowCount = 0;
+      let dayCount = 0;
+      let windowStart = Date.now();
+
+      if (liveRecord) {
+        const now = Date.now();
+        const windowElapsed = now - liveRecord.requests.windowStart;
+        windowCount = windowElapsed >= WINDOW_MS_LOCAL ? 0 : liveRecord.requests.windowCount;
+        windowStart = liveRecord.requests.windowStart;
+
+        const today = new Date().toISOString().slice(0, 10);
+        dayCount = liveRecord.requests.dayKey === today ? liveRecord.requests.dayCount : 0;
+      }
+
+      res.json({
+        hasKey: true,
+        key: keyRecord.key,
+        tier: keyRecord.tier,
+        createdAt: keyRecord.createdAt,
+        rateLimit: RATE_LIMIT,
+        requestsThisHour: windowCount,
+        requestsToday: dayCount,
+        windowResetAt: new Date(windowStart + WINDOW_MS_LOCAL).toISOString(),
+      });
+    } catch (err) {
+      console.error('[Developer] Error fetching key:', err);
+      res.status(500).json({ error: 'Failed to fetch API key' });
+    }
+  });
+
+  // POST /api/developer/request-free-key — create a free key for the user
+  app.post('/api/developer/request-free-key', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+
+      const existing = await storage.getApiKeyByUserId(userId);
+      if (existing) {
+        return res.status(409).json({ error: 'You already have an API key' });
+      }
+
+      const key = generateDeveloperKey();
+      const keyRecord = await storage.createApiKeyRecord({ userId, key, tier: 'free' });
+
+      createApiKeyInStore(key, 'free');
+
+      res.status(201).json({
+        key: keyRecord.key,
+        tier: keyRecord.tier,
+        createdAt: keyRecord.createdAt,
+      });
+    } catch (err) {
+      console.error('[Developer] Error creating key:', err);
+      res.status(500).json({ error: 'Failed to create API key' });
+    }
+  });
+
+  // POST /api/developer/checkout — create a Stripe Checkout session for Pro upgrade
+  app.post('/api/developer/checkout', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ error: 'User not found' });
+
+      const keyRecord = await storage.getApiKeyByUserId(userId);
+      if (!keyRecord) return res.status(400).json({ error: 'You need a free API key first' });
+      if (keyRecord.tier === 'pro') return res.status(400).json({ error: 'Already on Pro tier' });
+
+      if (!process.env.STRIPE_SECRET_KEY) {
+        return res.status(503).json({ error: 'Payment system not configured' });
+      }
+
+      const Stripe = require('stripe');
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-01-27.acacia' });
+
+      const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+
+      let customerId = user.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email: user.email,
+          metadata: { userId },
+        });
+        customerId = customer.id;
+        await storage.updateUser(userId, { stripeCustomerId: customerId });
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        customer: customerId,
+        mode: 'subscription',
+        line_items: [{
+          price_data: {
+            currency: 'usd',
+            product_data: {
+              name: 'PuntersForecast API — Pro',
+              description: '500 requests/hour, value-bet edges, all active sports',
+            },
+            unit_amount: 1900,
+            recurring: { interval: 'month' },
+          },
+          quantity: 1,
+        }],
+        metadata: { userId, apiKey: keyRecord.key },
+        success_url: `${origin}/my-api?upgraded=1`,
+        cancel_url: `${origin}/my-api`,
+      });
+
+      res.json({ url: session.url });
+    } catch (err: any) {
+      console.error('[Developer] Stripe checkout error:', err);
+      res.status(500).json({ error: 'Failed to create checkout session' });
+    }
+  });
+
+  // ── End Developer API Endpoints ────────────────────────────────────────────
+  // NOTE: POST /api/webhooks/stripe-developer is registered in index.ts BEFORE express.json()
+  // so that the raw body is preserved for Stripe signature verification.
+
   initializeCronJobs();
+
+  // Load all active API keys from the database into the in-memory rate-limit store
+  loadKeysFromDatabase(storage).catch(err => console.error('[Startup] Failed to load API keys:', err));
 
   // NBA training run on startup: only if no learned weights exist for the current season.
   // This is idempotent — if weights are already saved, the run is skipped immediately.
@@ -10354,6 +10499,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }, 5000); // 5s delay to let the server fully start before training begins
 
   return httpServer;
+}
+
+// Exported Stripe developer webhook handler — called from index.ts which registers it
+// with express.raw() BEFORE global express.json() so the raw body is preserved.
+export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<void> {
+  try {
+    if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
+      res.status(503).json({ error: 'Webhook not configured' });
+      return;
+    }
+
+    const Stripe = require('stripe');
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-01-27.acacia' });
+
+    const sig = req.headers['stripe-signature'];
+    const rawBody = req.body; // express.raw() gives Buffer as req.body
+    let event: any;
+    try {
+      event = stripe.webhooks.constructEvent(rawBody, sig, process.env.STRIPE_WEBHOOK_SECRET);
+    } catch (err: any) {
+      console.error('[Stripe Webhook] Signature verification failed:', err.message);
+      res.status(400).json({ error: 'Webhook signature verification failed' });
+      return;
+    }
+
+    if (event.type === 'checkout.session.completed') {
+      const session = event.data.object;
+      const userId = session.metadata?.userId;
+      const apiKey = session.metadata?.apiKey;
+      const subscriptionId = session.subscription;
+
+      if (userId && apiKey) {
+        await storage.upgradeApiKeyTier(apiKey, 'pro', subscriptionId);
+        updateApiKeyTierInStore(apiKey, 'pro');
+
+        if (subscriptionId) {
+          await storage.updateUser(userId, { stripeSubscriptionId: subscriptionId });
+        }
+
+        console.log(`[Stripe Webhook] Upgraded key ${apiKey} to Pro for user ${userId}`);
+      }
+    }
+
+    res.json({ received: true });
+  } catch (err) {
+    console.error('[Stripe Webhook] Error processing webhook:', err);
+    res.status(500).json({ error: 'Webhook processing failed' });
+  }
 }
 
 // Export function to broadcast score updates via WebSocket

@@ -90,13 +90,22 @@ export function Header({ onMenuClick }: HeaderProps) {
               </span>
             </div>
           </Link>
+          {isAuthenticated && (
+            <Link
+              href="/my-api"
+              className="hidden sm:inline-flex font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+              data-testid="link-header-my-api"
+            >
+              API Key
+            </Link>
+          )}
           {isAdmin && (
             <Link
               href="/developer"
               className="hidden sm:inline-flex font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
               data-testid="link-header-developer-api"
             >
-              API
+              API Docs
             </Link>
           )}
         </div>
