@@ -23,12 +23,14 @@ import {
   Repeat,
   Star,
   ChevronRight,
+  Sigma,
 } from "lucide-react";
 
 const TOC = [
   { id: "executive-summary", label: "Executive Summary" },
   { id: "the-machine", label: "The Machine" },
   { id: "ml-pipeline", label: "ML Pipeline" },
+  { id: "player-props", label: "Player Prop Engine" },
   { id: "data-pipeline", label: "Data Pipeline" },
   { id: "leagues", label: "Leagues & Coverage" },
   { id: "calibration", label: "Calibration & Accuracy" },
@@ -75,10 +77,10 @@ function DataBadge({ label, color }: { label: string; color: string }) {
   );
 }
 
-function RoadmapItem({ phase, title, items, active }: { phase: string; title: string; items: string[]; active?: boolean }) {
+function RoadmapItem({ phase, title, items, active, done }: { phase: string; title: string; items: string[]; active?: boolean; done?: boolean }) {
   return (
-    <div className={`relative pl-6 pb-8 border-l-2 last:pb-0 last:border-l-transparent ${active ? "border-primary" : "border-border"}`}>
-      <div className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 ${active ? "bg-primary border-primary" : "bg-background border-border"}`} />
+    <div className={`relative pl-6 pb-8 border-l-2 last:pb-0 last:border-l-transparent ${active ? "border-primary" : done ? "border-primary/40" : "border-border"}`}>
+      <div className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 ${active ? "bg-primary border-primary" : done ? "bg-primary/30 border-primary/40" : "bg-background border-border"}`} />
       <div className="space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
           <Badge variant={active ? "default" : "outline"} className="font-mono text-xs">{phase}</Badge>
@@ -125,7 +127,7 @@ export default function Whitepaper() {
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v1.1</Badge>
+              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v2.0</Badge>
               <Badge variant="outline" className="font-mono text-xs">April 2026</Badge>
             </div>
             <h1 className="text-4xl font-mono font-bold tracking-tight">PuntersForecast</h1>
@@ -133,37 +135,43 @@ export default function Whitepaper() {
               AI-Powered Sports Prediction Platform
             </p>
             <p className="text-sm font-mono text-muted-foreground border rounded-md p-3 bg-muted/30">
-              This document describes the methodology, architecture, and philosophy behind the PuntersForecast prediction engine. 
+              This document describes the methodology, architecture, and philosophy behind the PuntersForecast prediction engine.
               It is intended for users, partners, and developers seeking to understand how The Machine works.
             </p>
           </div>
 
           <Separator />
 
+          {/* EXECUTIVE SUMMARY */}
           <section className="space-y-5">
             <SectionHeader id="executive-summary" icon={Brain} title="Executive Summary" />
             <div className="font-mono text-sm leading-relaxed space-y-4 text-foreground/80">
               <p>
-                PuntersForecast is an advanced sports prediction platform that combines proprietary machine learning models, 
-                statistical pattern recognition, and real-time analytics to generate daily match predictions across 
-                multiple professional leagues — NBA, EPL, NFL, MLB, and AFL.
+                PuntersForecast is an advanced sports prediction platform that combines proprietary machine learning models,
+                statistical pattern recognition, and real-time analytics to generate daily match predictions across
+                eleven professional leagues — NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS, and NRL.
               </p>
               <p>
-                At its core is <strong className="text-foreground">The Machine</strong> — a multi-factor prediction engine that synthesises Elo ratings, 
-                rest differentials, injury impact scores, travel fatigue, head-to-head history, and form streaks 
-                into a single calibrated win probability. Every prediction is accompanied by an AI-generated rationale 
+                At its core is <strong className="text-foreground">The Machine</strong> — a multi-factor prediction engine that synthesises Elo ratings,
+                rest differentials, injury impact scores, travel fatigue, head-to-head history, and form streaks
+                into a single calibrated win probability. Every prediction is accompanied by an AI-generated rationale
                 that explains the key drivers in plain language.
               </p>
               <p>
-                Unlike traditional sports analysis tools, PuntersForecast is built around the concept of 
-                <em> intelligence derived from data</em> — the platform owns the models, the pattern signals, 
-                the Elo ratings, and the calibrated predictions it generates. These are not raw data 
-                redistributed from third parties; they are original analytical outputs trained on years of 
+                The Machine also powers a player prop prediction layer: for each upcoming match, it selects the
+                highest-confidence player prop bets by analysing historical performance patterns, matchup-specific
+                tendencies, and statistical significance thresholds — all calibrated per league and per sport.
+              </p>
+              <p>
+                Unlike traditional sports analysis tools, PuntersForecast is built around the concept of
+                <em> intelligence derived from data</em> — the platform owns the models, the pattern signals,
+                the Elo ratings, and the calibrated predictions it generates. These are not raw data
+                redistributed from third parties; they are original analytical outputs trained on years of
                 historical results.
               </p>
               <p>
-                The platform is also a community. Users engage with The Machine by agreeing or disagreeing 
-                with its picks, building accuracy track records, climbing leaderboards, and competing in 
+                The platform is also a community. Users engage with The Machine by agreeing or disagreeing
+                with its picks, building accuracy track records, climbing leaderboards, and competing in
                 monthly prediction challenges.
               </p>
             </div>
@@ -171,6 +179,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* THE MACHINE */}
           <section className="space-y-5">
             <SectionHeader
               id="the-machine"
@@ -180,14 +189,19 @@ export default function Whitepaper() {
             />
             <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
               <p>
-                The Machine is the name given to the end-to-end prediction pipeline. It runs once per day 
-                for every upcoming match and produces a winner prediction, a confidence percentage, a projected 
+                The Machine is the name given to the end-to-end prediction pipeline. It runs once per day
+                for every upcoming match and produces a winner prediction, a confidence percentage, a projected
                 final score, spread estimate, and over/under total — all from a unified model.
               </p>
               <p>
-                The Machine generates its rationale using a large language model, summarising the key data 
-                signals into bullet-point reasoning that is visible directly on the match detail page. 
+                The Machine generates its rationale using a large language model, summarising the key data
+                signals into bullet-point reasoning that is visible directly on the match detail page.
                 The entire pipeline from raw data ingestion to published prediction is automated.
+              </p>
+              <p>
+                Each of the eleven covered leagues runs through its own trained model instance with
+                sport-specific feature engineering, K-factor tuning, and minimum sample thresholds
+                calibrated to that league's season length and data availability.
               </p>
             </div>
 
@@ -195,12 +209,12 @@ export default function Whitepaper() {
               <FactorCard
                 icon={TrendingUp}
                 title="Elo Rating System"
-                body="Proprietary Elo implementation with sport-specific K-factors and home-court/field adjustments. Updated after every match result. Serves as the foundational team strength signal."
+                body="Proprietary Elo implementation with sport-specific K-factors and home-court/field adjustments. Updated after every match result. Serves as the foundational team strength signal across all eleven leagues."
               />
               <FactorCard
                 icon={Activity}
                 title="Rest Curve Analysis"
-                body="Non-linear rest modeling that captures both back-to-back fatigue and diminishing returns from extended rest. Each sport has individually calibrated curves."
+                body="Non-linear rest modeling that captures both back-to-back fatigue and diminishing returns from extended rest. Each sport has individually calibrated rest curves."
               />
               <FactorCard
                 icon={Zap}
@@ -227,6 +241,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* ML PIPELINE */}
           <section className="space-y-5">
             <SectionHeader
               id="ml-pipeline"
@@ -236,9 +251,10 @@ export default function Whitepaper() {
             />
             <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
               <p>
-                Each factor above is computed as a differential — the home team's value minus the away team's value. 
-                These differentials are the feature vector fed into the ML model. All features are normalised 
-                before training.
+                Each factor above is computed as a differential — the home team's value minus the away team's value.
+                These differentials are the feature vector fed into the ML model. All features are normalised
+                before training. Model coefficients are stored and retrieved per league, ensuring that no league's
+                training data contaminates another's learned weights.
               </p>
             </div>
             <div className="space-y-3">
@@ -246,17 +262,17 @@ export default function Whitepaper() {
                 {
                   step: "01",
                   title: "Feature Extraction",
-                  body: "Elo delta, rest differential, injury impact delta, travel fatigue delta, H2H edge, form differential, and venue-specific home advantage are computed per match.",
+                  body: "Elo delta, rest differential, injury impact delta, travel fatigue delta, H2H edge, form differential, and venue-specific home advantage are computed per match. Each league's feature set is independently normalised.",
                 },
                 {
                   step: "02",
-                  title: "Logistic Regression Model",
-                  body: "A trained logistic regression classifier takes the normalised feature vector and outputs a raw win probability. Model weights are retrained periodically as new results accumulate.",
+                  title: "Per-League Logistic Regression",
+                  body: "A trained logistic regression classifier takes the normalised feature vector and outputs a raw win probability. Model coefficients are stored per league and per season — meaning the NBA model never influences the AFL model's weights, and season transitions begin with appropriately high uncertainty.",
                 },
                 {
                   step: "03",
                   title: "Bayesian Reliability Weighting",
-                  body: "The raw probability is adjusted by a league-specific reliability score — a Bayesian estimate of how well the model has been performing in that sport recently. New seasons start with higher uncertainty.",
+                  body: "The raw probability is adjusted by a league-specific reliability score — a Bayesian estimate of how well the model has been performing in that sport recently. New seasons start with higher uncertainty and wider credible intervals.",
                 },
                 {
                   step: "04",
@@ -270,6 +286,11 @@ export default function Whitepaper() {
                 },
                 {
                   step: "06",
+                  title: "Player Prop Pattern Integration",
+                  body: "Statistically significant player performance patterns — detected via chi-square testing against historical baselines — are fed into the prop selection engine as confidence modifiers. Patterns with p < 0.05 and a minimum sample of games contribute a net differential adjustment (capped at ±3 points) to the player's prop projection.",
+                },
+                {
+                  step: "07",
                   title: "LLM Rationale Generation",
                   body: "A large language model (Llama-3.3-70B via Groq) synthesises the data signals, injury context, and news into a concise, readable explanation of why The Machine made its pick.",
                 },
@@ -287,6 +308,58 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* PLAYER PROP ENGINE */}
+          <section className="space-y-5">
+            <SectionHeader
+              id="player-props"
+              icon={Sigma}
+              title="Player Prop Engine"
+              subtitle="Statistical pattern detection across all eleven sports"
+            />
+            <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
+              <p>
+                The player prop engine analyses every eligible player in an upcoming match and selects the
+                highest-confidence prop bets based on detected statistical patterns. Each sport has its own
+                set of tracked stat types, significance thresholds, and minimum context game requirements.
+              </p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <FactorCard
+                icon={FlaskConical}
+                title="Pattern Detection"
+                body="Chi-square tests measure whether a player's performance in specific matchup contexts (home/away, rest days, opponent defensive rank) deviates significantly from their season baseline. Only patterns reaching p < 0.05 with sufficient sample size are promoted."
+              />
+              <FactorCard
+                icon={BarChart3}
+                title="Sport-Specific Stat Types"
+                body="NBA: points, rebounds, assists, threes. Soccer: goals, shots, passes. AFL: disposals, tackles. NHL: hockey points. NRL: tackles. Each sport tracks the stats available in the player game log schema."
+              />
+              <FactorCard
+                icon={Target}
+                title="Prop Line Selection"
+                body="The system selects the statistic with the strongest detected pattern as the primary prop, with a secondary stat considered for sports with multi-stat patterns (e.g., AFL tackles alongside disposals). Prop lines are set at the player's rolling season average."
+              />
+              <FactorCard
+                icon={TrendingUp}
+                title="Confidence Scoring"
+                body="Each prop is scored from 0–100 based on pattern strength, sample size, recency of the pattern, and home/away split. The top props by confidence are surfaced on the match detail page."
+              />
+              <FactorCard
+                icon={Layers}
+                title="Net Differential Adjustment"
+                body="Pattern signals adjust the raw prop projection by up to ±3 points (tiered: strong ≥ 0.30 → ±1.5, medium ≥ 0.20 → ±1.0, weak ≥ 0.12 → ±0.5). This keeps projections anchored to reality while reflecting genuine matchup edges."
+              />
+              <FactorCard
+                icon={Activity}
+                title="Team Pattern Analysis"
+                body="Beyond individual players, the engine analyses team-level tendencies — how a given opponent's defensive style consistently elevates or suppresses specific stat categories — and incorporates this as a context signal for prop selection."
+              />
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* DATA PIPELINE */}
           <section className="space-y-5">
             <SectionHeader
               id="data-pipeline"
@@ -296,8 +369,8 @@ export default function Whitepaper() {
             />
             <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
               <p>
-                PuntersForecast ingests data from multiple sports data providers and statistical databases 
-                across all supported leagues. All raw data is stored internally and processed through the 
+                PuntersForecast ingests data from multiple sports data providers and statistical databases
+                across all supported leagues. All raw data is stored internally and processed through the
                 feature extraction layer — no raw third-party data is exposed to users directly.
               </p>
               <p>
@@ -314,22 +387,22 @@ export default function Whitepaper() {
                 {
                   badge: { label: "HISTORICAL", color: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
                   title: "Multi-Season Historical Results",
-                  body: "Multiple seasons of match results, venue data, team records, and head-to-head history per league. This corpus is the foundation for model training and Elo initialisation.",
+                  body: "Multiple seasons of match results, venue data, team records, and head-to-head history per league. This corpus is the foundation for model training and Elo initialisation across all eleven leagues.",
                 },
                 {
                   badge: { label: "ROSTER", color: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
                   title: "Player & Injury Data",
-                  body: "Active roster composition, injury status (Out / Doubtful / Questionable), and historical player impact scores. For NBA, this is automated. For other leagues, it is curated by the platform's moderation team.",
+                  body: "Active roster composition, injury status (Out / Doubtful / Questionable), and historical player impact scores. Automated for NBA; curated for other leagues by the platform's moderation team.",
                 },
                 {
                   badge: { label: "STATS", color: "bg-orange-500/10 text-orange-600 dark:text-orange-400" },
                   title: "Advanced Team & Player Statistics",
-                  body: "Offensive and defensive ratings, efficiency metrics, shot-zone data, and pace of play statistics. Used to compute player prop predictions and lineup impact scores.",
+                  body: "Offensive and defensive ratings, efficiency metrics, shot-zone data, and pace of play statistics. Player game logs are stored per match for prop pattern analysis across all sports.",
                 },
                 {
                   badge: { label: "CONTEXT", color: "bg-muted text-muted-foreground" },
                   title: "News & Contextual Intelligence",
-                  body: "Real-time news search integration for breaking lineup changes, travel disruptions, and off-court factors. This context is fed to the LLM rationale generator.",
+                  body: "Real-time news search integration for breaking lineup changes, travel disruptions, and off-field factors. This context is fed to the LLM rationale generator.",
                 },
               ].map(({ badge, title, body }, i) => (
                 <div key={i} className="flex gap-4 p-4 rounded-md border bg-card">
@@ -347,6 +420,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* LEAGUES */}
           <section className="space-y-5">
             <SectionHeader
               id="leagues"
@@ -356,26 +430,28 @@ export default function Whitepaper() {
             />
             <div className="space-y-2">
               {[
-                { league: "NBA", sport: "Basketball", depth: "Full", note: "Player props, injury automation, advanced box scores, shot zones, four-factor analysis" },
-                { league: "EPL", sport: "Football", depth: "Full", note: "xG data, team form, injury tracking, H2H history, Elo ratings" },
-                { league: "NFL", sport: "American Football", depth: "Full", note: "Team stats, injury reports, venue-specific home advantage, rest curves" },
-                { league: "MLB", sport: "Baseball", depth: "Full", note: "Team stats, pitcher-specific impact, barrel rate and K-BB% analysis" },
-                { league: "AFL", sport: "Australian Football", depth: "Full", note: "Squiggle-informed tips, venue travel barriers, quarter-by-quarter analysis, historical records" },
-                { league: "NHL", sport: "Ice Hockey", depth: "Planned", note: "Scheduled for future coverage expansion" },
-                { league: "La Liga / Bundesliga", sport: "Football", depth: "Planned", note: "European football expansion planned" },
-              ].map(({ league, sport, depth, note }) => (
+                { league: "NBA", sport: "Basketball", note: "Player props, injury automation, advanced box scores, shot zones, four-factor analysis, per-league ML coefficients" },
+                { league: "EPL", sport: "Football", note: "xG data, team form, injury tracking, H2H history, Elo ratings, soccer-specific prop patterns (goals, shots, passes)" },
+                { league: "NFL", sport: "American Football", note: "Team stats, injury reports, venue-specific home advantage, rest curves, per-league model instance" },
+                { league: "MLB", sport: "Baseball", note: "Team stats, pitcher-specific impact, barrel rate and K-BB% analysis, per-league ML coefficients" },
+                { league: "AFL", sport: "Australian Football", note: "Squiggle-informed tips, venue travel barriers, quarter-by-quarter analysis, disposal and tackle prop patterns" },
+                { league: "NHL", sport: "Ice Hockey", note: "Team stats, Elo ratings, hockey points prop patterns, per-league ML model instance" },
+                { league: "La Liga", sport: "Football", note: "xG data, team form, H2H history, Elo ratings, soccer prop patterns (goals, shots, passes)" },
+                { league: "Bundesliga", sport: "Football", note: "xG data, team form, H2H history, Elo ratings, soccer prop patterns (goals, shots, passes)" },
+                { league: "UCL", sport: "Football", note: "UEFA Champions League — European knockout and group stage coverage, team form and Elo ratings" },
+                { league: "MLS", sport: "Football", note: "Major League Soccer — team stats, Elo ratings, soccer prop patterns, per-league ML model instance" },
+                { league: "NRL", sport: "Rugby League", note: "National Rugby League — team stats, Elo ratings, tackle and try prop patterns, per-league ML model instance" },
+              ].map(({ league, sport, note }) => (
                 <div key={league} className="flex items-start gap-4 p-3 rounded-md border bg-card">
-                  <div className="w-16 shrink-0">
-                    <Badge variant={depth === "Full" ? "default" : "outline"} className="font-mono text-xs w-full justify-center">
+                  <div className="w-20 shrink-0">
+                    <Badge variant="default" className="font-mono text-xs w-full justify-center">
                       {league}
                     </Badge>
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-0.5">
                       <span className="text-sm font-mono font-semibold">{sport}</span>
-                      <span className={`text-xs font-mono ${depth === "Full" ? "text-green-600 dark:text-green-400" : "text-muted-foreground"}`}>
-                        {depth === "Full" ? "Live" : "Coming soon"}
-                      </span>
+                      <span className="text-xs font-mono text-green-600 dark:text-green-400">Live</span>
                     </div>
                     <p className="text-xs font-mono text-muted-foreground">{note}</p>
                   </div>
@@ -386,6 +462,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* CALIBRATION */}
           <section className="space-y-5">
             <SectionHeader
               id="calibration"
@@ -397,7 +474,7 @@ export default function Whitepaper() {
               <FactorCard
                 icon={Target}
                 title="Calibration Goal"
-                body="A prediction at 65% confidence should win approximately 65% of the time across a large sample. Calibration is validated continuously as results come in."
+                body="A prediction at 65% confidence should win approximately 65% of the time across a large sample. Calibration is validated continuously as results come in across all eleven leagues."
               />
               <FactorCard
                 icon={FlaskConical}
@@ -406,19 +483,20 @@ export default function Whitepaper() {
               />
               <FactorCard
                 icon={Layers}
-                title="Bayesian Reliability"
-                body="League-specific reliability scores adjust model confidence during low-sample periods — early season predictions carry appropriate uncertainty."
+                title="Per-League Bayesian Reliability"
+                body="Each league maintains its own reliability score. A model performing well in the NBA does not inflate confidence in a lower-data league like NRL. Early season predictions carry appropriate uncertainty."
               />
               <FactorCard
                 icon={BarChart3}
                 title="Track Record Transparency"
-                body="All historical predictions and outcomes are stored and visible. Accuracy by league, market, and confidence band is tracked continuously."
+                body="All historical predictions and outcomes are stored and visible. Accuracy by league, market, and confidence band is tracked continuously and published to users."
               />
             </div>
           </section>
 
           <Separator />
 
+          {/* PLATFORM FEATURES */}
           <section className="space-y-5">
             <SectionHeader
               id="platform"
@@ -431,7 +509,12 @@ export default function Whitepaper() {
                 {
                   icon: Brain,
                   title: "Daily AI Predictions",
-                  items: ["Winner pick with confidence score", "Projected final score", "Spread estimate", "Over/under total", "AI-written rationale"],
+                  items: ["Winner pick with confidence score", "Projected final score", "Spread estimate", "Over/under total", "AI-written rationale", "Coverage across 11 leagues"],
+                },
+                {
+                  icon: Sigma,
+                  title: "Player Prop Predictions",
+                  items: ["High-confidence player prop picks", "Pattern-backed reasoning per prop", "Primary and secondary stat analysis", "Matchup-specific context factors", "Available for all eleven sports"],
                 },
                 {
                   icon: Target,
@@ -447,6 +530,11 @@ export default function Whitepaper() {
                   icon: Radio,
                   title: "Live Match Features",
                   items: ["Real-time score updates", "Play-by-play integration", "Live match chat rooms", "Post-mortem analysis after final whistle"],
+                },
+                {
+                  icon: Globe,
+                  title: "Multi-Sport Coverage",
+                  items: ["11 leagues across 6 sports", "NBA, NFL, MLB, NHL", "EPL, La Liga, Bundesliga, UCL, MLS", "AFL, NRL"],
                 },
               ].map(({ icon: Icon, title, items }) => (
                 <div key={title} className="p-4 rounded-md border bg-card space-y-3">
@@ -469,6 +557,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* COMMUNITY */}
           <section className="space-y-5">
             <SectionHeader
               id="community"
@@ -478,7 +567,7 @@ export default function Whitepaper() {
             />
             <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
               <p>
-                PuntersForecast treats prediction as a skill to be developed, tracked, and rewarded. The platform's 
+                PuntersForecast treats prediction as a skill to be developed, tracked, and rewarded. The platform's
                 gamification layer turns daily sports picks into a progression journey with real stakes.
               </p>
             </div>
@@ -504,6 +593,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* ROADMAP */}
           <section className="space-y-6">
             <SectionHeader
               id="roadmap"
@@ -513,24 +603,27 @@ export default function Whitepaper() {
             />
             <div className="pl-4">
               <RoadmapItem
-                phase="Stage 1 — Now"
-                title="Platform & Community Growth"
-                active
+                phase="Stage 1 — Complete"
+                title="Platform & Full League Coverage"
+                done
                 items={[
-                  "Daily predictions across NBA, EPL, NFL, MLB, AFL",
-                  "Premium subscription tier with deep analysis & betting projections",
-                  "Mobile app (Android / iOS via PWA and Capacitor)",
-                  "Public accuracy track record building per league",
+                  "Daily predictions across all 11 leagues: NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS, NRL",
+                  "Per-league ML model instances with isolated coefficient storage",
+                  "Player prop engine with sport-specific pattern detection",
+                  "Community features: star system, rank tiers, leaderboards, match chat",
+                  "Agree/Disagree system with personal accuracy tracking",
                 ]}
               />
               <RoadmapItem
-                phase="Stage 2 — Q3 2026"
-                title="Accuracy Validation & Trust Building"
+                phase="Stage 2 — Now"
+                title="Accuracy Validation & Premium Tier"
+                active
                 items={[
-                  "6-month prediction accuracy report published publicly",
-                  "Player props expanded to EPL and NFL",
+                  "Premium subscription with deep analysis and betting projections",
+                  "Public accuracy track record — 6-month rolling report per league",
+                  "Player props expanded: broader sport coverage and more stat types",
+                  "Mobile app (Android / iOS via PWA and Capacitor)",
                   "In-app API access preview for power users",
-                  "NHL and La Liga coverage added",
                 ]}
               />
               <RoadmapItem
@@ -538,6 +631,7 @@ export default function Whitepaper() {
                 title="API Product Launch"
                 items={[
                   "Developer API: predictions, Elo ratings, spread & O/U feeds",
+                  "Player prop predictions and pattern signals via API",
                   "API key management and usage dashboard",
                   "Tiered API pricing for media, fantasy, and developer customers",
                   "Webhook support for real-time prediction delivery",
@@ -547,9 +641,10 @@ export default function Whitepaper() {
                 phase="Stage 4 — 2027"
                 title="Expansion & Partnerships"
                 items={[
-                  "Additional leagues and global football coverage",
+                  "Additional leagues and global rugby/cricket coverage",
                   "White-label prediction feed for media partners",
                   "Advanced ML model publication (methodology paper)",
+                  "Institutional data partnerships and B2B API licensing",
                 ]}
               />
             </div>
@@ -557,6 +652,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* ARCHITECTURE */}
           <section className="space-y-5">
             <SectionHeader
               id="architecture"
@@ -569,7 +665,8 @@ export default function Whitepaper() {
                 { label: "Backend", value: "Node.js + Express.js" },
                 { label: "Database", value: "PostgreSQL + Drizzle ORM" },
                 { label: "AI Rationale", value: "Groq (Llama-3.3-70B)" },
-                { label: "ML Models", value: "Proprietary — Logistic Regression + Isotonic Calibration + Monte Carlo" },
+                { label: "ML Models", value: "Per-league Logistic Regression + Isotonic Calibration + Monte Carlo (11 model instances)" },
+                { label: "Player Props", value: "Chi-square pattern detection + prop selection engine with league-specific config" },
                 { label: "Real-Time", value: "WebSocket Protocol" },
                 { label: "Authentication", value: "Session-based with OIDC support" },
                 { label: "Mobile", value: "Progressive Web App + Capacitor (Android / iOS)" },
@@ -588,6 +685,7 @@ export default function Whitepaper() {
 
           <Separator />
 
+          {/* PHILOSOPHY */}
           <section className="space-y-5">
             <SectionHeader
               id="philosophy"
@@ -596,8 +694,8 @@ export default function Whitepaper() {
             />
             <div className="p-4 rounded-md border bg-muted/30">
               <p className="font-mono text-sm italic text-foreground/70 leading-relaxed">
-                "The Machine predicts outcomes based on data and probability — not certainty. 
-                Sports are inherently unpredictable, and that's what makes them exciting. 
+                "The Machine predicts outcomes based on data and probability — not certainty.
+                Sports are inherently unpredictable, and that's what makes them exciting.
                 Our job is to quantify the edge, not eliminate the drama."
               </p>
             </div>
@@ -628,7 +726,7 @@ export default function Whitepaper() {
           <Separator />
 
           <div className="text-center py-8 space-y-2">
-            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v1.1 — April 2026</p>
+            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v2.0 — April 2026</p>
             <p className="font-mono text-xs text-muted-foreground">
               For inquiries, visit{" "}
               <a href="https://www.puntersforecast.com" className="underline hover:text-foreground transition-colors">
