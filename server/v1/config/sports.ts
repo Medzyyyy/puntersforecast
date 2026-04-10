@@ -34,3 +34,18 @@ export function getActiveSports(): SportConfig[] {
 export function getSportById(id: string): SportConfig | undefined {
   return SPORTS.find(s => s.id === id);
 }
+
+export function getSportBySlugAny(slug: string): SportConfig | undefined {
+  return SPORTS.find(s => s.slug === slug);
+}
+
+export function toggleSport(slug: string, active: boolean): boolean {
+  const sport = SPORTS.find(s => s.slug === slug);
+  if (!sport) return false;
+  sport.active = active;
+  return true;
+}
+
+export function getAllSports(): SportConfig[] {
+  return SPORTS;
+}

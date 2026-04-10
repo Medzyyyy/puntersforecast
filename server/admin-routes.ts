@@ -4,9 +4,13 @@ import { storage } from "./storage";
 import { sanitizeUser, sanitizeAdminUser } from "./utils/sanitize";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams, grading, predictions } from "@shared/schema";
+import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams, grading, predictions, spreadPredictions } from "@shared/schema";
 import { eq, isNotNull, desc, sql, and, gte, lte, lt, isNull, inArray } from "drizzle-orm";
 import crypto from "crypto";
+import { API_KEY_STORE, createApiKey, revokeApiKey, updateApiKeyTier, resetApiKeyUsage, getApiKeyStore } from "./v1/middleware/apiKey";
+import { getCacheStats, clearAllCache, clearSportCache, setStaleMode } from "./v1/utils/cache";
+import { getErrorLog, getErrorStats } from "./v1/utils/errorLog";
+import { getAllSports, toggleSport, getActiveSports } from "./v1/config/sports";
 
 /**
  * Fire-and-forget helper — logs an admin/mod action to the audit log.
@@ -84,7 +88,8 @@ function isSuperAdminTarget(user: { id: string; isSuperAdmin: boolean }): boolea
 }
 
 export function registerAdminRoutes(app: Express) {
-  
+  registerV1AdminRoutes(app);
+
   /**
    * GET /api/admin/users - List all users with pagination and search
    */
@@ -1737,4 +1742,285 @@ function generateDateRange(startDate: string, endDate: string): string[] {
   }
 
   return dates;
+}
+
+// ─────────────────────────────────────────────
+// API v1 Admin Routes
+// ─────────────────────────────────────────────
+
+function registerV1AdminRoutes(app: Express) {
+  // GET /api/admin/v1/keys — list all API keys with usage stats
+  app.get("/api/admin/v1/keys", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const store = getApiKeyStore();
+      const now = Date.now();
+      const keys = Object.entries(store).map(([key, record]) => {
+        const windowRemaining = Math.max(0, (record.tier === 'pro' ? 500 : 20) - record.requests.windowCount);
+        return {
+          key,
+          tier: record.tier,
+          total_requests: record.requests.total,
+          by_endpoint: record.requests.byEndpoint,
+          by_sport: record.requests.bySport,
+          last_seen: record.requests.lastSeen,
+          window_remaining: windowRemaining,
+          created_at: record.requests.createdAt,
+        };
+      });
+      res.json(keys);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch API keys" });
+    }
+  });
+
+  // POST /api/admin/v1/keys — create a new API key
+  app.post("/api/admin/v1/keys", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({
+        key: z.string().regex(/^[a-zA-Z0-9_]{6,40}$/, "Key must be 6–40 alphanumeric/underscore chars"),
+        tier: z.enum(['free', 'pro']),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.errors[0].message });
+      }
+      const { key, tier } = parsed.data;
+      if (API_KEY_STORE[key]) {
+        return res.status(409).json({ error: "Key already exists" });
+      }
+      createApiKey(key, tier);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_CREATED", detail: `key=${key} tier=${tier}` });
+      res.status(201).json({ key, tier, created: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to create API key" });
+    }
+  });
+
+  // DELETE /api/admin/v1/keys/:key — revoke a key
+  app.delete("/api/admin/v1/keys/:key", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const key = req.params.key;
+      if (!API_KEY_STORE[key]) {
+        return res.status(404).json({ error: "Key not found" });
+      }
+      revokeApiKey(key);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_REVOKED", detail: `key=${key}` });
+      res.json({ revoked: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to revoke key" });
+    }
+  });
+
+  // PATCH /api/admin/v1/keys/:key — update tier or reset usage
+  app.patch("/api/admin/v1/keys/:key", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const key = req.params.key;
+      if (!API_KEY_STORE[key]) {
+        return res.status(404).json({ error: "Key not found" });
+      }
+      const schema = z.object({
+        tier: z.enum(['free', 'pro']).optional(),
+        resetUsage: z.boolean().optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.errors[0].message });
+      }
+      if (parsed.data.tier) {
+        updateApiKeyTier(key, parsed.data.tier);
+      }
+      if (parsed.data.resetUsage) {
+        resetApiKeyUsage(key);
+      }
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_UPDATED", detail: `key=${key} tier=${parsed.data.tier ?? 'unchanged'} resetUsage=${!!parsed.data.resetUsage}` });
+      res.json({ updated: true, key: API_KEY_STORE[key] });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to update key" });
+    }
+  });
+
+  // POST /api/admin/v1/keys/:key/reset-quota — reset rate limit window
+  app.post("/api/admin/v1/keys/:key/reset-quota", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const key = req.params.key;
+      if (!API_KEY_STORE[key]) {
+        return res.status(404).json({ error: "Key not found" });
+      }
+      resetApiKeyUsage(key);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "QUOTA_RESET", detail: `key=${key}` });
+      res.json({ reset: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to reset quota" });
+    }
+  });
+
+  // GET /api/admin/v1/health — system health snapshot
+  app.get("/api/admin/v1/health", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const [predToday, matchesToday, lastPred, lastSpreadPred] = await Promise.all([
+        db.select({ count: sql<number>`count(*)` }).from(predictions).where(gte(predictions.createdAt, today)),
+        db.select({ count: sql<number>`count(*)` }).from(matches).where(gte(matches.startTime, today)),
+        db.select({ createdAt: predictions.createdAt }).from(predictions).orderBy(desc(predictions.createdAt)).limit(1),
+        db.select({ createdAt: spreadPredictions.createdAt }).from(spreadPredictions).orderBy(desc(spreadPredictions.createdAt)).limit(1),
+      ]);
+
+      const cacheStats = getCacheStats();
+      const errorStats = getErrorStats();
+      const activeSports = getActiveSports().map(s => s.slug);
+
+      const { STALE_MODE } = await import("./v1/utils/cache");
+
+      res.json({
+        status: errorStats.last24h > 20 ? "degraded" : "operational",
+        timestamp: new Date().toISOString(),
+        pipeline: {
+          predictions_today: Number(predToday[0]?.count ?? 0),
+          matches_today: Number(matchesToday[0]?.count ?? 0),
+          last_prediction_at: lastPred[0]?.createdAt ?? null,
+          last_spread_prediction_at: lastSpreadPred[0]?.createdAt ?? null,
+        },
+        cache: {
+          hit_rate_pct: cacheStats.hitRate,
+          total_hits: cacheStats.totalHits,
+          total_misses: cacheStats.totalMisses,
+          active_entries: cacheStats.activeEntries,
+        },
+        errors: {
+          last_hour: errorStats.lastHour,
+          last_24h: errorStats.last24h,
+          by_endpoint: errorStats.byEndpoint,
+          recent: getErrorLog().slice(0, 20),
+        },
+        active_sports: activeSports,
+        stale_mode: STALE_MODE,
+      });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch health data" });
+    }
+  });
+
+  // GET /api/admin/v1/metrics — product usage metrics
+  app.get("/api/admin/v1/metrics", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const store = getApiKeyStore();
+      const entries = Object.entries(store);
+
+      const endpointPopularity: Record<string, number> = {};
+      const sportPopularity: Record<string, number> = {};
+      let totalAll = 0;
+      const confidenceDist: Record<string, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+
+      const topKeys = entries
+        .map(([key, record]) => ({
+          key,
+          requests: record.requests.total,
+          tier: record.tier,
+        }))
+        .sort((a, b) => b.requests - a.requests)
+        .slice(0, 10);
+
+      for (const [, record] of entries) {
+        totalAll += record.requests.total;
+        for (const [ep, cnt] of Object.entries(record.requests.byEndpoint)) {
+          endpointPopularity[ep] = (endpointPopularity[ep] ?? 0) + cnt;
+        }
+        for (const [sp, cnt] of Object.entries(record.requests.bySport)) {
+          sportPopularity[sp] = (sportPopularity[sp] ?? 0) + cnt;
+        }
+      }
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const todayPreds = await db.select({ count: sql<number>`count(*)` }).from(predictions).where(gte(predictions.createdAt, today));
+      const totalToday = Number(todayPreds[0]?.count ?? 0);
+
+      const proKeys = entries.filter(([, r]) => r.tier === 'pro').length;
+      const freeKeys = entries.filter(([, r]) => r.tier === 'free').length;
+
+      res.json({
+        top_keys_by_usage: topKeys,
+        endpoint_popularity: endpointPopularity,
+        sport_popularity: sportPopularity,
+        total_requests_today: totalToday,
+        total_requests_alltime: totalAll,
+        model_confidence_distribution: confidenceDist,
+        revenue_estimate: {
+          note: "Estimate based on tier. Real billing requires Stripe integration.",
+          pro_keys: proKeys,
+          free_keys: freeKeys,
+          estimated_mrr: proKeys * 19,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch metrics" });
+    }
+  });
+
+  // POST /api/admin/v1/cache/invalidate — clear cache
+  app.post("/api/admin/v1/cache/invalidate", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({ sport: z.string().optional() });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Invalid body" });
+
+      if (parsed.data.sport) {
+        clearSportCache(parsed.data.sport);
+        logAdminAction({ performedBy: req.adminUser.id, actionType: "CACHE_INVALIDATED", detail: `sport=${parsed.data.sport}` });
+        res.json({ cleared: true, scope: parsed.data.sport });
+      } else {
+        clearAllCache();
+        logAdminAction({ performedBy: req.adminUser.id, actionType: "CACHE_INVALIDATED", detail: "all" });
+        res.json({ cleared: true, scope: "all" });
+      }
+    } catch (err) {
+      res.status(500).json({ error: "Failed to invalidate cache" });
+    }
+  });
+
+  // PATCH /api/admin/v1/sports/:slug — toggle sport active/inactive
+  app.patch("/api/admin/v1/sports/:slug", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({ active: z.boolean() });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Body must include { active: boolean }" });
+
+      const slug = req.params.slug;
+      const success = toggleSport(slug, parsed.data.active);
+      if (!success) return res.status(404).json({ error: "Sport not found" });
+
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "SPORT_TOGGLED", detail: `slug=${slug} active=${parsed.data.active}` });
+      res.json({ slug, active: parsed.data.active, active_sports: getActiveSports().map(s => s.slug) });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to toggle sport" });
+    }
+  });
+
+  // GET /api/admin/v1/sports — list all sports with active status
+  app.get("/api/admin/v1/sports", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      res.json(getAllSports().map(s => ({ slug: s.slug, name: s.name, active: s.active, id: s.id })));
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch sports" });
+    }
+  });
+
+  // POST /api/admin/v1/mode/stale — toggle stale mode
+  app.post("/api/admin/v1/mode/stale", isAuthenticated, requireAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({ enabled: z.boolean() });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Body must include { enabled: boolean }" });
+
+      setStaleMode(parsed.data.enabled);
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "STALE_MODE_TOGGLED", detail: `enabled=${parsed.data.enabled}` });
+
+      const { STALE_MODE } = await import("./v1/utils/cache");
+      res.json({ stale_mode: STALE_MODE });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to toggle stale mode" });
+    }
+  });
 }

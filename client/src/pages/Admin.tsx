@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe, ChevronDown, ChevronUp, ClipboardList, UserSquare2 } from "lucide-react";
+import { Shield, Search, Calendar, Crown, Ban, Trash2, X, BarChart2, TrendingDown, TrendingUp, Minus, UserCog, MessageSquare, FileText, ExternalLink, Activity, Smartphone, Users, Star, Key, Trophy, ListX, Gamepad2, Pencil, AlertTriangle, Globe, ChevronDown, ChevronUp, ClipboardList, UserSquare2, Code, RefreshCw, Power, Wifi, WifiOff, CheckCircle, AlertCircle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -153,7 +153,7 @@ export default function Admin() {
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [arcadeConfirmUserId, setArcadeConfirmUserId] = useState<string | null>(null);
   const [signupPeriod, setSignupPeriod] = useState<"today" | "week" | "month" | null>(null);
-  const [activeAdminTab, setActiveAdminTab] = useState<'overview' | 'users' | 'staff' | 'power-tools'>('overview');
+  const [activeAdminTab, setActiveAdminTab] = useState<'overview' | 'users' | 'staff' | 'power-tools' | 'api'>('overview');
   const [ptSearchTerm, setPtSearchTerm] = useState("");
   const [ptTargetUser, setPtTargetUser] = useState<AdminUser | null>(null);
   const [staffSearchTerm, setStaffSearchTerm] = useState("");
@@ -164,6 +164,10 @@ export default function Admin() {
   const [selectedVisitorDate, setSelectedVisitorDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [gradingSportFilter, setGradingSportFilter] = useState<string>('');
   const [regradeMatchId, setRegradeMatchId] = useState('');
+  const [showCreateKeyDialog, setShowCreateKeyDialog] = useState(false);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [newKeyTier, setNewKeyTier] = useState<'free' | 'pro'>('free');
+  const [revokeConfirmKey, setRevokeConfirmKey] = useState<string | null>(null);
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin, isAnalyst: currentUserIsAnalyst } = useAuth();
   const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;
@@ -300,6 +304,149 @@ export default function Admin() {
   const { data: roleHierarchy } = useQuery<{ staff: StaffMember[] }>({
     queryKey: ['/api/admin/role-hierarchy'],
     enabled: currentUserIsAdmin,
+  });
+
+  interface ApiKeyRow {
+    key: string;
+    tier: 'free' | 'pro';
+    total_requests: number;
+    by_endpoint: Record<string, number>;
+    by_sport: Record<string, number>;
+    last_seen: string;
+    window_remaining: number;
+    created_at: string;
+  }
+
+  interface ApiHealth {
+    status: string;
+    timestamp: string;
+    pipeline: { predictions_today: number; matches_today: number; last_prediction_at: string | null; last_spread_prediction_at: string | null; };
+    cache: { hit_rate_pct: number; total_hits: number; total_misses: number; active_entries: number; };
+    errors: { last_hour: number; last_24h: number; by_endpoint: Record<string, number>; recent: Array<{ endpoint: string; sport: string; error: string; at: string; }>; };
+    active_sports: string[];
+    stale_mode: boolean;
+  }
+
+  interface ApiMetrics {
+    top_keys_by_usage: Array<{ key: string; requests: number; tier: string; }>;
+    endpoint_popularity: Record<string, number>;
+    sport_popularity: Record<string, number>;
+    total_requests_today: number;
+    total_requests_alltime: number;
+    model_confidence_distribution: Record<string, number>;
+    revenue_estimate: { note: string; pro_keys: number; free_keys: number; estimated_mrr: number; };
+  }
+
+  interface SportStatus { slug: string; name: string; active: boolean; id: string; }
+
+  const { data: apiKeys, refetch: refetchApiKeys } = useQuery<ApiKeyRow[]>({
+    queryKey: ['/api/admin/v1/keys'],
+    enabled: currentUserIsAdmin && activeAdminTab === 'api',
+  });
+
+  const { data: apiHealth, refetch: refetchHealth } = useQuery<ApiHealth>({
+    queryKey: ['/api/admin/v1/health'],
+    enabled: currentUserIsAdmin && activeAdminTab === 'api',
+    refetchInterval: 30000,
+  });
+
+  const { data: apiMetrics, refetch: refetchMetrics } = useQuery<ApiMetrics>({
+    queryKey: ['/api/admin/v1/metrics'],
+    enabled: currentUserIsAdmin && activeAdminTab === 'api',
+  });
+
+  const { data: apiSports, refetch: refetchSports } = useQuery<SportStatus[]>({
+    queryKey: ['/api/admin/v1/sports'],
+    enabled: currentUserIsAdmin && activeAdminTab === 'api',
+  });
+
+  const createKeyMutation = useMutation({
+    mutationFn: async ({ key, tier }: { key: string; tier: 'free' | 'pro' }) => {
+      const res = await apiRequest('POST', '/api/admin/v1/keys', { key, tier });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Key created", description: `API key created successfully.` });
+      setShowCreateKeyDialog(false);
+      setNewKeyName('');
+      setNewKeyTier('free');
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/keys'] });
+    },
+    onError: async (err: any) => {
+      toast({ title: "Error", description: err?.message ?? "Failed to create key", variant: "destructive" });
+    },
+  });
+
+  const revokeKeyMutation = useMutation({
+    mutationFn: async (key: string) => {
+      const res = await apiRequest('DELETE', `/api/admin/v1/keys/${key}`);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Key revoked", description: "API key has been revoked." });
+      setRevokeConfirmKey(null);
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/keys'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to revoke key", variant: "destructive" }),
+  });
+
+  const updateKeyTierMutation = useMutation({
+    mutationFn: async ({ key, tier }: { key: string; tier: 'free' | 'pro' }) => {
+      const res = await apiRequest('PATCH', `/api/admin/v1/keys/${key}`, { tier });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Tier updated" });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/keys'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to update tier", variant: "destructive" }),
+  });
+
+  const resetQuotaMutation = useMutation({
+    mutationFn: async (key: string) => {
+      const res = await apiRequest('POST', `/api/admin/v1/keys/${key}/reset-quota`);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Quota reset" });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/keys'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to reset quota", variant: "destructive" }),
+  });
+
+  const invalidateCacheMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/v1/cache/invalidate', {});
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Cache cleared", description: "All cached responses have been invalidated." });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/health'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to invalidate cache", variant: "destructive" }),
+  });
+
+  const toggleStaleMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const res = await apiRequest('POST', '/api/admin/v1/mode/stale', { enabled });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/health'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to toggle stale mode", variant: "destructive" }),
+  });
+
+  const toggleSportMutation = useMutation({
+    mutationFn: async ({ slug, active }: { slug: string; active: boolean }) => {
+      const res = await apiRequest('PATCH', `/api/admin/v1/sports/${slug}`, { active });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/sports'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/health'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to toggle sport", variant: "destructive" }),
   });
 
   const grantPremiumMutation = useMutation({
@@ -736,12 +883,14 @@ export default function Admin() {
 
         {/* Tab Navigation */}
         <div className="flex border-b border-border sticky top-0 z-50 bg-background">
-          {(['overview', 'users', 'staff', 'power-tools'] as const)
+          {(['overview', 'users', 'staff', 'power-tools', 'api'] as const)
             .filter((tab) => {
               // Analysts can only access power-tools (ML/data pipelines)
               if (currentUserIsAnalyst && !currentUserIsAdmin) {
                 return tab === 'power-tools';
               }
+              // API tab only visible to admins
+              if (tab === 'api') return currentUserIsAdmin;
               return true;
             })
             .map((tab) => {
@@ -750,18 +899,20 @@ export default function Admin() {
               users: 'USERS',
               staff: 'STAFF',
               'power-tools': 'POWER TOOLS',
+              api: 'API',
             };
             return (
               <button
                 key={tab}
                 onClick={() => setActiveAdminTab(tab)}
-                className={`font-mono text-[10px] tracking-widest px-4 py-3 border-b-2 transition-colors ${
+                className={`font-mono text-[10px] tracking-widest px-4 py-3 border-b-2 transition-colors flex items-center gap-1.5 ${
                   activeAdminTab === tab
                     ? 'border-foreground text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground'
                 }`}
                 data-testid={`button-tab-${tab}`}
               >
+                {tab === 'api' && <Code className="w-3 h-3" />}
                 {labels[tab]}
               </button>
             );
@@ -2130,6 +2281,402 @@ export default function Admin() {
           )}
 
           <AccuracyReport />
+        </>}
+
+        {/* API TAB */}
+        {activeAdminTab === 'api' && <>
+
+          {/* Section 1: System Health */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">SYSTEM HEALTH</span>
+              <Button size="sm" variant="outline" className="font-mono text-xs" onClick={() => refetchHealth()} data-testid="button-refresh-health">
+                <RefreshCw className="w-3 h-3 mr-1" />
+                Refresh
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">STATUS</div>
+                <div className="flex items-center gap-2">
+                  {apiHealth?.status === 'operational'
+                    ? <CheckCircle className="w-4 h-4 text-green-500" />
+                    : <AlertCircle className="w-4 h-4 text-amber-500" />}
+                  <span className="font-mono text-sm font-bold" data-testid="text-api-status">
+                    {apiHealth?.status ?? '—'}
+                  </span>
+                </div>
+              </div>
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">PREDICTIONS TODAY</div>
+                <div className="text-2xl font-mono font-bold" data-testid="text-api-predictions-today">
+                  {apiHealth?.pipeline.predictions_today ?? '—'}
+                </div>
+              </div>
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">CACHE HIT RATE</div>
+                <div className="text-2xl font-mono font-bold" data-testid="text-api-cache-hit">
+                  {apiHealth != null ? `${apiHealth.cache.hit_rate_pct}%` : '—'}
+                </div>
+              </div>
+              <div className="border border-border p-4">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">ERRORS (24H)</div>
+                <div className={`text-2xl font-mono font-bold ${(apiHealth?.errors.last_24h ?? 0) > 10 ? 'text-destructive' : ''}`} data-testid="text-api-errors-24h">
+                  {apiHealth?.errors.last_24h ?? '—'}
+                </div>
+              </div>
+            </div>
+
+            {apiHealth && (
+              <div className="border border-border p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">LAST PREDICTION AT</div>
+                    <div className="font-mono text-xs">{apiHealth.pipeline.last_prediction_at ? new Date(apiHealth.pipeline.last_prediction_at).toLocaleString() : 'Never'}</div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">LAST SPREAD PREDICTION AT</div>
+                    <div className="font-mono text-xs">{apiHealth.pipeline.last_spread_prediction_at ? new Date(apiHealth.pipeline.last_spread_prediction_at).toLocaleString() : 'Never'}</div>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">ACTIVE SPORTS</div>
+                  <div className="flex flex-wrap gap-1">
+                    {apiHealth.active_sports.length > 0
+                      ? apiHealth.active_sports.map(s => <Badge key={s} variant="secondary" className="font-mono text-xs uppercase">{s}</Badge>)
+                      : <span className="font-mono text-xs text-muted-foreground">None active</span>}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-0.5">STALE MODE</div>
+                    <div className="font-mono text-xs text-muted-foreground">When on, all API responses serve from cache only. No DB queries.</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={apiHealth.stale_mode ? "default" : "outline"}
+                    className="font-mono text-xs"
+                    onClick={() => toggleStaleMutation.mutate(!apiHealth.stale_mode)}
+                    disabled={toggleStaleMutation.isPending}
+                    data-testid="toggle-stale-mode"
+                  >
+                    {apiHealth.stale_mode ? <Wifi className="w-3 h-3 mr-1" /> : <WifiOff className="w-3 h-3 mr-1" />}
+                    {apiHealth.stale_mode ? 'STALE ON' : 'STALE OFF'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: API Keys */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">API KEYS</span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-xs"
+                onClick={() => setShowCreateKeyDialog(true)}
+                data-testid="button-create-key"
+              >
+                + Create Key
+              </Button>
+            </div>
+
+            {showCreateKeyDialog && (
+              <div className="border border-border p-4 mb-3 space-y-3">
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground">NEW API KEY</div>
+                <div className="flex flex-wrap gap-2 items-end">
+                  <div className="flex-1 min-w-40">
+                    <div className="font-mono text-xs text-muted-foreground mb-1">Key Name (alphanumeric + underscores, 6–40 chars)</div>
+                    <Input
+                      className="font-mono text-xs"
+                      placeholder="MY_APP_KEY_2026"
+                      value={newKeyName}
+                      onChange={e => setNewKeyName(e.target.value)}
+                      data-testid="input-new-key-name"
+                    />
+                  </div>
+                  <div>
+                    <div className="font-mono text-xs text-muted-foreground mb-1">Tier</div>
+                    <select
+                      className="font-mono text-xs border border-border bg-background px-2 py-1.5 rounded-md"
+                      value={newKeyTier}
+                      onChange={e => setNewKeyTier(e.target.value as 'free' | 'pro')}
+                      data-testid="select-new-key-tier"
+                    >
+                      <option value="free">Free</option>
+                      <option value="pro">Pro</option>
+                    </select>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="font-mono text-xs"
+                    onClick={() => createKeyMutation.mutate({ key: newKeyName, tier: newKeyTier })}
+                    disabled={createKeyMutation.isPending || !newKeyName}
+                    data-testid="button-submit-create-key"
+                  >
+                    {createKeyMutation.isPending ? "Creating..." : "Create"}
+                  </Button>
+                  <Button size="sm" variant="ghost" className="font-mono text-xs" onClick={() => setShowCreateKeyDialog(false)}>Cancel</Button>
+                </div>
+              </div>
+            )}
+
+            <div className="border border-border overflow-x-auto">
+              <table className="w-full text-xs font-mono">
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">KEY</th>
+                    <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TIER</th>
+                    <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TOTAL REQ</th>
+                    <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">WINDOW LEFT</th>
+                    <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">LAST SEEN</th>
+                    <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(apiKeys ?? []).map((k) => (
+                    <tr key={k.key} className="border-b border-border last:border-0" data-testid={`row-api-key-${k.key}`}>
+                      <td className="px-3 py-2 font-bold">{k.key}</td>
+                      <td className="px-3 py-2">
+                        <Badge variant={k.tier === 'pro' ? 'default' : 'secondary'} className="font-mono text-[10px] uppercase">
+                          {k.tier}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2 text-right">{k.total_requests.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right">{k.window_remaining}</td>
+                      <td className="px-3 py-2 text-muted-foreground">
+                        {k.last_seen ? new Date(k.last_seen).toLocaleString() : 'Never'}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center justify-end gap-1">
+                          <select
+                            className="font-mono text-[10px] border border-border bg-background px-1 py-1 rounded-md"
+                            value={k.tier}
+                            onChange={e => updateKeyTierMutation.mutate({ key: k.key, tier: e.target.value as 'free' | 'pro' })}
+                            data-testid={`select-tier-${k.key}`}
+                          >
+                            <option value="free">Free</option>
+                            <option value="pro">Pro</option>
+                          </select>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Reset quota"
+                            onClick={() => resetQuotaMutation.mutate(k.key)}
+                            disabled={resetQuotaMutation.isPending}
+                            data-testid={`button-reset-quota-${k.key}`}
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                          </Button>
+                          {revokeConfirmKey === k.key ? (
+                            <div className="flex items-center gap-1">
+                              <span className="text-destructive text-[10px]">Sure?</span>
+                              <Button size="sm" variant="destructive" className="font-mono text-[10px] h-6 px-2" onClick={() => revokeKeyMutation.mutate(k.key)} disabled={revokeKeyMutation.isPending}>
+                                Yes
+                              </Button>
+                              <Button size="sm" variant="ghost" className="font-mono text-[10px] h-6 px-2" onClick={() => setRevokeConfirmKey(null)}>No</Button>
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="font-mono text-[10px] text-destructive"
+                              onClick={() => setRevokeConfirmKey(k.key)}
+                              data-testid={`button-revoke-${k.key}`}
+                            >
+                              Revoke
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {(apiKeys ?? []).length === 0 && (
+                    <tr><td colSpan={6} className="px-3 py-4 text-center text-muted-foreground">No API keys registered.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Section 3: Usage & Metrics */}
+          <div className="mb-6">
+            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">USAGE & METRICS</div>
+            {apiMetrics ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">ENDPOINT POPULARITY</div>
+                    {Object.entries(apiMetrics.endpoint_popularity).length > 0
+                      ? Object.entries(apiMetrics.endpoint_popularity).sort(([,a],[,b]) => b - a).map(([ep, cnt]) => (
+                          <div key={ep} className="flex items-center justify-between py-1 border-b border-border last:border-0">
+                            <span className="font-mono text-xs">{ep}</span>
+                            <span className="font-mono text-xs font-bold">{cnt.toLocaleString()}</span>
+                          </div>
+                        ))
+                      : <p className="font-mono text-xs text-muted-foreground">No requests yet.</p>}
+                  </div>
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">SPORT POPULARITY</div>
+                    {Object.entries(apiMetrics.sport_popularity).length > 0
+                      ? Object.entries(apiMetrics.sport_popularity).sort(([,a],[,b]) => b - a).map(([sp, cnt]) => (
+                          <div key={sp} className="flex items-center justify-between py-1 border-b border-border last:border-0">
+                            <span className="font-mono text-xs uppercase">{sp}</span>
+                            <span className="font-mono text-xs font-bold">{cnt.toLocaleString()}</span>
+                          </div>
+                        ))
+                      : <p className="font-mono text-xs text-muted-foreground">No sport data yet.</p>}
+                  </div>
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">TOP KEYS BY USAGE</div>
+                    {apiMetrics.top_keys_by_usage.length > 0
+                      ? apiMetrics.top_keys_by_usage.map((k) => (
+                          <div key={k.key} className="flex items-center justify-between py-1 border-b border-border last:border-0">
+                            <div className="flex items-center gap-1">
+                              <span className="font-mono text-xs truncate max-w-24">{k.key}</span>
+                              <Badge variant={k.tier === 'pro' ? 'default' : 'secondary'} className="font-mono text-[9px]">{k.tier}</Badge>
+                            </div>
+                            <span className="font-mono text-xs font-bold">{k.requests.toLocaleString()}</span>
+                          </div>
+                        ))
+                      : <p className="font-mono text-xs text-muted-foreground">No usage yet.</p>}
+                  </div>
+                </div>
+
+                <div className="border border-border p-4">
+                  <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground">REVENUE ESTIMATE</div>
+                    <Badge variant="secondary" className="font-mono text-[9px]">ESTIMATE ONLY</Badge>
+                  </div>
+                  <p className="font-mono text-xs text-muted-foreground mb-3 italic">{apiMetrics.revenue_estimate.note}</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-0.5">PRO KEYS</div>
+                      <div className="font-mono text-xl font-bold">{apiMetrics.revenue_estimate.pro_keys}</div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-0.5">FREE KEYS</div>
+                      <div className="font-mono text-xl font-bold">{apiMetrics.revenue_estimate.free_keys}</div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-0.5">EST. MRR</div>
+                      <div className="font-mono text-xl font-bold">${apiMetrics.revenue_estimate.estimated_mrr}</div>
+                    </div>
+                  </div>
+                  <p className="font-mono text-[10px] text-muted-foreground mt-2">Coming soon — Stripe integration required for real billing, churn tracking, and invoice history.</p>
+                </div>
+              </>
+            ) : (
+              <p className="font-mono text-xs text-muted-foreground">Loading metrics...</p>
+            )}
+          </div>
+
+          {/* Section 4: Controls */}
+          <div className="mb-6">
+            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">CONTROLS</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Cache Invalidation */}
+              <div className="border border-border p-4">
+                <div className="font-mono text-xs font-bold mb-1 flex items-center gap-2">
+                  <Power className="w-3 h-3" />
+                  Invalidate Cache
+                </div>
+                <p className="font-mono text-xs text-muted-foreground mb-3">Clears all cached responses. Next requests will hit the DB fresh.</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="font-mono text-xs"
+                  onClick={() => {
+                    if (confirm("Clear the entire v1 API cache? All next requests will hit the database directly.")) {
+                      invalidateCacheMutation.mutate();
+                    }
+                  }}
+                  disabled={invalidateCacheMutation.isPending}
+                  data-testid="button-invalidate-cache"
+                >
+                  {invalidateCacheMutation.isPending ? "Clearing..." : "Invalidate All Cache"}
+                </Button>
+              </div>
+
+              {/* Stale Mode Toggle */}
+              <div className="border border-border p-4">
+                <div className="font-mono text-xs font-bold mb-1 flex items-center gap-2">
+                  <WifiOff className="w-3 h-3" />
+                  Stale Mode
+                </div>
+                <p className="font-mono text-xs text-muted-foreground mb-3">When enabled, all API responses are served from cache only. No DB queries. Use during outages.</p>
+                <Button
+                  size="sm"
+                  variant={apiHealth?.stale_mode ? "default" : "outline"}
+                  className="font-mono text-xs"
+                  onClick={() => toggleStaleMutation.mutate(!(apiHealth?.stale_mode ?? false))}
+                  disabled={toggleStaleMutation.isPending}
+                  data-testid="toggle-stale-mode"
+                >
+                  {apiHealth?.stale_mode ? 'Disable Stale Mode' : 'Enable Stale Mode'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Sport Toggles */}
+            <div className="border border-border p-4 mt-3">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">SPORT TOGGLES</div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {(apiSports ?? []).map((sport) => (
+                  <div key={sport.slug} className="flex items-center justify-between gap-2 border border-border px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full ${sport.active ? 'bg-green-500' : 'bg-muted-foreground'}`} />
+                      <span className="font-mono text-xs">{sport.name}</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={sport.active ? "default" : "outline"}
+                      className="font-mono text-[10px] h-6 px-2"
+                      onClick={() => toggleSportMutation.mutate({ slug: sport.slug, active: !sport.active })}
+                      disabled={toggleSportMutation.isPending}
+                      data-testid={`toggle-sport-${sport.slug}`}
+                    >
+                      {sport.active ? 'ON' : 'OFF'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 5: Error Log */}
+          {apiHealth && apiHealth.errors.last_24h > 0 && (
+            <div className="mb-6">
+              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-3">RECENT ERRORS (LAST 24H)</div>
+              <div className="border border-border overflow-x-auto">
+                <table className="w-full text-xs font-mono">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/30">
+                      <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TIME</th>
+                      <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">ENDPOINT</th>
+                      <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">SPORT</th>
+                      <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">ERROR</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(apiHealth.errors.recent ?? []).slice(0, 20).map((e, i) => (
+                      <tr key={i} className="border-b border-border last:border-0">
+                        <td className="px-3 py-1.5 text-muted-foreground whitespace-nowrap">{new Date(e.at).toLocaleString()}</td>
+                        <td className="px-3 py-1.5">{e.endpoint}</td>
+                        <td className="px-3 py-1.5 uppercase">{e.sport || '—'}</td>
+                        <td className="px-3 py-1.5 text-destructive truncate max-w-xs">{e.error}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
         </>}
 
       </div>
