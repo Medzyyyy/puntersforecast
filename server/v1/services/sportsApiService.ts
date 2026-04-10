@@ -2,7 +2,7 @@ import { db } from '../../db';
 import { matches, predictions, spreadPredictions, teams, teamEloDaily } from '@shared/schema';
 import { eq, and, inArray, desc, sql } from 'drizzle-orm';
 import { SportConfig } from '../config/sports';
-import { getCache, getStaleEntry, setCache, STALE_MODE, CACHE_TTL } from '../utils/cache';
+import { getCache, getStaleEntry, setCache, CACHE_TTL } from '../utils/cache';
 import { calculateEdge, confidenceRating, removeVig } from '../utils/odds';
 import { getEloProbability } from '../../services/ml/elo-engine';
 import { logApiError } from '../utils/errorLog';
@@ -24,6 +24,10 @@ function getTodayUTC(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'unknown';
+}
+
 interface GameRow {
   matchId: string;
   homeTeam: string;
@@ -33,7 +37,7 @@ interface GameRow {
   commenceTime: string;
 }
 
-interface ProbabilityResult {
+export interface ProbabilityResult {
   matchId: string;
   game: string;
   home_team: string;
@@ -47,7 +51,7 @@ interface ProbabilityResult {
   commence_time: string;
 }
 
-interface ValueBetResult {
+export interface ValueBetResult {
   game: string;
   selection: string;
   model_probability: number;
@@ -56,10 +60,10 @@ interface ValueBetResult {
   edge: number;
   confidence: 'HIGH' | 'MEDIUM' | 'LOW';
   commence_time: string;
-  odds_source: 'external' | 'model_only';
+  odds_source: 'model_only';
 }
 
-interface HistoricalResult {
+export interface HistoricalResult {
   game: string;
   date: string;
   our_pick: string;
@@ -68,14 +72,12 @@ interface HistoricalResult {
   confidence_pct: number;
 }
 
-export interface ExternalOdds {
-  homeTeam: string;
-  awayTeam: string;
-  homeDecimalOdds: number;
-  awayDecimalOdds: number;
+export interface StaleResponse<T> {
+  data: T[];
+  stale: true;
+  stale_reason: string;
+  stale_at: string;
 }
-
-export type StaleResponse<T> = { data: T[]; stale: true; stale_reason: string; stale_at: string };
 
 async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
   const today = getTodayUTC();
@@ -117,170 +119,203 @@ async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
   }));
 }
 
-async function computeProbabilitiesForGames(sport: SportConfig, games: GameRow[]): Promise<ProbabilityResult[]> {
+async function probabilitiesViaSpread(
+  sport: SportConfig,
+  games: GameRow[]
+): Promise<ProbabilityResult[]> {
   const matchIds = games.map(g => g.matchId);
+
+  const spreadRows = await db
+    .select({
+      matchId: spreadPredictions.matchId,
+      predictedHomeScore: spreadPredictions.predictedHomeScore,
+      predictedAwayScore: spreadPredictions.predictedAwayScore,
+      createdAt: spreadPredictions.createdAt,
+    })
+    .from(spreadPredictions)
+    .where(inArray(spreadPredictions.matchId, matchIds))
+    .orderBy(desc(spreadPredictions.createdAt));
+
+  const spreadMap = new Map<string, typeof spreadRows[0]>();
+  for (const row of spreadRows) {
+    if (!spreadMap.has(row.matchId)) spreadMap.set(row.matchId, row);
+  }
+
   const results: ProbabilityResult[] = [];
 
-  if (sport.modelType === 'spread_prediction' || sport.modelType === 'confidence_pct') {
-    const spreadRows = await db
-      .select({
-        matchId: spreadPredictions.matchId,
-        predictedHomeScore: spreadPredictions.predictedHomeScore,
-        predictedAwayScore: spreadPredictions.predictedAwayScore,
-        createdAt: spreadPredictions.createdAt,
-      })
-      .from(spreadPredictions)
-      .where(inArray(spreadPredictions.matchId, matchIds))
-      .orderBy(desc(spreadPredictions.createdAt));
+  for (const game of games) {
+    const spread = spreadMap.get(game.matchId);
+    if (!spread || spread.predictedHomeScore == null || spread.predictedAwayScore == null) continue;
 
-    const spreadMap = new Map<string, typeof spreadRows[0]>();
-    for (const row of spreadRows) {
-      if (!spreadMap.has(row.matchId)) spreadMap.set(row.matchId, row);
-    }
+    const margin = (spread.predictedHomeScore ?? 0) - (spread.predictedAwayScore ?? 0);
+    const homeProb = round3(1 / (1 + Math.exp(-margin / sport.scoreScale)));
 
-    const predRows = await db
-      .select({
-        matchId: predictions.matchId,
-        machinePick: predictions.machinePick,
-        confidencePct: predictions.confidencePct,
-        analysisAt: predictions.analysisAt,
-      })
-      .from(predictions)
-      .where(inArray(predictions.matchId, matchIds))
-      .orderBy(desc(predictions.analysisAt));
-
-    const predMap = new Map<string, typeof predRows[0]>();
-    for (const row of predRows) {
-      if (!predMap.has(row.matchId)) predMap.set(row.matchId, row);
-    }
-
-    for (const game of games) {
-      const spread = spreadMap.get(game.matchId);
-      const pred = predMap.get(game.matchId);
-
-      let entry: ProbabilityResult | null = null;
-
-      if (spread && spread.predictedHomeScore != null && spread.predictedAwayScore != null) {
-        const margin = (spread.predictedHomeScore ?? 0) - (spread.predictedAwayScore ?? 0);
-        const homeProb = round3(1 / (1 + Math.exp(-margin / sport.scoreScale)));
-        const awayProb = round3(1 - homeProb);
-
-        entry = {
-          matchId: game.matchId,
-          game: `${game.homeTeam} vs ${game.awayTeam}`,
-          home_team: game.homeTeam,
-          away_team: game.awayTeam,
-          home_team_prob: homeProb,
-          away_team_prob: awayProb,
-          model_source: `spread_prediction_${MODEL_VERSION}`,
-          generated_at: spread.createdAt instanceof Date
-            ? spread.createdAt.toISOString()
-            : String(spread.createdAt),
-          cached: false,
-          commence_time: game.commenceTime,
-        };
-      }
-
-      if (!entry && pred && pred.machinePick != null && pred.confidencePct != null) {
-        const conf = pred.confidencePct / 100;
-        let homeProb: number;
-        let awayProb: number;
-        let drawProb: number | undefined;
-
-        if (pred.machinePick === 'HOME') {
-          homeProb = round3(conf);
-          awayProb = round3(1 - conf);
-        } else if (pred.machinePick === 'AWAY') {
-          awayProb = round3(conf);
-          homeProb = round3(1 - conf);
-        } else {
-          continue;
-        }
-
-        if (sport.drawPossible && homeProb < 0.60 && awayProb < 0.60) {
-          drawProb = round3(1 - homeProb - awayProb);
-        }
-
-        entry = {
-          matchId: game.matchId,
-          game: `${game.homeTeam} vs ${game.awayTeam}`,
-          home_team: game.homeTeam,
-          away_team: game.awayTeam,
-          home_team_prob: homeProb,
-          away_team_prob: awayProb,
-          model_source: 'confidence_pct',
-          generated_at: pred.analysisAt instanceof Date
-            ? pred.analysisAt.toISOString()
-            : String(pred.analysisAt ?? new Date()),
-          cached: false,
-          commence_time: game.commenceTime,
-        };
-
-        if (drawProb !== undefined) {
-          entry.draw_prob = drawProb;
-        }
-      }
-
-      if (entry) results.push(entry);
-    }
-  } else if (sport.modelType === 'elo_only') {
-    const allTeamIds = [...new Set([...games.map(g => g.homeTeamId), ...games.map(g => g.awayTeamId)])];
-
-    const eloRows = await db
-      .select({
-        teamId: teamEloDaily.teamId,
-        eloPre: teamEloDaily.eloPre,
-      })
-      .from(teamEloDaily)
-      .where(inArray(teamEloDaily.teamId, allTeamIds))
-      .orderBy(desc(teamEloDaily.date))
-      .limit(allTeamIds.length * 5);
-
-    const eloMap = new Map<string, number>();
-    for (const row of eloRows) {
-      if (!eloMap.has(row.teamId)) {
-        eloMap.set(row.teamId, row.eloPre);
-      }
-    }
-
-    for (const game of games) {
-      const homeElo = eloMap.get(game.homeTeamId);
-      const awayElo = eloMap.get(game.awayTeamId);
-      if (homeElo == null || awayElo == null) continue;
-
-      const homeProb = round3(getEloProbability(homeElo, awayElo));
-      const awayProb = round3(1 - homeProb);
-
-      results.push({
-        matchId: game.matchId,
-        game: `${game.homeTeam} vs ${game.awayTeam}`,
-        home_team: game.homeTeam,
-        away_team: game.awayTeam,
-        home_team_prob: homeProb,
-        away_team_prob: awayProb,
-        model_source: 'elo',
-        generated_at: new Date().toISOString(),
-        cached: false,
-        commence_time: game.commenceTime,
-      });
-    }
+    results.push({
+      matchId: game.matchId,
+      game: `${game.homeTeam} vs ${game.awayTeam}`,
+      home_team: game.homeTeam,
+      away_team: game.awayTeam,
+      home_team_prob: homeProb,
+      away_team_prob: round3(1 - homeProb),
+      model_source: `spread_prediction_${MODEL_VERSION}`,
+      generated_at: spread.createdAt instanceof Date
+        ? spread.createdAt.toISOString()
+        : String(spread.createdAt),
+      cached: false,
+      commence_time: game.commenceTime,
+    });
   }
 
   return results;
+}
+
+async function probabilitiesViaConfidence(
+  sport: SportConfig,
+  games: GameRow[],
+  excludeMatchIds?: Set<string>
+): Promise<ProbabilityResult[]> {
+  const matchIds = excludeMatchIds
+    ? games.map(g => g.matchId).filter(id => !excludeMatchIds.has(id))
+    : games.map(g => g.matchId);
+
+  if (matchIds.length === 0) return [];
+
+  const predRows = await db
+    .select({
+      matchId: predictions.matchId,
+      machinePick: predictions.machinePick,
+      confidencePct: predictions.confidencePct,
+      analysisAt: predictions.analysisAt,
+    })
+    .from(predictions)
+    .where(inArray(predictions.matchId, matchIds))
+    .orderBy(desc(predictions.analysisAt));
+
+  const predMap = new Map<string, typeof predRows[0]>();
+  for (const row of predRows) {
+    if (!predMap.has(row.matchId)) predMap.set(row.matchId, row);
+  }
+
+  const gameMap = new Map(games.map(g => [g.matchId, g]));
+  const results: ProbabilityResult[] = [];
+
+  for (const matchId of matchIds) {
+    const pred = predMap.get(matchId);
+    const game = gameMap.get(matchId);
+    if (!pred || !game || pred.machinePick == null || pred.confidencePct == null) continue;
+
+    const conf = pred.confidencePct / 100;
+    let homeProb: number;
+    let awayProb: number;
+
+    if (pred.machinePick === 'HOME') {
+      homeProb = round3(conf);
+      awayProb = round3(1 - conf);
+    } else if (pred.machinePick === 'AWAY') {
+      awayProb = round3(conf);
+      homeProb = round3(1 - conf);
+    } else {
+      continue;
+    }
+
+    const entry: ProbabilityResult = {
+      matchId: game.matchId,
+      game: `${game.homeTeam} vs ${game.awayTeam}`,
+      home_team: game.homeTeam,
+      away_team: game.awayTeam,
+      home_team_prob: homeProb,
+      away_team_prob: awayProb,
+      model_source: 'confidence_pct',
+      generated_at: pred.analysisAt instanceof Date
+        ? pred.analysisAt.toISOString()
+        : String(pred.analysisAt ?? new Date()),
+      cached: false,
+      commence_time: game.commenceTime,
+    };
+
+    if (sport.drawPossible && homeProb < 0.60 && awayProb < 0.60) {
+      entry.draw_prob = round3(1 - homeProb - awayProb);
+    }
+
+    results.push(entry);
+  }
+
+  return results;
+}
+
+async function probabilitiesViaElo(
+  sport: SportConfig,
+  games: GameRow[]
+): Promise<ProbabilityResult[]> {
+  const allTeamIds = [...new Set([...games.map(g => g.homeTeamId), ...games.map(g => g.awayTeamId)])];
+
+  const eloRows = await db
+    .select({ teamId: teamEloDaily.teamId, eloPre: teamEloDaily.eloPre })
+    .from(teamEloDaily)
+    .where(inArray(teamEloDaily.teamId, allTeamIds))
+    .orderBy(desc(teamEloDaily.date))
+    .limit(allTeamIds.length * 5);
+
+  const eloMap = new Map<string, number>();
+  for (const row of eloRows) {
+    if (!eloMap.has(row.teamId)) eloMap.set(row.teamId, row.eloPre);
+  }
+
+  const results: ProbabilityResult[] = [];
+
+  for (const game of games) {
+    const homeElo = eloMap.get(game.homeTeamId);
+    const awayElo = eloMap.get(game.awayTeamId);
+    if (homeElo == null || awayElo == null) continue;
+
+    const homeProb = round3(getEloProbability(homeElo, awayElo));
+
+    results.push({
+      matchId: game.matchId,
+      game: `${game.homeTeam} vs ${game.awayTeam}`,
+      home_team: game.homeTeam,
+      away_team: game.awayTeam,
+      home_team_prob: homeProb,
+      away_team_prob: round3(1 - homeProb),
+      model_source: 'elo',
+      generated_at: new Date().toISOString(),
+      cached: false,
+      commence_time: game.commenceTime,
+    });
+  }
+
+  return results;
+}
+
+async function computeProbabilitiesForGames(
+  sport: SportConfig,
+  games: GameRow[]
+): Promise<ProbabilityResult[]> {
+  switch (sport.modelType) {
+    case 'spread_prediction': {
+      const spreadResults = await probabilitiesViaSpread(sport, games);
+      const coveredIds = new Set(spreadResults.map(r => r.matchId));
+      const uncoveredGames = games.filter(g => !coveredIds.has(g.matchId));
+      if (uncoveredGames.length === 0) return spreadResults;
+      const fallbackResults = await probabilitiesViaConfidence(sport, uncoveredGames);
+      return [...spreadResults, ...fallbackResults];
+    }
+    case 'confidence_pct': {
+      return probabilitiesViaConfidence(sport, games);
+    }
+    case 'elo_only': {
+      return probabilitiesViaElo(sport, games);
+    }
+    default: {
+      return probabilitiesViaSpread(sport, games);
+    }
+  }
 }
 
 export async function getModelProbabilities(
   sport: SportConfig
 ): Promise<ProbabilityResult[] | StaleResponse<ProbabilityResult>> {
   const cacheKey = `${sport.id}:probabilities`;
-
-  if (STALE_MODE) {
-    const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
-    if (stale) {
-      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
-    }
-    return [];
-  }
 
   const cached = getCache<ProbabilityResult[]>(cacheKey);
   if (cached) {
@@ -290,8 +325,8 @@ export async function getModelProbabilities(
   let games: GameRow[];
   try {
     games = await getTodaysGames(sport);
-  } catch (err: any) {
-    logApiError('probabilities', sport.slug, err?.message ?? 'db_error');
+  } catch (err: unknown) {
+    logApiError('probabilities', sport.slug, errorMessage(err));
     const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
     if (stale) {
       return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
@@ -307,8 +342,8 @@ export async function getModelProbabilities(
   let results: ProbabilityResult[];
   try {
     results = await computeProbabilitiesForGames(sport, games);
-  } catch (err: any) {
-    logApiError('probabilities', sport.slug, err?.message ?? 'query_error');
+  } catch (err: unknown) {
+    logApiError('probabilities', sport.slug, errorMessage(err));
     const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
     if (stale) {
       return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
@@ -321,36 +356,25 @@ export async function getModelProbabilities(
 }
 
 export async function getValueBets(
-  sport: SportConfig,
-  externalOdds?: ExternalOdds[]
+  sport: SportConfig
 ): Promise<ValueBetResult[] | StaleResponse<ValueBetResult>> {
   const cacheKey = `${sport.id}:value-bets`;
 
-  if (STALE_MODE) {
-    const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
-    if (stale) {
-      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
-    }
-    return [];
-  }
-
-  if (!externalOdds) {
-    const cached = getCache<ValueBetResult[]>(cacheKey);
-    if (cached) return cached.data;
-  }
+  const cached = getCache<ValueBetResult[]>(cacheKey);
+  if (cached) return cached.data;
 
   let probsResult: ProbabilityResult[] | StaleResponse<ProbabilityResult>;
   try {
     probsResult = await getModelProbabilities(sport);
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof DataUnavailableError) {
       const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
       if (stale) {
         return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
       }
-      throw new DataUnavailableError();
+      throw err;
     }
-    logApiError('value-bets', sport.slug, err?.message ?? 'db_error');
+    logApiError('value-bets', sport.slug, errorMessage(err));
     const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
     if (stale) {
       return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
@@ -359,98 +383,47 @@ export async function getValueBets(
   }
 
   const probs = Array.isArray(probsResult) ? probsResult : probsResult.data;
-
   if (probs.length === 0) {
-    if (!externalOdds) setCache(cacheKey, [], CACHE_TTL.VALUE_BETS);
+    setCache(cacheKey, [], CACHE_TTL.VALUE_BETS);
     return [];
   }
 
   const results: ValueBetResult[] = [];
 
-  if (externalOdds && externalOdds.length > 0) {
-    const oddsMap = new Map<string, ExternalOdds>();
-    for (const o of externalOdds) {
-      oddsMap.set(`${o.homeTeam}|${o.awayTeam}`, o);
-    }
+  for (const prob of probs) {
+    const homeEdge = round3(prob.home_team_prob - 0.5);
+    const awayEdge = round3(prob.away_team_prob - 0.5);
 
-    for (const prob of probs) {
-      const key = `${prob.home_team}|${prob.away_team}`;
-      const odds = oddsMap.get(key);
-      if (!odds) continue;
-
-      const homeImplied = 1 / odds.homeDecimalOdds;
-      const awayImplied = 1 / odds.awayDecimalOdds;
-      const { homeProb: fairHome, awayProb: fairAway } = removeVig(homeImplied, awayImplied);
-
-      const homeEdge = calculateEdge(prob.home_team_prob, fairHome);
-      const awayEdge = calculateEdge(prob.away_team_prob, fairAway);
-
-      if (homeEdge > 0) {
-        results.push({
-          game: prob.game,
-          selection: prob.home_team,
-          model_probability: prob.home_team_prob,
-          implied_probability: round3(fairHome),
-          book_odds: odds.homeDecimalOdds,
-          edge: homeEdge,
-          confidence: confidenceRating(homeEdge),
-          commence_time: prob.commence_time,
-          odds_source: 'external',
-        });
-      }
-      if (awayEdge > 0) {
-        results.push({
-          game: prob.game,
-          selection: prob.away_team,
-          model_probability: prob.away_team_prob,
-          implied_probability: round3(fairAway),
-          book_odds: odds.awayDecimalOdds,
-          edge: awayEdge,
-          confidence: confidenceRating(awayEdge),
-          commence_time: prob.commence_time,
-          odds_source: 'external',
-        });
-      }
-    }
-  } else {
-    for (const prob of probs) {
-      const homeEdgeProxy = prob.home_team_prob - 0.5;
-      const awayEdgeProxy = prob.away_team_prob - 0.5;
-
-      if (homeEdgeProxy > awayEdgeProxy && homeEdgeProxy >= 0.04) {
-        results.push({
-          game: prob.game,
-          selection: prob.home_team,
-          model_probability: prob.home_team_prob,
-          implied_probability: null,
-          book_odds: null,
-          edge: round3(homeEdgeProxy),
-          confidence: confidenceRating(homeEdgeProxy),
-          commence_time: prob.commence_time,
-          odds_source: 'model_only',
-        });
-      } else if (awayEdgeProxy > homeEdgeProxy && awayEdgeProxy >= 0.04) {
-        results.push({
-          game: prob.game,
-          selection: prob.away_team,
-          model_probability: prob.away_team_prob,
-          implied_probability: null,
-          book_odds: null,
-          edge: round3(awayEdgeProxy),
-          confidence: confidenceRating(awayEdgeProxy),
-          commence_time: prob.commence_time,
-          odds_source: 'model_only',
-        });
-      }
+    if (homeEdge > awayEdge && homeEdge >= 0.04) {
+      results.push({
+        game: prob.game,
+        selection: prob.home_team,
+        model_probability: prob.home_team_prob,
+        implied_probability: null,
+        book_odds: null,
+        edge: homeEdge,
+        confidence: confidenceRating(homeEdge),
+        commence_time: prob.commence_time,
+        odds_source: 'model_only',
+      });
+    } else if (awayEdge > homeEdge && awayEdge >= 0.04) {
+      results.push({
+        game: prob.game,
+        selection: prob.away_team,
+        model_probability: prob.away_team_prob,
+        implied_probability: null,
+        book_odds: null,
+        edge: awayEdge,
+        confidence: confidenceRating(awayEdge),
+        commence_time: prob.commence_time,
+        odds_source: 'model_only',
+      });
     }
   }
 
   results.sort((a, b) => b.edge - a.edge);
 
-  if (!externalOdds) {
-    setCache(cacheKey, results, CACHE_TTL.VALUE_BETS);
-  }
-
+  setCache(cacheKey, results, CACHE_TTL.VALUE_BETS);
   return results;
 }
 
@@ -460,14 +433,6 @@ export async function getHistoricalResults(
 ): Promise<HistoricalResult[] | StaleResponse<HistoricalResult>> {
   const safeLimit = Math.min(Math.max(1, limit), 50);
   const cacheKey = `${sport.id}:historical:${safeLimit}`;
-
-  if (STALE_MODE) {
-    const stale = getStaleEntry<HistoricalResult[]>(cacheKey);
-    if (stale) {
-      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
-    }
-    return [];
-  }
 
   const cached = getCache<HistoricalResult[]>(cacheKey);
   if (cached) return cached.data;
@@ -533,11 +498,10 @@ export async function getHistoricalResults(
       }
 
       const startTime = row.startTime instanceof Date ? row.startTime : new Date(String(row.startTime));
-      const date = startTime.toISOString().slice(0, 10);
 
       return {
         game: `${homeTeam} vs ${awayTeam}`,
-        date,
+        date: startTime.toISOString().slice(0, 10),
         our_pick: ourPick,
         result,
         final_score: `${scoreHome}-${scoreAway}`,
@@ -547,8 +511,8 @@ export async function getHistoricalResults(
 
     setCache(cacheKey, results, CACHE_TTL.HISTORICAL);
     return results;
-  } catch (err: any) {
-    logApiError('historical', sport.slug, err?.message ?? 'db_error');
+  } catch (err: unknown) {
+    logApiError('historical', sport.slug, errorMessage(err));
     const stale = getStaleEntry<HistoricalResult[]>(cacheKey);
     if (stale) {
       return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };

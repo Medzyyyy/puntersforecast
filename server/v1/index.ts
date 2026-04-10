@@ -29,11 +29,11 @@ router.get('/status', (_req: Request, res: Response) => {
 });
 
 router.get('/admin/usage', (req: Request, res: Response) => {
-  const adminKey = req.headers['x-admin-key'] as string | undefined;
+  const adminKey = req.headers['x-admin-key'];
   const expectedKey = process.env.V1_ADMIN_KEY;
 
   if (!adminKey || !expectedKey || adminKey !== expectedKey) {
-    res.status(403).json({ error: 'Forbidden', code: 'FORBIDDEN' });
+    res.status(403).json({ error: 'Forbidden', code: 'ADMIN_FORBIDDEN' });
     return;
   }
 
@@ -51,7 +51,7 @@ router.get('/admin/usage', (req: Request, res: Response) => {
       key,
       tier: record.tier,
       total_requests: record.requests.total,
-      last_seen: record.requests.lastSeen || null,
+      last_seen: record.requests.lastSeen ?? null,
       by_endpoint: record.requests.byEndpoint,
       by_sport: record.requests.bySport,
       current_window_remaining: remaining,
