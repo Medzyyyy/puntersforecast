@@ -45,6 +45,13 @@ export interface ProbabilityResult {
   home_team_prob: number;
   away_team_prob: number;
   draw_prob?: number;
+  // Core projection intelligence (from pattern + ESPN blend pipeline)
+  projected_home_score: number | null;
+  projected_away_score: number | null;
+  predicted_spread: number | null;      // Negative = home favored (e.g., -5.5)
+  predicted_total: number | null;       // Combined projected score (over/under line)
+  spread_confidence: number | null;     // 50–100
+  key_factors: string[] | null;         // e.g., ["LeBron James out [KEY IMPACT]", "GSW strong defense"]
   model_source: string;
   generated_at: string;
   cached: boolean;
