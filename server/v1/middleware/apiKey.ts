@@ -10,7 +10,13 @@ export interface KeyRecord {
     windowCount: number;
     lastSeen: string;
     createdAt: string;
+    dayKey: string;
+    dayCount: number;
   };
+}
+
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 export const API_KEY_STORE: Record<string, KeyRecord> = {
@@ -24,6 +30,8 @@ export const API_KEY_STORE: Record<string, KeyRecord> = {
       windowCount: 0,
       lastSeen: '',
       createdAt: new Date().toISOString(),
+      dayKey: todayKey(),
+      dayCount: 0,
     },
   },
   'PRO_KEY': {
@@ -36,6 +44,8 @@ export const API_KEY_STORE: Record<string, KeyRecord> = {
       windowCount: 0,
       lastSeen: '',
       createdAt: new Date().toISOString(),
+      dayKey: todayKey(),
+      dayCount: 0,
     },
   },
 };
@@ -61,6 +71,8 @@ export function createApiKey(key: string, tier: 'free' | 'pro'): void {
       windowCount: 0,
       lastSeen: '',
       createdAt: new Date().toISOString(),
+      dayKey: todayKey(),
+      dayCount: 0,
     },
   };
 }
@@ -113,14 +125,21 @@ function getRateLimitRemaining(record: KeyRecord): { remaining: number; resetAt:
 function trackUsage(record: KeyRecord, endpoint: string, sport: string): void {
   const now = Date.now();
   const windowElapsed = now - record.requests.windowStart;
+  const today = todayKey();
 
   if (windowElapsed >= WINDOW_MS) {
     record.requests.windowStart = now;
     record.requests.windowCount = 0;
   }
 
+  if (record.requests.dayKey !== today) {
+    record.requests.dayKey = today;
+    record.requests.dayCount = 0;
+  }
+
   record.requests.total++;
   record.requests.windowCount++;
+  record.requests.dayCount++;
   record.requests.lastSeen = new Date().toISOString();
   record.requests.byEndpoint[endpoint] = (record.requests.byEndpoint[endpoint] ?? 0) + 1;
   record.requests.bySport[sport] = (record.requests.bySport[sport] ?? 0) + 1;

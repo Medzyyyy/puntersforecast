@@ -9,6 +9,7 @@ import { eq, isNotNull, desc, sql, and, gte, lte, lt, isNull, inArray } from "dr
 import crypto from "crypto";
 import { API_KEY_STORE, createApiKey, revokeApiKey, updateApiKeyTier, resetApiKeyUsage, getApiKeyStore } from "./v1/middleware/apiKey";
 import { getCacheStats, clearAllCache, clearSportCache, setStaleMode } from "./v1/utils/cache";
+import * as cacheModule from "./v1/utils/cache";
 import { getErrorLog, getErrorStats } from "./v1/utils/errorLog";
 import { getAllSports, toggleSport, getActiveSports } from "./v1/config/sports";
 
@@ -1874,8 +1875,6 @@ function registerV1AdminRoutes(app: Express) {
       const errorStats = getErrorStats();
       const activeSports = getActiveSports().map(s => s.slug);
 
-      const { STALE_MODE } = await import("./v1/utils/cache");
-
       res.json({
         status: errorStats.last24h > 20 ? "degraded" : "operational",
         timestamp: new Date().toISOString(),
@@ -1898,7 +1897,7 @@ function registerV1AdminRoutes(app: Express) {
           recent: getErrorLog().slice(0, 20),
         },
         active_sports: activeSports,
-        stale_mode: STALE_MODE,
+        stale_mode: cacheModule.STALE_MODE,
       });
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch health data" });
@@ -1934,14 +1933,11 @@ function registerV1AdminRoutes(app: Express) {
         }
       }
 
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayStartMs = todayStart.getTime();
-
+      const today = new Date().toISOString().slice(0, 10);
       let totalToday = 0;
       for (const [, record] of entries) {
-        if (record.requests.windowStart >= todayStartMs) {
-          totalToday += record.requests.windowCount;
+        if (record.requests.dayKey === today) {
+          totalToday += record.requests.dayCount;
         }
       }
 
@@ -2043,8 +2039,7 @@ function registerV1AdminRoutes(app: Express) {
       setStaleMode(parsed.data.enabled);
       logAdminAction({ performedBy: req.adminUser.id, actionType: "STALE_MODE_TOGGLED", detail: `enabled=${parsed.data.enabled}` });
 
-      const { STALE_MODE } = await import("./v1/utils/cache");
-      res.json({ stale_mode: STALE_MODE });
+      res.json({ stale_mode: cacheModule.STALE_MODE });
     } catch (err) {
       res.status(500).json({ error: "Failed to toggle stale mode" });
     }
