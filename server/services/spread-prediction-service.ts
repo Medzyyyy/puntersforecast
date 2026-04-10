@@ -957,12 +957,15 @@ export async function calculateProjectedScores(
 
       /**
        * Build the scoring baseline for one team:
-       * 1. Start with venueBase (venue avg, or avgScoreKeyOut if injury override applies)
-       * 2. If opponent ELO-tier split is available, use that instead
-       * 3. Apply rest-day ratio against the raw venue avg (capped ±7%)
+       * 1. Start with venueBase (venue avg, or avgScoreKeyOut if injury override is active)
+       * 2. If opponent ELO-tier split is available — and injury override is NOT active — use it instead
+       *    (ELO tier is skipped when injury is active so injury context is not overwritten)
+       * 3. Apply rest-day ratio against rawVenueAvg (the unmodified venue avg), capped ±7%
        *
-       * @param venueBase  The starting point (avgScoredHome/Away, or avgScoreKeyOut)
-       * @param rawVenueAvg  The unmodified venue avg used ONLY for computing the rest ratio denominator
+       * @param venueBase       Starting point: avgScoredHome/Away, or avgScoreKeyOut
+       * @param rawVenueAvg     Unmodified venue avg — used only as the rest-ratio denominator
+       * @param skipEloTier     When true (injury active), ELO-tier override is bypassed so key-out
+       *                        context is guaranteed to survive into the final score
        */
       const buildPatternScore = (
         pat: TeamBettingPatternRow,
@@ -970,12 +973,13 @@ export async function calculateProjectedScores(
         rawVenueAvg: number | null,
         restDays: number | null,
         oppElo: number | null,
+        skipEloTier: boolean,
       ): number => {
         const fallbackScore = venueBase ?? rawVenueAvg ?? pat.avgScoredHome ?? pat.avgScoredAway ?? defaults.avgScore;
 
-        // ELO-tier score (replaces venueBase if the split has data)
+        // ELO-tier score replaces venueBase unless injury override is holding that spot
         let base = fallbackScore;
-        if (oppElo !== null) {
+        if (!skipEloTier && oppElo !== null) {
           const tier = eloTierLocal(oppElo);
           const tierVal =
             tier === 'elite' ? pat.avgScoreVsElite :
@@ -985,8 +989,8 @@ export async function calculateProjectedScores(
           if (tierVal !== null) base = tierVal;
         }
 
-        // Rest-day ratio: computed against rawVenueAvg (not the injury-adjusted base),
-        // then applied to base. Capped ±7%.
+        // Rest-day ratio: always computed against the raw (full-roster) venue avg
+        // so the denominator is stable regardless of whether key-out is active.
         const restDenom = rawVenueAvg ?? venueBase;
         if (restDays !== null && restDenom !== null && restDenom > 0) {
           const bucket = restDayBucketLocal(restDays);
@@ -1003,7 +1007,9 @@ export async function calculateProjectedScores(
         return base;
       };
 
-      // Determine whether injury key-out override should replace venue avg
+      // Determine whether injury key-out override should replace venue avg.
+      // Injury key-out takes priority over ELO-tier splits because key-out captures
+      // this specific game's personnel situation rather than historical ELO averages.
       const hasHighHomeInjury = prefetchedHomeImpacts.some(i =>
         (i.status === 'Out' || i.status === 'Doubtful') && (i.tier === 'HIGH' || i.tier === 'MEDIUM')
       );
@@ -1011,28 +1017,27 @@ export async function calculateProjectedScores(
         (i.status === 'Out' || i.status === 'Doubtful') && (i.tier === 'HIGH' || i.tier === 'MEDIUM')
       );
 
+      const homeKeyOutActive = hasHighHomeInjury && homePat.avgScoreKeyOut !== null;
+      const awayKeyOutActive = hasHighAwayInjury && awayPat.avgScoreKeyOut !== null;
+
       const homeRawVenueAvg = homePat.avgScoredHome;
       const awayRawVenueAvg = awayPat.avgScoredAway;
 
-      // Use avgScoreKeyOut as the venue base when injury override applies
-      const homeVenueBase = (hasHighHomeInjury && homePat.avgScoreKeyOut !== null)
-        ? homePat.avgScoreKeyOut
-        : homeRawVenueAvg;
-      const awayVenueBase = (hasHighAwayInjury && awayPat.avgScoreKeyOut !== null)
-        ? awayPat.avgScoreKeyOut
-        : awayRawVenueAvg;
+      // When key-out is active: avgScoreKeyOut becomes venueBase; ELO tier is skipped
+      const homeVenueBase = homeKeyOutActive ? homePat.avgScoreKeyOut : homeRawVenueAvg;
+      const awayVenueBase = awayKeyOutActive ? awayPat.avgScoreKeyOut : awayRawVenueAvg;
 
-      if (hasHighHomeInjury && homePat.avgScoreKeyOut !== null) {
+      if (homeKeyOutActive) {
         homePatternInjuryApplied = true;
-        console.log(`[SPREAD-PREDICT] ${homeTeamName} key-out override: avgScoreKeyOut=${homePat.avgScoreKeyOut.toFixed(1)} → used as pattern base (was ${homeRawVenueAvg?.toFixed(1) ?? '?'})`);
+        console.log(`[SPREAD-PREDICT] ${homeTeamName} key-out override: avgScoreKeyOut=${homePat.avgScoreKeyOut!.toFixed(1)} → pattern base (was ${homeRawVenueAvg?.toFixed(1) ?? '?'}), ELO tier skipped`);
       }
-      if (hasHighAwayInjury && awayPat.avgScoreKeyOut !== null) {
+      if (awayKeyOutActive) {
         awayPatternInjuryApplied = true;
-        console.log(`[SPREAD-PREDICT] ${awayTeamName} key-out override: avgScoreKeyOut=${awayPat.avgScoreKeyOut.toFixed(1)} → used as pattern base (was ${awayRawVenueAvg?.toFixed(1) ?? '?'})`);
+        console.log(`[SPREAD-PREDICT] ${awayTeamName} key-out override: avgScoreKeyOut=${awayPat.avgScoreKeyOut!.toFixed(1)} → pattern base (was ${awayRawVenueAvg?.toFixed(1) ?? '?'}), ELO tier skipped`);
       }
 
-      const homePatScore = buildPatternScore(homePat, homeVenueBase, homeRawVenueAvg, homeRestDays, awayElo);
-      const awayPatScore = buildPatternScore(awayPat, awayVenueBase, awayRawVenueAvg, awayRestDays, homeElo);
+      const homePatScore = buildPatternScore(homePat, homeVenueBase, homeRawVenueAvg, homeRestDays, awayElo, homeKeyOutActive);
+      const awayPatScore = buildPatternScore(awayPat, awayVenueBase, awayRawVenueAvg, awayRestDays, homeElo, awayKeyOutActive);
 
       const homePatAllowed = homePat.avgAllowedHome ?? defaults.avgScore;
       const awayPatAllowed = awayPat.avgAllowedAway ?? defaults.avgScore;
