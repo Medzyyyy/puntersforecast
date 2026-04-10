@@ -603,11 +603,17 @@ function normCDF(x: number): number {
 function marginToWinProbability(margin: number, league: string): number {
   // Sigma = typical standard deviation of final score margin per sport
   const sigma: Record<string, number> = {
-    NBA: 11.5,   // ~11-12 pts std dev in NBA games
-    EPL:  1.35,  // ~1.3 goals std dev in EPL
-    NFL: 13.5,   // ~13-14 pts std dev in NFL
-    MLB:  2.2,   // ~2 runs std dev in MLB
-    AFL: 38,     // AFL margins have σ≈38 pts (60-pt blowouts are routine)
+    NBA:        11.5,  // ~11-12 pts std dev in NBA games
+    EPL:         1.35, // ~1.3 goals std dev in EPL
+    NFL:        13.5,  // ~13-14 pts std dev in NFL
+    MLB:         2.2,  // ~2 runs std dev in MLB
+    AFL:        38,    // AFL margins have σ≈38 pts (60-pt blowouts are routine)
+    NHL:         1.2,  // ~1.2 goals std dev in NHL
+    LA_LIGA:     1.35, // same as EPL
+    BUNDESLIGA:  1.4,  // slightly higher-scoring than EPL
+    UCL:         1.3,  // conservative — knockout format variance
+    MLS:         1.45, // higher variance than EPL
+    NRL:        13,    // ~13 pts std dev in NRL (similar to NFL)
   };
   const s = sigma[league] ?? 12;
   return normCDF(margin / s) * 100;

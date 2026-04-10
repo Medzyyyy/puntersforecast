@@ -2561,7 +2561,7 @@ function ProjectionKnowledgeBaseSection() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {["NBA","EPL","NFL","MLB"].map(lg => <SelectItem key={lg} value={lg}>{lg}</SelectItem>)}
+                    {["NBA","EPL","NFL","MLB","AFL","NHL","LA_LIGA","BUNDESLIGA","UCL","MLS","NRL"].map(lg => <SelectItem key={lg} value={lg}>{lg}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

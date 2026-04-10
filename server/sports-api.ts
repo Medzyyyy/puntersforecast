@@ -443,6 +443,64 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
 }
 
 /**
+ * Canonical NRL team name map.
+ * Maps any ESPN displayName variant → the single stored canonical name.
+ * Prevents duplicate team rows when ESPN changes casing or drops a city prefix.
+ */
+const NRL_TEAM_NAME_CANONICAL: Record<string, string> = {
+  // Brisbane Broncos
+  'Brisbane Broncos': 'Brisbane Broncos',
+  // Canberra Raiders
+  'Canberra Raiders': 'Canberra Raiders',
+  // Canterbury Bulldogs — ESPN sometimes uses full or short form
+  'Canterbury-Bankstown Bulldogs': 'Canterbury-Bankstown Bulldogs',
+  'Canterbury Bulldogs': 'Canterbury-Bankstown Bulldogs',
+  'Bulldogs': 'Canterbury-Bankstown Bulldogs',
+  // Cronulla Sharks
+  'Cronulla-Sutherland Sharks': 'Cronulla-Sutherland Sharks',
+  'Cronulla Sharks': 'Cronulla-Sutherland Sharks',
+  // Gold Coast Titans
+  'Gold Coast Titans': 'Gold Coast Titans',
+  // Manly Sea Eagles
+  'Manly Warringah Sea Eagles': 'Manly Warringah Sea Eagles',
+  'Manly Sea Eagles': 'Manly Warringah Sea Eagles',
+  // Melbourne Storm
+  'Melbourne Storm': 'Melbourne Storm',
+  // New Zealand Warriors — sometimes listed without city
+  'New Zealand Warriors': 'New Zealand Warriors',
+  'Warriors': 'New Zealand Warriors',
+  'NZ Warriors': 'New Zealand Warriors',
+  // Newcastle Knights
+  'Newcastle Knights': 'Newcastle Knights',
+  // North Queensland Cowboys
+  'North Queensland Cowboys': 'North Queensland Cowboys',
+  'NQ Cowboys': 'North Queensland Cowboys',
+  // Parramatta Eels
+  'Parramatta Eels': 'Parramatta Eels',
+  // Penrith Panthers
+  'Penrith Panthers': 'Penrith Panthers',
+  // South Sydney Rabbitohs — sometimes shortened
+  'South Sydney Rabbitohs': 'South Sydney Rabbitohs',
+  'Rabbitohs': 'South Sydney Rabbitohs',
+  // St. George Illawarra Dragons — both hyphenations exist
+  'St. George Illawarra Dragons': 'St. George Illawarra Dragons',
+  'St George Illawarra Dragons': 'St. George Illawarra Dragons',
+  'Dragons': 'St. George Illawarra Dragons',
+  // Sydney Roosters
+  'Sydney Roosters': 'Sydney Roosters',
+  'Roosters': 'Sydney Roosters',
+  // Wests Tigers
+  'Wests Tigers': 'Wests Tigers',
+  // Dolphins (2023 expansion)
+  'Dolphins': 'Dolphins',
+  'Redcliffe Dolphins': 'Dolphins',
+};
+
+function normalizeNRLTeamName(displayName: string): string {
+  return NRL_TEAM_NAME_CANONICAL[displayName] ?? displayName;
+}
+
+/**
  * Sync NRL (National Rugby League) matches from ESPN scoreboard.
  * ESPN slug: rugby-league/nrl
  * Sport type: RUGBY_LEAGUE
@@ -482,33 +540,36 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
       const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
       if (!homeCompetitor || !awayCompetitor) continue;
 
-      let homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "NRL");
+      const homeCanonicalName = normalizeNRLTeamName(homeCompetitor.team.displayName);
+      const awayCanonicalName = normalizeNRLTeamName(awayCompetitor.team.displayName);
+
+      let homeTeam = await storage.getTeamByNameAndLeague(homeCanonicalName, "NRL");
       if (!homeTeam) {
         await storage.createTeam({
-          name: homeCompetitor.team.displayName,
+          name: homeCanonicalName,
           shortCode: homeCompetitor.team.abbreviation,
           abbreviation: homeCompetitor.team.abbreviation,
           logo: homeCompetitor.team.logo || "",
           league: "NRL",
           espnTeamId: homeCompetitor.team.id || null,
         });
-        homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "NRL");
+        homeTeam = await storage.getTeamByNameAndLeague(homeCanonicalName, "NRL");
       } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
         await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
         homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
       }
 
-      let awayTeam = await storage.getTeamByNameAndLeague(awayCompetitor.team.displayName, "NRL");
+      let awayTeam = await storage.getTeamByNameAndLeague(awayCanonicalName, "NRL");
       if (!awayTeam) {
         await storage.createTeam({
-          name: awayCompetitor.team.displayName,
+          name: awayCanonicalName,
           shortCode: awayCompetitor.team.abbreviation,
           abbreviation: awayCompetitor.team.abbreviation,
           logo: awayCompetitor.team.logo || "",
           league: "NRL",
           espnTeamId: awayCompetitor.team.id || null,
         });
-        awayTeam = await storage.getTeamByNameAndLeague(awayCompetitor.team.displayName, "NRL");
+        awayTeam = await storage.getTeamByNameAndLeague(awayCanonicalName, "NRL");
       } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
         await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
         awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };

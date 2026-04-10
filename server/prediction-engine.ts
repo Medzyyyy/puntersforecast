@@ -250,8 +250,8 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
         matchTotals.set(stat.matchId, 0);
       }
       
-      // NBA/NFL: sum points, soccer/NHL: sum goals, MLB: sum runs (stored as goals)
-      const statValue = (league === 'NBA' || league === 'NFL')
+      // NBA/NFL/NRL: sum points, soccer/NHL: sum goals, MLB: sum runs (stored as goals)
+      const statValue = (league === 'NBA' || league === 'NFL' || league === 'NRL')
         ? (stat.points || 0)
         : (stat.goals || 0);
       const current = matchTotals.get(stat.matchId) || 0;
@@ -259,7 +259,7 @@ async function calculateTeamProjectedScore(teamId: string, league: string): Prom
     }
     
     if (matchTotals.size === 0) {
-      const statType = (league === 'NBA' || league === 'NFL') ? 'points' : (league === 'MLB' ? 'runs' : 'goals');
+      const statType = (league === 'NBA' || league === 'NFL' || league === 'NRL') ? 'points' : (league === 'MLB' ? 'runs' : 'goals');
       console.log(`[SCORE PROJECTION] No valid ${statType} data for team ${teamId}, using fallback`);
       return { projectedScore: getLeagueDefaultScore(league), gamesAnalyzed: 0 };
     }
