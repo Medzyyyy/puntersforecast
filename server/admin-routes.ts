@@ -1754,8 +1754,11 @@ function registerV1AdminRoutes(app: Express) {
     try {
       const store = getApiKeyStore();
       const now = Date.now();
+      const WINDOW_MS = 60 * 60 * 1000;
       const keys = Object.entries(store).map(([key, record]) => {
-        const windowRemaining = Math.max(0, (record.tier === 'pro' ? 500 : 20) - record.requests.windowCount);
+        const windowExpired = (now - record.requests.windowStart) >= WINDOW_MS;
+        const rateLimit = record.tier === 'pro' ? 500 : 20;
+        const windowRemaining = windowExpired ? rateLimit : Math.max(0, rateLimit - record.requests.windowCount);
         return {
           key,
           tier: record.tier,

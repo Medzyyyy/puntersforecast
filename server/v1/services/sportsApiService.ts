@@ -623,6 +623,10 @@ export async function getSportHealthStats(sport: SportConfig): Promise<{
   last_prediction_at: string | null;
   last_spread_prediction_at: string | null;
 }> {
+  if (STALE_MODE) {
+    return { predictions_today: 0, matches_today: 0, last_prediction_at: null, last_spread_prediction_at: null };
+  }
+
   const today = getTodayUTC();
 
   const [todayMatchesResult, todayPredsResult, lastPredResult, lastSpreadResult] = await Promise.all([

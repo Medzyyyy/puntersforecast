@@ -2359,7 +2359,7 @@ export default function Admin() {
                     className="font-mono text-xs"
                     onClick={() => toggleStaleMutation.mutate(!apiHealth.stale_mode)}
                     disabled={toggleStaleMutation.isPending}
-                    data-testid="toggle-stale-mode"
+                    data-testid="button-stale-mode-health"
                   >
                     {apiHealth.stale_mode ? <Wifi className="w-3 h-3 mr-1" /> : <WifiOff className="w-3 h-3 mr-1" />}
                     {apiHealth.stale_mode ? 'STALE ON' : 'STALE OFF'}
