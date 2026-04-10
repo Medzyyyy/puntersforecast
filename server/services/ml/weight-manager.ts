@@ -56,23 +56,30 @@ export interface LeagueMLConfig {
 }
 
 // minTrainSamples: minimum graded matches before learned weights replace defaults.
-// Calibrated per league by data volume, match frequency, and model variance tolerance:
-//   - High-volume leagues (NBA/MLB/NHL): 100 matches to see full home/away/rest patterns
-//   - Large soccer leagues (EPL/LA_LIGA/MLS): 80 — 380 games/season, lower variance
-//   - Medium-volume (NFL/AFL/NRL): 60 — shorter seasons, higher per-game variance
-//   - Smaller competitions (BUNDESLIGA/UCL): 50/40 — fewer annual matches
+// minCalibrationSamples: minimum graded matches for Platt scaling calibration.
+//
+// Per-league values reflect season length, match frequency, and result variance:
+//   NBA/MLB: 100 — high-volume (1230/2430 games/season), need full schedule sample
+//   EPL:      80 — large 380-game season, lower match-to-match variance vs hoops/gridiron
+//   NFL/AFL:  60 — short seasons (272/198), high per-game variance → need more before trusting
+//   NHL:      60 — 1312 games/season but high stochastic variance (goalie hot-streaks etc.)
+//   LA_LIGA:  60 — mirrors EPL schedule but regional variance slightly higher
+//   BUNDESLIGA:50 — 306-game season, moderate data accumulation rate
+//   MLS:      50 — 390 games but expansion-era data noisier
+//   UCL:      40 — 125 games/season only; small N is the binding constraint
+//   NRL:      30 — 208-game season; league is older/stable, faster convergence expected
 export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
   NBA:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 1230 },
   EPL:        { minTrainSamples:  80, minCalibrationSamples: 160, smoothingAlpha: 0.65, seasonGames:  380 },
   MLB:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 2430 },
   NFL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.55, seasonGames:  272 },
   AFL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.55, seasonGames:  198 },
-  NHL:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.60, seasonGames: 1312 },
-  LA_LIGA:    { minTrainSamples:  80, minCalibrationSamples: 160, smoothingAlpha: 0.60, seasonGames:  380 },
+  NHL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.60, seasonGames: 1312 },
+  LA_LIGA:    { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.60, seasonGames:  380 },
   BUNDESLIGA: { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames:  306 },
   UCL:        { minTrainSamples:  40, minCalibrationSamples:  80, smoothingAlpha: 0.55, seasonGames:  125 },
-  MLS:        { minTrainSamples:  80, minCalibrationSamples: 160, smoothingAlpha: 0.60, seasonGames:  390 },
-  NRL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.55, seasonGames:  208 },
+  MLS:        { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames:  390 },
+  NRL:        { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  208 },
 };
 
 /** Returns the config for the given league, falling back to NBA defaults. */

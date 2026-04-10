@@ -22,7 +22,32 @@ import { eq, and, desc, inArray, or, sql } from "drizzle-orm";
 import { getTeamPlayerImpacts } from "./player-impact-calculator";
 
 export type PatternType = 'hot' | 'cold' | 'btb_decline' | 'btb_boost' | 'home_boost' | 'home_decline' | 'away_boost' | 'away_decline';
-export type StatType = 'points' | 'rebounds' | 'assists' | 'threes' | 'goals' | 'shots';
+
+/**
+ * Stat types supported by pattern recognition.
+ * Sport-specific mapping (via LEAGUE_STATS and getStat()):
+ *
+ *   NBA:    points (scoring), assists (playmaking)
+ *   Soccer: goals (scoring), shots (shotsOnTarget — Corsi-lite / xG proxy)
+ *   AFL:    goals (goal kicks, 6 pts each), disposals (passes column ≈ kicks+handballs),
+ *           tackles (defensive work rate)
+ *   NHL:    goals (goals scored), hockeyPts (goals+assists = real "points" in hockey),
+ *           shots (shotsOnTarget = shot generation proxy, Corsi-lite)
+ *   NFL:    points (TD contribution), passes (yards-volume proxy), tackles (defensive rating)
+ *   MLB:    goals (runs scored), assists (RBI proxy), shots (hits on contact = shotsOnTarget)
+ *   NRL:    points (total scoring), goals (tries, worth 4 pts), assists (try assists)
+ */
+export type StatType =
+  | 'points'     // NBA pts; NFL TD-pts; NRL total scoring
+  | 'rebounds'   // NBA only
+  | 'assists'    // NBA ast; Soccer ast; AFL clearances proxy; MLB RBI proxy; NRL try assists
+  | 'threes'     // NBA 3PM
+  | 'goals'      // Soccer goals; AFL goal kicks; NHL goals; MLB runs (stored as goals); NRL tries
+  | 'shots'      // Soccer shotsOnTarget (Corsi-lite); AFL shots at goal; NHL SOG; MLB hit contact
+  | 'disposals'  // AFL: passes column used as disposals proxy (kicks + handballs)
+  | 'hockeyPts'  // NHL: goals + assists per game (real "points" in hockey parlance)
+  | 'tackles'    // AFL/NFL/NRL: defensive tackles
+  | 'passes';    // NFL: passing yards proxy; AFL: same as disposals (alt label)
 
 export interface PlayerPropPattern {
   playerName: string;
@@ -57,12 +82,20 @@ export interface PropSignalsResult {
 
 interface RawPlayerGameRow {
   playerName: string;
+  // NBA
   points: number;
   rebounds: number;
   assists: number;
   threePointersMade: number;
+  // Soccer / multi-sport
   goals: number;
   shotsOnTarget: number;
+  // Extended sport columns
+  passes: number;       // AFL disposals proxy; NFL yards-volume proxy
+  tackles: number;      // AFL/NFL/NRL defensive tackles
+  saves: number;        // NHL goalie saves; MLB pitcher saves
+  // Derived (computed at read time)
+  hockeyPts: number;    // NHL only: goals + assists
   startTime: Date;
   isHome: boolean;
   matchId: string;
@@ -101,17 +134,21 @@ const LEAGUE_AVG_SCORE: Record<string, number> = {
   NRL:        20,   // avg pts allowed per game
 };
 
-// Which stats to analyse per league (primary stat first).
-// NBA rebounds are added conditionally (only for actual rebounders) — not listed here.
-// All stats must be valid StatType values supported by getStat() and RawPlayerGameRow.
-// Per-sport rationale:
-//   NBA:        points (scoring) + assists (creation)
-//   Soccer:     goals (scoring) + shots (shot volume, Corsi-lite proxy)
-//   AFL:        goals (goal kicks, 6pts each) + assists (disposal/handball proxy) + shots (shots at goal)
-//   NHL:        goals + assists (together = "hockey points") + shots (shot generation proxy)
-//   NFL:        points (TD contribution proxy) + assists (reception/yards proxy) + shots (attempt volume)
-//   MLB:        goals (runs scored) + assists (RBI proxy) + shots (hit contact = shotsOnTarget)
-//   NRL:        points (total scoring) + goals (tries scored) + assists (try assists)
+// Which stats to analyse per league (primary stat first — primary drives player selection).
+// All StatType values here must be handled by getStat() and exist in RawPlayerGameRow.
+//
+// NBA:    points (scoring productivity) + assists (playmaking)
+// Soccer: goals (scoring) + shots (shotsOnTarget — xG / Corsi-lite proxy)
+//
+// AFL:    disposals (kicks+handballs stored in passes column — primary AFL metric)
+//         + goals (goal kicks, 6 pts each) + tackles (defensive rating)
+// NHL:    hockeyPts (goals+assists = real hockey "points") + shots (SOG = shot generation)
+//         + goals (raw goal count for finishing streaks)
+// NFL:    points (TD contribution proxy) + passes (yards-volume / involvement proxy)
+//         + tackles (defensive production)
+// MLB:    goals (runs scored) + assists (RBI proxy) + shots (hits on contact = shotsOnTarget)
+// NRL:    points (total scoring — tries+conversions) + goals (tries stored as goals)
+//         + assists (try assists — key playmaking metric in NRL)
 const LEAGUE_STATS: Record<string, StatType[]> = {
   NBA:        ['points', 'assists'],
   EPL:        ['goals', 'shots'],
@@ -119,32 +156,42 @@ const LEAGUE_STATS: Record<string, StatType[]> = {
   BUNDESLIGA: ['goals', 'shots'],
   UCL:        ['goals', 'shots'],
   MLS:        ['goals', 'shots'],
-  AFL:        ['goals', 'assists', 'shots'],
-  NHL:        ['goals', 'assists', 'shots'],
-  NFL:        ['points', 'assists', 'shots'],
+  AFL:        ['disposals', 'goals', 'tackles'],
+  NHL:        ['hockeyPts', 'shots', 'goals'],
+  NFL:        ['points', 'passes', 'tackles'],
   MLB:        ['goals', 'assists', 'shots'],
   NRL:        ['points', 'goals', 'assists'],
 };
 
 const statLabel: Record<StatType, string> = {
-  points: 'pts',
-  rebounds: 'reb',
-  assists: 'ast',
-  threes: '3PM',
-  goals: 'goals',
-  shots: 'shots',
+  points:     'pts',
+  rebounds:   'reb',
+  assists:    'ast',
+  threes:     '3PM',
+  goals:      'goals',
+  shots:      'SOG',       // shots on target (Corsi-lite / xG proxy)
+  disposals:  'disp',      // AFL: kicks + handballs (passes column)
+  hockeyPts:  'hky-pts',   // NHL: goals + assists
+  tackles:    'tkl',       // AFL/NFL/NRL defensive tackles
+  passes:     'passes',    // NFL yards-volume proxy
 };
 
 async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayerGameRow[]> {
   const rows = await db
     .select({
       playerName: playerGameStats.playerName,
+      // NBA
       points: playerGameStats.points,
       rebounds: playerGameStats.rebounds,
       assists: playerGameStats.assists,
       threePointersMade: playerGameStats.threePointersMade,
+      // Soccer / multi-sport
       goals: playerGameStats.goals,
       shotsOnTarget: playerGameStats.shotsOnTarget,
+      // Extended sport columns (AFL disposals/tackles, NHL saves, NFL passes)
+      passes: playerGameStats.passes,
+      tackles: playerGameStats.tackles,
+      saves: playerGameStats.saves,
       matchId: playerGameStats.matchId,
       startTime: matches.startTime,
       homeTeamId: matches.homeTeamId,
@@ -160,18 +207,26 @@ async function fetchPlayerHistory(teamId: string, limit = 15): Promise<RawPlayer
     .orderBy(desc(matches.startTime))
     .limit(limit * 20);
 
-  return rows.map(r => ({
-    playerName: r.playerName,
-    points: r.points ?? 0,
-    rebounds: r.rebounds ?? 0,
-    assists: r.assists ?? 0,
-    threePointersMade: r.threePointersMade ?? 0,
-    goals: r.goals ?? 0,
-    shotsOnTarget: r.shotsOnTarget ?? 0,
-    startTime: new Date(r.startTime),
-    isHome: r.homeTeamId === teamId,
-    matchId: r.matchId,
-  }));
+  return rows.map(r => {
+    const goals = r.goals ?? 0;
+    const assists = r.assists ?? 0;
+    return {
+      playerName: r.playerName,
+      points: r.points ?? 0,
+      rebounds: r.rebounds ?? 0,
+      assists,
+      threePointersMade: r.threePointersMade ?? 0,
+      goals,
+      shotsOnTarget: r.shotsOnTarget ?? 0,
+      passes: r.passes ?? 0,
+      tackles: r.tackles ?? 0,
+      saves: r.saves ?? 0,
+      hockeyPts: goals + assists,  // NHL: real "points" = goals + assists
+      startTime: new Date(r.startTime),
+      isHome: r.homeTeamId === teamId,
+      matchId: r.matchId,
+    };
+  });
 }
 
 /**
@@ -553,12 +608,21 @@ async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<s
 
 function getStat(row: RawPlayerGameRow, stat: StatType): number {
   switch (stat) {
-    case 'points': return row.points;
-    case 'rebounds': return row.rebounds;
-    case 'assists': return row.assists;
-    case 'threes': return row.threePointersMade;
-    case 'goals': return row.goals;
-    case 'shots': return row.shotsOnTarget;
+    // NBA core
+    case 'points':    return row.points;
+    case 'rebounds':  return row.rebounds;
+    case 'assists':   return row.assists;
+    case 'threes':    return row.threePointersMade;
+    // Soccer / universal scoring
+    case 'goals':     return row.goals;
+    case 'shots':     return row.shotsOnTarget;  // Corsi-lite / xG proxy / shots at goal
+    // AFL
+    case 'disposals': return row.passes;          // passes column ≈ kicks + handballs
+    case 'tackles':   return row.tackles;
+    // NHL
+    case 'hockeyPts': return row.hockeyPts;       // goals + assists (pre-computed in fetchPlayerHistory)
+    // NFL
+    case 'passes':    return row.passes;           // yards-volume / involvement proxy
   }
 }
 
