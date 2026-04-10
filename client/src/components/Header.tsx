@@ -205,6 +205,13 @@ export function Header({ onMenuClick }: HeaderProps) {
                   >
                     Settings
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => setLocation("/developer")}
+                    data-testid="link-developer-api"
+                    className="sm:hidden"
+                  >
+                    API
+                  </DropdownMenuItem>
                   {(isAdmin || isModerator || isAnalyst) && (
                     <>
                       <DropdownMenuSeparator />
@@ -248,6 +255,13 @@ export function Header({ onMenuClick }: HeaderProps) {
 
           {!isAuthenticated && (
             <div className="flex items-center gap-2">
+              <Link
+                href="/developer"
+                className="sm:hidden font-mono text-xs text-muted-foreground hover:text-foreground transition-colors px-2"
+                data-testid="link-header-developer-api-mobile"
+              >
+                API
+              </Link>
               <Button 
                 variant="ghost" 
                 data-testid="button-login" 
