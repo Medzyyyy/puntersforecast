@@ -1,0 +1,625 @@
+import { useState } from "react";
+import { Check, Copy, ChevronRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CodeBlock } from "@/components/CodeBlock";
+import { usePageMeta } from "@/hooks/usePageMeta";
+
+const QUICKSTART_CURL = `curl https://puntersforecast.com/v1/nba/probabilities \\
+  -H "x-api-key: FREE_KEY"`;
+
+const QUICKSTART_JS = `const res = await fetch('https://puntersforecast.com/v1/nba/probabilities', {
+  headers: { 'x-api-key': 'FREE_KEY' }
+});
+const data = await res.json();`;
+
+const STATUS_RESPONSE = `{
+  "api": "PuntersForecast API",
+  "version": "1.0.0",
+  "status": "operational",
+  "active_sports": [
+    {
+      "slug": "nba",
+      "name": "NBA Basketball",
+      "endpoints": [
+        "/v1/nba/probabilities",
+        "/v1/nba/value-bets",
+        "/v1/nba/historical"
+      ]
+    }
+  ],
+  "timestamp": "2026-04-10T18:00:00Z"
+}`;
+
+const PROBS_REQUEST = `GET /v1/nba/probabilities
+x-api-key: FREE_KEY`;
+
+const PROBS_RESPONSE = `[
+  {
+    "game": "Los Angeles Lakers vs Golden State Warriors",
+    "home_team": "Los Angeles Lakers",
+    "away_team": "Golden State Warriors",
+    "home_team_prob": 0.614,
+    "away_team_prob": 0.386,
+    "model_source": "spread_prediction_v1.7",
+    "generated_at": "2026-04-10T18:00:00Z"
+  },
+  {
+    "game": "Boston Celtics vs Miami Heat",
+    "home_team": "Boston Celtics",
+    "away_team": "Miami Heat",
+    "home_team_prob": 0.703,
+    "away_team_prob": 0.297,
+    "model_source": "spread_prediction_v1.7",
+    "generated_at": "2026-04-10T18:00:00Z"
+  }
+]`;
+
+const VALUEBETS_REQUEST = `GET /v1/nba/value-bets
+x-api-key: PRO_KEY`;
+
+const VALUEBETS_RESPONSE = `[
+  {
+    "game": "Los Angeles Lakers vs Golden State Warriors",
+    "selection": "Los Angeles Lakers",
+    "model_probability": 0.614,
+    "implied_probability": 0.535,
+    "book_odds": 1.87,
+    "edge": 0.079,
+    "confidence": "HIGH",
+    "commence_time": "2026-04-10T23:00:00Z",
+    "odds_source": "external"
+  }
+]`;
+
+const HISTORICAL_REQUEST = `GET /v1/nba/historical?limit=10
+x-api-key: FREE_KEY`;
+
+const HISTORICAL_RESPONSE = `[
+  {
+    "game": "Milwaukee Bucks vs Cleveland Cavaliers",
+    "date": "2026-04-09",
+    "our_pick": "Milwaukee Bucks",
+    "result": "WIN",
+    "final_score": "118-104",
+    "confidence_pct": 71
+  },
+  {
+    "game": "Denver Nuggets vs Phoenix Suns",
+    "date": "2026-04-08",
+    "our_pick": "Denver Nuggets",
+    "result": "WIN",
+    "final_score": "121-109",
+    "confidence_pct": 68
+  }
+]`;
+
+const AUTH_CODE = `x-api-key: YOUR_API_KEY`;
+
+interface CopyKeyButtonProps {
+  value: string;
+  testId: string;
+}
+
+function CopyKeyButton({ value, testId }: CopyKeyButtonProps) {
+  const [copied, setCopied] = useState(false);
+  function handleCopy() {
+    navigator.clipboard.writeText(value).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
+  return (
+    <div className="flex items-center gap-2 bg-zinc-950 dark:bg-zinc-950 rounded-md px-3 py-2 font-mono text-sm text-zinc-200">
+      <span className="flex-1 select-all">{value}</span>
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={handleCopy}
+        data-testid={testId}
+        className="h-6 w-6 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 shrink-0"
+        aria-label="Copy API key"
+      >
+        {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      </Button>
+    </div>
+  );
+}
+
+const SPORTS = [
+  { name: "NBA", slug: "nba", live: true },
+  { name: "EPL", slug: "epl", live: false },
+  { name: "NFL", slug: "nfl", live: false },
+  { name: "AFL", slug: "afl", live: false },
+  { name: "MLB", slug: "mlb", live: false },
+  { name: "NHL", slug: "nhl", live: false },
+  { name: "La Liga", slug: "la_liga", live: false },
+  { name: "Bundesliga", slug: "bundesliga", live: false },
+  { name: "UCL", slug: "ucl", live: false },
+  { name: "MLS", slug: "mls", live: false },
+  { name: "NRL", slug: "nrl", live: false },
+];
+
+const ERROR_CODES = [
+  { status: "401", code: "MISSING_KEY", meaning: "No API key provided" },
+  { status: "403", code: "INVALID_KEY", meaning: "Key not recognised" },
+  { status: "403", code: "FORBIDDEN_TIER", meaning: "Endpoint requires Pro" },
+  { status: "429", code: "RATE_LIMITED", meaning: "Too many requests" },
+  { status: "404", code: "SPORT_NOT_FOUND", meaning: "Sport slug not active yet" },
+];
+
+interface EndpointCardProps {
+  method: string;
+  path: string;
+  description: string;
+  tier: "PUBLIC" | "FREE + PRO" | "PRO ONLY";
+  params?: { name: string; type: string; description: string }[];
+  requestCode: string;
+  responseCode: string;
+  endpointKey: string;
+  note?: string;
+}
+
+function EndpointCard({
+  method,
+  path,
+  description,
+  tier,
+  params,
+  requestCode,
+  responseCode,
+  endpointKey,
+  note,
+}: EndpointCardProps) {
+  return (
+    <Card className="overflow-hidden">
+      <CardContent className="p-0">
+        <div className="grid grid-cols-1 lg:grid-cols-[30%_70%]">
+          <div className="p-5 border-b lg:border-b-0 lg:border-r flex flex-col gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md text-muted-foreground">
+                {method}
+              </span>
+              <Badge variant="secondary" className="text-xs">
+                {tier}
+              </Badge>
+            </div>
+            <p className="font-mono text-sm font-semibold break-all">{path}</p>
+            <p className="text-sm text-muted-foreground">{description}</p>
+            {note && (
+              <p className="text-xs text-muted-foreground italic">{note}</p>
+            )}
+            {params && params.length > 0 && (
+              <div className="mt-1">
+                <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
+                  Parameters
+                </p>
+                <div className="space-y-1.5">
+                  {params.map(p => (
+                    <div key={p.name} className="text-xs">
+                      <span className="font-mono text-foreground">{p.name}</span>
+                      <span className="text-muted-foreground ml-1">({p.type})</span>
+                      <span className="text-muted-foreground"> — {p.description}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="p-4">
+            <Tabs defaultValue="request">
+              <TabsList className="mb-3 h-8">
+                <TabsTrigger
+                  value="request"
+                  className="text-xs"
+                  data-testid={`tab-request-${endpointKey}`}
+                >
+                  Request
+                </TabsTrigger>
+                <TabsTrigger
+                  value="response"
+                  className="text-xs"
+                  data-testid={`tab-response-${endpointKey}`}
+                >
+                  Response
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="request" className="mt-0">
+                <CodeBlock code={requestCode} language="bash" />
+              </TabsContent>
+              <TabsContent value="response" className="mt-0">
+                <CodeBlock code={responseCode} language="json" />
+              </TabsContent>
+            </Tabs>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function Developer() {
+  usePageMeta(
+    "PuntersForecast Developer API — Sports Betting Intelligence",
+    "Access model probabilities and value-bet edges for NBA and more via the PuntersForecast REST API. Free and Pro tiers available.",
+    "/developer"
+  );
+
+  function scrollTo(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <div className="min-h-screen">
+      {/* Hero */}
+      <section className="relative border-b bg-gradient-to-b from-muted/40 to-background">
+        <div className="max-w-5xl mx-auto px-4 py-20 md:py-28">
+          <div className="mb-4">
+            <span className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+              REST API
+            </span>
+          </div>
+          <h1 className="text-4xl md:text-5xl font-mono font-bold tracking-tight mb-4">
+            PuntersForecast API
+          </h1>
+          <p className="text-lg md:text-xl text-muted-foreground mb-8 max-w-2xl">
+            Model probabilities. Value-bet edges. Multi-sport. Pure intelligence.
+          </p>
+          <div className="flex flex-wrap gap-3 mb-10">
+            <Button
+              onClick={() => scrollTo("pricing")}
+              data-testid="link-get-free-key"
+            >
+              Get Free API Key
+              <ChevronRight className="h-4 w-4 ml-1" />
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => scrollTo("endpoints")}
+              data-testid="link-view-endpoints"
+            >
+              View Endpoints
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <div className="flex items-center gap-2 bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono">
+              <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
+              NBA Live
+            </div>
+            <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
+              11 Sports Roadmap
+            </div>
+            <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
+              REST · JSON
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="max-w-5xl mx-auto px-4 py-12 space-y-16">
+        {/* Quickstart */}
+        <section>
+          <h2 className="font-mono text-xl font-semibold mb-1">Quickstart</h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            Your first call in under 60 seconds.
+          </p>
+          <Tabs defaultValue="curl">
+            <TabsList className="mb-3">
+              <TabsTrigger value="curl" className="font-mono text-xs">curl</TabsTrigger>
+              <TabsTrigger value="js" className="font-mono text-xs">JavaScript</TabsTrigger>
+            </TabsList>
+            <TabsContent value="curl" className="mt-0">
+              <CodeBlock code={QUICKSTART_CURL} language="bash" />
+            </TabsContent>
+            <TabsContent value="js" className="mt-0">
+              <CodeBlock code={QUICKSTART_JS} language="javascript" />
+            </TabsContent>
+          </Tabs>
+          <p className="text-xs text-muted-foreground mt-3 font-mono">
+            Replace <span className="text-foreground">nba</span> with any active sport slug.
+          </p>
+        </section>
+
+        {/* URL Structure */}
+        <section className="border-y py-8">
+          <p className="font-mono text-sm font-semibold text-muted-foreground mb-4 uppercase tracking-widest text-xs">
+            URL Structure
+          </p>
+          <p className="font-mono text-2xl font-bold mb-6">
+            GET /v1/<span className="text-muted-foreground">{"{sport}"}</span>/<span className="text-muted-foreground">{"{endpoint}"}</span>
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <p className="font-mono text-sm font-semibold mb-1">
+                <span className="text-muted-foreground">{"{sport}"}</span>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Sport slug: <span className="font-mono text-foreground">nba</span>,{" "}
+                <span className="font-mono text-foreground">epl</span>,{" "}
+                <span className="font-mono text-foreground">nfl</span>,{" "}
+                <span className="font-mono text-foreground">afl</span> etc.
+              </p>
+            </div>
+            <div>
+              <p className="font-mono text-sm font-semibold mb-1">
+                <span className="text-muted-foreground">{"{endpoint}"}</span>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                <span className="font-mono text-foreground">probabilities</span>,{" "}
+                <span className="font-mono text-foreground">value-bets</span>,{" "}
+                <span className="font-mono text-foreground">historical</span>
+              </p>
+            </div>
+            <div>
+              <p className="font-mono text-sm font-semibold mb-1">Add a sport?</p>
+              <p className="text-sm text-muted-foreground">
+                We update our config. Your integration stays the same.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Endpoints */}
+        <section id="endpoints" data-testid="section-endpoints">
+          <h2 className="font-mono text-xl font-semibold mb-1">API Reference</h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            All responses are JSON. All endpoints return{" "}
+            <span className="font-mono text-foreground">X-API-Version</span> headers.
+          </p>
+          <div className="space-y-4">
+            <EndpointCard
+              method="GET"
+              path="/v1/status"
+              description="Global status. Lists all active sports."
+              tier="PUBLIC"
+              requestCode="GET /v1/status"
+              responseCode={STATUS_RESPONSE}
+              endpointKey="status"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/probabilities"
+              description="Model win probabilities for today's games, derived from our ML engine."
+              tier="FREE + PRO"
+              requestCode={PROBS_REQUEST}
+              responseCode={PROBS_RESPONSE}
+              endpointKey="probabilities"
+            />
+            <EndpointCard
+              method="GET / POST"
+              path="/v1/{sport}/value-bets"
+              description="Value bets where our model disagrees with the market. Supply your own odds for full edge calculation, or use standalone for model-confidence signals."
+              tier="PRO ONLY"
+              note="Optionally POST your own decimal odds array in the request body."
+              requestCode={VALUEBETS_REQUEST}
+              responseCode={VALUEBETS_RESPONSE}
+              endpointKey="value-bets"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/historical"
+              description="Past prediction results. Good for model validation and backtesting."
+              tier="FREE + PRO"
+              params={[{ name: "limit", type: "integer", description: "1–50, default 10" }]}
+              requestCode={HISTORICAL_REQUEST}
+              responseCode={HISTORICAL_RESPONSE}
+              endpointKey="historical"
+            />
+          </div>
+        </section>
+
+        {/* Value Bets Explainer */}
+        <section className="border-y py-8">
+          <h2 className="font-mono text-xl font-semibold mb-6">How Value Bets Work</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div>
+              <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">
+                Formula
+              </p>
+              <div className="space-y-2 font-mono text-sm">
+                <p className="text-foreground">
+                  edge = model_probability − implied_probability
+                </p>
+                <p className="text-muted-foreground">
+                  implied_probability = 1 / decimal_odds{" "}
+                  <span className="text-xs">(after vig removal)</span>
+                </p>
+              </div>
+              <div className="mt-4 space-y-1.5 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md">HIGH</span>
+                  <span className="text-muted-foreground">&gt;7% edge</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md">MEDIUM</span>
+                  <span className="text-muted-foreground">4–7% edge</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md">LOW</span>
+                  <span className="text-muted-foreground">&lt;4% edge</span>
+                </div>
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">
+                Example
+              </p>
+              <CodeBlock
+                code={`Model says:   61.4% Lakers win\nMarket says:  53.5% (odds 1.87 after vig)\nEdge:        +7.9% → HIGH confidence`}
+                language="bash"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Pricing */}
+        <section id="pricing" data-testid="section-pricing">
+          <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            Start free. Upgrade when you need value-bet intelligence.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Free */}
+            <Card>
+              <CardHeader className="pb-4">
+                <p className="font-mono text-sm text-muted-foreground uppercase tracking-widest">
+                  Free
+                </p>
+                <p className="font-mono text-3xl font-bold">$0</p>
+                <p className="text-sm text-muted-foreground">/ month</p>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-xs font-mono text-muted-foreground mb-2">Your API Key</p>
+                  <CopyKeyButton value="FREE_KEY" testId="button-copy-free-key" />
+                </div>
+                <ul className="space-y-2 text-sm">
+                  {[
+                    "Model probabilities for active sports",
+                    "Historical prediction results",
+                    "20 requests / hour",
+                    "NBA live now",
+                  ].map(f => (
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                      <span className="text-muted-foreground">{f}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Button variant="outline" className="w-full" onClick={() => scrollTo("endpoints")}>
+                  Start Building
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Pro */}
+            <Card className="ring-1 ring-border">
+              <CardHeader className="pb-4">
+                <p className="font-mono text-sm text-muted-foreground uppercase tracking-widest">
+                  Pro
+                </p>
+                <p className="font-mono text-3xl font-bold">$19</p>
+                <p className="text-sm text-muted-foreground">/ month</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Early adopter rate — locked in for life
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-xs font-mono text-muted-foreground mb-2">Your API Key</p>
+                  <CopyKeyButton value="PRO_KEY" testId="button-copy-pro-key" />
+                </div>
+                <ul className="space-y-2 text-sm">
+                  {[
+                    "Everything in Free",
+                    "Value-bet edge calculations",
+                    "Confidence ratings (HIGH / MEDIUM / LOW)",
+                    "Bring your own odds source",
+                    "500 requests / hour",
+                    "All active sports included",
+                  ].map(f => (
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                      <span className="text-muted-foreground">{f}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Button className="w-full">Upgrade to Pro</Button>
+                <p className="text-xs text-muted-foreground text-center">
+                  Coming soon. Contact us for early access. Early adopters lock in $19/mo permanently.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+
+        {/* Authentication */}
+        <section id="auth">
+          <div className="border-t pt-10">
+            <h2 className="font-mono text-xl font-semibold mb-1">Authentication</h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              All requests require an{" "}
+              <span className="font-mono text-foreground">x-api-key</span> header.
+            </p>
+            <CodeBlock code={AUTH_CODE} language="bash" className="mb-6 max-w-sm" />
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left py-2 pr-4 font-mono text-xs text-muted-foreground uppercase tracking-wide">
+                      Status
+                    </th>
+                    <th className="text-left py-2 pr-4 font-mono text-xs text-muted-foreground uppercase tracking-wide">
+                      Code
+                    </th>
+                    <th className="text-left py-2 font-mono text-xs text-muted-foreground uppercase tracking-wide">
+                      Meaning
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {ERROR_CODES.map(e => (
+                    <tr key={e.code}>
+                      <td className="py-2.5 pr-4 font-mono text-sm">{e.status}</td>
+                      <td className="py-2.5 pr-4 font-mono text-sm text-muted-foreground">
+                        {e.code}
+                      </td>
+                      <td className="py-2.5 text-muted-foreground">{e.meaning}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* Sports Roadmap */}
+        <section id="roadmap" data-testid="section-roadmap">
+          <h2 className="font-mono text-xl font-semibold mb-1">Sports Roadmap</h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            11 sports pre-configured. One integration for all of them.
+          </p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+            {SPORTS.map(sport => (
+              <div
+                key={sport.slug}
+                className="flex items-center gap-2 bg-muted/40 rounded-md px-3 py-2 text-sm"
+              >
+                {sport.live ? (
+                  <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
+                ) : (
+                  <span className="h-2 w-2 rounded-full bg-muted-foreground/30 shrink-0" />
+                )}
+                <span className={sport.live ? "font-mono text-foreground" : "font-mono text-muted-foreground"}>
+                  {sport.name}
+                </span>
+                {!sport.live && (
+                  <span className="text-xs text-muted-foreground/60 ml-auto hidden md:inline">
+                    Soon
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            When a sport goes live, your integration requires zero changes — just update the slug.
+          </p>
+        </section>
+      </div>
+
+      {/* Footer CTA */}
+      <div className="bg-muted border-t mt-8">
+        <div className="max-w-5xl mx-auto px-4 py-10 text-center">
+          <p className="font-mono text-xl font-semibold mb-2">
+            11 sports. One API. Same integration.
+          </p>
+          <p className="text-muted-foreground text-sm">
+            Swap the sport slug. The rest stays identical.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

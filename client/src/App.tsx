@@ -41,6 +41,7 @@ import MachineFeed from "@/pages/MachineFeed";
 import Analytics from "@/pages/Analytics";
 import TeamDetail from "@/pages/TeamDetail";
 import Whitepaper from "@/pages/Whitepaper";
+import Developer from "@/pages/Developer";
 import Admin from "@/pages/Admin";
 import Moderator from "@/pages/Moderator";
 
@@ -140,6 +141,7 @@ function Router() {
           <Route path="/chats" component={Chats} />
           <Route path="/play" component={Play} />
           <Route path="/whitepaper" component={Whitepaper} />
+          <Route path="/developer" component={Developer} />
           <Route component={NotFound} />
         </Switch>
         </ErrorBoundary>
