@@ -17,7 +17,7 @@
  */
 
 import type { PredictionFeatures } from "./feature-extraction";
-import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES } from "./feature-extraction";
+import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES, PATTERN_FEATURE_NAMES } from "./feature-extraction";
 
 export interface TrainingExample {
   features: PredictionFeatures;
@@ -132,6 +132,7 @@ export function trainLogisticRegression(
     maxIterations?: number;
     convergenceThreshold?: number;
     useEnhancedFeatures?: boolean; // Use player-stats-based features
+    usePatternFeatures?: boolean;  // Use pattern recognition features (Phase 5)
   } = {}
 ): { weights: ModelWeights; metrics: TrainingMetrics } {
   const {
@@ -140,17 +141,24 @@ export function trainLogisticRegression(
     maxIterations = 1000,
     convergenceThreshold = 1e-6,
     useEnhancedFeatures = false,
+    usePatternFeatures = false,
   } = options;
   
   // Choose feature names based on model type
-  const featureNames = useEnhancedFeatures ? ENHANCED_FEATURE_NAMES : FEATURE_NAMES;
+  const featureNames = usePatternFeatures
+    ? PATTERN_FEATURE_NAMES
+    : useEnhancedFeatures
+      ? ENHANCED_FEATURE_NAMES
+      : FEATURE_NAMES;
+
+  const modelLabel = usePatternFeatures ? 'PATTERN' : useEnhancedFeatures ? 'ENHANCED' : 'CORE';
   
-  console.log(`[LR TRAINER] Training ${useEnhancedFeatures ? 'ENHANCED' : 'CORE'} model on ${examples.length} samples`);
+  console.log(`[LR TRAINER] Training ${modelLabel} model on ${examples.length} samples`);
   console.log(`[LR TRAINER] Features: ${featureNames.length} (${featureNames.join(', ')})`);
   console.log(`[LR TRAINER] Hyperparameters: lr=${learningRate}, lambda=${lambda}, maxIter=${maxIterations}`);
   
   // Convert examples to feature matrix X and target vector y
-  const X = examples.map(ex => featuresToVector(ex.features, useEnhancedFeatures));
+  const X = examples.map(ex => featuresToVector(ex.features, useEnhancedFeatures || usePatternFeatures, usePatternFeatures));
   const y = examples.map(ex => ex.outcome);
   
   // Initialize weights (small random values) - size depends on number of features
@@ -230,13 +238,18 @@ export function trainLogisticRegression(
 export function predictWithModel(
   features: PredictionFeatures,
   modelWeights: ModelWeights,
-  useEnhancedFeatures: boolean = false
+  useEnhancedFeatures: boolean = false,
+  usePatternFeatures: boolean = false
 ): number {
   // Convert features to vector
-  const featureVector = featuresToVector(features, useEnhancedFeatures);
+  const featureVector = featuresToVector(features, useEnhancedFeatures || usePatternFeatures, usePatternFeatures);
   
   // Choose appropriate feature names
-  const featureNames = useEnhancedFeatures ? ENHANCED_FEATURE_NAMES : FEATURE_NAMES;
+  const featureNames = usePatternFeatures
+    ? PATTERN_FEATURE_NAMES
+    : useEnhancedFeatures
+      ? ENHANCED_FEATURE_NAMES
+      : FEATURE_NAMES;
   
   // Build weight array [intercept, w1, w2, ..., wn]
   const weights = [

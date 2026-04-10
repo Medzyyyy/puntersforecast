@@ -34,7 +34,7 @@ import {
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
 import { db } from "./db";
-import { teamPerformanceMemory, playerGameStats, teams, matches, teamScoreBias } from "@shared/schema";
+import { teamPerformanceMemory, playerGameStats, teams, matches, teamScoreBias, teamBettingPatterns, type TeamBettingPatterns } from "@shared/schema";
 import { eq, and, desc, sql, or } from "drizzle-orm";
 import { calculateTeamMetrics, type TeamPerformanceMetrics } from "./services/ml/player-stats-aggregator";
 import { calculateBayesianReliability } from "./services/ml/bayesian-reliability";
@@ -2394,9 +2394,27 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   
   console.log(`[PREDICTION ENGINE] ✓ Data quality check passed (both teams' stats available) - proceeding with prediction`);
 
+  // PHASE 5: Fetch team betting pattern rows BEFORE analytics so they can be passed
+  // into calculateWinProbability for ML pattern differential scoring.
+  let homePattern: TeamBettingPatterns | null = null;
+  let awayPattern: TeamBettingPatterns | null = null;
+  try {
+    const [homeRows, awayRows] = await Promise.all([
+      db.select().from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, homeTeam.id)).limit(1),
+      db.select().from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, awayTeam.id)).limit(1),
+    ]);
+    homePattern = homeRows.length > 0 ? homeRows[0] : null;
+    awayPattern = awayRows.length > 0 ? awayRows[0] : null;
+    if (homePattern || awayPattern) {
+      console.log(`[PREDICTION ENGINE] ✓ Team pattern data fetched for ML pattern scoring`);
+    }
+  } catch (patternErr) {
+    console.warn('[PREDICTION ENGINE] Non-fatal: could not fetch team patterns:', patternErr);
+  }
+
   // ANALYTICS ENGINE - Calculate independent prediction BEFORE prompting LLM
-  // If we have spread prediction scores, pass the projected margin so the analytics engine
-  // can blend in a margin-derived win probability (keeps both signals consistent).
+  // Pattern rows and prop signals are passed in so the analytics engine can apply
+  // Phase 5 ML pattern differential scoring within netDifferential computation.
   const projectedHomeMargin = spreadPredictionScores
     ? spreadPredictionScores.predictedHomeScore - spreadPredictionScores.predictedAwayScore
     : undefined;
@@ -2417,6 +2435,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     awayESPNInfo: espnAwayTeamInfo,
     oddsData,
     projectedHomeMargin,
+    propSignals: propSignals ?? undefined, // undefined triggers on-the-fly fetch inside engine if patterns not yet fetched
+    homePattern,
+    awayPattern,
   });
 
   console.log(`[ANALYTICS] Independent prediction: ${analyticsResult.recommendation} (${Math.max(analyticsResult.homeWinProbability, analyticsResult.awayWinProbability, analyticsResult.drawProbability).toFixed(1)}% confidence)`);
@@ -2426,7 +2447,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[ANALYTICS] ⚠️ DISAGREEMENT WITH MARKET: ${analyticsResult.marketComparison.reason}`);
   }
 
-  // FEATURE EXTRACTION - Extract enhanced features for ML training
+  // FEATURE EXTRACTION - Extract combined ML feature vector for audit/storage.
+  // Pattern rows are already fetched above (shared reference, no duplicate DB queries).
   let extractedFeatures = null;
   try {
     const { extractEnhancedFeatures } = await import('./services/ml/feature-extraction');
@@ -2435,9 +2457,15 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       analyticsResult.awayAnalytics,
       match.league,
       homeTeam.id,
-      awayTeam.id
+      awayTeam.id,
+      homePattern,
+      awayPattern,
+      propSignals
     );
     
+    if (extractedFeatures.hasPatternFeatures) {
+      console.log(`[PREDICTION ENGINE] ✓ Pattern features active in ML pipeline`);
+    }
     if (extractedFeatures.hasPlayerStats) {
       console.log(`[PREDICTION ENGINE] ✓ Enhanced features extracted with player stats`);
     } else {

@@ -30,6 +30,26 @@ export const DEFAULT_WEIGHTS = {
   home: 0.05,
 };
 
+// Default weights for pattern features (Phase 5)
+// These are conservative starting points; the model will learn from data.
+// They are intentionally small relative to core features (total ~0.10 combined)
+// so the existing core signals still dominate until enough training data accumulates.
+export const PATTERN_DEFAULT_WEIGHTS = {
+  ...DEFAULT_WEIGHTS,
+  recentForm: 0.00,
+  offensiveEfficiency: 0.00,
+  defensiveEfficiency: 0.00,
+  depthScore: 0.00,
+  shootingEfficiency: 0.00,
+  rebounding: 0.00,
+  turnoverRate: 0.00,
+  clutchPerformance: 0.00,
+  atsRate: 0.025,
+  hotPlayerNetEdge: 0.025,
+  scoringPatternConf: 0.025,
+  overTendency: 0.025,
+};
+
 /**
  * Per-league ML thresholds and learning behaviour.
  *
@@ -194,10 +214,16 @@ export function smoothWeights(
   alpha: number = 0.7
 ): Record<string, number> {
   const smoothed: Record<string, number> = {};
+
+  // Use pattern defaults if learned weights include pattern features, otherwise use core defaults
+  const hasPatternFeatures = Object.keys(learnedWeights).some(k =>
+    ['atsRate', 'hotPlayerNetEdge', 'scoringPatternConf', 'overTendency'].includes(k)
+  );
+  const defaultWeightMap = hasPatternFeatures ? PATTERN_DEFAULT_WEIGHTS : DEFAULT_WEIGHTS;
   
-  for (const key of Object.keys(DEFAULT_WEIGHTS)) {
-    const defaultWeight = DEFAULT_WEIGHTS[key as keyof typeof DEFAULT_WEIGHTS];
-    const learnedWeight = learnedWeights[key] || defaultWeight;
+  for (const key of Object.keys(defaultWeightMap)) {
+    const defaultWeight = defaultWeightMap[key as keyof typeof defaultWeightMap] ?? 0;
+    const learnedWeight = learnedWeights[key] ?? defaultWeight;
     
     // Exponential smoothing: w_smooth = α * w_learned + (1-α) * w_default
     smoothed[key] = alpha * learnedWeight + (1 - alpha) * defaultWeight;
@@ -205,8 +231,10 @@ export function smoothWeights(
   
   // Renormalize to ensure sum is 1.0
   const sum = Object.values(smoothed).reduce((acc, val) => acc + val, 0);
-  for (const key of Object.keys(smoothed)) {
-    smoothed[key] /= sum;
+  if (sum > 0) {
+    for (const key of Object.keys(smoothed)) {
+      smoothed[key] /= sum;
+    }
   }
   
   return smoothed;

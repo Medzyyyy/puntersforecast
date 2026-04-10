@@ -12,6 +12,8 @@
  */
 
 import type { TeamAnalytics } from "../../analytics-engine";
+import type { TeamBettingPatterns } from "@shared/schema";
+import type { PropSignalsResult } from "./player-prop-patterns";
 
 export interface PredictionFeatures {
   // Core features (all as differentials: home - away)
@@ -31,12 +33,19 @@ export interface PredictionFeatures {
   reboundingDiff?: number;             // Rebounding rate differential (-0.2 to +0.2)
   turnoverRateDiff?: number;           // Turnover rate differential (-5 to +5)
   clutchPerformanceDiff?: number;      // Clutch plus/minus differential (-10 to +10)
+
+  // Pattern recognition features (Phase 5)
+  atsRateDiff?: number;                // ATS win-rate differential (-1 to +1)
+  hotPlayerNetEdgeDiff?: number;       // Net hot/cold player edge differential (-1 to +1)
+  scoringPatternConfDiff?: number;     // Scoring pattern confidence differential (-100 to +100)
+  overTendencyDiff?: number;           // Over/under tendency differential (-100 to +100)
   
   // Metadata (not used as features, but stored for analysis)
   league: string;
   homeTeamId: string;
   awayTeamId: string;
   hasPlayerStats?: boolean;  // Whether player stats were available
+  hasPatternFeatures?: boolean; // Whether pattern features were available
 }
 
 /**
@@ -90,14 +99,117 @@ export function extractFeatures(
 }
 
 /**
- * Convert features to normalized vector for logistic regression
- * Normalization ensures all features contribute on similar scales
- * 
+ * Convert pattern recognition data into four numerical differentials (home - away)
+ * and merge them into the provided features object.
+ *
+ * The four differentials:
+ *   atsRateDiff           — ATS win-rate home minus away  (-1 to +1)
+ *   hotPlayerNetEdgeDiff  — net hot/cold player pct-change home minus away (-1 to +1)
+ *   scoringPatternConfDiff — scoring-pattern confidence home minus away (-100 to +100)
+ *   overTendencyDiff      — (scoring conf as over-tendency) home minus away (-100 to +100)
+ *
+ * @param homePattern - Stored team_betting_patterns row for the home team (or null)
+ * @param awayPattern - Stored team_betting_patterns row for the away team (or null)
+ * @param propSignals - Player prop pattern signals (or null)
+ * @returns Partial PredictionFeatures with pattern fields set (or empty if no data)
+ */
+export function extractPatternFeatureDiff(
+  homePattern: TeamBettingPatterns | null,
+  awayPattern: TeamBettingPatterns | null,
+  propSignals: PropSignalsResult | null
+): Partial<PredictionFeatures> {
+  // We need at least one of: team patterns or prop signals to produce pattern features.
+  const hasTeamPatterns = homePattern !== null || awayPattern !== null;
+  const hasPropSignals = propSignals !== null && propSignals.activeSignals.length > 0;
+  if (!hasTeamPatterns && !hasPropSignals) {
+    return {};
+  }
+
+  // ── ATS rate differential ───────────────────────────────────────────────────
+  // ATS rate = atsWins / (atsWins + atsLosses), neutral 0.5 when unknown
+  function atsRate(p: TeamBettingPatterns | null): number {
+    if (!p) return 0.5;
+    const total = (p.atsWins ?? 0) + (p.atsLosses ?? 0);
+    if (total === 0) return 0.5;
+    return (p.atsWins ?? 0) / total;
+  }
+  const atsRateDiff = atsRate(homePattern) - atsRate(awayPattern);
+
+  // ── Hot/cold player net edge differential ───────────────────────────────────
+  // Sum pctChange for home signals minus away signals (normalized to [-1,+1]).
+  // pctChange is already a ratio (e.g., 0.20 = +20%) — NOT a 0-100 percentage.
+  // Always computed when prop signals exist, even when team pattern rows are absent.
+  let hotPlayerNetEdgeDiff = 0;
+  if (propSignals) {
+    let homeEdge = 0;
+    let awayEdge = 0;
+    for (const signal of propSignals.activeSignals) {
+      const edge = signal.pctChange ?? 0; // ratio units — no division needed
+      if (signal.direction === 'helps_home') {
+        homeEdge += edge;
+      } else if (signal.direction === 'helps_away') {
+        awayEdge += edge;
+      }
+    }
+    // Cap to [-1, +1] range
+    hotPlayerNetEdgeDiff = Math.max(-1, Math.min(1, homeEdge - awayEdge));
+  }
+
+  // ── Scoring pattern confidence differential ─────────────────────────────────
+  // scorePatternConfidence is stored as a percentage (0-100)
+  const homeConf = homePattern?.scorePatternConfidence ?? null;
+  const awayConf = awayPattern?.scorePatternConfidence ?? null;
+  const scoringPatternConfDiff =
+    homeConf !== null || awayConf !== null
+      ? (homeConf ?? 50) - (awayConf ?? 50)
+      : 0;
+
+  // ── Over/under tendency differential ───────────────────────────────────────
+  // avg_scored vs avg_allowed as a high/low scoring tendency.
+  function overTendencyScore(p: TeamBettingPatterns | null): number {
+    if (!p) return 50; // neutral
+    const scored = p.avgScoredHome ?? p.avgScoredAway ?? null;
+    const allowed = p.avgAllowedHome ?? p.avgAllowedAway ?? null;
+    if (scored === null && allowed === null) return 50;
+    const net = (scored ?? 0) - (allowed ?? 0);
+    // Scale net margin to 0-100 range (NBA ~+/- 15 pts is very strong, use /15 * 25 + 50)
+    return Math.max(0, Math.min(100, (net / 15) * 25 + 50));
+  }
+  const overTendencyDiff = overTendencyScore(homePattern) - overTendencyScore(awayPattern);
+
+  return {
+    atsRateDiff,
+    hotPlayerNetEdgeDiff,
+    scoringPatternConfDiff,
+    overTendencyDiff,
+    hasPatternFeatures: true,
+  };
+}
+
+/**
+ * Convert features to normalized vector for logistic regression.
+ * Normalization ensures all features contribute on similar scales.
+ *
+ * Vector layout rules (deterministic — must match feature name arrays exactly):
+ *   CORE model   (usePatternFeatures=false, useEnhancedFeatures=false):
+ *     6 features: core only
+ *   ENHANCED model (useEnhancedFeatures=true, usePatternFeatures=false):
+ *     14 features: core + enhanced (only when hasPlayerStats=true; else 6 core)
+ *   PATTERN model  (usePatternFeatures=true):
+ *     18 features: core + enhanced (zeros if hasPlayerStats=false) + pattern (zeros if hasPatternFeatures=false)
+ *     The enhanced block is ALWAYS included (as zeros when unavailable) so the PATTERN
+ *     vector length is always exactly 18 and coefficients map to fixed positions.
+ *
  * @param features - Raw features
- * @param useEnhancedFeatures - Whether to include player-stats-based features
+ * @param useEnhancedFeatures - Whether enhanced-only model is active (ignored when usePatternFeatures=true)
+ * @param usePatternFeatures - Whether pattern model is active (forces 18-dim vector)
  * @returns Normalized feature vector
  */
-export function featuresToVector(features: PredictionFeatures, useEnhancedFeatures: boolean = false): number[] {
+export function featuresToVector(
+  features: PredictionFeatures,
+  useEnhancedFeatures: boolean = false,
+  usePatternFeatures: boolean = false
+): number[] {
   const coreFeatures = [
     features.eloDiff / 100,        // Normalize: 100 Elo points = 1.0
     features.teamStatsDiff / 25,   // Normalize: 25 rating points = 1.0
@@ -106,30 +218,52 @@ export function featuresToVector(features: PredictionFeatures, useEnhancedFeatur
     features.restDiff / 5,         // Normalize: 5 rest points = 1.0
     features.homeDiff / 5,         // Normalize: 5 home points = 1.0
   ];
-  
-  // If enhanced features not requested or not available, return core features only
-  if (!useEnhancedFeatures || !features.hasPlayerStats) {
-    return coreFeatures;
+
+  // PATTERN model: always emit all 18 features (core + enhanced + pattern).
+  // Enhanced and/or pattern blocks use zeros when data is unavailable so the
+  // vector dimension is always deterministic and coefficient positions are stable.
+  if (usePatternFeatures) {
+    const enhancedBlock = [
+      (features.recentFormDiff || 0) / 15,
+      (features.offensiveEfficiencyDiff || 0) / 10,
+      (features.defensiveEfficiencyDiff || 0) / 10,
+      (features.depthScoreDiff || 0) / 0.15,
+      (features.shootingEfficiencyDiff || 0) / 0.075,
+      (features.reboundingDiff || 0) / 0.10,
+      (features.turnoverRateDiff || 0) / 2.5,
+      (features.clutchPerformanceDiff || 0) / 5,
+    ];
+    const patternBlock = [
+      (features.atsRateDiff || 0) / 0.5,
+      (features.hotPlayerNetEdgeDiff || 0) / 0.5,
+      (features.scoringPatternConfDiff || 0) / 50,
+      (features.overTendencyDiff || 0) / 50,
+    ];
+    return [...coreFeatures, ...enhancedBlock, ...patternBlock];
   }
-  
-  // Add enhanced features with appropriate normalization
-  const enhancedFeatures = [
-    (features.recentFormDiff || 0) / 15,            // Normalize: 15 points = 1.0
-    (features.offensiveEfficiencyDiff || 0) / 10,   // Normalize: 10 points = 1.0
-    (features.defensiveEfficiencyDiff || 0) / 10,   // Normalize: 10 points = 1.0
-    (features.depthScoreDiff || 0) / 0.15,          // Normalize: 0.15 = 1.0
-    (features.shootingEfficiencyDiff || 0) / 0.075, // Normalize: 0.075 = 1.0
-    (features.reboundingDiff || 0) / 0.10,          // Normalize: 0.10 = 1.0
-    (features.turnoverRateDiff || 0) / 2.5,         // Normalize: 2.5 points = 1.0
-    (features.clutchPerformanceDiff || 0) / 5,      // Normalize: 5 points = 1.0
-  ];
-  
-  return [...coreFeatures, ...enhancedFeatures];
+
+  // ENHANCED model: include enhanced block only when player stats are available.
+  if (useEnhancedFeatures && features.hasPlayerStats) {
+    const enhancedBlock = [
+      (features.recentFormDiff || 0) / 15,
+      (features.offensiveEfficiencyDiff || 0) / 10,
+      (features.defensiveEfficiencyDiff || 0) / 10,
+      (features.depthScoreDiff || 0) / 0.15,
+      (features.shootingEfficiencyDiff || 0) / 0.075,
+      (features.reboundingDiff || 0) / 0.10,
+      (features.turnoverRateDiff || 0) / 2.5,
+      (features.clutchPerformanceDiff || 0) / 5,
+    ];
+    return [...coreFeatures, ...enhancedBlock];
+  }
+
+  // CORE model: 6 features only.
+  return coreFeatures;
 }
 
 /**
  * Feature names for coefficient mapping
- * Core features (Phase 3) + Enhanced features (Phase 4)
+ * Core features (Phase 3) + Enhanced features (Phase 4) + Pattern features (Phase 5)
  */
 export const FEATURE_NAMES = [
   'elo',
@@ -152,8 +286,17 @@ export const ENHANCED_FEATURE_NAMES = [
   'clutchPerformance',
 ] as const;
 
+export const PATTERN_FEATURE_NAMES = [
+  ...ENHANCED_FEATURE_NAMES,
+  'atsRate',
+  'hotPlayerNetEdge',
+  'scoringPatternConf',
+  'overTendency',
+] as const;
+
 export type FeatureName = typeof FEATURE_NAMES[number];
 export type EnhancedFeatureName = typeof ENHANCED_FEATURE_NAMES[number];
+export type PatternFeatureName = typeof PATTERN_FEATURE_NAMES[number];
 
 /**
  * Extract player-stats-based features for enhanced predictions
@@ -211,32 +354,38 @@ export async function extractPlayerStatsFeatures(
  * @param league - League identifier
  * @param homeTeamId - Home team ID
  * @param awayTeamId - Away team ID
- * @returns Complete prediction features with player stats if available
+ * @param homePattern - Stored team betting patterns for home team (optional)
+ * @param awayPattern - Stored team betting patterns for away team (optional)
+ * @param propSignals - Player prop pattern signals (optional)
+ * @returns Complete prediction features with player stats and pattern features if available
  */
 export async function extractEnhancedFeatures(
   homeAnalytics: TeamAnalytics,
   awayAnalytics: TeamAnalytics,
   league: string,
   homeTeamId: string,
-  awayTeamId: string
+  awayTeamId: string,
+  homePattern?: TeamBettingPatterns | null,
+  awayPattern?: TeamBettingPatterns | null,
+  propSignals?: PropSignalsResult | null
 ): Promise<PredictionFeatures> {
   // Get core features
   const coreFeatures = extractFeatures(homeAnalytics, awayAnalytics, league, homeTeamId, awayTeamId);
   
   // Try to get player-stats-based features
   const playerStatsFeatures = await extractPlayerStatsFeatures(homeTeamId, awayTeamId);
+
+  // Extract pattern feature differentials
+  const patternFeatures = extractPatternFeatureDiff(
+    homePattern ?? null,
+    awayPattern ?? null,
+    propSignals ?? null
+  );
   
   // Merge features
-  if (playerStatsFeatures) {
-    return {
-      ...coreFeatures,
-      ...playerStatsFeatures,
-    };
-  }
-  
-  // Fall back to core features only
   return {
     ...coreFeatures,
-    hasPlayerStats: false,
+    ...(playerStatsFeatures || { hasPlayerStats: false }),
+    ...patternFeatures,
   };
 }

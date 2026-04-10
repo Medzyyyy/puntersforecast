@@ -1,4 +1,4 @@
-import type { Team, Match } from "@shared/schema";
+import type { Team, Match, TeamBettingPatterns } from "@shared/schema";
 import type { ESPNTeamInfo } from "./services/espn-news";
 import type { InjuryReport } from "./services/espn-injuries";
 import { storage } from "./storage";
@@ -12,6 +12,7 @@ import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manage
 import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-engine";
 import { calculateInjuryImpact as calculatePlayerBasedInjuryImpact } from "./services/ml/player-impact-calculator";
 import { getPlayerPropSignals, dedupeSignals, SUPPORTED_PROP_LEAGUES, type PropSignalsResult } from "./services/ml/player-prop-patterns";
+import { extractPatternFeatureDiff } from "./services/ml/feature-extraction";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -499,6 +500,11 @@ async function applyLearnedAdjustments(params: {
     h2h: number;
     rest: number;
     home: number;
+    // Phase 5 pattern weights (used for pattern differential scaling)
+    atsRate: number;
+    hotPlayerNetEdge: number;
+    scoringPatternConf: number;
+    overTendency: number;
   };
   appliedLearnings: string[];
 }> {
@@ -511,6 +517,7 @@ async function applyLearnedAdjustments(params: {
   
   // Base weights (learned or default)
   // Note: h2h, rest, home remain as point values (not percentages) for compatibility
+  // Pattern weights use learned values; fall back to PATTERN_DEFAULT_WEIGHTS (0.025 each)
   const baseWeights = {
     elo: learnedWeights.elo || 0.40,
     teamStats: learnedWeights.teamStats || 0.25,
@@ -518,6 +525,10 @@ async function applyLearnedAdjustments(params: {
     h2h: 5,           // 5 points max (point-based factors not modified by learned weights)
     rest: 5,          // 5 points max
     home: 5,          // 5 points max
+    atsRate: learnedWeights.atsRate || 0.025,
+    hotPlayerNetEdge: learnedWeights.hotPlayerNetEdge || 0.025,
+    scoringPatternConf: learnedWeights.scoringPatternConf || 0.025,
+    overTendency: learnedWeights.overTendency || 0.025,
   };
   
   const appliedLearnings: string[] = [];
@@ -643,6 +654,9 @@ export async function calculateWinProbability(params: {
   oddsData: any;
   projectedHomeMargin?: number; // Optional: from spread prediction service
   propSignals?: PropSignalsResult; // Optional: pre-computed prop signals (avoids duplicate DB queries)
+  // Phase 5: Team betting pattern rows for ML pattern differential scoring
+  homePattern?: TeamBettingPatterns | null;
+  awayPattern?: TeamBettingPatterns | null;
 }): Promise<AnalyticsResult> {
   const {
     match,
@@ -661,6 +675,8 @@ export async function calculateWinProbability(params: {
     oddsData,
     projectedHomeMargin,
     propSignals,
+    homePattern,
+    awayPattern,
   } = params;
 
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
@@ -828,11 +844,12 @@ export async function calculateWinProbability(params: {
   // as a direct adjustment to the net differential. Cap at ±3 points.
   // Uses pre-computed propSignals if passed in (avoids duplicate DB queries);
   // otherwise computes signals on the fly for supported leagues.
+  // resolvedPropSignals is shared with Phase 5 pattern scoring to avoid a second DB hit.
   let propPatternAdj = 0;
+  let resolvedPropSignals: PropSignalsResult | null = propSignals ?? null;
   if (SUPPORTED_PROP_LEAGUES.has(match.league)) {
     try {
-      let signals = propSignals;
-      if (!signals) {
+      if (!resolvedPropSignals) {
         // Compute signals on the fly (e.g. when called from trainer/test contexts)
         const outNames = new Set<string>(
           injuries
@@ -843,7 +860,7 @@ export async function calculateWinProbability(params: {
             .map(i => i.playerName?.toLowerCase().trim())
             .filter((n): n is string => Boolean(n))
         );
-        signals = await getPlayerPropSignals(
+        resolvedPropSignals = await getPlayerPropSignals(
           homeTeam.id, awayTeam.id,
           homeTeam.name, awayTeam.name,
           new Date(match.startTime),
@@ -852,7 +869,7 @@ export async function calculateWinProbability(params: {
         );
       }
 
-      const deduped = dedupeSignals(signals.activeSignals);
+      const deduped = dedupeSignals(resolvedPropSignals.activeSignals);
       for (const signal of deduped) {
         const absChange = Math.abs(signal.pctChange);
         const nudge = absChange >= 0.30 ? 1.5 : absChange >= 0.20 ? 1.0 : 0.5;
@@ -867,10 +884,44 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  // Net rating differential (sum of all weighted factors including travel fatigue and prop patterns)
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj;
+  // ── Phase 5: ML Pattern Feature Differential Scoring ────────────────────────
+  // Apply learned pattern weights to team betting pattern differentials.
+  // Converts pattern diffs (ATS rate, hot/cold edges, scoring confidence, O/U tendency)
+  // into a net differential contribution, capped at ±3 points.
+  // resolvedPropSignals is the same object computed above — no extra DB queries.
+  let patternFeatAdj = 0;
+  if (homePattern !== undefined || awayPattern !== undefined) {
+    try {
+      const patternDiffs = extractPatternFeatureDiff(
+        homePattern ?? null,
+        awayPattern ?? null,
+        resolvedPropSignals
+      );
+      if (patternDiffs.hasPatternFeatures) {
+        // Scale each differential by its learned weight (same unit as other differentials)
+        // atsRateDiff is in [-1,+1] range; multiply by weight * 10 for points scale
+        // scoringPatternConfDiff / overTendencyDiff in [-100,+100]; * weight * 0.1
+        // hotPlayerNetEdgeDiff in [-1,+1]; * weight * 10
+        patternFeatAdj =
+          (patternDiffs.atsRateDiff || 0) * weights.atsRate * 10 +
+          (patternDiffs.hotPlayerNetEdgeDiff || 0) * weights.hotPlayerNetEdge * 10 +
+          (patternDiffs.scoringPatternConfDiff || 0) * weights.scoringPatternConf * 0.1 +
+          (patternDiffs.overTendencyDiff || 0) * weights.overTendency * 0.1;
+        // Cap at ±3 points to prevent domination
+        patternFeatAdj = Math.max(-3, Math.min(3, patternFeatAdj));
+        if (Math.abs(patternFeatAdj) > 0.01) {
+          console.log(`[ANALYTICS] Pattern feature adj: ${patternFeatAdj.toFixed(2)} pts (ats=${((patternDiffs.atsRateDiff||0)).toFixed(2)}, hotEdge=${((patternDiffs.hotPlayerNetEdgeDiff||0)).toFixed(2)}, scoringConf=${((patternDiffs.scoringPatternConfDiff||0)).toFixed(1)}, overTend=${((patternDiffs.overTendencyDiff||0)).toFixed(1)})`);
+        }
+      }
+    } catch (patternErr) {
+      console.warn('[ANALYTICS] Pattern feature adj error (non-fatal):', patternErr);
+    }
+  }
+
+  // Net rating differential (sum of all weighted factors)
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);

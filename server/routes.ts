@@ -10329,6 +10329,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   initializeCronJobs();
 
+  // NBA training run on startup: only if no learned weights exist for the current season.
+  // This is idempotent — if weights are already saved, the run is skipped immediately.
+  // Runs in background and does not block the server from serving requests.
+  setTimeout(async () => {
+    try {
+      const { trainModelForSeason } = await import('./services/ml/trainer');
+      const { getSeasonFromDate, getActiveWeights } = await import('./services/ml/weight-manager');
+      const currentSeason = getSeasonFromDate(new Date());
+      const existingWeights = await getActiveWeights(currentSeason, 'NBA');
+      // getActiveWeights returns default weights when none are saved; detect this by checking
+      // for a key that only appears in learned weight snapshots (hotPlayerNetEdge, atsRate, etc.)
+      const hasLearnedWeights = 'atsRate' in existingWeights && existingWeights.atsRate !== undefined;
+      if (hasLearnedWeights) {
+        console.log('[ML-INIT] Learned weights already exist for NBA', currentSeason, '— skipping startup training');
+        return;
+      }
+      console.log('[ML-INIT] No learned weights found for NBA', currentSeason, '— triggering training run');
+      const success = await trainModelForSeason('NBA', currentSeason);
+      console.log(`[ML-INIT] NBA training run ${success ? 'completed successfully' : 'skipped (insufficient data)'}`);
+    } catch (err) {
+      console.error('[ML-INIT] NBA training run failed (non-fatal):', err);
+    }
+  }, 5000); // 5s delay to let the server fully start before training begins
+
   return httpServer;
 }
 
