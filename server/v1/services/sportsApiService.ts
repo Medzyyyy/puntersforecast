@@ -399,7 +399,8 @@ export async function getValueBets(
     throw new DataUnavailableError();
   }
 
-  const probs = Array.isArray(probsResult) ? probsResult : probsResult.data;
+  const isStaleProbs = !Array.isArray(probsResult);
+  const probs = isStaleProbs ? (probsResult as StaleResponse<ProbabilityResult>).data : probsResult as ProbabilityResult[];
   if (probs.length === 0) {
     if (!useExternalOdds) setCache(cacheKey, [], CACHE_TTL.VALUE_BETS);
     return [];
@@ -486,8 +487,13 @@ export async function getValueBets(
 
   results.sort((a, b) => b.edge - a.edge);
 
-  if (!useExternalOdds) {
+  if (!useExternalOdds && !isStaleProbs) {
     setCache(cacheKey, results, CACHE_TTL.VALUE_BETS);
+  }
+
+  if (isStaleProbs) {
+    const staleSource = probsResult as StaleResponse<ProbabilityResult>;
+    return { data: results, stale: true, stale_reason: staleSource.stale_reason, stale_at: staleSource.stale_at };
   }
 
   return results;
