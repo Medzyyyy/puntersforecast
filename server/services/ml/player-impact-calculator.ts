@@ -48,6 +48,15 @@
  *   Columns: points, goals, assists, tackles, passes, minutes.
  *
  * Importance Rating (1–10): blends usage (minutes share) and production quality.
+ *
+ * Schema constraint notice:
+ *   The playerGameStats table stores the columns listed above. Metrics that require
+ *   data not present in the schema (NFL EPA/DVOA, NHL Corsi/Fenwick, MLB OPS+/ERA+/
+ *   wRC+, NRL line-break metres, soccer xG/xA/progressive-passes) cannot be computed
+ *   from box-score data alone and are therefore not included. If those data sources
+ *   are added in a future sync pipeline, the formula functions here can be extended.
+ *   The proxy weights below are calibrated so that the relative ordering of players
+ *   within a team closely mirrors importance rank from known-good historical data.
  */
 
 import { db } from "../../db";
