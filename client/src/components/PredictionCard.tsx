@@ -362,19 +362,6 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
               </button>
             </p>
           )}
-          {onPickSuccess && (
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="font-mono text-xs text-muted-foreground"
-                onClick={onPickSuccess}
-                data-testid="button-next-prediction-pre"
-              >
-                Next prediction →
-              </Button>
-            </div>
-          )}
         </div>
       )}
 
@@ -417,11 +404,11 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
           {/* Locked / next */}
           {!hasGuestVoted && (
-            <div className="px-4 pb-3 flex items-center justify-between gap-3" data-testid="text-locked">
-              <span className="font-mono text-[10px] text-muted-foreground">Your prediction is locked.</span>
+            <div className="px-4 pb-4 space-y-2" data-testid="text-locked">
+              <span className="font-mono text-[10px] text-muted-foreground block">Your prediction is locked.</span>
               {onPickSuccess && (
-                <Button size="sm" variant="outline" className="font-mono text-xs" onClick={onPickSuccess} data-testid="button-next-prediction">
-                  Next prediction →
+                <Button variant="default" className="w-full font-mono" onClick={onPickSuccess} data-testid="button-next-prediction">
+                  Next available prediction →
                 </Button>
               )}
             </div>
@@ -429,22 +416,20 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
 
           {/* Guest post-vote */}
           {hasGuestVoted && (
-            <div className="px-4 pb-3 space-y-2" data-testid="guest-voted-state">
+            <div className="px-4 pb-4 space-y-2" data-testid="guest-voted-state">
               <div className="font-mono text-[10px] text-center text-muted-foreground">
                 You voted{" "}
                 <span className={guestChoice === "AGREE" ? "text-green-500 font-bold" : "font-bold"}>{guestChoice}</span>
                 {" "}— sign in to earn stars
               </div>
-              <div className="flex justify-center gap-2">
-                <Button size="sm" variant="outline" className="font-mono text-xs" onClick={() => showLoginModal()} data-testid="button-sign-in-leaderboard">
-                  Sign in →
+              <Button size="sm" variant="outline" className="w-full font-mono text-xs" onClick={() => showLoginModal()} data-testid="button-sign-in-leaderboard">
+                Sign in →
+              </Button>
+              {onPickSuccess && (
+                <Button variant="default" className="w-full font-mono" onClick={onPickSuccess} data-testid="button-next-prediction">
+                  Next available prediction →
                 </Button>
-                {onPickSuccess && (
-                  <Button size="sm" variant="outline" className="font-mono text-xs" onClick={onPickSuccess} data-testid="button-next-prediction">
-                    Next prediction →
-                  </Button>
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>

@@ -317,18 +317,6 @@ export default function Home() {
 
   const countdown = useNextPredictionCountdown(leagueFilter);
 
-  // Auto-redirect to ALL when no results on a specific league filter
-  const [autoRedirectCountdown, setAutoRedirectCountdown] = useState<number | null>(null);
-  const autoRedirectRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const clearAutoRedirect = () => {
-    if (autoRedirectRef.current) {
-      clearInterval(autoRedirectRef.current);
-      autoRedirectRef.current = null;
-    }
-    setAutoRedirectCountdown(null);
-  };
-
   // Fetch today's picks for post-pick review (authenticated users only)
   const { data: todayPicksData } = useQuery<{ picks: TodayPickRow[] }>({
     queryKey: ["/api/predictions/today-picks"],
@@ -366,34 +354,6 @@ export default function Home() {
   });
 
   // Determine empty/no-results state
-  const isEmptyForFilter = !isLoading && !error && (!prediction || prediction.endOfDay) && leagueFilter !== 'ALL';
-
-  // Start auto-redirect countdown when we're showing an empty filtered state
-  useEffect(() => {
-    if (isEmptyForFilter && !targetMatchId) {
-      setAutoRedirectCountdown(3);
-      autoRedirectRef.current = setInterval(() => {
-        setAutoRedirectCountdown(prev => {
-          if (prev === null) return null;
-          if (prev <= 1) {
-            clearInterval(autoRedirectRef.current!);
-            autoRedirectRef.current = null;
-            // Switch to ALL
-            setLeagueFilterState('ALL');
-            try { localStorage.setItem(LS_FILTER_KEY, 'ALL'); } catch {}
-            setRefreshKey(k => k + 1);
-            return null;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      clearAutoRedirect();
-    }
-    return () => clearAutoRedirect();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEmptyForFilter, leagueFilter, targetMatchId]);
-
   const handleRefresh = () => {
     if (targetMatchId) {
       setLocation('/');
@@ -511,32 +471,15 @@ export default function Home() {
                   <div className="text-muted-foreground font-mono text-sm" data-testid="text-no-predictions-message">
                     Try another sport or check back later.
                   </div>
-                  {autoRedirectCountdown !== null && (
-                    <div className="font-mono text-xs text-muted-foreground" data-testid="text-auto-redirect">
-                      Switching to All Sports in {autoRedirectCountdown}…
-                    </div>
-                  )}
                   <div className="flex flex-col items-center gap-3">
                     <Button
                       variant="default"
                       className="font-mono"
-                      onClick={() => {
-                        clearAutoRedirect();
-                        handleLeagueFilterChange('ALL');
-                      }}
+                      onClick={() => handleLeagueFilterChange('ALL')}
                       data-testid="button-see-all-sports"
                     >
                       See All Sports →
                     </Button>
-                    {autoRedirectCountdown !== null && (
-                      <button
-                        className="font-mono text-xs text-muted-foreground underline underline-offset-2"
-                        onClick={() => clearAutoRedirect()}
-                        data-testid="button-cancel-auto-redirect"
-                      >
-                        Cancel
-                      </button>
-                    )}
                   </div>
                   <div className="pt-4 border-t border-border">
                     <p className="font-mono text-xs text-muted-foreground mb-3">While you wait — play Hoop Shot</p>
@@ -620,31 +563,15 @@ export default function Home() {
                 <div className="text-muted-foreground font-mono text-sm">
                   Try another sport or check back later.
                 </div>
-                {autoRedirectCountdown !== null && (
-                  <div className="font-mono text-xs text-muted-foreground" data-testid="text-auto-redirect-eod">
-                    Switching to All Sports in {autoRedirectCountdown}…
-                  </div>
-                )}
                 <div className="flex flex-col items-center gap-3">
                   <Button
                     variant="default"
                     className="font-mono"
-                    onClick={() => {
-                      clearAutoRedirect();
-                      handleLeagueFilterChange('ALL');
-                    }}
+                    onClick={() => handleLeagueFilterChange('ALL')}
                     data-testid="button-see-all-sports-eod"
                   >
                     See All Sports →
                   </Button>
-                  {autoRedirectCountdown !== null && (
-                    <button
-                      className="font-mono text-xs text-muted-foreground underline underline-offset-2"
-                      onClick={() => clearAutoRedirect()}
-                    >
-                      Cancel
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
