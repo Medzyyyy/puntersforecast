@@ -767,6 +767,10 @@ export async function getTeamPatterns(
       .where(inArray(teamBettingPatterns.teamId, allTeamIds));
   } catch (err: unknown) {
     logApiError('patterns', sport.slug, errorMessage(err));
+    const stale = getStaleEntry<PatternResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
     throw new DataUnavailableError();
   }
 
@@ -787,7 +791,7 @@ export async function getTeamPatterns(
       commence_time: game.commenceTime,
       home_team_patterns: homePattern ? buildTeamPatternData(homePattern) : null,
       away_team_patterns: awayPattern ? buildTeamPatternData(awayPattern) : null,
-      model_source: MODEL_VERSION,
+      model_source: 'team_betting_patterns_v1.7',
       generated_at: now,
     };
   });
