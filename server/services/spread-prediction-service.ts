@@ -1060,12 +1060,12 @@ export async function calculateProjectedScores(
         console.log(`[SPREAD-PREDICT] ${homeTeamName} → PATTERN${homeInjLabel}: base=${homePatScore.toFixed(1)}, allowed=${homePatAllowed.toFixed(1)}, opp_tier=${homeOppTier}, ${homeRestLabel}`);
         console.log(`[SPREAD-PREDICT] ${awayTeamName} → PATTERN${awayInjLabel}: base=${awayPatScore.toFixed(1)}, allowed=${awayPatAllowed.toFixed(1)}, opp_tier=${awayOppTier}, ${awayRestLabel}`);
       } else {
-        console.log(`[SPREAD-PREDICT] ${homeTeamName} → FALLBACK: pattern scores zero (home=${homePatScore.toFixed(1)}, away=${awayPatScore.toFixed(1)})`);
-        console.log(`[SPREAD-PREDICT] ${awayTeamName} → FALLBACK: using real-time averages`);
+        console.log(`[SPREAD-PREDICT] ${homeTeamName} → FALLBACK: pattern base=0, opp_tier=?, rest=? (real-time avg=${homeStats.qualityAdjustedScored.toFixed(1)})`);
+        console.log(`[SPREAD-PREDICT] ${awayTeamName} → FALLBACK: pattern base=0, opp_tier=?, rest=? (real-time avg=${awayStats.qualityAdjustedScored.toFixed(1)})`);
       }
     } else {
-      console.log(`[SPREAD-PREDICT] ${homeTeamName} → FALLBACK: no pattern row found (real-time avg=${homeStats.qualityAdjustedScored.toFixed(1)})`);
-      console.log(`[SPREAD-PREDICT] ${awayTeamName} → FALLBACK: no pattern row found (real-time avg=${awayStats.qualityAdjustedScored.toFixed(1)})`);
+      console.log(`[SPREAD-PREDICT] ${homeTeamName} → FALLBACK: no pattern row, opp_tier=?, rest=? (real-time avg=${homeStats.qualityAdjustedScored.toFixed(1)})`);
+      console.log(`[SPREAD-PREDICT] ${awayTeamName} → FALLBACK: no pattern row, opp_tier=?, rest=? (real-time avg=${awayStats.qualityAdjustedScored.toFixed(1)})`);
     }
 
     // ── NBA: blend ESPN full-season game log (recency-weighted) ─────────────────
@@ -1347,7 +1347,7 @@ export async function calculateProjectedScores(
       analysis += ` [Pace: H=${paceMetadata.homePace.toFixed(0)} A=${paceMetadata.awayPace.toFixed(0)} blended=${paceMetadata.blendedPace.toFixed(0)}, adj=${paceSign}${paceMetadata.paceAdjPct.toFixed(1)}%]`;
     }
 
-    console.log(`[SPREAD-PREDICT] RESULT: ${awayTeamName} ${awayScore} @ ${homeTeamName} ${homeScore}`);
+    console.log(`[SPREAD-PREDICT] RESULT: ${awayTeamName} ${awayScore} @ ${homeTeamName} ${homeScore} [scoring_path=${usePatterns ? 'pattern' : 'fallback'}]`);
     console.log(`[SPREAD-PREDICT] Spread: ${finalSpread > 0 ? '+' : ''}${finalSpread.toFixed(1)}, Total: ${finalTotal.toFixed(1)}, Confidence: ${finalSpreadConfidence}%`);
     if (injuryImpacts.length > 0) {
       console.log(`[SPREAD-PREDICT] Injury impacts analyzed: ${injuryImpacts.length} (${highImpactInjuries.length} HIGH)`);
