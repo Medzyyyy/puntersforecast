@@ -69,8 +69,7 @@ const VALUEBETS_RESPONSE = `[
     "book_odds": 1.87,
     "edge": 0.079,
     "confidence": "HIGH",
-    "commence_time": "2026-04-10T23:00:00Z",
-    "odds_source": "external"
+    "commence_time": "2026-04-10T23:00:00Z"
   }
 ]`;
 
@@ -596,7 +595,7 @@ export default function Developer() {
                   {sport.name}
                 </span>
                 {!sport.live && (
-                  <span className="text-xs text-muted-foreground/60 ml-auto hidden md:inline">
+                  <span className="text-xs text-muted-foreground/60 ml-auto">
                     Soon
                   </span>
                 )}
