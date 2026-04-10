@@ -11,6 +11,7 @@ import { calculateBayesianReliability, calculateMemorySignal } from "./services/
 import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manager";
 import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-engine";
 import { calculateInjuryImpact as calculatePlayerBasedInjuryImpact } from "./services/ml/player-impact-calculator";
+import { getPlayerPropSignals, dedupeSignals, SUPPORTED_PROP_LEAGUES, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -279,18 +280,20 @@ function calculateInjuryImpactSimple(
 }
 
 /**
- * Enhanced injury impact calculation using player +/- box score data
- * 
- * Uses each injured player's historical plus/minus and minutes played
- * to calculate a more accurate impact on team performance.
- * 
- * Falls back to simple calculation if player stats aren't available.
+ * Enhanced injury impact calculation using player box score data.
+ *
+ * Uses each injured player's historical production (eBPM for NBA, goal contribution
+ * for soccer, generic proxy for other sports) to estimate the team performance impact.
+ *
+ * Accepts an optional `league` parameter so sport-specific formulas are used.
+ * Falls back to simple roster-position-based calculation if player stats aren't available.
  */
 async function calculateInjuryImpactEnhanced(
   injuries: InjuryReport[],
   teamName: string,
   teamId: string,
   roster: string,
+  league: string = 'NBA',
 ): Promise<number> {
   if (!injuries || injuries.length === 0) return 100;
 
@@ -301,14 +304,15 @@ async function calculateInjuryImpactEnhanced(
   if (teamInjuries.length === 0) return 100;
 
   try {
-    // Try to use player-based impact calculation
+    // Try to use player-based impact calculation (sport-specific formulas)
     const playerImpact = await calculatePlayerBasedInjuryImpact(
       teamId,
       teamName,
       teamInjuries.map(inj => ({
         playerName: inj.playerName,
         status: inj.status
-      }))
+      })),
+      league,
     );
 
     if (playerImpact && playerImpact.injuredPlayers.length > 0) {
@@ -500,10 +504,10 @@ async function applyLearnedAdjustments(params: {
 }> {
   const { homeTeam, awayTeam, league, matchDate } = params;
   
-  // Fetch learned weights for current season (Phase 3: Logistic Regression)
-  // Falls back to Phase 2 defaults if insufficient training data
+  // Fetch learned weights for current season AND league (Phase 3: Logistic Regression)
+  // Falls back to Phase 2 defaults if insufficient training data for this sport
   const season = getSeasonFromDate(matchDate);
-  const learnedWeights = await getActiveWeights(season);
+  const learnedWeights = await getActiveWeights(season, league);
   
   // Base weights (learned or default)
   // Note: h2h, rest, home remain as point values (not percentages) for compatibility
@@ -638,6 +642,7 @@ export async function calculateWinProbability(params: {
   awayESPNInfo: ESPNTeamInfo | null;
   oddsData: any;
   projectedHomeMargin?: number; // Optional: from spread prediction service
+  propSignals?: PropSignalsResult; // Optional: pre-computed prop signals (avoids duplicate DB queries)
 }): Promise<AnalyticsResult> {
   const {
     match,
@@ -655,6 +660,7 @@ export async function calculateWinProbability(params: {
     awayESPNInfo,
     oddsData,
     projectedHomeMargin,
+    propSignals,
   } = params;
 
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
@@ -684,15 +690,13 @@ export async function calculateWinProbability(params: {
   const awayOffRating = calculateOffensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo, awayTeam.name);
   const awayDefRating = calculateDefensiveRating(awayTeamInfo, awayRecentResults, match.league, awayESPNInfo, awayTeam.name);
   
-  // Calculate injury impacts using enhanced player +/- data (NBA only for now)
-  // Use parallel async calls for better performance
+  // Calculate injury impacts using enhanced player data for all sports.
+  // Sport-specific formulas are applied (eBPM for NBA, goal contribution for soccer,
+  // generic proxy for other leagues). Falls back to simple roster-position estimate
+  // when player-level stats are not available for that sport.
   const [homeInjuryImpact, awayInjuryImpact] = await Promise.all([
-    match.league === 'NBA' 
-      ? calculateInjuryImpactEnhanced(injuries, homeTeam.name, homeTeam.id, homeRoster)
-      : Promise.resolve(calculateInjuryImpact(injuries, homeTeam.name, homeRoster)),
-    match.league === 'NBA'
-      ? calculateInjuryImpactEnhanced(injuries, awayTeam.name, awayTeam.id, awayRoster)
-      : Promise.resolve(calculateInjuryImpact(injuries, awayTeam.name, awayRoster)),
+    calculateInjuryImpactEnhanced(injuries, homeTeam.name, homeTeam.id, homeRoster, match.league),
+    calculateInjuryImpactEnhanced(injuries, awayTeam.name, awayTeam.id, awayRoster, match.league),
   ]);
   
   const homeAnalytics: TeamAnalytics = {
@@ -819,10 +823,54 @@ export async function calculateWinProbability(params: {
   // This gives home teams a modest edge without guaranteeing wins
   const homeAdvantageDiff = Math.min(2, weights.home * 0.4);
   
-  // Net rating differential (sum of all weighted factors including travel fatigue)
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff;
+  // ── Player Prop Pattern Adjustment (Task #121) ──────────────────────────────
+  // Apply pattern recognition signals (hot/cold streaks, home/away splits, B2B)
+  // as a direct adjustment to the net differential. Cap at ±3 points.
+  // Uses pre-computed propSignals if passed in (avoids duplicate DB queries);
+  // otherwise computes signals on the fly for supported leagues.
+  let propPatternAdj = 0;
+  if (SUPPORTED_PROP_LEAGUES.has(match.league)) {
+    try {
+      let signals = propSignals;
+      if (!signals) {
+        // Compute signals on the fly (e.g. when called from trainer/test contexts)
+        const outNames = new Set<string>(
+          injuries
+            .filter(i => {
+              const s = i.status?.toLowerCase() ?? '';
+              return s.includes('out') || s.includes('injured');
+            })
+            .map(i => i.playerName?.toLowerCase().trim())
+            .filter((n): n is string => Boolean(n))
+        );
+        signals = await getPlayerPropSignals(
+          homeTeam.id, awayTeam.id,
+          homeTeam.name, awayTeam.name,
+          new Date(match.startTime),
+          outNames,
+          match.league,
+        );
+      }
+
+      const deduped = dedupeSignals(signals.activeSignals);
+      for (const signal of deduped) {
+        const absChange = Math.abs(signal.pctChange);
+        const nudge = absChange >= 0.30 ? 1.5 : absChange >= 0.20 ? 1.0 : 0.5;
+        propPatternAdj += signal.direction === 'helps_home' ? nudge : -nudge;
+      }
+      propPatternAdj = Math.max(-3, Math.min(3, propPatternAdj));
+      if (deduped.length > 0) {
+        console.log(`[ANALYTICS] Prop pattern signals (${deduped.length} deduped): adj=${propPatternAdj.toFixed(2)} pts`);
+      }
+    } catch (propErr) {
+      console.warn('[ANALYTICS] Prop pattern signal error (non-fatal):', propErr);
+    }
+  }
+
+  // Net rating differential (sum of all weighted factors including travel fatigue and prop patterns)
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);

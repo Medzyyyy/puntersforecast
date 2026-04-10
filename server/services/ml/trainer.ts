@@ -176,8 +176,8 @@ export async function trainModelForSeason(league: string, season: string): Promi
       coefficients: smoothedWeights,
     };
     
-    // Save to database
-    await saveLearnedWeights(finalWeights, season, trainingExamples.length);
+    // Save to database (keyed by league for per-sport weights)
+    await saveLearnedWeights(finalWeights, season, trainingExamples.length, league);
     
     console.log(`[TRAINER] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
     console.log(`[TRAINER] ✅ Training complete for ${league} ${season}`);

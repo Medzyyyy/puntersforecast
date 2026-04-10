@@ -74,20 +74,48 @@ const SIGNIFICANCE_THRESHOLD = 0.12;
 const B2B_WINDOW_HOURS = 28;
 const NBA_AVG_PTS_ALLOWED = 112;
 
-// Leagues that have player-level box score data in playerGameStats
-export const SUPPORTED_PROP_LEAGUES = new Set(['NBA', 'EPL']);
+/**
+ * All 11 leagues are registered here. Pattern recognition runs for all of them,
+ * returning empty results for sports where playerGameStats has no player-level data.
+ * This future-proofs the architecture: when player data is added for AFL/NHL/NFL/MLB/NRL,
+ * patterns will automatically activate without code changes.
+ */
+export const SUPPORTED_PROP_LEAGUES = new Set([
+  'NBA', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS',
+  'AFL', 'NHL', 'NFL', 'MLB', 'NRL',
+]);
 
-// Average score conceded per team per game — used for defensive context scaling
+// Average score conceded per team per game — used for defensive context scaling.
+// Values < 10 use decimal formatting (goals/game); values >= 10 use integer (pts/game).
 const LEAGUE_AVG_SCORE: Record<string, number> = {
-  NBA: 112,
-  EPL: 1.35,
+  NBA:        112,
+  EPL:        1.35,
+  LA_LIGA:    1.35,
+  BUNDESLIGA: 1.70,
+  UCL:        1.30,
+  MLS:        1.30,
+  AFL:        88,   // avg pts allowed per game
+  NHL:        2.80, // avg goals allowed per game
+  NFL:        23,   // avg pts allowed per game
+  MLB:        4.50, // avg runs allowed per game (stored as goals)
+  NRL:        20,   // avg pts allowed per game
 };
 
 // Which stats to analyse per league (primary stat first).
 // NBA rebounds are added conditionally (only for actual rebounders) — not listed here.
+// All stats must be valid StatType values supported by getStat() and RawPlayerGameRow.
 const LEAGUE_STATS: Record<string, StatType[]> = {
-  NBA: ['points', 'assists'],
-  EPL: ['goals', 'shots'],
+  NBA:        ['points', 'assists'],
+  EPL:        ['goals', 'shots'],
+  LA_LIGA:    ['goals', 'shots'],
+  BUNDESLIGA: ['goals', 'shots'],
+  UCL:        ['goals', 'shots'],
+  MLS:        ['goals', 'shots'],
+  AFL:        ['goals', 'assists'],   // goals = AFL goals; assists = handball/kick proxy
+  NHL:        ['goals', 'shots'],     // goals scored; shots on goal as activity metric
+  NFL:        ['points'],             // points contribution (TDs → points proxy)
+  MLB:        ['goals'],              // runs scored (stored in goals column)
+  NRL:        ['points', 'goals'],    // points + tries (stored as goals)
 };
 
 const statLabel: Record<StatType, string> = {
@@ -180,13 +208,15 @@ async function fetchTeamPointsAllowed(teamId: string, league = 'NBA'): Promise<n
  * falling back to the playerImpact table if box scores are unavailable.
  * For non-NBA leagues, uses goals+assists as the importance proxy instead of BPM/minutes.
  */
+const SOCCER_LEAGUES_PROP = new Set(['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS']);
+
 async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<string, number>> {
   const map = new Map<string, number>();
 
   if (league === 'NBA') {
     // NBA primary: compute from box score data using BPM/minutes
     try {
-      const metrics = await getTeamPlayerImpacts(teamId);
+      const metrics = await getTeamPlayerImpacts(teamId, 15, 'NBA');
       for (const m of metrics) {
         const importanceRating = Math.min(10, Math.max(1,
           Math.round(
@@ -198,8 +228,8 @@ async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<s
       }
       if (map.size > 0) return map;
     } catch { /* fall through */ }
-  } else if (league === 'EPL') {
-    // EPL primary: use goals + assists from playerGameStats as importance proxy
+  } else if (SOCCER_LEAGUES_PROP.has(league)) {
+    // Soccer leagues: use goals + assists + shots from playerGameStats as importance proxy
     try {
       const rows = await db
         .select({
@@ -219,7 +249,6 @@ async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<s
         .orderBy(desc(matches.startTime))
         .limit(200);
 
-      // Aggregate per player
       const playerStats = new Map<string, { goals: number; assists: number; shots: number; games: number }>();
       for (const r of rows) {
         const key = r.playerName.toLowerCase().trim();
@@ -230,17 +259,58 @@ async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<s
         existing.games += 1;
         playerStats.set(key, existing);
       }
-      for (const entry of Array.from(playerStats.entries())) {
-        const [key, s] = entry;
+      for (const [key, s] of Array.from(playerStats.entries())) {
         if (s.games < MIN_SEASON_GAMES) continue;
         const avgGoals = s.goals / s.games;
         const avgAssists = s.assists / s.games;
         const avgShots = s.shots / s.games;
         // importance scale: key striker (1+ goals/g) → 9-10, regular scorer → 5-7, low → 2-4
         const rating = Math.min(10, Math.max(1,
-          Math.round(
-            avgGoals * 5 + avgAssists * 2.5 + avgShots * 0.5 + 1
+          Math.round(avgGoals * 5 + avgAssists * 2.5 + avgShots * 0.5 + 1)
+        ));
+        map.set(key, rating);
+      }
+      if (map.size > 0) return map;
+    } catch { /* fall through */ }
+  } else {
+    // Generic sports (AFL/NHL/NFL/MLB/NRL): use points + goals as scoring proxy
+    try {
+      const rows = await db
+        .select({
+          playerName: playerGameStats.playerName,
+          points: playerGameStats.points,
+          goals: playerGameStats.goals,
+          assists: playerGameStats.assists,
+        })
+        .from(playerGameStats)
+        .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+        .where(
+          and(
+            eq(playerGameStats.teamId, teamId),
+            inArray(matches.status, ['FINAL', 'completed'])
           )
+        )
+        .orderBy(desc(matches.startTime))
+        .limit(200);
+
+      const playerStats = new Map<string, { points: number; goals: number; assists: number; games: number }>();
+      for (const r of rows) {
+        const key = r.playerName.toLowerCase().trim();
+        const existing = playerStats.get(key) ?? { points: 0, goals: 0, assists: 0, games: 0 };
+        existing.points += r.points ?? 0;
+        existing.goals += r.goals ?? 0;
+        existing.assists += r.assists ?? 0;
+        existing.games += 1;
+        playerStats.set(key, existing);
+      }
+      for (const [key, s] of Array.from(playerStats.entries())) {
+        if (s.games < MIN_SEASON_GAMES) continue;
+        const avgPts = s.points / s.games;
+        const avgGoals = s.goals / s.games;
+        const avgAssists = s.assists / s.games;
+        // Scale importance: high scorer/contributor → 8-10, moderate → 4-7, low → 1-3
+        const rating = Math.min(10, Math.max(1,
+          Math.round(avgPts * 0.4 + avgGoals * 2.0 + avgAssists * 0.8 + 1)
         ));
         map.set(key, rating);
       }

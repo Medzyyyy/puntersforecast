@@ -1,27 +1,34 @@
 /**
- * Player Impact Calculator (Enhanced — Estimated BPM)
+ * Player Impact Calculator (Enhanced — Multi-Sport)
  *
- * Uses a simplified Box Plus/Minus (BPM) estimate derived from ESPN box score
- * data already stored in playerGameStats. This gives a more accurate picture
- * of individual player value than raw game +/- alone, because raw +/- is
- * heavily influenced by teammates and game context.
+ * Computes per-player impact metrics from box score data stored in playerGameStats.
+ * Uses sport-specific formulas calibrated to each league's available stats columns.
  *
- * Estimated BPM formula (per-36-minute rate):
+ * NBA — Estimated Box Plus/Minus (eBPM):
  *   eBPM = PTS*1.0 + REB*0.7 + AST*1.3 + STL*1.5 + BLK*1.0
  *          - TOV*1.0 - (FGA-FGM)*0.5 - (FTA-FTM)*0.25 - PF*0.3
- *          (all per-36 minutes) minus a league-average baseline (~28.5)
+ *          (all per-36 minutes) minus league-average baseline (~28.5)
+ *
+ * Soccer (EPL/LA_LIGA/BUNDESLIGA/UCL/MLS) — Estimated Goal Contribution (eGC):
+ *   eGC = (goals*5.0 + assists*2.5 + shotsOnTarget*0.5 + saves*1.5 - yellowCards*0.5)
+ *         per 90 mins — minus league-average baseline (~0.8)
+ *
+ * Other sports (AFL/NHL/NFL/MLB/NRL):
+ *   Impact = points*1.0 + goals*2.0 + assists*1.0 + tackles*0.5
+ *            per 80 mins — minus sport-specific baseline.
+ *   These sports typically have limited player-level data; the function will
+ *   return empty results and the caller will fall back to simple injury estimates.
  *
  * Importance Rating (1-10):
- *   Blends usage (minutes share) + production quality (eBPM)
- *   importanceRating = clamp(1, 10, round((avgMin/40)*6 + max(eBPM*0.5, 0)))
+ *   Blends usage (minutes share) + production quality.
  *
  * Injury Impact:
- *   Expected point loss = eBPM × (expectedMinutes / 36) × statusMultiplier
+ *   Expected contribution loss = eImpact × (expectedMinutes / refMinutes) × statusMultiplier
  */
 
 import { db } from "../../db";
 import { playerGameStats, matches } from "../../../shared/schema";
-import { eq, and, desc, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 
 export interface PlayerImpactMetrics {
   playerName: string;
@@ -36,7 +43,7 @@ export interface PlayerImpactMetrics {
   avgMinutes: number;
   per36PlusMinus: number;
 
-  /** Estimated Box Plus/Minus (per-36-minute rate, league-average-adjusted) */
+  /** Estimated Box Plus/Minus (NBA) or league-equivalent contribution (other sports) */
   estimatedBPM: number;
 
   impactScore: number;
@@ -63,8 +70,16 @@ export interface TeamInjuryImpact {
 const GAME_WINDOW = 15;
 const MIN_GAMES_REQUIRED = 3;
 
-/** League-average raw box score contribution per 36 minutes (NBA baseline) */
-const LEAGUE_AVG_BOX_CONTRIBUTION = 28.5;
+const SOCCER_LEAGUES = new Set(['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS']);
+
+/** NBA: league-average raw box score contribution per 36 minutes */
+const NBA_LEAGUE_AVG_BOX = 28.5;
+
+/** Soccer: league-average goal contribution per 90 minutes */
+const SOCCER_LEAGUE_AVG_GC = 0.8;
+
+/** Other sports: generic contribution baseline per 80-minute reference window */
+const OTHER_LEAGUE_AVG = 3.0;
 
 function parseMinutes(minutesStr: string | number | null): number {
   if (!minutesStr) return 0;
@@ -77,10 +92,9 @@ function parseMinutes(minutesStr: string | number | null): number {
 }
 
 /**
- * Estimate BPM from a single game's box score stats (per-36-minute rate,
- * relative to league average).
+ * NBA: Estimated BPM from a single game's box score (per-36-minute, league-average-adjusted).
  */
-function estimateSingleGameBPM(
+function estimateNBABPM(
   pts: number,
   reb: number,
   ast: number,
@@ -108,7 +122,50 @@ function estimateSingleGameBPM(
     pf * 0.3;
 
   const per36 = (rawContribution / minutes) * 36;
-  return per36 - LEAGUE_AVG_BOX_CONTRIBUTION;
+  return per36 - NBA_LEAGUE_AVG_BOX;
+}
+
+/**
+ * Soccer (EPL and equivalents): Estimated goal contribution per 90 minutes.
+ * Uses goals, assists, shots on target, saves, and disciplinary data.
+ */
+function estimateSoccerGC(
+  goals: number,
+  assists: number,
+  shotsOnTarget: number,
+  saves: number,
+  yellowCards: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+
+  const rawGC =
+    goals * 5.0 +
+    assists * 2.5 +
+    shotsOnTarget * 0.5 +
+    saves * 1.5 -
+    yellowCards * 0.5;
+
+  const per90 = (rawGC / minutes) * 90;
+  return per90 - SOCCER_LEAGUE_AVG_GC;
+}
+
+/**
+ * Generic: proxy contribution for sports without dedicated stat columns.
+ * Uses points + goals + assists + tackles as the scoring contribution proxy.
+ */
+function estimateGenericContribution(
+  points: number,
+  goals: number,
+  assists: number,
+  tackles: number,
+  minutes: number,
+): number {
+  if (minutes < 1) return 0;
+
+  const raw = points * 1.0 + goals * 2.0 + assists * 1.0 + tackles * 0.5;
+  const per80 = (raw / minutes) * 80;
+  return per80 - OTHER_LEAGUE_AVG;
 }
 
 function determineImpactTier(
@@ -123,10 +180,12 @@ function determineImpactTier(
 
 /**
  * Get all players' impact metrics for a team over recent games.
+ * Dispatches to sport-appropriate formula based on the `league` parameter.
  */
 export async function getTeamPlayerImpacts(
   teamId: string,
   gameWindow: number = GAME_WINDOW,
+  league: string = 'NBA',
 ): Promise<PlayerImpactMetrics[]> {
   try {
     const recentMatchIds = await db
@@ -159,6 +218,8 @@ export async function getTeamPlayerImpacts(
         ),
       );
 
+    const isSoccer = SOCCER_LEAGUES.has(league);
+
     const playerAggregates = new Map<
       string,
       {
@@ -177,20 +238,41 @@ export async function getTeamPlayerImpacts(
       const minutes = parseMinutes(stat.minutes);
       const plusMinus = stat.plusMinus || 0;
 
-      const bpmEstimate = estimateSingleGameBPM(
-        stat.points || 0,
-        stat.rebounds || 0,
-        stat.assists || 0,
-        stat.steals || 0,
-        stat.blocks || 0,
-        stat.turnovers || 0,
-        stat.fieldGoalsAttempted || 0,
-        stat.fieldGoalsMade || 0,
-        stat.freeThrowsAttempted || 0,
-        stat.freeThrowsMade || 0,
-        stat.fouls || 0,
-        minutes,
-      );
+      let bpmEstimate: number;
+
+      if (league === 'NBA') {
+        bpmEstimate = estimateNBABPM(
+          stat.points || 0,
+          stat.rebounds || 0,
+          stat.assists || 0,
+          stat.steals || 0,
+          stat.blocks || 0,
+          stat.turnovers || 0,
+          stat.fieldGoalsAttempted || 0,
+          stat.fieldGoalsMade || 0,
+          stat.freeThrowsAttempted || 0,
+          stat.freeThrowsMade || 0,
+          stat.fouls || 0,
+          minutes,
+        );
+      } else if (isSoccer) {
+        bpmEstimate = estimateSoccerGC(
+          stat.goals || 0,
+          stat.assists || 0,
+          stat.shotsOnTarget || 0,
+          stat.saves || 0,
+          stat.yellowCards || 0,
+          minutes,
+        );
+      } else {
+        bpmEstimate = estimateGenericContribution(
+          stat.points || 0,
+          stat.goals || 0,
+          stat.assists || 0,
+          stat.tackles || 0,
+          minutes,
+        );
+      }
 
       if (!playerAggregates.has(key)) {
         playerAggregates.set(key, {
@@ -218,8 +300,9 @@ export async function getTeamPlayerImpacts(
       const per36PlusMinus =
         avgMinutes > 0 ? (avgPlusMinus / avgMinutes) * 36 : 0;
 
-      // Estimated BPM: average across games that had enough minutes
-      const validBpmGames = data.games.filter(g => g.minutes >= 5);
+      // Estimated BPM/GC: average across games that had enough minutes
+      const minMinutesThreshold = isSoccer ? 15 : 5;
+      const validBpmGames = data.games.filter(g => g.minutes >= minMinutesThreshold);
       const estimatedBPM =
         validBpmGames.length > 0
           ? validBpmGames.reduce((s, g) => s + g.bpmEstimate, 0) /
@@ -227,10 +310,13 @@ export async function getTeamPlayerImpacts(
           : 0;
 
       // Blend eBPM (production quality) with game +/- (team context)
-      const blendedMetric = estimatedBPM * 0.7 + per36PlusMinus * 0.3;
+      // For soccer/other leagues where plusMinus may be 0, rely more on eBPM
+      const blendRatio = (league === 'NBA') ? 0.7 : (isSoccer ? 0.85 : 0.9);
+      const blendedMetric = estimatedBPM * blendRatio + per36PlusMinus * (1 - blendRatio);
 
-      // Impact score: how many points this player swings per game
-      const impactScore = blendedMetric * (avgMinutes / 36);
+      // Impact score: how many points/goals this player swings per game
+      const refMinutes = league === 'NBA' ? 36 : isSoccer ? 90 : 80;
+      const impactScore = blendedMetric * (avgMinutes / refMinutes);
 
       const impactTier = determineImpactTier(estimatedBPM, avgMinutes);
 
@@ -262,13 +348,15 @@ export async function getTeamPlayerImpacts(
 
 /**
  * Calculate the impact of injured players on a team's expected performance.
+ * Accepts an optional `league` parameter to use sport-specific formulas.
  */
 export async function calculateInjuryImpact(
   teamId: string,
   teamName: string,
   injuries: { playerName: string; status: string }[],
+  league: string = 'NBA',
 ): Promise<TeamInjuryImpact> {
-  const playerImpacts = await getTeamPlayerImpacts(teamId);
+  const playerImpacts = await getTeamPlayerImpacts(teamId, GAME_WINDOW, league);
 
   const injuredPlayersWithImpact: TeamInjuryImpact['injuredPlayers'] = [];
   let totalImpactScore = 0;
@@ -356,8 +444,9 @@ function calculateAdjustedInjuryRating(totalImpactScore: number): number {
 export async function getPlayerImpact(
   playerName: string,
   teamId: string,
+  league: string = 'NBA',
 ): Promise<PlayerImpactMetrics | null> {
-  const teamImpacts = await getTeamPlayerImpacts(teamId);
+  const teamImpacts = await getTeamPlayerImpacts(teamId, GAME_WINDOW, league);
   const normalizedName = playerName.toLowerCase().trim();
 
   let player = teamImpacts.find(
@@ -381,8 +470,9 @@ export async function getPlayerImpact(
 export async function getTopImpactPlayers(
   teamId: string,
   limit: number = 5,
+  league: string = 'NBA',
 ): Promise<PlayerImpactMetrics[]> {
-  const allPlayers = await getTeamPlayerImpacts(teamId);
+  const allPlayers = await getTeamPlayerImpacts(teamId, GAME_WINDOW, league);
   return allPlayers.slice(0, limit);
 }
 
@@ -397,14 +487,15 @@ export async function compareTeamInjuryImpact(
   awayTeamId: string,
   awayTeamName: string,
   awayInjuries: { playerName: string; status: string }[],
+  league: string = 'NBA',
 ): Promise<{
   homeImpact: TeamInjuryImpact;
   awayImpact: TeamInjuryImpact;
   injuryDifferential: number;
 }> {
   const [homeImpact, awayImpact] = await Promise.all([
-    calculateInjuryImpact(homeTeamId, homeTeamName, homeInjuries),
-    calculateInjuryImpact(awayTeamId, awayTeamName, awayInjuries),
+    calculateInjuryImpact(homeTeamId, homeTeamName, homeInjuries, league),
+    calculateInjuryImpact(awayTeamId, awayTeamName, awayInjuries, league),
   ]);
 
   const injuryDifferential =

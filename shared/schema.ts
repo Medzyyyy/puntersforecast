@@ -1124,12 +1124,13 @@ export const modelCoeffs = pgTable("model_coeffs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   modelVersion: varchar("model_version").notNull(),
   season: varchar("season").notNull(),
+  league: varchar("league").notNull().default("NBA"), // Per-sport weight storage (Task #121)
   coef: jsonb("coef").notNull(), // Learned feature coefficients
   calibration: jsonb("calibration"), // Optional calibration metadata
   trainedOn: integer("trained_on").notNull(), // Number of samples used for training
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
-  unique("unique_model_coeff_season").on(table.modelVersion, table.season),
+  unique("unique_model_coeff_season").on(table.modelVersion, table.season, table.league),
   index("idx_coeffs_model").on(table.modelVersion),
 ]);
 

@@ -75,18 +75,20 @@ export function getLeagueMLConfig(league: string): LeagueMLConfig {
 }
 
 /**
- * Save learned weights to database
+ * Save learned weights to database (per-sport, per-season)
  * 
  * @param weights - Learned model weights
  * @param season - Season identifier (e.g., "2024-25")
  * @param sampleCount - Number of samples used for training
+ * @param league - League identifier (e.g., "NBA", "EPL"). Defaults to "NBA".
  */
 export async function saveLearnedWeights(
   weights: ModelWeights,
   season: string,
-  sampleCount: number
+  sampleCount: number,
+  league: string = 'NBA'
 ): Promise<void> {
-  console.log(`[WEIGHT MANAGER] Saving learned weights for season ${season} (${sampleCount} samples)`);
+  console.log(`[WEIGHT MANAGER] Saving learned weights for ${league} season ${season} (${sampleCount} samples)`);
   
   try {
     await db
@@ -94,11 +96,12 @@ export async function saveLearnedWeights(
       .values({
         modelVersion: MODEL_VERSION,
         season,
+        league,
         coef: weights as any, // JSONB
         trainedOn: sampleCount,
       })
       .onConflictDoUpdate({
-        target: [modelCoeffs.modelVersion, modelCoeffs.season],
+        target: [modelCoeffs.modelVersion, modelCoeffs.season, modelCoeffs.league],
         set: {
           coef: weights as any,
           trainedOn: sampleCount,
@@ -106,7 +109,7 @@ export async function saveLearnedWeights(
         },
       });
     
-    console.log(`[WEIGHT MANAGER] ✅ Weights saved successfully`);
+    console.log(`[WEIGHT MANAGER] ✅ Weights saved successfully for ${league}`);
   } catch (error) {
     console.error(`[WEIGHT MANAGER] Error saving weights:`, error);
     throw error;
@@ -114,27 +117,27 @@ export async function saveLearnedWeights(
 }
 
 /**
- * Get learned weights for current season.
+ * Get learned weights for current season and league.
  * Falls back to default weights if:
- * - No learned weights exist
+ * - No learned weights exist for this league
  * - Sample count is below the league-specific minimum threshold
  * - Database error
  *
  * @param season - Season identifier (e.g. "2024-25")
- * @param league - League identifier used to determine the per-league minimum
- *                 sample threshold (defaults to 'NBA' if not provided).
+ * @param league - League identifier (e.g. "NBA", "EPL"). Used to select per-sport weights.
  * @returns Normalized weights (sum to 1.0)
  */
 export async function getActiveWeights(season: string, league = 'NBA'): Promise<Record<string, number>> {
   const minSamples = getLeagueMLConfig(league).minTrainSamples;
   try {
-    // Fetch latest learned weights for this season
+    // Fetch latest learned weights for this season AND league
     const result = await db
       .select()
       .from(modelCoeffs)
       .where(and(
         eq(modelCoeffs.modelVersion, MODEL_VERSION),
-        eq(modelCoeffs.season, season)
+        eq(modelCoeffs.season, season),
+        eq(modelCoeffs.league, league)
       ))
       .orderBy(desc(modelCoeffs.updatedAt))
       .limit(1);
