@@ -1911,7 +1911,6 @@ function registerV1AdminRoutes(app: Express) {
       const endpointPopularity: Record<string, number> = {};
       const sportPopularity: Record<string, number> = {};
       let totalAll = 0;
-      const confidenceDist: Record<string, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
 
       const topKeys = entries
         .map(([key, record]) => ({
@@ -1932,13 +1931,37 @@ function registerV1AdminRoutes(app: Express) {
         }
       }
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const todayPreds = await db.select({ count: sql<number>`count(*)` }).from(predictions).where(gte(predictions.createdAt, today));
-      const totalToday = Number(todayPreds[0]?.count ?? 0);
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const todayStartMs = todayStart.getTime();
+
+      let totalToday = 0;
+      for (const [, record] of entries) {
+        if (record.requests.windowStart >= todayStartMs) {
+          totalToday += record.requests.windowCount;
+        }
+      }
 
       const proKeys = entries.filter(([, r]) => r.tier === 'pro').length;
       const freeKeys = entries.filter(([, r]) => r.tier === 'free').length;
+
+      const confidenceDist: Record<string, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+      try {
+        const confRows = await db
+          .select({
+            high: sql<number>`count(*) filter (where confidence_pct >= 70)`,
+            medium: sql<number>`count(*) filter (where confidence_pct >= 55 and confidence_pct < 70)`,
+            low: sql<number>`count(*) filter (where confidence_pct < 55)`,
+          })
+          .from(predictions);
+        if (confRows[0]) {
+          confidenceDist.HIGH = Number(confRows[0].high ?? 0);
+          confidenceDist.MEDIUM = Number(confRows[0].medium ?? 0);
+          confidenceDist.LOW = Number(confRows[0].low ?? 0);
+        }
+      } catch {
+        // Non-fatal: confidence distribution unavailable
+      }
 
       res.json({
         top_keys_by_usage: topKeys,

@@ -2,7 +2,7 @@ import { db } from '../../db';
 import { matches, predictions, spreadPredictions, teams, teamEloDaily } from '@shared/schema';
 import { eq, and, inArray, desc, sql } from 'drizzle-orm';
 import { SportConfig } from '../config/sports';
-import { getCache, getStaleEntry, setCache, CACHE_TTL } from '../utils/cache';
+import { getCache, getStaleEntry, setCache, CACHE_TTL, STALE_MODE } from '../utils/cache';
 import { calculateEdge, confidenceRating, removeVig } from '../utils/odds';
 import { getEloProbability } from '../../services/ml/elo-engine';
 import { logApiError } from '../utils/errorLog';
@@ -326,6 +326,14 @@ export async function getModelProbabilities(
 ): Promise<ProbabilityResult[] | StaleResponse<ProbabilityResult>> {
   const cacheKey = `${sport.id}:probabilities`;
 
+  if (STALE_MODE) {
+    const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
+  }
+
   const cached = getCache<ProbabilityResult[]>(cacheKey);
   if (cached) {
     return cached.data.map(r => ({ ...r, cached: true }));
@@ -370,6 +378,14 @@ export async function getValueBets(
 ): Promise<ValueBetResult[] | StaleResponse<ValueBetResult>> {
   const useExternalOdds = externalOdds && externalOdds.length > 0;
   const cacheKey = `${sport.id}:value-bets`;
+
+  if (STALE_MODE) {
+    const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
+  }
 
   if (!useExternalOdds) {
     const cached = getCache<ValueBetResult[]>(cacheKey);
@@ -505,6 +521,14 @@ export async function getHistoricalResults(
 ): Promise<HistoricalResult[] | StaleResponse<HistoricalResult>> {
   const safeLimit = Math.min(Math.max(1, limit), 50);
   const cacheKey = `${sport.id}:historical:${safeLimit}`;
+
+  if (STALE_MODE) {
+    const stale = getStaleEntry<HistoricalResult[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
+  }
 
   const cached = getCache<HistoricalResult[]>(cacheKey);
   if (cached) return cached.data;
