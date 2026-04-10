@@ -201,6 +201,7 @@ function getLeagueDefaultScore(league: string): number {
     case 'BUNDESLIGA': return 1.7;
     case 'UCL': return 1.4;
     case 'MLS': return 1.3;
+    case 'NRL': return 20;
     default: return 100;
   }
 }
@@ -491,6 +492,9 @@ async function calculateProjectedScores(
     case 'NHL':
       homeScore += 0.15;
       break;
+    case 'NRL':
+      homeScore += 2.5;
+      break;
   }
   
   // Adjust for significant injuries (OUT players)
@@ -508,6 +512,7 @@ async function calculateProjectedScores(
       case 'MLB': return { multiplier: 0.015, cap: 0.4 };
       case 'AFL': return { multiplier: 1.5, cap: 15 };
       case 'NHL': return { multiplier: 0.03, cap: 0.6 };
+      case 'NRL': return { multiplier: 1.5, cap: 15 };
       default: return { multiplier: 1, cap: 25 };
     }
   };

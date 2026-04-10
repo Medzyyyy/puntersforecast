@@ -4,7 +4,7 @@ import { db } from "./db";
 import { users, messages, matches, playerImpactJobs } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
-import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
+import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncNRLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { SOCCER_ESPN_SLUGS } from "./config/premium-leagues";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
@@ -93,20 +93,23 @@ export async function hourlyPredictionGeneration() {
     await syncAFLMatches();
     // Premium leagues
     await syncNHLMatches(datesToSync);
+    await syncNRLMatches(datesToSync);
     for (const [leagueCode, espnSlug] of Object.entries(SOCCER_ESPN_SLUGS)) {
       await syncSoccerLeague(espnSlug, leagueCode, datesToSync);
     }
 
     // Find scheduled games within prediction window
-    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), others get 16h
+    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 16h
     const currentTime = now.getTime();
     const DEFAULT_WINDOW_HOURS = 16;
     const NFL_WINDOW_HOURS = 72;  // NFL games are sparse (Thu/Sun/Mon only)
     const AFL_WINDOW_HOURS = 168; // AFL rounds span Thu-Sun, next round always ~7 days away
+    const NRL_WINDOW_HOURS = 72;  // NRL rounds span Thu-Sun
     
     const defaultWindowMs = DEFAULT_WINDOW_HOURS * 60 * 60 * 1000;
     const nflWindowMs = NFL_WINDOW_HOURS * 60 * 60 * 1000;
     const aflWindowMs = AFL_WINDOW_HOURS * 60 * 60 * 1000;
+    const nrlWindowMs = NRL_WINDOW_HOURS * 60 * 60 * 1000;
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
@@ -119,6 +122,7 @@ export async function hourlyPredictionGeneration() {
         let windowMs = defaultWindowMs;
         if (match.league === 'NFL') windowMs = nflWindowMs;
         if (match.league === 'AFL') windowMs = aflWindowMs;
+        if (match.league === 'NRL') windowMs = nrlWindowMs;
         
         // Only predict matches that:
         // 1. Haven't started yet (matchTime >= currentTime)
@@ -127,7 +131,7 @@ export async function hourlyPredictionGeneration() {
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (AFL: ${AFL_WINDOW_HOURS}h, NFL: ${NFL_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (AFL: ${AFL_WINDOW_HOURS}h, NFL/NRL: ${NFL_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
 
     const matchIdsNeedingPredictions = [];
     
@@ -143,7 +147,7 @@ export async function hourlyPredictionGeneration() {
     const outsideWindow = allScheduled.filter(match => {
       const matchTime = new Date(match.startTime).getTime();
       const timeUntilMatch = matchTime - currentTime;
-      const windowMs = match.league === 'NFL' ? nflWindowMs : defaultWindowMs;
+      const windowMs = match.league === 'NFL' || match.league === 'NRL' ? nflWindowMs : defaultWindowMs;
       return matchTime >= currentTime && timeUntilMatch > windowMs;
     });
     

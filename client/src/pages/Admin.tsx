@@ -1705,7 +1705,7 @@ export default function Admin() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="">All sports</SelectItem>
-                      {['NBA','MLB','AFL','EPL','NFL','NHL','LA_LIGA','BUNDESLIGA','UCL','MLS'].map(s => (
+                      {['NBA','MLB','AFL','EPL','NFL','NHL','LA_LIGA','BUNDESLIGA','UCL','MLS','NRL'].map(s => (
                         <SelectItem key={s} value={s}>{s}</SelectItem>
                       ))}
                     </SelectContent>

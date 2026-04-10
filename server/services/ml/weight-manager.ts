@@ -56,11 +56,17 @@ export interface LeagueMLConfig {
 }
 
 export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
-  NBA: { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 1230 },
-  EPL: { minTrainSamples:  40, minCalibrationSamples:  80, smoothingAlpha: 0.65, seasonGames:  380 },
-  MLB: { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 2430 },
-  NFL: { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  272 },
-  AFL: { minTrainSamples:  25, minCalibrationSamples:  50, smoothingAlpha: 0.55, seasonGames:  198 },
+  NBA:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 1230 },
+  EPL:        { minTrainSamples:  40, minCalibrationSamples:  80, smoothingAlpha: 0.65, seasonGames:  380 },
+  MLB:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 2430 },
+  NFL:        { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  272 },
+  AFL:        { minTrainSamples:  25, minCalibrationSamples:  50, smoothingAlpha: 0.55, seasonGames:  198 },
+  NHL:        { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames: 1312 },
+  LA_LIGA:    { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.60, seasonGames:  380 },
+  BUNDESLIGA: { minTrainSamples:  25, minCalibrationSamples:  50, smoothingAlpha: 0.60, seasonGames:  306 },
+  UCL:        { minTrainSamples:  20, minCalibrationSamples:  40, smoothingAlpha: 0.55, seasonGames:  125 },
+  MLS:        { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.60, seasonGames:  390 },
+  NRL:        { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  208 },
 };
 
 /** Returns the config for the given league, falling back to NBA defaults. */

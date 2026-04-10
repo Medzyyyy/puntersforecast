@@ -442,6 +442,130 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
   return synced;
 }
 
+/**
+ * Sync NRL (National Rugby League) matches from ESPN scoreboard.
+ * ESPN slug: rugby-league/nrl
+ * Sport type: RUGBY_LEAGUE
+ */
+export async function syncNRLMatches(dates?: string[]): Promise<number> {
+  console.log(`[SYNC] Syncing NRL matches for ${dates ? dates.join(', ') : "today"}...`);
+
+  const fetchScoreboard = async (date?: string): Promise<ESPNEvent[]> => {
+    try {
+      const url = date
+        ? `${ESPN_BASE_URL}/rugby-league/nrl/scoreboard?dates=${date}`
+        : `${ESPN_BASE_URL}/rugby-league/nrl/scoreboard`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
+      const data: ESPNScoreboardResponse = await response.json();
+      return data.events || [];
+    } catch (error) {
+      console.error("[ESPN API] Error fetching NRL scoreboard:", error);
+      return [];
+    }
+  };
+
+  const allEvents: ESPNEvent[] = [];
+  if (dates && dates.length > 0) {
+    for (const date of dates) allEvents.push(...await fetchScoreboard(date));
+  } else {
+    allEvents.push(...await fetchScoreboard());
+  }
+
+  let synced = 0;
+  for (const event of allEvents) {
+    try {
+      const competition = event.competitions[0];
+      if (!competition) continue;
+
+      const homeCompetitor = competition.competitors.find((c) => c.homeAway === "home");
+      const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
+      if (!homeCompetitor || !awayCompetitor) continue;
+
+      let homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "NRL");
+      if (!homeTeam) {
+        await storage.createTeam({
+          name: homeCompetitor.team.displayName,
+          shortCode: homeCompetitor.team.abbreviation,
+          abbreviation: homeCompetitor.team.abbreviation,
+          logo: homeCompetitor.team.logo || "",
+          league: "NRL",
+          espnTeamId: homeCompetitor.team.id || null,
+        });
+        homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "NRL");
+      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
+        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
+        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
+      }
+
+      let awayTeam = await storage.getTeamByNameAndLeague(awayCompetitor.team.displayName, "NRL");
+      if (!awayTeam) {
+        await storage.createTeam({
+          name: awayCompetitor.team.displayName,
+          shortCode: awayCompetitor.team.abbreviation,
+          abbreviation: awayCompetitor.team.abbreviation,
+          logo: awayCompetitor.team.logo || "",
+          league: "NRL",
+          espnTeamId: awayCompetitor.team.id || null,
+        });
+        awayTeam = await storage.getTeamByNameAndLeague(awayCompetitor.team.displayName, "NRL");
+      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
+        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
+        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
+      }
+
+      if (!homeTeam || !awayTeam) continue;
+
+      const existingMatch = await storage.getMatchByExternalId(event.id);
+      const matchStatus = competition.status.type.completed
+        ? "FINAL"
+        : competition.status.type.state === "in"
+        ? "LIVE"
+        : "SCHEDULED";
+
+      const matchData: InsertMatch = {
+        externalId: event.id,
+        sport: "RUGBY_LEAGUE",
+        league: "NRL",
+        homeTeamId: homeTeam.id,
+        awayTeamId: awayTeam.id,
+        startTime: new Date(event.date),
+        status: matchStatus,
+        scoreHome: homeCompetitor.score ? parseInt(homeCompetitor.score) : 0,
+        scoreAway: awayCompetitor.score ? parseInt(awayCompetitor.score) : 0,
+      };
+
+      if (existingMatch) {
+        const oldScoreHome = existingMatch.scoreHome;
+        const oldScoreAway = existingMatch.scoreAway;
+        await storage.updateMatch(existingMatch.id, matchData);
+        const { broadcastScoreUpdate } = await import('./routes');
+        if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
+          broadcastScoreUpdate(existingMatch.id);
+        }
+        if (matchStatus === 'FINAL') {
+          const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
+          if (!existingGrading) {
+            const prediction = await storage.getPredictionByMatchId(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] NRL match needs grading: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation}`);
+              await autoGradeMatch(existingMatch.id);
+            }
+          }
+        }
+      } else {
+        await storage.createMatch(matchData);
+      }
+      synced++;
+    } catch (error) {
+      console.error(`[SYNC] Error syncing NRL match ${event.id}:`, error);
+    }
+  }
+
+  console.log(`[SYNC] Successfully synced ${synced} NRL matches`);
+  return synced;
+}
+
 export async function syncEPLMatches(dates?: string[]): Promise<number> {
   console.log(`[SYNC] Syncing EPL matches for ${dates ? dates.join(', ') : "today"}...`);
 
@@ -1268,7 +1392,7 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     // Guard: sports that can't end in a draw (MLB, NBA, AFL, NHL) should never
     // be graded when both scores are 0 — that means ESPN marked the status FINAL
     // before populating the final scores.  We defer and let the next sync retry.
-    const noDrawLeagues = ['MLB', 'NBA', 'AFL', 'NFL', 'NHL'];
+    const noDrawLeagues = ['MLB', 'NBA', 'AFL', 'NFL', 'NHL', 'NRL'];
     if (noDrawLeagues.includes(match.league) && match.scoreHome === 0 && match.scoreAway === 0) {
       console.log(`[AUTO-GRADE] Skipping ${match.league} match ${matchId} — scores not yet populated (0-0). Will retry on next sync.`);
       return;
