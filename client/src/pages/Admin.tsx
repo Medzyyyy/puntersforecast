@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 type UserRole = "superadmin" | "admin" | "analyst" | "moderator" | "user";
 
@@ -1850,12 +1851,12 @@ export default function Admin() {
                   <span className="font-mono text-[10px] tracking-widest text-muted-foreground">GRADING CONTROL</span>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Select value={gradingSportFilter} onValueChange={setGradingSportFilter}>
+                  <Select value={gradingSportFilter || "all"} onValueChange={(v) => setGradingSportFilter(v === "all" ? "" : v)}>
                     <SelectTrigger className="font-mono text-xs w-32" data-testid="select-grading-sport">
                       <SelectValue placeholder="All sports" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">All sports</SelectItem>
+                      <SelectItem value="all">All sports</SelectItem>
                       {['NBA','MLB','AFL','EPL','NFL','NHL','LA_LIGA','BUNDESLIGA','UCL','MLS','NRL'].map(s => (
                         <SelectItem key={s} value={s}>{s}</SelectItem>
                       ))}
@@ -2274,13 +2275,19 @@ export default function Admin() {
             </div>
           </div>
 
-          <AuditLogSection />
+          <ErrorBoundary fallback={<div className="border border-border p-4 font-mono text-xs text-destructive">Audit log failed to load.</div>}>
+            <AuditLogSection />
+          </ErrorBoundary>
 
           {currentUserIsAdmin && (
-            <ConfidenceTrainingSection />
+            <ErrorBoundary fallback={<div className="border border-border p-4 font-mono text-xs text-destructive">Confidence training failed to load.</div>}>
+              <ConfidenceTrainingSection />
+            </ErrorBoundary>
           )}
 
-          <AccuracyReport />
+          <ErrorBoundary fallback={<div className="border border-border p-4 font-mono text-xs text-destructive">Accuracy report failed to load.</div>}>
+            <AccuracyReport />
+          </ErrorBoundary>
         </>}
 
         {/* API TAB */}
@@ -3455,7 +3462,7 @@ function ScoreProjectionSection() {
     return acc;
   }, {} as Record<string, typeof data.topBiasTeams>);
 
-  const allLeagues = [...new Set([...Object.keys(leagueGroups), ...Object.keys(biasGroups)])].sort();
+  const allLeagues = Array.from(new Set([...Object.keys(leagueGroups), ...Object.keys(biasGroups)])).sort();
 
   return (
     <div className="space-y-6">
@@ -3566,7 +3573,7 @@ function AccuracyReport() {
 
   if (error || !data) return null;
 
-  const hasData = data.leagueMAE.length > 0 || data.confidenceCalibration.length > 0;
+  const hasData = (data.leagueMAE ?? []).length > 0 || (data.confidenceCalibration ?? []).length > 0;
 
   return (
     <div className="border border-border" data-testid="card-prediction-accuracy">
@@ -3583,7 +3590,7 @@ function AccuracyReport() {
       <div className="p-4 space-y-6">
           {/* Per-League MAE */}
           {hasData && (<>
-          {data.leagueMAE.length > 0 && (
+          {(data.leagueMAE ?? []).length > 0 && (
             <div>
               <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Score Prediction Error by League</p>
               <div className="overflow-x-auto">
@@ -3599,7 +3606,7 @@ function AccuracyReport() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.leagueMAE.map((row) => (
+                    {(data.leagueMAE ?? []).map((row) => (
                       <tr key={row.league} className="border-b border-border/50" data-testid={`row-mae-${row.league}`}>
                         <td className="py-2 pr-4 font-semibold">{row.league}</td>
                         <td className="py-2 pr-4 text-right text-muted-foreground">{row.n}</td>
@@ -3617,11 +3624,11 @@ function AccuracyReport() {
           )}
 
           {/* Confidence Calibration */}
-          {data.confidenceCalibration.length > 0 && (
+          {(data.confidenceCalibration ?? []).length > 0 && (
             <div>
               <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Machine Win Rate by Confidence Bracket</p>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3" data-testid="grid-confidence-calibration">
-                {data.confidenceCalibration.map((row) => (
+                {(data.confidenceCalibration ?? []).map((row) => (
                   <div key={row.confidenceBucket} className="border border-border p-3 space-y-1" data-testid={`card-confidence-${row.confidenceBucket}`}>
                     <div className="text-xs text-muted-foreground font-mono">{row.confidenceBucket}</div>
                     <div className="text-2xl font-bold">{row.winRate}%</div>
@@ -3663,7 +3670,7 @@ function AccuracyReport() {
           )}
 
           {/* Team Bias */}
-          {data.teamBias.length > 0 && (
+          {(data.teamBias ?? []).length > 0 && (
             <div>
               <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mb-3">Team Over/Under Bias — Top 10 (home + away, ≥3 samples)</p>
               <div className="overflow-x-auto">
@@ -3678,7 +3685,7 @@ function AccuracyReport() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.teamBias.map((row) => (
+                    {(data.teamBias ?? []).map((row) => (
                       <tr key={row.teamId} className="border-b border-border/50">
                         <td className="py-2 pr-4">{row.teamName}</td>
                         <td className="py-2 pr-4 text-muted-foreground">{row.league}</td>
