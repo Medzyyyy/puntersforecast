@@ -5,7 +5,7 @@ import { getPatternOUPick } from "./team-pattern-calculator";
 import { fetchMatchWeather, getStoredWeather, applyWeatherToProjection, getVenueParkFactor } from "./weather-service";
 import { calculateTeamMetrics } from "./ml/player-stats-aggregator";
 import { getNBARecentMatches } from "./espn-team-stats";
-import { getESPNInjuries } from "./espn-injuries";
+import { getESPNInjuries, type InjuryReport } from "./espn-injuries";
 import { getOddsForMatch } from "./odds-api";
 
 const MODEL_VERSION = "1.7"; // +ESPN full-season recency-weighted blend for NBA (65% ESPN / 35% DB)
@@ -872,15 +872,34 @@ export async function calculateProjectedScores(
     let homePatternInjuryApplied = false;
     let awayPatternInjuryApplied = false;
 
-    // --- Venue-split stats (home team at home, away team on road) ---
-    // Fetched in parallel alongside pre-computed pattern profiles.
-    const [homeHomeStats, awayAwayStats, homeAllStats, awayAllStats, patternProfiles] = await Promise.all([
+    // --- Venue-split stats, pattern profiles, and (NBA) injury data — all parallel ---
+    const [homeHomeStats, awayAwayStats, homeAllStats, awayAllStats, patternProfiles, rawInjuryData] = await Promise.all([
       getTeamAverageScore(homeTeamId, league, 12, 'home'),
       getTeamAverageScore(awayTeamId, league, 12, 'away'),
       getTeamAverageScore(homeTeamId, league, 10, 'all'),
       getTeamAverageScore(awayTeamId, league, 10, 'all'),
       getPatternProfiles(homeTeamId, awayTeamId, league),
+      league === 'NBA'
+        ? getESPNInjuries(homeTeamName ?? '', awayTeamName ?? '').catch(() => [] as InjuryReport[])
+        : Promise.resolve([] as InjuryReport[]),
     ]);
+
+    // For NBA: pre-analyze injury impacts so the pattern block can use key-out context
+    // before rest-ratio and ESPN blend are applied.
+    let prefetchedHomeImpacts: InjuryImpact[] = [];
+    let prefetchedAwayImpacts: InjuryImpact[] = [];
+    if (league === 'NBA' && rawInjuryData.length > 0) {
+      const homeInj = rawInjuryData
+        .filter(i => i.teamName === homeTeamName)
+        .map(i => ({ player: i.playerName, team: i.teamName ?? '', status: i.status }));
+      const awayInj = rawInjuryData
+        .filter(i => i.teamName === awayTeamName)
+        .map(i => ({ player: i.playerName, team: i.teamName ?? '', status: i.status }));
+      [prefetchedHomeImpacts, prefetchedAwayImpacts] = await Promise.all([
+        analyzeInjuryImpact(homeInj, homeTeamId),
+        analyzeInjuryImpact(awayInj, awayTeamId),
+      ]);
+    }
 
     // Prefer venue-specific stats; fall back when sample is small
     const homeStats = homeHomeStats.gamesFound >= 4 ? homeHomeStats : homeAllStats;
@@ -927,25 +946,34 @@ export async function calculateProjectedScores(
     // Replace the real-time quality-adjusted averages with pre-computed team pattern
     // profiles (nightly). Uses: venue-specific avg → ELO-tier split (if populated)
     // → rest-day ratio adjustment. Falls back to real-time path if patterns absent.
+    //
+    // Injury key-out override: if a HIGH/MEDIUM player is out AND avgScoreKeyOut is
+    // populated, avgScoreKeyOut replaces the venue-avg BASE BEFORE rest-ratio and
+    // ESPN blend are applied. This bakes injury context into the pattern baseline
+    // rather than adding a post-formula delta that would be wrong under 65/35 blend.
     if (patternProfiles) {
       const { home: homePat, away: awayPat, homeRestDays, awayRestDays, homeElo, awayElo } = patternProfiles;
       const defaults = LEAGUE_DEFAULTS[league] || LEAGUE_DEFAULTS.NBA;
 
       /**
        * Build the scoring baseline for one team:
-       * 1. Start with venue-specific avg (home or away)
+       * 1. Start with venueBase (venue avg, or avgScoreKeyOut if injury override applies)
        * 2. If opponent ELO-tier split is available, use that instead
-       * 3. Apply rest-day ratio (capped ±7%)
+       * 3. Apply rest-day ratio against the raw venue avg (capped ±7%)
+       *
+       * @param venueBase  The starting point (avgScoredHome/Away, or avgScoreKeyOut)
+       * @param rawVenueAvg  The unmodified venue avg used ONLY for computing the rest ratio denominator
        */
       const buildPatternScore = (
         pat: TeamBettingPatternRow,
-        venueAvg: number | null,
+        venueBase: number | null,
+        rawVenueAvg: number | null,
         restDays: number | null,
         oppElo: number | null,
       ): number => {
-        const fallbackScore = venueAvg ?? pat.avgScoredHome ?? pat.avgScoredAway ?? defaults.avgScore;
+        const fallbackScore = venueBase ?? rawVenueAvg ?? pat.avgScoredHome ?? pat.avgScoredAway ?? defaults.avgScore;
 
-        // ELO-tier score (replaces venue avg if the split has data)
+        // ELO-tier score (replaces venueBase if the split has data)
         let base = fallbackScore;
         if (oppElo !== null) {
           const tier = eloTierLocal(oppElo);
@@ -957,15 +985,17 @@ export async function calculateProjectedScores(
           if (tierVal !== null) base = tierVal;
         }
 
-        // Rest-day ratio: ratio of rest-split avg to venue avg, capped 0.93–1.07
-        if (restDays !== null && venueAvg !== null && venueAvg > 0) {
+        // Rest-day ratio: computed against rawVenueAvg (not the injury-adjusted base),
+        // then applied to base. Capped ±7%.
+        const restDenom = rawVenueAvg ?? venueBase;
+        if (restDays !== null && restDenom !== null && restDenom > 0) {
           const bucket = restDayBucketLocal(restDays);
           const restAvg =
             bucket === '1day' ? pat.avgScore1DayRest :
             bucket === '2_3day' ? pat.avgScore2_3DayRest :
             pat.avgScore4PlusRest;
           if (restAvg !== null) {
-            const ratio = Math.max(0.93, Math.min(1.07, restAvg / venueAvg));
+            const ratio = Math.max(0.93, Math.min(1.07, restAvg / restDenom));
             base *= ratio;
           }
         }
@@ -973,11 +1003,36 @@ export async function calculateProjectedScores(
         return base;
       };
 
-      const homeVenueAvg = homePat.avgScoredHome;
-      const awayVenueAvg = awayPat.avgScoredAway;
+      // Determine whether injury key-out override should replace venue avg
+      const hasHighHomeInjury = prefetchedHomeImpacts.some(i =>
+        (i.status === 'Out' || i.status === 'Doubtful') && (i.tier === 'HIGH' || i.tier === 'MEDIUM')
+      );
+      const hasHighAwayInjury = prefetchedAwayImpacts.some(i =>
+        (i.status === 'Out' || i.status === 'Doubtful') && (i.tier === 'HIGH' || i.tier === 'MEDIUM')
+      );
 
-      const homePatScore = buildPatternScore(homePat, homeVenueAvg, homeRestDays, awayElo);
-      const awayPatScore = buildPatternScore(awayPat, awayVenueAvg, awayRestDays, homeElo);
+      const homeRawVenueAvg = homePat.avgScoredHome;
+      const awayRawVenueAvg = awayPat.avgScoredAway;
+
+      // Use avgScoreKeyOut as the venue base when injury override applies
+      const homeVenueBase = (hasHighHomeInjury && homePat.avgScoreKeyOut !== null)
+        ? homePat.avgScoreKeyOut
+        : homeRawVenueAvg;
+      const awayVenueBase = (hasHighAwayInjury && awayPat.avgScoreKeyOut !== null)
+        ? awayPat.avgScoreKeyOut
+        : awayRawVenueAvg;
+
+      if (hasHighHomeInjury && homePat.avgScoreKeyOut !== null) {
+        homePatternInjuryApplied = true;
+        console.log(`[SPREAD-PREDICT] ${homeTeamName} key-out override: avgScoreKeyOut=${homePat.avgScoreKeyOut.toFixed(1)} → used as pattern base (was ${homeRawVenueAvg?.toFixed(1) ?? '?'})`);
+      }
+      if (hasHighAwayInjury && awayPat.avgScoreKeyOut !== null) {
+        awayPatternInjuryApplied = true;
+        console.log(`[SPREAD-PREDICT] ${awayTeamName} key-out override: avgScoreKeyOut=${awayPat.avgScoreKeyOut.toFixed(1)} → used as pattern base (was ${awayRawVenueAvg?.toFixed(1) ?? '?'})`);
+      }
+
+      const homePatScore = buildPatternScore(homePat, homeVenueBase, homeRawVenueAvg, homeRestDays, awayElo);
+      const awayPatScore = buildPatternScore(awayPat, awayVenueBase, awayRawVenueAvg, awayRestDays, homeElo);
 
       const homePatAllowed = homePat.avgAllowedHome ?? defaults.avgScore;
       const awayPatAllowed = awayPat.avgAllowedAway ?? defaults.avgScore;
@@ -993,15 +1048,19 @@ export async function calculateProjectedScores(
 
         const homeRestLabel = homeRestDays !== null ? `${homeRestDays.toFixed(1)}d rest` : 'rest=?';
         const awayRestLabel = awayRestDays !== null ? `${awayRestDays.toFixed(1)}d rest` : 'rest=?';
-        const homeTier = awayElo !== null ? eloTierLocal(awayElo) : '?';
-        const awayTier = homeElo !== null ? eloTierLocal(homeElo) : '?';
-        console.log(`[SPREAD-PREDICT] ${homeTeamName} → PATTERN path: base=${homePatScore.toFixed(1)}, allowed=${homePatAllowed.toFixed(1)}, tier=${homeTier}, ${homeRestLabel}`);
-        console.log(`[SPREAD-PREDICT] ${awayTeamName} → PATTERN path: base=${awayPatScore.toFixed(1)}, allowed=${awayPatAllowed.toFixed(1)}, tier=${awayTier}, ${awayRestLabel}`);
+        const homeOppTier = awayElo !== null ? eloTierLocal(awayElo) : '?';
+        const awayOppTier = homeElo !== null ? eloTierLocal(homeElo) : '?';
+        const homeInjLabel = homePatternInjuryApplied ? '+keyOut' : '';
+        const awayInjLabel = awayPatternInjuryApplied ? '+keyOut' : '';
+        console.log(`[SPREAD-PREDICT] ${homeTeamName} → PATTERN${homeInjLabel}: base=${homePatScore.toFixed(1)}, allowed=${homePatAllowed.toFixed(1)}, opp_tier=${homeOppTier}, ${homeRestLabel}`);
+        console.log(`[SPREAD-PREDICT] ${awayTeamName} → PATTERN${awayInjLabel}: base=${awayPatScore.toFixed(1)}, allowed=${awayPatAllowed.toFixed(1)}, opp_tier=${awayOppTier}, ${awayRestLabel}`);
       } else {
-        console.log(`[SPREAD-PREDICT] Pattern data found but scores zero — falling back to real-time averages`);
+        console.log(`[SPREAD-PREDICT] ${homeTeamName} → FALLBACK: pattern scores zero (home=${homePatScore.toFixed(1)}, away=${awayPatScore.toFixed(1)})`);
+        console.log(`[SPREAD-PREDICT] ${awayTeamName} → FALLBACK: using real-time averages`);
       }
     } else {
-      console.log(`[SPREAD-PREDICT] No pattern profiles found — using real-time averages (fallback)`);
+      console.log(`[SPREAD-PREDICT] ${homeTeamName} → FALLBACK: no pattern row found (real-time avg=${homeStats.qualityAdjustedScored.toFixed(1)})`);
+      console.log(`[SPREAD-PREDICT] ${awayTeamName} → FALLBACK: no pattern row found (real-time avg=${awayStats.qualityAdjustedScored.toFixed(1)})`);
     }
 
     // ── NBA: blend ESPN full-season game log (recency-weighted) ─────────────────
@@ -1050,18 +1109,14 @@ export async function calculateProjectedScores(
 
     if (league === "NBA") {
       try {
-        const injuryData = await getESPNInjuries(homeTeamName ?? '', awayTeamName ?? '');
-        for (const inj of injuryData) {
+        // Reuse pre-fetched injury data (already fetched in the initial parallel batch)
+        for (const inj of rawInjuryData) {
           injuries.push({ player: inj.playerName, team: inj.teamName ?? '', status: inj.status });
         }
 
-        const homeInjuries = injuries.filter(i => i.team === homeTeamName);
-        const awayInjuries = injuries.filter(i => i.team === awayTeamName);
-
-        const [homeImpacts, awayImpacts] = await Promise.all([
-          analyzeInjuryImpact(homeInjuries, homeTeamId),
-          analyzeInjuryImpact(awayInjuries, awayTeamId),
-        ]);
+        // Reuse pre-analyzed impacts (already computed before the pattern block)
+        const homeImpacts = prefetchedHomeImpacts;
+        const awayImpacts = prefetchedAwayImpacts;
         injuryImpacts = [...homeImpacts, ...awayImpacts];
 
         const homeScoreAdj = calculateInjuryScoreAdjustment(homeImpacts, league);
@@ -1081,44 +1136,13 @@ export async function calculateProjectedScores(
           }
         }
 
-        // ── Pattern injury override ──────────────────────────────────────────────
-        // When pattern profiles exist, substitute avgScoreKeyOut as the base
-        // for any team with significant injuries — avoids double-counting by
-        // skipping the ESPN real-time deduction for that team.
-        if (usePatterns && patternProfiles) {
-          const { home: homePat, away: awayPat } = patternProfiles;
-
-          const hasHighHomeInjury = homeImpacts.some(i =>
-            (i.status === 'Out' || i.status === 'Doubtful') &&
-            (i.tier === 'HIGH' || i.tier === 'MEDIUM')
-          );
-          const homeVenueBase = homePat.avgScoredHome ?? homePat.avgScoredAway;
-          if (hasHighHomeInjury && homePat.avgScoreKeyOut !== null && homeVenueBase !== null && homeVenueBase > 0) {
-            // Shift homeScore by (keyOut - venueAvg) / 2 (halved because formula averages scoring + allowed)
-            const delta = (homePat.avgScoreKeyOut - homeVenueBase) / 2;
-            homeScore += delta;
-            homePatternInjuryApplied = true;
-            console.log(`[SPREAD-PREDICT] ${homeTeamName} pattern injury override: keyOut=${homePat.avgScoreKeyOut.toFixed(1)} vs venue=${homeVenueBase.toFixed(1)}, Δ=${delta.toFixed(1)}`);
-          }
-
-          const hasHighAwayInjury = awayImpacts.some(i =>
-            (i.status === 'Out' || i.status === 'Doubtful') &&
-            (i.tier === 'HIGH' || i.tier === 'MEDIUM')
-          );
-          const awayVenueBase = awayPat.avgScoredAway ?? awayPat.avgScoredHome;
-          if (hasHighAwayInjury && awayPat.avgScoreKeyOut !== null && awayVenueBase !== null && awayVenueBase > 0) {
-            const delta = (awayPat.avgScoreKeyOut - awayVenueBase) / 2;
-            awayScore += delta;
-            awayPatternInjuryApplied = true;
-            console.log(`[SPREAD-PREDICT] ${awayTeamName} pattern injury override: keyOut=${awayPat.avgScoreKeyOut.toFixed(1)} vs venue=${awayVenueBase.toFixed(1)}, Δ=${delta.toFixed(1)}`);
-          }
-        }
-
-        // Apply ESPN deduction only when pattern injury override was NOT used
+        // Apply ESPN deduction only when pattern injury override was NOT used.
+        // If homePatternInjuryApplied is true, avgScoreKeyOut is already the pattern
+        // base (set before ESPN blend), so adding a second deduction would double-count.
         if (!homePatternInjuryApplied) homeScore -= homeScoreAdj;
         if (!awayPatternInjuryApplied) awayScore -= awayScoreAdj;
 
-        console.log(`[SPREAD-PREDICT] Injury adjustments (pre-pace): Home ${homePatternInjuryApplied ? 'pattern override' : `${homeScoreAdj > 0 ? '-' : '+'}${Math.abs(homeScoreAdj).toFixed(1)}`}, Away ${awayPatternInjuryApplied ? 'pattern override' : `${awayScoreAdj > 0 ? '-' : '+'}${Math.abs(awayScoreAdj).toFixed(1)}`}`);
+        console.log(`[SPREAD-PREDICT] Injury adjustments (pre-pace): Home ${homePatternInjuryApplied ? 'key-out baked in pattern' : `${homeScoreAdj > 0 ? '-' : '+'}${Math.abs(homeScoreAdj).toFixed(1)}`}, Away ${awayPatternInjuryApplied ? 'key-out baked in pattern' : `${awayScoreAdj > 0 ? '-' : '+'}${Math.abs(awayScoreAdj).toFixed(1)}`}`);
       } catch { /* non-fatal — injuries are optional enhancement */ }
     }
 
