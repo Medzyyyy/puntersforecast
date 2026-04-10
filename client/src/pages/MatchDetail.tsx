@@ -61,6 +61,10 @@ interface OverviewData {
       awayLosses: number;
       streak: { type: 'W' | 'L' | 'D' | 'T'; count: number } | null;
       machineAccuracy: { correct: number; total: number; pct: number } | null;
+      patternAvgHome: number | null;
+      patternAvgAway: number | null;
+      patternConfidence: number | null;
+      patternError: number | null;
     };
     away: {
       eloRating: number | null;
@@ -76,6 +80,10 @@ interface OverviewData {
       awayLosses: number;
       streak: { type: 'W' | 'L' | 'D' | 'T'; count: number } | null;
       machineAccuracy: { correct: number; total: number; pct: number } | null;
+      patternAvgHome: number | null;
+      patternAvgAway: number | null;
+      patternConfidence: number | null;
+      patternError: number | null;
     };
     eloDelta: number;
     eloMin: number | null;
@@ -941,6 +949,14 @@ export default function MatchDetail() {
                     <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
                       {match.awayTeam.split(' ').pop()} {prediction.projectedAwayScore?.toFixed(0)} — {prediction.projectedHomeScore?.toFixed(0)} {match.homeTeam.split(' ').pop()}
                     </div>
+                    {(comparison.home.patternAvgHome !== null || comparison.away.patternAvgAway !== null) && (
+                      <div className="font-mono text-[9px] text-muted-foreground/60 mt-1 sm:text-right" data-testid="text-pattern-basis">
+                        <span className="tracking-widest">PATTERN BASE ·</span>{' '}
+                        {comparison.home.patternAvgHome != null && <span>{match.homeTeam.split(' ').pop()} {comparison.home.patternAvgHome.toFixed(1)}H</span>}
+                        {comparison.home.patternAvgHome != null && comparison.away.patternAvgAway != null && <span> · </span>}
+                        {comparison.away.patternAvgAway != null && <span>{match.awayTeam.split(' ').pop()} {comparison.away.patternAvgAway.toFixed(1)}A</span>}
+                      </div>
+                    )}
                     {spreadPred?.marketTotalLine != null && (() => {
                       const projTotal = prediction.projectedHomeScore! + prediction.projectedAwayScore!;
                       const ouPick = projTotal > spreadPred.marketTotalLine ? 'OVER' : projTotal < spreadPred.marketTotalLine ? 'UNDER' : null;
@@ -1215,6 +1231,32 @@ export default function MatchDetail() {
                   <div className="text-right">
                     <div className="font-mono text-xs font-bold">{comparison.home.ppg ?? '—'}</div>
                     <div className="font-mono text-[9px] text-muted-foreground">OPP {comparison.home.oppPpg ?? '—'}</div>
+                  </div>
+                </div>
+              )}
+
+              {(comparison.away.patternAvgAway !== null || comparison.home.patternAvgHome !== null) && !isMLB && !isAFL && (
+                <div data-testid="pattern-avg" className="flex justify-between items-center">
+                  <div className="text-left">
+                    <div className="font-mono text-xs font-bold">
+                      {comparison.away.patternAvgAway != null ? comparison.away.patternAvgAway.toFixed(1) : '—'}
+                    </div>
+                    <div className="font-mono text-[9px] text-muted-foreground">
+                      {comparison.away.patternConfidence != null
+                        ? `${comparison.away.patternConfidence}% conf`
+                        : 'AWAY AVG'}
+                    </div>
+                  </div>
+                  <span className="font-mono text-[9px] text-muted-foreground tracking-widest">PATTERN AVG</span>
+                  <div className="text-right">
+                    <div className="font-mono text-xs font-bold">
+                      {comparison.home.patternAvgHome != null ? comparison.home.patternAvgHome.toFixed(1) : '—'}
+                    </div>
+                    <div className="font-mono text-[9px] text-muted-foreground">
+                      {comparison.home.patternConfidence != null
+                        ? `${comparison.home.patternConfidence}% conf`
+                        : 'HOME AVG'}
+                    </div>
                   </div>
                 </div>
               )}

@@ -23,7 +23,7 @@ import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./no
 import { generatePrediction } from "./prediction-engine";
 import { applyCalibratedProb } from "./services/ml/calibration";
 import { computeSeason } from "./services/ml/metrics";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits, teamBettingPatterns } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import { canAccessPremiumLeagues, isPremiumLeague } from "./utils/premium";
@@ -5898,12 +5898,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      const [homeElo, awayElo, homeMachineAccuracy, awayMachineAccuracy] = await Promise.all([
+      const [homeElo, awayElo, homeMachineAccuracy, awayMachineAccuracy, homePatternRows, awayPatternRows] = await Promise.all([
         getTeamElo(match.homeTeamId),
         getTeamElo(match.awayTeamId),
         getMachineAccuracy(match.homeTeamId),
         getMachineAccuracy(match.awayTeamId),
+        db.select({
+          avgScoredHome: teamBettingPatterns.avgScoredHome,
+          avgScoredAway: teamBettingPatterns.avgScoredAway,
+          scorePatternConfidence: teamBettingPatterns.scorePatternConfidence,
+          avgScoreError: teamBettingPatterns.avgScoreError,
+        }).from(teamBettingPatterns)
+          .where(and(eq(teamBettingPatterns.teamId, match.homeTeamId), eq(teamBettingPatterns.league, match.league)))
+          .limit(1),
+        db.select({
+          avgScoredHome: teamBettingPatterns.avgScoredHome,
+          avgScoredAway: teamBettingPatterns.avgScoredAway,
+          scorePatternConfidence: teamBettingPatterns.scorePatternConfidence,
+          avgScoreError: teamBettingPatterns.avgScoreError,
+        }).from(teamBettingPatterns)
+          .where(and(eq(teamBettingPatterns.teamId, match.awayTeamId), eq(teamBettingPatterns.league, match.league)))
+          .limit(1),
       ]);
+      const homePat = homePatternRows[0] ?? null;
+      const awayPat = awayPatternRows[0] ?? null;
 
       // ── Global Elo range for the league (for scaled bar display) ──
       let eloMin: number | null = null;
@@ -6632,6 +6650,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             awayLosses: homeTeamAwayLosses,
             streak: homeStreak,
             machineAccuracy: homeMachineAccuracy,
+            patternAvgHome: homePat?.avgScoredHome ?? null,
+            patternAvgAway: homePat?.avgScoredAway ?? null,
+            patternConfidence: homePat?.scorePatternConfidence ?? null,
+            patternError: homePat?.avgScoreError ?? null,
           },
           away: {
             eloRating: awayElo ? Math.round(awayElo) : null,
@@ -6647,6 +6669,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             awayLosses: awayTeamAwayLosses,
             streak: awayStreak,
             machineAccuracy: awayMachineAccuracy,
+            patternAvgHome: awayPat?.avgScoredHome ?? null,
+            patternAvgAway: awayPat?.avgScoredAway ?? null,
+            patternConfidence: awayPat?.scorePatternConfidence ?? null,
+            patternError: awayPat?.avgScoreError ?? null,
           },
           eloDelta: Math.round(eloDelta),
           eloMin,
