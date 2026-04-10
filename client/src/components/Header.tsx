@@ -90,6 +90,13 @@ export function Header({ onMenuClick }: HeaderProps) {
               </span>
             </div>
           </Link>
+          <Link
+            href="/developer"
+            className="hidden sm:inline-flex font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+            data-testid="link-header-developer-api"
+          >
+            API
+          </Link>
         </div>
 
         <div className="flex items-center gap-2">

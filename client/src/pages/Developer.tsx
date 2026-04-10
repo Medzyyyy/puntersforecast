@@ -388,11 +388,11 @@ export default function Developer() {
               endpointKey="probabilities"
             />
             <EndpointCard
-              method="GET / POST"
+              method="GET"
               path="/v1/{sport}/value-bets"
               description="Value bets where our model disagrees with the market. Supply your own odds for full edge calculation, or use standalone for model-confidence signals."
               tier="PRO ONLY"
-              note="Optionally POST your own decimal odds array in the request body."
+              note="Optionally POST your own decimal odds array in the request body for external odds processing."
               requestCode={VALUEBETS_REQUEST}
               responseCode={VALUEBETS_RESPONSE}
               endpointKey="value-bets"
