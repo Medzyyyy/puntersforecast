@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2 } from "lucide-react";
+import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ const navItems = [
   { href: "/chats", label: "Match Chats", icon: MessageSquare, testId: "link-chats" },
   { href: "/community", label: "Bulletin", icon: Lightbulb, testId: "link-community-board" },
   { href: "/play", label: "Arcade", icon: Gamepad2, testId: "link-arcade" },
+  { href: "/developer", label: "API", icon: Code2, testId: "link-developer-api" },
 ];
 
 interface NavigationMenuProps {
