@@ -1023,7 +1023,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createGrading(gradingData: InsertGrading): Promise<Grading> {
-    const [newGrading] = await db.insert(grading).values(gradingData).returning();
+    // ON CONFLICT DO NOTHING prevents the duplicate-key crash that occurs when two
+    // concurrent sync paths (e.g. updateLiveScores + sport-specific sync) both call
+    // autoGradeMatch before either write completes.  If the insert is skipped we
+    // return the row that already exists.
+    const [newGrading] = await db
+      .insert(grading)
+      .values(gradingData)
+      .onConflictDoNothing()
+      .returning();
+    if (!newGrading) {
+      const [existing] = await db
+        .select()
+        .from(grading)
+        .where(eq(grading.matchId, gradingData.matchId))
+        .limit(1);
+      return existing;
+    }
     return newGrading;
   }
 

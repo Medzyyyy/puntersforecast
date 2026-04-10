@@ -4,8 +4,8 @@ import { storage } from "./storage";
 import { sanitizeUser, sanitizeAdminUser } from "./utils/sanitize";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams } from "@shared/schema";
-import { eq, isNotNull, desc, sql, and, gte, lte, lt } from "drizzle-orm";
+import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams, grading, predictions } from "@shared/schema";
+import { eq, isNotNull, desc, sql, and, gte, lte, lt, isNull, inArray } from "drizzle-orm";
 import crypto from "crypto";
 
 /**
@@ -1539,6 +1539,138 @@ export function registerAdminRoutes(app: Express) {
         console.error(`[ELO-REBUILD] Error:`, err?.message ?? err);
       }
     });
+  });
+
+  // ── Grading Management ───────────────────────────────────────────────────
+  // Status: per-sport breakdown of FINAL matches vs graded matches
+  app.get('/api/admin/grading/status', requireAdmin, async (_req, res) => {
+    try {
+      const rows = await db.execute(sql`
+        SELECT
+          m.league,
+          COUNT(*)                                          AS total_final,
+          COUNT(g.id)                                      AS graded,
+          COUNT(*) - COUNT(g.id)                           AS ungraded,
+          COUNT(p.id)                                      AS has_prediction,
+          COUNT(CASE WHEN p.id IS NOT NULL AND g.id IS NULL THEN 1 END) AS needs_grading
+        FROM matches m
+        LEFT JOIN grading g ON g.match_id = m.id
+        LEFT JOIN predictions p ON p.match_id = m.id
+        WHERE m.status = 'FINAL'
+        GROUP BY m.league
+        ORDER BY m.league
+      `);
+      res.json({ bySport: rows.rows });
+    } catch (err: any) {
+      console.error('[ADMIN-GRADE] Status error:', err);
+      res.status(500).json({ error: err?.message ?? 'Failed to fetch grading status' });
+    }
+  });
+
+  // Ungraded matches: all FINAL matches that have a prediction but no grading
+  app.get('/api/admin/grading/ungraded', requireAdmin, async (req, res) => {
+    try {
+      const sport = req.query.sport as string | undefined;
+      const rows = await db.execute(sql`
+        SELECT
+          m.id, m.league, m.status, m.score_home, m.score_away, m.start_time,
+          ht.name AS home_team, at.name AS away_team,
+          p.machine_pick, g.is_machine_correct
+        FROM matches m
+        JOIN teams ht ON ht.id = m.home_team_id
+        JOIN teams at ON at.id = m.away_team_id
+        JOIN predictions p ON p.match_id = m.id
+        LEFT JOIN grading g ON g.match_id = m.id
+        WHERE m.status = 'FINAL'
+          ${sport ? sql`AND m.league = ${sport}` : sql``}
+          AND g.id IS NULL
+        ORDER BY m.start_time DESC
+        LIMIT 200
+      `);
+      res.json({ matches: rows.rows });
+    } catch (err: any) {
+      console.error('[ADMIN-GRADE] Ungraded fetch error:', err);
+      res.status(500).json({ error: err?.message ?? 'Failed to fetch ungraded matches' });
+    }
+  });
+
+  // Grade all ungraded FINAL matches (that have predictions)
+  app.post('/api/admin/grading/run', requireAdmin, async (req: any, res) => {
+    try {
+      const sport = req.body.sport as string | undefined;
+      const { autoGradeMatch } = await import('./sports-api');
+
+      // Find all FINAL matches without grading that have a prediction
+      const ungradedRows = await db.execute(sql`
+        SELECT m.id, m.league
+        FROM matches m
+        JOIN predictions p ON p.match_id = m.id
+        LEFT JOIN grading g ON g.match_id = m.id
+        WHERE m.status = 'FINAL'
+          ${sport ? sql`AND m.league = ${sport}` : sql``}
+          AND g.id IS NULL
+        ORDER BY m.start_time DESC
+        LIMIT 500
+      `);
+
+      const matchIds = (ungradedRows.rows as { id: string }[]).map(r => r.id);
+      let graded = 0;
+      let skipped = 0;
+      const errors: string[] = [];
+
+      for (const matchId of matchIds) {
+        try {
+          await autoGradeMatch(matchId);
+          graded++;
+        } catch (err: any) {
+          errors.push(`${matchId}: ${err?.message}`);
+          skipped++;
+        }
+      }
+
+      await logAdminAction({
+        performedBy: req.adminUser.id,
+        actionType: 'GRADING_RUN',
+        detail: `Graded ${graded} matches${sport ? ` (${sport})` : ''}, skipped ${skipped}`,
+      });
+
+      console.log(`[ADMIN-GRADE] Graded ${graded}, skipped ${skipped}${errors.length ? `, errors: ${errors.slice(0, 5).join('; ')}` : ''}`);
+      res.json({ success: true, graded, skipped, errors: errors.slice(0, 10) });
+    } catch (err: any) {
+      console.error('[ADMIN-GRADE] Run error:', err);
+      res.status(500).json({ error: err?.message ?? 'Grading run failed' });
+    }
+  });
+
+  // Force re-grade a single match (deletes existing grading first)
+  app.post('/api/admin/grading/regrade-match', requireAdmin, async (req: any, res) => {
+    try {
+      const { matchId } = req.body;
+      if (!matchId) return res.status(400).json({ error: 'matchId required' });
+
+      const match = await storage.getMatch(matchId);
+      if (!match) return res.status(404).json({ error: 'Match not found' });
+      if (match.status !== 'FINAL') return res.status(400).json({ error: 'Match is not FINAL' });
+
+      // Delete existing grading so autoGradeMatch can re-run it
+      await db.delete(grading).where(eq(grading.matchId, matchId));
+
+      const { autoGradeMatch } = await import('./sports-api');
+      await autoGradeMatch(matchId);
+
+      const newGrading = await storage.getGradingByMatchId(matchId);
+
+      await logAdminAction({
+        performedBy: req.adminUser.id,
+        actionType: 'GRADING_REGRADE',
+        detail: `Force re-graded match ${matchId} (${match.league}: ${matchId})`,
+      });
+
+      res.json({ success: true, grading: newGrading });
+    } catch (err: any) {
+      console.error('[ADMIN-GRADE] Re-grade error:', err);
+      res.status(500).json({ error: err?.message ?? 'Re-grade failed' });
+    }
   });
 }
 

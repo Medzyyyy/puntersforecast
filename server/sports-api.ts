@@ -291,15 +291,16 @@ export async function syncSoccerLeague(espnSlug: string, leagueCode: string, dat
         if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
           broadcastScoreUpdate(existingMatch.id);
         }
-        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
-          console.log(`[SYNC] ${leagueCode} match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
-          await autoGradeMatch(existingMatch.id);
-        }
+        // Single grading path — avoids race conditions from the double-trigger
+        // pattern (transition check + retroactive check firing simultaneously).
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
             const prediction = await storage.getPredictionByMatchId(existingMatch.id);
-            if (prediction) await autoGradeMatch(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] ${leagueCode} match needs grading: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation}`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
         }
       } else {
@@ -418,15 +419,14 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
         if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
           broadcastScoreUpdate(existingMatch.id);
         }
-        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
-          console.log(`[SYNC] NHL match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
-          await autoGradeMatch(existingMatch.id);
-        }
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
             const prediction = await storage.getPredictionByMatchId(existingMatch.id);
-            if (prediction) await autoGradeMatch(existingMatch.id);
+            if (prediction) {
+              console.log(`[SYNC] NHL match needs grading: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation}`);
+              await autoGradeMatch(existingMatch.id);
+            }
           }
         }
       } else {
@@ -544,19 +544,12 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
           broadcastScoreUpdate(existingMatch.id);
         }
         
-        // Auto-grade match if it just became FINAL
-        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
-          console.log(`[SYNC] EPL match completed: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
-          await autoGradeMatch(existingMatch.id);
-        }
-        
-        // Check if FINAL match needs grading (retroactive grading for matches that finished before auto-grade was implemented)
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
             const prediction = await storage.getPredictionByMatchId(existingMatch.id);
             if (prediction) {
-              console.log(`[SYNC] Found ungraded FINAL match: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation} - Triggering auto-grade`);
+              console.log(`[SYNC] EPL match needs grading: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation}`);
               await autoGradeMatch(existingMatch.id);
             }
           }
@@ -1269,6 +1262,15 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     const existingGrading = await storage.getGradingByMatchId(matchId);
     if (existingGrading) {
       console.log(`[AUTO-GRADE] Match ${matchId} already graded`);
+      return;
+    }
+
+    // Guard: sports that can't end in a draw (MLB, NBA, AFL, NHL) should never
+    // be graded when both scores are 0 — that means ESPN marked the status FINAL
+    // before populating the final scores.  We defer and let the next sync retry.
+    const noDrawLeagues = ['MLB', 'NBA', 'AFL', 'NFL', 'NHL'];
+    if (noDrawLeagues.includes(match.league) && match.scoreHome === 0 && match.scoreAway === 0) {
+      console.log(`[AUTO-GRADE] Skipping ${match.league} match ${matchId} — scores not yet populated (0-0). Will retry on next sync.`);
       return;
     }
 

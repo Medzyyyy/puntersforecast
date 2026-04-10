@@ -162,6 +162,8 @@ export default function Admin() {
   const [staffInviteRole, setStaffInviteRole] = useState<"admin" | "moderator">("moderator");
   const [showVisitorBreakdown, setShowVisitorBreakdown] = useState(false);
   const [selectedVisitorDate, setSelectedVisitorDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [gradingSportFilter, setGradingSportFilter] = useState<string>('');
+  const [regradeMatchId, setRegradeMatchId] = useState('');
   const { toast } = useToast();
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin, isAnalyst: currentUserIsAnalyst } = useAuth();
   const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;
@@ -217,6 +219,54 @@ export default function Admin() {
         .then((d: VisitorStats) => d.dayDetail ?? null),
     enabled: currentUserIsAdmin && !!selectedVisitorDate,
     staleTime: 5 * 60 * 1000,
+  });
+
+  interface GradingStatusRow {
+    league: string;
+    total_final: string;
+    graded: string;
+    ungraded: string;
+    has_prediction: string;
+    needs_grading: string;
+  }
+  interface UngradedMatch {
+    id: string;
+    league: string;
+    home_team: string;
+    away_team: string;
+    score_home: number;
+    score_away: number;
+    start_time: string;
+    machine_pick: string;
+    is_machine_correct: boolean | null;
+  }
+  const { data: gradingStatus, refetch: refetchGradingStatus } = useQuery<{ bySport: GradingStatusRow[] }>({
+    queryKey: ['/api/admin/grading/status'],
+    enabled: currentUserIsAdmin && activeAdminTab === 'power-tools',
+  });
+  const { data: ungradedMatches, refetch: refetchUngraded } = useQuery<{ matches: UngradedMatch[] }>({
+    queryKey: ['/api/admin/grading/ungraded', gradingSportFilter],
+    queryFn: () => fetch(`/api/admin/grading/ungraded${gradingSportFilter ? `?sport=${gradingSportFilter}` : ''}`).then(r => r.json()),
+    enabled: currentUserIsAdmin && activeAdminTab === 'power-tools',
+  });
+  const runGraderMutation = useMutation({
+    mutationFn: (sport?: string) => apiRequest('POST', '/api/admin/grading/run', { sport: sport || undefined }),
+    onSuccess: async (data: any) => {
+      toast({ title: `Grader complete: ${data.graded} graded, ${data.skipped} skipped` });
+      await refetchGradingStatus();
+      await refetchUngraded();
+    },
+    onError: () => toast({ title: 'Grader run failed', variant: 'destructive' }),
+  });
+  const regradeMatchMutation = useMutation({
+    mutationFn: (matchId: string) => apiRequest('POST', '/api/admin/grading/regrade-match', { matchId }),
+    onSuccess: async () => {
+      toast({ title: 'Match re-graded successfully' });
+      setRegradeMatchId('');
+      await refetchGradingStatus();
+      await refetchUngraded();
+    },
+    onError: (e: any) => toast({ title: e?.message ?? 'Re-grade failed', variant: 'destructive' }),
   });
 
   const { data: recentSignups, isLoading: signupsLoading } = useQuery<RecentSignup[]>({
@@ -1639,6 +1689,136 @@ export default function Admin() {
 
         {/* POWER TOOLS TAB */}
         {activeAdminTab === 'power-tools' && <>
+
+          {/* Grading Control */}
+          {currentUserIsAdmin && (
+            <div className="border border-border">
+              <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <BarChart2 className="w-4 h-4 text-muted-foreground" />
+                  <span className="font-mono text-[10px] tracking-widest text-muted-foreground">GRADING CONTROL</span>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Select value={gradingSportFilter} onValueChange={setGradingSportFilter}>
+                    <SelectTrigger className="font-mono text-xs w-32" data-testid="select-grading-sport">
+                      <SelectValue placeholder="All sports" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">All sports</SelectItem>
+                      {['NBA','MLB','AFL','EPL','NFL','NHL','LA_LIGA','BUNDESLIGA','UCL','MLS'].map(s => (
+                        <SelectItem key={s} value={s}>{s}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono text-xs"
+                    onClick={() => runGraderMutation.mutate(gradingSportFilter || undefined)}
+                    disabled={runGraderMutation.isPending}
+                    data-testid="button-run-grader"
+                  >
+                    {runGraderMutation.isPending ? 'Running...' : 'Grade Ungraded'}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="p-4 space-y-4">
+                {/* Per-sport status table */}
+                {gradingStatus?.bySport && gradingStatus.bySport.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full font-mono text-xs" data-testid="table-grading-status">
+                      <thead>
+                        <tr className="border-b border-border text-muted-foreground">
+                          <th className="text-left py-2 pr-4">League</th>
+                          <th className="text-right py-2 pr-4">FINAL</th>
+                          <th className="text-right py-2 pr-4">Graded</th>
+                          <th className="text-right py-2 pr-4">Ungraded</th>
+                          <th className="text-right py-2">Needs Grading</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {gradingStatus.bySport.map(row => (
+                          <tr key={row.league} className="border-b border-border/50" data-testid={`row-grading-${row.league}`}>
+                            <td className="py-1.5 pr-4 font-semibold">{row.league}</td>
+                            <td className="py-1.5 pr-4 text-right text-muted-foreground">{row.total_final}</td>
+                            <td className="py-1.5 pr-4 text-right text-green-600 dark:text-green-400">{row.graded}</td>
+                            <td className="py-1.5 pr-4 text-right text-muted-foreground">{row.ungraded}</td>
+                            <td className="py-1.5 text-right">
+                              {parseInt(row.needs_grading) > 0
+                                ? <span className="text-yellow-600 dark:text-yellow-400 font-semibold">{row.needs_grading}</span>
+                                : <span className="text-muted-foreground">0</span>
+                              }
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Force re-grade a specific match */}
+                <div className="border border-border p-3 space-y-2">
+                  <div className="font-mono text-xs text-muted-foreground">Force re-grade a specific match (deletes old grading first):</div>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Match ID..."
+                      value={regradeMatchId}
+                      onChange={e => setRegradeMatchId(e.target.value)}
+                      className="font-mono text-xs"
+                      data-testid="input-regrade-match-id"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="font-mono text-xs shrink-0"
+                      onClick={() => regradeMatchId && regradeMatchMutation.mutate(regradeMatchId)}
+                      disabled={!regradeMatchId || regradeMatchMutation.isPending}
+                      data-testid="button-regrade-match"
+                    >
+                      {regradeMatchMutation.isPending ? 'Re-grading...' : 'Re-grade'}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Ungraded matches list */}
+                {ungradedMatches?.matches && ungradedMatches.matches.length > 0 && (
+                  <div>
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">
+                      UNGRADED MATCHES WITH PREDICTIONS ({ungradedMatches.matches.length})
+                    </div>
+                    <div className="divide-y divide-border border border-border max-h-72 overflow-y-auto">
+                      {ungradedMatches.matches.map(m => (
+                        <div key={m.id} className="flex items-center justify-between gap-2 px-3 py-2" data-testid={`row-ungraded-${m.id}`}>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-mono text-xs truncate">{m.home_team} vs {m.away_team}</div>
+                            <div className="font-mono text-[10px] text-muted-foreground">
+                              {m.league} · {m.score_home}-{m.score_away} · Pick: {m.machine_pick} · {new Date(m.start_time).toLocaleDateString()}
+                            </div>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="font-mono text-[10px] shrink-0"
+                            onClick={() => regradeMatchMutation.mutate(m.id)}
+                            disabled={regradeMatchMutation.isPending}
+                            data-testid={`button-grade-match-${m.id}`}
+                          >
+                            Grade
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {ungradedMatches?.matches?.length === 0 && (
+                  <div className="font-mono text-xs text-muted-foreground text-center py-2">
+                    No ungraded matches with predictions{gradingSportFilter ? ` for ${gradingSportFilter}` : ''}.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* User Power Tools */}
           {currentUserIsAdmin && (
