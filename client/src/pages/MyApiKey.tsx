@@ -93,10 +93,10 @@ function UsageBar({ used, limit, label }: { used: number; limit: number; label: 
 }
 
 const ENDPOINT_REFERENCE = [
+  { method: "GET", path: "/v1/{sport}/status", tier: "PUBLIC" },
   { method: "GET", path: "/v1/{sport}/probabilities", tier: "FREE + PRO" },
   { method: "GET", path: "/v1/{sport}/historical", tier: "FREE + PRO" },
   { method: "GET", path: "/v1/{sport}/value-bets", tier: "PRO ONLY" },
-  { method: "GET", path: "/v1/status", tier: "PUBLIC" },
 ];
 
 export default function MyApiKey() {
@@ -203,7 +203,7 @@ export default function MyApiKey() {
             <div>
               <p className="font-semibold text-lg mb-1">Get your free API key</p>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                20 requests/hour. Score projections, team betting patterns, and historical results for NBA and more.
+                20 requests/hour. Score projections, team betting patterns, and historical accuracy for NBA and more.
               </p>
             </div>
             <Button

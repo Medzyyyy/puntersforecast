@@ -162,6 +162,20 @@ const HISTORICAL_RESPONSE = `[
   }
 ]`;
 
+const VALUEBETS_GET_REQUEST = `GET /v1/nba/value-bets
+x-api-key: PRO_KEY`;
+
+const VALUEBETS_GET_RESPONSE = `[
+  {
+    "game": "Los Angeles Lakers vs Golden State Warriors",
+    "selection": "Los Angeles Lakers",
+    "model_probability": 0.623,
+    "confidence": "HIGH",
+    "edge_vs_market": "Based on pattern-driven spread projection",
+    "commence_time": "2026-04-10T23:00:00Z"
+  }
+]`;
+
 const AUTH_CODE = `x-api-key: YOUR_API_KEY`;
 
 interface CopyKeyButtonProps {
@@ -335,7 +349,7 @@ export default function Developer() {
             PuntersForecast API
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground mb-6 max-w-2xl">
-            Validated team patterns. Player prop intelligence. Pattern-driven projections. Multi-sport.
+            Validated team scoring patterns, player impact intelligence, and pattern-driven projections — our models generate the lines, you decide how to use them.
           </p>
 
           {/* Who is this for + what it provides */}
@@ -350,9 +364,9 @@ export default function Developer() {
             <div className="border-t border-border pt-3">
               <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold mb-2">WHAT THE API PROVIDES</p>
               <ul className="text-sm text-muted-foreground space-y-1">
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Pattern-driven score projections — projected home &amp; away scores, predicted spread, and O/U line for every game</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Pattern-driven score projections — projected home &amp; away scores, predicted spread, and O/U line generated from validated team scoring patterns</li>
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Team betting patterns — ATS records, rest-day splits, opponent-strength splits, and last-10 scoring trends validated against real results</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Player prop intelligence (Pro) — validated OVER/UNDER projections per player with confidence and recent-form context</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Player prop intelligence (Pro) — validated OVER/UNDER projections per player, per game, with confidence and recent-form context</li>
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges (Pro) — POST your bookmaker's decimal odds; we return edge % where our projected lines disagree with the market</li>
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Historical accuracy — back-test and calibrate against our full graded prediction record</li>
               </ul>
@@ -464,10 +478,10 @@ export default function Developer() {
           <div className="space-y-4">
             <EndpointCard
               method="GET"
-              path="/v1/status"
-              description="Global status. Lists all active sports."
+              path="/v1/{sport}/status"
+              description="Pipeline health check for the given sport. Returns operational status and lists active endpoints. No authentication required."
               tier="PUBLIC"
-              requestCode="GET /v1/status"
+              requestCode="GET /v1/nba/status"
               responseCode={STATUS_RESPONSE}
               endpointKey="status"
             />
@@ -491,25 +505,6 @@ export default function Developer() {
             />
             <EndpointCard
               method="GET"
-              path="/v1/{sport}/player-props"
-              description="Player prop projections validated against recent form and historical splits. Returns OVER/UNDER picks with confidence scores and rationale for targeted markets."
-              tier="PRO ONLY"
-              requestCode={PLAYERPROPS_REQUEST}
-              responseCode={PLAYERPROPS_RESPONSE}
-              endpointKey="player-props"
-            />
-            <EndpointCard
-              method="POST"
-              path="/v1/{sport}/value-bets"
-              description="POST your bookmaker's decimal odds to get value-bet edges. We compare our projected probabilities against the implied odds you supply and surface markets where the model has an edge."
-              tier="PRO ONLY"
-              note="Bring your own odds — POST decimal odds per game to unlock edge calculations."
-              requestCode={VALUEBETS_POST_REQUEST}
-              responseCode={VALUEBETS_RESPONSE}
-              endpointKey="value-bets"
-            />
-            <EndpointCard
-              method="GET"
               path="/v1/{sport}/historical"
               description="Past prediction results with graded outcomes. Use for back-testing, model calibration, and accuracy tracking."
               tier="FREE + PRO"
@@ -517,6 +512,34 @@ export default function Developer() {
               requestCode={HISTORICAL_REQUEST}
               responseCode={HISTORICAL_RESPONSE}
               endpointKey="historical"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/value-bets"
+              description="Model-only high-confidence signals — games where our pattern intelligence produces a strong directional pick. No odds input required."
+              tier="PRO ONLY"
+              requestCode={VALUEBETS_GET_REQUEST}
+              responseCode={VALUEBETS_GET_RESPONSE}
+              endpointKey="value-bets-get"
+            />
+            <EndpointCard
+              method="POST"
+              path="/v1/{sport}/value-bets"
+              description="POST your bookmaker's decimal odds to get value-bet edges. We compare our projected probabilities against the implied odds you supply and surface markets where the model has an edge."
+              tier="PRO ONLY"
+              note="Bring your own odds — POST decimal odds per game to unlock edge calculations against the market."
+              requestCode={VALUEBETS_POST_REQUEST}
+              responseCode={VALUEBETS_RESPONSE}
+              endpointKey="value-bets-post"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/player-props"
+              description="Validated OVER/UNDER player prop projections per player, per game — with confidence scores, recent-form context, and rationale for targeted markets."
+              tier="PRO ONLY"
+              requestCode={PLAYERPROPS_REQUEST}
+              responseCode={PLAYERPROPS_RESPONSE}
+              endpointKey="player-props"
             />
           </div>
         </section>
