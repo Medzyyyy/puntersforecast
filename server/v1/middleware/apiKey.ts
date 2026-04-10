@@ -177,7 +177,7 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
   req.apiTier = record.tier;
 
   const endpoint = req.path.split('/').filter(Boolean).slice(1).join('/') || 'unknown';
-  const sportSlug = (req as any).params?.sport || 'unknown';
+  const sportSlug = req.params['sport'] ?? 'unknown';
   trackUsage(record, endpoint, sportSlug);
 
   next();

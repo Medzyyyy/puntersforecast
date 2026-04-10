@@ -60,7 +60,14 @@ export interface ValueBetResult {
   edge: number;
   confidence: 'HIGH' | 'MEDIUM' | 'LOW';
   commence_time: string;
-  odds_source: 'model_only';
+  odds_source: 'model_only' | 'external';
+}
+
+export interface ExternalOdds {
+  home_team: string;
+  away_team: string;
+  home_decimal_odds: number;
+  away_decimal_odds: number;
 }
 
 export interface HistoricalResult {
@@ -130,6 +137,7 @@ async function probabilitiesViaSpread(
       matchId: spreadPredictions.matchId,
       predictedHomeScore: spreadPredictions.predictedHomeScore,
       predictedAwayScore: spreadPredictions.predictedAwayScore,
+      modelVersion: spreadPredictions.modelVersion,
       createdAt: spreadPredictions.createdAt,
     })
     .from(spreadPredictions)
@@ -149,6 +157,7 @@ async function probabilitiesViaSpread(
 
     const margin = (spread.predictedHomeScore ?? 0) - (spread.predictedAwayScore ?? 0);
     const homeProb = round3(1 / (1 + Math.exp(-margin / sport.scoreScale)));
+    const rowVersion = spread.modelVersion ?? MODEL_VERSION;
 
     results.push({
       matchId: game.matchId,
@@ -157,7 +166,7 @@ async function probabilitiesViaSpread(
       away_team: game.awayTeam,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
-      model_source: `spread_prediction_${MODEL_VERSION}`,
+      model_source: `spread_prediction_v${rowVersion}`,
       generated_at: spread.createdAt instanceof Date
         ? spread.createdAt.toISOString()
         : String(spread.createdAt),
@@ -356,74 +365,131 @@ export async function getModelProbabilities(
 }
 
 export async function getValueBets(
-  sport: SportConfig
+  sport: SportConfig,
+  externalOdds?: ExternalOdds[]
 ): Promise<ValueBetResult[] | StaleResponse<ValueBetResult>> {
+  const useExternalOdds = externalOdds && externalOdds.length > 0;
   const cacheKey = `${sport.id}:value-bets`;
 
-  const cached = getCache<ValueBetResult[]>(cacheKey);
-  if (cached) return cached.data;
+  if (!useExternalOdds) {
+    const cached = getCache<ValueBetResult[]>(cacheKey);
+    if (cached) return cached.data;
+  }
 
   let probsResult: ProbabilityResult[] | StaleResponse<ProbabilityResult>;
   try {
     probsResult = await getModelProbabilities(sport);
   } catch (err: unknown) {
     if (err instanceof DataUnavailableError) {
-      const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
-      if (stale) {
-        return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+      if (!useExternalOdds) {
+        const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
+        if (stale) {
+          return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+        }
       }
       throw err;
     }
     logApiError('value-bets', sport.slug, errorMessage(err));
-    const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
-    if (stale) {
-      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    if (!useExternalOdds) {
+      const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
+      if (stale) {
+        return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+      }
     }
     throw new DataUnavailableError();
   }
 
   const probs = Array.isArray(probsResult) ? probsResult : probsResult.data;
   if (probs.length === 0) {
-    setCache(cacheKey, [], CACHE_TTL.VALUE_BETS);
+    if (!useExternalOdds) setCache(cacheKey, [], CACHE_TTL.VALUE_BETS);
     return [];
   }
 
   const results: ValueBetResult[] = [];
 
-  for (const prob of probs) {
-    const homeEdge = round3(prob.home_team_prob - 0.5);
-    const awayEdge = round3(prob.away_team_prob - 0.5);
+  if (useExternalOdds) {
+    const oddsMap = new Map<string, ExternalOdds>();
+    for (const o of externalOdds!) {
+      oddsMap.set(`${o.home_team}|${o.away_team}`, o);
+    }
 
-    if (homeEdge > awayEdge && homeEdge >= 0.04) {
-      results.push({
-        game: prob.game,
-        selection: prob.home_team,
-        model_probability: prob.home_team_prob,
-        implied_probability: null,
-        book_odds: null,
-        edge: homeEdge,
-        confidence: confidenceRating(homeEdge),
-        commence_time: prob.commence_time,
-        odds_source: 'model_only',
-      });
-    } else if (awayEdge > homeEdge && awayEdge >= 0.04) {
-      results.push({
-        game: prob.game,
-        selection: prob.away_team,
-        model_probability: prob.away_team_prob,
-        implied_probability: null,
-        book_odds: null,
-        edge: awayEdge,
-        confidence: confidenceRating(awayEdge),
-        commence_time: prob.commence_time,
-        odds_source: 'model_only',
-      });
+    for (const prob of probs) {
+      const oddsEntry = oddsMap.get(`${prob.home_team}|${prob.away_team}`);
+      if (!oddsEntry) continue;
+
+      const rawHomeImplied = 1 / oddsEntry.home_decimal_odds;
+      const rawAwayImplied = 1 / oddsEntry.away_decimal_odds;
+      const { homeProb: fairHome, awayProb: fairAway } = removeVig(rawHomeImplied, rawAwayImplied);
+
+      const homeEdge = calculateEdge(prob.home_team_prob, fairHome);
+      const awayEdge = calculateEdge(prob.away_team_prob, fairAway);
+
+      if (homeEdge > 0) {
+        results.push({
+          game: prob.game,
+          selection: prob.home_team,
+          model_probability: prob.home_team_prob,
+          implied_probability: round3(fairHome),
+          book_odds: oddsEntry.home_decimal_odds,
+          edge: homeEdge,
+          confidence: confidenceRating(homeEdge),
+          commence_time: prob.commence_time,
+          odds_source: 'external',
+        });
+      }
+      if (awayEdge > 0) {
+        results.push({
+          game: prob.game,
+          selection: prob.away_team,
+          model_probability: prob.away_team_prob,
+          implied_probability: round3(fairAway),
+          book_odds: oddsEntry.away_decimal_odds,
+          edge: awayEdge,
+          confidence: confidenceRating(awayEdge),
+          commence_time: prob.commence_time,
+          odds_source: 'external',
+        });
+      }
+    }
+  } else {
+    for (const prob of probs) {
+      const homeEdge = round3(prob.home_team_prob - 0.5);
+      const awayEdge = round3(prob.away_team_prob - 0.5);
+
+      if (homeEdge > awayEdge && homeEdge >= 0.04) {
+        results.push({
+          game: prob.game,
+          selection: prob.home_team,
+          model_probability: prob.home_team_prob,
+          implied_probability: null,
+          book_odds: null,
+          edge: homeEdge,
+          confidence: confidenceRating(homeEdge),
+          commence_time: prob.commence_time,
+          odds_source: 'model_only',
+        });
+      } else if (awayEdge > homeEdge && awayEdge >= 0.04) {
+        results.push({
+          game: prob.game,
+          selection: prob.away_team,
+          model_probability: prob.away_team_prob,
+          implied_probability: null,
+          book_odds: null,
+          edge: awayEdge,
+          confidence: confidenceRating(awayEdge),
+          commence_time: prob.commence_time,
+          odds_source: 'model_only',
+        });
+      }
     }
   }
 
   results.sort((a, b) => b.edge - a.edge);
 
-  setCache(cacheKey, results, CACHE_TTL.VALUE_BETS);
+  if (!useExternalOdds) {
+    setCache(cacheKey, results, CACHE_TTL.VALUE_BETS);
+  }
+
   return results;
 }
 

@@ -7,6 +7,7 @@ import {
   getHistoricalResults,
   getSportHealthStats,
   DataUnavailableError,
+  ExternalOdds,
 } from '../services/sportsApiService';
 import { logApiError } from '../utils/errorLog';
 
@@ -87,6 +88,33 @@ router.get('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Sport
   const sport = req.sport!;
   try {
     const result = await getValueBets(sport);
+    res.json(result);
+  } catch (err: unknown) {
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('value-bets', sport.slug, errorMessage(err));
+    }
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const body: unknown = req.body;
+    if (!Array.isArray(body)) {
+      res.status(400).json({
+        error: 'Request body must be an array of external odds objects',
+        code: 'INVALID_REQUEST',
+        example: [{ home_team: 'Team A', away_team: 'Team B', home_decimal_odds: 1.85, away_decimal_odds: 2.10 }],
+      });
+      return;
+    }
+    const externalOdds = body as ExternalOdds[];
+    const result = await getValueBets(sport, externalOdds);
     res.json(result);
   } catch (err: unknown) {
     if (!(err instanceof DataUnavailableError)) {
