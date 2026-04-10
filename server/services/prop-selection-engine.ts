@@ -23,23 +23,21 @@ import {
  */
 
 const STAT_BONUS: Record<PlayerPropPattern['statType'], number> = {
-  // NBA
-  points:     1.2,
-  rebounds:   1.0,
-  assists:    0.9,
-  threes:     0.8,
-  // Soccer (all leagues)
-  goals:      1.2,
-  shots:      0.7,
-  shotsOnTarget: 0.8,
-  saves:      0.9,
-  // Multi-sport
-  passes:     0.6,
-  tackles:    0.6,
-  // AFL
-  disposals:  1.1,
-  // NHL
-  hockeyPts:  1.2,
+  // NBA / scoring
+  points:    1.2,
+  rebounds:  1.0,
+  assists:   0.9,
+  threes:    0.8,
+  // Soccer + multi-sport scoring
+  goals:     1.2,
+  shots:     0.75,   // shots on target (soccer/NHL/AFL); contact proxy (MLB)
+  // NFL/AFL/NRL volume & defensive
+  passes:    0.6,
+  tackles:   0.6,
+  // AFL primary touch stat
+  disposals: 1.1,
+  // NHL primary scoring stat (goals + assists)
+  hockeyPts: 1.2,
 };
 
 function scoreSignal(s: PlayerPropPattern): number {

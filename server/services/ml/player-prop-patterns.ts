@@ -43,7 +43,7 @@ export type StatType =
   | 'assists'    // NBA ast; Soccer ast; AFL clearances proxy; MLB RBI proxy; NRL try assists
   | 'threes'     // NBA 3PM
   | 'goals'      // Soccer goals; AFL goal kicks; NHL goals; MLB runs (stored as goals); NRL tries
-  | 'shots'      // Soccer shotsOnTarget (Corsi-lite); AFL shots at goal; NHL SOG; MLB hit contact
+  | 'shots'      // Soccer shots on target; AFL shots at goal; NHL shots on goal; MLB contact proxy
   | 'disposals'  // AFL: passes column used as disposals proxy (kicks + handballs)
   | 'hockeyPts'  // NHL: goals + assists per game (real "points" in hockey parlance)
   | 'tackles'    // AFL/NFL/NRL: defensive tackles
