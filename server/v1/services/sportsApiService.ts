@@ -806,10 +806,10 @@ export interface PlayerPropEntry {
   player_name: string;
   market: string;
   line: number;
-  pick: string;
+  pick: 'OVER' | 'UNDER';
   confidence: number;
   recent_avg: number | null;
-  rationale: string;
+  rationale: string | null;
 }
 
 export interface PlayerPropResult {
@@ -883,10 +883,10 @@ export async function getPlayerProps(
       player_name: tip.playerName,
       market: tip.market,
       line: tip.line,
-      pick: tip.pick,
+      pick: tip.pick as 'OVER' | 'UNDER',
       confidence: tip.confidence,
       recent_avg: tip.playerRecentAvg ?? null,
-      rationale: tip.rationale,
+      rationale: tip.rationale ?? null,
     });
     propsByMatch.set(tip.matchId, existing);
   }
