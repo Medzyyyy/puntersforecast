@@ -6,6 +6,7 @@ import {
   getValueBets,
   getHistoricalResults,
   getSportHealthStats,
+  DataUnavailableError,
   ExternalOdds,
 } from '../services/sportsApiService';
 import { logApiError } from '../utils/errorLog';
@@ -68,7 +69,9 @@ router.get('/:sport/probabilities', apiKeyMiddleware, async (req: SportRequest, 
     const result = await getModelProbabilities(sport);
     res.json(result);
   } catch (err: any) {
-    logApiError('probabilities', sport.slug, err?.message ?? 'unknown');
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('probabilities', sport.slug, err?.message ?? 'unknown');
+    }
     res.status(503).json({
       error: 'Data temporarily unavailable',
       code: 'DATA_UNAVAILABLE',
@@ -87,7 +90,9 @@ router.get('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Sport
     const result = await getValueBets(sport, externalOdds);
     res.json(result);
   } catch (err: any) {
-    logApiError('value-bets', sport.slug, err?.message ?? 'unknown');
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('value-bets', sport.slug, err?.message ?? 'unknown');
+    }
     res.status(503).json({
       error: 'Data temporarily unavailable',
       code: 'DATA_UNAVAILABLE',
@@ -104,7 +109,9 @@ router.get('/:sport/historical', apiKeyMiddleware, async (req: SportRequest, res
     const result = await getHistoricalResults(sport, limit);
     res.json(result);
   } catch (err: any) {
-    logApiError('historical', sport.slug, err?.message ?? 'unknown');
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('historical', sport.slug, err?.message ?? 'unknown');
+    }
     res.status(503).json({
       error: 'Data temporarily unavailable',
       code: 'DATA_UNAVAILABLE',

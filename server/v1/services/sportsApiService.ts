@@ -9,6 +9,13 @@ import { logApiError } from '../utils/errorLog';
 
 export const MODEL_VERSION = 'v1.7';
 
+export class DataUnavailableError extends Error {
+  constructor(message = 'Data temporarily unavailable') {
+    super(message);
+    this.name = 'DataUnavailableError';
+  }
+}
+
 function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
@@ -68,14 +75,7 @@ export interface ExternalOdds {
   awayDecimalOdds: number;
 }
 
-type StaleResponse<T> = { data: T[]; stale: true; stale_reason: string; stale_at: string };
-
-function makeStaleResponse<T>(staleEntry: { data: T[]; cachedAt: string } | null, reason: string): StaleResponse<T> {
-  if (staleEntry) {
-    return { data: staleEntry.data, stale: true, stale_reason: reason, stale_at: staleEntry.cachedAt };
-  }
-  return { data: [], stale: true, stale_reason: reason, stale_at: new Date().toISOString() };
-}
+export type StaleResponse<T> = { data: T[]; stale: true; stale_reason: string; stale_at: string };
 
 async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
   const today = getTodayUTC();
@@ -224,14 +224,12 @@ async function computeProbabilitiesForGames(sport: SportConfig, games: GameRow[]
       if (entry) results.push(entry);
     }
   } else if (sport.modelType === 'elo_only') {
-    const today = getTodayUTC();
     const allTeamIds = [...new Set([...games.map(g => g.homeTeamId), ...games.map(g => g.awayTeamId)])];
 
     const eloRows = await db
       .select({
         teamId: teamEloDaily.teamId,
         eloPre: teamEloDaily.eloPre,
-        date: teamEloDaily.date,
       })
       .from(teamEloDaily)
       .where(inArray(teamEloDaily.teamId, allTeamIds))
@@ -278,7 +276,10 @@ export async function getModelProbabilities(
 
   if (STALE_MODE) {
     const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'stale_mode');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
   }
 
   const cached = getCache<ProbabilityResult[]>(cacheKey);
@@ -292,7 +293,10 @@ export async function getModelProbabilities(
   } catch (err: any) {
     logApiError('probabilities', sport.slug, err?.message ?? 'db_error');
     const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'db_error');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
   }
 
   if (games.length === 0) {
@@ -306,7 +310,10 @@ export async function getModelProbabilities(
   } catch (err: any) {
     logApiError('probabilities', sport.slug, err?.message ?? 'query_error');
     const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'db_error');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
   }
 
   setCache(cacheKey, results, CACHE_TTL.PROBABILITIES);
@@ -321,7 +328,10 @@ export async function getValueBets(
 
   if (STALE_MODE) {
     const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'stale_mode');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
   }
 
   if (!externalOdds) {
@@ -333,9 +343,19 @@ export async function getValueBets(
   try {
     probsResult = await getModelProbabilities(sport);
   } catch (err: any) {
+    if (err instanceof DataUnavailableError) {
+      const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
+      if (stale) {
+        return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+      }
+      throw new DataUnavailableError();
+    }
     logApiError('value-bets', sport.slug, err?.message ?? 'db_error');
     const stale = getStaleEntry<ValueBetResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'db_error');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
   }
 
   const probs = Array.isArray(probsResult) ? probsResult : probsResult.data;
@@ -443,7 +463,10 @@ export async function getHistoricalResults(
 
   if (STALE_MODE) {
     const stale = getStaleEntry<HistoricalResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'stale_mode');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
   }
 
   const cached = getCache<HistoricalResult[]>(cacheKey);
@@ -527,7 +550,10 @@ export async function getHistoricalResults(
   } catch (err: any) {
     logApiError('historical', sport.slug, err?.message ?? 'db_error');
     const stale = getStaleEntry<HistoricalResult[]>(cacheKey);
-    return makeStaleResponse(stale, 'db_error');
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
   }
 }
 
