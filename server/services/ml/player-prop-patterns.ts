@@ -101,11 +101,59 @@ interface RawPlayerGameRow {
   matchId: string;
 }
 
-const MIN_SEASON_GAMES = 5;
-const MIN_CONTEXT_GAMES = 3;
-const SIGNIFICANCE_THRESHOLD = 0.12;
+const MIN_SEASON_GAMES = 5;  // used by buildImportanceMap (defensive-stat gate only)
 const B2B_WINDOW_HOURS = 28;
 const NBA_AVG_PTS_ALLOWED = 112;
+
+/**
+ * Per-league pattern recognition thresholds.
+ *
+ * seedThreshold      — minimum per-game average of the PRIMARY stat before a player
+ *                      is even included in pattern analysis. Filters out fringe players.
+ * qualifyThreshold   — minimum per-game average to be considered a "significant" player
+ *                      (used when no importance score from box scores is available).
+ * minSeasonGames     — minimum historical games required before computing a streak/split.
+ * minContextGames    — minimum context games (B2B / home / away) for that pattern to fire.
+ * significanceThresh — minimum |pctChange| for a hot/cold/split signal to be emitted.
+ *                      Higher → fewer, stronger signals (reduces noise in volatile sports).
+ *
+ * Calibration notes:
+ *   NBA:   high signal frequency (82 games), tight significance (0.12)
+ *   Soccer:low-scoring, very tight seed/qualify on goals (0.05/0.15), relax shots threshold
+ *   AFL:   primary = disposals (15-30/game for starters), gates calibrated accordingly
+ *   NHL:   hockey pts ≈ 0.3-1.2/game for scorers; goalie saves handled separately
+ *   NFL:   short season (17 games) — require more context games, tighter significance
+ *   MLB:   162-game season, lower per-game variance → looser significance OK
+ *   NRL:   tries are rare (0.3-0.8/g for regular scorers) → low seed/qualify on goals
+ */
+interface LeaguePatternConfig {
+  seedThreshold: number;
+  qualifyThreshold: number;
+  minSeasonGames: number;
+  minContextGames: number;
+  significanceThresh: number;
+}
+
+const LEAGUE_PATTERN_CONFIG: Record<string, LeaguePatternConfig> = {
+  // Primary = points (scoring)
+  NBA:        { seedThreshold: 5,    qualifyThreshold: 10,   minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.12 },
+  // Primary = goals (scoring, < 10/game)
+  EPL:        { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
+  LA_LIGA:    { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
+  BUNDESLIGA: { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
+  UCL:        { seedThreshold: 0.04, qualifyThreshold: 0.12, minSeasonGames: 4, minContextGames: 3, significanceThresh: 0.20 },
+  MLS:        { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
+  // Primary = disposals (passes column, 10-30/game for key players)
+  AFL:        { seedThreshold: 8,    qualifyThreshold: 15,   minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.15 },
+  // Primary = hockeyPts (goals+assists; 0.3-1.2/game for scorers)
+  NHL:        { seedThreshold: 0.10, qualifyThreshold: 0.35, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.16 },
+  // Primary = points (TD-pts; short 17-game season → higher thresholds)
+  NFL:        { seedThreshold: 3,    qualifyThreshold: 6,    minSeasonGames: 4, minContextGames: 4, significanceThresh: 0.20 },
+  // Primary = goals (runs scored; 162-game season)
+  MLB:        { seedThreshold: 0.10, qualifyThreshold: 0.30, minSeasonGames: 8, minContextGames: 4, significanceThresh: 0.14 },
+  // Primary = points (total scoring; tries=4pts, conversions=2pts)
+  NRL:        { seedThreshold: 3,    qualifyThreshold: 6,    minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.16 },
+};
 
 /**
  * All 11 leagues are registered here. Pattern recognition runs for all of them,
@@ -748,15 +796,18 @@ async function analyzePlayer(
   opponentAllowed: number,
   leagueAvg = NBA_AVG_PTS_ALLOWED,
   statUnit = 'pts',
-  primaryStat: StatType = 'points'
+  primaryStat: StatType = 'points',
+  leaguePatternCfg?: LeaguePatternConfig,
 ): Promise<PlayerPropPattern[]> {
+  const cfg = leaguePatternCfg ?? LEAGUE_PATTERN_CONFIG['NBA']!;
+
   const sorted = [...playerRows].sort((a, b) => b.startTime.getTime() - a.startTime.getTime());
-  if (sorted.length < MIN_SEASON_GAMES) return [];
+  if (sorted.length < cfg.minSeasonGames) return [];
 
   const allValues = sorted.map(r => getStat(r, stat));
   const seasonAvg = avg(allValues);
-  // For soccer goals, even 0.1 avg is meaningful; for NBA we keep min-1 guard
-  if (seasonAvg < (leagueAvg < 10 ? 0.05 : 1)) return [];
+  // Gate: skip players whose primary stat average is too low to be meaningful for this sport
+  if (seasonAvg < cfg.seedThreshold) return [];
 
   const direction: PlayerPropPattern['direction'] = isHomeTeam ? 'helps_home' : 'helps_away';
   const patterns: PlayerPropPattern[] = [];
@@ -770,7 +821,7 @@ async function analyzePlayer(
     const rawTrendPct = pctChange(seasonAvg, last5Avg);
     const scaledTrendPct = rawTrendPct * (stat === primaryStat ? defCtx.scale : 1.0);
 
-    if (Math.abs(scaledTrendPct) >= SIGNIFICANCE_THRESHOLD) {
+    if (Math.abs(scaledTrendPct) >= cfg.significanceThresh) {
       const isHot = scaledTrendPct > 0;
       const patternType: PatternType = isHot ? 'hot' : 'cold';
       const label = isHot
@@ -800,11 +851,11 @@ async function analyzePlayer(
   const btb = detectBackToBackSplit(sorted, stat);
   if (
     isBackToBack &&
-    btb.btbGames >= MIN_CONTEXT_GAMES &&
-    btb.restedGames >= MIN_CONTEXT_GAMES
+    btb.btbGames >= cfg.minContextGames &&
+    btb.restedGames >= cfg.minContextGames
   ) {
     const btbPct = pctChange(btb.restedAvg, btb.btbAvg);
-    if (Math.abs(btbPct) >= SIGNIFICANCE_THRESHOLD) {
+    if (Math.abs(btbPct) >= cfg.significanceThresh) {
       const isBtbDecline = btbPct < 0;
       const patternType: PatternType = isBtbDecline ? 'btb_decline' : 'btb_boost';
       const label = isBtbDecline
@@ -834,7 +885,7 @@ async function analyzePlayer(
   // HOME / AWAY SPLIT
   const homeRowsStat = sorted.filter(r => r.isHome);
   const awayRowsStat = sorted.filter(r => !r.isHome);
-  if (homeRowsStat.length >= MIN_CONTEXT_GAMES && awayRowsStat.length >= MIN_CONTEXT_GAMES) {
+  if (homeRowsStat.length >= cfg.minContextGames && awayRowsStat.length >= cfg.minContextGames) {
     const homeAvg = avg(homeRowsStat.map(r => getStat(r, stat)));
     const awayAvgVal = avg(awayRowsStat.map(r => getStat(r, stat)));
     const splitPct = pctChange(awayAvgVal, homeAvg);
@@ -843,7 +894,7 @@ async function analyzePlayer(
     const contextAvg = isPlayingHome ? homeAvg : awayAvgVal;
     const contextPct = pctChange(seasonAvg, contextAvg);
 
-    if (Math.abs(splitPct) >= 0.18) {
+    if (Math.abs(splitPct) >= cfg.significanceThresh * 1.5) {  // splits need stronger evidence than streaks
       const isHomeBoost = homeAvg > awayAvgVal;
       // Use semantically correct enum based on tonight's context
       const patternType: PatternType = isPlayingHome
@@ -934,13 +985,16 @@ export async function getPlayerPropSignals(
      * 2. Fall back to avg primary-stat >= threshold if no importance record
      * 3. Take top 5 by importance rating (or avg primary stat)
      *
-     * Primary-stat thresholds:
-     *   NBA points  → seed ≥ 5, qualified ≥ 10
-     *   EPL goals   → seed ≥ 0.08/g, qualified ≥ 0.2/g
-     *   EPL shots   → covered under goals importance
+     * Primary-stat thresholds (per-league, calibrated in LEAGUE_PATTERN_CONFIG):
+     *   NBA  points    → seed ≥ 5/g,    qualified ≥ 10/g
+     *   Soccer goals   → seed ≥ 0.05/g, qualified ≥ 0.15/g
+     *   AFL  disposals → seed ≥ 8/g,    qualified ≥ 15/g
+     *   NHL  hockeyPts → seed ≥ 0.10/g, qualified ≥ 0.35/g
+     *   NFL  points    → seed ≥ 3/g,    qualified ≥ 6/g
+     *   MLB  goals     → seed ≥ 0.10/g, qualified ≥ 0.30/g
+     *   NRL  points    → seed ≥ 3/g,    qualified ≥ 6/g
      */
-    const primaryStatSeedThreshold = leagueAvg < 10 ? 0.08 : 5;
-    const primaryStatQualifyThreshold = leagueAvg < 10 ? 0.2 : 10;
+    const patternCfg = LEAGUE_PATTERN_CONFIG[league] ?? LEAGUE_PATTERN_CONFIG['NBA']!;
 
     const getTopPlayers = (
       players: Map<string, RawPlayerGameRow[]>,
@@ -956,7 +1010,7 @@ export async function getPlayerPropSignals(
           }
           return true;
         })
-        .filter(([, rows]) => avg(rows.map(r => getStat(r, primaryStat))) >= primaryStatSeedThreshold)
+        .filter(([, rows]) => avg(rows.map(r => getStat(r, primaryStat))) >= patternCfg.seedThreshold)
         .map(([name, rows]) => {
           const importance = importanceMap.get(name.toLowerCase().trim()) ?? null;
           const avgPrimaryStat = avg(rows.map(r => getStat(r, primaryStat)));
@@ -966,7 +1020,7 @@ export async function getPlayerPropSignals(
       const qualified = withImportance
         .filter(p => {
           if (p.importance !== null) return p.importance >= 6;
-          return p.avgPrimaryStat >= primaryStatQualifyThreshold;
+          return p.avgPrimaryStat >= patternCfg.qualifyThreshold;
         })
         .sort((a, b) => {
           const aScore = a.importance ?? (a.avgPrimaryStat / 2);
@@ -988,7 +1042,7 @@ export async function getPlayerPropSignals(
             return true;
           })
           .map(([name, rows]) => ({ name, avgPrimary: avg(rows.map(r => getStat(r, primaryStat))) }))
-          .filter(p => p.avgPrimary >= primaryStatQualifyThreshold)
+          .filter(p => p.avgPrimary >= patternCfg.qualifyThreshold)
           .sort((a, b) => b.avgPrimary - a.avgPrimary)
           .slice(0, topN)
           .map(p => p.name);
@@ -1020,13 +1074,13 @@ export async function getPlayerPropSignals(
       const results: PlayerPropPattern[] = [];
       for (const playerName of topPlayers) {
         const rows = allPlayers.get(playerName);
-        if (!rows || rows.length < MIN_SEASON_GAMES) continue;
+        if (!rows || rows.length < patternCfg.minSeasonGames) continue;
 
         // Always analyse all league-appropriate stats for the primary player
         for (const stat of leagueStats) {
           const patterns = await analyzePlayer(
             playerName, rows, isHome, isB2b, stat, opponentAllowed,
-            leagueAvg, defStatUnit, primaryStat
+            leagueAvg, defStatUnit, primaryStat, patternCfg
           );
           results.push(...patterns);
         }
@@ -1035,7 +1089,7 @@ export async function getPlayerPropSignals(
         if (league === 'NBA' && !leagueStats.includes('rebounds') && rows.some(r => r.rebounds > 4)) {
           const rebPatterns = await analyzePlayer(
             playerName, rows, isHome, isB2b, 'rebounds', leagueAvg,
-            leagueAvg, 'pts', primaryStat
+            leagueAvg, 'pts', primaryStat, patternCfg
           );
           results.push(...rebPatterns);
         }
@@ -1056,7 +1110,7 @@ export async function getPlayerPropSignals(
      */
     const selectTopPatterns = (patterns: PlayerPropPattern[], maxPerTeam = 3): PlayerPropPattern[] => {
       return patterns
-        .filter(p => Math.abs(p.pctChange) >= SIGNIFICANCE_THRESHOLD && p.isActiveTonight)
+        .filter(p => Math.abs(p.pctChange) >= patternCfg.significanceThresh && p.isActiveTonight)
         .sort((a, b) => {
           const scoreA = Math.abs(a.pctChange) * a.recencyScore;
           const scoreB = Math.abs(b.pctChange) * b.recencyScore;
