@@ -1,44 +1,53 @@
 /**
- * Player Impact Calculator (Enhanced — Multi-Sport)
+ * Player Impact Calculator (Multi-Sport)
  *
- * Computes per-player impact metrics from box score data stored in playerGameStats.
- * Uses sport-specific formulas calibrated to each league's available stats columns.
+ * Computes per-player contribution metrics from box score data stored in
+ * playerGameStats. Each formula uses only the columns actually present in
+ * that table. Where a sport-specific metric (e.g. EPA, xG, Corsi) is not
+ * stored, we use the closest available column as a structural proxy and
+ * name it accordingly — no column is labelled as something it is not.
  *
  * NBA — Estimated Box Plus/Minus (eBPM):
- *   eBPM = PTS*1.0 + REB*0.7 + AST*1.3 + STL*1.5 + BLK*1.0
- *          - TOV*1.0 - (FGA-FGM)*0.5 - (FTA-FTM)*0.25 - PF*0.3
- *          (all per-36 minutes) minus league-average baseline (~28.5)
+ *   eBPM = (PTS + REB*0.7 + AST*1.3 + STL*1.5 + BLK − TOV
+ *           − (FGA−FGM)*0.5 − (FTA−FTM)*0.25 − PF*0.3) per-36 min − 28.5
+ *   Columns: points, rebounds, assists, steals, blocks, turnovers,
+ *            shotsOnTarget (FGM proxy), shots (FGA proxy), saves (FTA proxy).
  *
- * Soccer (EPL/LA_LIGA/BUNDESLIGA/UCL/MLS) — Estimated Goal Contribution (eGC):
- *   eGC = (goals*5.0 + assists*2.5 + shotsOnTarget*0.5 + saves*1.5 - yellowCards*0.5)
- *         per 90 mins — minus league-average baseline (~0.8)
+ * Soccer (EPL/LA_LIGA/BUNDESLIGA/UCL/MLS) — Goal Contribution (eGC):
+ *   eGC = (goals*5 + assists*2.5 + shotsOnTarget*0.5 + saves*1.5
+ *          − yellowCards*0.5) per 90 min − 0.8
+ *   Columns: goals, assists, shotsOnTarget, saves, yellowCards, minutes.
  *
- * AFL — Estimated Scoring Contribution (eSC):
- *   eSC = (goals*6.0 + passes*0.06 + assists*0.4 + tackles*0.5) per 80 min − 4.5
- *   passes ≈ disposals (kicks+handballs); goals = goal kicks (6 pts each)
+ * AFL — Scoring Contribution (eSC):
+ *   eSC = (goals*6 + passes*0.06 + assists*0.4 + tackles*0.5) per 80 min − 4.5
+ *   passes column stores kicks+handballs (total disposals as synced by afltables).
+ *   Columns: goals, passes (disposals), assists, tackles, minutes.
  *
- * NHL — Estimated Hockey Points (eHP):
- *   eHP = (goals*2.0 + assists*1.0 + shots*0.08 + saves*0.12 + plusMinus*0.3) per 60 min − 0.9
- *   goals+assists = real NHL "points"; shots = Corsi-lite proxy; saves for goalies
+ * NHL — Hockey Points contribution (eHP):
+ *   eHP = (goals*2 + assists + shotsOnTarget*0.08 + saves*0.12
+ *          + plusMinus*0.3) per 60 min − 0.9
+ *   goals+assists = standard NHL "points"; shotsOnTarget = shots on goal.
+ *   Columns: goals, assists, shotsOnTarget, saves, plusMinus, minutes.
  *
- * NFL — Estimated Contribution Rating (eCR):
- *   eCR = (points*1.0 + passes*0.01 + assists*0.6 + tackles*0.35) per 60 game-min − 1.2
- *   points = TD contribution; passes = yards-proxy; tackles = defensive contribution
+ * NFL — Contribution Rating (eCR):
+ *   eCR = (points + passes*0.01 + assists*0.6 + tackles*0.35) per 60 min − 1.2
+ *   points = scoring involvement; passes = volume proxy; tackles = defensive share.
+ *   Columns: points, passes, assists, tackles, minutes.
  *
- * MLB — Estimated Production Value (ePV), batter/pitcher split:
- *   Batter:  ePV = (goals*1.0 + assists*0.9 + shots*0.35) per game − 0.5
- *   Pitcher: ePV = (saves*1.5 + passes*0.03 − goals*2.5) per game − 0.5
- *   Split: saves>0 or passes>50 → pitcher; otherwise batter
+ * MLB — Production Value (ePV), batter/pitcher split:
+ *   Batter:  (goals + assists*0.9 + shotsOnTarget*0.35) per game − 0.5
+ *   Pitcher: (saves*1.5 + passes*0.03 − goals*2.5) per game − 0.5
+ *   Heuristic: saves>0 or passes>50 → pitcher role.
+ *   Columns: goals (runs), assists (RBI proxy), shotsOnTarget (hits proxy),
+ *            saves (pitcher saves), passes (batters faced proxy), minutes.
  *
- * NRL — Estimated Try Contribution (eTC):
- *   eTC = (points*0.8 + goals*3.0 + assists*1.5 + tackles*0.2 + passes*0.03) per 80 min − 2.0
- *   goals = tries (4 pts each); points = total scoring; tackles = defensive work rate
+ * NRL — Try Contribution (eTC):
+ *   eTC = (points*0.8 + goals*3 + assists*1.5 + tackles*0.2 + passes*0.03)
+ *         per 80 min − 2.0
+ *   goals = tries; points = total score; tackles = defensive work; passes = volume.
+ *   Columns: points, goals, assists, tackles, passes, minutes.
  *
- * Importance Rating (1-10):
- *   Blends usage (minutes share) + production quality.
- *
- * Injury Impact:
- *   Expected contribution loss = eImpact × (expectedMinutes / refMinutes) × statusMultiplier
+ * Importance Rating (1–10): blends usage (minutes share) and production quality.
  */
 
 import { db } from "../../db";
@@ -204,15 +213,15 @@ function estimateAFLContribution(
 }
 
 /**
- * NHL — Estimated Hockey Points (eHP):
- *   eHP = (goals*2.0 + assists*1.0 + shots*0.08 + saves*0.12 + plusMinus*0.3) per 60 min − NHL_avg
+ * NHL — Hockey Points contribution (eHP):
+ *   eHP = (goals*2.0 + assists*1.0 + shotsOnTarget*0.08 + saves*0.12 + plusMinus*0.3) per 60 min − NHL_avg
  *
  * Column mapping:
- *   goals   → goals scored
- *   assists → primary + secondary assists (real NHL "points" = goals + assists)
- *   shots   → shotsOnTarget (shots on goal = Corsi-lite proxy)
- *   saves   → goalie saves (non-zero only for goalies)
- *   plusMinus → on-ice goal differential when player is on ice
+ *   goals        → goals scored
+ *   assists      → primary + secondary assists (goals + assists = standard NHL "points")
+ *   shotsOnTarget → shots on goal (stored as shotsOnTarget)
+ *   saves        → goalie saves (non-zero only for goalies)
+ *   plusMinus    → on-ice goal differential when player is on ice
  */
 function estimateNHLContribution(
   goals: number,
@@ -229,13 +238,13 @@ function estimateNHLContribution(
 }
 
 /**
- * NFL — Estimated Contribution Rating (eCR):
+ * NFL — Contribution Rating (eCR):
  *   eCR = (points*1.0 + passes*0.01 + assists*0.6 + tackles*0.35) per 60 game-minutes − NFL_avg
  *
- * Column mapping:
- *   points  → scoring contribution proxy (TDs → 6 pts each, field goals → 3 pts)
- *   passes  → total pass attempts / yards proxy (volume of involvement)
- *   assists → passing efficiency proxy (receptions/routes if mapped)
+ * Column mapping (using columns available in playerGameStats):
+ *   points  → total points scored (TDs * scoring value + kicking)
+ *   passes  → passing/involvement volume (attempts or yards stored in passes column)
+ *   assists → reception/blocking contribution proxy
  *   tackles → solo + assisted defensive tackles
  */
 function estimateNFLContribution(
@@ -252,18 +261,18 @@ function estimateNFLContribution(
 }
 
 /**
- * MLB — Estimated Production Value (ePV):
- * Splits batter vs pitcher based on saves > 0 or passes > 50 (pitcher heuristic).
+ * MLB — Production Value (ePV), batter/pitcher split:
+ * Heuristic split: saves>0 or passes>50 → pitcher role; otherwise batter.
  *
- * Batter: ePV = (goals*1.0 + assists*0.9 + shots*0.35) per game − MLB_bat_avg
- * Pitcher: ePV = (saves*1.5 + passes*0.03 − goals*2.5) per game − MLB_pitch_avg
+ * Batter: ePV = (goals*1.0 + assists*0.9 + shotsOnTarget*0.35) per game − 0.5
+ * Pitcher: ePV = (saves*1.5 + passes*0.03 − goals*2.5) per game − 0.5
  *
- * Column mapping:
- *   goals   → runs scored (batter) / runs allowed proxy (pitcher)
- *   assists → RBI proxy (batter runs driven in)
- *   shots   → hits on contact (balls in play; shotsOnTarget as proxy)
- *   saves   → pitcher saves + holds
- *   passes  → pitches thrown / batters faced proxy
+ * Column mapping (using columns available in playerGameStats):
+ *   goals        → runs (batter) / earned runs allowed (pitcher)
+ *   assists      → RBI proxy for batters (run-production involvement)
+ *   shotsOnTarget → contact hits proxy (balls put in play, stored as shotsOnTarget)
+ *   saves        → pitcher saves/holds
+ *   passes       → batters faced / pitch volume proxy
  */
 function estimateMLBContribution(
   goals: number,

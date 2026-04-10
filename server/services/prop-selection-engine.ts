@@ -14,17 +14,32 @@ import {
  * Selection priority (descending):
  *   |pctChange| × recencyScore × statBonus
  *
- * Stat priority bonus:  points 1.2 · rebounds 1.0 · assists 0.9 · threes 0.8
+ * Stat priority bonus reflects predictive importance of each stat type
+ * for betting signal quality. Primary scoring stats score highest; secondary
+ * volume/defensive stats score lower as they are noisier signals.
  *
  * Pick direction: OVER when contextAvg > seasonAvg (pctChange > 0), else UNDER.
  * Line: player's season average rounded to nearest 0.5 (avoids pushes).
  */
 
 const STAT_BONUS: Record<PlayerPropPattern['statType'], number> = {
-  points: 1.2,
-  rebounds: 1.0,
-  assists: 0.9,
-  threes: 0.8,
+  // NBA
+  points:     1.2,
+  rebounds:   1.0,
+  assists:    0.9,
+  threes:     0.8,
+  // Soccer (all leagues)
+  goals:      1.2,
+  shots:      0.7,
+  shotsOnTarget: 0.8,
+  saves:      0.9,
+  // Multi-sport
+  passes:     0.6,
+  tackles:    0.6,
+  // AFL
+  disposals:  1.1,
+  // NHL
+  hockeyPts:  1.2,
 };
 
 function scoreSignal(s: PlayerPropPattern): number {
