@@ -184,6 +184,36 @@ app.use((req, res, next) => {
     }
   }
 
+  // Force-resolve stale LIVE/SCHEDULED matches on every startup.
+  // Any match that started more than 4 hours ago can't still be live — mark it FINAL.
+  // This fixes matches that got stuck as LIVE when the ESPN sync missed them.
+  try {
+    const cutoff = new Date(Date.now() - 4 * 60 * 60 * 1000);
+    const allMatches = await storage.getMatches();
+    const stale = allMatches.filter(m =>
+      (m.status === 'LIVE' || m.status === 'SCHEDULED') &&
+      new Date(m.startTime) < cutoff
+    );
+    if (stale.length > 0) {
+      const { autoGradeMatch } = await import('./sports-api');
+      let graded = 0;
+      for (const match of stale) {
+        await storage.updateMatch(match.id, { status: 'FINAL' });
+        try {
+          const prediction = await storage.getPredictionByMatchId(match.id);
+          const existingGrading = await storage.getGradingByMatchId(match.id);
+          if (prediction && !existingGrading) {
+            await autoGradeMatch(match.id);
+            graded++;
+          }
+        } catch (_) { /* grading failures are non-fatal */ }
+      }
+      console.log(`[STARTUP] Force-resolved ${stale.length} stale match(es) → FINAL${graded > 0 ? `, graded ${graded}` : ''}`);
+    }
+  } catch (error) {
+    console.error("[STARTUP] Error resolving stale matches:", error);
+  }
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
