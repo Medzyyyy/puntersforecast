@@ -436,10 +436,14 @@ export function seedTransferMemories(
     }
   }
 
-  // ── High-value recent departure ──────────────────────────────────────────────
+  // ── High-value recent departure (>€10M within last 60 days) ─────────────────
   if (transfer.recentDepartures && transfer.recentDepartures.length > 0) {
+    const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const bigDepartures = transfer.recentDepartures.filter(
-      d => d.valuationEur !== null && d.valuationEur >= 30_000_000
+      d =>
+        d.valuationEur !== null &&
+        d.valuationEur >= 10_000_000 &&
+        (d.transferDate == null || d.transferDate >= sixtyDaysAgo)
     );
     if (bigDepartures.length > 0) {
       const topDep = bigDepartures.reduce((a, b) =>
@@ -449,16 +453,20 @@ export function seedTransferMemories(
         teamId,
         memoryType: "weakness",
         category: "injuries",
-        insight: `Key player departed: ${topDep.name} (valued at ${m(topDep.valuationEur!)}) left recently — potential quality gap in squad`,
+        insight: `Key player departed: ${topDep.name} (valued at ${m(topDep.valuationEur!)}) left within last 60 days — potential quality gap in squad`,
         context: "Transfermarkt transfer window",
       });
     }
   }
 
-  // ── High-value recent signing ────────────────────────────────────────────────
+  // ── High-value recent signing (>€20M within last 30 days) ───────────────────
   if (transfer.recentSignings && transfer.recentSignings.length > 0) {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const bigSignings = transfer.recentSignings.filter(
-      s => s.valuationEur !== null && s.valuationEur >= 40_000_000
+      s =>
+        s.valuationEur !== null &&
+        s.valuationEur >= 20_000_000 &&
+        (s.transferDate == null || s.transferDate >= thirtyDaysAgo)
     );
     if (bigSignings.length > 0) {
       const topSigning = bigSignings.reduce((a, b) =>
@@ -468,7 +476,7 @@ export function seedTransferMemories(
         teamId,
         memoryType: "strength",
         category: "tactical",
-        insight: `Elite signing: ${topSigning.name} (valued at ${m(topSigning.valuationEur!)}) joined recently — significant squad quality upgrade`,
+        insight: `Elite recent signing: ${topSigning.name} (valued at ${m(topSigning.valuationEur!)}) joined within last 30 days — significant squad quality upgrade`,
         context: "Transfermarkt transfer window",
       });
     }

@@ -479,21 +479,28 @@ export async function refreshTransfermarktContext(): Promise<void> {
           },
         });
 
-      // Seed transfer memories for this team
+      // Seed transfer memories for this team using the canonical storage API
       const { seedTransferMemories } = await import('./team-memory-extraction');
       const memories = seedTransferMemories(team.id, ctx);
       if (memories.length > 0) {
         const { storage } = await import('../storage');
+        const now = new Date();
         for (const mem of memories) {
-          await storage.addTeamMemory({
-            teamId: mem.teamId,
-            memoryType: mem.memoryType,
-            category: mem.category,
-            insight: mem.insight,
-            context: mem.context,
-            confidence: 70,
-            isBackfilled: true,
-          });
+          try {
+            await storage.createTeamPerformanceMemory({
+              teamId: mem.teamId,
+              matchId: null,
+              league: 'EPL',
+              memoryType: mem.memoryType,
+              category: mem.category,
+              insight: mem.insight,
+              context: mem.context,
+              lastSeenAt: now,
+              isBackfilled: true,
+            });
+          } catch {
+            // Memory insert is best-effort; duplicate memories are acceptable
+          }
         }
       }
 

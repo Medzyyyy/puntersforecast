@@ -1141,7 +1141,7 @@ export interface TradingSignal {
   //   (b) a single player departure valued >= €15M within the last 45 days.
   transfer_context?: {
     type: 'transfer_context';
-    direction: 'HOME' | 'AWAY';       // which team holds the transfer edge
+    direction: 'home' | 'away';        // which team holds the transfer edge
     detail: string;                    // human-readable summary of the edge
     squad_value_ratio: number | null;  // (home - away) / max(home, away), [-1..+1]
     home_disruption_score: number | null;
@@ -1306,8 +1306,8 @@ export async function getTradingSignals(
           // Apply threshold gate: only emit when the signal is meaningful
           const aboveValueThreshold = squadValueRatio !== null && Math.abs(squadValueRatio) > 0.40;
           if (aboveValueThreshold || highValueDeparture) {
-            const direction: 'HOME' | 'AWAY' = (squadValueRatio ?? 0) >= 0 ? 'HOME' : 'AWAY';
-            const edgeTeam = direction === 'HOME' ? prob.home_team : prob.away_team;
+            const direction: 'home' | 'away' = (squadValueRatio ?? 0) >= 0 ? 'home' : 'away';
+            const edgeTeam = direction === 'home' ? prob.home_team : prob.away_team;
             let detail: string;
             if (aboveValueThreshold && highValueDeparture) {
               detail = `${edgeTeam} holds squad value edge (${((squadValueRatio ?? 0) * 100).toFixed(0)}% ratio); high-value departure detected in last 45 days`;
