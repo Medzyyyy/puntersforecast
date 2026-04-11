@@ -170,21 +170,35 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
       }
     }
 
-    // Cache ALL submitted odds; prefer matchId key when resolvable
+    // Cache ALL submitted odds; prefer matchId key when resolvable.
+    // Reconcile: first call may store under teamKey (no edge → no matchId);
+    // second call may resolve matchId → check both keys and migrate.
     const movementByMatchId = new Map<string, ReturnType<typeof detectMovement>>();
     for (const game of externalOdds) {
       const teamKey = `${game.home_team}|${game.away_team}`;
-      const matchId = teamKeyToMatchId.get(teamKey) ?? teamKey;
-      const cacheKey = `${sport.id}|${matchId}`;
-      const previous = lineMovementCache.get(cacheKey);
+      const matchId = teamKeyToMatchId.get(teamKey);
+      const primaryCacheKey = `${sport.id}|${matchId ?? teamKey}`;
+      const fallbackCacheKey = matchId ? `${sport.id}|${teamKey}` : null;
+
+      // Check primary key first; fall back to teamKey (migrates legacy entries)
+      const previous =
+        lineMovementCache.get(primaryCacheKey) ??
+        (fallbackCacheKey ? lineMovementCache.get(fallbackCacheKey) : undefined);
+
       if (previous) {
-        movementByMatchId.set(matchId, detectMovement(game, previous));
+        const movement = detectMovement(game, previous);
+        if (matchId) movementByMatchId.set(matchId, movement);
       }
-      lineMovementCache.set(cacheKey, {
+
+      // Always write under primary key; delete stale fallback key if it existed
+      lineMovementCache.set(primaryCacheKey, {
         home_odds: game.home_decimal_odds,
         away_odds: game.away_decimal_odds,
         recorded_at: now,
       });
+      if (fallbackCacheKey && lineMovementCache.has(fallbackCacheKey)) {
+        lineMovementCache.delete(fallbackCacheKey);
+      }
     }
 
     // Attach movement to each bet using matchId (exact, no string-includes)
