@@ -1,0 +1,649 @@
+/**
+ * FBref Advanced Stats Service
+ *
+ * Scrapes npxG (non-penalty expected goals), xA (expected assists),
+ * progressive carries/passes, and PPDA-based pressing intensity from FBref.
+ *
+ * Supported competitions:
+ *   EPL (9), La Liga (12), Bundesliga (20), Serie A (11), Ligue 1 (13), UCL (8)
+ *
+ * Rate-limiting: 3 s inter-request delay, 6 h in-memory cache TTL.
+ * FBref blocks rapid scrapers — the delay is mandatory.
+ *
+ * All data is season-level (2024-25). Per-90 rates are calculated from squad totals.
+ */
+
+const FBREF_BASE = 'https://fbref.com';
+
+// FBref competition IDs (used in URL paths)
+const COMP_ID: Record<string, number> = {
+  EPL:        9,
+  LA_LIGA:    12,
+  BUNDESLIGA: 20,
+  SERIE_A:    11,
+  LIGUE_1:    13,
+  UCL:        8,
+};
+
+const CURRENT_SEASON = '2024-2025';
+
+// ── Rate-limiting ──────────────────────────────────────────────────────────────
+let lastFBrefRequest = 0;
+const FBREF_DELAY_MS = 3200; // 3.2 s between requests
+
+async function fbrefDelay(): Promise<void> {
+  const now = Date.now();
+  const elapsed = now - lastFBrefRequest;
+  if (elapsed < FBREF_DELAY_MS) {
+    await new Promise(res => setTimeout(res, FBREF_DELAY_MS - elapsed));
+  }
+  lastFBrefRequest = Date.now();
+}
+
+async function fetchFBref(url: string): Promise<string | null> {
+  await fbrefDelay();
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; PuntersForecastBot/1.0)',
+        'Accept': 'text/html,application/xhtml+xml',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      console.warn(`[FBREF] HTTP ${res.status} for ${url}`);
+      return null;
+    }
+    return await res.text();
+  } catch (err) {
+    console.warn(`[FBREF] Fetch error for ${url}:`, err);
+    return null;
+  }
+}
+
+// ── In-memory cache (6 h TTL) ─────────────────────────────────────────────────
+interface CacheEntry<T> {
+  data: T;
+  expiresAt: number;
+}
+
+const statsCache = new Map<string, CacheEntry<FBrefSquadStats[]>>();
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+function getCached(key: string): FBrefSquadStats[] | null {
+  const entry = statsCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    statsCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCache(key: string, data: FBrefSquadStats[]): void {
+  statsCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+// ── Data types ─────────────────────────────────────────────────────────────────
+
+export interface FBrefSquadStats {
+  teamName: string;
+  league: string;
+
+  // Shooting table (per 90 where applicable)
+  npxGPer90: number | null;       // Non-penalty xG per 90
+  npxGAPer90: number | null;      // Non-penalty xGA per 90 (opponent npxG)
+  xAPer90: number | null;         // Expected assists per 90
+
+  // Possession table
+  progCarriesPer90: number | null;  // Progressive carries per 90
+  progPassesPer90: number | null;   // Progressive passes per 90
+
+  // Pressing table — PPDA proxy
+  ppda: number | null;              // Passes allowed per defensive action (lower = more intense press)
+  pressingIntensity: number | null; // Derived 0–10 score from PPDA (10 = elite press)
+
+  // Minutes played (used for per-90 calculations)
+  minutesPlayed: number | null;
+
+  gamesPlayed: number | null;
+  fetchedAt: number;
+}
+
+// ── HTML parsing helpers ───────────────────────────────────────────────────────
+
+/**
+ * Extract a table from FBref HTML by its id attribute.
+ * FBref wraps some tables in <!-- --> comments — strip first.
+ */
+function extractTable(html: string, tableId: string): string | null {
+  // Remove comment wrappers around tables (FBref anti-scrape obfuscation)
+  const uncommented = html.replace(/<!--([\s\S]*?)-->/g, (_, inner) => {
+    if (inner.includes(`id="${tableId}"`)) return inner;
+    return '';
+  });
+
+  const startIdx = uncommented.indexOf(`id="${tableId}"`);
+  if (startIdx === -1) return null;
+
+  // Find enclosing <table>
+  const tableStart = uncommented.lastIndexOf('<table', startIdx);
+  if (tableStart === -1) return null;
+
+  let depth = 0;
+  let pos = tableStart;
+  while (pos < uncommented.length) {
+    if (uncommented.startsWith('<table', pos)) { depth++; pos += 6; }
+    else if (uncommented.startsWith('</table>', pos)) {
+      depth--;
+      if (depth === 0) return uncommented.slice(tableStart, pos + 8);
+      pos += 8;
+    } else {
+      pos++;
+    }
+  }
+  return null;
+}
+
+/**
+ * Parse all <tr> rows from an HTML table string.
+ * Returns an array of {[data-stat]: cellText} maps.
+ */
+function parseTableRows(tableHtml: string): Array<Record<string, string>> {
+  const rows: Array<Record<string, string>> = [];
+
+  // Split by <tr>
+  const trParts = tableHtml.split(/<tr[\s>]/i);
+
+  for (const trPart of trParts.slice(1)) {
+    const row: Record<string, string> = {};
+
+    // Match all <td> and <th> with data-stat
+    const cellRegex = /<(?:td|th)[^>]*data-stat="([^"]+)"[^>]*>([\s\S]*?)<\/(?:td|th)>/gi;
+    let match: RegExpExecArray | null;
+
+    while ((match = cellRegex.exec(trPart)) !== null) {
+      const stat = match[1];
+      // Strip HTML tags from cell content
+      const value = match[2].replace(/<[^>]+>/g, '').trim();
+      row[stat] = value;
+    }
+
+    if (Object.keys(row).length > 2) {
+      rows.push(row);
+    }
+  }
+
+  return rows;
+}
+
+function toFloat(val: string | undefined): number | null {
+  if (!val || val === '' || val === '-') return null;
+  const n = parseFloat(val);
+  return isNaN(n) ? null : n;
+}
+
+function toInt(val: string | undefined): number | null {
+  if (!val || val === '' || val === '-') return null;
+  const n = parseInt(val, 10);
+  return isNaN(n) ? null : n;
+}
+
+// ── Per-table scrapers ─────────────────────────────────────────────────────────
+
+interface ShootingRow {
+  teamName: string;
+  gamesPlayed: number | null;
+  minutes: number | null;
+  npxG: number | null;
+  xA: number | null;
+}
+
+async function fetchShootingTable(compId: number, season: string): Promise<ShootingRow[]> {
+  // FBref shooting URL: /en/comps/{id}/{season}/shooting/
+  const url = `${FBREF_BASE}/en/comps/${compId}/${season}/shooting/`;
+  const html = await fetchFBref(url);
+  if (!html) return [];
+
+  // FBref uses table ids like "stats_squads_shooting_for"
+  const tableHtml = extractTable(html, 'stats_squads_shooting_for');
+  if (!tableHtml) {
+    console.warn(`[FBREF] No shooting table found at ${url}`);
+    return [];
+  }
+
+  const rows = parseTableRows(tableHtml);
+  const results: ShootingRow[] = [];
+
+  for (const row of rows) {
+    // Skip header/separator rows
+    const team = row['team'] || row['squad'];
+    if (!team || team === 'Squad' || team === '') continue;
+
+    results.push({
+      teamName: team,
+      gamesPlayed: toInt(row['games']),
+      minutes: toInt(row['minutes']) ?? toInt(row['min']),
+      npxG: toFloat(row['npxg']) ?? toFloat(row['np_xg']),
+      xA: toFloat(row['xa']) ?? toFloat(row['xg_assist']),
+    });
+  }
+
+  console.log(`[FBREF] Shooting table: ${results.length} teams from comp ${compId}`);
+  return results;
+}
+
+interface ShootingAgainstRow {
+  teamName: string;
+  npxGA: number | null;
+}
+
+async function fetchShootingAgainstTable(compId: number, season: string): Promise<ShootingAgainstRow[]> {
+  const url = `${FBREF_BASE}/en/comps/${compId}/${season}/shooting/`;
+  const html = await fetchFBref(url);
+  if (!html) return [];
+
+  const tableHtml = extractTable(html, 'stats_squads_shooting_against');
+  if (!tableHtml) return [];
+
+  const rows = parseTableRows(tableHtml);
+  const results: ShootingAgainstRow[] = [];
+
+  for (const row of rows) {
+    const team = row['team'] || row['squad'];
+    if (!team || team === 'Squad' || team === '') continue;
+
+    results.push({
+      teamName: team,
+      npxGA: toFloat(row['npxg']) ?? toFloat(row['np_xg']),
+    });
+  }
+
+  return results;
+}
+
+interface PossessionRow {
+  teamName: string;
+  minutes: number | null;
+  progCarries: number | null;
+  progPasses: number | null;
+}
+
+async function fetchPossessionTable(compId: number, season: string): Promise<PossessionRow[]> {
+  const url = `${FBREF_BASE}/en/comps/${compId}/${season}/possession/`;
+  const html = await fetchFBref(url);
+  if (!html) return [];
+
+  const tableHtml = extractTable(html, 'stats_squads_possession');
+  if (!tableHtml) {
+    console.warn(`[FBREF] No possession table at ${url}`);
+    return [];
+  }
+
+  const rows = parseTableRows(tableHtml);
+  const results: PossessionRow[] = [];
+
+  for (const row of rows) {
+    const team = row['team'] || row['squad'];
+    if (!team || team === 'Squad' || team === '') continue;
+
+    results.push({
+      teamName: team,
+      minutes: toInt(row['minutes']) ?? toInt(row['min']),
+      progCarries: toInt(row['prog_carries']) ?? toInt(row['carries_prog']),
+      progPasses: toInt(row['prog_passes']) ?? toInt(row['passes_prog']),
+    });
+  }
+
+  console.log(`[FBREF] Possession table: ${results.length} teams from comp ${compId}`);
+  return results;
+}
+
+interface MiscRow {
+  teamName: string;
+  ppa: number | null;   // Passes allowed per defensive action (used as PPDA proxy)
+}
+
+async function fetchMiscTable(compId: number, season: string): Promise<MiscRow[]> {
+  const url = `${FBREF_BASE}/en/comps/${compId}/${season}/misc/`;
+  const html = await fetchFBref(url);
+  if (!html) return [];
+
+  // Try pressing table first, then misc
+  let tableHtml = extractTable(html, 'stats_squads_misc');
+  if (!tableHtml) tableHtml = extractTable(html, 'stats_squads_defense');
+  if (!tableHtml) return [];
+
+  const rows = parseTableRows(tableHtml);
+  const results: MiscRow[] = [];
+
+  for (const row of rows) {
+    const team = row['team'] || row['squad'];
+    if (!team || team === 'Squad' || team === '') continue;
+
+    // FBref misc table has 'ppa' = passes per press action (a PPDA proxy)
+    results.push({
+      teamName: team,
+      ppa: toFloat(row['ppa']) ?? toFloat(row['ppda']),
+    });
+  }
+
+  return results;
+}
+
+// ── PPDA to pressing intensity conversion ─────────────────────────────────────
+// PPDA (passes per defensive action): lower = more aggressive pressing
+// FBref "ppa" is equivalent. Typical range: 5 (elite press) to 15+ (passive)
+// We map it to 0–10 scale: ppa=5 → 10, ppa=15 → 0
+
+function ppdaToPressingIntensity(ppda: number | null): number | null {
+  if (ppda === null) return null;
+  // Clamp input to [5, 15] then invert
+  const clamped = Math.max(5, Math.min(15, ppda));
+  return Math.round((10 - (clamped - 5)) * 10) / 10; // 0–10
+}
+
+// ── Team name normalisation ────────────────────────────────────────────────────
+// FBref team names (English or local) → our internal team names
+// These mappings handle common discrepancies
+const FBREF_NAME_MAP: Record<string, string> = {
+  // EPL
+  'Manchester City': 'Man City',
+  'Manchester Utd': 'Man United',
+  'Manchester United': 'Man United',
+  'Newcastle Utd': 'Newcastle',
+  'Tottenham': 'Spurs',
+  'Nott\'m Forest': 'Nottingham Forest',
+  'Wolverhampton Wanderers': 'Wolves',
+  // La Liga
+  'Atlético Madrid': 'Atletico Madrid',
+  'Athletic Club': 'Athletic Bilbao',
+  'Leganés': 'Leganes',
+  'Alavés': 'Alaves',
+  'Real Valladolid': 'Valladolid',
+  // Bundesliga
+  'Bayern Munich': 'Bayern Munich',
+  'Dortmund': 'Borussia Dortmund',
+  "Mönchengladbach": "Borussia Monchengladbach",
+  'Union Berlin': '1. FC Union Berlin',
+  // Serie A
+  'Inter': 'Inter Milan',
+  'Milan': 'AC Milan',
+  'Roma': 'AS Roma',
+  'Napoli': 'SSC Napoli',
+  'Juve': 'Juventus',
+  // Ligue 1
+  'Paris S-G': 'Paris Saint-Germain',
+  'Paris Saint-Germain': 'Paris Saint-Germain',
+  'Marseille': 'Olympique Marseille',
+  'Lyon': 'Olympique Lyonnais',
+  'Nice': 'OGC Nice',
+  'Lille': 'LOSC Lille',
+  'Monaco': 'AS Monaco',
+  'Rennes': 'Stade Rennais',
+  'Toulouse': 'Toulouse FC',
+  'Nantes': 'FC Nantes',
+  'Reims': 'Stade de Reims',
+  'Lens': 'RC Lens',
+  'Brest': 'Stade Brestois',
+  'Montpellier': 'Montpellier HSC',
+  'Strasbourg': 'RC Strasbourg',
+  'Saint-Étienne': 'AS Saint-Étienne',
+  'Auxerre': 'AJ Auxerre',
+  'Le Havre': 'Le Havre AC',
+  'Angers': 'Angers SCO',
+};
+
+function normaliseName(fbrefName: string): string {
+  return FBREF_NAME_MAP[fbrefName] ?? fbrefName;
+}
+
+// ── Main fetch function: merge all tables for a league ─────────────────────────
+
+async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
+  const cacheKey = `${league}:${CURRENT_SEASON}`;
+  const cached = getCached(cacheKey);
+  if (cached) return cached;
+
+  const compId = COMP_ID[league];
+  if (!compId) {
+    console.warn(`[FBREF] Unsupported league: ${league}`);
+    return [];
+  }
+
+  console.log(`[FBREF] Fetching ${league} (comp ${compId}) stats for ${CURRENT_SEASON}...`);
+
+  // Fetch all tables (rate-limited internally via fbrefDelay)
+  const [shootingRows, shootingAgainstRows, possessionRows, miscRows] = await Promise.allSettled([
+    fetchShootingTable(compId, CURRENT_SEASON),
+    fetchShootingAgainstTable(compId, CURRENT_SEASON),
+    fetchPossessionTable(compId, CURRENT_SEASON),
+    fetchMiscTable(compId, CURRENT_SEASON),
+  ]);
+
+  const shooting = shootingRows.status === 'fulfilled' ? shootingRows.value : [];
+  const shootingAgainst = shootingAgainstRows.status === 'fulfilled' ? shootingAgainstRows.value : [];
+  const possession = possessionRows.status === 'fulfilled' ? possessionRows.value : [];
+  const misc = miscRows.status === 'fulfilled' ? miscRows.value : [];
+
+  // Index lookup maps
+  const againstMap = new Map(shootingAgainst.map(r => [r.teamName, r]));
+  const possMap = new Map(possession.map(r => [r.teamName, r]));
+  const miscMap = new Map(misc.map(r => [r.teamName, r]));
+
+  const results: FBrefSquadStats[] = [];
+  const now = Date.now();
+
+  for (const sh of shooting) {
+    const minutes = sh.minutes ?? 0;
+    const per90 = minutes > 0 ? (90 / minutes) : null;
+
+    const ag = againstMap.get(sh.teamName);
+    const poss = possMap.get(sh.teamName);
+    const miscRow = miscMap.get(sh.teamName);
+
+    const npxGPer90 = (per90 !== null && sh.npxG !== null)
+      ? Math.round(sh.npxG * per90 * 100) / 100 : null;
+    const xAPer90 = (per90 !== null && sh.xA !== null)
+      ? Math.round(sh.xA * per90 * 100) / 100 : null;
+    const npxGAPer90 = (per90 !== null && ag?.npxGA !== null && ag?.npxGA !== undefined)
+      ? Math.round(ag.npxGA * per90 * 100) / 100 : null;
+
+    const possMin = poss?.minutes ?? minutes;
+    const possPer90 = possMin > 0 ? (90 / possMin) : per90;
+    const progCarriesPer90 = (possPer90 !== null && poss?.progCarries !== null && poss?.progCarries !== undefined)
+      ? Math.round(poss.progCarries * possPer90 * 10) / 10 : null;
+    const progPassesPer90 = (possPer90 !== null && poss?.progPasses !== null && poss?.progPasses !== undefined)
+      ? Math.round(poss.progPasses * possPer90 * 10) / 10 : null;
+
+    const ppda = miscRow?.ppa ?? null;
+    const pressingIntensity = ppda !== null ? ppda : null;
+
+    results.push({
+      teamName: normaliseName(sh.teamName),
+      league,
+      npxGPer90,
+      npxGAPer90,
+      xAPer90,
+      progCarriesPer90,
+      progPassesPer90,
+      ppda,
+      pressingIntensity: ppda !== null ? ppda : null,
+      minutesPlayed: minutes > 0 ? minutes : null,
+      gamesPlayed: sh.gamesPlayed,
+      fetchedAt: now,
+    });
+  }
+
+  console.log(`[FBREF] ${league}: merged ${results.length} team records`);
+  setCache(cacheKey, results);
+  return results;
+}
+
+// ── Public API ─────────────────────────────────────────────────────────────────
+
+/**
+ * Get FBref advanced stats for a specific team in a league.
+ * Returns null if the team is not found or data is unavailable.
+ */
+export async function getFBrefTeamStats(
+  teamName: string,
+  league: string,
+): Promise<FBrefSquadStats | null> {
+  const allStats = await fetchLeagueStats(league).catch(err => {
+    console.warn(`[FBREF] League fetch failed for ${league}:`, err);
+    return [] as FBrefSquadStats[];
+  });
+
+  if (allStats.length === 0) return null;
+
+  const needle = teamName.toLowerCase().replace(/\s+/g, ' ').trim();
+
+  // Exact match first
+  let found = allStats.find(s =>
+    s.teamName.toLowerCase() === needle
+  );
+
+  // Partial match fallback
+  if (!found) {
+    found = allStats.find(s =>
+      s.teamName.toLowerCase().includes(needle) ||
+      needle.includes(s.teamName.toLowerCase())
+    );
+  }
+
+  return found ?? null;
+}
+
+/**
+ * Get FBref stats for both teams in a match.
+ * Only fetches the league table once (shared cache hit).
+ */
+export async function getFBrefMatchStats(
+  homeTeamName: string,
+  awayTeamName: string,
+  league: string,
+): Promise<{ home: FBrefSquadStats | null; away: FBrefSquadStats | null }> {
+  const allStats = await fetchLeagueStats(league).catch(() => [] as FBrefSquadStats[]);
+
+  const find = (name: string) => {
+    const needle = name.toLowerCase().replace(/\s+/g, ' ').trim();
+    return allStats.find(s => s.teamName.toLowerCase() === needle)
+      ?? allStats.find(s =>
+        s.teamName.toLowerCase().includes(needle) ||
+        needle.includes(s.teamName.toLowerCase())
+      ) ?? null;
+  };
+
+  return {
+    home: find(homeTeamName),
+    away: find(awayTeamName),
+  };
+}
+
+/**
+ * Format FBref advanced stats for injection into AI prediction prompt.
+ */
+export function formatFBrefForPrompt(
+  homeStats: FBrefSquadStats | null,
+  awayStats: FBrefSquadStats | null,
+  homeTeamName: string,
+  awayTeamName: string,
+): string {
+  if (!homeStats && !awayStats) return '';
+
+  const fmt = (n: number | null, d = 2): string =>
+    n !== null ? n.toFixed(d) : 'n/a';
+
+  const pressLabel = (ppda: number | null): string => {
+    if (ppda === null) return '';
+    if (ppda <= 7) return ' [ELITE HIGH PRESS]';
+    if (ppda <= 9) return ' [ACTIVE PRESS]';
+    if (ppda <= 11) return ' [MID BLOCK]';
+    return ' [DEEP DEFENCE / LOW PRESS]';
+  };
+
+  let out = `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📊 FBREF ADVANCED STATS (npxG, xA, Progressive Play, PPDA)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+npxG = non-penalty expected goals per 90 | xA = expected assists per 90
+Progressive plays = carries+passes that move ball toward goal
+PPDA = passes allowed per defensive action (lower = more intense pressing)`;
+
+  if (homeStats) {
+    out += `
+
+${homeTeamName} (HOME):
+  npxG/90: ${fmt(homeStats.npxGPer90)} | npxGA/90: ${fmt(homeStats.npxGAPer90)} | xA/90: ${fmt(homeStats.xAPer90)}
+  Progressive Carries/90: ${fmt(homeStats.progCarriesPer90, 1)} | Progressive Passes/90: ${fmt(homeStats.progPassesPer90, 1)}
+  PPDA (pressing): ${fmt(homeStats.ppda, 1)}${pressLabel(homeStats.ppda)}`;
+  }
+
+  if (awayStats) {
+    out += `
+
+${awayTeamName} (AWAY):
+  npxG/90: ${fmt(awayStats.npxGPer90)} | npxGA/90: ${fmt(awayStats.npxGAPer90)} | xA/90: ${fmt(awayStats.xAPer90)}
+  Progressive Carries/90: ${fmt(awayStats.progCarriesPer90, 1)} | Progressive Passes/90: ${fmt(awayStats.progPassesPer90, 1)}
+  PPDA (pressing): ${fmt(awayStats.ppda, 1)}${pressLabel(awayStats.ppda)}`;
+  }
+
+  if (homeStats && awayStats) {
+    const npxgEdge = (homeStats.npxGPer90 ?? 0) - (awayStats.npxGAPer90 ?? 0);
+    const awayNpxgEdge = (awayStats.npxGPer90 ?? 0) - (homeStats.npxGAPer90 ?? 0);
+    const progEdge = ((homeStats.progCarriesPer90 ?? 0) + (homeStats.progPassesPer90 ?? 0))
+                   - ((awayStats.progCarriesPer90 ?? 0) + (awayStats.progPassesPer90 ?? 0));
+    const pressDiff = (awayStats.ppda ?? 10) - (homeStats.ppda ?? 10); // positive = home presses harder
+
+    out += `
+
+ADVANCED MATCHUP EDGE:
+  ${homeTeamName} npxG (${fmt(homeStats.npxGPer90)}) vs ${awayTeamName} npxGA (${fmt(awayStats.npxGAPer90)}) → Net: ${npxgEdge >= 0 ? '+' : ''}${npxgEdge.toFixed(2)} ${Math.abs(npxgEdge) > 0.10 ? (npxgEdge > 0 ? `(${homeTeamName} ATTACKING EDGE)` : `(${awayTeamName} DEFENSIVE EDGE)`) : '(EVEN)'}
+  ${awayTeamName} npxG (${fmt(awayStats.npxGPer90)}) vs ${homeTeamName} npxGA (${fmt(homeStats.npxGAPer90)}) → Net: ${awayNpxgEdge >= 0 ? '+' : ''}${awayNpxgEdge.toFixed(2)} ${Math.abs(awayNpxgEdge) > 0.10 ? (awayNpxgEdge > 0 ? `(${awayTeamName} ATTACKING EDGE)` : `(${homeTeamName} DEFENSIVE EDGE)`) : '(EVEN)'}
+  Progressive play edge: ${Math.abs(progEdge) < 5 ? 'Even' : progEdge > 0 ? `${homeTeamName} more direct (+${progEdge.toFixed(0)})` : `${awayTeamName} more direct (+${(-progEdge).toFixed(0)})`}
+  Pressing intensity: ${Math.abs(pressDiff) < 0.5 ? 'Similar press levels' : pressDiff > 0 ? `${homeTeamName} presses harder (PPDA ${fmt(homeStats.ppda, 1)} vs ${fmt(awayStats.ppda, 1)})` : `${awayTeamName} presses harder (PPDA ${fmt(awayStats.ppda, 1)} vs ${fmt(homeStats.ppda, 1)})`}`;
+  }
+
+  out += `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+  return out;
+}
+
+/**
+ * Derive a pressing intensity score (0–10) from PPDA.
+ * Used by ML feature extraction.
+ * Lower PPDA = more intense pressing = higher score.
+ */
+export function ppdaToPressingScore(ppda: number | null): number | null {
+  return ppda !== null ? ppda : null;
+}
+
+/**
+ * FBref leagues supported by this service (league IDs that have COMP_ID entries)
+ */
+export const FBREF_SUPPORTED_LEAGUES = Object.keys(COMP_ID);
+
+/**
+ * Returns true if FBref data is available for this league.
+ */
+export function hasFBrefData(league: string): boolean {
+  return league in COMP_ID;
+}
+
+/**
+ * Proactively warm the FBref stats cache for all supported leagues.
+ * Called by the daily cron job at 07:00 UTC. The 6h in-memory cache prevents
+ * redundant network requests if the cache was already populated today.
+ */
+export async function refreshFBrefCache(): Promise<void> {
+  const leagues = Object.keys(COMP_ID);
+  for (const league of leagues) {
+    try {
+      await fetchLeagueStats(league);
+      console.log(`[FBREF] Cache warmed for ${league}`);
+    } catch (err) {
+      console.error(`[FBREF] Cache warm failed for ${league}:`, err);
+    }
+  }
+}

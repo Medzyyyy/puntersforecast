@@ -48,6 +48,12 @@ export const PATTERN_DEFAULT_WEIGHTS = {
   hotPlayerNetEdge: 0.025,
   scoringPatternConf: 0.025,
   overTendency: 0.025,
+  // FBref soccer advanced stats features (Phase 6)
+  // Conservative initial weights; only active for soccer leagues.
+  // npxGDiff has highest weight as it is the most predictive soccer metric.
+  npxGDiff: 0.035,
+  pressingIntensityDiff: 0.025,
+  progressivePlayDiff: 0.020,
 };
 
 /**

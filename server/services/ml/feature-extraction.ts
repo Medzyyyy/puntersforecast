@@ -39,13 +39,19 @@ export interface PredictionFeatures {
   hotPlayerNetEdgeDiff?: number;       // Net hot/cold player edge differential (-1 to +1)
   scoringPatternConfDiff?: number;     // Scoring pattern confidence differential (-100 to +100)
   overTendencyDiff?: number;           // Over/under tendency differential (-100 to +100)
-  
+
+  // FBref soccer advanced stats features (Phase 6 — soccer leagues only)
+  npxGDiff?: number;                   // npxG per 90 differential (home - away) [-2 to +2]
+  pressingIntensityDiff?: number;      // PPDA differential: away PPDA - home PPDA (positive = home presses harder) [-10 to +10]
+  progressivePlayDiff?: number;        // Combined prog carries+passes per 90 differential [-60 to +60]
+
   // Metadata (not used as features, but stored for analysis)
   league: string;
   homeTeamId: string;
   awayTeamId: string;
   hasPlayerStats?: boolean;  // Whether player stats were available
   hasPatternFeatures?: boolean; // Whether pattern features were available
+  hasFBrefFeatures?: boolean;   // Whether FBref soccer advanced stats were available
 }
 
 /**
@@ -196,13 +202,13 @@ export function extractPatternFeatureDiff(
  *   ENHANCED model (useEnhancedFeatures=true, usePatternFeatures=false):
  *     14 features: core + enhanced (only when hasPlayerStats=true; else 6 core)
  *   PATTERN model  (usePatternFeatures=true):
- *     18 features: core + enhanced (zeros if hasPlayerStats=false) + pattern (zeros if hasPatternFeatures=false)
- *     The enhanced block is ALWAYS included (as zeros when unavailable) so the PATTERN
- *     vector length is always exactly 18 and coefficients map to fixed positions.
+ *     21 features: core + enhanced (zeros if unavailable) + pattern (zeros if unavailable) + fbref soccer (zeros if unavailable)
+ *     All blocks are ALWAYS included (as zeros when unavailable) so the PATTERN
+ *     vector length is always exactly 21 and coefficients map to fixed positions.
  *
  * @param features - Raw features
  * @param useEnhancedFeatures - Whether enhanced-only model is active (ignored when usePatternFeatures=true)
- * @param usePatternFeatures - Whether pattern model is active (forces 18-dim vector)
+ * @param usePatternFeatures - Whether pattern model is active (forces 21-dim vector)
  * @returns Normalized feature vector
  */
 export function featuresToVector(
@@ -219,9 +225,9 @@ export function featuresToVector(
     features.homeDiff / 5,         // Normalize: 5 home points = 1.0
   ];
 
-  // PATTERN model: always emit all 18 features (core + enhanced + pattern).
-  // Enhanced and/or pattern blocks use zeros when data is unavailable so the
-  // vector dimension is always deterministic and coefficient positions are stable.
+  // PATTERN model: always emit all 21 features (core + enhanced + pattern + fbref).
+  // All blocks use zeros when data is unavailable so the vector dimension is
+  // always deterministic and coefficient positions are stable.
   if (usePatternFeatures) {
     const enhancedBlock = [
       (features.recentFormDiff || 0) / 15,
@@ -239,7 +245,13 @@ export function featuresToVector(
       (features.scoringPatternConfDiff || 0) / 50,
       (features.overTendencyDiff || 0) / 50,
     ];
-    return [...coreFeatures, ...enhancedBlock, ...patternBlock];
+    // FBref soccer block (zeros for non-soccer leagues)
+    const fbrefBlock = [
+      (features.npxGDiff || 0) / 1.0,              // Normalize: 1.0 npxG diff = 1.0
+      (features.pressingIntensityDiff || 0) / 5.0,  // Normalize: 5 PPDA diff = 1.0
+      (features.progressivePlayDiff || 0) / 30.0,   // Normalize: 30 prog play diff = 1.0
+    ];
+    return [...coreFeatures, ...enhancedBlock, ...patternBlock, ...fbrefBlock];
   }
 
   // ENHANCED model: include enhanced block only when player stats are available.
@@ -294,9 +306,18 @@ export const PATTERN_FEATURE_NAMES = [
   'overTendency',
 ] as const;
 
+// FBref soccer feature names (Phase 6)
+export const FBREF_FEATURE_NAMES = [
+  ...PATTERN_FEATURE_NAMES,
+  'npxGDiff',
+  'pressingIntensityDiff',
+  'progressivePlayDiff',
+] as const;
+
 export type FeatureName = typeof FEATURE_NAMES[number];
 export type EnhancedFeatureName = typeof ENHANCED_FEATURE_NAMES[number];
 export type PatternFeatureName = typeof PATTERN_FEATURE_NAMES[number];
+export type FBrefFeatureName = typeof FBREF_FEATURE_NAMES[number];
 
 /**
  * Extract player-stats-based features for enhanced predictions
@@ -347,6 +368,73 @@ export async function extractPlayerStatsFeatures(
 }
 
 /**
+ * Extract FBref soccer advanced stats features (Phase 6).
+ * Returns zero-filled block for non-soccer leagues.
+ *
+ * @param homeTeamName - Home team name
+ * @param awayTeamName - Away team name
+ * @param league - League identifier
+ * @returns Partial FBref features or empty object
+ */
+export async function extractFBrefFeatures(
+  homeTeamName: string,
+  awayTeamName: string,
+  league: string,
+): Promise<Partial<PredictionFeatures>> {
+  try {
+    const { hasFBrefData, getFBrefMatchStats } = await import('../fbref');
+    if (!hasFBrefData(league)) return {};
+
+    const { home: homeStats, away: awayStats } = await getFBrefMatchStats(
+      homeTeamName,
+      awayTeamName,
+      league,
+    );
+
+    if (!homeStats && !awayStats) return {};
+
+    // npxG differential (home advantage = home npxG/90 - away npxGA/90)
+    const homeNpxG = homeStats?.npxGPer90 ?? null;
+    const awayNpxG = awayStats?.npxGPer90 ?? null;
+    const homeNpxGA = homeStats?.npxGAPer90 ?? null;
+    const awayNpxGA = awayStats?.npxGAPer90 ?? null;
+
+    // Net expected goals edge: how much better is the home team's attack vs the away team's defence
+    const npxGDiff = (homeNpxG !== null || awayNpxGA !== null)
+      ? (homeNpxG ?? 0) - (awayNpxGA ?? 0)
+      : null;
+
+    // Pressing intensity: PPDA differential (away PPDA - home PPDA)
+    // Positive = home team presses harder; raw PPDA lower = more intense
+    const homePPDA = homeStats?.ppda ?? null;
+    const awayPPDA = awayStats?.ppda ?? null;
+    const pressingIntensityDiff = (homePPDA !== null || awayPPDA !== null)
+      ? (awayPPDA ?? 10) - (homePPDA ?? 10)
+      : null;
+
+    // Progressive play differential (home total prog actions/90 - away)
+    const homeProgTotal = (homeStats?.progCarriesPer90 ?? 0) + (homeStats?.progPassesPer90 ?? 0);
+    const awayProgTotal = (awayStats?.progCarriesPer90 ?? 0) + (awayStats?.progPassesPer90 ?? 0);
+    const progressivePlayDiff = (homeStats !== null || awayStats !== null)
+      ? homeProgTotal - awayProgTotal
+      : null;
+
+    const hasData = npxGDiff !== null || pressingIntensityDiff !== null || progressivePlayDiff !== null;
+    if (!hasData) return {};
+
+    return {
+      npxGDiff: npxGDiff ?? undefined,
+      pressingIntensityDiff: pressingIntensityDiff ?? undefined,
+      progressivePlayDiff: progressivePlayDiff ?? undefined,
+      hasFBrefFeatures: true,
+    };
+  } catch (err) {
+    console.warn('[FEATURE-EXTRACTION] FBref features unavailable:', err);
+    return {};
+  }
+}
+
+/**
  * Extract complete features including both core and player-stats-based features
  * 
  * @param homeAnalytics - Home team analytics
@@ -357,6 +445,8 @@ export async function extractPlayerStatsFeatures(
  * @param homePattern - Stored team betting patterns for home team (optional)
  * @param awayPattern - Stored team betting patterns for away team (optional)
  * @param propSignals - Player prop pattern signals (optional)
+ * @param homeTeamName - Home team name (needed for FBref lookup)
+ * @param awayTeamName - Away team name (needed for FBref lookup)
  * @returns Complete prediction features with player stats and pattern features if available
  */
 export async function extractEnhancedFeatures(
@@ -367,7 +457,9 @@ export async function extractEnhancedFeatures(
   awayTeamId: string,
   homePattern?: TeamBettingPatterns | null,
   awayPattern?: TeamBettingPatterns | null,
-  propSignals?: PropSignalsResult | null
+  propSignals?: PropSignalsResult | null,
+  homeTeamName?: string,
+  awayTeamName?: string,
 ): Promise<PredictionFeatures> {
   // Get core features
   const coreFeatures = extractFeatures(homeAnalytics, awayAnalytics, league, homeTeamId, awayTeamId);
@@ -381,11 +473,17 @@ export async function extractEnhancedFeatures(
     awayPattern ?? null,
     propSignals ?? null
   );
+
+  // Extract FBref soccer advanced stats (soccer leagues only)
+  const fbrefFeatures = (homeTeamName && awayTeamName)
+    ? await extractFBrefFeatures(homeTeamName, awayTeamName, league)
+    : {};
   
   // Merge features
   return {
     ...coreFeatures,
     ...(playerStatsFeatures || { hasPlayerStats: false }),
     ...patternFeatures,
+    ...fbrefFeatures,
   };
 }

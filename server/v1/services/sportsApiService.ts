@@ -85,6 +85,22 @@ interface GameRow {
   status: string;
 }
 
+export interface SoccerAdvancedStats {
+  npxg_home: number | null;
+  npxg_away: number | null;
+  npxg_against_home: number | null;
+  npxg_against_away: number | null;
+  ppda_home: number | null;
+  ppda_away: number | null;
+  progressive_carries_home: number | null;
+  progressive_carries_away: number | null;
+  progressive_passes_home: number | null;
+  progressive_passes_away: number | null;
+  possession_home: number | null;
+  possession_away: number | null;
+  data_source: 'fbref';
+}
+
 export interface ProbabilityResult {
   matchId: string;
   game: string;
@@ -107,6 +123,8 @@ export interface ProbabilityResult {
   // Bot-friendly timing fields
   minutes_to_start: number;
   is_live: boolean;
+  // Soccer-specific advanced stats (EPL, La Liga, Bundesliga, UCL only)
+  soccer_advanced_stats?: SoccerAdvancedStats | null;
 }
 
 export interface ValueBetResult {
@@ -479,6 +497,41 @@ export async function getModelProbabilities(
       return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
     }
     throw new DataUnavailableError();
+  }
+
+  // Enrich soccer leagues with FBref advanced squad stats (npxG, PPDA, progressive play, etc.)
+  // EPL, La Liga, Bundesliga, UCL only — MLS excluded due to incomplete FBref coverage.
+  const FBREF_V1_LEAGUES = new Set(['epl', 'la-liga', 'bundesliga', 'ucl']);
+  if (FBREF_V1_LEAGUES.has(sport.slug) && results.length > 0) {
+    try {
+      const { getFBrefMatchStats } = await import('../../services/fbref');
+      await Promise.all(results.map(async (result) => {
+        try {
+          const fbref = await getFBrefMatchStats(result.home_team, result.away_team, sport.slug.toUpperCase().replace('-', '_'));
+          if (fbref.home || fbref.away) {
+            result.soccer_advanced_stats = {
+              npxg_home: fbref.home?.npxGPer90 ?? null,
+              npxg_away: fbref.away?.npxGPer90 ?? null,
+              npxg_against_home: fbref.home?.npxGAPer90 ?? null,
+              npxg_against_away: fbref.away?.npxGAPer90 ?? null,
+              ppda_home: fbref.home?.ppda ?? null,
+              ppda_away: fbref.away?.ppda ?? null,
+              progressive_carries_home: fbref.home?.progCarriesPer90 ?? null,
+              progressive_carries_away: fbref.away?.progCarriesPer90 ?? null,
+              progressive_passes_home: fbref.home?.progPassesPer90 ?? null,
+              progressive_passes_away: fbref.away?.progPassesPer90 ?? null,
+              possession_home: null,
+              possession_away: null,
+              data_source: 'fbref',
+            };
+          }
+        } catch {
+          // Non-critical: FBref enrichment failure must not break the v1 response
+        }
+      }));
+    } catch {
+      // Import failure is non-critical
+    }
   }
 
   setCache(cacheKey, results, CACHE_TTL.PROBABILITIES);

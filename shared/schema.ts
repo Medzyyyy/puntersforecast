@@ -1831,6 +1831,45 @@ export const insertTeamBettingPatternsSchema = createInsertSchema(teamBettingPat
 export type InsertTeamBettingPatterns = z.infer<typeof insertTeamBettingPatternsSchema>;
 export type TeamBettingPatterns = typeof teamBettingPatterns.$inferSelect;
 
+// FBref advanced squad stats — scraped daily for soccer leagues
+// Stores season-level per-90 metrics: npxG, xA, progressive play, PPDA pressing
+export const fbrefTeamStats = pgTable("fbref_team_stats", {
+  id: serial("id").primaryKey(),
+  teamId: varchar("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
+  league: varchar("league", { length: 20 }).notNull(),
+  season: varchar("season", { length: 10 }).notNull().default("2024-2025"),
+
+  // Shooting (per 90)
+  npxGPer90: real("npxg_per90"),         // Non-penalty xG per 90
+  npxGAPer90: real("npxga_per90"),        // Non-penalty xGA per 90
+  xAPer90: real("xa_per90"),              // Expected assists per 90
+
+  // Progressive play (per 90)
+  progCarriesPer90: real("prog_carries_per90"),
+  progPassesPer90: real("prog_passes_per90"),
+
+  // Pressing intensity
+  ppda: real("ppda"),                     // Passes per defensive action (raw, lower=better)
+  pressingIntensity: real("pressing_intensity"), // Derived 0–10 score
+
+  // Metadata
+  gamesPlayed: integer("games_played"),
+  minutesPlayed: integer("minutes_played"),
+  fbrefFetchedAt: timestamp("fbref_fetched_at").defaultNow().notNull(),
+  computedAt: timestamp("computed_at").defaultNow().notNull(),
+}, (table) => [
+  unique("uniq_fbref_team_league_season").on(table.teamId, table.league, table.season),
+  index("idx_fbref_league").on(table.league),
+]);
+
+export const insertFBrefTeamStatsSchema = createInsertSchema(fbrefTeamStats).omit({
+  id: true,
+  computedAt: true,
+  fbrefFetchedAt: true,
+});
+export type InsertFBrefTeamStats = z.infer<typeof insertFBrefTeamStatsSchema>;
+export type FBrefTeamStats = typeof fbrefTeamStats.$inferSelect;
+
 // Staff-specific audit log for data submissions
 export const staffAuditLog = pgTable("staff_audit_log", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

@@ -984,6 +984,20 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: Phase 1/2 multiplier freeze daily at 00:05 ET");
 
+  // FBref advanced squad stats refresh: EPL, La Liga, Bundesliga, UCL
+  // Runs daily at 07:00 UTC (before prediction generation) to keep the 6h cache warm.
+  // The refresh is incremental — if the in-memory cache is still valid (<6h) it returns early.
+  cron.schedule("0 7 * * *", async () => {
+    try {
+      console.log("[CRON] Refreshing FBref league stats cache...");
+      const { refreshFBrefCache } = await import("./services/fbref");
+      await refreshFBrefCache();
+      console.log("[CRON] FBref cache refresh complete");
+    } catch (err) {
+      console.error("[CRON] FBref cache refresh failed:", err);
+    }
+  }, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: FBref advanced stats cache refresh daily at 07:00 UTC");
 
   console.log("[CRON] All cron jobs initialized successfully");
 
