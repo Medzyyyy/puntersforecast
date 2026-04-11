@@ -1750,16 +1750,31 @@ function generateDateRange(startDate: string, endDate: string): string[] {
 // ─────────────────────────────────────────────
 
 function registerV1AdminRoutes(app: Express) {
-  // GET /api/admin/v1/keys — list all API keys with usage stats
+  // GET /api/admin/v1/keys — list all API keys with usage stats + owner identity
   app.get("/api/admin/v1/keys", isAuthenticated, requireAdmin, async (req: any, res) => {
     try {
       const store = getApiKeyStore();
       const now = Date.now();
       const WINDOW_MS = 60 * 60 * 1000;
+
+      // Fetch DB records to get userId for each key
+      const dbKeys = await storage.getAllActiveApiKeys();
+      const dbKeyMap = new Map(dbKeys.map(k => [k.key, k]));
+
+      // Batch-load unique owners
+      const userIds = [...new Set(dbKeys.map(k => k.userId).filter(Boolean))] as string[];
+      const userMap = new Map<string, { username: string; email: string }>();
+      await Promise.all(userIds.map(async uid => {
+        const u = await storage.getUser(uid);
+        if (u) userMap.set(uid, { username: u.username, email: u.email ?? '' });
+      }));
+
       const keys = Object.entries(store).map(([key, record]) => {
         const windowExpired = (now - record.requests.windowStart) >= WINDOW_MS;
         const rateLimit = record.tier === 'pro' ? 500 : 20;
         const windowRemaining = windowExpired ? rateLimit : Math.max(0, rateLimit - record.requests.windowCount);
+        const dbRecord = dbKeyMap.get(key);
+        const owner = dbRecord?.userId ? userMap.get(dbRecord.userId) ?? null : null;
         return {
           key,
           tier: record.tier,
@@ -1769,6 +1784,7 @@ function registerV1AdminRoutes(app: Express) {
           last_seen: record.requests.lastSeen,
           window_remaining: windowRemaining,
           created_at: record.requests.createdAt,
+          owner,
         };
       });
       res.json(keys);

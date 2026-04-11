@@ -316,6 +316,7 @@ export default function Admin() {
     last_seen: string;
     window_remaining: number;
     created_at: string;
+    owner: { username: string; email: string } | null;
   }
 
   interface ApiHealth {
@@ -2437,6 +2438,7 @@ export default function Admin() {
                 <thead>
                   <tr className="border-b border-border bg-muted/30">
                     <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">KEY</th>
+                    <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">OWNER</th>
                     <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TIER</th>
                     <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TOTAL REQ</th>
                     <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">WINDOW LEFT</th>
@@ -2448,6 +2450,16 @@ export default function Admin() {
                   {(apiKeys ?? []).map((k) => (
                     <tr key={k.key} className="border-b border-border last:border-0" data-testid={`row-api-key-${k.key}`}>
                       <td className="px-3 py-2 font-bold">{k.key}</td>
+                      <td className="px-3 py-2" data-testid={`text-owner-${k.key}`}>
+                        {k.owner ? (
+                          <div>
+                            <p className="font-semibold">{k.owner.username}</p>
+                            <p className="text-muted-foreground text-[10px]">{k.owner.email}</p>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <Badge variant={k.tier === 'pro' ? 'default' : 'secondary'} className="font-mono text-[10px] uppercase">
                           {k.tier}
@@ -2503,7 +2515,7 @@ export default function Admin() {
                     </tr>
                   ))}
                   {(apiKeys ?? []).length === 0 && (
-                    <tr><td colSpan={6} className="px-3 py-4 text-center text-muted-foreground">No API keys registered.</td></tr>
+                    <tr><td colSpan={7} className="px-3 py-4 text-center text-muted-foreground">No API keys registered.</td></tr>
                   )}
                 </tbody>
               </table>
