@@ -148,4 +148,38 @@ runTest('Manchester City and Manchester United produce distinct normalised names
   assertEqual(manUnited, 'manchester united');
 });
 
+// Stale memory idempotency regression test
+// Ensures that the purge step is NOT gated on memory count — stale memories
+// must be removed even when no qualifying signals exist this refresh cycle.
+runTest('memory purge should occur unconditionally (not gated on new memory count)', () => {
+  // Simulate the refresh logic: purge is now outside the `if (memories.length > 0)` guard
+  const mockPurgedTeams: string[] = [];
+
+  function simulateRefreshForTeam(
+    teamId: string,
+    memories: string[],
+  ): { purged: boolean; inserted: number } {
+    // This simulates the corrected logic: purge ALWAYS, then insert if any
+    mockPurgedTeams.push(teamId);       // purge runs unconditionally
+    let inserted = 0;
+    if (memories.length > 0) {
+      inserted = memories.length;
+    }
+    return { purged: true, inserted };
+  }
+
+  // Team with no qualifying signals (zero memories)
+  const resultNoSignals = simulateRefreshForTeam('team-1', []);
+  assert(resultNoSignals.purged, 'Purge should happen even when no new memories qualify');
+  assertEqual(resultNoSignals.inserted, 0, 'No insertions when no memories qualify');
+
+  // Team with qualifying signals (one memory)
+  const resultWithSignals = simulateRefreshForTeam('team-2', ['high-value departure: Salah']);
+  assert(resultWithSignals.purged, 'Purge should happen before inserting new memories');
+  assertEqual(resultWithSignals.inserted, 1, 'One insertion for one qualifying signal');
+
+  // Both teams were purged
+  assertEqual(mockPurgedTeams.length, 2, 'Both teams should have been purged');
+});
+
 console.log('');

@@ -601,31 +601,34 @@ export async function refreshTransfermarktContext(): Promise<void> {
         });
 
       // Seed transfer memories for this team using the canonical storage API.
-      // Before inserting, prune any existing Transfermarkt-sourced memories for this
-      // team so weekly runs stay idempotent (no accumulating duplicate rows).
+      // Purge ALWAYS happens (unconditionally) so stale Transfermarkt memories
+      // are removed even when no new signals qualify this refresh cycle.
+      // Only Transfermarkt-tagged memories are affected; FBref memories are safe.
       const { seedTransferMemories } = await import('./team-memory-extraction');
       const memories = seedTransferMemories(team.id, ctx);
+
+      // Idempotent purge: delete prior Transfermarkt-sourced memories for this team
+      // regardless of whether new memories will be inserted.  This ensures stale
+      // window-based memories (departure within 30/45/60/90 days) don't persist
+      // beyond their qualifying window once they no longer qualify.
+      try {
+        await db
+          .delete(teamPerformanceMemory)
+          .where(
+            and(
+              eq(teamPerformanceMemory.teamId, team.id),
+              eq(teamPerformanceMemory.league, 'EPL'),
+              eq(teamPerformanceMemory.isBackfilled, true),
+              like(teamPerformanceMemory.context, 'Transfermarkt%'),
+            )
+          );
+      } catch {
+        // Purge is best-effort; do not abort upsert on failure
+      }
+
       if (memories.length > 0) {
         const { storage } = await import('../storage');
         const now = new Date();
-        // Idempotent: delete ONLY prior Transfermarkt-sourced memories (identified
-        // by context starting with 'Transfermarkt'), then re-insert fresh ones.
-        // This isolates the purge from FBref memories which use different context
-        // values — the two backfill pipelines can safely coexist.
-        try {
-          await db
-            .delete(teamPerformanceMemory)
-            .where(
-              and(
-                eq(teamPerformanceMemory.teamId, team.id),
-                eq(teamPerformanceMemory.league, 'EPL'),
-                eq(teamPerformanceMemory.isBackfilled, true),
-                like(teamPerformanceMemory.context, 'Transfermarkt%'),
-              )
-            );
-        } catch {
-          // Purge is best-effort
-        }
         for (const mem of memories) {
           try {
             await storage.createTeamPerformanceMemory({
