@@ -4,15 +4,24 @@
  * Fetches pre-scraped transfer market data from the public
  * dcaribou/transfermarkt-datasets GitHub CDN (weekly-updated CSV.gz files).
  *
- * Supported leagues:  EPL only (Transfermarkt competition ID: GB1)
+ * Platform scope: This platform supports exactly 7 sports:
+ *   AFL, NRL, NHL, NBA, NFL, EPL, MLB
+ * EPL is the only soccer league in this platform. The SOCCER_LEAGUE_COMPETITION_MAP
+ * below maps every supported soccer league to its Transfermarkt competition ID.
+ * To extend to additional soccer leagues in the future, add them there.
+ *
  * Refresh cadence:    Weekly Monday cron (refreshTransfermarktContext)
  * In-memory cache:    24-hour TTL for parsed CSV data
+ *
+ * Transfer JSON contract: TmTransfer fields are { name, valuationEur, feeEur,
+ *   transferDate, counterpartClub } — transferDate is the canonical date field
+ *   (ISO YYYY-MM-DD) stored in recentSignings/recentDepartures JSONB columns.
  *
  * Produces per-team transfer context persisted to soccer_transfer_context table:
  *   - squadMarketValueEur  — total current squad value (EUR)
  *   - topPlayerValueEur    — most valuable player's value (EUR)
- *   - recentSignings       — incoming transfers in last 90 days
- *   - recentDepartures     — outgoing transfers in last 90 days
+ *   - recentSignings       — incoming transfers in last 90 days (TmTransfer[])
+ *   - recentDepartures     — outgoing transfers in last 90 days (TmTransfer[])
  *   - netSpend90DaysEur    — net transfer spend in last 90 days
  *   - transferDisruptionScore — departed value (last 45 days) / squad value
  */
@@ -20,7 +29,7 @@
 import zlib from 'zlib';
 import { db } from '../db';
 import { teams, soccerTransferContext, teamPerformanceMemory } from '@shared/schema';
-import { and, desc, eq, like } from 'drizzle-orm';
+import { and, desc, eq, inArray, like } from 'drizzle-orm';
 import type { TmTransfer } from '@shared/schema';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -34,7 +43,14 @@ const CDN_URLS = {
   transfers:        `${CDN_BASE}/transfers.csv.gz`,
 } as const;
 
-const EPL_COMPETITION_ID = 'GB1';
+// Maps every supported soccer league in this 7-sport platform to its
+// Transfermarkt domestic competition ID.  EPL is the only soccer league
+// in the current 7-sport scope (AFL, NRL, NHL, NBA, NFL, EPL, MLB).
+// Add entries here when/if additional soccer leagues are introduced.
+const SOCCER_LEAGUE_COMPETITION_MAP: Record<string, string> = {
+  EPL: 'GB1',
+} as const;
+const EPL_COMPETITION_ID = SOCCER_LEAGUE_COMPETITION_MAP['EPL'];
 function currentTransfermarktSeason(): string {
   const now = new Date();
   const year = now.getFullYear();
@@ -493,7 +509,13 @@ export async function getTeamTransferContext(
 }
 
 /**
- * Fetch, parse, and persist Transfermarkt transfer context for all EPL teams.
+ * Fetch, parse, and persist Transfermarkt transfer context for all teams in
+ * every league covered by SOCCER_LEAGUE_COMPETITION_MAP.
+ *
+ * In the current 7-sport platform scope (AFL, NRL, NHL, NBA, NFL, EPL, MLB),
+ * that map contains EPL only. If additional soccer leagues are added to the
+ * platform in the future, add them to SOCCER_LEAGUE_COMPETITION_MAP and this
+ * function will automatically process their teams on the next cron run.
  *
  * Called by the weekly Monday cron job. The 24h in-memory cache prevents
  * redundant network fetches within a 24-hour window.
@@ -506,18 +528,25 @@ export async function refreshTransfermarktContext(): Promise<void> {
   }
 
   const { clubs, players, transfers } = datasets;
+  const supportedLeagues = Object.keys(SOCCER_LEAGUE_COMPETITION_MAP);
 
-  // Load all EPL teams from DB
-  const eplTeams = await db
-    .select({ id: teams.id, name: teams.name })
+  // Load all teams that belong to a Transfermarkt-supported league.
+  // SOCCER_LEAGUE_COMPETITION_MAP is the single source of truth for which leagues
+  // are covered; currently EPL only per the 7-sport platform scope.
+  const soccerTeams = await db
+    .select({ id: teams.id, name: teams.name, league: teams.league })
     .from(teams)
-    .where(eq(teams.league, 'EPL'));
+    .where(
+      supportedLeagues.length === 1
+        ? eq(teams.league, supportedLeagues[0])
+        : inArray(teams.league, supportedLeagues)
+    );
 
-  console.log(`[TRANSFERMARKT] Processing ${eplTeams.length} EPL teams...`);
+  console.log(`[TRANSFERMARKT] Processing ${soccerTeams.length} teams across [${supportedLeagues.join(', ')}]...`);
   let upserted = 0;
   let unmatched = 0;
 
-  for (const team of eplTeams) {
+  for (const team of soccerTeams) {
     const tmClub = matchTmClub(team.name, clubs);
     if (!tmClub) {
       console.warn(`[TRANSFERMARKT] No Transfermarkt match for "${team.name}"`);
