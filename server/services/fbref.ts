@@ -102,6 +102,10 @@ export interface FBrefSquadStats {
   npxGAPer90: number | null;      // Non-penalty xGA per 90 (opponent npxG)
   xAPer90: number | null;         // Expected assists per 90
 
+  // Shooting quality
+  shotsOnTargetPct: number | null; // Shots on target % (sot / sh * 100)
+  goalsVsXg: number | null;        // Goals scored minus npxG (positive = overperforming xG)
+
   // Possession table
   progCarriesPer90: number | null;  // Progressive carries per 90
   progPassesPer90: number | null;   // Progressive passes per 90
@@ -109,6 +113,7 @@ export interface FBrefSquadStats {
   // Pressing table — PPDA proxy
   ppda: number | null;              // Passes allowed per defensive action (lower = more intense press)
   pressingIntensity: number | null; // Derived 0–10 score from PPDA (10 = elite press)
+  pressureSuccessRate: number | null; // % of pressures that dispossess the opponent
 
   // Minutes played (used for per-90 calculations)
   minutesPlayed: number | null;
@@ -186,13 +191,17 @@ function parseTableRows(tableHtml: string): Array<Record<string, string>> {
 
 function toFloat(val: string | undefined): number | null {
   if (!val || val === '' || val === '-') return null;
-  const n = parseFloat(val);
+  // Strip thousands separators (e.g. "3,420" → "3420") before parsing
+  const cleaned = val.replace(/,/g, '');
+  const n = parseFloat(cleaned);
   return isNaN(n) ? null : n;
 }
 
 function toInt(val: string | undefined): number | null {
   if (!val || val === '' || val === '-') return null;
-  const n = parseInt(val, 10);
+  // Strip thousands separators (e.g. "3,420" → "3420") before parsing
+  const cleaned = val.replace(/,/g, '');
+  const n = parseInt(cleaned, 10);
   return isNaN(n) ? null : n;
 }
 
@@ -204,6 +213,9 @@ interface ShootingRow {
   minutes: number | null;
   npxG: number | null;
   xA: number | null;
+  goals: number | null;          // Total goals scored (for goalsVsXg computation)
+  shotsTotal: number | null;     // Total shots (sh)
+  shotsOnTarget: number | null;  // Shots on target (sot)
 }
 
 async function fetchShootingTable(compId: number, season: string): Promise<ShootingRow[]> {
@@ -227,12 +239,17 @@ async function fetchShootingTable(compId: number, season: string): Promise<Shoot
     const team = row['team'] || row['squad'];
     if (!team || team === 'Squad' || team === '') continue;
 
+    const shotsTotal = toInt(row['sh']) ?? toInt(row['shots']);
+    const shotsOnTarget = toInt(row['sot']);
     results.push({
       teamName: team,
       gamesPlayed: toInt(row['games']),
       minutes: toInt(row['minutes']) ?? toInt(row['min']),
       npxG: toFloat(row['npxg']) ?? toFloat(row['np_xg']),
       xA: toFloat(row['xa']) ?? toFloat(row['xg_assist']),
+      goals: toInt(row['gls']) ?? toInt(row['goals']),
+      shotsTotal,
+      shotsOnTarget,
     });
   }
 
@@ -308,7 +325,8 @@ async function fetchPossessionTable(compId: number, season: string): Promise<Pos
 
 interface MiscRow {
   teamName: string;
-  ppa: number | null;   // Passes allowed per defensive action (used as PPDA proxy)
+  ppa: number | null;              // Passes allowed per defensive action (used as PPDA proxy)
+  pressureSuccessRate: number | null; // % of pressures that win the ball (press_succ / presses * 100)
 }
 
 async function fetchMiscTable(compId: number, season: string): Promise<MiscRow[]> {
@@ -329,9 +347,17 @@ async function fetchMiscTable(compId: number, season: string): Promise<MiscRow[]
     if (!team || team === 'Squad' || team === '') continue;
 
     // FBref misc table has 'ppa' = passes per press action (a PPDA proxy)
+    // 'press_succ' = successful pressures, 'press' = total pressures
+    const presses = toFloat(row['press']) ?? toFloat(row['pressures']);
+    const pressSucc = toFloat(row['press_succ']) ?? toFloat(row['pressures_succ']);
+    const pressureSuccessRate = (presses !== null && pressSucc !== null && presses > 0)
+      ? Math.round((pressSucc / presses) * 1000) / 10
+      : toFloat(row['press_succ_pct']) ?? toFloat(row['pressures_succ_pct']);
+
     results.push({
       teamName: team,
       ppa: toFloat(row['ppa']) ?? toFloat(row['ppda']),
+      pressureSuccessRate,
     });
   }
 

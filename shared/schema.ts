@@ -1853,6 +1853,11 @@ export const fbrefTeamStats = pgTable("fbref_team_stats", {
   // Pressing intensity
   ppda: real("ppda"),                     // Passes per defensive action (raw, lower=better)
   pressingIntensity: real("pressing_intensity"), // Derived 0–10 score
+  pressureSuccessRate: real("pressure_success_rate"), // % of pressures that win the ball
+
+  // Shooting quality
+  shotsOnTargetPct: real("shots_on_target_pct"),   // Shots on target / total shots
+  goalsVsXg: real("goals_vs_xg"),                  // Goals scored minus npxG (positive = overperforming)
 
   // Metadata
   gamesPlayed: integer("games_played"),
