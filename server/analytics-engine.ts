@@ -13,6 +13,7 @@ import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-
 import { calculateInjuryImpact as calculatePlayerBasedInjuryImpact } from "./services/ml/player-impact-calculator";
 import { getPlayerPropSignals, dedupeSignals, SUPPORTED_PROP_LEAGUES, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 import { extractPatternFeatureDiff } from "./services/ml/feature-extraction";
+import { getMLSGeoContext } from "./services/mls-geo";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -918,10 +919,34 @@ export async function calculateWinProbability(params: {
     }
   }
 
+  // MLS-specific: altitude home advantage + long-haul away travel penalty
+  // High-altitude venues (Colorado/Salt Lake City) benefit the home team.
+  // Away teams travelling >3000 km face meaningful fatigue/acclimatization disadvantage.
+  let mlsGeoAdj = 0;
+  if (match.league === 'MLS') {
+    try {
+      const geo = getMLSGeoContext(homeTeam.name, awayTeam.name);
+      // High-altitude venue: +1.5 points home advantage (thinned air favours acclimatized home side)
+      if (geo.isHighAltitudeVenue) {
+        mlsGeoAdj += 1.5;
+        console.log(`[ANALYTICS] MLS altitude bonus for ${homeTeam.name} (+1.5 pts)`);
+      }
+      // Long-haul away travel (>3000 km): +1.0 additional home advantage
+      if (geo.travelDistanceKm !== null && geo.travelDistanceKm > 3000) {
+        mlsGeoAdj += 1.0;
+        console.log(`[ANALYTICS] MLS long-haul travel adj (+1.0 pts) — ${geo.travelDistanceKm.toFixed(0)} km`);
+      } else if (geo.travelDistanceKm !== null && geo.travelDistanceKm > 2000) {
+        mlsGeoAdj += 0.5;
+      }
+    } catch {
+      // Non-fatal — skip geo adjustment if error
+    }
+  }
+
   // Net rating differential (sum of all weighted factors)
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj;
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + mlsGeoAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);

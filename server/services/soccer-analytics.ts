@@ -187,11 +187,23 @@ async function getSoccerTeamStatsUncached(teamName: string, league: string): Pro
   const gp = Math.max(gamesPlayed, 1);
   const sotPerGame = shots > 0 ? shotsOnTarget / gp : 0;
   const sotAgainstPerGame = shotsAgainst > 0 ? shotsOnTargetAgainst / gp : 0;
+  const totalShotsAgainstPerGame = shotsAgainst > 0 ? shotsAgainst / gp : 0;
 
   const xGProxy = Math.round(sotPerGame * conversionRate * 100) / 100;
   const xGAProxy = Math.round(sotAgainstPerGame * conversionRate * 100) / 100;
 
-  const pressingScore = Math.max(0, Math.min(10, 10 - ((sotAgainstPerGame / 5) * 10)));
+  // Pressing intensity: composite of two defensive metrics
+  //   1. Volume component: SoT against/game (lower = fewer quality chances conceded; /5 normalizer)
+  //   2. Defensive recovery: forced shot quality ratio (SoT/totalShots against; lower = opponent hit fewer on target per chance = better out-of-possession recovery)
+  //      A team forcing many off-target shots (low SoT/total ratio against) presses and recovers well.
+  const volComponent = Math.max(0, 10 - (sotAgainstPerGame / 5) * 10);   // 0 SoT/g = 10, 5 SoT/g = 0
+  const recoveryRatio = totalShotsAgainstPerGame > 0
+    ? shotsOnTargetAgainst / shotsAgainst   // 0–1; lower = better recovery
+    : 0.4; // default neutral if no data
+  const recoveryComponent = Math.max(0, 10 - recoveryRatio * 10);          // ratio=0 → 10, ratio=1 → 0
+
+  // Composite: 60% volume (SoT conceded) + 40% recovery (forced off-target rate)
+  const pressingScore = Math.max(0, Math.min(10, volComponent * 0.6 + recoveryComponent * 0.4));
 
   return {
     teamName,
