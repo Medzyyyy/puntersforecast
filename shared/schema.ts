@@ -579,7 +579,7 @@ export const analyticsLearnings = pgTable("analytics_learnings", {
 export const teamPerformanceMemory = pgTable("team_performance_memory", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   teamId: varchar("team_id").notNull().references(() => teams.id),
-  matchId: varchar("match_id").notNull().references(() => matches.id), // Source match for this memory
+  matchId: varchar("match_id").references(() => matches.id), // Source match for this memory (null for FBref-seeded memories)
   league: varchar("league").notNull(), // NBA or EPL
   
   // Memory classification

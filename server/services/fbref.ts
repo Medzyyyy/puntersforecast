@@ -790,6 +790,47 @@ export async function refreshFBrefCache(): Promise<void> {
             },
           });
           upserted++;
+
+          // Seed tactical memories from FBref stats (isBackfilled=true, no match source required)
+          try {
+            const { seedFBrefMemories } = await import('./team-memory-extraction');
+            const { teamPerformanceMemory } = await import('@shared/schema');
+            const { eq, and } = await import('drizzle-orm');
+            const memories = seedFBrefMemories(matched.id, stat);
+            if (memories.length > 0) {
+              // Clear previous FBref-seeded memories for this team before re-inserting
+              await db.delete(teamPerformanceMemory).where(
+                and(
+                  eq(teamPerformanceMemory.teamId, matched.id),
+                  eq(teamPerformanceMemory.league, league),
+                  eq(teamPerformanceMemory.isBackfilled, true)
+                )
+              );
+              for (const mem of memories) {
+                await db.insert(teamPerformanceMemory).values({
+                  teamId: mem.teamId,
+                  matchId: null,
+                  league,
+                  memoryType: mem.memoryType,
+                  category: mem.category,
+                  insight: mem.insight,
+                  context: mem.context,
+                  timesValidated: 0,
+                  timesInvalidated: 0,
+                  confidenceScore: 0.5,
+                  avgOpponentStrength: 0.5,
+                  bayesianReliability: 0.5,
+                  reliabilityAlpha: 2.0,
+                  reliabilityBeta: 2.0,
+                  lastSeenAt: new Date(),
+                  isBackfilled: true,
+                });
+              }
+              console.log(`[FBREF] Seeded ${memories.length} tactical memories for ${stat.teamName}`);
+            }
+          } catch (memErr) {
+            console.warn(`[FBREF] Memory seeding failed for ${stat.teamName}:`, memErr);
+          }
         } catch (upsertErr) {
           console.error(`[FBREF] DB upsert failed for ${stat.teamName} (${league}):`, upsertErr);
         }
