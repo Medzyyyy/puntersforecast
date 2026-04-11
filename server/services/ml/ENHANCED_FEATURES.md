@@ -150,3 +150,105 @@ Update `logistic-regression.ts` to:
 4. Retrain model on historical data
 5. A/B test against current system
 6. Gradual rollout with monitoring
+
+---
+
+# EPL FBref Advanced Soccer Features
+
+## Overview
+
+For EPL (English Premier League) predictions, the platform integrates FBref season-level
+advanced squad statistics. These replace the ESPN shot-proxy inputs (which use simple
+shot count estimates) with proper non-penalty expected goals (npxG) derived from FBref,
+providing a more accurate measure of true attacking and defensive quality.
+
+Data is scraped daily at 07:00 UTC, cached for 6 hours, and persisted to `fbref_team_stats`.
+
+## Data Sources
+
+| Table | URL Pattern | Description |
+|---|---|---|
+| Shooting (for) | `/en/comps/9/{season}/shooting/` | npxG, goals, shots, xA |
+| Shooting (against) | Same page — `against` table | npxGA (opponent npxG) |
+| Possession | `/en/comps/9/{season}/possession/` | Progressive carries/passes |
+| Misc | `/en/comps/9/{season}/misc/` | PPDA proxy (ppa), pressure success rate |
+
+## Feature Definitions
+
+### 1. `npxGPer90` — Non-Penalty Expected Goals per 90 Minutes
+- **Source**: FBref shooting table, `npxg` column ÷ minutes × 90
+- **Interpretation**: Attacking quality adjusted for chance quality (not volume). Ranges 0.5–2.2 in EPL.
+- **Use in ML**: Replaces ESPN shot proxy as the primary attacking feature for EPL predictions.
+
+### 2. `npxGAPer90` — Non-Penalty Expected Goals Allowed per 90 Minutes
+- **Source**: FBref shooting-against table
+- **Interpretation**: Defensive solidity (opponent chance quality conceded). Lower = stronger defence.
+- **Use in ML**: Replaces ESPN shots-against proxy for EPL defensive feature.
+
+### 3. `ppda` — Passes Per Defensive Action (PPDA)
+- **Source**: FBref misc table, `ppa` column
+- **Interpretation**: How many passes the opponent is allowed before a defensive action (press, tackle, interception). Lower PPDA = more intense pressing. Typical range: 5 (elite press) to 18 (passive block).
+- **Use in ML**: Used to detect pressing style mismatch between teams and weight tactical advantage.
+
+### 4. `pressingIntensity` — Derived 0–10 Pressing Score
+- **Formula**: `max(0, min(10, 10 - (ppda - 5) * (10/15)))`
+- **Interpretation**: Normalised pressing score (10 = elite, 0 = no press).
+- **Use in ML**: Directly compared between home/away to detect style mismatch (threshold: difference > 2.0).
+
+### 5. `pressureSuccessRate` — Percentage of Pressures That Win the Ball
+- **Source**: FBref misc table, `press_succ / press * 100`
+- **Interpretation**: Pressing effectiveness (quality of press, not just quantity). EPL average ≈ 28%.
+- **Use in team memory seeding**: Teams with ≥ 32% are flagged as "effective press" strength.
+
+### 6. `shotsOnTargetPct` — Shots on Target Percentage
+- **Source**: FBref shooting table, `sot / sh * 100`
+- **Interpretation**: Shooting accuracy. EPL average ≈ 32%. Higher = more clinical.
+- **Use in team memory seeding**: Teams ≥ 40% flagged as accuracy strength; ≤ 25% as weakness.
+
+### 7. `goalsVsXg` — Goals Scored Minus npxG
+- **Source**: FBref shooting table, `gls - npxg`
+- **Interpretation**: Finishing quality relative to chance quality. Positive = overperforming xG (clinical finishing or luck). Negative = underperforming (due to revert to mean).
+- **Use in team memory seeding**: ≥ 3 = strong finisher; ≤ -3 = underperforming finisher.
+
+## Pipeline Flow
+
+```
+FBref scraper (fetchLeagueStats)
+    ↓
+In-memory cache (6h TTL, single-flight dedup)
+    ↓
+fetchLeagueStats aggregation
+    → shotsOnTargetPct = shotsOnTarget / shotsTotal * 100
+    → goalsVsXg = goals - npxG
+    → pressureSuccessRate = pressSucc / pressures * 100
+    ↓
+refreshFBrefCache → fbref_team_stats DB upsert
+    (persists all 7 new fields alongside existing npxG/PPDA/prog-play columns)
+    ↓
+getFBrefTeamStats / getFBrefMatchStats
+    → getModelProbabilities (v1 sportsApiService) — FBref enrichment in advanced_stats
+    → getTradingSignals — PPDA mismatch context in ppda_mismatch_context
+    → team-pattern-calculator — FBref fields embedded in sport_data JSONB
+    → seedFBrefMemories — Tactical memories for AI prompt context
+```
+
+## Pressing Mismatch Signal
+
+When `|home.pressing_intensity - away.pressing_intensity| > 2.0`, the system flags a
+`pressing_mismatch = true` in `SoccerAdvancedStats`. This flows through to:
+- `v1/probabilities` response via `advanced_stats.pressing_mismatch`
+- `v1/signals` (TradingSignal) via `ppda_mismatch_context`
+- AI prediction prompt via `formatFBrefForPrompt`
+
+## Team Memory Seeding (`seedFBrefMemories`)
+
+Located in `server/services/team-memory-extraction.ts`. Takes a team's FBref snapshot and
+produces structured tactical memories (strength/weakness) for:
+- Attack quality (npxGPer90)
+- Defence quality (npxGAPer90)
+- Pressing intensity (PPDA)
+- Pressure success rate
+- Shot accuracy (shotsOnTargetPct)
+- Finishing quality (goalsVsXg)
+
+These memories are stored in `team_memories` and injected into AI prompts for EPL matches.

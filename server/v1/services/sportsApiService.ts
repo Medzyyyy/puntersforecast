@@ -1128,6 +1128,13 @@ export interface TradingSignal {
   } | null;
   key_factors: string[] | null;
   signal_generated_at: string;
+  // Soccer (EPL) only — PPDA pressing mismatch context
+  ppda_mismatch_context?: {
+    home_ppda: number | null;
+    away_ppda: number | null;
+    mismatch_detected: boolean;
+    note: string;
+  } | null;
 }
 
 export async function getTradingSignals(
@@ -1231,6 +1238,26 @@ export async function getTradingSignals(
         })()
       : null;
 
+    // Compute PPDA pressing mismatch context for soccer (EPL) matches
+    let ppdaMismatchContext: TradingSignal['ppda_mismatch_context'] = null;
+    if (prob.advanced_stats) {
+      const adv = prob.advanced_stats;
+      const homePpda = adv.home.ppda;
+      const awayPpda = adv.away.ppda;
+      const homePress = adv.home.pressing_intensity;
+      const awayPress = adv.away.pressing_intensity;
+      const mismatchDetected = adv.pressing_mismatch;
+      let note = '';
+      if (mismatchDetected && homePress !== null && awayPress !== null) {
+        const harder = homePress > awayPress ? prob.home_team : prob.away_team;
+        const softer = homePress > awayPress ? prob.away_team : prob.home_team;
+        note = `Pressing style clash: ${harder} (high press) vs ${softer} (low block). High-press teams typically disrupt low-block opponents in transition.`;
+      } else if (homePpda !== null && awayPpda !== null) {
+        note = `Similar pressing intensity — no tactical mismatch detected (home PPDA ${homePpda.toFixed(1)}, away PPDA ${awayPpda.toFixed(1)}).`;
+      }
+      ppdaMismatchContext = { home_ppda: homePpda, away_ppda: awayPpda, mismatch_detected: mismatchDetected, note };
+    }
+
     signals.push({
       signal_id: prob.matchId,
       game: prob.game,
@@ -1255,6 +1282,7 @@ export async function getTradingSignals(
       top_prop: topProp,
       key_factors: prob.key_factors,
       signal_generated_at: now,
+      ppda_mismatch_context: ppdaMismatchContext,
     });
   }
 

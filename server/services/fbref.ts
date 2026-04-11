@@ -498,6 +498,17 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
 
         const ppda = miscRow?.ppa ?? null;
         const pressingIntensity = ppdaToPressingIntensity(ppda);
+        const pressureSuccessRate = miscRow?.pressureSuccessRate ?? null;
+
+        // Shots on target % — (shotsOnTarget / shotsTotal) * 100, rounded to 1dp
+        const shotsOnTargetPct = (sh.shotsTotal !== null && sh.shotsTotal > 0 && sh.shotsOnTarget !== null)
+          ? Math.round((sh.shotsOnTarget / sh.shotsTotal) * 1000) / 10
+          : null;
+
+        // Goals vs xG — how many more goals the team scored than their npxG predicted
+        const goalsVsXg = (sh.goals !== null && sh.npxG !== null)
+          ? Math.round((sh.goals - sh.npxG) * 100) / 100
+          : null;
 
         results.push({
           teamName: normaliseName(sh.teamName),
@@ -509,6 +520,9 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
           progPassesPer90,
           ppda,
           pressingIntensity,
+          pressureSuccessRate,
+          shotsOnTargetPct,
+          goalsVsXg,
           minutesPlayed: minutes > 0 ? minutes : null,
           gamesPlayed: sh.gamesPlayed,
           fetchedAt: now,
@@ -752,6 +766,9 @@ export async function refreshFBrefCache(): Promise<void> {
             progPassesPer90: stat.progPassesPer90,
             ppda: stat.ppda,
             pressingIntensity: stat.pressingIntensity,
+            pressureSuccessRate: stat.pressureSuccessRate,
+            shotsOnTargetPct: stat.shotsOnTargetPct,
+            goalsVsXg: stat.goalsVsXg,
             gamesPlayed: stat.gamesPlayed,
             minutesPlayed: stat.minutesPlayed,
           }).onConflictDoUpdate({
@@ -764,6 +781,9 @@ export async function refreshFBrefCache(): Promise<void> {
               progPassesPer90: stat.progPassesPer90,
               ppda: stat.ppda,
               pressingIntensity: stat.pressingIntensity,
+              pressureSuccessRate: stat.pressureSuccessRate,
+              shotsOnTargetPct: stat.shotsOnTargetPct,
+              goalsVsXg: stat.goalsVsXg,
               gamesPlayed: stat.gamesPlayed,
               minutesPlayed: stat.minutesPlayed,
               fbrefFetchedAt: new Date(),

@@ -220,6 +220,157 @@ function findSimilarMemory(
 }
 
 /**
+ * Convert FBref advanced stats into structured team tactical memories.
+ * Seeds a set of standardised `ExtractedTeamMemory` objects for a given team
+ * based on their season-level npxG, PPDA, shot quality, and pressing metrics.
+ *
+ * Only produces memories for stats that are statistically meaningful
+ * (e.g. npxGPer90 > 0.05 edge vs 1.20 league average).
+ */
+export function seedFBrefMemories(
+  teamId: string,
+  fbref: {
+    npxGPer90: number | null;
+    npxGAPer90: number | null;
+    ppda: number | null;
+    pressingIntensity: number | null;
+    pressureSuccessRate: number | null;
+    shotsOnTargetPct: number | null;
+    goalsVsXg: number | null;
+  }
+): ExtractedTeamMemory[] {
+  const memories: ExtractedTeamMemory[] = [];
+
+  // ── npxG attack quality ──────────────────────────────────────────────────────
+  if (fbref.npxGPer90 !== null) {
+    if (fbref.npxGPer90 > 1.55) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "offense",
+        insight: `Elite attacking threat: npxG/90 of ${fbref.npxGPer90.toFixed(2)} (EPL avg ≈1.20) indicates consistently high-quality chance creation`,
+        context: "FBref season-level advanced stats",
+      });
+    } else if (fbref.npxGPer90 < 0.90) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "offense",
+        insight: `Below-average attack quality: npxG/90 of ${fbref.npxGPer90.toFixed(2)} signals poor chance creation relative to EPL average`,
+        context: "FBref season-level advanced stats",
+      });
+    }
+  }
+
+  // ── npxGA defensive quality ──────────────────────────────────────────────────
+  if (fbref.npxGAPer90 !== null) {
+    if (fbref.npxGAPer90 < 0.90) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "defense",
+        insight: `Strong defensive structure: opponents generate only ${fbref.npxGAPer90.toFixed(2)} npxG/90, well below EPL average`,
+        context: "FBref season-level advanced stats",
+      });
+    } else if (fbref.npxGAPer90 > 1.50) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "defense",
+        insight: `Porous defence: allowing ${fbref.npxGAPer90.toFixed(2)} npxG/90 — opponents consistently create high-quality chances`,
+        context: "FBref season-level advanced stats",
+      });
+    }
+  }
+
+  // ── Pressing intensity (PPDA) ────────────────────────────────────────────────
+  if (fbref.ppda !== null) {
+    if (fbref.ppda <= 7.5) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "tactical",
+        insight: `Elite high-press: PPDA of ${fbref.ppda.toFixed(1)} (lower = more intense). Forces turnovers high up the pitch`,
+        context: "FBref PPDA (passes per defensive action)",
+      });
+    } else if (fbref.ppda >= 13) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "tactical",
+        insight: `Deep defensive block: PPDA of ${fbref.ppda.toFixed(1)} indicates passive, low-press setup — vulnerable to high-tempo opposition`,
+        context: "FBref PPDA (passes per defensive action)",
+      });
+    }
+  }
+
+  // ── Pressure success rate ────────────────────────────────────────────────────
+  if (fbref.pressureSuccessRate !== null) {
+    if (fbref.pressureSuccessRate >= 32) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "tactical",
+        insight: `High pressure conversion: ${fbref.pressureSuccessRate.toFixed(1)}% of presses win the ball — effective regain machine`,
+        context: "FBref pressing stats",
+      });
+    } else if (fbref.pressureSuccessRate < 24) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "tactical",
+        insight: `Low pressure success rate (${fbref.pressureSuccessRate.toFixed(1)}%): presses frequently beaten, allowing opponents to play through`,
+        context: "FBref pressing stats",
+      });
+    }
+  }
+
+  // ── Shot on target accuracy ──────────────────────────────────────────────────
+  if (fbref.shotsOnTargetPct !== null) {
+    if (fbref.shotsOnTargetPct >= 40) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "offense",
+        insight: `Accurate shooting: ${fbref.shotsOnTargetPct.toFixed(1)}% of shots on target (EPL avg ≈32%) — quality over quantity in the final third`,
+        context: "FBref shooting stats",
+      });
+    } else if (fbref.shotsOnTargetPct < 25) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "offense",
+        insight: `Poor shot accuracy: only ${fbref.shotsOnTargetPct.toFixed(1)}% of shots on target — wasteful in front of goal`,
+        context: "FBref shooting stats",
+      });
+    }
+  }
+
+  // ── Goals vs xG (finishing quality) ─────────────────────────────────────────
+  if (fbref.goalsVsXg !== null) {
+    if (fbref.goalsVsXg >= 3) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "offense",
+        insight: `Clinical finishing: outperforming npxG by ${fbref.goalsVsXg.toFixed(1)} goals this season — exceptional conversion rate`,
+        context: "FBref goals vs npxG",
+      });
+    } else if (fbref.goalsVsXg <= -3) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "offense",
+        insight: `Underperforming xG by ${Math.abs(fbref.goalsVsXg).toFixed(1)} goals — poor finishing or bad luck likely to revert toward mean`,
+        context: "FBref goals vs npxG",
+      });
+    }
+  }
+
+  return memories;
+}
+
+/**
  * Extract meaningful keywords from insight text
  */
 function extractKeywords(text: string): string[] {

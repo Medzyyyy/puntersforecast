@@ -447,7 +447,6 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
 
     for (const row of matchRows) {
       const didNotAllow = row.oppScore === 0;
-      const oppScored = row.teamScore > 0;
       const bothScored = row.teamScore > 0 && row.oppScore > 0;
       const totalGoals = row.teamScore + row.oppScore;
 
@@ -456,11 +455,44 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       if (totalGoals > 2) over2Count++;
     }
 
+    // Fetch FBref advanced stats for this EPL team
+    let fbrefNpxGPer90: number | null = null;
+    let fbrefNpxGAPer90: number | null = null;
+    let fbrefPpda: number | null = null;
+    let fbrefPressingIntensity: number | null = null;
+    let fbrefPressureSuccessRate: number | null = null;
+    let fbrefShotsOnTargetPct: number | null = null;
+    let fbrefGoalsVsXg: number | null = null;
+    try {
+      const teamResult = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, teamId)).limit(1);
+      const teamName = teamResult[0]?.name ?? "";
+      const { getFBrefTeamStats } = await import('./fbref');
+      const fbref = await getFBrefTeamStats(teamName, 'EPL');
+      if (fbref) {
+        fbrefNpxGPer90 = fbref.npxGPer90;
+        fbrefNpxGAPer90 = fbref.npxGAPer90;
+        fbrefPpda = fbref.ppda;
+        fbrefPressingIntensity = fbref.pressingIntensity;
+        fbrefPressureSuccessRate = fbref.pressureSuccessRate;
+        fbrefShotsOnTargetPct = fbref.shotsOnTargetPct;
+        fbrefGoalsVsXg = fbref.goalsVsXg;
+      }
+    } catch {
+      // FBref data optional — do not fail the whole pattern calculation
+    }
+
     sportData = {
       cleanSheetsHome,
       cleanSheetsAway,
       bttsRate: totalGames > 0 ? Math.round((bttsCount / totalGames) * 100) : null,
       over2GoalsRate: totalGames > 0 ? Math.round((over2Count / totalGames) * 100) : null,
+      fbrefNpxGPer90,
+      fbrefNpxGAPer90,
+      fbrefPpda,
+      fbrefPressingIntensity,
+      fbrefPressureSuccessRate,
+      fbrefShotsOnTargetPct,
+      fbrefGoalsVsXg,
       ...weatherPatterns,
     };
   } else if (league === "MLB") {
@@ -491,26 +523,6 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       homeGames: homeScored.length,
       awayGames: awayScored.length,
       ...weatherPatterns,
-    };
-  } else if (league === "LA_LIGA" || league === "BUNDESLIGA" || league === "UCL" || league === "MLS") {
-    let cleanSheetsHome = 0, cleanSheetsAway = 0;
-    let bttsCount = 0, over2Count = 0;
-    const totalGames = matchRows.length;
-
-    for (const row of matchRows) {
-      const didNotAllow = row.oppScore === 0;
-      const bothScored = row.teamScore > 0 && row.oppScore > 0;
-      const totalGoals = row.teamScore + row.oppScore;
-      if (didNotAllow) { row.wasHome ? cleanSheetsHome++ : cleanSheetsAway++; }
-      if (bothScored) bttsCount++;
-      if (totalGoals > 2) over2Count++;
-    }
-
-    sportData = {
-      cleanSheetsHome,
-      cleanSheetsAway,
-      bttsRate: totalGames > 0 ? Math.round((bttsCount / totalGames) * 100) : null,
-      over2GoalsRate: totalGames > 0 ? Math.round((over2Count / totalGames) * 100) : null,
     };
   } else if (league === "NHL") {
     let b2bWins = 0, b2bLosses = 0;
