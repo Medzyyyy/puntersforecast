@@ -1293,6 +1293,14 @@ export async function getTradingSignals(
           getTeamTransferContext(prob.awayTeamId),
         ]);
         if (homeXfer || awayXfer) {
+          const {
+            computeSquadValueDiffRatio,
+            isAboveValueThreshold,
+            computeTransferSignalDirection,
+            isHighValueDeparture,
+            getHighValueDepartureCutoff,
+          } = await import('../../services/transfer-signal-utils');
+
           const homeVal = homeXfer?.squadMarketValueEur ?? null;
           const awayVal = awayXfer?.squadMarketValueEur ?? null;
 
@@ -1311,48 +1319,34 @@ export async function getTradingSignals(
             squadValueRatioAway = 1.0;
           }
 
-          // Threshold metric: (home - away) / max(home, away) per spec requirement.
-          // Ranges [-1..+1]; positive means home team has higher squad value.
-          let squadValueDiffRatio: number | null = null;
-          if (homeVal !== null && awayVal !== null) {
-            const maxVal = Math.max(homeVal, awayVal);
-            squadValueDiffRatio = maxVal > 0 ? (homeVal - awayVal) / maxVal : 0;
-          }
+          // Threshold metric: (home - away) / max(home, away) via shared utility.
+          const squadValueDiffRatio: number | null =
+            homeVal !== null && awayVal !== null
+              ? computeSquadValueDiffRatio(homeVal, awayVal)
+              : null;
 
           // Check for high-value departure (>= €15M) within last 45 days
-          const fortyFiveDaysAgo = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          const cutoff = getHighValueDepartureCutoff();
           const homeDeps = Array.isArray(homeXfer?.recentDepartures) ? (homeXfer!.recentDepartures as Array<{ transferDate?: string | null; valuationEur?: number | null }>) : [];
           const awayDeps = Array.isArray(awayXfer?.recentDepartures) ? (awayXfer!.recentDepartures as Array<{ transferDate?: string | null; valuationEur?: number | null }>) : [];
-          const highValueDeparture =
-            [...homeDeps, ...awayDeps].some(d =>
-              d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
-            );
 
-          // Determine which side had a qualifying high-value departure
           const homeHasHighValueDep = homeDeps.some(d =>
-            d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
+            d.transferDate ? isHighValueDeparture(d.valuationEur ?? 0, d.transferDate, cutoff) : false
           );
           const awayHasHighValueDep = awayDeps.some(d =>
-            d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
+            d.transferDate ? isHighValueDeparture(d.valuationEur ?? 0, d.transferDate, cutoff) : false
           );
+          const highValueDeparture = homeHasHighValueDep || awayHasHighValueDep;
 
           // Apply threshold gate: only emit when |diffRatio| > 0.40 OR high-value departure
-          const aboveValueThreshold = squadValueDiffRatio !== null && Math.abs(squadValueDiffRatio) > 0.40;
+          const aboveValueThreshold = isAboveValueThreshold(squadValueDiffRatio);
           if (aboveValueThreshold || highValueDeparture) {
-            // Direction: derive from squad value edge when above threshold;
-            // otherwise derive from which side suffered the qualifying departure
-            // (the opposing side holds the edge). Both → prefer squad value metric.
-            let direction: 'home' | 'away';
-            if (aboveValueThreshold) {
-              direction = (squadValueDiffRatio ?? 0) >= 0 ? 'home' : 'away';
-            } else if (homeHasHighValueDep && !awayHasHighValueDep) {
-              direction = 'away'; // away team benefits from home disruption
-            } else if (awayHasHighValueDep && !homeHasHighValueDep) {
-              direction = 'home'; // home team benefits from away disruption
-            } else {
-              // Both sides had qualifying departures — pick by squad value if available
-              direction = (squadValueDiffRatio ?? 0) >= 0 ? 'home' : 'away';
-            }
+            const direction = computeTransferSignalDirection(
+              squadValueDiffRatio,
+              homeHasHighValueDep,
+              awayHasHighValueDep,
+              aboveValueThreshold,
+            );
 
             const edgeTeam = direction === 'home' ? prob.home_team : prob.away_team;
             let detail: string;
