@@ -17,7 +17,7 @@
  */
 
 import type { PredictionFeatures } from "./feature-extraction";
-import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES, PATTERN_FEATURE_NAMES, FBREF_FEATURE_NAMES } from "./feature-extraction";
+import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES, PATTERN_FEATURE_NAMES, FBREF_FEATURE_NAMES, TRANSFER_FEATURE_NAMES } from "./feature-extraction";
 
 export interface TrainingExample {
   features: PredictionFeatures;
@@ -145,15 +145,15 @@ export function trainLogisticRegression(
   } = options;
   
   // Choose feature names based on model type.
-  // PATTERN mode now uses FBREF_FEATURE_NAMES (21 features = core 6 + enhanced 8 + pattern 4 + fbref 3)
+  // PATTERN mode uses TRANSFER_FEATURE_NAMES (23 features = core 6 + enhanced 8 + pattern 4 + fbref 3 + transfer 2)
   // so the weight vector dimensions exactly match featuresToVector(..., usePatternFeatures=true) output.
   const featureNames = usePatternFeatures
-    ? FBREF_FEATURE_NAMES
+    ? TRANSFER_FEATURE_NAMES
     : useEnhancedFeatures
       ? ENHANCED_FEATURE_NAMES
       : FEATURE_NAMES;
 
-  const modelLabel = usePatternFeatures ? 'PATTERN+FBREF' : useEnhancedFeatures ? 'ENHANCED' : 'CORE';
+  const modelLabel = usePatternFeatures ? 'PATTERN+TRANSFER' : useEnhancedFeatures ? 'ENHANCED' : 'CORE';
   
   console.log(`[LR TRAINER] Training ${modelLabel} model on ${examples.length} samples`);
   console.log(`[LR TRAINER] Features: ${featureNames.length} (${featureNames.join(', ')})`);
@@ -247,9 +247,9 @@ export function predictWithModel(
   const featureVector = featuresToVector(features, useEnhancedFeatures || usePatternFeatures, usePatternFeatures);
   
   // Choose appropriate feature names.
-  // PATTERN mode uses FBREF_FEATURE_NAMES (21) to match featuresToVector() output.
+  // PATTERN mode uses TRANSFER_FEATURE_NAMES (23) to match featuresToVector() output.
   const featureNames = usePatternFeatures
-    ? FBREF_FEATURE_NAMES
+    ? TRANSFER_FEATURE_NAMES
     : useEnhancedFeatures
       ? ENHANCED_FEATURE_NAMES
       : FEATURE_NAMES;

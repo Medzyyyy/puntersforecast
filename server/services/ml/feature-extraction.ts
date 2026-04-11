@@ -47,7 +47,7 @@ export interface PredictionFeatures {
 
   // Transfermarkt transfer context features (Phase 7 — soccer leagues only)
   squadValueDiff?: number;             // Normalised squad value differential (home - away) / max [-1 to +1]
-  transferDisruptionDiff?: number;     // Disruption differential: away score - home score [-0.3 to +0.3]
+  transferDisruptionScore?: number;    // Disruption differential: away score - home score, capped at 0.3 [-0.3 to +0.3]
 
   // Metadata (not used as features, but stored for analysis)
   league: string;
@@ -230,9 +230,11 @@ export function featuresToVector(
     features.homeDiff / 5,         // Normalize: 5 home points = 1.0
   ];
 
-  // PATTERN model: always emit all 23 features (core + enhanced + pattern + fbref + transfer).
+  // PATTERN model: always emit all 23 features (core 6 + enhanced 8 + pattern 4 + fbref 3 + transfer 2).
   // All blocks use zeros when data is unavailable so the vector dimension is
   // always deterministic and coefficient positions are stable.
+  // Must stay in sync with TRANSFER_FEATURE_NAMES (23 names) in this file
+  // and TRANSFER_FEATURE_NAMES usage in logistic-regression.ts.
   if (usePatternFeatures) {
     const enhancedBlock = [
       (features.recentFormDiff || 0) / 15,
@@ -258,8 +260,8 @@ export function featuresToVector(
     ];
     // Transfermarkt transfer context block (zeros for non-soccer leagues)
     const transferBlock = [
-      (features.squadValueDiff || 0) / 0.5,         // Normalize: 0.5 squad value diff = 1.0
-      (features.transferDisruptionDiff || 0) / 0.15, // Normalize: 0.15 disruption diff = 1.0
+      (features.squadValueDiff || 0) / 0.5,           // Normalize: 0.5 squad value diff = 1.0
+      (features.transferDisruptionScore || 0) / 0.15, // Normalize: 0.15 disruption diff = 1.0
     ];
     return [...coreFeatures, ...enhancedBlock, ...patternBlock, ...fbrefBlock, ...transferBlock];
   }
@@ -328,7 +330,7 @@ export const FBREF_FEATURE_NAMES = [
 export const TRANSFER_FEATURE_NAMES = [
   ...FBREF_FEATURE_NAMES,
   'squadValueDiff',
-  'transferDisruptionDiff',
+  'transferDisruptionScore',
 ] as const;
 
 export type FeatureName = typeof FEATURE_NAMES[number];
@@ -425,21 +427,22 @@ export async function extractTransferFeatures(
       squadValueDiff = homeValue !== null ? 0.1 : -0.1;
     }
 
-    // Transfer disruption differential: away disruption - home disruption
-    // Positive = away team more disrupted (home advantage on stability)
-    let transferDisruptionDiff: number | undefined;
+    // Transfer disruption score differential: away disruption - home disruption
+    // Positive = away team more disrupted (home advantage on stability).
+    // Each team's disruption score is already capped at 0.3 (departed value / squad value).
+    let transferDisruptionScore: number | undefined;
     if (homeDisruption !== null && awayDisruption !== null) {
-      transferDisruptionDiff = (awayDisruption ?? 0) - (homeDisruption ?? 0);
+      transferDisruptionScore = (awayDisruption ?? 0) - (homeDisruption ?? 0);
     } else if (homeDisruption !== null || awayDisruption !== null) {
-      transferDisruptionDiff = homeDisruption !== null ? 0 - homeDisruption : awayDisruption! - 0;
+      transferDisruptionScore = homeDisruption !== null ? 0 - homeDisruption : awayDisruption! - 0;
     }
 
-    const hasData = squadValueDiff !== undefined || transferDisruptionDiff !== undefined;
+    const hasData = squadValueDiff !== undefined || transferDisruptionScore !== undefined;
     if (!hasData) return {};
 
     return {
       squadValueDiff,
-      transferDisruptionDiff,
+      transferDisruptionScore,
       hasTransferFeatures: true,
     };
   } catch (err) {

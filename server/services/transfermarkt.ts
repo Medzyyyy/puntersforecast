@@ -28,9 +28,10 @@ import type { TmTransfer } from '@shared/schema';
 const CDN_BASE = 'https://raw.githubusercontent.com/dcaribou/transfermarkt-datasets/master/data';
 
 const CDN_URLS = {
-  clubs:    `${CDN_BASE}/clubs.csv.gz`,
-  players:  `${CDN_BASE}/players.csv.gz`,
-  transfers: `${CDN_BASE}/transfers.csv.gz`,
+  clubs:            `${CDN_BASE}/clubs.csv.gz`,
+  players:          `${CDN_BASE}/players.csv.gz`,
+  playerValuations: `${CDN_BASE}/player_valuations.csv.gz`,
+  transfers:        `${CDN_BASE}/transfers.csv.gz`,
 } as const;
 
 const EPL_COMPETITION_ID = 'GB1';
@@ -42,9 +43,16 @@ const FORTY_FIVE_DAYS_MS = 45 * 24 * 60 * 60 * 1000;
 
 // ── In-memory cache ────────────────────────────────────────────────────────────
 
+interface TmPlayerValuation {
+  playerId: string;
+  marketValueEur: number | null;
+  date: string; // ISO date "YYYY-MM-DD"
+}
+
 interface ParsedDatasets {
   clubs: TmClub[];
   players: TmPlayer[];
+  playerValuations: Map<string, number>; // playerId -> latest market value
   transfers: TmRawTransfer[];
   fetchedAt: number;
 }
@@ -162,14 +170,15 @@ async function loadDatasets(): Promise<ParsedDatasets | null> {
 
   console.log('[TRANSFERMARKT] Loading datasets from CDN...');
 
-  const [clubsText, playersText, transfersText] = await Promise.all([
+  const [clubsText, playersText, playerValuationsText, transfersText] = await Promise.all([
     fetchGzippedCSV(CDN_URLS.clubs),
     fetchGzippedCSV(CDN_URLS.players),
+    fetchGzippedCSV(CDN_URLS.playerValuations),
     fetchGzippedCSV(CDN_URLS.transfers),
   ]);
 
   if (!clubsText || !playersText || !transfersText) {
-    console.warn('[TRANSFERMARKT] One or more datasets unavailable — aborting load');
+    console.warn('[TRANSFERMARKT] Core datasets unavailable (clubs/players/transfers) — aborting load');
     return null;
   }
 
@@ -198,6 +207,32 @@ async function loadDatasets(): Promise<ParsedDatasets | null> {
     }));
   console.log(`[TRANSFERMARKT] ${players.length} EPL-squad players parsed`);
 
+  // Parse player_valuations.csv.gz — use most recent record per player to
+  // override the potentially stale market_value_in_eur in players.csv.
+  // Fall back gracefully if the file was unavailable.
+  const playerValuations = new Map<string, number>();
+  if (playerValuationsText) {
+    console.log('[TRANSFERMARKT] Parsing player valuations...');
+    const valRows = parseCSV(playerValuationsText);
+    // player_valuations has columns: player_id, date, market_value_in_eur, ...
+    // Sort chronologically ascending so later rows overwrite earlier ones.
+    const sorted = valRows
+      .filter(r => r.player_id && r.market_value_in_eur)
+      .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+    for (const row of sorted) {
+      const val = parseEur(row.market_value_in_eur);
+      if (val !== null) playerValuations.set(row.player_id, val);
+    }
+    // Override players array values with the more current valuation data
+    for (const player of players) {
+      const latest = playerValuations.get(player.playerId);
+      if (latest !== undefined) player.marketValueEur = latest;
+    }
+    console.log(`[TRANSFERMARKT] ${playerValuations.size} player valuations loaded`);
+  } else {
+    console.warn('[TRANSFERMARKT] player_valuations.csv.gz unavailable — using players.csv values');
+  }
+
   console.log('[TRANSFERMARKT] Parsing transfers...');
   const transferRows = parseCSV(transfersText);
   const cutoff90 = new Date(Date.now() - NINETY_DAYS_MS).toISOString().slice(0, 10);
@@ -221,7 +256,7 @@ async function loadDatasets(): Promise<ParsedDatasets | null> {
     }));
   console.log(`[TRANSFERMARKT] ${transfers.length} recent EPL transfers parsed`);
 
-  cachedDatasets = { clubs, players, transfers, fetchedAt: Date.now() };
+  cachedDatasets = { clubs, players, playerValuations, transfers, fetchedAt: Date.now() };
   return cachedDatasets;
 }
 
@@ -336,8 +371,9 @@ function computeTeamContext(
   // Disruption score: sum of departed player valuations in last 45 days / squad total value
   const recentDeps45 = transfers.filter(t => t.fromClubId === clubId && t.transferDate >= cutoff45);
   const departedValuation = recentDeps45.reduce((s, t) => s + (t.marketValueEur ?? 0), 0);
+  // Cap at 0.3 — beyond 30% squad value departed within 45 days is already extreme disruption.
   const transferDisruptionScore = squadMarketValueEur && squadMarketValueEur > 0
-    ? Math.min(1.0, departedValuation / squadMarketValueEur)
+    ? Math.min(0.3, departedValuation / squadMarketValueEur)
     : null;
 
   return {

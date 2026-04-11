@@ -482,18 +482,22 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
     }
 
     // Fetch Transfermarkt transfer context for this EPL team
-    let transferSquadValueEur: number | null = null;
-    let transferTopPlayerValueEur: number | null = null;
+    let squadMarketValueEur: number | null = null;
+    let topPlayerValueEur: number | null = null;
     let transferDisruptionScore: number | null = null;
-    let transferNetSpend90Days: number | null = null;
+    let netSpendEur: number | null = null;
+    let recentSigningsCount: number | null = null;
+    let recentDeparturesCount: number | null = null;
     try {
       const { getTeamTransferContext } = await import('./transfermarkt');
       const xfer = await getTeamTransferContext(teamId);
       if (xfer) {
-        transferSquadValueEur = xfer.squadMarketValueEur ?? null;
-        transferTopPlayerValueEur = xfer.topPlayerValueEur ?? null;
+        squadMarketValueEur = xfer.squadMarketValueEur ?? null;
+        topPlayerValueEur = xfer.topPlayerValueEur ?? null;
         transferDisruptionScore = xfer.transferDisruptionScore ?? null;
-        transferNetSpend90Days = xfer.netSpend90DaysEur ?? null;
+        netSpendEur = xfer.netSpend90DaysEur ?? null;
+        recentSigningsCount = Array.isArray(xfer.recentSignings) ? (xfer.recentSignings as unknown[]).length : null;
+        recentDeparturesCount = Array.isArray(xfer.recentDepartures) ? (xfer.recentDepartures as unknown[]).length : null;
       }
     } catch {
       // Transfer data optional — do not fail pattern calculation
@@ -511,10 +515,12 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       fbrefPressureSuccessRate,
       fbrefShotsOnTargetPct,
       fbrefGoalsVsXg,
-      transferSquadValueEur,
-      transferTopPlayerValueEur,
+      squadMarketValueEur,
+      topPlayerValueEur,
       transferDisruptionScore,
-      transferNetSpend90Days,
+      netSpendEur,
+      recentSigningsCount,
+      recentDeparturesCount,
       ...weatherPatterns,
     };
   } else if (league === "MLB") {
