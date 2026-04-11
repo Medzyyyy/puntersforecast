@@ -560,6 +560,9 @@ export async function refreshTransfermarktContext(): Promise<void> {
   console.log(`[TRANSFERMARKT] Processing ${soccerTeams.length} teams across [${supportedLeagues.join(', ')}]...`);
   let upserted = 0;
   let unmatched = 0;
+  // Track which teams were successfully upserted so pattern recompute is scoped
+  // to exactly those teams rather than all soccer teams.
+  const upsertedTeams: Array<{ id: number; league: string }> = [];
 
   for (const team of soccerTeams) {
     const tmClub = matchTmClub(team.name, clubs);
@@ -649,6 +652,7 @@ export async function refreshTransfermarktContext(): Promise<void> {
       }
 
       upserted++;
+      upsertedTeams.push({ id: team.id, league: team.league ?? 'EPL' });
     } catch (err) {
       console.error(`[TRANSFERMARKT] DB upsert failed for ${team.name}:`, err instanceof Error ? err.message : String(err));
     }
@@ -662,23 +666,22 @@ export async function refreshTransfermarktContext(): Promise<void> {
   }
   console.log(`[TRANSFERMARKT] Refresh complete — ${upserted} upserted, ${unmatched} unmatched (match rate ${matchRate}%)`);
 
-  // Immediately recompute team_betting_patterns.sportData for all upserted teams
-  // so the newly persisted transfer context is reflected in sportData without
-  // waiting until the next daily pattern cron at 4:30 AM UTC.
+  // Immediately recompute team_betting_patterns.sportData for exactly the teams
+  // that were successfully upserted so the newly persisted transfer context is
+  // reflected in sportData without waiting until the next daily pattern cron.
   // Done inside this function (not in cron wrapper) so the update is guaranteed
   // regardless of how the refresh is triggered.
-  if (upserted > 0) {
-    console.log(`[TRANSFERMARKT] Recomputing team patterns for ${upserted} updated teams...`);
+  if (upsertedTeams.length > 0) {
+    console.log(`[TRANSFERMARKT] Recomputing team patterns for ${upsertedTeams.length} upserted teams...`);
     const { computeTeamPatterns } = await import('./team-pattern-calculator');
-    for (const team of soccerTeams) {
-      if (!team.league) continue;
+    for (const t of upsertedTeams) {
       try {
-        await computeTeamPatterns(team.id, team.league);
+        await computeTeamPatterns(t.id, t.league);
       } catch (patternErr) {
-        console.warn(`[TRANSFERMARKT] Pattern recompute failed for ${team.id}:`,
+        console.warn(`[TRANSFERMARKT] Pattern recompute failed for team ${t.id}:`,
           patternErr instanceof Error ? patternErr.message : String(patternErr));
       }
     }
-    console.log(`[TRANSFERMARKT] Pattern recompute complete`);
+    console.log(`[TRANSFERMARKT] Pattern recompute complete for ${upsertedTeams.length} teams`);
   }
 }
