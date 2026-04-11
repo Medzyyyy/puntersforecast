@@ -1007,29 +1007,10 @@ export function initializeCronJobs() {
     try {
       console.log("[CRON] Refreshing Transfermarkt transfer context...");
       const { refreshTransfermarktContext } = await import("./services/transfermarkt");
+      // refreshTransfermarktContext() handles both data upsert and immediate
+      // team_betting_patterns.sportData recompute for affected teams.
       await refreshTransfermarktContext();
-      console.log("[CRON] Transfermarkt transfer context refresh complete");
-
-      // Immediately recompute team_betting_patterns.sportData for EPL teams so
-      // the newly upserted transfer context is reflected in sportData without
-      // waiting until the next daily pattern cron at 4:30 AM UTC.
-      console.log("[CRON] Recomputing EPL team patterns with fresh transfer context...");
-      const { db } = await import("./db");
-      const { teams } = await import("@shared/schema");
-      const { eq } = await import("drizzle-orm");
-      const { computeTeamPatterns } = await import("./services/team-pattern-calculator");
-      const eplTeams = await db
-        .select({ id: teams.id, league: teams.league })
-        .from(teams)
-        .where(eq(teams.league, "EPL"));
-      for (const team of eplTeams) {
-        try {
-          await computeTeamPatterns(team.id, team.league ?? "EPL");
-        } catch (patternErr) {
-          console.warn(`[CRON] Pattern recompute failed for ${team.id}:`, patternErr instanceof Error ? patternErr.message : String(patternErr));
-        }
-      }
-      console.log(`[CRON] EPL pattern recompute complete for ${eplTeams.length} teams`);
+      console.log("[CRON] Transfermarkt transfer context refresh complete (including pattern recompute)");
     } catch (err) {
       console.error("[CRON] Transfermarkt transfer context refresh failed:", err);
     }

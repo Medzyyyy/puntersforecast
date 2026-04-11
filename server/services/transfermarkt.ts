@@ -661,4 +661,24 @@ export async function refreshTransfermarktContext(): Promise<void> {
       `Unmatched teams may indicate Transfermarkt dataset changes; update EXPLICIT_ALIASES if needed.`);
   }
   console.log(`[TRANSFERMARKT] Refresh complete — ${upserted} upserted, ${unmatched} unmatched (match rate ${matchRate}%)`);
+
+  // Immediately recompute team_betting_patterns.sportData for all upserted teams
+  // so the newly persisted transfer context is reflected in sportData without
+  // waiting until the next daily pattern cron at 4:30 AM UTC.
+  // Done inside this function (not in cron wrapper) so the update is guaranteed
+  // regardless of how the refresh is triggered.
+  if (upserted > 0) {
+    console.log(`[TRANSFERMARKT] Recomputing team patterns for ${upserted} updated teams...`);
+    const { computeTeamPatterns } = await import('./team-pattern-calculator');
+    for (const team of soccerTeams) {
+      if (!team.league) continue;
+      try {
+        await computeTeamPatterns(team.id, team.league);
+      } catch (patternErr) {
+        console.warn(`[TRANSFERMARKT] Pattern recompute failed for ${team.id}:`,
+          patternErr instanceof Error ? patternErr.message : String(patternErr));
+      }
+    }
+    console.log(`[TRANSFERMARKT] Pattern recompute complete`);
+  }
 }
