@@ -1678,6 +1678,113 @@ export function registerAdminRoutes(app: Express) {
       res.status(500).json({ error: err?.message ?? 'Re-grade failed' });
     }
   });
+
+  // Sync a sport's recent matches (today + past 7 days) and grade any newly-FINAL matches
+  app.post('/api/admin/grading/sync-sport', requireAdmin, async (req: any, res) => {
+    try {
+      const { sport } = req.body;
+      if (!sport) return res.status(400).json({ error: 'sport required' });
+
+      const {
+        syncNBAMatches, syncEPLMatches, syncMLBMatches, syncAFLMatches,
+        syncNHLMatches, syncNFLMatches, syncNRLMatches, syncSoccerLeague,
+      } = await import('./sports-api');
+
+      // Build last-7-days date strings
+      const dates: string[] = [];
+      for (let i = 0; i <= 7; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        dates.push(d.toISOString().slice(0, 10).replace(/-/g, ''));
+      }
+
+      let synced = 0;
+      switch (sport.toUpperCase()) {
+        case 'NBA':  synced = await syncNBAMatches(dates); break;
+        case 'MLB':  synced = await syncMLBMatches(dates); break;
+        case 'AFL':  synced = await syncAFLMatches(); break;
+        case 'EPL':  synced = await syncEPLMatches(); break;
+        case 'NHL':  synced = await syncNHLMatches(); break;
+        case 'NFL':  synced = await syncNFLMatches(); break;
+        case 'NRL':  synced = await syncNRLMatches(); break;
+        case 'LA_LIGA': synced = await syncSoccerLeague('LA_LIGA', 'esp.1'); break;
+        case 'BUNDESLIGA': synced = await syncSoccerLeague('BUNDESLIGA', 'ger.1'); break;
+        case 'UCL':  synced = await syncSoccerLeague('UCL', 'uefa.champions'); break;
+        case 'MLS':  synced = await syncSoccerLeague('MLS', 'usa.1'); break;
+        default: return res.status(400).json({ error: `Unknown sport: ${sport}` });
+      }
+
+      await logAdminAction({
+        performedBy: req.adminUser.id,
+        actionType: 'GRADING_RUN',
+        detail: `Force-synced ${sport} (${synced} matches updated)`,
+      });
+
+      console.log(`[ADMIN-SYNC] Force synced ${sport}: ${synced} matches`);
+      res.json({ success: true, synced, sport });
+    } catch (err: any) {
+      console.error('[ADMIN-SYNC] Sync error:', err);
+      res.status(500).json({ error: err?.message ?? 'Sync failed' });
+    }
+  });
+
+  // Delete FINAL matches that have no predictions (unpredicted zombie matches)
+  // Cascades through dependent tables safely (player_impact_jobs, player_impact, etc.)
+  app.post('/api/admin/grading/clean-unpredicted', requireAdmin, async (req: any, res) => {
+    try {
+      const { sport } = req.body;
+
+      // Step 1: Identify zombie match IDs (FINAL, no prediction, no picks, no grading)
+      const zombieRows = await db.execute(sql`
+        SELECT m.id FROM matches m
+        LEFT JOIN predictions p ON p.match_id = m.id
+        LEFT JOIN picks pk ON pk.match_id = m.id
+        LEFT JOIN grading g ON g.match_id = m.id
+        WHERE m.status = 'FINAL'
+          ${sport ? sql`AND m.league = ${sport}` : sql``}
+          AND p.id IS NULL
+          AND pk.id IS NULL
+          AND g.id IS NULL
+      `);
+      const zombieIds = (zombieRows.rows as { id: string }[]).map(r => r.id);
+      if (zombieIds.length === 0) {
+        return res.json({ success: true, deleted: 0 });
+      }
+
+      // Step 2: Cascade delete from all dependent tables
+      const idList = sql.join(zombieIds.map(id => sql`${id}`), sql`, `);
+      const dependentTables = [
+        'player_impact_jobs', 'player_impact', 'community_counter',
+        'feature_audit', 'model_predictions_raw', 'play_by_play_events',
+        'player_game_stats', 'team_game_stats', 'memory_validation_events',
+        'analytics_learnings', 'spread_predictions', 'value_bets',
+        'user_seen_predictions',
+      ];
+      for (const tbl of dependentTables) {
+        try {
+          await db.execute(sql.raw(`DELETE FROM ${tbl} WHERE match_id = ANY(ARRAY[${zombieIds.map(id => `'${id}'`).join(',')}])`));
+        } catch (_) { /* table may not have data, continue */ }
+      }
+
+      // Step 3: Now delete the zombie matches
+      const deleted = await db.execute(sql`
+        DELETE FROM matches WHERE id IN (${idList}) RETURNING id
+      `);
+      const count = (deleted.rows as { id: string }[]).length;
+
+      await logAdminAction({
+        performedBy: req.adminUser.id,
+        actionType: 'GRADING_RUN',
+        detail: `Cleaned ${count} unpredicted FINAL matches${sport ? ` (${sport})` : ''}`,
+      });
+
+      console.log(`[ADMIN-CLEAN] Deleted ${count} unpredicted FINAL matches${sport ? ` for ${sport}` : ''}`);
+      res.json({ success: true, deleted: count });
+    } catch (err: any) {
+      console.error('[ADMIN-CLEAN] Clean error:', err);
+      res.status(500).json({ error: err?.message ?? 'Clean failed' });
+    }
+  });
 }
 
 // ─── In-memory job tracker for backfill jobs ──────────────────────────────

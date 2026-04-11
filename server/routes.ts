@@ -1500,8 +1500,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           .map(r => [r.team_id, { total: r.total, correct: r.correct, pct: r.total > 0 ? Math.round((r.correct / r.total) * 100) : 0 }])
       );
       
-      // 4. Build response without any additional queries
-      const completedMatches = liveCompletedMatches.map(match => {
+      // 4. Build response — only include matches that have a prediction
+      //    (matches without predictions have nothing to grade and should not be shown)
+      const completedMatches = liveCompletedMatches.filter(match => predictionsMap.has(match.id)).map(match => {
         const homeTeam = teamsMap.get(match.homeTeamId);
         const awayTeam = teamsMap.get(match.awayTeamId);
         const prediction = predictionsMap.get(match.id);

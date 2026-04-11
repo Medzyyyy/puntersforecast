@@ -273,6 +273,24 @@ export default function Admin() {
     },
     onError: (e: any) => toast({ title: e?.message ?? 'Re-grade failed', variant: 'destructive' }),
   });
+  const syncSportMutation = useMutation({
+    mutationFn: (sport: string) => apiRequest('POST', '/api/admin/grading/sync-sport', { sport }).then(r => r.json()),
+    onSuccess: async (data: any) => {
+      toast({ title: `Sync complete: ${data.synced} ${data.sport} matches updated` });
+      await refetchGradingStatus();
+      await refetchUngraded();
+    },
+    onError: (e: any) => toast({ title: e?.message ?? 'Sync failed', variant: 'destructive' }),
+  });
+  const cleanUnpredictedMutation = useMutation({
+    mutationFn: (sport?: string) => apiRequest('POST', '/api/admin/grading/clean-unpredicted', { sport: sport || undefined }).then(r => r.json()),
+    onSuccess: async (data: any) => {
+      toast({ title: `Cleaned up ${data.deleted} unpredicted FINAL match${data.deleted !== 1 ? 'es' : ''}` });
+      await refetchGradingStatus();
+      await refetchUngraded();
+    },
+    onError: (e: any) => toast({ title: e?.message ?? 'Clean failed', variant: 'destructive' }),
+  });
 
   const { data: recentSignups, isLoading: signupsLoading } = useQuery<RecentSignup[]>({
     queryKey: ['/api/admin/recent-signups', signupPeriod],
@@ -1867,11 +1885,31 @@ export default function Admin() {
                     size="sm"
                     variant="outline"
                     className="font-mono text-xs"
+                    onClick={() => gradingSportFilter && syncSportMutation.mutate(gradingSportFilter)}
+                    disabled={!gradingSportFilter || syncSportMutation.isPending}
+                    data-testid="button-sync-sport"
+                  >
+                    {syncSportMutation.isPending ? 'Syncing...' : 'Sync Today'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono text-xs"
                     onClick={() => runGraderMutation.mutate(gradingSportFilter || undefined)}
                     disabled={runGraderMutation.isPending}
                     data-testid="button-run-grader"
                   >
                     {runGraderMutation.isPending ? 'Running...' : 'Grade Ungraded'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono text-xs text-destructive"
+                    onClick={() => cleanUnpredictedMutation.mutate(gradingSportFilter || undefined)}
+                    disabled={cleanUnpredictedMutation.isPending}
+                    data-testid="button-clean-unpredicted"
+                  >
+                    {cleanUnpredictedMutation.isPending ? 'Cleaning...' : 'Clean Up'}
                   </Button>
                 </div>
               </div>
@@ -1886,7 +1924,7 @@ export default function Admin() {
                           <th className="text-left py-2 pr-4">League</th>
                           <th className="text-right py-2 pr-4">FINAL</th>
                           <th className="text-right py-2 pr-4">Graded</th>
-                          <th className="text-right py-2 pr-4">Ungraded</th>
+                          <th className="text-right py-2 pr-4">No Prediction</th>
                           <th className="text-right py-2">Needs Grading</th>
                         </tr>
                       </thead>
