@@ -562,7 +562,7 @@ export async function refreshTransfermarktContext(): Promise<void> {
   let unmatched = 0;
   // Track which teams were successfully upserted so pattern recompute is scoped
   // to exactly those teams rather than all soccer teams.
-  const upsertedTeams: Array<{ id: number; league: string }> = [];
+  const upsertedTeams: Array<{ id: string; league: string }> = [];
 
   for (const team of soccerTeams) {
     const tmClub = matchTmClub(team.name, clubs);
