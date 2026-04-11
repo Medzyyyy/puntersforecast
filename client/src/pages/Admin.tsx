@@ -628,10 +628,11 @@ export default function Admin() {
       return res.json();
     },
     onSuccess: (data: any) => {
-      toast({ title: `Cleaned ${data.cleaned} stale match${data.cleaned !== 1 ? 'es' : ''}` });
+      const desc = data.graded > 0 ? ` — ${data.graded} graded` : '';
+      toast({ title: `Force-resolved ${data.cleaned} stale game${data.cleaned !== 1 ? 's' : ''}${desc}` });
       queryClient.invalidateQueries({ queryKey: ['/api/admin/stats'] });
     },
-    onError: () => toast({ title: "Cleanup failed", variant: "destructive" }),
+    onError: () => toast({ title: "Force-resolve failed", variant: "destructive" }),
   });
 
   const warmupXGMutation = useMutation({
@@ -2140,9 +2141,9 @@ export default function Admin() {
             <div className="p-4 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="space-y-0.5">
-                  <p className="font-mono text-sm font-semibold">Clean Stale Match Chats</p>
+                  <p className="font-mono text-sm font-semibold">Force-Resolve Stale Live Games</p>
                   <p className="text-xs text-muted-foreground font-mono">
-                    Mark LIVE/SCHEDULED matches older than 48h as FINAL so they stop appearing in chat lists
+                    Mark all LIVE/SCHEDULED matches older than 4h as FINAL — fixes games stuck showing as "Live"
                   </p>
                 </div>
                 <Button

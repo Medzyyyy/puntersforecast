@@ -7693,19 +7693,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const adminUser = await storage.getUser(adminId);
       if (!adminUser?.isAdmin) return res.status(403).json({ message: "Admin only" });
 
-      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      // 4-hour cutoff: any LIVE/SCHEDULED match older than 4h should be done by now
+      const cutoff = new Date(Date.now() - 4 * 60 * 60 * 1000);
       const allMatches = await storage.getMatches();
       const staleMatches = allMatches.filter(m =>
         (m.status === 'LIVE' || m.status === 'SCHEDULED') &&
         new Date(m.startTime) < cutoff
       );
 
+      let graded = 0;
+      const { autoGradeMatch } = await import('./sports-api');
       for (const match of staleMatches) {
         await storage.updateMatch(match.id, { status: 'FINAL' });
-        console.log(`[ADMIN] Marked stale match ${match.id} (${match.startTime}) as FINAL`);
+        console.log(`[ADMIN] Force-resolved stale match ${match.id} (${match.startTime}) → FINAL`);
+        // Trigger grading for any match that has a prediction but no grading yet
+        try {
+          const prediction = await storage.getPredictionByMatchId(match.id);
+          const existingGrading = await storage.getGradingByMatchId(match.id);
+          if (prediction && !existingGrading) {
+            await autoGradeMatch(match.id);
+            graded++;
+          }
+        } catch (_) { /* grading failures are non-fatal */ }
       }
 
-      res.json({ success: true, cleaned: staleMatches.length, matchIds: staleMatches.map(m => m.id) });
+      res.json({ success: true, cleaned: staleMatches.length, graded, matchIds: staleMatches.map(m => m.id) });
     } catch (error) {
       console.error("Error cleaning stale matches:", error);
       res.status(500).json({ message: "Failed to clean stale matches" });

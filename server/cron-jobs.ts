@@ -75,10 +75,11 @@ export async function hourlyPredictionGeneration() {
   console.log("[CRON] Running hourly prediction generation");
 
   try {
-    // Sync matches for yesterday through +6 days (8 days total)
+    // Sync matches for past 7 days through +6 days (14 days total)
+    // The 7-day lookback catches any LIVE matches that didn't transition to FINAL
     const now = new Date();
     const datesToSync: string[] = [];
-    for (let i = -1; i <= 6; i++) {
+    for (let i = -7; i <= 6; i++) {
       const d = new Date(now);
       d.setDate(d.getDate() + i);
       datesToSync.push(d.toISOString().split('T')[0].replace(/-/g, ''));
