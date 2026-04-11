@@ -103,11 +103,13 @@ export async function hourlyPredictionGeneration() {
     // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 16h
     const currentTime = now.getTime();
     const DEFAULT_WINDOW_HOURS = 16;
+    const NBA_WINDOW_HOURS = 36;  // NBA can have rest days; generate 36h ahead so tomorrow's games are always ready
     const NFL_WINDOW_HOURS = 72;  // NFL games are sparse (Thu/Sun/Mon only)
     const AFL_WINDOW_HOURS = 168; // AFL rounds span Thu-Sun, next round always ~7 days away
     const NRL_WINDOW_HOURS = 72;  // NRL rounds span Thu-Sun
     
     const defaultWindowMs = DEFAULT_WINDOW_HOURS * 60 * 60 * 1000;
+    const nbaWindowMs = NBA_WINDOW_HOURS * 60 * 60 * 1000;
     const nflWindowMs = NFL_WINDOW_HOURS * 60 * 60 * 1000;
     const aflWindowMs = AFL_WINDOW_HOURS * 60 * 60 * 1000;
     const nrlWindowMs = NRL_WINDOW_HOURS * 60 * 60 * 1000;
@@ -121,6 +123,7 @@ export async function hourlyPredictionGeneration() {
         
         // Use sport-appropriate prediction windows
         let windowMs = defaultWindowMs;
+        if (match.league === 'NBA') windowMs = nbaWindowMs;
         if (match.league === 'NFL') windowMs = nflWindowMs;
         if (match.league === 'AFL') windowMs = aflWindowMs;
         if (match.league === 'NRL') windowMs = nrlWindowMs;
@@ -132,7 +135,7 @@ export async function hourlyPredictionGeneration() {
       }
     );
 
-    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (AFL: ${AFL_WINDOW_HOURS}h, NFL/NRL: ${NFL_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
+    console.log(`[CRON] Found ${matchesNeedingPredictions.length} scheduled matches within prediction windows (AFL: ${AFL_WINDOW_HOURS}h, NFL/NRL: ${NFL_WINDOW_HOURS}h, NBA: ${NBA_WINDOW_HOURS}h, others: ${DEFAULT_WINDOW_HOURS}h)`);
 
     const matchIdsNeedingPredictions = [];
     
@@ -148,7 +151,7 @@ export async function hourlyPredictionGeneration() {
     const outsideWindow = allScheduled.filter(match => {
       const matchTime = new Date(match.startTime).getTime();
       const timeUntilMatch = matchTime - currentTime;
-      const windowMs = match.league === 'AFL' ? aflWindowMs : (match.league === 'NFL' || match.league === 'NRL' ? nflWindowMs : defaultWindowMs);
+      const windowMs = match.league === 'AFL' ? aflWindowMs : (match.league === 'NFL' || match.league === 'NRL' ? nflWindowMs : match.league === 'NBA' ? nbaWindowMs : defaultWindowMs);
       return matchTime >= currentTime && timeUntilMatch > windowMs;
     });
     

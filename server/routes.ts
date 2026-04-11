@@ -661,11 +661,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const activeLeaguesUser = activeLeaguesUserId ? await storage.getUser(activeLeaguesUserId) : null;
       const activeLeaguesCanPremium = canAccessPremiumLeagues(activeLeaguesUser);
 
-      // 12-hour window (matches the hero card window in getActiveMatchesForHero),
+      // 36-hour window (matches the hero card window in getActiveMatchesForHero),
       // only matches that have a machine pick — so badge counts reflect visible cards
       const { isNotNull: isNotNullAL } = await import('drizzle-orm');
       const now = new Date();
-      const windowEnd = new Date(now.getTime() + 12 * 60 * 60 * 1000);
+      const windowEnd = new Date(now.getTime() + 36 * 60 * 60 * 1000);
       const { getTableColumns } = await import('drizzle-orm');
       const allActive = await db
         .select(getTableColumns(matches))
@@ -7872,7 +7872,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const allMatches = await storage.getMatches();
       const now = new Date();
-      const hoursAhead = { AFL: 168, NFL: 72, NBA: 16, EPL: 16, MLB: 16 };
+      const hoursAhead = { AFL: 168, NFL: 72, NRL: 72, NBA: 36, EPL: 16, MLB: 16 };
       
       const upcoming = allMatches.filter(m => {
         if (m.status === 'FINAL' || m.status === 'COMPLETED' || m.status === 'FT') return false;
@@ -8216,9 +8216,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.warn("[ADMIN] Match sync encountered errors (continuing):", syncErr.message);
       }
 
-      // Apply same window as the hourly cron: 16h for NBA/EPL/MLB, 72h for NFL
+      // Apply same window as the hourly cron: 36h for NBA, 16h for EPL/MLB/NHL/UCL, 72h for NFL/NRL
       const currentTime = now.getTime();
       const DEFAULT_WINDOW_MS = 16 * 60 * 60 * 1000;
+      const NBA_WINDOW_MS = 36 * 60 * 60 * 1000;
       const NFL_WINDOW_MS = 72 * 60 * 60 * 1000;
 
       const allMatches = await storage.getMatches();
@@ -8226,11 +8227,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (m.status !== 'SCHEDULED') return false;
         const matchTime = new Date(m.startTime).getTime();
         const timeUntilMatch = matchTime - currentTime;
-        const windowMs = m.league === 'NFL' ? NFL_WINDOW_MS : DEFAULT_WINDOW_MS;
+        const windowMs = (m.league === 'NFL' || m.league === 'NRL') ? NFL_WINDOW_MS : m.league === 'NBA' ? NBA_WINDOW_MS : DEFAULT_WINDOW_MS;
         return matchTime >= currentTime && timeUntilMatch <= windowMs;
       });
 
-      console.log(`[ADMIN] Found ${matchesInWindow.length} matches within prediction window (NFL: 72h, others: 16h)`);
+      console.log(`[ADMIN] Found ${matchesInWindow.length} matches within prediction window (NFL/NRL: 72h, NBA: 36h, others: 16h)`);
 
       // Filter matches that don't have predictions yet
       const matchesNeedingPredictions = [];
@@ -8247,7 +8248,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({
           success: true,
           message: matchesInWindow.length === 0
-            ? "No games scheduled within the next 16 hours (NFL: 72h)"
+            ? "No games scheduled within the next 16h (NBA: 36h, NFL/NRL: 72h)"
             : "All upcoming games already have predictions",
           count: 0,
           inWindow: matchesInWindow.length
@@ -8285,7 +8286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({
         success: true,
-        message: `Generating ${matchesNeedingPredictions.length} prediction${matchesNeedingPredictions.length === 1 ? '' : 's'} for games in the next 16h (NFL: 72h). Runs in background.`,
+        message: `Generating ${matchesNeedingPredictions.length} prediction${matchesNeedingPredictions.length === 1 ? '' : 's'} for games in the next 16h (NBA: 36h, NFL/NRL: 72h). Runs in background.`,
         count: matchesNeedingPredictions.length,
         inWindow: matchesInWindow.length
       });

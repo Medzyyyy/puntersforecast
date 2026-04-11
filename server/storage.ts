@@ -703,15 +703,15 @@ export class DatabaseStorage implements IStorage {
    * Returns Match rows only (prediction details fetched separately for the chosen match).
    */
   async getActiveMatchesForHero(now: Date, league?: string): Promise<Match[]> {
-    const twelveHoursMs = 12 * 60 * 60 * 1000;
-    // Show matches that start within the next 12 hours (i.e. we are in the pre-match window)
-    const windowEnd = new Date(now.getTime() + twelveHoursMs);
+    const thirtySixHoursMs = 36 * 60 * 60 * 1000;
+    // Show matches that start within the next 36 hours (covers tomorrow's NBA/NHL games for all timezones)
+    const windowEnd = new Date(now.getTime() + thirtySixHoursMs);
 
     const conditions: SQL[] = [
       eq(matches.status, 'SCHEDULED'),
       // match hasn't started yet
       gte(matches.startTime, now),
-      // match starts within the next 12 hours
+      // match starts within the next 36 hours
       lte(matches.startTime, windowEnd),
     ];
 
