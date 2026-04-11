@@ -71,6 +71,12 @@ interface CacheEntry<T> {
 const statsCache = new Map<string, CacheEntry<FBrefSquadStats[]>>();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
+// Single-flight deduplication: prevents parallel callers from each kicking off
+// their own expensive network fetch for the same league when the cache is cold.
+// Once an in-flight promise is registered, all subsequent callers for the same
+// key share the same Promise and resolve together.
+const inFlightFetches = new Map<string, Promise<FBrefSquadStats[]>>();
+
 function getCached(key: string): FBrefSquadStats[] | null {
   const entry = statsCache.get(key);
   if (!entry) return null;
@@ -339,9 +345,10 @@ async function fetchMiscTable(compId: number, season: string): Promise<MiscRow[]
 
 function ppdaToPressingIntensity(ppda: number | null): number | null {
   if (ppda === null) return null;
-  // Clamp input to [5, 15] then invert
-  const clamped = Math.max(5, Math.min(15, ppda));
-  return Math.round((10 - (clamped - 5)) * 10) / 10; // 0–10
+  // Map PPDA → pressing intensity score 0–10 (higher = more intense press)
+  // Formula: score = clamp(10 - (ppda - 5) * (10/15), 0, 10)
+  // Calibration: PPDA=5 → 10 (elite press), PPDA=10 → ~6.7, PPDA=20 → 0
+  return Math.round(Math.max(0, Math.min(10, 10 - (ppda - 5) * (10 / 15))) * 10) / 10;
 }
 
 // ── Team name normalisation ────────────────────────────────────────────────────
@@ -406,6 +413,15 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
+  // Single-flight deduplication: if a fetch for this league is already in-flight
+  // (e.g. two concurrent v1 API calls hit a cold cache), share the same Promise
+  // rather than launching a second sequential batch of 4 HTTP requests.
+  const inflight = inFlightFetches.get(cacheKey);
+  if (inflight) {
+    console.log(`[FBREF] ${league}: awaiting in-flight fetch (dedup)`);
+    return inflight;
+  }
+
   const compId = COMP_ID[league];
   if (!compId) {
     console.warn(`[FBREF] Unsupported league: ${league}`);
@@ -414,75 +430,81 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
 
   console.log(`[FBREF] Fetching ${league} (comp ${compId}) stats for ${CURRENT_SEASON}...`);
 
-  // Fetch all tables SEQUENTIALLY to respect the 3.2 s inter-request rate limit.
-  // Promise.allSettled would cause concurrent fetches that breach the strict FBref delay.
-  let shooting: Awaited<ReturnType<typeof fetchShootingTable>> = [];
-  let shootingAgainst: Awaited<ReturnType<typeof fetchShootingAgainstTable>> = [];
-  let possession: Awaited<ReturnType<typeof fetchPossessionTable>> = [];
-  let misc: Awaited<ReturnType<typeof fetchMiscTable>> = [];
-  try { shooting = await fetchShootingTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
-  try { shootingAgainst = await fetchShootingAgainstTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
-  try { possession = await fetchPossessionTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
-  try { misc = await fetchMiscTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+  // Wrap the actual network work in a single-flight promise so concurrent callers
+  // (e.g. v1 API Promise.all for EPL + UCL) don't each spawn their own 4-request batch.
+  const fetchPromise = (async (): Promise<FBrefSquadStats[]> => {
+    try {
+      // Fetch all tables SEQUENTIALLY to respect the 3.2 s inter-request rate limit.
+      // Promise.allSettled would cause concurrent fetches that breach the strict FBref delay.
+      let shooting: Awaited<ReturnType<typeof fetchShootingTable>> = [];
+      let shootingAgainst: Awaited<ReturnType<typeof fetchShootingAgainstTable>> = [];
+      let possession: Awaited<ReturnType<typeof fetchPossessionTable>> = [];
+      let misc: Awaited<ReturnType<typeof fetchMiscTable>> = [];
+      try { shooting = await fetchShootingTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+      try { shootingAgainst = await fetchShootingAgainstTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+      try { possession = await fetchPossessionTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+      try { misc = await fetchMiscTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
 
-  // Index lookup maps
-  const againstMap = new Map(shootingAgainst.map(r => [r.teamName, r]));
-  const possMap = new Map(possession.map(r => [r.teamName, r]));
-  const miscMap = new Map(misc.map(r => [r.teamName, r]));
+      // Index lookup maps
+      const againstMap = new Map(shootingAgainst.map(r => [r.teamName, r]));
+      const possMap = new Map(possession.map(r => [r.teamName, r]));
+      const miscMap = new Map(misc.map(r => [r.teamName, r]));
 
-  const results: FBrefSquadStats[] = [];
-  const now = Date.now();
+      const results: FBrefSquadStats[] = [];
+      const now = Date.now();
 
-  for (const sh of shooting) {
-    const minutes = sh.minutes ?? 0;
-    const per90 = minutes > 0 ? (90 / minutes) : null;
+      for (const sh of shooting) {
+        const minutes = sh.minutes ?? 0;
+        const per90 = minutes > 0 ? (90 / minutes) : null;
 
-    const ag = againstMap.get(sh.teamName);
-    const poss = possMap.get(sh.teamName);
-    const miscRow = miscMap.get(sh.teamName);
+        const ag = againstMap.get(sh.teamName);
+        const poss = possMap.get(sh.teamName);
+        const miscRow = miscMap.get(sh.teamName);
 
-    const npxGPer90 = (per90 !== null && sh.npxG !== null)
-      ? Math.round(sh.npxG * per90 * 100) / 100 : null;
-    const xAPer90 = (per90 !== null && sh.xA !== null)
-      ? Math.round(sh.xA * per90 * 100) / 100 : null;
-    const npxGAPer90 = (per90 !== null && ag?.npxGA !== null && ag?.npxGA !== undefined)
-      ? Math.round(ag.npxGA * per90 * 100) / 100 : null;
+        const npxGPer90 = (per90 !== null && sh.npxG !== null)
+          ? Math.round(sh.npxG * per90 * 100) / 100 : null;
+        const xAPer90 = (per90 !== null && sh.xA !== null)
+          ? Math.round(sh.xA * per90 * 100) / 100 : null;
+        const npxGAPer90 = (per90 !== null && ag?.npxGA !== null && ag?.npxGA !== undefined)
+          ? Math.round(ag.npxGA * per90 * 100) / 100 : null;
 
-    const possMin = poss?.minutes ?? minutes;
-    const possPer90 = possMin > 0 ? (90 / possMin) : per90;
-    const progCarriesPer90 = (possPer90 !== null && poss?.progCarries !== null && poss?.progCarries !== undefined)
-      ? Math.round(poss.progCarries * possPer90 * 10) / 10 : null;
-    const progPassesPer90 = (possPer90 !== null && poss?.progPasses !== null && poss?.progPasses !== undefined)
-      ? Math.round(poss.progPasses * possPer90 * 10) / 10 : null;
+        const possMin = poss?.minutes ?? minutes;
+        const possPer90 = possMin > 0 ? (90 / possMin) : per90;
+        const progCarriesPer90 = (possPer90 !== null && poss?.progCarries !== null && poss?.progCarries !== undefined)
+          ? Math.round(poss.progCarries * possPer90 * 10) / 10 : null;
+        const progPassesPer90 = (possPer90 !== null && poss?.progPasses !== null && poss?.progPasses !== undefined)
+          ? Math.round(poss.progPasses * possPer90 * 10) / 10 : null;
 
-    const ppda = miscRow?.ppa ?? null;
-    // pressingIntensity is a 0–10 derived score where HIGHER = more intense press.
-    // PPDA = passes allowed per defensive action; lower PPDA means higher pressing intensity.
-    // Mapped via: score = clamp(10 - (ppda - 5) * (10/15), 0, 10)
-    // This yields:  PPDA=5  → score≈10 (elite press), PPDA=10 → score≈6.7, PPDA=20 → score≈0
-    const pressingIntensity = ppda !== null
-      ? Math.max(0, Math.min(10, 10 - (ppda - 5) * (10 / 15)))
-      : null;
+        const ppda = miscRow?.ppa ?? null;
+        const pressingIntensity = ppdaToPressingIntensity(ppda);
 
-    results.push({
-      teamName: normaliseName(sh.teamName),
-      league,
-      npxGPer90,
-      npxGAPer90,
-      xAPer90,
-      progCarriesPer90,
-      progPassesPer90,
-      ppda,
-      pressingIntensity,
-      minutesPlayed: minutes > 0 ? minutes : null,
-      gamesPlayed: sh.gamesPlayed,
-      fetchedAt: now,
-    });
-  }
+        results.push({
+          teamName: normaliseName(sh.teamName),
+          league,
+          npxGPer90,
+          npxGAPer90,
+          xAPer90,
+          progCarriesPer90,
+          progPassesPer90,
+          ppda,
+          pressingIntensity,
+          minutesPlayed: minutes > 0 ? minutes : null,
+          gamesPlayed: sh.gamesPlayed,
+          fetchedAt: now,
+        });
+      }
 
-  console.log(`[FBREF] ${league}: merged ${results.length} team records`);
-  setCache(cacheKey, results);
-  return results;
+      console.log(`[FBREF] ${league}: merged ${results.length} team records`);
+      setCache(cacheKey, results);
+      return results;
+    } finally {
+      // Always clean up the in-flight slot so future callers after expiry get a fresh fetch
+      inFlightFetches.delete(cacheKey);
+    }
+  })();
+
+  inFlightFetches.set(cacheKey, fetchPromise);
+  return fetchPromise;
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────────
@@ -618,9 +640,10 @@ ADVANCED MATCHUP EDGE:
  * Derive a pressing intensity score (0–10) from PPDA.
  * Used by ML feature extraction.
  * Lower PPDA = more intense pressing = higher score.
+ * Delegates to the private `ppdaToPressingIntensity` formula.
  */
 export function ppdaToPressingScore(ppda: number | null): number | null {
-  return ppda !== null ? ppda : null;
+  return ppdaToPressingIntensity(ppda);
 }
 
 /**

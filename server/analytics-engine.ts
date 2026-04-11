@@ -658,6 +658,9 @@ export async function calculateWinProbability(params: {
   // Phase 5: Team betting pattern rows for ML pattern differential scoring
   homePattern?: TeamBettingPatterns | null;
   awayPattern?: TeamBettingPatterns | null;
+  // Phase 6: FBref advanced squad stats for soccer-specific analytical adjustment
+  fbrefHome?: import('./services/fbref').FBrefSquadStats | null;
+  fbrefAway?: import('./services/fbref').FBrefSquadStats | null;
 }): Promise<AnalyticsResult> {
   const {
     match,
@@ -678,6 +681,8 @@ export async function calculateWinProbability(params: {
     propSignals,
     homePattern,
     awayPattern,
+    fbrefHome,
+    fbrefAway,
   } = params;
 
   console.log(`[ANALYTICS] Calculating win probability for ${homeTeam.name} vs ${awayTeam.name}`);
@@ -943,10 +948,50 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  // Net rating differential (sum of all weighted factors)
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + mlsGeoAdj;
+  // ── Phase 6: FBref Soccer Advanced Stats Adjustment ─────────────────────────
+  // Injects npxG, PPDA (pressing intensity), and progressive play differentials
+  // directly into the net differential for soccer leagues with FBref coverage.
+  // Conservative caps: ±2 pts from npxG, ±1 pt from pressing, ±1 pt from prog play.
+  let fbrefAdj = 0;
+  const isSoccerWithFBref = ['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL'].includes(match.league)
+    && (fbrefHome != null || fbrefAway != null);
+  if (isSoccerWithFBref) {
+    try {
+      const homeNpxG = fbrefHome?.npxGPer90 ?? null;
+      const awayNpxG = fbrefAway?.npxGPer90 ?? null;
+      const homeNpxGA = fbrefHome?.npxGAPer90 ?? null;
+      const awayNpxGA = fbrefAway?.npxGAPer90 ?? null;
+      // npxG net edge: home attacking quality vs away defensive quality (and vice versa)
+      const npxGEdge = ((homeNpxG ?? 0) - (awayNpxGA ?? 0)) - ((awayNpxG ?? 0) - (homeNpxGA ?? 0));
+      // Pressing intensity: positive = home presses harder
+      const homePressScore = fbrefHome?.pressingIntensity ?? 5;
+      const awayPressScore = fbrefAway?.pressingIntensity ?? 5;
+      const pressEdge = (homePressScore - awayPressScore) * 0.1; // scale 0–10 diff to ~pts
+      // Progressive play edge: home total prog/90 vs away
+      const homeProgTotal = (fbrefHome?.progCarriesPer90 ?? 0) + (fbrefHome?.progPassesPer90 ?? 0);
+      const awayProgTotal = (fbrefAway?.progCarriesPer90 ?? 0) + (fbrefAway?.progPassesPer90 ?? 0);
+      const progEdge = (homeProgTotal - awayProgTotal) * 0.003; // scale prog difference to ~pts
+      // Apply learned FBref weights if available, else use defaults
+      const npxGWeight = weights.npxGDiff ?? 0.035;
+      const pressWeight = weights.pressingIntensityDiff ?? 0.025;
+      const progWeight = weights.progressivePlayDiff ?? 0.020;
+      fbrefAdj =
+        Math.max(-2, Math.min(2, npxGEdge * npxGWeight * 20)) +
+        Math.max(-1, Math.min(1, pressEdge * pressWeight * 20)) +
+        Math.max(-1, Math.min(1, progEdge * progWeight * 20));
+      // Final cap: ±3 pts total from FBref to prevent domination
+      fbrefAdj = Math.max(-3, Math.min(3, fbrefAdj));
+      if (Math.abs(fbrefAdj) > 0.01) {
+        console.log(`[ANALYTICS] FBref adj: ${fbrefAdj.toFixed(2)} pts (npxGEdge=${npxGEdge.toFixed(2)}, pressEdge=${pressEdge.toFixed(2)}, progEdge=${progEdge.toFixed(2)})`);
+      }
+    } catch (fbrefErr) {
+      console.warn('[ANALYTICS] FBref adj error (non-fatal):', fbrefErr);
+    }
+  }
+
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + mlsGeoAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);

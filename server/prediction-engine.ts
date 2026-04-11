@@ -2486,7 +2486,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const fbrefHome: FBrefSquadStats | null = fbrefMatchStats?.home ?? null;
   const fbrefAway: FBrefSquadStats | null = fbrefMatchStats?.away ?? null;
   if (fbrefHome || fbrefAway) {
-    console.log(`[PREDICTION ENGINE] FBref data: ${homeTeam.name} npxG=${fbrefHome?.npxG?.toFixed(2) ?? 'n/a'} PPDA=${fbrefHome?.ppda?.toFixed(1) ?? 'n/a'} | ${awayTeam.name} npxG=${fbrefAway?.npxG?.toFixed(2) ?? 'n/a'} PPDA=${fbrefAway?.ppda?.toFixed(1) ?? 'n/a'}`);
+    console.log(`[PREDICTION ENGINE] FBref data: ${homeTeam.name} npxG/90=${fbrefHome?.npxGPer90?.toFixed(2) ?? 'n/a'} PPDA=${fbrefHome?.ppda?.toFixed(1) ?? 'n/a'} | ${awayTeam.name} npxG/90=${fbrefAway?.npxGPer90?.toFixed(2) ?? 'n/a'} PPDA=${fbrefAway?.ppda?.toFixed(1) ?? 'n/a'}`);
   } else if (['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL'].includes(match.league)) {
     console.log(`[PREDICTION ENGINE] FBref data unavailable for ${homeTeam.name} vs ${awayTeam.name}`);
   }
@@ -2687,6 +2687,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     propSignals: propSignals ?? undefined, // undefined triggers on-the-fly fetch inside engine if patterns not yet fetched
     homePattern,
     awayPattern,
+    fbrefHome,
+    fbrefAway,
   });
 
   console.log(`[ANALYTICS] Independent prediction: ${analyticsResult.recommendation} (${Math.max(analyticsResult.homeWinProbability, analyticsResult.awayWinProbability, analyticsResult.drawProbability).toFixed(1)}% confidence)`);

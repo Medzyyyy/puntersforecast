@@ -85,19 +85,21 @@ interface GameRow {
   status: string;
 }
 
+export interface SoccerTeamAdvancedStats {
+  npxg_per90: number | null;          // Non-penalty expected goals per 90 (attack quality)
+  npxg_against_per90: number | null;  // Opponent npxG per 90 (defensive quality)
+  ppda: number | null;                // Passes allowed per defensive action (raw; lower = more intense press)
+  pressing_intensity: number | null;  // 0–10 score derived from PPDA (10 = elite press)
+  progressive_carries_per90: number | null;
+  progressive_passes_per90: number | null;
+}
+
 export interface SoccerAdvancedStats {
-  npxg_home: number | null;
-  npxg_away: number | null;
-  npxg_against_home: number | null;
-  npxg_against_away: number | null;
-  ppda_home: number | null;
-  ppda_away: number | null;
-  progressive_carries_home: number | null;
-  progressive_carries_away: number | null;
-  progressive_passes_home: number | null;
-  progressive_passes_away: number | null;
-  possession_home: number | null;
-  possession_away: number | null;
+  home: SoccerTeamAdvancedStats;
+  away: SoccerTeamAdvancedStats;
+  // Derived signal: significant PPDA mismatch suggests pressing-style mismatch risk
+  pressing_mismatch: boolean;         // true when pressing_intensity diff > 2.0
+  npxg_net_edge: number | null;       // (home npxG − away npxGA) − (away npxG − home npxGA)
   data_source: 'fbref';
 }
 
@@ -505,30 +507,52 @@ export async function getModelProbabilities(
   if (FBREF_V1_LEAGUES.has(sport.slug) && results.length > 0) {
     try {
       const { getFBrefMatchStats } = await import('../../services/fbref');
-      await Promise.all(results.map(async (result) => {
+      // Sequential to avoid racing the FBref rate-limit delay; single-flight mutex in the
+      // service layer prevents duplicate fetches if two matches share the same league.
+      for (const result of results) {
         try {
-          const fbref = await getFBrefMatchStats(result.home_team, result.away_team, sport.slug.toUpperCase().replace('-', '_'));
+          const leagueKey = sport.slug.toUpperCase().replace('-', '_');
+          const fbref = await getFBrefMatchStats(result.home_team, result.away_team, leagueKey);
           if (fbref.home || fbref.away) {
+            const homePress = fbref.home?.pressingIntensity ?? null;
+            const awayPress = fbref.away?.pressingIntensity ?? null;
+            const pressMismatch = homePress !== null && awayPress !== null
+              ? Math.abs(homePress - awayPress) > 2.0
+              : false;
+            const homeNpxG = fbref.home?.npxGPer90 ?? null;
+            const awayNpxG = fbref.away?.npxGPer90 ?? null;
+            const homeNpxGA = fbref.home?.npxGAPer90 ?? null;
+            const awayNpxGA = fbref.away?.npxGAPer90 ?? null;
+            const npxgNetEdge =
+              (homeNpxG !== null && awayNpxGA !== null && awayNpxG !== null && homeNpxGA !== null)
+                ? Math.round(((homeNpxG - awayNpxGA) - (awayNpxG - homeNpxGA)) * 100) / 100
+                : null;
             result.soccer_advanced_stats = {
-              npxg_home: fbref.home?.npxGPer90 ?? null,
-              npxg_away: fbref.away?.npxGPer90 ?? null,
-              npxg_against_home: fbref.home?.npxGAPer90 ?? null,
-              npxg_against_away: fbref.away?.npxGAPer90 ?? null,
-              ppda_home: fbref.home?.ppda ?? null,
-              ppda_away: fbref.away?.ppda ?? null,
-              progressive_carries_home: fbref.home?.progCarriesPer90 ?? null,
-              progressive_carries_away: fbref.away?.progCarriesPer90 ?? null,
-              progressive_passes_home: fbref.home?.progPassesPer90 ?? null,
-              progressive_passes_away: fbref.away?.progPassesPer90 ?? null,
-              possession_home: null,
-              possession_away: null,
+              home: {
+                npxg_per90: fbref.home?.npxGPer90 ?? null,
+                npxg_against_per90: fbref.home?.npxGAPer90 ?? null,
+                ppda: fbref.home?.ppda ?? null,
+                pressing_intensity: homePress,
+                progressive_carries_per90: fbref.home?.progCarriesPer90 ?? null,
+                progressive_passes_per90: fbref.home?.progPassesPer90 ?? null,
+              },
+              away: {
+                npxg_per90: fbref.away?.npxGPer90 ?? null,
+                npxg_against_per90: fbref.away?.npxGAPer90 ?? null,
+                ppda: fbref.away?.ppda ?? null,
+                pressing_intensity: awayPress,
+                progressive_carries_per90: fbref.away?.progCarriesPer90 ?? null,
+                progressive_passes_per90: fbref.away?.progPassesPer90 ?? null,
+              },
+              pressing_mismatch: pressMismatch,
+              npxg_net_edge: npxgNetEdge,
               data_source: 'fbref',
             };
           }
         } catch {
           // Non-critical: FBref enrichment failure must not break the v1 response
         }
-      }));
+      }
     } catch {
       // Import failure is non-critical
     }
