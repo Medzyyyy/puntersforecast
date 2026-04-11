@@ -16,10 +16,6 @@ export const SPORTS: SportConfig[] = [
   { id: 'AFL',        slug: 'afl',        name: 'AFL Australian Football', oddsApiKey: 'aussierules_afl',             drawPossible: false, modelType: 'confidence_pct',    scoreScale: 15,  active: false },
   { id: 'MLB',        slug: 'mlb',        name: 'MLB Baseball',            oddsApiKey: 'baseball_mlb',                drawPossible: false, modelType: 'confidence_pct',    scoreScale: 1.2, active: false },
   { id: 'NHL',        slug: 'nhl',        name: 'NHL Hockey',              oddsApiKey: 'icehockey_nhl',               drawPossible: false, modelType: 'confidence_pct',    scoreScale: 1.0, active: false },
-  { id: 'LA_LIGA',    slug: 'la-liga',    name: 'La Liga',                 oddsApiKey: 'soccer_spain_la_liga',        drawPossible: true,  modelType: 'confidence_pct',    scoreScale: 1.5, active: false },
-  { id: 'BUNDESLIGA', slug: 'bundesliga', name: 'Bundesliga',              oddsApiKey: 'soccer_germany_bundesliga',   drawPossible: true,  modelType: 'confidence_pct',    scoreScale: 1.5, active: false },
-  { id: 'UCL',        slug: 'ucl',        name: 'UEFA Champions League',   oddsApiKey: 'soccer_uefa_champs_league',   drawPossible: true,  modelType: 'confidence_pct',    scoreScale: 1.5, active: false },
-  { id: 'MLS',        slug: 'mls',        name: 'MLS Soccer',              oddsApiKey: 'soccer_usa_mls',              drawPossible: true,  modelType: 'confidence_pct',    scoreScale: 1.5, active: false },
   { id: 'NRL',        slug: 'nrl',        name: 'NRL Rugby League',        oddsApiKey: 'rugbyleague_nrl',             drawPossible: false, modelType: 'confidence_pct',    scoreScale: 8,   active: false },
 ];
 

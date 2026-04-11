@@ -502,8 +502,8 @@ export async function getModelProbabilities(
   }
 
   // Enrich soccer leagues with FBref advanced squad stats (npxG, PPDA, progressive play, etc.)
-  // Big 5 + UCL — MLS excluded due to incomplete FBref coverage.
-  const FBREF_V1_LEAGUES = new Set(['epl', 'la-liga', 'bundesliga', 'serie-a', 'ligue-1', 'ucl']);
+  // EPL only — FBref coverage is scoped to match platform sport selection.
+  const FBREF_V1_LEAGUES = new Set(['epl']);
   if (FBREF_V1_LEAGUES.has(sport.slug) && results.length > 0) {
     try {
       const { getFBrefMatchStats } = await import('../../services/fbref');

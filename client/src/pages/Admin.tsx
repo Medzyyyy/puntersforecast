@@ -1877,7 +1877,7 @@ export default function Admin() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All sports</SelectItem>
-                      {['NBA','MLB','AFL','EPL','NFL','NHL','LA_LIGA','BUNDESLIGA','UCL','MLS','NRL'].map(s => (
+                      {['NBA','MLB','AFL','EPL','NFL','NHL','NRL'].map(s => (
                         <SelectItem key={s} value={s}>{s}</SelectItem>
                       ))}
                     </SelectContent>
@@ -3166,7 +3166,7 @@ function ProjectionKnowledgeBaseSection() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {["NBA","EPL","NFL","MLB","AFL","NHL","LA_LIGA","BUNDESLIGA","UCL","MLS","NRL"].map(lg => <SelectItem key={lg} value={lg}>{lg}</SelectItem>)}
+                    {["NBA","EPL","NFL","MLB","AFL","NHL","NRL"].map(lg => <SelectItem key={lg} value={lg}>{lg}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

@@ -251,7 +251,7 @@ function SportFilterBar({
 export default function Home() {
   usePageMeta(
     "PuntersForecast — Daily AI Sports Predictions",
-    "The Machine picks daily winners across NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS and NRL. Agree or disagree — earn stars and climb the leaderboard.",
+    "The Machine picks daily winners across NBA, EPL, NFL, MLB, AFL, NHL and NRL. Agree or disagree — earn stars and climb the leaderboard.",
     "/"
   );
   const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();

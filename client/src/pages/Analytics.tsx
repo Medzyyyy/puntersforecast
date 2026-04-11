@@ -311,7 +311,7 @@ function AccuracyDashboard() {
 export default function Analytics() {
   usePageMeta(
     "Power Rankings & Analytics",
-    "Elo-based team power rankings and advanced analytics across NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS and NRL.",
+    "Elo-based team power rankings and advanced analytics across NBA, EPL, NFL, MLB, AFL, NHL, and NRL.",
     "/analytics"
   );
   return <AnalyticsContent />;
@@ -386,7 +386,7 @@ function AnalyticsContent() {
   // never disappear from the filter just because the API returned a smaller set
   // (e.g. new leagues with no completed matches yet wouldn't pass an ELO check).
   const BASE_SPORT_ORDER = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
-  const PREMIUM_SPORT_ORDER = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
+  const PREMIUM_SPORT_ORDER = ['NHL', 'NRL'];
   const GUARANTEED_LEAGUES = [
     ...BASE_SPORT_ORDER,
     ...(canAccessPremiumAnalytics ? PREMIUM_SPORT_ORDER : []),
@@ -1170,7 +1170,7 @@ function AnalyticsContent() {
             </div>
             <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
               {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL',
-                ...(canAccessPremiumAnalytics ? ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'] : [])
+                ...(canAccessPremiumAnalytics ? ['NHL', 'NRL'] : [])
               ] as const).map((league) => (
                 <Button
                   key={league}

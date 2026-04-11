@@ -5,7 +5,7 @@
  * progressive carries/passes, and PPDA-based pressing intensity from FBref.
  *
  * Supported competitions:
- *   EPL (9), La Liga (12), Bundesliga (20), Serie A (11), Ligue 1 (13), UCL (8)
+ *   EPL (9)
  *
  * Rate-limiting: 3 s inter-request delay, 6 h in-memory cache TTL.
  * FBref blocks rapid scrapers — the delay is mandatory.
@@ -15,14 +15,9 @@
 
 const FBREF_BASE = 'https://fbref.com';
 
-// FBref competition IDs (used in URL paths)
+// FBref competition IDs (used in URL paths) — EPL only
 const COMP_ID: Record<string, number> = {
-  EPL:        9,
-  LA_LIGA:    12,
-  BUNDESLIGA: 20,
-  SERIE_A:    11,
-  LIGUE_1:    13,
-  UCL:        8,
+  EPL: 9,
 };
 
 const CURRENT_SEASON = '2024-2025';

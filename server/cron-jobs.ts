@@ -984,7 +984,7 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: Phase 1/2 multiplier freeze daily at 00:05 ET");
 
-  // FBref advanced squad stats refresh: EPL, La Liga, Bundesliga, UCL
+  // FBref advanced squad stats refresh: EPL
   // Runs daily at 07:00 UTC (before prediction generation) to keep the 6h cache warm.
   // The refresh is incremental — if the in-memory cache is still valid (<6h) it returns early.
   cron.schedule("0 7 * * *", async () => {
@@ -1018,7 +1018,7 @@ export function initializeCronJobs() {
       const { buildEloFromMatches } = await import("./services/ml/elo-engine");
       const { pool } = await import("./db");
 
-      const SPORTS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS', 'NRL'];
+      const SPORTS = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'];
       for (const sport of SPORTS) {
         const { rows } = await pool.query<{ cnt: string }>(
           `SELECT COUNT(ted.id) AS cnt

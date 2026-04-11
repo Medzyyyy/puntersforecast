@@ -156,7 +156,7 @@ export default function Whitepaper() {
               <p>
                 PuntersForecast is an advanced sports prediction platform that combines proprietary machine learning models,
                 statistical pattern recognition, and real-time analytics to generate daily match predictions across
-                eleven professional leagues — NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS, and NRL.
+                seven professional leagues — NBA, EPL, NFL, MLB, AFL, NHL, and NRL.
               </p>
               <p>
                 At its core is <strong className="text-foreground">The Machine</strong> — a multi-factor prediction engine that synthesises Elo ratings,
@@ -216,7 +216,7 @@ export default function Whitepaper() {
               <FactorCard
                 icon={TrendingUp}
                 title="Elo Rating System"
-                body="Proprietary Elo implementation with sport-specific K-factors and home-court/field adjustments. Updated after every match result. Serves as the foundational team strength signal across all eleven leagues."
+                body="Proprietary Elo implementation with sport-specific K-factors and home-court/field adjustments. Updated after every match result. Serves as the foundational team strength signal across all seven leagues."
               />
               <FactorCard
                 icon={Activity}
@@ -394,7 +394,7 @@ export default function Whitepaper() {
                 {
                   badge: { label: "HISTORICAL", color: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
                   title: "Multi-Season Historical Results",
-                  body: "Multiple seasons of match results, venue data, team records, and head-to-head history per league. This corpus is the foundation for model training and Elo initialisation across all eleven leagues.",
+                  body: "Multiple seasons of match results, venue data, team records, and head-to-head history per league. This corpus is the foundation for model training and Elo initialisation across all seven leagues.",
                 },
                 {
                   badge: { label: "ROSTER", color: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
@@ -443,10 +443,6 @@ export default function Whitepaper() {
                 { league: "MLB", sport: "Baseball", note: "Team stats, pitcher-specific impact, barrel rate and K-BB% analysis, per-league ML coefficients" },
                 { league: "AFL", sport: "Australian Football", note: "Squiggle-informed tips, venue travel barriers, quarter-by-quarter analysis, disposal and tackle prop patterns" },
                 { league: "NHL", sport: "Ice Hockey", note: "Team stats, Elo ratings, hockey points prop patterns, per-league ML model instance" },
-                { league: "La Liga", sport: "Football", note: "xG data, team form, H2H history, Elo ratings, soccer prop patterns (goals, shots, passes)" },
-                { league: "Bundesliga", sport: "Football", note: "xG data, team form, H2H history, Elo ratings, soccer prop patterns (goals, shots, passes)" },
-                { league: "UCL", sport: "Football", note: "UEFA Champions League — European knockout and group stage coverage, team form and Elo ratings" },
-                { league: "MLS", sport: "Football", note: "Major League Soccer — team stats, Elo ratings, soccer prop patterns, per-league ML model instance" },
                 { league: "NRL", sport: "Rugby League", note: "National Rugby League — team stats, Elo ratings, tackle and try prop patterns, per-league ML model instance" },
               ].map(({ league, sport, note }) => (
                 <div key={league} className="flex items-start gap-4 p-3 rounded-md border bg-card">
@@ -481,7 +477,7 @@ export default function Whitepaper() {
               <FactorCard
                 icon={Target}
                 title="Calibration Goal"
-                body="A prediction at 65% confidence should win approximately 65% of the time across a large sample. Calibration is validated continuously as results come in across all eleven leagues."
+                body="A prediction at 65% confidence should win approximately 65% of the time across a large sample. Calibration is validated continuously as results come in across all seven leagues."
               />
               <FactorCard
                 icon={FlaskConical}
@@ -516,7 +512,7 @@ export default function Whitepaper() {
                 {
                   icon: Brain,
                   title: "Daily AI Predictions",
-                  items: ["Winner pick with confidence score", "Projected final score", "Spread estimate", "Over/under total", "AI-written rationale", "Coverage across 11 leagues"],
+                  items: ["Winner pick with confidence score", "Projected final score", "Spread estimate", "Over/under total", "AI-written rationale", "Coverage across 7 leagues"],
                 },
                 {
                   icon: Sigma,
@@ -541,7 +537,7 @@ export default function Whitepaper() {
                 {
                   icon: Globe,
                   title: "Multi-Sport Coverage",
-                  items: ["11 leagues across 6 sports", "NBA, NFL, MLB, NHL", "EPL, La Liga, Bundesliga, UCL, MLS", "AFL, NRL"],
+                  items: ["7 leagues across 6 sports", "NBA, NFL, MLB, NHL", "EPL", "AFL, NRL"],
                 },
                 {
                   icon: Code2,
@@ -619,7 +615,7 @@ export default function Whitepaper() {
                 title="Platform & Full League Coverage"
                 done
                 items={[
-                  "Daily predictions across all 11 leagues: NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS, NRL",
+                  "Daily predictions across all 7 leagues: NBA, EPL, NFL, MLB, AFL, NHL, NRL",
                   "Per-league ML model instances with isolated coefficient storage",
                   "Player prop engine with sport-specific pattern detection",
                   "Community features: star system, rank tiers, leaderboards, match chat",

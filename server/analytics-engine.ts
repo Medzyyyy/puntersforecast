@@ -953,7 +953,7 @@ export async function calculateWinProbability(params: {
   // directly into the net differential for soccer leagues with FBref coverage.
   // Conservative caps: ±2 pts from npxG, ±1 pt from pressing, ±1 pt from prog play.
   let fbrefAdj = 0;
-  const isSoccerWithFBref = ['EPL', 'LA_LIGA', 'BUNDESLIGA', 'SERIE_A', 'LIGUE_1', 'UCL'].includes(match.league)
+  const isSoccerWithFBref = match.league === 'EPL'
     && (fbrefHome != null || fbrefAway != null);
   if (isSoccerWithFBref) {
     try {

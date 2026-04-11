@@ -303,10 +303,6 @@ const SPORTS = [
   { name: "AFL", slug: "afl", live: false },
   { name: "MLB", slug: "mlb", live: false },
   { name: "NHL", slug: "nhl", live: false },
-  { name: "La Liga", slug: "la_liga", live: false },
-  { name: "Bundesliga", slug: "bundesliga", live: false },
-  { name: "UCL", slug: "ucl", live: false },
-  { name: "MLS", slug: "mls", live: false },
   { name: "NRL", slug: "nrl", live: false },
 ];
 

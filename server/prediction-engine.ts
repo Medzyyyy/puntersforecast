@@ -210,7 +210,7 @@ function getLeagueDefaultScore(league: string): number {
 }
 
 function isSoccerLeague(league: string): boolean {
-  return ['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'].includes(league);
+  return league === 'EPL';
 }
 
 /**
@@ -2343,15 +2343,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.league === 'NFL' ? getNFLTeamStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLTeamStats(awayTeam.name) : Promise.resolve(null),
     match.league === 'NFL' ? getNFLH2H(homeTeam.name, awayTeam.name) : Promise.resolve(null),
-    // Soccer xG form data from Understat (EPL, La Liga, Bundesliga — gold-standard expected goals)
-    // UCL uses getTeamXGFormForUCL() which merges domestic league form + UCL-specific match history
-    // from the Understat Champions League league page (last 5 UCL matches + last 5 domestic)
-    ['EPL', 'LA_LIGA', 'BUNDESLIGA'].includes(match.league) ? getTeamXGForm(homeTeam.name, 5)
-      : match.league === 'UCL' ? getTeamXGFormForUCL(homeTeam.name, 5)
-      : Promise.resolve(null),
-    ['EPL', 'LA_LIGA', 'BUNDESLIGA'].includes(match.league) ? getTeamXGForm(awayTeam.name, 5)
-      : match.league === 'UCL' ? getTeamXGFormForUCL(awayTeam.name, 5)
-      : Promise.resolve(null),
+    // Soccer xG form data from Understat (EPL — gold-standard expected goals)
+    match.league === 'EPL' ? getTeamXGForm(homeTeam.name, 5) : Promise.resolve(null),
+    match.league === 'EPL' ? getTeamXGForm(awayTeam.name, 5) : Promise.resolve(null),
     // NBA advanced stats from ESPN (TS%, AST/TOV, PPG, defensive metrics)
     match.league === 'NBA' ? getNBAAdvancedStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NBA' ? getNBAAdvancedStats(awayTeam.name) : Promise.resolve(null),
@@ -2428,24 +2422,23 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     match.league === 'MLB' ? getMLBGamePitchers(homeTeam.name, awayTeam.name, match.startTime) : Promise.resolve(null),
     // Soccer (all 5 leagues): ESPN-based xG proxy + possession + pressing stats
     // MLS uses hardcoded ESPN IDs; EPL/La Liga/Bundesliga/UCL use dynamic ESPN team search.
-    // For EPL/La Liga/Bundesliga, this supplements Understat xG with possession%.
-    (['MLS', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL'].includes(match.league))
+    // For EPL, this supplements Understat xG with possession%.
+    (match.league === 'EPL')
       ? getSoccerTeamStats(homeTeam.name, match.league)
       : Promise.resolve(null),
-    (['MLS', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL'].includes(match.league))
+    (match.league === 'EPL')
       ? getSoccerTeamStats(awayTeam.name, match.league)
       : Promise.resolve(null),
-    // Soccer home fortress: DB-sourced home W/D/L + avg goals for all soccer leagues
-    (['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'].includes(match.league))
+    // Soccer home fortress: DB-sourced home W/D/L + avg goals
+    (match.league === 'EPL')
       ? getTeamVenueRecord(homeTeam.id, match.league, 'home', 10)
       : Promise.resolve(null),
-    (['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'].includes(match.league))
+    (match.league === 'EPL')
       ? getTeamVenueRecord(awayTeam.id, match.league, 'away', 10)
       : Promise.resolve(null),
     // FBref advanced squad stats: npxG, xA, progressive carries/passes, PPDA pressing intensity
-    // Fetched for EPL, La Liga, Bundesliga, Serie A, Ligue 1, UCL (supported FBref leagues only).
-    // MLS is intentionally excluded as FBref MLS coverage is incomplete.
-    (['EPL', 'LA_LIGA', 'BUNDESLIGA', 'SERIE_A', 'LIGUE_1', 'UCL'].includes(match.league))
+    // Only EPL is supported in the current platform scope.
+    (match.league === 'EPL')
       ? getFBrefMatchStats(homeTeam.name, awayTeam.name, match.league).catch(() => null)
       : Promise.resolve(null),
   ]);
@@ -2487,7 +2480,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const fbrefAway: FBrefSquadStats | null = fbrefMatchStats?.away ?? null;
   if (fbrefHome || fbrefAway) {
     console.log(`[PREDICTION ENGINE] FBref data: ${homeTeam.name} npxG/90=${fbrefHome?.npxGPer90?.toFixed(2) ?? 'n/a'} PPDA=${fbrefHome?.ppda?.toFixed(1) ?? 'n/a'} | ${awayTeam.name} npxG/90=${fbrefAway?.npxGPer90?.toFixed(2) ?? 'n/a'} PPDA=${fbrefAway?.ppda?.toFixed(1) ?? 'n/a'}`);
-  } else if (['EPL', 'LA_LIGA', 'BUNDESLIGA', 'SERIE_A', 'LIGUE_1', 'UCL'].includes(match.league)) {
+  } else if (match.league === 'EPL') {
     console.log(`[PREDICTION ENGINE] FBref data unavailable for ${homeTeam.name} vs ${awayTeam.name}`);
   }
 

@@ -4622,7 +4622,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Supported leagues for player pattern analysis
       const NBA_LEAGUES = ['NBA'];
       const HOCKEY_LEAGUES = ['NHL'];
-      const SOCCER_LEAGUES = ['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'];
+      const SOCCER_LEAGUES = ['EPL'];
       const isNBA = NBA_LEAGUES.includes(league);
       const isHockey = HOCKEY_LEAGUES.includes(league);
       const isSoccer = SOCCER_LEAGUES.includes(league);
