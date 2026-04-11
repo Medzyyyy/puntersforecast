@@ -508,26 +508,31 @@ function normalizeNRLTeamName(displayName: string): string {
 export async function syncNRLMatches(dates?: string[]): Promise<number> {
   console.log(`[SYNC] Syncing NRL matches for ${dates ? dates.join(', ') : "today"}...`);
 
-  const fetchScoreboard = async (date?: string): Promise<ESPNEvent[]> => {
+  // ESPN NRL endpoint does not support ?dates=YYYYMMDD — fetch the full current
+  // scoreboard (which covers the active round) and optionally filter by date range.
+  const fetchScoreboard = async (): Promise<ESPNEvent[]> => {
     try {
-      const url = date
-        ? `${ESPN_BASE_URL}/rugby-league/nrl/scoreboard?dates=${date}`
-        : `${ESPN_BASE_URL}/rugby-league/nrl/scoreboard`;
+      const url = `${ESPN_BASE_URL}/rugby-league/nrl/scoreboard`;
       const response = await fetch(url);
       if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
       const data: ESPNScoreboardResponse = await response.json();
       return data.events || [];
     } catch (error) {
-      console.error("[ESPN API] Error fetching NRL scoreboard:", error);
+      const msg = error instanceof Error ? error.message : String(error);
+      console.warn(`[ESPN API] NRL scoreboard unavailable: ${msg}`);
       return [];
     }
   };
 
-  const allEvents: ESPNEvent[] = [];
+  let allEvents: ESPNEvent[] = await fetchScoreboard();
+
+  // If a date window was requested, filter events to only those within that window.
   if (dates && dates.length > 0) {
-    for (const date of dates) allEvents.push(...await fetchScoreboard(date));
-  } else {
-    allEvents.push(...await fetchScoreboard());
+    const dateSet = new Set(dates); // Set of YYYYMMDD strings
+    allEvents = allEvents.filter(event => {
+      const eventDate = event.date ? event.date.substring(0, 10).replace(/-/g, '') : '';
+      return dateSet.has(eventDate);
+    });
   }
 
   let synced = 0;
