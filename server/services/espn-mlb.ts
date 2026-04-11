@@ -304,3 +304,51 @@ export async function getMLBTopPlayers(teamName: string, limit = 5): Promise<str
 
 export const getTeamTopPlayers = getMLBTopPlayers;
 export const MLB_TEAM_ABBR_MAP = ESPN_MLB_TEAM_ABBR_MAP;
+
+/**
+ * Enriched pitcher info: probable pitcher + their season stats combined.
+ */
+export interface MLBPitcherMatchupInfo {
+  pitcher: MLBProbablePitcher | null;
+  stats: MLBPitcherSeasonStats | null;
+}
+
+export interface MLBGamePitchers {
+  home: MLBPitcherMatchupInfo;
+  away: MLBPitcherMatchupInfo;
+}
+
+/**
+ * Convenience function: find the ESPN event ID for a game, then fetch both
+ * probable pitchers plus their season stats in parallel.
+ * Returns null pitchers/stats gracefully if ESPN data is unavailable.
+ */
+export async function getMLBGamePitchers(
+  homeTeamName: string,
+  awayTeamName: string,
+  matchDate: Date,
+): Promise<MLBGamePitchers> {
+  const empty: MLBGamePitchers = {
+    home: { pitcher: null, stats: null },
+    away: { pitcher: null, stats: null },
+  };
+  try {
+    const dateStr = matchDate.toISOString().slice(0, 10);
+    const eventId = await findESPNEventId(homeTeamName, awayTeamName, dateStr);
+    if (!eventId) return empty;
+
+    const pitchers = await getMLBProbablePitchers(eventId);
+
+    const [homeStats, awayStats] = await Promise.all([
+      pitchers.home ? getMLBPitcherSeasonStats(pitchers.home.id) : Promise.resolve(null),
+      pitchers.away ? getMLBPitcherSeasonStats(pitchers.away.id) : Promise.resolve(null),
+    ]);
+
+    return {
+      home: { pitcher: pitchers.home, stats: homeStats },
+      away: { pitcher: pitchers.away, stats: awayStats },
+    };
+  } catch {
+    return empty;
+  }
+}
