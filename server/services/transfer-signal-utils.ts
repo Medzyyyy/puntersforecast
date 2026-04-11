@@ -54,8 +54,12 @@ export function computeTransferSignalDirection(
 
 /**
  * Returns true when a transfer qualifies as a "high-value departure" signal:
- *   - player valuation ≥ €15M
- *   - transfer date within the last 45 days
+ *   - player valuation >= €15M (inclusive; exact €15M counts)
+ *   - transfer date within the last 45 days (transferDate >= cutoffDate, inclusive)
+ *
+ * Note: the threshold is >= €15M (inclusive), not > €15M. All call sites,
+ * comments, and tests in this codebase should use "≥ €15M" or ">= €15M"
+ * for consistency.
  */
 export function isHighValueDeparture(
   valuationEur: number,
