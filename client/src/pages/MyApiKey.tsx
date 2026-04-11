@@ -197,13 +197,44 @@ export default function MyApiKey() {
 
   if (!isAuthenticated) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-6">
         <Key className="h-10 w-10 mx-auto text-muted-foreground" />
-        <h1 className="text-2xl font-mono font-bold">My API Key</h1>
-        <p className="text-muted-foreground">Sign in to manage your developer API key.</p>
-        <Button onClick={showLoginModal} data-testid="button-sign-in-for-api">
-          Sign in
-        </Button>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-mono font-bold">My API Key</h1>
+          <p className="text-muted-foreground font-mono text-sm">
+            Sign in or create a free account to get your developer API key.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Button
+            onClick={() => setLocation("/signup")}
+            className="font-mono"
+            data-testid="button-create-account-api"
+          >
+            Create an Account
+          </Button>
+          <Button
+            variant="outline"
+            onClick={showLoginModal}
+            className="font-mono"
+            data-testid="button-sign-in-for-api"
+          >
+            Sign In
+          </Button>
+        </div>
+        <div className="rounded-md border bg-muted/30 p-4 space-y-2 text-left max-w-sm mx-auto">
+          <p className="font-mono text-xs font-semibold text-muted-foreground uppercase tracking-widest">Free tier includes</p>
+          {[
+            "20 requests/hour",
+            "Win probability across 11 leagues",
+            "Historical match data",
+          ].map((item) => (
+            <div key={item} className="flex items-center gap-2">
+              <Zap className="w-3 h-3 shrink-0 text-muted-foreground/60" />
+              <span className="font-mono text-xs text-muted-foreground">{item}</span>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

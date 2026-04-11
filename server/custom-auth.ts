@@ -3,7 +3,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import { storage } from "./storage";
 import { generateUniqueUsername } from "./username-generator";
-import { sendPasswordResetEmail } from "./email-service";
+import { sendPasswordResetEmail, sendVerificationEmail } from "./email-service";
 import { isProfaneUsername } from "./profanity-filter";
 import { z } from "zod";
 import emojiRegexLib from "emoji-regex";
@@ -181,7 +181,20 @@ router.post("/signup", async (req, res) => {
     // Grant onboarding power-ups (second_chance=2, insight_peek=3, consensus_peek=2)
     await storage.initializeNewUserPowerUps(user.id);
     
-    // Set session
+    // Generate and send email verification code (6-digit OTP, expires in 15 min)
+    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const codeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    await storage.updateUser(user.id, {
+      emailVerificationCode: verificationCode,
+      emailVerificationCodeExpiresAt: codeExpiresAt,
+    });
+    try {
+      await sendVerificationEmail(user.email!, verificationCode, user.username!);
+    } catch (emailErr) {
+      console.error('[AUTH] Failed to send verification email (non-fatal):', emailErr);
+    }
+
+    // Set session (user is logged in but emailVerified=false until they enter the code)
     (req.session as any).userId = user.id;
     
     res.status(201).json({ 
@@ -194,6 +207,7 @@ router.post("/signup", async (req, res) => {
         lastName: user.lastName,
         referralCode: referralCodeForUser,
         stars: referralBonus ? 1 : 0,
+        emailVerified: false,
       },
       usernameGenerated,
       referralBonus,
@@ -308,11 +322,92 @@ router.get("/user", async (req, res) => {
       subscriptionStatus: user.subscriptionStatus,
       subscriptionTier: user.subscriptionTier,
       subscriptionExpiresAt: user.subscriptionExpiresAt,
+      emailVerified: user.emailVerified,
       role,
     });
   } catch (error) {
     console.error("[AUTH] Get user error:", error);
     res.status(500).json({ message: "Failed to get user" });
+  }
+});
+
+// Email verification — confirm OTP code
+router.post("/verify-email", async (req, res) => {
+  try {
+    const userId = (req.session as any)?.userId;
+    if (!userId) return res.status(401).json({ message: "Not logged in" });
+
+    const { code } = req.body;
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ message: "Verification code is required" });
+    }
+
+    const user = await storage.getUser(userId);
+    if (!user) return res.status(401).json({ message: "User not found" });
+
+    if (user.emailVerified) {
+      return res.json({ message: "Email already verified" });
+    }
+
+    if (!user.emailVerificationCode || !user.emailVerificationCodeExpiresAt) {
+      return res.status(400).json({ message: "No verification code found. Please request a new one." });
+    }
+
+    if (new Date() > new Date(user.emailVerificationCodeExpiresAt)) {
+      return res.status(400).json({ message: "Verification code has expired. Please request a new one." });
+    }
+
+    if (code.trim() !== user.emailVerificationCode) {
+      return res.status(400).json({ message: "Incorrect code. Please try again." });
+    }
+
+    // Mark verified and clear the code
+    await storage.updateUser(userId, {
+      emailVerified: true,
+      emailVerificationCode: null as any,
+      emailVerificationCodeExpiresAt: null as any,
+    });
+
+    console.log(`[AUTH] Email verified for user ${userId}`);
+    res.json({ message: "Email verified successfully" });
+  } catch (error) {
+    console.error("[AUTH] Verify email error:", error);
+    res.status(500).json({ message: "Failed to verify email" });
+  }
+});
+
+// Email verification — resend a fresh code
+router.post("/resend-verification", async (req, res) => {
+  try {
+    const userId = (req.session as any)?.userId;
+    if (!userId) return res.status(401).json({ message: "Not logged in" });
+
+    const user = await storage.getUser(userId);
+    if (!user) return res.status(401).json({ message: "User not found" });
+
+    if (user.emailVerified) {
+      return res.json({ message: "Email already verified" });
+    }
+
+    const newCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const newExpiry = new Date(Date.now() + 15 * 60 * 1000);
+    await storage.updateUser(userId, {
+      emailVerificationCode: newCode,
+      emailVerificationCodeExpiresAt: newExpiry,
+    });
+
+    try {
+      await sendVerificationEmail(user.email!, newCode, user.username!);
+    } catch (emailErr) {
+      console.error('[AUTH] Failed to resend verification email:', emailErr);
+      return res.status(500).json({ message: "Failed to send email. Please try again." });
+    }
+
+    console.log(`[AUTH] Resent verification code to user ${userId}`);
+    res.json({ message: "Verification code sent" });
+  } catch (error) {
+    console.error("[AUTH] Resend verification error:", error);
+    res.status(500).json({ message: "Failed to resend verification code" });
   }
 });
 

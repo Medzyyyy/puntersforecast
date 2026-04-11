@@ -20,6 +20,7 @@ export type AuthUser = {
   subscriptionStatus: string;
   subscriptionTier: string | null;
   subscriptionExpiresAt: string | null;
+  emailVerified: boolean;
   role: "superadmin" | "admin" | "analyst" | "moderator" | "user";
 };
 

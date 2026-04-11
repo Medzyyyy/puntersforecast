@@ -74,6 +74,8 @@ export const users = pgTable("users", {
   referralCode: varchar("referral_code").unique(), // Unique 6-8 char code for sharing
   referredBy: varchar("referred_by"), // User ID of who referred this user
   referralBonusClaimed: boolean("referral_bonus_claimed").notNull().default(false), // Has user claimed their 1-star signup bonus
+  emailVerificationCode: varchar("email_verification_code"), // 6-digit OTP sent on signup
+  emailVerificationCodeExpiresAt: timestamp("email_verification_code_expires_at"), // OTP expiry (15 min)
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

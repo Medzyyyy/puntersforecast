@@ -54,6 +54,7 @@ import Play from "@/pages/Play";
 import MatchDetail from "@/pages/MatchDetail";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import NotFound from "@/pages/not-found";
+import VerifyEmail from "@/pages/VerifyEmail";
 
 function StaffOnlyRoute({ component: Component }: { component: React.ComponentType }) {
   const { user, isAdmin, isModerator, isSuperAdmin, isAnalyst } = useAuth();
@@ -64,7 +65,7 @@ function StaffOnlyRoute({ component: Component }: { component: React.ComponentTy
 }
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user, isAdmin } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [location] = useLocation();
   const [previousLocation, setPreviousLocation] = useState(location);
@@ -96,6 +97,11 @@ function Router() {
     return <MachineFeed />;
   }
 
+  // Email verification gate: new users must verify before accessing the site
+  // (staff accounts and users who already verified are exempt)
+  const needsEmailVerification =
+    !isLoading && isAuthenticated && user && !user.emailVerified && !isAdmin;
+
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: 'var(--app-height, 100dvh)' }}>
       <AnnouncementBanner />
@@ -111,8 +117,12 @@ function Router() {
 
       <main className="flex-1 overflow-y-auto">
         <ErrorBoundary>
+        {needsEmailVerification ? (
+          <VerifyEmail />
+        ) : (
         <Switch>
           <Route path="/" component={Home} />
+          <Route path="/verify-email" component={VerifyEmail} />
           <Route path="/signup" component={Signup} />
           <Route path="/forgot-password" component={ForgotPassword} />
           <Route path="/reset-password/:token" component={ResetPassword} />
@@ -146,6 +156,7 @@ function Router() {
           <Route path="/my-api" component={MyApiKey} />
           <Route component={NotFound} />
         </Switch>
+        )}
         </ErrorBoundary>
       </main>
 
