@@ -34,7 +34,9 @@ import type { TmTransfer } from '@shared/schema';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-const CDN_BASE = 'https://raw.githubusercontent.com/dcaribou/transfermarkt-datasets/master/data';
+// R2 public bucket: the GitHub raw path returns 404 (files are not committed
+// to git — they are served via the project's own R2 CDN instead).
+const CDN_BASE = 'https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data';
 
 const CDN_URLS = {
   clubs:            `${CDN_BASE}/clubs.csv.gz`,
@@ -523,11 +525,24 @@ export async function getTeamTransferContext(
 export async function refreshTransfermarktContext(): Promise<void> {
   const datasets = await loadDatasets();
   if (!datasets) {
-    console.warn('[TRANSFERMARKT] Dataset load failed — skipping refresh');
+    console.error('[TRANSFERMARKT] Dataset load failed — skipping refresh. Check CDN connectivity.');
     return;
   }
 
   const { clubs, players, transfers } = datasets;
+
+  // Health assertion: verify datasets are non-trivially populated before proceeding.
+  if (clubs.length === 0) {
+    console.error(`[TRANSFERMARKT] HEALTH FAIL: clubs dataset empty — aborting refresh`);
+    return;
+  }
+  const eplClubs = clubs.filter(c => c.competitionId === EPL_COMPETITION_ID);
+  if (eplClubs.length < 15) {
+    console.error(`[TRANSFERMARKT] HEALTH FAIL: only ${eplClubs.length} EPL clubs found (expected ≥15) — aborting refresh`);
+    return;
+  }
+  console.log(`[TRANSFERMARKT] Health check OK: ${clubs.length} clubs total, ${eplClubs.length} EPL clubs, ${players.length} players, ${transfers.length} transfers`);
+
   const supportedLeagues = Object.keys(SOCCER_LEAGUE_COMPETITION_MAP);
 
   // Load all teams that belong to a Transfermarkt-supported league.
