@@ -414,18 +414,16 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
 
   console.log(`[FBREF] Fetching ${league} (comp ${compId}) stats for ${CURRENT_SEASON}...`);
 
-  // Fetch all tables (rate-limited internally via fbrefDelay)
-  const [shootingRows, shootingAgainstRows, possessionRows, miscRows] = await Promise.allSettled([
-    fetchShootingTable(compId, CURRENT_SEASON),
-    fetchShootingAgainstTable(compId, CURRENT_SEASON),
-    fetchPossessionTable(compId, CURRENT_SEASON),
-    fetchMiscTable(compId, CURRENT_SEASON),
-  ]);
-
-  const shooting = shootingRows.status === 'fulfilled' ? shootingRows.value : [];
-  const shootingAgainst = shootingAgainstRows.status === 'fulfilled' ? shootingAgainstRows.value : [];
-  const possession = possessionRows.status === 'fulfilled' ? possessionRows.value : [];
-  const misc = miscRows.status === 'fulfilled' ? miscRows.value : [];
+  // Fetch all tables SEQUENTIALLY to respect the 3.2 s inter-request rate limit.
+  // Promise.allSettled would cause concurrent fetches that breach the strict FBref delay.
+  let shooting: Awaited<ReturnType<typeof fetchShootingTable>> = [];
+  let shootingAgainst: Awaited<ReturnType<typeof fetchShootingAgainstTable>> = [];
+  let possession: Awaited<ReturnType<typeof fetchPossessionTable>> = [];
+  let misc: Awaited<ReturnType<typeof fetchMiscTable>> = [];
+  try { shooting = await fetchShootingTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+  try { shootingAgainst = await fetchShootingAgainstTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+  try { possession = await fetchPossessionTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
+  try { misc = await fetchMiscTable(compId, CURRENT_SEASON); } catch { /* handled below */ }
 
   // Index lookup maps
   const againstMap = new Map(shootingAgainst.map(r => [r.teamName, r]));

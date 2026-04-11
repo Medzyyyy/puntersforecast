@@ -246,9 +246,10 @@ export function predictWithModel(
   // Convert features to vector
   const featureVector = featuresToVector(features, useEnhancedFeatures || usePatternFeatures, usePatternFeatures);
   
-  // Choose appropriate feature names
+  // Choose appropriate feature names.
+  // PATTERN mode uses FBREF_FEATURE_NAMES (21) to match featuresToVector() output.
   const featureNames = usePatternFeatures
-    ? PATTERN_FEATURE_NAMES
+    ? FBREF_FEATURE_NAMES
     : useEnhancedFeatures
       ? ENHANCED_FEATURE_NAMES
       : FEATURE_NAMES;
@@ -258,7 +259,16 @@ export function predictWithModel(
     modelWeights.intercept,
     ...featureNames.map(name => modelWeights.coefficients[name] || 0),
   ];
-  
+
+  // Runtime assertion: feature vector length must equal feature names count.
+  // A mismatch means a dimension bug and will produce undefined/NaN coefficients.
+  if (featureVector.length !== featureNames.length) {
+    console.error(
+      `[LR PREDICT] Dimension mismatch: vector=${featureVector.length} names=${featureNames.length}. Falling back to intercept-only prediction.`
+    );
+    return 1 / (1 + Math.exp(-modelWeights.intercept));
+  }
+
   // Make prediction using sigmoid
   return predict(featureVector, weights);
 }
