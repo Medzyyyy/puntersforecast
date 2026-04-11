@@ -6,7 +6,7 @@
  *
  * Covers:
  *   - squad value differential threshold (>40% via (home-away)/max(home,away))
- *   - high-value departure trigger (≥€15M within last 45 days)
+ *   - high-value departure trigger (>€15M within last 45 days)
  *   - direction derivation (value edge vs departure-side logic)
  *   - Manchester City / Manchester United normalisation collision regression
  *   - stale memory purge idempotency (purge runs unconditionally)
@@ -116,9 +116,14 @@ runTest('departure at day 46 does NOT qualify (outside 45-day window)', () => {
   assert(!isHighValueDeparture(20_000_000, dateAgo(46), cutoff), 'Transfer at day 46 should not qualify');
 });
 
-runTest('departure of €15M at day 44 qualifies (boundary inclusive)', () => {
+runTest('departure of €15M does NOT qualify (exactly €15M is excluded by strict > threshold)', () => {
   const cutoff = dateAgo(45);
-  assert(isHighValueDeparture(15_000_000, dateAgo(44), cutoff), '€15M within 44 days should qualify');
+  assert(!isHighValueDeparture(15_000_000, dateAgo(44), cutoff), 'Exactly €15M should NOT qualify (strict > €15M)');
+});
+
+runTest('departure of €15.01M qualifies (just above strict > €15M threshold)', () => {
+  const cutoff = dateAgo(45);
+  assert(isHighValueDeparture(15_010_000, dateAgo(44), cutoff), '€15.01M within 44 days should qualify');
 });
 
 // Manchester City vs Manchester United name collision regression

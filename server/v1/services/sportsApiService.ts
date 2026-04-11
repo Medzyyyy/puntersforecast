@@ -1146,7 +1146,7 @@ export interface TradingSignal {
   // Soccer (EPL) only — Transfermarkt squad value context signal.
   // Only present when threshold conditions are met:
   //   (a) |squad value diff ratio| > 0.40, or
-  //   (b) a single player departure valued >= €15M within the last 45 days.
+  //   (b) a single player departure valued > €15M within the last 45 days.
   transfer_context?: {
     type: 'transfer_context';
     direction: 'home' | 'away';            // which team holds the transfer edge
@@ -1155,7 +1155,7 @@ export interface TradingSignal {
     squadValueRatioAway: number | null;    // away squad value share [0..1]
     home_disruption_score: number | null;
     away_disruption_score: number | null;
-    high_value_departure: boolean;         // true if ≥ €15M departure within 45 days
+    high_value_departure: boolean;         // true if > €15M departure within 45 days
   } | null;
 }
 
@@ -1283,7 +1283,7 @@ export async function getTradingSignals(
     // Compute Transfermarkt transfer context signal for soccer (EPL) matches.
     // Only emitted when threshold conditions are met:
     //   (a) |squad value diff ratio| > 0.40, or
-    //   (b) a single player departure valued >= €15M within the last 45 days.
+    //   (b) a single player departure valued > €15M within the last 45 days.
     let transferCtx: TradingSignal['transfer_context'] = null;
     if (sport.id === 'EPL') {
       try {
@@ -1325,7 +1325,7 @@ export async function getTradingSignals(
               ? computeSquadValueDiffRatio(homeVal, awayVal)
               : null;
 
-          // Check for high-value departure (>= €15M) within last 45 days
+          // Check for high-value departure (> €15M) within last 45 days
           const cutoff = getHighValueDepartureCutoff();
           const homeDeps = Array.isArray(homeXfer?.recentDepartures) ? (homeXfer!.recentDepartures as Array<{ transferDate?: string | null; valuationEur?: number | null }>) : [];
           const awayDeps = Array.isArray(awayXfer?.recentDepartures) ? (awayXfer!.recentDepartures as Array<{ transferDate?: string | null; valuationEur?: number | null }>) : [];
@@ -1358,7 +1358,7 @@ export async function getTradingSignals(
               detail = `${edgeTeam} squad value edge: ${pct}% differential`;
             } else {
               const disruptedTeam = direction === 'home' ? prob.away_team : prob.home_team;
-              detail = `${disruptedTeam} high-value departure (≥€15M) within last 45 days — ${edgeTeam} holds stability edge`;
+              detail = `${disruptedTeam} high-value departure (>€15M) within last 45 days — ${edgeTeam} holds stability edge`;
             }
 
             transferCtx = {
