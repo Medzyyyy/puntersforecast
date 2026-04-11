@@ -108,6 +108,8 @@ export interface ProbabilityResult {
   game: string;
   home_team: string;
   away_team: string;
+  homeTeamId: string;  // DB team ID — used for transfer context lookup
+  awayTeamId: string;  // DB team ID — used for transfer context lookup
   home_team_prob: number;
   away_team_prob: number;
   draw_prob?: number;
@@ -273,6 +275,8 @@ async function probabilitiesViaSpread(
       game: `${game.homeTeam} vs ${game.awayTeam}`,
       home_team: game.homeTeam,
       away_team: game.awayTeam,
+      homeTeamId: game.homeTeamId,
+      awayTeamId: game.awayTeamId,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
       projected_home_score: spread.predictedHomeScore ?? null,
@@ -349,6 +353,8 @@ async function probabilitiesViaConfidence(
       game: `${game.homeTeam} vs ${game.awayTeam}`,
       home_team: game.homeTeam,
       away_team: game.awayTeam,
+      homeTeamId: game.homeTeamId,
+      awayTeamId: game.awayTeamId,
       home_team_prob: homeProb,
       away_team_prob: awayProb,
       projected_home_score: null,
@@ -409,6 +415,8 @@ async function probabilitiesViaElo(
       game: `${game.homeTeam} vs ${game.awayTeam}`,
       home_team: game.homeTeam,
       away_team: game.awayTeam,
+      homeTeamId: game.homeTeamId,
+      awayTeamId: game.awayTeamId,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
       projected_home_score: null,
@@ -1141,12 +1149,13 @@ export interface TradingSignal {
   //   (b) a single player departure valued >= €15M within the last 45 days.
   transfer_context?: {
     type: 'transfer_context';
-    direction: 'home' | 'away';        // which team holds the transfer edge
-    detail: string;                    // human-readable summary of the edge
-    squad_value_ratio: number | null;  // (home - away) / max(home, away), [-1..+1]
+    direction: 'home' | 'away';            // which team holds the transfer edge
+    detail: string;                        // human-readable summary of the edge
+    squadValueRatioHome: number | null;    // home squad value share [0..1]
+    squadValueRatioAway: number | null;    // away squad value share [0..1]
     home_disruption_score: number | null;
     away_disruption_score: number | null;
-    high_value_departure: boolean;     // true if ≥ €15M departure within 45 days
+    high_value_departure: boolean;         // true if ≥ €15M departure within 45 days
   } | null;
 }
 
@@ -1287,32 +1296,48 @@ export async function getTradingSignals(
           const homeVal = homeXfer?.squadMarketValueEur ?? null;
           const awayVal = awayXfer?.squadMarketValueEur ?? null;
 
-          // Compute squad value ratio (home - away) / max(home, away)
-          let squadValueRatio: number | null = null;
+          // Compute squad value shares: each team's proportion of combined squad value
+          let squadValueRatioHome: number | null = null;
+          let squadValueRatioAway: number | null = null;
           if (homeVal !== null && awayVal !== null) {
-            const maxVal = Math.max(homeVal, awayVal);
-            squadValueRatio = maxVal > 0 ? (homeVal - awayVal) / maxVal : 0;
+            const combined = homeVal + awayVal;
+            squadValueRatioHome = combined > 0 ? homeVal / combined : 0.5;
+            squadValueRatioAway = combined > 0 ? awayVal / combined : 0.5;
+          } else if (homeVal !== null) {
+            squadValueRatioHome = 1.0;
+            squadValueRatioAway = null;
+          } else if (awayVal !== null) {
+            squadValueRatioHome = null;
+            squadValueRatioAway = 1.0;
           }
+
+          // For threshold check, use the differential ratio
+          const diffRatio = (squadValueRatioHome !== null && squadValueRatioAway !== null)
+            ? Math.abs(squadValueRatioHome - squadValueRatioAway)
+            : null;
 
           // Check for high-value departure (>= €15M) within last 45 days
           const fortyFiveDaysAgo = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-          const homeDeps = Array.isArray(homeXfer?.recentDepartures) ? (homeXfer!.recentDepartures as Array<{ transferDate?: string; valuationEur?: number | null }>) : [];
-          const awayDeps = Array.isArray(awayXfer?.recentDepartures) ? (awayXfer!.recentDepartures as Array<{ transferDate?: string; valuationEur?: number | null }>) : [];
+          const homeDeps = Array.isArray(homeXfer?.recentDepartures) ? (homeXfer!.recentDepartures as Array<{ transferDate?: string | null; valuationEur?: number | null }>) : [];
+          const awayDeps = Array.isArray(awayXfer?.recentDepartures) ? (awayXfer!.recentDepartures as Array<{ transferDate?: string | null; valuationEur?: number | null }>) : [];
           const highValueDeparture =
             [...homeDeps, ...awayDeps].some(d =>
               d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
             );
 
           // Apply threshold gate: only emit when the signal is meaningful
-          const aboveValueThreshold = squadValueRatio !== null && Math.abs(squadValueRatio) > 0.40;
+          const aboveValueThreshold = diffRatio !== null && diffRatio > 0.40;
           if (aboveValueThreshold || highValueDeparture) {
-            const direction: 'home' | 'away' = (squadValueRatio ?? 0) >= 0 ? 'home' : 'away';
+            const direction: 'home' | 'away' =
+              (squadValueRatioHome ?? 0) >= (squadValueRatioAway ?? 0) ? 'home' : 'away';
             const edgeTeam = direction === 'home' ? prob.home_team : prob.away_team;
             let detail: string;
             if (aboveValueThreshold && highValueDeparture) {
-              detail = `${edgeTeam} holds squad value edge (${((squadValueRatio ?? 0) * 100).toFixed(0)}% ratio); high-value departure detected in last 45 days`;
+              const pct = ((diffRatio ?? 0) * 100).toFixed(0);
+              detail = `${edgeTeam} holds squad value edge (${pct}% share differential); high-value departure detected in last 45 days`;
             } else if (aboveValueThreshold) {
-              detail = `${edgeTeam} squad value edge: ${((Math.abs(squadValueRatio ?? 0)) * 100).toFixed(0)}% differential`;
+              const pct = ((diffRatio ?? 0) * 100).toFixed(0);
+              detail = `${edgeTeam} squad value edge: ${pct}% share differential`;
             } else {
               detail = `High-value departure (≥€15M) detected within last 45 days — squad disruption risk`;
             }
@@ -1321,7 +1346,8 @@ export async function getTradingSignals(
               type: 'transfer_context',
               direction,
               detail,
-              squad_value_ratio: squadValueRatio,
+              squadValueRatioHome,
+              squadValueRatioAway,
               home_disruption_score: homeXfer?.transferDisruptionScore ?? null,
               away_disruption_score: awayXfer?.transferDisruptionScore ?? null,
               high_value_departure: highValueDeparture,

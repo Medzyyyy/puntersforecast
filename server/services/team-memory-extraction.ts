@@ -383,8 +383,8 @@ export function seedTransferMemories(
   transfer: {
     squadMarketValueEur: number | null;
     topPlayerValueEur: number | null;
-    recentSignings: Array<{ name: string; valuationEur: number | null; feeEur?: number | null }>;
-    recentDepartures: Array<{ name: string; valuationEur: number | null; feeEur?: number | null }>;
+    recentSignings: Array<{ name: string; valuationEur: number | null; feeEur?: number | null; transferDate?: string | null }>;
+    recentDepartures: Array<{ name: string; valuationEur: number | null; feeEur?: number | null; transferDate?: string | null }>;
     netSpend90DaysEur: number | null;
     transferDisruptionScore: number | null;
   }
