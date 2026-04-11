@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
+import Stripe from "stripe";
 import v1Router from './v1/index';
 import path from "path";
 import fs from "fs";
@@ -10449,8 +10450,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(503).json({ error: 'Payment system not configured' });
       }
 
-      const Stripe = require('stripe');
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-01-27.acacia' });
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-10-29.clover' });
 
       const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
 
@@ -10536,8 +10536,7 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       return;
     }
 
-    const Stripe = require('stripe');
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-01-27.acacia' });
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-10-29.clover' });
 
     const sig = req.headers['stripe-signature'];
     const rawBody = req.body; // express.raw() gives Buffer as req.body
