@@ -133,6 +133,7 @@ export interface EPLXGMatch {
   goals: number;     // actual goals scored
   goalsAgainst: number; // actual goals conceded
   result: 'W' | 'D' | 'L';
+  competition?: string; // 'UCL', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'LIGUE_1', etc.
 }
 
 export interface EPLTeamXGForm {
@@ -160,6 +161,181 @@ export interface EPLTeamXGForm {
 // 6-hour in-memory cache to avoid hammering Understat
 const xgCache = new Map<string, { data: EPLTeamXGForm; fetchedAt: number }>();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+// Cache for UCL league-page team stats (keyed by season year, e.g. "2024")
+const uclLeagueCache = new Map<string, { teams: Record<string, any>; fetchedAt: number }>();
+
+/**
+ * Map from our internal team name to UCL (Champions League) Understat slug.
+ * Only teams that regularly participate in UCL are listed.
+ * We reuse the same TEAM_URL_MAP slugs since these are the same teams.
+ */
+const UCL_DOMESTIC_LEAGUE_MAP: Record<string, string> = {
+  // EPL teams in UCL
+  'Arsenal': 'EPL', 'Aston Villa': 'EPL', 'Chelsea': 'EPL', 'Liverpool': 'EPL',
+  'Man City': 'EPL', 'Manchester City': 'EPL', 'Man United': 'EPL', 'Manchester United': 'EPL',
+  'Newcastle': 'EPL', 'Newcastle United': 'EPL', 'Spurs': 'EPL', 'Tottenham': 'EPL',
+  // La Liga teams in UCL
+  'Real Madrid': 'LA_LIGA', 'Barcelona': 'LA_LIGA', 'FC Barcelona': 'LA_LIGA',
+  'Atletico Madrid': 'LA_LIGA', 'Atlético Madrid': 'LA_LIGA',
+  'Real Betis': 'LA_LIGA', 'Real Sociedad': 'LA_LIGA', 'Villarreal': 'LA_LIGA',
+  'Athletic Club': 'LA_LIGA', 'Athletic Bilbao': 'LA_LIGA', 'Sevilla': 'LA_LIGA',
+  // Bundesliga teams in UCL
+  'Bayern Munich': 'BUNDESLIGA', 'FC Bayern Munich': 'BUNDESLIGA', 'Bayern München': 'BUNDESLIGA',
+  'Borussia Dortmund': 'BUNDESLIGA', 'Dortmund': 'BUNDESLIGA',
+  'RB Leipzig': 'BUNDESLIGA', 'Leverkusen': 'BUNDESLIGA', 'Bayer Leverkusen': 'BUNDESLIGA',
+  'Eintracht Frankfurt': 'BUNDESLIGA', 'SC Freiburg': 'BUNDESLIGA',
+  // Ligue 1 teams in UCL
+  'PSG': 'LIGUE_1', 'Paris Saint-Germain': 'LIGUE_1', 'Paris SG': 'LIGUE_1',
+  'Monaco': 'LIGUE_1', 'Lille': 'LIGUE_1', 'Lyon': 'LIGUE_1', 'Brest': 'LIGUE_1',
+  // Serie A teams in UCL
+  'Inter Milan': 'SERIE_A', 'Internazionale': 'SERIE_A', 'AC Milan': 'SERIE_A', 'Milan': 'SERIE_A',
+  'Juventus': 'SERIE_A', 'Atalanta': 'SERIE_A', 'Bologna': 'SERIE_A', 'Fiorentina': 'SERIE_A',
+};
+
+/**
+ * Fetch per-team UCL stats from the Understat Champions League league page.
+ * Returns a map of teamSlug → teamsData entry with history, shots, xG etc.
+ * Cached for 12h to avoid repeated large-page fetches.
+ */
+async function fetchUCLLeagueTeamStats(season = CURRENT_SEASON): Promise<Record<string, any>> {
+  const cacheKey = String(season);
+  const cached = uclLeagueCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < 12 * 60 * 60 * 1000) {
+    return cached.teams;
+  }
+  try {
+    const url = `${UNDERSTAT_BASE}/league/Champions_League/${season}`;
+    console.log(`[UNDERSTAT UCL] Fetching UCL league page for season ${season}`);
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Accept': 'text/html' },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!resp.ok) {
+      console.warn(`[UNDERSTAT UCL] HTTP ${resp.status} for UCL league page`);
+      return {};
+    }
+    const html = await resp.text();
+    const teamsData = parseUnderstatVar(html, 'teamsData');
+    if (!teamsData || typeof teamsData !== 'object') {
+      console.warn('[UNDERSTAT UCL] Could not parse UCL teamsData');
+      return {};
+    }
+    const result: Record<string, any> = {};
+    for (const [key, entry] of Object.entries(teamsData as Record<string, any>)) {
+      result[key] = entry;
+    }
+    uclLeagueCache.set(cacheKey, { teams: result, fetchedAt: Date.now() });
+    console.log(`[UNDERSTAT UCL] Cached ${Object.keys(result).length} UCL teams for ${season}`);
+    return result;
+  } catch (err) {
+    console.warn('[UNDERSTAT UCL] Failed to fetch UCL league page:', err);
+    return {};
+  }
+}
+
+/**
+ * Get cross-competition xG form for a UCL team: merges domestic league form
+ * (from getTeamXGForm) with UCL-specific aggregated stats from the UCL league page.
+ * Returns domestic matches tagged with competition label + UCL season summary line.
+ */
+export async function getTeamXGFormForUCL(
+  teamName: string,
+  limit = 5
+): Promise<EPLTeamXGForm | null> {
+  // Run both fetches in parallel
+  const [domesticForm, uclLeagueTeams] = await Promise.all([
+    getTeamXGForm(teamName, limit),
+    fetchUCLLeagueTeamStats(),
+  ]);
+
+  if (!domesticForm) return null;
+
+  const domesticLeague = UCL_DOMESTIC_LEAGUE_MAP[teamName] ?? 'DOMESTIC';
+
+  // Tag domestic matches with their competition label
+  const taggedMatches: EPLXGMatch[] = domesticForm.matches.map(m => ({
+    ...m,
+    competition: domesticLeague,
+  }));
+
+  // Try to find this team in the UCL league data
+  const urlSlug = TEAM_URL_MAP[teamName];
+  let uclEntry: any = null;
+  if (urlSlug && Object.keys(uclLeagueTeams).length > 0) {
+    const slugLower = urlSlug.toLowerCase();
+    const nameLower = teamName.toLowerCase();
+    for (const [key, entry] of Object.entries(uclLeagueTeams)) {
+      if (key.toLowerCase() === slugLower || (entry as any)?.title?.toLowerCase() === nameLower) {
+        uclEntry = entry;
+        break;
+      }
+    }
+    // Partial match fallback
+    if (!uclEntry) {
+      for (const [key, entry] of Object.entries(uclLeagueTeams)) {
+        if (key.toLowerCase().includes(slugLower.split('_')[0]) || nameLower.includes(key.toLowerCase())) {
+          uclEntry = entry;
+          break;
+        }
+      }
+    }
+  }
+
+  // Build UCL match rows from league-page history if available
+  let uclMatches: EPLXGMatch[] = [];
+  if (uclEntry && Array.isArray(uclEntry.history)) {
+    for (const m of uclEntry.history as any[]) {
+      if (!m.result) continue;
+      const isHome = m.h && m.h.id === uclEntry.id;
+      const xG = parseFloat(isHome ? m.xG : m.xG_against) || 0;
+      const xGA = parseFloat(isHome ? m.xG_against : m.xG) || 0;
+      const goals = parseInt(isHome ? m.goals : m.goals_against) || 0;
+      const goalsAgainst = parseInt(isHome ? m.goals_against : m.goals) || 0;
+      const result: 'W' | 'D' | 'L' = goals > goalsAgainst ? 'W' : goals < goalsAgainst ? 'L' : 'D';
+      uclMatches.push({
+        date: m.datetime?.split(' ')[0] ?? '',
+        opponent: (isHome ? m.away_title : m.home_title) ?? 'Unknown',
+        homeAway: isHome ? 'h' : 'a',
+        xG, xGA, goals, goalsAgainst, result,
+        competition: 'UCL',
+      });
+    }
+    // Sort newest first, take last 5
+    uclMatches = uclMatches
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 5);
+  }
+
+  // Merge: most recent N domestic + most recent M UCL, sorted by date
+  const allMatches = [...taggedMatches, ...uclMatches]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, Math.max(limit, uclMatches.length + taggedMatches.length));
+
+  // Recompute rolling averages using only most recent 6 combined
+  const recent = allMatches.slice(0, 6);
+  const n = recent.length || 1;
+  const avgXG = recent.reduce((s, m) => s + m.xG, 0) / n;
+  const avgXGA = recent.reduce((s, m) => s + m.xGA, 0) / n;
+  const avgGoals = recent.reduce((s, m) => s + m.goals, 0) / n;
+  const avgGoalsAgainst = recent.reduce((s, m) => s + m.goalsAgainst, 0) / n;
+
+  const hasUCLData = uclMatches.length > 0;
+  console.log(`[UNDERSTAT UCL] ${teamName}: ${domesticForm.matches.length} domestic (${domesticLeague}) + ${uclMatches.length} UCL matches merged`);
+
+  return {
+    ...domesticForm,
+    teamName: `${teamName} [UCL + ${domesticLeague}]`,
+    matches: allMatches,
+    avgXG,
+    avgXGA,
+    avgGoals,
+    avgGoalsAgainst,
+    xGOverPerformance: avgGoals - avgXG,
+    xGAUnderPerformance: avgGoalsAgainst - avgXGA,
+    // Note in ppda field is preserved from domestic form
+  };
+}
 
 /**
  * Parse Understat's embedded JSON from HTML
@@ -392,7 +568,8 @@ export function formatXGFormForPrompt(
 
   const formatMatchRow = (m: EPLXGMatch): string => {
     const venue = m.homeAway === 'h' ? 'vs' : '@';
-    return `  ${m.result} ${venue} ${m.opponent}: xG ${m.xG.toFixed(2)} | xGA ${m.xGA.toFixed(2)} | Score ${m.goals}-${m.goalsAgainst}`;
+    const compTag = m.competition ? ` [${m.competition}]` : '';
+    return `  ${m.result} ${venue} ${m.opponent}${compTag}: xG ${m.xG.toFixed(2)} | xGA ${m.xGA.toFixed(2)} | Score ${m.goals}-${m.goalsAgainst}`;
   };
 
   const getRegression = (over: number): string => {
