@@ -385,11 +385,9 @@ function AnalyticsContent() {
   // full hardcoded list. The API drives what's "active" but known leagues must
   // never disappear from the filter just because the API returned a smaller set
   // (e.g. new leagues with no completed matches yet wouldn't pass an ELO check).
-  const BASE_SPORT_ORDER = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
-  const PREMIUM_SPORT_ORDER = ['NHL', 'NRL'];
+  const BASE_SPORT_ORDER = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'];
   const GUARANTEED_LEAGUES = [
     ...BASE_SPORT_ORDER,
-    ...(canAccessPremiumAnalytics ? PREMIUM_SPORT_ORDER : []),
   ];
   // Merge: start with API results (in their order), then append any guaranteed
   // league not already in that list so nothing gets dropped.
@@ -1169,9 +1167,7 @@ function AnalyticsContent() {
                 : <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />}
             </div>
             <div className="flex gap-1 flex-wrap" onClick={e => e.stopPropagation()}>
-              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL',
-                ...(canAccessPremiumAnalytics ? ['NHL', 'NRL'] : [])
-              ] as const).map((league) => (
+              {(['ALL', 'NBA', 'NFL', 'EPL', 'MLB', 'AFL', 'NHL', 'NRL'] as const).map((league) => (
                 <Button
                   key={league}
                   size="sm"
