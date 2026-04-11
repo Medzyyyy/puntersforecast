@@ -262,54 +262,113 @@ async function loadDatasets(): Promise<ParsedDatasets | null> {
 
 // ── Team name fuzzy matching ───────────────────────────────────────────────────
 
+// NOTE: Do NOT strip 'city' or 'united' — they disambiguate Manchester clubs.
+// Only strip truly redundant suffixes (fc, afc, sc, cf, etc.).
 function normaliseName(name: string): string {
   return name
     .toLowerCase()
-    .replace(/\s+(fc|afc|cf|sc|utd|united|city|town|albion|wanderers|rovers|county|athletic|athletic)\s*$/i, '')
+    .replace(/\s+(fc|afc|cf|sc|utd|town|albion|wanderers|rovers|county|athletic)\s*$/i, '')
     .replace(/[^a-z0-9\s]/g, '')
     .trim();
 }
 
+// Explicit canonical alias map — applied BEFORE any fuzzy matching to
+// guarantee deterministic resolution for known divergences.
+// Keys: normalised DB team name → value: partial Transfermarkt club name fragment.
+const EXPLICIT_ALIASES: Record<string, string> = {
+  'tottenham hotspur':      'tottenham',
+  'tottenham':              'tottenham',
+  'spurs':                  'tottenham',
+  'wolverhampton wanderers':'wolverhampton',
+  'wolves':                 'wolverhampton',
+  'manchester united':      'manchester united',
+  'man united':             'manchester united',
+  'manchester city':        'manchester city',
+  'man city':               'manchester city',
+  'newcastle united':       'newcastle',
+  'west ham united':        'west ham',
+  'brighton hove albion':   'brighton',
+  'brighton':               'brighton',
+  'nottingham forest':      'nottm forest',
+  'afc bournemouth':        'bournemouth',
+  'bournemouth':            'bournemouth',
+  'luton town':             'luton',
+  'sheffield united':       'sheffield united',
+  'brentford':              'brentford',
+  'fulham':                 'fulham',
+  'crystal palace':         'crystal palace',
+  'burnley':                'burnley',
+  'everton':                'everton',
+  'arsenal':                'arsenal',
+  'chelsea':                'chelsea',
+  'liverpool':              'liverpool',
+  'leicester city':         'leicester',
+  'leicester':              'leicester',
+  'ipswich town':           'ipswich',
+  'ipswich':                'ipswich',
+  'southampton':            'southampton',
+  'aston villa':            'aston villa',
+  'sunderland':             'sunderland',
+  'middlesbrough':          'middlesbrough',
+};
+
+/**
+ * Match a DB team name to a Transfermarkt club entry.
+ *
+ * Resolution priority:
+ *   1. EXPLICIT_ALIASES — deterministic override (guards against collision
+ *      between e.g. Manchester City vs Manchester United)
+ *   2. Exact normalised match on the normalised name (no city/united stripping)
+ *   3. Substring containment match (either direction)
+ */
 export function matchTmClub(
   dbTeamName: string,
   tmClubs: TmClub[]
 ): TmClub | null {
   const needle = normaliseName(dbTeamName);
 
-  // Exact normalised match
-  let match = tmClubs.find(c => normaliseName(c.name) === needle);
-  if (match) return match;
+  // 1. Explicit alias map — check first for guaranteed disambiguation
+  const aliasFragment = EXPLICIT_ALIASES[needle];
+  if (aliasFragment) {
+    const aliasMatch = tmClubs.find(c => normaliseName(c.name).includes(aliasFragment));
+    if (aliasMatch) return aliasMatch;
+  }
 
-  // Contains match (either direction)
-  match = tmClubs.find(c => {
+  // 2. Exact normalised match
+  const exactMatch = tmClubs.find(c => normaliseName(c.name) === needle);
+  if (exactMatch) return exactMatch;
+
+  // 3. Substring containment (either direction) — last resort
+  const containsMatch = tmClubs.find(c => {
     const hay = normaliseName(c.name);
     return hay.includes(needle) || needle.includes(hay);
   });
-  if (match) return match;
-
-  // Specific overrides for common divergences
-  const overrides: Record<string, string> = {
-    'tottenham hotspur': 'spurs',
-    'spurs': 'tottenham',
-    'wolves': 'wolverhampton',
-    'wolverhampton wanderers': 'wolverhampton',
-    'manchester united': 'man utd',
-    'man utd': 'manchester united',
-    'manchester city': 'man city',
-    'man city': 'manchester city',
-    'newcastle united': 'newcastle',
-    'west ham united': 'west ham',
-    'brighton & hove albion': 'brighton',
-    'nottingham forest': 'nottm forest',
-    'afc bournemouth': 'bournemouth',
-  };
-  const override = overrides[needle];
-  if (override) {
-    match = tmClubs.find(c => normaliseName(c.name).includes(override));
-    if (match) return match;
-  }
+  if (containsMatch) return containsMatch;
 
   return null;
+}
+
+/**
+ * Resolve a Transfermarkt club ID from a DB team name.
+ * Named contract for external use — delegates to matchTmClub after loading
+ * the current cached datasets. Returns null if data is unavailable or
+ * the team cannot be matched.
+ *
+ * Satisfies the resolveClubId(teamName, league) contract.
+ */
+export async function resolveClubId(
+  teamName: string,
+  league: string,
+): Promise<string | null> {
+  if (league !== 'EPL') return null;
+  try {
+    const datasets = await loadDatasets();
+    if (!datasets) return null;
+    const club = matchTmClub(teamName, datasets.clubs);
+    return club?.clubId ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // ── Per-team context calculation ───────────────────────────────────────────────

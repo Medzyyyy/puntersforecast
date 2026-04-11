@@ -1311,10 +1311,13 @@ export async function getTradingSignals(
             squadValueRatioAway = 1.0;
           }
 
-          // For threshold check, use the differential ratio
-          const diffRatio = (squadValueRatioHome !== null && squadValueRatioAway !== null)
-            ? Math.abs(squadValueRatioHome - squadValueRatioAway)
-            : null;
+          // Threshold metric: (home - away) / max(home, away) per spec requirement.
+          // Ranges [-1..+1]; positive means home team has higher squad value.
+          let squadValueDiffRatio: number | null = null;
+          if (homeVal !== null && awayVal !== null) {
+            const maxVal = Math.max(homeVal, awayVal);
+            squadValueDiffRatio = maxVal > 0 ? (homeVal - awayVal) / maxVal : 0;
+          }
 
           // Check for high-value departure (>= €15M) within last 45 days
           const fortyFiveDaysAgo = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -1325,19 +1328,18 @@ export async function getTradingSignals(
               d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
             );
 
-          // Apply threshold gate: only emit when the signal is meaningful
-          const aboveValueThreshold = diffRatio !== null && diffRatio > 0.40;
+          // Apply threshold gate: only emit when |diffRatio| > 0.40 OR high-value departure
+          const aboveValueThreshold = squadValueDiffRatio !== null && Math.abs(squadValueDiffRatio) > 0.40;
           if (aboveValueThreshold || highValueDeparture) {
-            const direction: 'home' | 'away' =
-              (squadValueRatioHome ?? 0) >= (squadValueRatioAway ?? 0) ? 'home' : 'away';
+            const direction: 'home' | 'away' = (squadValueDiffRatio ?? 0) >= 0 ? 'home' : 'away';
             const edgeTeam = direction === 'home' ? prob.home_team : prob.away_team;
             let detail: string;
             if (aboveValueThreshold && highValueDeparture) {
-              const pct = ((diffRatio ?? 0) * 100).toFixed(0);
-              detail = `${edgeTeam} holds squad value edge (${pct}% share differential); high-value departure detected in last 45 days`;
+              const pct = (Math.abs(squadValueDiffRatio ?? 0) * 100).toFixed(0);
+              detail = `${edgeTeam} holds squad value edge (${pct}% differential); high-value departure detected in last 45 days`;
             } else if (aboveValueThreshold) {
-              const pct = ((diffRatio ?? 0) * 100).toFixed(0);
-              detail = `${edgeTeam} squad value edge: ${pct}% share differential`;
+              const pct = (Math.abs(squadValueDiffRatio ?? 0) * 100).toFixed(0);
+              detail = `${edgeTeam} squad value edge: ${pct}% differential`;
             } else {
               detail = `High-value departure (≥€15M) detected within last 45 days — squad disruption risk`;
             }
