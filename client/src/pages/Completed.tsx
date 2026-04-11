@@ -43,14 +43,14 @@ interface CompletedMatch {
   machinePickAccuracy?: TeamAccuracy | null;
 }
 
-type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL';
+type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL' | 'NRL' | 'NHL';
 
-const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NRL', 'NHL'];
 
 export default function Completed() {
   usePageMeta(
     "Past Predictions",
-    "Browse every prediction The Machine has ever made. Results, accuracy, and full match breakdowns across all 11 leagues.",
+    "Browse every prediction The Machine has ever made. Results, accuracy, and full match breakdowns across NBA, EPL, NFL, MLB, AFL, NRL, and NHL.",
     "/completed"
   );
   const [sportFilter, setSportFilter] = useState<SportFilter>('ALL');
@@ -89,10 +89,6 @@ export default function Completed() {
         grouped[sport] = sportMatches;
       }
     });
-    const otherMatches = matchList.filter(m => !(SPORT_ORDER as string[]).includes(m.league));
-    if (otherMatches.length > 0) {
-      grouped['OTHER'] = otherMatches;
-    }
     return grouped;
   };
 
@@ -238,7 +234,7 @@ export default function Completed() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-6">
-        {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL'] as SportFilter[]).map((sport) => (
+        {(['ALL', 'NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NRL', 'NHL'] as SportFilter[]).map((sport) => (
           <Button
             key={sport}
             size="sm"

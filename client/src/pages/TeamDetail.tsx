@@ -718,7 +718,7 @@ export default function TeamDetail() {
                         <StatCell compact label="PACE" value={bettingPatternsData.sportData.pace?.toFixed(0) ?? '—'} sub="POSS/GAME" />
                       </div>
                     )}
-                    {['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS'].includes(bettingPatternsData.league ?? '') && (
+                    {['EPL'].includes(bettingPatternsData.league ?? '') && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border">
                         <StatCell compact label="CLEAN SHEETS (H)" value={String(bettingPatternsData.sportData.cleanSheetsHome ?? '—')} sub="HOME GAMES" />
                         <StatCell compact label="CLEAN SHEETS (A)" value={String(bettingPatternsData.sportData.cleanSheetsAway ?? '—')} sub="AWAY GAMES" />

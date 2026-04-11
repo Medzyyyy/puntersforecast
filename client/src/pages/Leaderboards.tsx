@@ -217,6 +217,8 @@ const SPORT_META: Record<string, { label: string; color: string; border: string;
   NFL: { label: "NFL", color: "text-orange-400",  border: "border-orange-400/30", bg: "bg-orange-400/5"  },
   MLB: { label: "MLB", color: "text-blue-800 dark:text-blue-300", border: "border-blue-800/30 dark:border-blue-300/30", bg: "bg-blue-800/5 dark:bg-blue-300/5" },
   AFL: { label: "AFL", color: "text-yellow-400",  border: "border-yellow-400/30", bg: "bg-yellow-400/5"  },
+  NRL: { label: "NRL", color: "text-teal-400",    border: "border-teal-400/30",   bg: "bg-teal-400/5"    },
+  NHL: { label: "NHL", color: "text-cyan-400",    border: "border-cyan-400/30",   bg: "bg-cyan-400/5"    },
 };
 
 interface SportChampion {
@@ -241,7 +243,7 @@ function SportChampions() {
           ? Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-24 w-32 shrink-0" />
             ))
-          : (champions ?? []).map((champ) => {
+          : (champions ?? []).filter(champ => SPORT_META[champ.league] !== undefined).map((champ) => {
               const meta = SPORT_META[champ.league] ?? { label: champ.league, color: "text-muted-foreground", border: "border-border", bg: "" };
               const CardWrapper = champ.userId
                 ? ({ children }: { children: React.ReactNode }) => (
@@ -281,7 +283,7 @@ function SportChampions() {
   );
 }
 
-const SPORT_FILTERS = ["ALL", "NBA", "EPL", "NFL", "MLB", "AFL"] as const;
+const SPORT_FILTERS = ["ALL", "NBA", "EPL", "NFL", "MLB", "AFL", "NRL", "NHL"] as const;
 
 function RankProgressionInfo() {
   const [isExpanded, setIsExpanded] = useState(false);
