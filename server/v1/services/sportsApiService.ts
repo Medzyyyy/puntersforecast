@@ -110,6 +110,9 @@ export interface ProbabilityResult {
 }
 
 export interface ValueBetResult {
+  matchId: string;
+  home_team: string;
+  away_team: string;
   game: string;
   selection: string;
   model_probability: number;
@@ -553,6 +556,9 @@ export async function getValueBets(
 
       if (homeEdge > 0) {
         results.push({
+          matchId: prob.matchId,
+          home_team: prob.home_team,
+          away_team: prob.away_team,
           game: prob.game,
           selection: prob.home_team,
           model_probability: prob.home_team_prob,
@@ -570,6 +576,9 @@ export async function getValueBets(
       }
       if (awayEdge > 0) {
         results.push({
+          matchId: prob.matchId,
+          home_team: prob.home_team,
+          away_team: prob.away_team,
           game: prob.game,
           selection: prob.away_team,
           model_probability: prob.away_team_prob,
@@ -593,6 +602,9 @@ export async function getValueBets(
 
       if (homeEdge > awayEdge && homeEdge >= 0.04) {
         results.push({
+          matchId: prob.matchId,
+          home_team: prob.home_team,
+          away_team: prob.away_team,
           game: prob.game,
           selection: prob.home_team,
           model_probability: prob.home_team_prob,
@@ -609,6 +621,9 @@ export async function getValueBets(
         });
       } else if (awayEdge > homeEdge && awayEdge >= 0.04) {
         results.push({
+          matchId: prob.matchId,
+          home_team: prob.home_team,
+          away_team: prob.away_team,
           game: prob.game,
           selection: prob.away_team,
           model_probability: prob.away_team_prob,

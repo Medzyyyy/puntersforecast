@@ -156,19 +156,30 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
       return;
     }
     const externalOdds = body as ExternalOdds[];
-    const result = await getValueBets(sport, externalOdds);
 
     const now = Date.now();
-    const movementByKey = new Map<string, ReturnType<typeof detectMovement>>();
+    const resultArr = await getValueBets(sport, externalOdds);
+    const resultArray = Array.isArray(resultArr) ? resultArr : resultArr.data;
 
-    for (const game of externalOdds) {
-      const cacheKey = `${sport.id}|${game.home_team}|${game.away_team}`;
-      const previous = lineMovementCache.get(cacheKey);
-
-      if (previous) {
-        movementByKey.set(cacheKey, detectMovement(game, previous));
+    // Build team-pair → matchId map from results (exact matching)
+    const teamKeyToMatchId = new Map<string, string>();
+    for (const bet of resultArray) {
+      const teamKey = `${bet.home_team}|${bet.away_team}`;
+      if (!teamKeyToMatchId.has(teamKey)) {
+        teamKeyToMatchId.set(teamKey, bet.matchId);
       }
+    }
 
+    // Cache ALL submitted odds; prefer matchId key when resolvable
+    const movementByMatchId = new Map<string, ReturnType<typeof detectMovement>>();
+    for (const game of externalOdds) {
+      const teamKey = `${game.home_team}|${game.away_team}`;
+      const matchId = teamKeyToMatchId.get(teamKey) ?? teamKey;
+      const cacheKey = `${sport.id}|${matchId}`;
+      const previous = lineMovementCache.get(cacheKey);
+      if (previous) {
+        movementByMatchId.set(matchId, detectMovement(game, previous));
+      }
       lineMovementCache.set(cacheKey, {
         home_odds: game.home_decimal_odds,
         away_odds: game.away_decimal_odds,
@@ -176,22 +187,15 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
       });
     }
 
-    const resultArray = Array.isArray(result) ? result : result.data;
-
+    // Attach movement to each bet using matchId (exact, no string-includes)
     for (const bet of resultArray) {
-      const game = (externalOdds as ExternalOdds[]).find(
-        o => bet.game.includes(o.home_team) && bet.game.includes(o.away_team)
-      );
-      if (!game) continue;
-
-      const cacheKey = `${sport.id}|${game.home_team}|${game.away_team}`;
-      const movement = movementByKey.get(cacheKey);
+      const movement = movementByMatchId.get(bet.matchId);
       if (movement) {
         bet.line_movement = movement;
       }
     }
 
-    res.json(result);
+    res.json(Array.isArray(resultArr) ? resultArray : { ...resultArr, data: resultArray });
   } catch (err: unknown) {
     if (!(err instanceof DataUnavailableError)) {
       logApiError('value-bets', sport.slug, errorMessage(err));

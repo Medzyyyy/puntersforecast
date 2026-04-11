@@ -179,9 +179,14 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
     record.requests.windowCount = 0;
   }
 
+  const { remaining, resetEpoch } = getRateLimitRemaining(record);
+  res.setHeader('X-RateLimit-Limit', limit);
+  res.setHeader('X-RateLimit-Reset', resetEpoch);
+
   if (record.requests.windowCount >= limit) {
     const retryAfterMs = (record.requests.windowStart + WINDOW_MS) - now;
     const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+    res.setHeader('X-RateLimit-Remaining', 0);
     res.status(429).json({
       error: 'Rate limit exceeded',
       retry_after_seconds: retryAfterSeconds,
@@ -190,10 +195,7 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
     return;
   }
 
-  const { remaining, resetEpoch } = getRateLimitRemaining(record);
-  res.setHeader('X-RateLimit-Limit', limit);
   res.setHeader('X-RateLimit-Remaining', remaining - 1);
-  res.setHeader('X-RateLimit-Reset', resetEpoch);
 
   req.apiKey = key;
   req.apiTier = record.tier;
