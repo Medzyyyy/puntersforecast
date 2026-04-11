@@ -50,7 +50,7 @@ const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'UCL', 'NFL', 'MLB', 'AFL', 'N
 export default function Completed() {
   usePageMeta(
     "Past Predictions",
-    "Browse every prediction The Machine has ever made. Results, accuracy, and full match breakdowns across NBA, EPL, NFL, MLB, AFL, NRL, and NHL.",
+    "Browse every prediction The Machine has ever made. Results, accuracy, and full match breakdowns across NBA, EPL, UCL, NFL, MLB, AFL, NRL, and NHL.",
     "/completed"
   );
   const [sportFilter, setSportFilter] = useState<SportFilter>('ALL');
