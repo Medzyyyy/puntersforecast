@@ -436,7 +436,8 @@ export function seedTransferMemories(
     }
   }
 
-  // ── High-value recent departure (>€10M within last 60 days) ─────────────────
+  // ── High-value recent departures (>€10M within last 60 days) ────────────────
+  // Generate one memory per qualifying departure (not just the top one).
   if (transfer.recentDepartures && transfer.recentDepartures.length > 0) {
     const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const bigDepartures = transfer.recentDepartures.filter(
@@ -445,21 +446,19 @@ export function seedTransferMemories(
         d.valuationEur >= 10_000_000 &&
         (d.transferDate == null || d.transferDate >= sixtyDaysAgo)
     );
-    if (bigDepartures.length > 0) {
-      const topDep = bigDepartures.reduce((a, b) =>
-        (a.valuationEur ?? 0) > (b.valuationEur ?? 0) ? a : b
-      );
+    for (const dep of bigDepartures) {
       memories.push({
         teamId,
         memoryType: "weakness",
         category: "injuries",
-        insight: `Key player departed: ${topDep.name} (valued at ${m(topDep.valuationEur!)}) left within last 60 days — potential quality gap in squad`,
+        insight: `Key player departed: ${dep.name} (valued at ${m(dep.valuationEur!)}) left within last 60 days — potential quality gap in squad`,
         context: "Transfermarkt transfer window",
       });
     }
   }
 
-  // ── High-value recent signing (>€20M within last 30 days) ───────────────────
+  // ── High-value recent signings (>€20M within last 30 days) ──────────────────
+  // Generate one memory per qualifying signing (not just the top one).
   if (transfer.recentSignings && transfer.recentSignings.length > 0) {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const bigSignings = transfer.recentSignings.filter(
@@ -468,15 +467,12 @@ export function seedTransferMemories(
         s.valuationEur >= 20_000_000 &&
         (s.transferDate == null || s.transferDate >= thirtyDaysAgo)
     );
-    if (bigSignings.length > 0) {
-      const topSigning = bigSignings.reduce((a, b) =>
-        (a.valuationEur ?? 0) > (b.valuationEur ?? 0) ? a : b
-      );
+    for (const signing of bigSignings) {
       memories.push({
         teamId,
         memoryType: "strength",
         category: "tactical",
-        insight: `Elite recent signing: ${topSigning.name} (valued at ${m(topSigning.valuationEur!)}) joined within last 30 days — significant squad quality upgrade`,
+        insight: `Elite recent signing: ${signing.name} (valued at ${m(signing.valuationEur!)}) joined within last 30 days — significant squad quality upgrade`,
         context: "Transfermarkt transfer window",
       });
     }

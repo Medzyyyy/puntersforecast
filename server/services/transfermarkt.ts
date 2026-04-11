@@ -19,8 +19,8 @@
 
 import zlib from 'zlib';
 import { db } from '../db';
-import { teams, soccerTransferContext } from '@shared/schema';
-import { eq } from 'drizzle-orm';
+import { teams, soccerTransferContext, teamPerformanceMemory } from '@shared/schema';
+import { and, desc, eq } from 'drizzle-orm';
 import type { TmTransfer } from '@shared/schema';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -472,10 +472,17 @@ export async function getTeamTransferContext(
   teamId: string,
 ): Promise<typeof soccerTransferContext.$inferSelect | null> {
   try {
+    const season = currentTransfermarktSeason();
     const rows = await db
       .select()
       .from(soccerTransferContext)
-      .where(eq(soccerTransferContext.teamId, teamId))
+      .where(
+        and(
+          eq(soccerTransferContext.teamId, teamId),
+          eq(soccerTransferContext.season, season),
+        )
+      )
+      .orderBy(desc(soccerTransferContext.refreshedAt))
       .limit(1);
     return rows[0] ?? null;
   } catch {
@@ -547,12 +554,28 @@ export async function refreshTransfermarktContext(): Promise<void> {
           },
         });
 
-      // Seed transfer memories for this team using the canonical storage API
+      // Seed transfer memories for this team using the canonical storage API.
+      // Before inserting, prune any existing Transfermarkt-sourced memories for this
+      // team so weekly runs stay idempotent (no accumulating duplicate rows).
       const { seedTransferMemories } = await import('./team-memory-extraction');
       const memories = seedTransferMemories(team.id, ctx);
       if (memories.length > 0) {
         const { storage } = await import('../storage');
         const now = new Date();
+        // Idempotent: delete stale Transfermarkt memories, then re-insert fresh ones
+        try {
+          await db
+            .delete(teamPerformanceMemory)
+            .where(
+              and(
+                eq(teamPerformanceMemory.teamId, team.id),
+                eq(teamPerformanceMemory.league, 'EPL'),
+                eq(teamPerformanceMemory.isBackfilled, true),
+              )
+            );
+        } catch {
+          // Purge is best-effort
+        }
         for (const mem of memories) {
           try {
             await storage.createTeamPerformanceMemory({
@@ -567,7 +590,7 @@ export async function refreshTransfermarktContext(): Promise<void> {
               isBackfilled: true,
             });
           } catch {
-            // Memory insert is best-effort; duplicate memories are acceptable
+            // Insertion best-effort; log silently
           }
         }
       }
