@@ -25,6 +25,7 @@ import {
   Star,
   ChevronRight,
   Sigma,
+  Code2,
 } from "lucide-react";
 
 const TOC = [
@@ -133,7 +134,7 @@ export default function Whitepaper() {
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v2.0</Badge>
+              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v2.1</Badge>
               <Badge variant="outline" className="font-mono text-xs">April 2026</Badge>
             </div>
             <h1 className="text-4xl font-mono font-bold tracking-tight">PuntersForecast</h1>
@@ -542,6 +543,11 @@ export default function Whitepaper() {
                   title: "Multi-Sport Coverage",
                   items: ["11 leagues across 6 sports", "NBA, NFL, MLB, NHL", "EPL, La Liga, Bundesliga, UCL, MLS", "AFL, NRL"],
                 },
+                {
+                  icon: Code2,
+                  title: "Developer API",
+                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (20 req/hr) and Pro tier ($19/mo)", "Rate-limit headers on every response"],
+                },
               ].map(({ icon: Icon, title, items }) => (
                 <div key={title} className="p-4 rounded-md border bg-card space-y-3">
                   <div className="flex items-center gap-2">
@@ -621,31 +627,33 @@ export default function Whitepaper() {
                 ]}
               />
               <RoadmapItem
-                phase="Stage 2 — Now"
-                title="Accuracy Validation & Premium Tier"
-                active
+                phase="Stage 2 — Complete"
+                title="Accuracy Validation & API Launch"
+                done
                 items={[
                   "Premium subscription with deep analysis and betting projections",
                   "Public accuracy track record — 6-month rolling report per league",
                   "Player props expanded: broader sport coverage and more stat types",
                   "Mobile app (Android / iOS via PWA and Capacitor)",
-                  "In-app API access preview for power users",
+                  "PuntersForecast API launched — Free tier (20 req/hr) and Pro tier ($19/mo)",
+                  "Developer portal with full endpoint documentation and trading bot examples",
                 ]}
               />
               <RoadmapItem
-                phase="Stage 3 — Q4 2026"
-                title="API Product Launch"
+                phase="Stage 3 — Now"
+                title="API Expansion & Multi-Sport Data Depth"
+                active
                 items={[
-                  "Developer API: predictions, Elo ratings, spread & O/U feeds",
-                  "Player prop predictions and pattern signals via API",
-                  "API key management and usage dashboard",
-                  "Tiered API pricing for media, fantasy, and developer customers",
-                  "Webhook support for real-time prediction delivery",
+                  "Expand live data pipeline beyond NBA to EPL, AFL, and NRL",
+                  "Webhook support for real-time prediction and result delivery",
+                  "Value-bet odds feed: integrate external odds providers",
+                  "Tiered API pricing for media, fantasy, and institutional customers",
+                  "Player prop API endpoints with pattern signal detail",
                 ]}
               />
               <RoadmapItem
                 phase="Stage 4 — 2027"
-                title="Expansion & Partnerships"
+                title="Partnerships & Global Expansion"
                 items={[
                   "Additional leagues and global rugby/cricket coverage",
                   "White-label prediction feed for media partners",
@@ -732,7 +740,7 @@ export default function Whitepaper() {
           <Separator />
 
           <div className="text-center py-8 space-y-2">
-            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v2.0 — April 2026</p>
+            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v2.1 — April 2026</p>
             <p className="font-mono text-xs text-muted-foreground">
               For inquiries, visit{" "}
               <a href="https://www.puntersforecast.com" className="underline hover:text-foreground transition-colors">
