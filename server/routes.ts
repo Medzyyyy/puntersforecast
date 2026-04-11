@@ -3316,7 +3316,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // TEAM POWER RANKINGS - ELO-BASED SYSTEM (SIMPLIFIED)
       // Get all teams — include premium leagues only for privileged users
-      const baseLeagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL'];
+      const baseLeagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL', 'UCL'];
       const leaguesToQuery = analyticsCanAccessPremium
         ? [...baseLeagues, ...PREMIUM_LEAGUES]
         : baseLeagues;
