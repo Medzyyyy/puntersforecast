@@ -24,7 +24,7 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
 
   const { data: matchChats = [] } = useQuery<any[]>({
@@ -37,7 +37,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const hasUnreadChats = matchChats.some(chat => chat.unreadCount > 0);
 
   return (
-    <nav className="flex flex-col gap-2 p-4">
+    <nav className="flex flex-col gap-2 p-4 h-full">
       {!isAuthenticated && (
         <>
           <Button
@@ -84,39 +84,24 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
       })}
 
       {isAuthenticated && (
-        <Link href="/my-api">
-          <Button
-            variant="ghost"
-            className={cn(
-              "w-full justify-start gap-3 hover-elevate active-elevate-2",
-              location === "/my-api" && "bg-accent"
-            )}
-            onClick={onNavigate}
-            data-testid="link-my-api"
-          >
-            <Code2 className="h-5 w-5" />
-            <span>My API Key</span>
-          </Button>
-        </Link>
+        <div className="mt-auto">
+          <Separator className="mb-3" />
+          <Link href="/my-api">
+            <Button
+              variant="ghost"
+              className={cn(
+                "w-full justify-start gap-3 hover-elevate active-elevate-2",
+                location === "/my-api" && "bg-accent"
+              )}
+              onClick={onNavigate}
+              data-testid="link-my-api"
+            >
+              <Code2 className="h-5 w-5" />
+              <span>My API Key</span>
+            </Button>
+          </Link>
+        </div>
       )}
-
-      {isAdmin && (
-        <Link href="/developer">
-          <Button
-            variant="ghost"
-            className={cn(
-              "w-full justify-start gap-3 hover-elevate active-elevate-2",
-              location === "/developer" && "bg-accent"
-            )}
-            onClick={onNavigate}
-            data-testid="link-developer-api"
-          >
-            <Code2 className="h-5 w-5" />
-            <span>API Docs</span>
-          </Button>
-        </Link>
-      )}
-
     </nav>
   );
 }
