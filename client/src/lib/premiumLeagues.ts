@@ -1,4 +1,4 @@
-export const PREMIUM_LEAGUES: string[] = ['NHL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS', 'NRL'];
+export const PREMIUM_LEAGUES: string[] = [];
 
 export const PREMIUM_LEAGUE_DISPLAY: Record<string, string> = {
   NHL: 'NHL',
