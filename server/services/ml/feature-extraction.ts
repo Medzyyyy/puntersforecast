@@ -418,14 +418,14 @@ export async function extractTransferFeatures(
     const awayDisruption = awayCtx?.transferDisruptionScore ?? null;
 
     // Normalised squad value differential: (home - away) / max(home, away)
+    // Only computed when both sides have data; missing context → omitted (no synthetic bias).
     let squadValueDiff: number | undefined;
     if (homeValue !== null && awayValue !== null) {
       const maxVal = Math.max(homeValue, awayValue);
       squadValueDiff = maxVal > 0 ? (homeValue - awayValue) / maxVal : 0;
-    } else if (homeValue !== null || awayValue !== null) {
-      // One team missing: treat missing as league average, direction only
-      squadValueDiff = homeValue !== null ? 0.1 : -0.1;
     }
+    // If only one side has data, leave squadValueDiff undefined so the feature
+    // vector defaults to 0 (neutral) — avoids fabricated directional bias.
 
     // Transfer disruption score differential: away disruption - home disruption
     // Positive = away team more disrupted (home advantage on stability).

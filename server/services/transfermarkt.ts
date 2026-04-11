@@ -35,7 +35,16 @@ const CDN_URLS = {
 } as const;
 
 const EPL_COMPETITION_ID = 'GB1';
-const CURRENT_SEASON = '2024-2025';
+function currentTransfermarktSeason(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1; // 1-based
+  // Football season transitions in July (new season starts ~August).
+  // Season label format: "YYYY-YYYY+1"
+  const seasonStart = month >= 7 ? year : year - 1;
+  return `${seasonStart}-${seasonStart + 1}`;
+}
+const CURRENT_SEASON = currentTransfermarktSeason();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FETCH_TIMEOUT_MS = 45_000;
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;

@@ -1328,10 +1328,32 @@ export async function getTradingSignals(
               d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
             );
 
+          // Determine which side had a qualifying high-value departure
+          const homeHasHighValueDep = homeDeps.some(d =>
+            d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
+          );
+          const awayHasHighValueDep = awayDeps.some(d =>
+            d.transferDate && d.transferDate >= fortyFiveDaysAgo && (d.valuationEur ?? 0) >= 15_000_000
+          );
+
           // Apply threshold gate: only emit when |diffRatio| > 0.40 OR high-value departure
           const aboveValueThreshold = squadValueDiffRatio !== null && Math.abs(squadValueDiffRatio) > 0.40;
           if (aboveValueThreshold || highValueDeparture) {
-            const direction: 'home' | 'away' = (squadValueDiffRatio ?? 0) >= 0 ? 'home' : 'away';
+            // Direction: derive from squad value edge when above threshold;
+            // otherwise derive from which side suffered the qualifying departure
+            // (the opposing side holds the edge). Both → prefer squad value metric.
+            let direction: 'home' | 'away';
+            if (aboveValueThreshold) {
+              direction = (squadValueDiffRatio ?? 0) >= 0 ? 'home' : 'away';
+            } else if (homeHasHighValueDep && !awayHasHighValueDep) {
+              direction = 'away'; // away team benefits from home disruption
+            } else if (awayHasHighValueDep && !homeHasHighValueDep) {
+              direction = 'home'; // home team benefits from away disruption
+            } else {
+              // Both sides had qualifying departures — pick by squad value if available
+              direction = (squadValueDiffRatio ?? 0) >= 0 ? 'home' : 'away';
+            }
+
             const edgeTeam = direction === 'home' ? prob.home_team : prob.away_team;
             let detail: string;
             if (aboveValueThreshold && highValueDeparture) {
@@ -1341,7 +1363,8 @@ export async function getTradingSignals(
               const pct = (Math.abs(squadValueDiffRatio ?? 0) * 100).toFixed(0);
               detail = `${edgeTeam} squad value edge: ${pct}% differential`;
             } else {
-              detail = `High-value departure (≥€15M) detected within last 45 days — squad disruption risk`;
+              const disruptedTeam = direction === 'home' ? prob.away_team : prob.home_team;
+              detail = `${disruptedTeam} high-value departure (≥€15M) within last 45 days — ${edgeTeam} holds stability edge`;
             }
 
             transferCtx = {
