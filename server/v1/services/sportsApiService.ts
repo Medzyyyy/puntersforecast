@@ -125,8 +125,8 @@ export interface ProbabilityResult {
   // Bot-friendly timing fields
   minutes_to_start: number;
   is_live: boolean;
-  // Soccer-specific advanced stats (EPL, La Liga, Bundesliga, UCL only)
-  soccer_advanced_stats?: SoccerAdvancedStats | null;
+  // Soccer-specific advanced stats (EPL, La Liga, Bundesliga, Serie A, Ligue 1, UCL)
+  advanced_stats?: SoccerAdvancedStats | null;
 }
 
 export interface ValueBetResult {
@@ -502,8 +502,8 @@ export async function getModelProbabilities(
   }
 
   // Enrich soccer leagues with FBref advanced squad stats (npxG, PPDA, progressive play, etc.)
-  // EPL, La Liga, Bundesliga, UCL only — MLS excluded due to incomplete FBref coverage.
-  const FBREF_V1_LEAGUES = new Set(['epl', 'la-liga', 'bundesliga', 'ucl']);
+  // Big 5 + UCL — MLS excluded due to incomplete FBref coverage.
+  const FBREF_V1_LEAGUES = new Set(['epl', 'la-liga', 'bundesliga', 'serie-a', 'ligue-1', 'ucl']);
   if (FBREF_V1_LEAGUES.has(sport.slug) && results.length > 0) {
     try {
       const { getFBrefMatchStats } = await import('../../services/fbref');
@@ -527,7 +527,7 @@ export async function getModelProbabilities(
               (homeNpxG !== null && awayNpxGA !== null && awayNpxG !== null && homeNpxGA !== null)
                 ? Math.round(((homeNpxG - awayNpxGA) - (awayNpxG - homeNpxGA)) * 100) / 100
                 : null;
-            result.soccer_advanced_stats = {
+            result.advanced_stats = {
               home: {
                 npxg_per90: fbref.home?.npxGPer90 ?? null,
                 npxg_against_per90: fbref.home?.npxGAPer90 ?? null,

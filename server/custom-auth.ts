@@ -364,8 +364,8 @@ router.post("/verify-email", async (req, res) => {
     // Mark verified and clear the code
     await storage.updateUser(userId, {
       emailVerified: true,
-      emailVerificationCode: null as any,
-      emailVerificationCodeExpiresAt: null as any,
+      emailVerificationCode: null,
+      emailVerificationCodeExpiresAt: null,
     });
 
     console.log(`[AUTH] Email verified for user ${userId}`);
