@@ -63,7 +63,7 @@ const MLS_TEAM_ESPN_ID: Record<string, string> = {
   'Portland Timbers': '10504',
   'Vancouver Whitecaps': '9550',
   'Vancouver Whitecaps FC': '9550',
-  'Minnesota United': '9726',
+  'Minnesota United': '17503',
   'Minnesota United FC': '17503',
   'FC Dallas': '6806',
   'Houston Dynamo': '6849',
@@ -116,6 +116,42 @@ function getStatValue(categories: any[], statName: string): number | null {
   return null;
 }
 
+/** Cache: league slug → array of {id, displayName, shortDisplayName, abbreviation} */
+const leagueTeamListCache = new Map<string, { teams: Array<{id: string; displayName: string; shortDisplayName?: string; abbreviation?: string}>; fetchedAt: number }>();
+const TEAM_LIST_CACHE_TTL = 12 * 60 * 60 * 1000; // 12h
+
+async function resolveTeamId(teamName: string, slug: string): Promise<string | null> {
+  const cached = leagueTeamListCache.get(slug);
+  const now = Date.now();
+  let teams: Array<{id: string; displayName: string; shortDisplayName?: string; abbreviation?: string}>;
+  if (cached && now - cached.fetchedAt < TEAM_LIST_CACHE_TTL) {
+    teams = cached.teams;
+  } else {
+    const data = await fetchJSON(`${ESPN_SOCCER_BASE}/${slug}/teams?limit=100`);
+    if (!data?.sports?.[0]?.leagues?.[0]?.teams) return null;
+    teams = (data.sports[0].leagues[0].teams as any[]).map((t: any) => ({
+      id: t.team?.id ? String(t.team.id) : '',
+      displayName: t.team?.displayName ?? '',
+      shortDisplayName: t.team?.shortDisplayName,
+      abbreviation: t.team?.abbreviation,
+    })).filter(t => t.id);
+    leagueTeamListCache.set(slug, { teams, fetchedAt: now });
+  }
+  const needle = teamName.toLowerCase();
+  const exact = teams.find(t =>
+    t.displayName.toLowerCase() === needle ||
+    (t.shortDisplayName?.toLowerCase() === needle) ||
+    (t.abbreviation?.toLowerCase() === needle)
+  );
+  if (exact) return exact.id;
+  // Partial match as fallback
+  const partial = teams.find(t =>
+    t.displayName.toLowerCase().includes(needle) ||
+    needle.includes(t.displayName.toLowerCase())
+  );
+  return partial?.id ?? null;
+}
+
 async function getSoccerTeamStatsUncached(teamName: string, league: string): Promise<SoccerTeamStats | null> {
   const slug = LEAGUE_SLUG[league];
   if (!slug) return null;
@@ -124,6 +160,11 @@ async function getSoccerTeamStatsUncached(teamName: string, league: string): Pro
 
   if (league === 'MLS') {
     espnId = MLS_TEAM_ESPN_ID[teamName] ?? null;
+  }
+
+  // For non-MLS leagues, resolve team ID dynamically from ESPN team list
+  if (!espnId) {
+    espnId = await resolveTeamId(teamName, slug);
   }
 
   if (!espnId) return null;

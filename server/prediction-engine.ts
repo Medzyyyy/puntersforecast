@@ -2351,9 +2351,15 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     })() : Promise.resolve([]),
     // MLB: probable starters + season stats (ERA, WHIP, W-L, K)
     match.league === 'MLB' ? getMLBGamePitchers(homeTeam.name, awayTeam.name, match.startTime) : Promise.resolve(null),
-    // MLS: ESPN-based xG proxy + possession stats
-    match.league === 'MLS' ? getSoccerTeamStats(homeTeam.name, 'MLS') : Promise.resolve(null),
-    match.league === 'MLS' ? getSoccerTeamStats(awayTeam.name, 'MLS') : Promise.resolve(null),
+    // Soccer (all 5 leagues): ESPN-based xG proxy + possession + pressing stats
+    // MLS uses hardcoded ESPN IDs; EPL/La Liga/Bundesliga/UCL use dynamic ESPN team search.
+    // For EPL/La Liga/Bundesliga, this supplements Understat xG with possession%.
+    (['MLS', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL'].includes(match.league))
+      ? getSoccerTeamStats(homeTeam.name, match.league)
+      : Promise.resolve(null),
+    (['MLS', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL'].includes(match.league))
+      ? getSoccerTeamStats(awayTeam.name, match.league)
+      : Promise.resolve(null),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -2890,14 +2896,15 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'NBA':
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias);
       case 'EPL':
-        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
+        // EPL: Understat xG (primary) + ESPN possession/pressing (supplementary)
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null);
       case 'LA_LIGA':
       case 'BUNDESLIGA':
-        // La Liga and Bundesliga use the EPL analytics structure with Understat xG data
-        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
+        // La Liga/Bundesliga: Understat xG + home-fortress splits (primary) + ESPN possession/pressing (supplementary)
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null);
       case 'UCL':
-        // UCL: now passes Understat domestic-league xG form (these teams exist in Understat EPL/La Liga/Bundesliga)
-        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm);
+        // UCL: Understat domestic-league xG form + ESPN possession/pressing supplement
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null);
       case 'MLS': {
         // MLS: ESPN xG proxy + possession + altitude/travel geo context
         const mlsGeo = getMLSGeoContext(homeTeam.name, awayTeam.name);
