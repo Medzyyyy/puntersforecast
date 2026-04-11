@@ -23,6 +23,36 @@ interface OddsSnapshot {
 
 const lineMovementCache = new Map<string, OddsSnapshot>();
 
+function detectMovement(
+  current: { home_decimal_odds: number; away_decimal_odds: number },
+  previous: OddsSnapshot,
+) {
+  const homeMoveRaw = (current.home_decimal_odds - previous.home_odds) / previous.home_odds;
+  const awayMoveRaw = (current.away_decimal_odds - previous.away_odds) / previous.away_odds;
+  const homePct = Math.round(homeMoveRaw * 1000) / 10;
+  const awayPct = Math.round(awayMoveRaw * 1000) / 10;
+  const absMax = Math.max(Math.abs(homePct), Math.abs(awayPct));
+  const sameDirection =
+    (homePct > 0 && awayPct > 0) || (homePct < 0 && awayPct < 0);
+
+  let direction: 'STEAM' | 'DRIFT' | 'STABLE';
+  if (sameDirection && absMax > 3) {
+    direction = 'STEAM';
+  } else if (absMax < 1) {
+    direction = 'DRIFT';
+  } else {
+    direction = 'STABLE';
+  }
+
+  return {
+    direction,
+    previous_home_odds: previous.home_odds,
+    previous_away_odds: previous.away_odds,
+    home_move_pct: homePct,
+    away_move_pct: awayPct,
+  };
+}
+
 const router = Router();
 
 interface SportRequest extends Request {
@@ -128,6 +158,24 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
     const externalOdds = body as ExternalOdds[];
     const result = await getValueBets(sport, externalOdds);
 
+    const now = Date.now();
+    const movementByKey = new Map<string, ReturnType<typeof detectMovement>>();
+
+    for (const game of externalOdds) {
+      const cacheKey = `${sport.id}|${game.home_team}|${game.away_team}`;
+      const previous = lineMovementCache.get(cacheKey);
+
+      if (previous) {
+        movementByKey.set(cacheKey, detectMovement(game, previous));
+      }
+
+      lineMovementCache.set(cacheKey, {
+        home_odds: game.home_decimal_odds,
+        away_odds: game.away_decimal_odds,
+        recorded_at: now,
+      });
+    }
+
     const resultArray = Array.isArray(result) ? result : result.data;
 
     for (const bet of resultArray) {
@@ -137,38 +185,10 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
       if (!game) continue;
 
       const cacheKey = `${sport.id}|${game.home_team}|${game.away_team}`;
-      const previous = lineMovementCache.get(cacheKey);
-
-      if (previous) {
-        const homeMoveRaw = (game.home_decimal_odds - previous.home_odds) / previous.home_odds;
-        const awayMoveRaw = (game.away_decimal_odds - previous.away_odds) / previous.away_odds;
-        const homePct = Math.round(homeMoveRaw * 1000) / 10;
-        const awayPct = Math.round(awayMoveRaw * 1000) / 10;
-
-        const absMax = Math.max(Math.abs(homePct), Math.abs(awayPct));
-        let direction: 'STEAM' | 'DRIFT' | 'STABLE';
-        if (absMax >= 3) {
-          direction = 'STEAM';
-        } else if (absMax >= 1) {
-          direction = 'DRIFT';
-        } else {
-          direction = 'STABLE';
-        }
-
-        bet.line_movement = {
-          direction,
-          previous_home_odds: previous.home_odds,
-          previous_away_odds: previous.away_odds,
-          home_move_pct: homePct,
-          away_move_pct: awayPct,
-        };
+      const movement = movementByKey.get(cacheKey);
+      if (movement) {
+        bet.line_movement = movement;
       }
-
-      lineMovementCache.set(cacheKey, {
-        home_odds: game.home_decimal_odds,
-        away_odds: game.away_decimal_odds,
-        recorded_at: Date.now(),
-      });
     }
 
     res.json(result);

@@ -105,18 +105,23 @@ declare global {
   }
 }
 
-function getRateLimitRemaining(record: KeyRecord): { remaining: number; resetAt: Date } {
+function nextHourEpochSeconds(): number {
+  return Math.ceil(Date.now() / 3600000) * 3600;
+}
+
+function getRateLimitRemaining(record: KeyRecord): { remaining: number; resetEpoch: number } {
   const now = Date.now();
   const windowElapsed = now - record.requests.windowStart;
   const limit = RATE_LIMITS[record.tier];
 
+  const resetEpoch = nextHourEpochSeconds();
+
   if (windowElapsed >= WINDOW_MS) {
-    return { remaining: limit, resetAt: new Date(now + WINDOW_MS) };
+    return { remaining: limit, resetEpoch };
   }
 
   const remaining = Math.max(0, limit - record.requests.windowCount);
-  const resetAt = new Date(record.requests.windowStart + WINDOW_MS);
-  return { remaining, resetAt };
+  return { remaining, resetEpoch };
 }
 
 function trackUsage(record: KeyRecord, endpoint: string, sport: string): void {
@@ -185,10 +190,10 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
     return;
   }
 
-  const { remaining, resetAt } = getRateLimitRemaining(record);
+  const { remaining, resetEpoch } = getRateLimitRemaining(record);
   res.setHeader('X-RateLimit-Limit', limit);
   res.setHeader('X-RateLimit-Remaining', remaining - 1);
-  res.setHeader('X-RateLimit-Reset', resetAt.toISOString());
+  res.setHeader('X-RateLimit-Reset', resetEpoch);
 
   req.apiKey = key;
   req.apiTier = record.tier;

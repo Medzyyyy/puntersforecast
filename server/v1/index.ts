@@ -7,6 +7,8 @@ const router = Router();
 
 router.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-API-Version', API_VERSION);
+  const resetEpoch = Math.ceil(Date.now() / 3600000) * 3600;
+  res.setHeader('X-RateLimit-Reset', resetEpoch);
   next();
 });
 

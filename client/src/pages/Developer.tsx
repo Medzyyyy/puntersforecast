@@ -718,7 +718,7 @@ export default function Developer() {
               {[
                 { header: "X-RateLimit-Limit", desc: "Max requests per hour for your tier" },
                 { header: "X-RateLimit-Remaining", desc: "Requests remaining in current window" },
-                { header: "X-RateLimit-Reset", desc: "ISO timestamp when the window resets" },
+                { header: "X-RateLimit-Reset", desc: "Unix epoch seconds when the current hour window resets" },
               ].map(h => (
                 <div key={h.header} className="bg-muted/40 rounded-md p-3">
                   <p className="font-mono text-xs text-foreground mb-1">{h.header}</p>

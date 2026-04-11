@@ -47,6 +47,23 @@ function kellyFraction(modelProb: number, decimalOdds: number): number {
   return round3(Math.min(0.25, Math.max(0, k)));
 }
 
+function kellyFromSignal(modelProb: number): number {
+  const fair = fairOddsDecimal(modelProb);
+  if (fair <= 1) return 0;
+  const edge = modelProb - 0.5;
+  const k = edge / (fair - 1);
+  return round3(Math.min(0.25, Math.max(0, k)));
+}
+
+function atsLast10(results: string[] | null): string | null {
+  if (!results || results.length === 0) return null;
+  const last10 = results.slice(-10);
+  const wins = last10.filter(r => r === 'W').length;
+  const losses = last10.filter(r => r === 'L').length;
+  const pushes = last10.filter(r => r === 'P').length;
+  return `${wins}-${losses}-${pushes}`;
+}
+
 function computeSignalStrength(
   spreadConf: number | null,
   modelProb: number,
@@ -1089,7 +1106,7 @@ export async function getTradingSignals(
 
     const edgePct = round3((modelProb - 0.5) * 100);
     const fairOdds = fairOddsDecimal(modelProb);
-    const kelly = kellyFraction(modelProb, 2.0);
+    const kelly = kellyFromSignal(modelProb);
 
     const patternData = patternMap.get(prob.matchId);
     const homePatterns = patternData?.home_team_patterns ?? null;
@@ -1098,12 +1115,7 @@ export async function getTradingSignals(
     const pickPatterns = pick === 'HOME' ? homePatterns : awayPatterns;
     const atsWinPct = pickPatterns?.ats_record?.win_pct ?? null;
 
-    const atsWins = pickPatterns?.ats_record?.wins ?? 0;
-    const atsLosses = pickPatterns?.ats_record?.losses ?? 0;
-    const atsPushes = pickPatterns?.ats_record?.pushes ?? 0;
-    const atsTrend = (atsWins + atsLosses + atsPushes) > 0
-      ? `${atsWins}-${atsLosses}-${atsPushes}`
-      : null;
+    const atsTrend = atsLast10(pickPatterns?.last_10_results ?? null);
 
     const signalStrength = computeSignalStrength(
       prob.spread_confidence,
