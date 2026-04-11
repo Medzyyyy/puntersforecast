@@ -20,7 +20,7 @@
 import zlib from 'zlib';
 import { db } from '../db';
 import { teams, soccerTransferContext, teamPerformanceMemory } from '@shared/schema';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, like } from 'drizzle-orm';
 import type { TmTransfer } from '@shared/schema';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -44,7 +44,9 @@ function currentTransfermarktSeason(): string {
   const seasonStart = month >= 7 ? year : year - 1;
   return `${seasonStart}-${seasonStart + 1}`;
 }
-const CURRENT_SEASON = currentTransfermarktSeason();
+// Note: Do NOT cache CURRENT_SEASON at module load. Always call
+// currentTransfermarktSeason() at execution time so long-lived processes
+// compute the correct season after a July transition.
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FETCH_TIMEOUT_MS = 45_000;
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
@@ -531,7 +533,7 @@ export async function refreshTransfermarktContext(): Promise<void> {
         .values({
           teamId: team.id,
           league: 'EPL',
-          season: CURRENT_SEASON,
+          season: currentTransfermarktSeason(),
           transfermarktClubId: ctx.transfermarktClubId,
           squadMarketValueEur: ctx.squadMarketValueEur,
           topPlayerValueEur: ctx.topPlayerValueEur,
@@ -562,7 +564,10 @@ export async function refreshTransfermarktContext(): Promise<void> {
       if (memories.length > 0) {
         const { storage } = await import('../storage');
         const now = new Date();
-        // Idempotent: delete stale Transfermarkt memories, then re-insert fresh ones
+        // Idempotent: delete ONLY prior Transfermarkt-sourced memories (identified
+        // by context starting with 'Transfermarkt'), then re-insert fresh ones.
+        // This isolates the purge from FBref memories which use different context
+        // values — the two backfill pipelines can safely coexist.
         try {
           await db
             .delete(teamPerformanceMemory)
@@ -571,6 +576,7 @@ export async function refreshTransfermarktContext(): Promise<void> {
                 eq(teamPerformanceMemory.teamId, team.id),
                 eq(teamPerformanceMemory.league, 'EPL'),
                 eq(teamPerformanceMemory.isBackfilled, true),
+                like(teamPerformanceMemory.context, 'Transfermarkt%'),
               )
             );
         } catch {
