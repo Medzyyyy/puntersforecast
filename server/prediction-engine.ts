@@ -1264,19 +1264,6 @@ CRITICAL CONTEXT FACTORS (you MUST address these in your analysis):
   • UCL defensive structures differ from domestic play — compact 4-4-2 blocks from underdog away sides are the norm
   • Head coach tactical philosophy for European nights (Pep's City, Klopp's Liverpool, Mourinho's counter-attack)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-` : ''}${match.league === 'MLS' ? `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🇺🇸 MAJOR LEAGUE SOCCER — COMPETITION CONTEXT:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CRITICAL CONTEXT FACTORS (you MUST address these in your analysis):
-  • MLS uses CONFERENCE-BASED standings (East/West) — playoff position and conference ranking are what drives urgency, not overall league table
-  • Schedule density: MLS teams in CONCACAF Champions Cup (or Cup runs) often rotate significantly — check mid-week fixture fatigue
-  • Eastern Conference teams tend to face denser schedules early in the season due to calendar structure
-  • MLS playoff format: top 9 from each conference qualify; late-season positioning urgency differs dramatically between 3rd vs 9th place
-  • DP (Designated Player) availability: injury to a DP (often the star attacking player) is an outsized blow in MLS
-  • Home-field in MLS is particularly strong — some clubs (e.g. Seattle, Atlanta, Portland) generate unique atmospheric advantages
-  • Turf vs grass surfaces: artificial turf teams (e.g. Seattle, Vancouver, New England) have a meaningful home edge on turf
-  • International windows: MLS players called to CONCACAF national teams cause roster disruptions 4-5 times per season
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ` : ''}⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
 The analytics engine ran FIRST and calculated this pick independently.

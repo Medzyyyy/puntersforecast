@@ -762,9 +762,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Gate premium leagues: only allow privileged users to see them
       const sessionUser = userId ? await storage.getUser(userId) : null;
       const userCanAccessPremium = canAccessPremiumLeagues(sessionUser);
-      const matchesWithPredictions = userCanAccessPremium
+      const matchesWithPredictions = (userCanAccessPremium
         ? rawMatchesWithPredictions
-        : rawMatchesWithPredictions.filter(m => !isPremiumLeague(m.league));
+        : rawMatchesWithPredictions.filter(m => !isPremiumLeague(m.league)))
+        .filter(m => ALLOWED_LEAGUES.has(m.league));
 
       if (matchesWithPredictions.length === 0) {
         return res.json({ endOfDay: true });
@@ -1447,7 +1448,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .from(matches)
         .where(and(
           inArray(matches.status, ["LIVE", "PROVISIONAL", "FINAL"]),
-          gte(matches.startTime, cutoff)
+          gte(matches.startTime, cutoff),
+          inArray(matches.league, [...ALLOWED_LEAGUES])
         ))
         .orderBy(desc(matches.startTime))
         .limit(500);
