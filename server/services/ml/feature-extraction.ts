@@ -45,6 +45,10 @@ export interface PredictionFeatures {
   pressingIntensityDiff?: number;      // PPDA differential: away PPDA - home PPDA (positive = home presses harder) [-10 to +10]
   progressivePlayDiff?: number;        // Combined prog carries+passes per 90 differential [-60 to +60]
 
+  // Transfermarkt transfer context features (Phase 7 — soccer leagues only)
+  squadValueDiff?: number;             // Normalised squad value differential (home - away) / max [-1 to +1]
+  transferDisruptionDiff?: number;     // Disruption differential: away score - home score [-0.3 to +0.3]
+
   // Metadata (not used as features, but stored for analysis)
   league: string;
   homeTeamId: string;
@@ -52,6 +56,7 @@ export interface PredictionFeatures {
   hasPlayerStats?: boolean;  // Whether player stats were available
   hasPatternFeatures?: boolean; // Whether pattern features were available
   hasFBrefFeatures?: boolean;   // Whether FBref soccer advanced stats were available
+  hasTransferFeatures?: boolean; // Whether Transfermarkt transfer context was available
 }
 
 /**
@@ -225,7 +230,7 @@ export function featuresToVector(
     features.homeDiff / 5,         // Normalize: 5 home points = 1.0
   ];
 
-  // PATTERN model: always emit all 21 features (core + enhanced + pattern + fbref).
+  // PATTERN model: always emit all 23 features (core + enhanced + pattern + fbref + transfer).
   // All blocks use zeros when data is unavailable so the vector dimension is
   // always deterministic and coefficient positions are stable.
   if (usePatternFeatures) {
@@ -251,7 +256,12 @@ export function featuresToVector(
       (features.pressingIntensityDiff || 0) / 5.0,  // Normalize: 5 PPDA diff = 1.0
       (features.progressivePlayDiff || 0) / 30.0,   // Normalize: 30 prog play diff = 1.0
     ];
-    return [...coreFeatures, ...enhancedBlock, ...patternBlock, ...fbrefBlock];
+    // Transfermarkt transfer context block (zeros for non-soccer leagues)
+    const transferBlock = [
+      (features.squadValueDiff || 0) / 0.5,         // Normalize: 0.5 squad value diff = 1.0
+      (features.transferDisruptionDiff || 0) / 0.15, // Normalize: 0.15 disruption diff = 1.0
+    ];
+    return [...coreFeatures, ...enhancedBlock, ...patternBlock, ...fbrefBlock, ...transferBlock];
   }
 
   // ENHANCED model: include enhanced block only when player stats are available.
@@ -314,10 +324,18 @@ export const FBREF_FEATURE_NAMES = [
   'progressivePlayDiff',
 ] as const;
 
+// Transfermarkt transfer context feature names (Phase 7 — soccer leagues only)
+export const TRANSFER_FEATURE_NAMES = [
+  ...FBREF_FEATURE_NAMES,
+  'squadValueDiff',
+  'transferDisruptionDiff',
+] as const;
+
 export type FeatureName = typeof FEATURE_NAMES[number];
 export type EnhancedFeatureName = typeof ENHANCED_FEATURE_NAMES[number];
 export type PatternFeatureName = typeof PATTERN_FEATURE_NAMES[number];
 export type FBrefFeatureName = typeof FBREF_FEATURE_NAMES[number];
+export type TransferFeatureName = typeof TRANSFER_FEATURE_NAMES[number];
 
 /**
  * Extract player-stats-based features for enhanced predictions
@@ -364,6 +382,69 @@ export async function extractPlayerStatsFeatures(
   } catch (error) {
     console.error('[FEATURE-EXTRACTION] Error extracting player stats features:', error);
     return null;
+  }
+}
+
+/**
+ * Extract Transfermarkt transfer context features (Phase 7).
+ * Returns empty object for non-soccer leagues or when data is unavailable.
+ *
+ * @param homeTeamId - Home team database ID
+ * @param awayTeamId - Away team database ID
+ * @param league - League identifier
+ * @returns Partial transfer features or empty object
+ */
+export async function extractTransferFeatures(
+  homeTeamId: string,
+  awayTeamId: string,
+  league: string,
+): Promise<Partial<PredictionFeatures>> {
+  try {
+    const { hasTransferData, getTeamTransferContext } = await import('../transfermarkt');
+    if (!hasTransferData(league)) return {};
+
+    const [homeCtx, awayCtx] = await Promise.all([
+      getTeamTransferContext(homeTeamId),
+      getTeamTransferContext(awayTeamId),
+    ]);
+
+    if (!homeCtx && !awayCtx) return {};
+
+    const homeValue = homeCtx?.squadMarketValueEur ?? null;
+    const awayValue = awayCtx?.squadMarketValueEur ?? null;
+    const homeDisruption = homeCtx?.transferDisruptionScore ?? null;
+    const awayDisruption = awayCtx?.transferDisruptionScore ?? null;
+
+    // Normalised squad value differential: (home - away) / max(home, away)
+    let squadValueDiff: number | undefined;
+    if (homeValue !== null && awayValue !== null) {
+      const maxVal = Math.max(homeValue, awayValue);
+      squadValueDiff = maxVal > 0 ? (homeValue - awayValue) / maxVal : 0;
+    } else if (homeValue !== null || awayValue !== null) {
+      // One team missing: treat missing as league average, direction only
+      squadValueDiff = homeValue !== null ? 0.1 : -0.1;
+    }
+
+    // Transfer disruption differential: away disruption - home disruption
+    // Positive = away team more disrupted (home advantage on stability)
+    let transferDisruptionDiff: number | undefined;
+    if (homeDisruption !== null && awayDisruption !== null) {
+      transferDisruptionDiff = (awayDisruption ?? 0) - (homeDisruption ?? 0);
+    } else if (homeDisruption !== null || awayDisruption !== null) {
+      transferDisruptionDiff = homeDisruption !== null ? 0 - homeDisruption : awayDisruption! - 0;
+    }
+
+    const hasData = squadValueDiff !== undefined || transferDisruptionDiff !== undefined;
+    if (!hasData) return {};
+
+    return {
+      squadValueDiff,
+      transferDisruptionDiff,
+      hasTransferFeatures: true,
+    };
+  } catch (err) {
+    console.warn('[FEATURE-EXTRACTION] Transfer features unavailable:', err instanceof Error ? err.message : String(err));
+    return {};
   }
 }
 
@@ -478,12 +559,16 @@ export async function extractEnhancedFeatures(
   const fbrefFeatures = (homeTeamName && awayTeamName)
     ? await extractFBrefFeatures(homeTeamName, awayTeamName, league)
     : {};
-  
+
+  // Extract Transfermarkt transfer context features (soccer leagues only)
+  const transferFeatures = await extractTransferFeatures(homeTeamId, awayTeamId, league);
+
   // Merge features
   return {
     ...coreFeatures,
     ...(playerStatsFeatures || { hasPlayerStats: false }),
     ...patternFeatures,
     ...fbrefFeatures,
+    ...transferFeatures,
   };
 }

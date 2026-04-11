@@ -999,6 +999,22 @@ export function initializeCronJobs() {
   }, { timezone: "UTC" });
   console.log("[CRON] Scheduled: FBref advanced stats cache refresh daily at 07:00 UTC");
 
+  // Transfermarkt transfer context refresh: EPL
+  // Runs weekly on Monday at 06:00 UTC (before FBref refresh and prediction generation).
+  // Fetches pre-scraped CSV datasets from dcaribou/transfermarkt-datasets CDN and
+  // persists per-team transfer context (squad values, recent transfers) to the DB.
+  cron.schedule("0 6 * * 1", async () => {
+    try {
+      console.log("[CRON] Refreshing Transfermarkt transfer context...");
+      const { refreshTransfermarktContext } = await import("./services/transfermarkt");
+      await refreshTransfermarktContext();
+      console.log("[CRON] Transfermarkt transfer context refresh complete");
+    } catch (err) {
+      console.error("[CRON] Transfermarkt transfer context refresh failed:", err);
+    }
+  }, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Transfermarkt transfer context refresh weekly Monday 06:00 UTC");
+
   console.log("[CRON] All cron jobs initialized successfully");
 
   // Run a full sync + prediction generation at startup so all sports (including AFL)

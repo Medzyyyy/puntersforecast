@@ -70,6 +70,8 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **Stripe:** Payment processing.
 *   **Squiggle AFL API (api.squiggle.com.au):** Official AFL data for game results, ladder standings, team info, and multi-model tipping predictions.
 *   **OpenFootball football.json:** Historical EPL match data for enhanced head-to-head analysis.
+*   **FBref (fbref.com):** EPL-only advanced soccer stats (npxG, PPDA, progressive carries/passes, shooting quality, pressing success rate). Scraped with 3.2s rate-limit delay; persisted to `fbref_team_stats` table; refreshed daily.
+*   **Transfermarkt Datasets CDN (dcaribou/transfermarkt-datasets):** Pre-scraped EPL squad valuations, player market values, and recent transfer data (CSV.gz). Parsed in-memory; persisted to `soccer_transfer_context` table; refreshed weekly on Mondays.
 
 #### Mobile App
 *   **Capacitor (Android):** Wraps the web app into a native Android application.

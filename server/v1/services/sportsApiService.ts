@@ -1135,6 +1135,15 @@ export interface TradingSignal {
     mismatch_detected: boolean;
     note: string;
   } | null;
+  // Soccer (EPL) only — Transfermarkt squad value context
+  transfer_context?: {
+    home_squad_value_eur: number | null;
+    away_squad_value_eur: number | null;
+    squad_value_edge: 'HOME' | 'AWAY' | 'EVEN' | null;
+    home_disruption_score: number | null;
+    away_disruption_score: number | null;
+    net_spend_note: string | null;
+  } | null;
 }
 
 export async function getTradingSignals(
@@ -1258,6 +1267,51 @@ export async function getTradingSignals(
       ppdaMismatchContext = { home_ppda: homePpda, away_ppda: awayPpda, mismatch_detected: mismatchDetected, note };
     }
 
+    // Compute Transfermarkt transfer context for soccer (EPL) matches
+    let transferCtx: TradingSignal['transfer_context'] = null;
+    if (sport.id === 'EPL') {
+      try {
+        const { getTeamTransferContext } = await import('../../services/transfermarkt');
+        const [homeXfer, awayXfer] = await Promise.all([
+          getTeamTransferContext(prob.homeTeamId),
+          getTeamTransferContext(prob.awayTeamId),
+        ]);
+        if (homeXfer || awayXfer) {
+          const homeVal = homeXfer?.squadMarketValueEur ?? null;
+          const awayVal = awayXfer?.squadMarketValueEur ?? null;
+          let edge: 'HOME' | 'AWAY' | 'EVEN' | null = null;
+          if (homeVal !== null && awayVal !== null) {
+            const maxVal = Math.max(homeVal, awayVal);
+            const diffRatio = maxVal > 0 ? Math.abs(homeVal - awayVal) / maxVal : 0;
+            if (diffRatio < 0.05) edge = 'EVEN';
+            else edge = homeVal > awayVal ? 'HOME' : 'AWAY';
+          }
+          const homeNet = homeXfer?.netSpend90DaysEur ?? null;
+          const awayNet = awayXfer?.netSpend90DaysEur ?? null;
+          let netNote: string | null = null;
+          if (homeNet !== null && homeNet >= 50_000_000) {
+            netNote = `${prob.home_team} net buyer (€${(homeNet / 1_000_000).toFixed(0)}m) in last 90 days`;
+          } else if (awayNet !== null && awayNet >= 50_000_000) {
+            netNote = `${prob.away_team} net buyer (€${(awayNet / 1_000_000).toFixed(0)}m) in last 90 days`;
+          } else if (homeNet !== null && homeNet <= -30_000_000) {
+            netNote = `${prob.home_team} net seller (€${(Math.abs(homeNet) / 1_000_000).toFixed(0)}m out) in last 90 days`;
+          } else if (awayNet !== null && awayNet <= -30_000_000) {
+            netNote = `${prob.away_team} net seller (€${(Math.abs(awayNet) / 1_000_000).toFixed(0)}m out) in last 90 days`;
+          }
+          transferCtx = {
+            home_squad_value_eur: homeVal,
+            away_squad_value_eur: awayVal,
+            squad_value_edge: edge,
+            home_disruption_score: homeXfer?.transferDisruptionScore ?? null,
+            away_disruption_score: awayXfer?.transferDisruptionScore ?? null,
+            net_spend_note: netNote,
+          };
+        }
+      } catch {
+        // Transfer context is optional — do not fail signal generation
+      }
+    }
+
     signals.push({
       signal_id: prob.matchId,
       game: prob.game,
@@ -1283,6 +1337,7 @@ export async function getTradingSignals(
       key_factors: prob.key_factors,
       signal_generated_at: now,
       ppda_mismatch_context: ppdaMismatchContext,
+      transfer_context: transferCtx,
     });
   }
 

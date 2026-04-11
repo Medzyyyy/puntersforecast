@@ -1,0 +1,471 @@
+/**
+ * Transfermarkt Transfer Context Service
+ *
+ * Fetches pre-scraped transfer market data from the public
+ * dcaribou/transfermarkt-datasets GitHub CDN (weekly-updated CSV.gz files).
+ *
+ * Supported leagues:  EPL only (Transfermarkt competition ID: GB1)
+ * Refresh cadence:    Weekly Monday cron (refreshTransfermarktContext)
+ * In-memory cache:    24-hour TTL for parsed CSV data
+ *
+ * Produces per-team transfer context persisted to soccer_transfer_context table:
+ *   - squadMarketValueEur  — total current squad value (EUR)
+ *   - topPlayerValueEur    — most valuable player's value (EUR)
+ *   - recentSignings       — incoming transfers in last 90 days
+ *   - recentDepartures     — outgoing transfers in last 90 days
+ *   - netSpend90DaysEur    — net transfer spend in last 90 days
+ *   - transferDisruptionScore — departed value (last 45 days) / squad value
+ */
+
+import zlib from 'zlib';
+import { db } from '../db';
+import { teams, soccerTransferContext } from '@shared/schema';
+import { eq } from 'drizzle-orm';
+import type { TmTransfer } from '@shared/schema';
+
+// ── Constants ──────────────────────────────────────────────────────────────────
+
+const CDN_BASE = 'https://raw.githubusercontent.com/dcaribou/transfermarkt-datasets/master/data';
+
+const CDN_URLS = {
+  clubs:    `${CDN_BASE}/clubs.csv.gz`,
+  players:  `${CDN_BASE}/players.csv.gz`,
+  transfers: `${CDN_BASE}/transfers.csv.gz`,
+} as const;
+
+const EPL_COMPETITION_ID = 'GB1';
+const CURRENT_SEASON = '2024-2025';
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const FETCH_TIMEOUT_MS = 45_000;
+const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+const FORTY_FIVE_DAYS_MS = 45 * 24 * 60 * 60 * 1000;
+
+// ── In-memory cache ────────────────────────────────────────────────────────────
+
+interface ParsedDatasets {
+  clubs: TmClub[];
+  players: TmPlayer[];
+  transfers: TmRawTransfer[];
+  fetchedAt: number;
+}
+
+let cachedDatasets: ParsedDatasets | null = null;
+
+interface TmClub {
+  clubId: string;
+  name: string;
+  competitionId: string;
+}
+
+interface TmPlayer {
+  playerId: string;
+  name: string;
+  currentClubId: string;
+  marketValueEur: number | null;
+}
+
+interface TmRawTransfer {
+  playerId: string;
+  playerName: string;
+  transferDate: string;          // ISO date string "YYYY-MM-DD"
+  fromClubId: string;
+  toClubId: string;
+  fromClubName: string;
+  toClubName: string;
+  transferFeeEur: number | null; // null = unknown / free / loan
+  marketValueEur: number | null;
+}
+
+// ── CSV parsing utilities ──────────────────────────────────────────────────────
+
+function parseCSVLine(line: string): string[] {
+  const result: string[] = [];
+  let inQuotes = false;
+  let current = '';
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current);
+  return result;
+}
+
+function parseCSV(text: string): Record<string, string>[] {
+  const lines = text.split('\n');
+  if (lines.length < 2) return [];
+  const headers = parseCSVLine(lines[0]);
+  const records: Record<string, string>[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const values = parseCSVLine(line);
+    const record: Record<string, string> = {};
+    for (let j = 0; j < headers.length; j++) {
+      record[headers[j].trim()] = (values[j] ?? '').trim();
+    }
+    records.push(record);
+  }
+  return records;
+}
+
+function parseEur(raw: string | undefined): number | null {
+  if (!raw || raw === '' || raw === 'NA' || raw.toLowerCase() === 'nan') return null;
+  const n = parseFloat(raw);
+  return isFinite(n) && n > 0 ? n : null;
+}
+
+function parseDate(raw: string | undefined): string | null {
+  if (!raw || raw.length < 8) return null;
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+// ── HTTP + decompression ───────────────────────────────────────────────────────
+
+async function fetchGzippedCSV(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { 'User-Agent': 'PuntersForecastBot/1.0 (transfermarkt-datasets)' },
+    });
+    if (!res.ok) {
+      console.warn(`[TRANSFERMARKT] HTTP ${res.status} for ${url}`);
+      return null;
+    }
+    const buffer = Buffer.from(await res.arrayBuffer());
+    const text = zlib.gunzipSync(buffer).toString('utf-8');
+    return text;
+  } catch (err) {
+    console.warn(`[TRANSFERMARKT] Fetch/decompress error for ${url}:`, err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
+// ── Dataset loading ────────────────────────────────────────────────────────────
+
+async function loadDatasets(): Promise<ParsedDatasets | null> {
+  if (cachedDatasets && Date.now() - cachedDatasets.fetchedAt < CACHE_TTL_MS) {
+    return cachedDatasets;
+  }
+
+  console.log('[TRANSFERMARKT] Loading datasets from CDN...');
+
+  const [clubsText, playersText, transfersText] = await Promise.all([
+    fetchGzippedCSV(CDN_URLS.clubs),
+    fetchGzippedCSV(CDN_URLS.players),
+    fetchGzippedCSV(CDN_URLS.transfers),
+  ]);
+
+  if (!clubsText || !playersText || !transfersText) {
+    console.warn('[TRANSFERMARKT] One or more datasets unavailable — aborting load');
+    return null;
+  }
+
+  console.log('[TRANSFERMARKT] Parsing clubs...');
+  const clubRows = parseCSV(clubsText);
+  const clubs: TmClub[] = clubRows
+    .filter(r => r.domestic_competition_id === EPL_COMPETITION_ID)
+    .map(r => ({
+      clubId: r.club_id,
+      name: r.name || r.pretty_name || r.club_id,
+      competitionId: r.domestic_competition_id,
+    }));
+  console.log(`[TRANSFERMARKT] ${clubs.length} EPL clubs found`);
+
+  const eplClubIds = new Set(clubs.map(c => c.clubId));
+
+  console.log('[TRANSFERMARKT] Parsing players...');
+  const playerRows = parseCSV(playersText);
+  const players: TmPlayer[] = playerRows
+    .filter(r => eplClubIds.has(r.current_club_id))
+    .map(r => ({
+      playerId: r.player_id,
+      name: r.name || `${r.first_name ?? ''} ${r.last_name ?? ''}`.trim(),
+      currentClubId: r.current_club_id,
+      marketValueEur: parseEur(r.market_value_in_eur),
+    }));
+  console.log(`[TRANSFERMARKT] ${players.length} EPL-squad players parsed`);
+
+  console.log('[TRANSFERMARKT] Parsing transfers...');
+  const transferRows = parseCSV(transfersText);
+  const cutoff90 = new Date(Date.now() - NINETY_DAYS_MS).toISOString().slice(0, 10);
+  const transfers: TmRawTransfer[] = transferRows
+    .filter(r => {
+      const isRelevant = eplClubIds.has(r.from_club_id) || eplClubIds.has(r.to_club_id);
+      if (!isRelevant) return false;
+      const transferDate = r.transfer_date;
+      return transferDate >= cutoff90;
+    })
+    .map(r => ({
+      playerId: r.player_id,
+      playerName: r.player_name || '',
+      transferDate: parseDate(r.transfer_date) ?? '',
+      fromClubId: r.from_club_id,
+      toClubId: r.to_club_id,
+      fromClubName: r.from_club_name || '',
+      toClubName: r.to_club_name || '',
+      transferFeeEur: parseEur(r.transfer_fee),
+      marketValueEur: parseEur(r.market_value_in_eur),
+    }));
+  console.log(`[TRANSFERMARKT] ${transfers.length} recent EPL transfers parsed`);
+
+  cachedDatasets = { clubs, players, transfers, fetchedAt: Date.now() };
+  return cachedDatasets;
+}
+
+// ── Team name fuzzy matching ───────────────────────────────────────────────────
+
+function normaliseName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\s+(fc|afc|cf|sc|utd|united|city|town|albion|wanderers|rovers|county|athletic|athletic)\s*$/i, '')
+    .replace(/[^a-z0-9\s]/g, '')
+    .trim();
+}
+
+export function matchTmClub(
+  dbTeamName: string,
+  tmClubs: TmClub[]
+): TmClub | null {
+  const needle = normaliseName(dbTeamName);
+
+  // Exact normalised match
+  let match = tmClubs.find(c => normaliseName(c.name) === needle);
+  if (match) return match;
+
+  // Contains match (either direction)
+  match = tmClubs.find(c => {
+    const hay = normaliseName(c.name);
+    return hay.includes(needle) || needle.includes(hay);
+  });
+  if (match) return match;
+
+  // Specific overrides for common divergences
+  const overrides: Record<string, string> = {
+    'tottenham hotspur': 'spurs',
+    'spurs': 'tottenham',
+    'wolves': 'wolverhampton',
+    'wolverhampton wanderers': 'wolverhampton',
+    'manchester united': 'man utd',
+    'man utd': 'manchester united',
+    'manchester city': 'man city',
+    'man city': 'manchester city',
+    'newcastle united': 'newcastle',
+    'west ham united': 'west ham',
+    'brighton & hove albion': 'brighton',
+    'nottingham forest': 'nottm forest',
+    'afc bournemouth': 'bournemouth',
+  };
+  const override = overrides[needle];
+  if (override) {
+    match = tmClubs.find(c => normaliseName(c.name).includes(override));
+    if (match) return match;
+  }
+
+  return null;
+}
+
+// ── Per-team context calculation ───────────────────────────────────────────────
+
+interface TransferContextResult {
+  transfermarktClubId: string;
+  squadMarketValueEur: number | null;
+  topPlayerValueEur: number | null;
+  recentSignings: TmTransfer[];
+  recentDepartures: TmTransfer[];
+  netSpend90DaysEur: number | null;
+  transferDisruptionScore: number | null;
+}
+
+function computeTeamContext(
+  clubId: string,
+  players: TmPlayer[],
+  transfers: TmRawTransfer[],
+): TransferContextResult {
+  const now = Date.now();
+  const cutoff45 = new Date(now - FORTY_FIVE_DAYS_MS).toISOString().slice(0, 10);
+  const cutoff90 = new Date(now - NINETY_DAYS_MS).toISOString().slice(0, 10);
+
+  // Squad stats
+  const squadPlayers = players.filter(p => p.currentClubId === clubId);
+  const squadValues = squadPlayers.map(p => p.marketValueEur ?? 0);
+  const squadMarketValueEur = squadValues.length > 0
+    ? squadValues.reduce((s, v) => s + v, 0)
+    : null;
+  const topPlayerValueEur = squadValues.length > 0
+    ? Math.max(...squadValues)
+    : null;
+
+  // Incoming transfers (to this club) in last 90 days
+  const incomingRaw = transfers.filter(t => t.toClubId === clubId && t.transferDate >= cutoff90);
+  const recentSignings: TmTransfer[] = incomingRaw.map(t => ({
+    name: t.playerName,
+    valuationEur: t.marketValueEur,
+    feeEur: t.transferFeeEur,
+    transferDate: t.transferDate,
+    counterpartClub: t.fromClubName || null,
+  }));
+
+  // Outgoing transfers (from this club) in last 90 days
+  const outgoingRaw = transfers.filter(t => t.fromClubId === clubId && t.transferDate >= cutoff90);
+  const recentDepartures: TmTransfer[] = outgoingRaw.map(t => ({
+    name: t.playerName,
+    valuationEur: t.marketValueEur,
+    feeEur: t.transferFeeEur,
+    transferDate: t.transferDate,
+    counterpartClub: t.toClubName || null,
+  }));
+
+  // Net spend (last 90 days): fees paid in minus fees received out
+  const feesPaid     = incomingRaw.reduce((s, t) => s + (t.transferFeeEur ?? 0), 0);
+  const feesReceived = outgoingRaw.reduce((s, t) => s + (t.transferFeeEur ?? 0), 0);
+  const netSpend90DaysEur = feesPaid !== 0 || feesReceived !== 0 ? feesPaid - feesReceived : null;
+
+  // Disruption score: sum of departed player valuations in last 45 days / squad total value
+  const recentDeps45 = transfers.filter(t => t.fromClubId === clubId && t.transferDate >= cutoff45);
+  const departedValuation = recentDeps45.reduce((s, t) => s + (t.marketValueEur ?? 0), 0);
+  const transferDisruptionScore = squadMarketValueEur && squadMarketValueEur > 0
+    ? Math.min(1.0, departedValuation / squadMarketValueEur)
+    : null;
+
+  return {
+    transfermarktClubId: clubId,
+    squadMarketValueEur: squadMarketValueEur && squadMarketValueEur > 0 ? squadMarketValueEur : null,
+    topPlayerValueEur: topPlayerValueEur && topPlayerValueEur > 0 ? topPlayerValueEur : null,
+    recentSignings,
+    recentDepartures,
+    netSpend90DaysEur,
+    transferDisruptionScore,
+  };
+}
+
+// ── Public API ─────────────────────────────────────────────────────────────────
+
+/**
+ * Returns true if transfer context data is available for this league.
+ */
+export function hasTransferData(league: string): boolean {
+  return league === 'EPL';
+}
+
+/**
+ * Returns the current transfer context for a single team from the DB.
+ * Returns null if no data is available.
+ */
+export async function getTeamTransferContext(
+  teamId: string,
+): Promise<typeof soccerTransferContext.$inferSelect | null> {
+  try {
+    const rows = await db
+      .select()
+      .from(soccerTransferContext)
+      .where(eq(soccerTransferContext.teamId, teamId))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch, parse, and persist Transfermarkt transfer context for all EPL teams.
+ *
+ * Called by the weekly Monday cron job. The 24h in-memory cache prevents
+ * redundant network fetches within a 24-hour window.
+ */
+export async function refreshTransfermarktContext(): Promise<void> {
+  const datasets = await loadDatasets();
+  if (!datasets) {
+    console.warn('[TRANSFERMARKT] Dataset load failed — skipping refresh');
+    return;
+  }
+
+  const { clubs, players, transfers } = datasets;
+
+  // Load all EPL teams from DB
+  const eplTeams = await db
+    .select({ id: teams.id, name: teams.name })
+    .from(teams)
+    .where(eq(teams.league, 'EPL'));
+
+  console.log(`[TRANSFERMARKT] Processing ${eplTeams.length} EPL teams...`);
+  let upserted = 0;
+  let unmatched = 0;
+
+  for (const team of eplTeams) {
+    const tmClub = matchTmClub(team.name, clubs);
+    if (!tmClub) {
+      console.warn(`[TRANSFERMARKT] No Transfermarkt match for "${team.name}"`);
+      unmatched++;
+      continue;
+    }
+
+    const ctx = computeTeamContext(tmClub.clubId, players, transfers);
+
+    try {
+      await db
+        .insert(soccerTransferContext)
+        .values({
+          teamId: team.id,
+          league: 'EPL',
+          season: CURRENT_SEASON,
+          transfermarktClubId: ctx.transfermarktClubId,
+          squadMarketValueEur: ctx.squadMarketValueEur,
+          topPlayerValueEur: ctx.topPlayerValueEur,
+          recentSignings: ctx.recentSignings,
+          recentDepartures: ctx.recentDepartures,
+          netSpend90DaysEur: ctx.netSpend90DaysEur,
+          transferDisruptionScore: ctx.transferDisruptionScore,
+        })
+        .onConflictDoUpdate({
+          target: [soccerTransferContext.teamId, soccerTransferContext.season],
+          set: {
+            transfermarktClubId: ctx.transfermarktClubId,
+            squadMarketValueEur: ctx.squadMarketValueEur,
+            topPlayerValueEur: ctx.topPlayerValueEur,
+            recentSignings: ctx.recentSignings,
+            recentDepartures: ctx.recentDepartures,
+            netSpend90DaysEur: ctx.netSpend90DaysEur,
+            transferDisruptionScore: ctx.transferDisruptionScore,
+            refreshedAt: new Date(),
+          },
+        });
+
+      // Seed transfer memories for this team
+      const { seedTransferMemories } = await import('./team-memory-extraction');
+      const memories = seedTransferMemories(team.id, ctx);
+      if (memories.length > 0) {
+        const { storage } = await import('../storage');
+        for (const mem of memories) {
+          await storage.addTeamMemory({
+            teamId: mem.teamId,
+            memoryType: mem.memoryType,
+            category: mem.category,
+            insight: mem.insight,
+            context: mem.context,
+            confidence: 70,
+            isBackfilled: true,
+          });
+        }
+      }
+
+      upserted++;
+    } catch (err) {
+      console.error(`[TRANSFERMARKT] DB upsert failed for ${team.name}:`, err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  console.log(`[TRANSFERMARKT] Refresh complete — ${upserted} upserted, ${unmatched} unmatched`);
+}

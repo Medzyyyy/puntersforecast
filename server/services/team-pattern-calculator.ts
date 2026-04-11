@@ -481,6 +481,24 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       // FBref data optional — do not fail the whole pattern calculation
     }
 
+    // Fetch Transfermarkt transfer context for this EPL team
+    let transferSquadValueEur: number | null = null;
+    let transferTopPlayerValueEur: number | null = null;
+    let transferDisruptionScore: number | null = null;
+    let transferNetSpend90Days: number | null = null;
+    try {
+      const { getTeamTransferContext } = await import('./transfermarkt');
+      const xfer = await getTeamTransferContext(teamId);
+      if (xfer) {
+        transferSquadValueEur = xfer.squadMarketValueEur ?? null;
+        transferTopPlayerValueEur = xfer.topPlayerValueEur ?? null;
+        transferDisruptionScore = xfer.transferDisruptionScore ?? null;
+        transferNetSpend90Days = xfer.netSpend90DaysEur ?? null;
+      }
+    } catch {
+      // Transfer data optional — do not fail pattern calculation
+    }
+
     sportData = {
       cleanSheetsHome,
       cleanSheetsAway,
@@ -493,6 +511,10 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       fbrefPressureSuccessRate,
       fbrefShotsOnTargetPct,
       fbrefGoalsVsXg,
+      transferSquadValueEur,
+      transferTopPlayerValueEur,
+      transferDisruptionScore,
+      transferNetSpend90Days,
       ...weatherPatterns,
     };
   } else if (league === "MLB") {

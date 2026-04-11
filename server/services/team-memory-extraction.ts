@@ -371,6 +371,135 @@ export function seedFBrefMemories(
 }
 
 /**
+ * Convert Transfermarkt transfer context data into structured team memories.
+ * Produces memories for statistically meaningful transfer market signals.
+ *
+ * @param teamId - DB team ID
+ * @param transfer - Transfer context object from soccer_transfer_context
+ * @returns Array of ExtractedTeamMemory objects
+ */
+export function seedTransferMemories(
+  teamId: string,
+  transfer: {
+    squadMarketValueEur: number | null;
+    topPlayerValueEur: number | null;
+    recentSignings: Array<{ name: string; valuationEur: number | null; feeEur?: number | null }>;
+    recentDepartures: Array<{ name: string; valuationEur: number | null; feeEur?: number | null }>;
+    netSpend90DaysEur: number | null;
+    transferDisruptionScore: number | null;
+  }
+): ExtractedTeamMemory[] {
+  const memories: ExtractedTeamMemory[] = [];
+  const m = (v: number) => `€${(v / 1_000_000).toFixed(1)}m`;
+
+  // ── Squad value ──────────────────────────────────────────────────────────────
+  if (transfer.squadMarketValueEur !== null) {
+    const squadM = transfer.squadMarketValueEur / 1_000_000;
+    if (squadM >= 700) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "tactical",
+        insight: `Elite squad depth: combined Transfermarkt squad value of ${m(transfer.squadMarketValueEur)} — one of the most expensive squads in the EPL`,
+        context: "Transfermarkt squad valuation",
+      });
+    } else if (squadM < 200) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "tactical",
+        insight: `Limited squad depth: combined squad value of ${m(transfer.squadMarketValueEur)} indicates reliance on lower-market-value players`,
+        context: "Transfermarkt squad valuation",
+      });
+    }
+  }
+
+  // ── Transfer disruption ──────────────────────────────────────────────────────
+  if (transfer.transferDisruptionScore !== null && transfer.transferDisruptionScore > 0) {
+    const pct = (transfer.transferDisruptionScore * 100).toFixed(1);
+    if (transfer.transferDisruptionScore >= 0.15) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "injuries",
+        insight: `High squad disruption: ${pct}% of squad market value departed in last 45 days — cohesion and tactical continuity under pressure`,
+        context: "Transfermarkt recent departures",
+      });
+    } else if (transfer.transferDisruptionScore >= 0.07) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "situational",
+        insight: `Moderate squad turnover: ${pct}% of squad value departed recently — potential adjustment period for new arrivals`,
+        context: "Transfermarkt recent departures",
+      });
+    }
+  }
+
+  // ── High-value recent departure ──────────────────────────────────────────────
+  if (transfer.recentDepartures && transfer.recentDepartures.length > 0) {
+    const bigDepartures = transfer.recentDepartures.filter(
+      d => d.valuationEur !== null && d.valuationEur >= 30_000_000
+    );
+    if (bigDepartures.length > 0) {
+      const topDep = bigDepartures.reduce((a, b) =>
+        (a.valuationEur ?? 0) > (b.valuationEur ?? 0) ? a : b
+      );
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "injuries",
+        insight: `Key player departed: ${topDep.name} (valued at ${m(topDep.valuationEur!)}) left recently — potential quality gap in squad`,
+        context: "Transfermarkt transfer window",
+      });
+    }
+  }
+
+  // ── High-value recent signing ────────────────────────────────────────────────
+  if (transfer.recentSignings && transfer.recentSignings.length > 0) {
+    const bigSignings = transfer.recentSignings.filter(
+      s => s.valuationEur !== null && s.valuationEur >= 40_000_000
+    );
+    if (bigSignings.length > 0) {
+      const topSigning = bigSignings.reduce((a, b) =>
+        (a.valuationEur ?? 0) > (b.valuationEur ?? 0) ? a : b
+      );
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "tactical",
+        insight: `Elite signing: ${topSigning.name} (valued at ${m(topSigning.valuationEur!)}) joined recently — significant squad quality upgrade`,
+        context: "Transfermarkt transfer window",
+      });
+    }
+  }
+
+  // ── Net spend signal ─────────────────────────────────────────────────────────
+  if (transfer.netSpend90DaysEur !== null) {
+    const netM = transfer.netSpend90DaysEur / 1_000_000;
+    if (netM >= 80) {
+      memories.push({
+        teamId,
+        memoryType: "strength",
+        category: "tactical",
+        insight: `Major investment: net transfer spend of ${m(transfer.netSpend90DaysEur)} in last 90 days signals strong ownership commitment to competitiveness`,
+        context: "Transfermarkt transfer window",
+      });
+    } else if (netM <= -50) {
+      memories.push({
+        teamId,
+        memoryType: "weakness",
+        category: "tactical",
+        insight: `Net seller: sold ${m(Math.abs(transfer.netSpend90DaysEur))} more than invested in last 90 days — squad depth may have declined`,
+        context: "Transfermarkt transfer window",
+      });
+    }
+  }
+
+  return memories;
+}
+
+/**
  * Extract meaningful keywords from insight text
  */
 function extractKeywords(text: string): string[] {

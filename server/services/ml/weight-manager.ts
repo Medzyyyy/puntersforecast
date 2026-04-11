@@ -54,6 +54,10 @@ export const PATTERN_DEFAULT_WEIGHTS = {
   npxGDiff: 0.035,
   pressingIntensityDiff: 0.025,
   progressivePlayDiff: 0.020,
+  // Transfermarkt transfer context features (Phase 7)
+  // Conservative starting weights; squad depth signals medium-term quality.
+  squadValueDiff: 0.030,
+  transferDisruptionDiff: 0.030,
 };
 
 /**

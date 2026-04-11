@@ -9,6 +9,7 @@ import {
   varchar,
   boolean,
   integer,
+  bigint,
   text,
   unique,
   primaryKey,
@@ -1876,6 +1877,58 @@ export const insertFBrefTeamStatsSchema = createInsertSchema(fbrefTeamStats).omi
 });
 export type InsertFBrefTeamStats = z.infer<typeof insertFBrefTeamStatsSchema>;
 export type FBrefTeamStats = typeof fbrefTeamStats.$inferSelect;
+
+// ── Transfermarkt transfer context ────────────────────────────────────────────
+// Stores per-team transfer market context fetched weekly from Transfermarkt
+// public datasets (dcaribou/transfermarkt-datasets CDN).
+// Scope: EPL only (domestic_competition_id = 'GB1').
+export interface TmTransfer {
+  name: string;
+  valuationEur: number | null;
+  feeEur: number | null;
+  transferDate: string | null;
+  counterpartClub: string | null;
+}
+
+export const soccerTransferContext = pgTable("soccer_transfer_context", {
+  id: serial("id").primaryKey(),
+  teamId: varchar("team_id").notNull().references(() => teams.id, { onDelete: "cascade" }),
+  league: varchar("league", { length: 20 }).notNull(),
+  season: varchar("season", { length: 12 }).notNull().default("2024-2025"),
+
+  // Transfermarkt internal club ID (for cache reconciliation)
+  transfermarktClubId: varchar("transfermarkt_club_id"),
+
+  // Squad valuation (total current market value of all players, EUR)
+  squadMarketValueEur: bigint("squad_market_value_eur", { mode: "number" }),
+
+  // Top individual player value in squad (EUR)
+  topPlayerValueEur: bigint("top_player_value_eur", { mode: "number" }),
+
+  // Recent incoming transfers (last 90 days)
+  recentSignings: jsonb("recent_signings").$type<TmTransfer[]>(),
+
+  // Recent outgoing transfers (last 90 days)
+  recentDepartures: jsonb("recent_departures").$type<TmTransfer[]>(),
+
+  // Net transfer spend over last 90 days (signing fees paid minus sale fees received, EUR)
+  netSpend90DaysEur: bigint("net_spend_90_days_eur", { mode: "number" }),
+
+  // Disruption score: sum of departed player valuations (last 45 days) / squad value, 0–1
+  transferDisruptionScore: real("transfer_disruption_score"),
+
+  refreshedAt: timestamp("refreshed_at").defaultNow().notNull(),
+}, (table) => [
+  unique("uniq_soccer_transfer_context_team_season").on(table.teamId, table.season),
+  index("idx_stc_league").on(table.league),
+]);
+
+export const insertSoccerTransferContextSchema = createInsertSchema(soccerTransferContext).omit({
+  id: true,
+  refreshedAt: true,
+});
+export type InsertSoccerTransferContext = z.infer<typeof insertSoccerTransferContextSchema>;
+export type SoccerTransferContext = typeof soccerTransferContext.$inferSelect;
 
 // Staff-specific audit log for data submissions
 export const staffAuditLog = pgTable("staff_audit_log", {
