@@ -219,6 +219,7 @@ const SPORT_META: Record<string, { label: string; color: string; border: string;
   AFL: { label: "AFL", color: "text-yellow-400",  border: "border-yellow-400/30", bg: "bg-yellow-400/5"  },
   NRL: { label: "NRL", color: "text-teal-400",    border: "border-teal-400/30",   bg: "bg-teal-400/5"    },
   NHL: { label: "NHL", color: "text-cyan-400",    border: "border-cyan-400/30",   bg: "bg-cyan-400/5"    },
+  UCL: { label: "UCL", color: "text-purple-400",  border: "border-purple-400/30", bg: "bg-purple-400/5"  },
 };
 
 interface SportChampion {
@@ -283,7 +284,7 @@ function SportChampions() {
   );
 }
 
-const SPORT_FILTERS = ["ALL", "NBA", "EPL", "NFL", "MLB", "AFL", "NRL", "NHL"] as const;
+const SPORT_FILTERS = ["ALL", "NBA", "EPL", "UCL", "NFL", "MLB", "AFL", "NRL", "NHL"] as const;
 
 function RankProgressionInfo() {
   const [isExpanded, setIsExpanded] = useState(false);

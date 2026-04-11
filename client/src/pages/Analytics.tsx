@@ -385,7 +385,7 @@ function AnalyticsContent() {
   // full hardcoded list. The API drives what's "active" but known leagues must
   // never disappear from the filter just because the API returned a smaller set
   // (e.g. new leagues with no completed matches yet wouldn't pass an ELO check).
-  const BASE_SPORT_ORDER = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'];
+  const BASE_SPORT_ORDER = ['NBA', 'EPL', 'UCL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'];
   const GUARANTEED_LEAGUES = [
     ...BASE_SPORT_ORDER,
   ];

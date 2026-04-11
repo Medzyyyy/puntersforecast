@@ -44,6 +44,8 @@ import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manage
 import { getTeamBettingPatternsByName, computeTeamPatterns } from "./services/team-pattern-calculator";
 // Premium system removed - focusing on community building instead of monetization
 
+const ALLOWED_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL', 'UCL']);
+
 // Helper to compute live factor weights for a match
 // Uses learned weights from ML training pipeline when available
 async function getFactorWeightsForMatch(matchDate: Date, league = 'NBA'): Promise<{
@@ -679,9 +681,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         )
         .orderBy(asc(matches.startTime));
 
-      const visible = activeLeaguesCanPremium
+      const visible = (activeLeaguesCanPremium
         ? allActive
-        : allActive.filter(m => !isPremiumLeague(m.league));
+        : allActive.filter(m => !isPremiumLeague(m.league))
+      ).filter(m => ALLOWED_LEAGUES.has(m.league));
 
       // Build per-league counts so the frontend can show match count badges
       const countMap: Record<string, number> = {};
@@ -719,6 +722,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       const leagues = result.rows
+        .filter(r => ALLOWED_LEAGUES.has(r.league))
         .filter(r => canPremiumAnalytics || !PREMIUM_LEAGUES.includes(r.league))
         .map(r => ({ code: r.league, count: Number(r.team_count) }));
 

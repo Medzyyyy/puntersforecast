@@ -43,9 +43,9 @@ interface CompletedMatch {
   machinePickAccuracy?: TeamAccuracy | null;
 }
 
-type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL' | 'NRL' | 'NHL';
+type SportFilter = 'ALL' | 'NBA' | 'EPL' | 'NFL' | 'MLB' | 'AFL' | 'NRL' | 'NHL' | 'UCL';
 
-const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NRL', 'NHL'];
+const SPORT_ORDER: SportFilter[] = ['NBA', 'EPL', 'UCL', 'NFL', 'MLB', 'AFL', 'NRL', 'NHL'];
 
 export default function Completed() {
   usePageMeta(

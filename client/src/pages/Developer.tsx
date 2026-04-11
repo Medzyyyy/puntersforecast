@@ -853,7 +853,7 @@ export default function Developer() {
         <section id="roadmap" data-testid="section-roadmap">
           <h2 className="font-mono text-xl font-semibold mb-1">Sports Roadmap</h2>
           <p className="text-sm text-muted-foreground mb-6">
-            11 sports pre-configured. One integration for all of them.
+            8 sports pre-configured. One integration for all of them.
           </p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
             {SPORTS.map(sport => (
@@ -887,7 +887,7 @@ export default function Developer() {
       <div className="bg-muted border-t mt-8">
         <div className="max-w-5xl mx-auto px-4 py-10 text-center">
           <p className="font-mono text-xl font-semibold mb-2">
-            11 sports. One API. Same integration.
+            8 sports. One API. Same integration.
           </p>
           <p className="text-muted-foreground text-sm">
             Swap the sport slug. The rest stays identical.
