@@ -8,10 +8,20 @@ import {
   getSportHealthStats,
   getTeamPatterns,
   getPlayerProps,
+  getTradingSignals,
   DataUnavailableError,
   ExternalOdds,
 } from '../services/sportsApiService';
+
 import { logApiError } from '../utils/errorLog';
+
+interface OddsSnapshot {
+  home_odds: number;
+  away_odds: number;
+  recorded_at: number;
+}
+
+const lineMovementCache = new Map<string, OddsSnapshot>();
 
 const router = Router();
 
@@ -55,7 +65,7 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
       },
       tiers: {
         free: { endpoints: ['/probabilities', '/patterns', '/historical'], requests_per_hour: 20 },
-        pro: { endpoints: ['/probabilities', '/patterns', '/historical', '/value-bets', '/player-props'], requests_per_hour: 500 },
+        pro: { endpoints: ['/probabilities', '/patterns', '/historical', '/value-bets', '/player-props', '/signals'], requests_per_hour: 500 },
       },
       timestamp: new Date().toISOString(),
     });
@@ -117,6 +127,50 @@ router.post('/:sport/value-bets', apiKeyMiddleware, requirePro, async (req: Spor
     }
     const externalOdds = body as ExternalOdds[];
     const result = await getValueBets(sport, externalOdds);
+
+    const resultArray = Array.isArray(result) ? result : result.data;
+
+    for (const bet of resultArray) {
+      const game = (externalOdds as ExternalOdds[]).find(
+        o => bet.game.includes(o.home_team) && bet.game.includes(o.away_team)
+      );
+      if (!game) continue;
+
+      const cacheKey = `${sport.id}|${game.home_team}|${game.away_team}`;
+      const previous = lineMovementCache.get(cacheKey);
+
+      if (previous) {
+        const homeMoveRaw = (game.home_decimal_odds - previous.home_odds) / previous.home_odds;
+        const awayMoveRaw = (game.away_decimal_odds - previous.away_odds) / previous.away_odds;
+        const homePct = Math.round(homeMoveRaw * 1000) / 10;
+        const awayPct = Math.round(awayMoveRaw * 1000) / 10;
+
+        const absMax = Math.max(Math.abs(homePct), Math.abs(awayPct));
+        let direction: 'STEAM' | 'DRIFT' | 'STABLE';
+        if (absMax >= 3) {
+          direction = 'STEAM';
+        } else if (absMax >= 1) {
+          direction = 'DRIFT';
+        } else {
+          direction = 'STABLE';
+        }
+
+        bet.line_movement = {
+          direction,
+          previous_home_odds: previous.home_odds,
+          previous_away_odds: previous.away_odds,
+          home_move_pct: homePct,
+          away_move_pct: awayPct,
+        };
+      }
+
+      lineMovementCache.set(cacheKey, {
+        home_odds: game.home_decimal_odds,
+        away_odds: game.away_decimal_odds,
+        recorded_at: Date.now(),
+      });
+    }
+
     res.json(result);
   } catch (err: unknown) {
     if (!(err instanceof DataUnavailableError)) {
@@ -174,6 +228,23 @@ router.get('/:sport/historical', apiKeyMiddleware, async (req: SportRequest, res
   } catch (err: unknown) {
     if (!(err instanceof DataUnavailableError)) {
       logApiError('historical', sport.slug, errorMessage(err));
+    }
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+router.get('/:sport/signals', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const result = await getTradingSignals(sport);
+    res.json(result);
+  } catch (err: unknown) {
+    if (!(err instanceof DataUnavailableError)) {
+      logApiError('signals', sport.slug, errorMessage(err));
     }
     res.status(503).json({
       error: 'Data temporarily unavailable',

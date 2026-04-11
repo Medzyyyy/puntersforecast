@@ -169,12 +169,100 @@ const VALUEBETS_GET_RESPONSE = `[
   {
     "game": "Los Angeles Lakers vs Golden State Warriors",
     "selection": "Los Angeles Lakers",
-    "model_probability": 0.623,
+    "model_probability": 0.614,
+    "implied_probability": null,
+    "book_odds": null,
+    "edge": 0.114,
     "confidence": "HIGH",
-    "edge_vs_market": "Based on pattern-driven spread projection",
-    "commence_time": "2026-04-10T23:00:00Z"
+    "odds_source": "model_only",
+    "fair_odds_decimal": 1.629,
+    "kelly_fraction": 0.114,
+    "commence_time": "2026-04-10T23:00:00Z",
+    "minutes_to_start": 298,
+    "is_live": false
   }
 ]`;
+
+const SIGNALS_REQUEST = `GET /v1/nba/signals
+x-api-key: PRO_KEY`;
+
+const SIGNALS_RESPONSE = `[
+  {
+    "signal_id": "nba-lakers-warriors-20260410",
+    "game": "Los Angeles Lakers vs Golden State Warriors",
+    "home_team": "Los Angeles Lakers",
+    "away_team": "Golden State Warriors",
+    "commence_time": "2026-04-10T23:00:00Z",
+    "expires_at": "2026-04-10T23:00:00Z",
+    "minutes_to_start": 298,
+    "is_live": false,
+    "pick": "HOME",
+    "pick_name": "Los Angeles Lakers",
+    "model_probability": 0.614,
+    "confidence": 71,
+    "fair_odds_decimal": 1.629,
+    "edge_pct": 11.4,
+    "kelly_fraction": 0.114,
+    "signal_strength": 74,
+    "projected_spread": -5.5,
+    "projected_total": 222.9,
+    "spread_confidence": 71,
+    "ats_trend": "28-19-1",
+    "top_prop": {
+      "player_name": "LeBron James",
+      "market": "points",
+      "line": 24.5,
+      "pick": "OVER",
+      "confidence": 73
+    },
+    "key_factors": [
+      "Anthony Davis back from rest — strong recent pattern",
+      "GSW 3-7 ATS on 1-day rest"
+    ],
+    "signal_generated_at": "2026-04-10T18:00:00Z"
+  }
+]`;
+
+const BOT_EXAMPLE_JS = `// Trading Bot — PuntersForecast API
+// Poll /signals every 15 min, filter high-confidence picks,
+// size stakes with Kelly Criterion
+
+const API_KEY = 'YOUR_PRO_KEY';
+const SPORT   = 'nba';
+const MIN_SIGNAL_STRENGTH = 70;
+const BANKROLL = 1000;  // USD
+
+async function pollSignals() {
+  const res = await fetch(
+    \`https://puntersforecast.com/v1/\${SPORT}/signals\`,
+    { headers: { 'x-api-key': API_KEY } }
+  );
+
+  const remaining = res.headers.get('X-RateLimit-Remaining');
+  const reset     = res.headers.get('X-RateLimit-Reset');
+  console.log(\`Rate limit: \${remaining} remaining, resets at \${reset}\`);
+
+  const signals = await res.json();
+
+  const actionable = signals.filter(s =>
+    s.signal_strength >= MIN_SIGNAL_STRENGTH &&
+    s.minutes_to_start > 5 &&   // skip games about to start
+    !s.is_live                   // pre-game only
+  );
+
+  for (const signal of actionable) {
+    const stake = BANKROLL * signal.kelly_fraction;
+    console.log(
+      \`[\${signal.game}] Pick: \${signal.pick_name} | \` +
+      \`Strength: \${signal.signal_strength} | \` +
+      \`Edge: \${signal.edge_pct}% | \` +
+      \`Kelly stake: $\${stake.toFixed(2)}\`
+    );
+  }
+}
+
+setInterval(pollSignals, 15 * 60 * 1000);  // every 15 min
+pollSignals();`;
 
 const AUTH_CODE = `x-api-key: YOUR_API_KEY`;
 
@@ -366,8 +454,9 @@ export default function Developer() {
               <ul className="text-sm text-muted-foreground space-y-1">
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Pattern-driven score projections — projected home &amp; away scores, predicted spread, and O/U line generated from validated team scoring patterns</li>
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Team betting patterns — ATS records, rest-day splits, opponent-strength splits, and last-10 scoring trends validated against real results</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Trading signals (Pro) — one call per game with pick, confidence, edge %, Kelly fraction, signal strength, ATS trend, and timing data for bots</li>
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Player prop intelligence (Pro) — validated OVER/UNDER projections per player, per game, with confidence and recent-form context</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges (Pro) — POST your bookmaker's decimal odds; we return edge % where our projected lines disagree with the market</li>
+                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges (Pro) — POST your bookmaker's decimal odds; we return edge %, Kelly fraction, and line movement detection</li>
                 <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Historical accuracy — back-test and calibrate against our full graded prediction record</li>
               </ul>
             </div>
@@ -541,6 +630,15 @@ export default function Developer() {
               responseCode={PLAYERPROPS_RESPONSE}
               endpointKey="player-props"
             />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/signals"
+              description="Consolidated trading signal per game — one call returns pick, edge %, Kelly fraction, signal strength, ATS trend, top prop tip, and timing data. Designed for automated betting systems."
+              tier="PRO ONLY"
+              requestCode={SIGNALS_REQUEST}
+              responseCode={SIGNALS_RESPONSE}
+              endpointKey="signals"
+            />
           </div>
         </section>
 
@@ -584,6 +682,49 @@ export default function Developer() {
                 code={`Model says:   61.4% Lakers win\nMarket says:  53.5% (odds 1.87 after vig)\nEdge:        +7.9% → HIGH confidence`}
                 language="bash"
               />
+            </div>
+          </div>
+        </section>
+
+        {/* Trading Bot */}
+        <section id="trading-bot" data-testid="section-trading-bot" className="border-y py-8">
+          <h2 className="font-mono text-xl font-semibold mb-2">Building a Trading Bot</h2>
+          <p className="text-sm text-muted-foreground mb-6 max-w-2xl">
+            The <span className="font-mono text-foreground">/signals</span> endpoint consolidates every piece of intelligence into one response per game — pick, edge, Kelly stake size, ATS trend, and timing. Built for bots that poll on a schedule and act without human review.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            {[
+              { label: "signal_strength", desc: "0–100 composite score (spread confidence + model prob + ATS win rate). Filter above 70 for high-conviction picks." },
+              { label: "kelly_fraction", desc: "Pre-calculated Kelly stake input. Multiply by your bankroll to get a suggested stake size. Capped at 0.25 (25%)." },
+              { label: "minutes_to_start", desc: "Time to game start in minutes. Use to skip games that start in under 5 min or to prioritise early markets." },
+            ].map(f => (
+              <div key={f.label} className="bg-muted/40 rounded-md p-4">
+                <p className="font-mono text-sm font-semibold mb-1">{f.label}</p>
+                <p className="text-sm text-muted-foreground">{f.desc}</p>
+              </div>
+            ))}
+          </div>
+          <Tabs defaultValue="bot-js">
+            <TabsList className="mb-3">
+              <TabsTrigger value="bot-js" className="font-mono text-xs">JavaScript</TabsTrigger>
+            </TabsList>
+            <TabsContent value="bot-js" className="mt-0">
+              <CodeBlock code={BOT_EXAMPLE_JS} language="javascript" />
+            </TabsContent>
+          </Tabs>
+          <div className="mt-4 border-t pt-4">
+            <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">Rate limit headers on every response</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              {[
+                { header: "X-RateLimit-Limit", desc: "Max requests per hour for your tier" },
+                { header: "X-RateLimit-Remaining", desc: "Requests remaining in current window" },
+                { header: "X-RateLimit-Reset", desc: "ISO timestamp when the window resets" },
+              ].map(h => (
+                <div key={h.header} className="bg-muted/40 rounded-md p-3">
+                  <p className="font-mono text-xs text-foreground mb-1">{h.header}</p>
+                  <p className="text-xs text-muted-foreground">{h.desc}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -649,9 +790,11 @@ export default function Developer() {
                 <ul className="space-y-2 text-sm">
                   {[
                     "Everything in Free",
+                    "Signals endpoint — one call per game with pick, edge %, Kelly fraction, signal strength, ATS trend",
                     "Player prop intelligence — validated OVER/UNDER with confidence",
                     "Value-bet edge calculations — POST your odds, get edge %",
                     "Confidence ratings (HIGH / MEDIUM / LOW)",
+                    "Line movement detection on submitted odds",
                     "500 requests / hour",
                     "All active sports included",
                   ].map(f => (

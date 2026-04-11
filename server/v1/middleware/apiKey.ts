@@ -186,6 +186,7 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
   }
 
   const { remaining, resetAt } = getRateLimitRemaining(record);
+  res.setHeader('X-RateLimit-Limit', limit);
   res.setHeader('X-RateLimit-Remaining', remaining - 1);
   res.setHeader('X-RateLimit-Reset', resetAt.toISOString());
 

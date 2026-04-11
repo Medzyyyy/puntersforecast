@@ -28,6 +28,36 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'unknown';
 }
 
+function computeMinutesToStart(commenceTime: string): number {
+  return Math.floor((new Date(commenceTime).getTime() - Date.now()) / 60000);
+}
+
+function computeIsLive(status: string): boolean {
+  return status === 'LIVE';
+}
+
+function fairOddsDecimal(prob: number): number {
+  if (prob <= 0) return 99.999;
+  return round3(1 / prob);
+}
+
+function kellyFraction(modelProb: number, decimalOdds: number): number {
+  if (decimalOdds <= 1) return 0;
+  const k = (modelProb * decimalOdds - 1) / (decimalOdds - 1);
+  return round3(Math.min(0.25, Math.max(0, k)));
+}
+
+function computeSignalStrength(
+  spreadConf: number | null,
+  modelProb: number,
+  atsWinPct: number | null
+): number {
+  const sc = spreadConf != null ? Math.min(100, Math.max(0, spreadConf)) : 50;
+  const cp = Math.min(100, Math.max(0, modelProb * 100));
+  const ats = atsWinPct != null ? Math.min(100, Math.max(0, atsWinPct * 100)) : 50;
+  return Math.round(sc * 0.5 + cp * 0.3 + ats * 0.2);
+}
+
 interface GameRow {
   matchId: string;
   homeTeam: string;
@@ -35,6 +65,7 @@ interface GameRow {
   homeTeamId: string;
   awayTeamId: string;
   commenceTime: string;
+  status: string;
 }
 
 export interface ProbabilityResult {
@@ -56,6 +87,9 @@ export interface ProbabilityResult {
   generated_at: string;
   cached: boolean;
   commence_time: string;
+  // Bot-friendly timing fields
+  minutes_to_start: number;
+  is_live: boolean;
 }
 
 export interface ValueBetResult {
@@ -68,6 +102,18 @@ export interface ValueBetResult {
   confidence: 'HIGH' | 'MEDIUM' | 'LOW';
   commence_time: string;
   odds_source: 'model_only' | 'external';
+  // Bot-friendly stake-sizing fields
+  fair_odds_decimal: number;
+  kelly_fraction: number;
+  minutes_to_start: number;
+  is_live: boolean;
+  line_movement?: {
+    direction: 'STEAM' | 'DRIFT' | 'STABLE';
+    previous_home_odds: number;
+    previous_away_odds: number;
+    home_move_pct: number;
+    away_move_pct: number;
+  };
 }
 
 export interface ExternalOdds {
@@ -102,6 +148,7 @@ async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
       homeTeamId: matches.homeTeamId,
       awayTeamId: matches.awayTeamId,
       startTime: matches.startTime,
+      status: matches.status,
     })
     .from(matches)
     .where(
@@ -130,6 +177,7 @@ async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
     homeTeamId: r.homeTeamId,
     awayTeamId: r.awayTeamId,
     commenceTime: r.startTime instanceof Date ? r.startTime.toISOString() : String(r.startTime),
+    status: r.status ?? 'SCHEDULED',
   }));
 }
 
@@ -199,6 +247,8 @@ async function probabilitiesViaSpread(
         : String(spread.createdAt),
       cached: false,
       commence_time: game.commenceTime,
+      minutes_to_start: computeMinutesToStart(game.commenceTime),
+      is_live: computeIsLive(game.status),
     });
   }
 
@@ -273,6 +323,8 @@ async function probabilitiesViaConfidence(
         : String(pred.analysisAt ?? new Date()),
       cached: false,
       commence_time: game.commenceTime,
+      minutes_to_start: computeMinutesToStart(game.commenceTime),
+      is_live: computeIsLive(game.status),
     };
 
     if (sport.drawPossible && homeProb < 0.60 && awayProb < 0.60) {
@@ -329,6 +381,8 @@ async function probabilitiesViaElo(
       generated_at: new Date().toISOString(),
       cached: false,
       commence_time: game.commenceTime,
+      minutes_to_start: computeMinutesToStart(game.commenceTime),
+      is_live: computeIsLive(game.status),
     });
   }
 
@@ -491,6 +545,10 @@ export async function getValueBets(
           confidence: confidenceRating(homeEdge),
           commence_time: prob.commence_time,
           odds_source: 'external',
+          fair_odds_decimal: fairOddsDecimal(prob.home_team_prob),
+          kelly_fraction: kellyFraction(prob.home_team_prob, oddsEntry.home_decimal_odds),
+          minutes_to_start: prob.minutes_to_start,
+          is_live: prob.is_live,
         });
       }
       if (awayEdge > 0) {
@@ -504,6 +562,10 @@ export async function getValueBets(
           confidence: confidenceRating(awayEdge),
           commence_time: prob.commence_time,
           odds_source: 'external',
+          fair_odds_decimal: fairOddsDecimal(prob.away_team_prob),
+          kelly_fraction: kellyFraction(prob.away_team_prob, oddsEntry.away_decimal_odds),
+          minutes_to_start: prob.minutes_to_start,
+          is_live: prob.is_live,
         });
       }
     }
@@ -523,6 +585,10 @@ export async function getValueBets(
           confidence: confidenceRating(homeEdge),
           commence_time: prob.commence_time,
           odds_source: 'model_only',
+          fair_odds_decimal: fairOddsDecimal(prob.home_team_prob),
+          kelly_fraction: kellyFraction(prob.home_team_prob, 2.0),
+          minutes_to_start: prob.minutes_to_start,
+          is_live: prob.is_live,
         });
       } else if (awayEdge > homeEdge && awayEdge >= 0.04) {
         results.push({
@@ -535,6 +601,10 @@ export async function getValueBets(
           confidence: confidenceRating(awayEdge),
           commence_time: prob.commence_time,
           odds_source: 'model_only',
+          fair_odds_decimal: fairOddsDecimal(prob.away_team_prob),
+          kelly_fraction: kellyFraction(prob.away_team_prob, 2.0),
+          minutes_to_start: prob.minutes_to_start,
+          is_live: prob.is_live,
         });
       }
     }
@@ -687,6 +757,8 @@ export interface PatternResult {
   home_team: string;
   away_team: string;
   commence_time: string;
+  minutes_to_start: number;
+  is_live: boolean;
   home_team_patterns: TeamPatternData | null;
   away_team_patterns: TeamPatternData | null;
   model_source: string;
@@ -789,6 +861,8 @@ export async function getTeamPatterns(
       home_team: game.homeTeam,
       away_team: game.awayTeam,
       commence_time: game.commenceTime,
+      minutes_to_start: computeMinutesToStart(game.commenceTime),
+      is_live: computeIsLive(game.status),
       home_team_patterns: homePattern ? buildTeamPatternData(homePattern) : null,
       away_team_patterns: awayPattern ? buildTeamPatternData(awayPattern) : null,
       model_source: 'team_betting_patterns_v1.7',
@@ -818,6 +892,8 @@ export interface PlayerPropResult {
   home_team: string;
   away_team: string;
   commence_time: string;
+  minutes_to_start: number;
+  is_live: boolean;
   props: PlayerPropEntry[];
 }
 
@@ -901,12 +977,186 @@ export async function getPlayerProps(
       home_team: game.homeTeam,
       away_team: game.awayTeam,
       commence_time: game.commenceTime,
+      minutes_to_start: computeMinutesToStart(game.commenceTime),
+      is_live: computeIsLive(game.status),
       props,
     });
   }
 
   setCache(cacheKey, results, CACHE_TTL.PLAYER_PROPS);
   return results;
+}
+
+// ─── Trading Signals ────────────────────────────────────────────────────────────
+
+export interface TradingSignal {
+  signal_id: string;
+  game: string;
+  home_team: string;
+  away_team: string;
+  commence_time: string;
+  expires_at: string;
+  minutes_to_start: number;
+  is_live: boolean;
+  pick: 'HOME' | 'AWAY' | 'DRAW';
+  pick_name: string;
+  model_probability: number;
+  confidence: number;
+  fair_odds_decimal: number;
+  edge_pct: number;
+  kelly_fraction: number;
+  signal_strength: number;
+  projected_spread: number | null;
+  projected_total: number | null;
+  spread_confidence: number | null;
+  ats_trend: string | null;
+  top_prop: {
+    player_name: string;
+    market: string;
+    line: number;
+    pick: 'OVER' | 'UNDER';
+    confidence: number;
+  } | null;
+  key_factors: string[] | null;
+  signal_generated_at: string;
+}
+
+export async function getTradingSignals(
+  sport: SportConfig
+): Promise<TradingSignal[] | StaleResponse<TradingSignal>> {
+  const cacheKey = `${sport.id}:signals`;
+
+  if (STALE_MODE) {
+    const stale = getStaleEntry<TradingSignal[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'stale_mode', stale_at: stale.cachedAt };
+    }
+    return [];
+  }
+
+  const cached = getCache<TradingSignal[]>(cacheKey);
+  if (cached) return cached.data;
+
+  let probsResult: ProbabilityResult[] | StaleResponse<ProbabilityResult>;
+  let patternsResult: PatternResult[] | StaleResponse<PatternResult>;
+  let propsResult: PlayerPropResult[] | StaleResponse<PlayerPropResult>;
+
+  try {
+    [probsResult, patternsResult, propsResult] = await Promise.all([
+      getModelProbabilities(sport),
+      getTeamPatterns(sport),
+      getPlayerProps(sport),
+    ]);
+  } catch (err: unknown) {
+    logApiError('signals', sport.slug, errorMessage(err));
+    const stale = getStaleEntry<TradingSignal[]>(cacheKey);
+    if (stale) {
+      return { data: stale.data, stale: true, stale_reason: 'db_error', stale_at: stale.cachedAt };
+    }
+    throw new DataUnavailableError();
+  }
+
+  const probs = Array.isArray(probsResult) ? probsResult : (probsResult as StaleResponse<ProbabilityResult>).data;
+  const patterns = Array.isArray(patternsResult) ? patternsResult : (patternsResult as StaleResponse<PatternResult>).data;
+  const props = Array.isArray(propsResult) ? propsResult : (propsResult as StaleResponse<PlayerPropResult>).data;
+
+  const patternMap = new Map(patterns.map(p => [p.matchId, p]));
+  const propMap = new Map(props.map(p => [p.matchId, p]));
+
+  const now = new Date().toISOString();
+  const signals: TradingSignal[] = [];
+
+  for (const prob of probs) {
+    const homeProb = prob.home_team_prob;
+    const awayProb = prob.away_team_prob;
+    const drawProb = prob.draw_prob ?? 0;
+
+    let pick: 'HOME' | 'AWAY' | 'DRAW';
+    let modelProb: number;
+
+    if (homeProb >= awayProb && homeProb >= drawProb) {
+      pick = 'HOME';
+      modelProb = homeProb;
+    } else if (awayProb >= homeProb && awayProb >= drawProb) {
+      pick = 'AWAY';
+      modelProb = awayProb;
+    } else {
+      pick = 'DRAW';
+      modelProb = drawProb;
+    }
+
+    const pickName = pick === 'HOME' ? prob.home_team : pick === 'AWAY' ? prob.away_team : 'Draw';
+
+    const edgePct = round3((modelProb - 0.5) * 100);
+    const fairOdds = fairOddsDecimal(modelProb);
+    const kelly = kellyFraction(modelProb, 2.0);
+
+    const patternData = patternMap.get(prob.matchId);
+    const homePatterns = patternData?.home_team_patterns ?? null;
+    const awayPatterns = patternData?.away_team_patterns ?? null;
+
+    const pickPatterns = pick === 'HOME' ? homePatterns : awayPatterns;
+    const atsWinPct = pickPatterns?.ats_record?.win_pct ?? null;
+
+    const atsWins = pickPatterns?.ats_record?.wins ?? 0;
+    const atsLosses = pickPatterns?.ats_record?.losses ?? 0;
+    const atsPushes = pickPatterns?.ats_record?.pushes ?? 0;
+    const atsTrend = (atsWins + atsLosses + atsPushes) > 0
+      ? `${atsWins}-${atsLosses}-${atsPushes}`
+      : null;
+
+    const signalStrength = computeSignalStrength(
+      prob.spread_confidence,
+      modelProb,
+      atsWinPct
+    );
+
+    const confidence = prob.spread_confidence ?? Math.round(modelProb * 100);
+
+    const gamePropResult = propMap.get(prob.matchId);
+    const topProp = gamePropResult && gamePropResult.props.length > 0
+      ? (() => {
+          const best = gamePropResult.props.reduce((a, b) => a.confidence >= b.confidence ? a : b);
+          return {
+            player_name: best.player_name,
+            market: best.market,
+            line: best.line,
+            pick: best.pick,
+            confidence: best.confidence,
+          };
+        })()
+      : null;
+
+    signals.push({
+      signal_id: prob.matchId,
+      game: prob.game,
+      home_team: prob.home_team,
+      away_team: prob.away_team,
+      commence_time: prob.commence_time,
+      expires_at: prob.commence_time,
+      minutes_to_start: prob.minutes_to_start,
+      is_live: prob.is_live,
+      pick,
+      pick_name: pickName,
+      model_probability: modelProb,
+      confidence,
+      fair_odds_decimal: fairOdds,
+      edge_pct: edgePct,
+      kelly_fraction: kelly,
+      signal_strength: signalStrength,
+      projected_spread: prob.predicted_spread,
+      projected_total: prob.predicted_total,
+      spread_confidence: prob.spread_confidence,
+      ats_trend: atsTrend,
+      top_prop: topProp,
+      key_factors: prob.key_factors,
+      signal_generated_at: now,
+    });
+  }
+
+  signals.sort((a, b) => b.signal_strength - a.signal_strength);
+  setCache(cacheKey, signals, CACHE_TTL.PROBABILITIES);
+  return signals;
 }
 
 // ─── Health Stats ──────────────────────────────────────────────────────────────
