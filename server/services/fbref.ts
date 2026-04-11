@@ -458,7 +458,13 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
       ? Math.round(poss.progPasses * possPer90 * 10) / 10 : null;
 
     const ppda = miscRow?.ppa ?? null;
-    const pressingIntensity = ppda !== null ? ppda : null;
+    // pressingIntensity is a 0–10 derived score where HIGHER = more intense press.
+    // PPDA = passes allowed per defensive action; lower PPDA means higher pressing intensity.
+    // Mapped via: score = clamp(10 - (ppda - 5) * (10/15), 0, 10)
+    // This yields:  PPDA=5  → score≈10 (elite press), PPDA=10 → score≈6.7, PPDA=20 → score≈0
+    const pressingIntensity = ppda !== null
+      ? Math.max(0, Math.min(10, 10 - (ppda - 5) * (10 / 15)))
+      : null;
 
     results.push({
       teamName: normaliseName(sh.teamName),
@@ -469,7 +475,7 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
       progCarriesPer90,
       progPassesPer90,
       ppda,
-      pressingIntensity: ppda !== null ? ppda : null,
+      pressingIntensity,
       minutesPlayed: minutes > 0 ? minutes : null,
       gamesPlayed: sh.gamesPlayed,
       fetchedAt: now,
@@ -632,18 +638,104 @@ export function hasFBrefData(league: string): boolean {
 }
 
 /**
- * Proactively warm the FBref stats cache for all supported leagues.
+ * Proactively warm the FBref stats cache for all supported leagues
+ * and persist the results to the fbref_team_stats DB table.
+ *
  * Called by the daily cron job at 07:00 UTC. The 6h in-memory cache prevents
  * redundant network requests if the cache was already populated today.
+ *
+ * Uses fuzzy team name matching against the DB teams table so that small
+ * name discrepancies (e.g. "Man Utd" vs "Manchester United") are resolved.
  */
 export async function refreshFBrefCache(): Promise<void> {
+  const { db } = await import('../db');
+  const { teams: teamsTable, fbrefTeamStats } = await import('@shared/schema');
+
+  const CURRENT_SEASON_KEY = CURRENT_SEASON.replace('/', '-');
   const leagues = Object.keys(COMP_ID);
+
   for (const league of leagues) {
     try {
-      await fetchLeagueStats(league);
-      console.log(`[FBREF] Cache warmed for ${league}`);
+      const stats = await fetchLeagueStats(league);
+      if (!stats.length) {
+        console.log(`[FBREF] No stats returned for ${league} — skipping DB upsert`);
+        continue;
+      }
+      console.log(`[FBREF] Persisting ${stats.length} team records for ${league}...`);
+
+      // Load all teams from DB for this league (or all teams if league not filterable)
+      const allTeams = await db.select({ id: teamsTable.id, name: teamsTable.name })
+        .from(teamsTable);
+
+      let upserted = 0;
+      let unmatched = 0;
+
+      for (const stat of stats) {
+        // Fuzzy match: exact → startsWith → includes
+        const needle = stat.teamName.toLowerCase().trim();
+        let matched = allTeams.find(t => t.name.toLowerCase().trim() === needle)
+          ?? allTeams.find(t =>
+            t.name.toLowerCase().includes(needle) ||
+            needle.includes(t.name.toLowerCase())
+          );
+
+        if (!matched) {
+          // Normalise common abbreviations and try again
+          const normalised = needle
+            .replace(/\bman\b/g, 'manchester')
+            .replace(/\bspurs\b/g, 'tottenham')
+            .replace(/\bwolverhampton\b/g, 'wolves')
+            .replace(/\batletico\b/g, 'atlético');
+          matched = allTeams.find(t =>
+            t.name.toLowerCase().includes(normalised) ||
+            normalised.includes(t.name.toLowerCase())
+          );
+        }
+
+        if (!matched) {
+          console.warn(`[FBREF] Could not match team "${stat.teamName}" to DB teams table`);
+          unmatched++;
+          continue;
+        }
+
+        try {
+          await db.insert(fbrefTeamStats).values({
+            teamId: matched.id,
+            league,
+            season: CURRENT_SEASON_KEY,
+            npxGPer90: stat.npxGPer90,
+            npxGAPer90: stat.npxGAPer90,
+            xAPer90: stat.xAPer90,
+            progCarriesPer90: stat.progCarriesPer90,
+            progPassesPer90: stat.progPassesPer90,
+            ppda: stat.ppda,
+            pressingIntensity: stat.pressingIntensity,
+            gamesPlayed: stat.gamesPlayed,
+            minutesPlayed: stat.minutesPlayed,
+          }).onConflictDoUpdate({
+            target: [fbrefTeamStats.teamId, fbrefTeamStats.league, fbrefTeamStats.season],
+            set: {
+              npxGPer90: stat.npxGPer90,
+              npxGAPer90: stat.npxGAPer90,
+              xAPer90: stat.xAPer90,
+              progCarriesPer90: stat.progCarriesPer90,
+              progPassesPer90: stat.progPassesPer90,
+              ppda: stat.ppda,
+              pressingIntensity: stat.pressingIntensity,
+              gamesPlayed: stat.gamesPlayed,
+              minutesPlayed: stat.minutesPlayed,
+              fbrefFetchedAt: new Date(),
+            },
+          });
+          upserted++;
+        } catch (upsertErr) {
+          console.error(`[FBREF] DB upsert failed for ${stat.teamName} (${league}):`, upsertErr);
+        }
+      }
+
+      console.log(`[FBREF] ${league}: ${upserted} upserted, ${unmatched} unmatched team names`);
     } catch (err) {
-      console.error(`[FBREF] Cache warm failed for ${league}:`, err);
+      console.error(`[FBREF] Cache/DB refresh failed for ${league}:`, err);
     }
   }
 }

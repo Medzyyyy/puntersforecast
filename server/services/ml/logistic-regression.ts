@@ -17,7 +17,7 @@
  */
 
 import type { PredictionFeatures } from "./feature-extraction";
-import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES, PATTERN_FEATURE_NAMES } from "./feature-extraction";
+import { featuresToVector, FEATURE_NAMES, ENHANCED_FEATURE_NAMES, PATTERN_FEATURE_NAMES, FBREF_FEATURE_NAMES } from "./feature-extraction";
 
 export interface TrainingExample {
   features: PredictionFeatures;
@@ -144,14 +144,16 @@ export function trainLogisticRegression(
     usePatternFeatures = false,
   } = options;
   
-  // Choose feature names based on model type
+  // Choose feature names based on model type.
+  // PATTERN mode now uses FBREF_FEATURE_NAMES (21 features = core 6 + enhanced 8 + pattern 4 + fbref 3)
+  // so the weight vector dimensions exactly match featuresToVector(..., usePatternFeatures=true) output.
   const featureNames = usePatternFeatures
-    ? PATTERN_FEATURE_NAMES
+    ? FBREF_FEATURE_NAMES
     : useEnhancedFeatures
       ? ENHANCED_FEATURE_NAMES
       : FEATURE_NAMES;
 
-  const modelLabel = usePatternFeatures ? 'PATTERN' : useEnhancedFeatures ? 'ENHANCED' : 'CORE';
+  const modelLabel = usePatternFeatures ? 'PATTERN+FBREF' : useEnhancedFeatures ? 'ENHANCED' : 'CORE';
   
   console.log(`[LR TRAINER] Training ${modelLabel} model on ${examples.length} samples`);
   console.log(`[LR TRAINER] Features: ${featureNames.length} (${featureNames.join(', ')})`);
