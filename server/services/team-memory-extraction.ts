@@ -377,6 +377,14 @@ export function seedFBrefMemories(
  * @param teamId - DB team ID
  * @param transfer - Transfer context object from soccer_transfer_context
  * @returns Array of ExtractedTeamMemory objects
+ *
+ * Note: Memory generation intentionally covers more signals than just the
+ * core high-value departure/signing triggers — it also seeds squad value tier
+ * memories (elite vs limited squads), disruption level memories, and net spend
+ * memories. This provides richer context for the ML power-ranking system.
+ * All generated memories are tagged isBackfilled=true and use "Transfermarkt"
+ * prefixed context values so they can be independently pruned/refreshed by the
+ * weekly cron without affecting FBref-seeded memories.
  */
 export function seedTransferMemories(
   teamId: string,

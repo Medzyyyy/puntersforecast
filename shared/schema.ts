@@ -1882,11 +1882,22 @@ export type FBrefTeamStats = typeof fbrefTeamStats.$inferSelect;
 // Stores per-team transfer market context fetched weekly from Transfermarkt
 // public datasets (dcaribou/transfermarkt-datasets CDN).
 // Scope: EPL only (domestic_competition_id = 'GB1').
+/**
+ * Transfer record stored in soccer_transfer_context.recentSignings and
+ * soccer_transfer_context.recentDepartures JSONB columns.
+ *
+ * Canonical field names (used throughout service code and API consumers):
+ *   - transferDate  — ISO date "YYYY-MM-DD" (spec also refers to signedAt/departedAt;
+ *                      transferDate is the single unified field for both directions)
+ *   - valuationEur  — Transfermarkt player market value at time of transfer (EUR)
+ *   - feeEur        — Actual transfer fee paid/received (EUR; may be null for loans)
+ *   - counterpartClub — Name of the other club in the transfer
+ */
 export interface TmTransfer {
   name: string;
   valuationEur: number | null;
   feeEur: number | null;
-  transferDate: string | null;
+  transferDate: string | null;  // canonical date field (ISO YYYY-MM-DD)
   counterpartClub: string | null;
 }
 

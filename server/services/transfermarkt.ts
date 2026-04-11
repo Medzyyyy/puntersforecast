@@ -651,5 +651,11 @@ export async function refreshTransfermarktContext(): Promise<void> {
     }
   }
 
-  console.log(`[TRANSFERMARKT] Refresh complete — ${upserted} upserted, ${unmatched} unmatched`);
+  const total = soccerTeams.length;
+  const matchRate = total > 0 ? ((upserted / total) * 100).toFixed(1) : '0.0';
+  if (unmatched > 0) {
+    console.warn(`[TRANSFERMARKT] ${unmatched} team(s) unmatched — match rate ${matchRate}% (${upserted}/${total}). ` +
+      `Unmatched teams may indicate Transfermarkt dataset changes; update EXPLICIT_ALIASES if needed.`);
+  }
+  console.log(`[TRANSFERMARKT] Refresh complete — ${upserted} upserted, ${unmatched} unmatched (match rate ${matchRate}%)`);
 }
