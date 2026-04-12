@@ -627,7 +627,6 @@ function marginToWinProbability(margin: number, league: string): number {
     NHL:         1.2,  // ~1.2 goals std dev in NHL
     LA_LIGA:     1.35, // same as EPL
     BUNDESLIGA:  1.4,  // slightly higher-scoring than EPL
-    UCL:         1.3,  // conservative — knockout format variance
     MLS:         1.45, // higher variance than EPL
     NRL:        13,    // ~13 pts std dev in NRL (similar to NFL)
   };

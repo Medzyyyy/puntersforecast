@@ -1709,7 +1709,6 @@ export function registerAdminRoutes(app: Express) {
         case 'NRL':  synced = await syncNRLMatches(); break;
         case 'LA_LIGA': synced = await syncSoccerLeague('LA_LIGA', 'esp.1'); break;
         case 'BUNDESLIGA': synced = await syncSoccerLeague('BUNDESLIGA', 'ger.1'); break;
-        case 'UCL':  synced = await syncSoccerLeague('UCL', 'uefa.champions'); break;
         case 'MLS':  synced = await syncSoccerLeague('MLS', 'usa.1'); break;
         default: return res.status(400).json({ error: `Unknown sport: ${sport}` });
       }

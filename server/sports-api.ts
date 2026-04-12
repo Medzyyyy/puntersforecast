@@ -1201,9 +1201,6 @@ export async function updateLiveScores(): Promise<void> {
             // NRL uses numeric league ID "3" (not the slug "nrl")
             url = `${ESPN_BASE_URL}/rugby-league/3/summary?event=${match.externalId}`;
             break;
-          case "UCL":
-            url = `${ESPN_BASE_URL}/soccer/uefa.champions/summary?event=${match.externalId}`;
-            break;
           default:
             continue;
         }
