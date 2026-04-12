@@ -875,60 +875,36 @@ const PRO_FEATURES = [
   "500 requests / hour",
 ];
 
+// Derive tier label/price purely from selection count
+function tierFromCount(count: number): { name: string; price: number } {
+  if (count <= 1) return { name: 'Starter', price: 19 };
+  if (count <= 3) return { name: 'Growth', price: 39 };
+  return { name: 'Pro', price: 59 };
+}
+
 function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
-  const [selected, setSelected] = useState<Set<string>>(new Set(['nba']));
+  // Start with no sport selected so nothing is pre-assumed
+  const [selected, setSelected] = useState<Set<string>>(new Set<string>());
   const [isCheckingOut, setIsCheckingOut] = useState(false);
 
   function toggle(slug: string) {
     setSelected(prev => {
       const next = new Set(prev);
-      if (next.has(slug)) {
-        next.delete(slug);
-      } else {
-        next.add(slug);
-      }
+      if (next.has(slug)) { next.delete(slug); } else { next.add(slug); }
       return next;
     });
   }
 
-  const count = selected.size;
-  const activePlanIndex = count === 0 ? 0 : count === 1 ? 0 : count <= 3 ? 1 : 2;
+  const selectedArr = [...selected];
+  const count = selectedArr.length;
+  const tier = tierFromCount(count);
+  // Button is enabled when >=1 sport is selected (click triggers login modal if not authenticated)
+  const canAttemptUpgrade = count >= 1;
 
-  async function handleUpgrade(tierIndex: number) {
-    if (!isAuthenticated) {
-      showLoginModal();
-      return;
-    }
-    // Select all sports for Pro tier, respect selection for others
-    let sports: string[];
-    if (tierIndex === 2) {
-      sports = SPORT_OPTIONS.map(s => s.slug);
-    } else if (tierIndex === 1) {
-      sports = count >= 2 ? [...selected].slice(0, 3) : [...selected, ...SPORT_OPTIONS.map(s => s.slug).filter(s => !selected.has(s))].slice(0, 2);
-    } else {
-      sports = count >= 1 ? [[...selected][0]] : [SPORT_OPTIONS[0].slug];
-    }
-    setIsCheckingOut(true);
-    try {
-      const res = await apiRequest('POST', '/api/developer/checkout', { sports });
-      const data = await res.json();
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error(data.error ?? 'Checkout failed');
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Could not start checkout';
-      toast({ title: 'Upgrade failed', description: message, variant: 'destructive' });
-    } finally {
-      setIsCheckingOut(false);
-    }
-  }
-
-  async function handleUpgradeWithSelected() {
+  async function handleUpgrade() {
     if (!isAuthenticated) {
       showLoginModal();
       return;
@@ -936,7 +912,8 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
     if (count === 0) return;
     setIsCheckingOut(true);
     try {
-      const res = await apiRequest('POST', '/api/developer/checkout', { sports: [...selected] });
+      // Always send exactly the user's current selection — no auto-fill or override
+      const res = await apiRequest('POST', '/api/developer/checkout', { sports: selectedArr });
       const data = await res.json();
       if (data.url) {
         window.location.href = data.url;
@@ -955,47 +932,11 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
     <section id="pricing" data-testid="section-pricing">
       <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
       <p className="text-sm text-muted-foreground mb-6">
-        Pay only for the sports you need. All Pro plans include the full feature set.
+        Pay only for the sports you need. All paid plans include the full Pro feature set.
       </p>
 
-      {/* Sport picker */}
-      <div className="mb-6 p-4 border border-border rounded-md bg-muted/20 space-y-3">
-        <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest">
-          Select your sports — price updates below
-        </p>
-        <div className="flex flex-wrap gap-2" data-testid="sport-picker">
-          {SPORT_OPTIONS.map(s => {
-            const active = selected.has(s.slug);
-            return (
-              <button
-                key={s.slug}
-                type="button"
-                onClick={() => toggle(s.slug)}
-                data-testid={`toggle-sport-${s.slug}`}
-                className={[
-                  'rounded-md border px-3 py-1 text-xs font-mono font-semibold transition-opacity',
-                  active ? s.color : 'bg-muted/40 text-muted-foreground border-border opacity-50',
-                ].join(' ')}
-              >
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-muted-foreground" data-testid="text-sport-count">
-          {count === 0
-            ? 'Select at least 1 sport to continue'
-            : count === 1
-            ? '1 sport selected — Starter plan ($19/mo)'
-            : count <= 3
-            ? `${count} sports selected — Growth plan ($39/mo)`
-            : `${count} sports selected — Pro plan ($59/mo · all 7 sports)`}
-        </p>
-      </div>
-
-      {/* 3 plan cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Free */}
+        {/* Free card */}
         <Card>
           <CardHeader className="pb-3">
             <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Free</p>
@@ -1028,19 +969,14 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
           </CardContent>
         </Card>
 
-        {/* Starter */}
-        <Card className={activePlanIndex === 0 && count > 0 ? "ring-1 ring-border" : ""}>
+        {/* Starter reference card */}
+        <Card className="opacity-90">
           <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Starter</p>
-              {activePlanIndex === 0 && count > 0 && (
-                <Badge variant="outline" className="font-mono text-[9px]" data-testid="badge-active-starter">Your plan</Badge>
-              )}
-            </div>
+            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Starter</p>
             <p className="font-mono text-3xl font-bold" data-testid="text-starter-price">$19</p>
             <p className="text-xs text-muted-foreground">/ month · 1 sport</p>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-1.5">
             <ul className="space-y-1.5 text-xs">
               {PRO_FEATURES.map(f => (
                 <li key={f} className="flex items-start gap-2">
@@ -1049,31 +985,17 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
                 </li>
               ))}
             </ul>
-            <Button
-              className="w-full"
-              variant={activePlanIndex === 0 && count > 0 ? "default" : "outline"}
-              disabled={count === 0 || isCheckingOut}
-              data-testid="button-upgrade-starter"
-              onClick={() => handleUpgrade(0)}
-            >
-              {isCheckingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : count === 0 ? 'Select a sport' : 'Get Starter — $19/mo'}
-            </Button>
           </CardContent>
         </Card>
 
-        {/* Growth */}
-        <Card className={activePlanIndex === 1 ? "ring-1 ring-border" : activePlanIndex === 2 ? "" : ""}>
+        {/* Growth reference card */}
+        <Card className="opacity-90">
           <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Growth</p>
-              {activePlanIndex === 1 && (
-                <Badge variant="outline" className="font-mono text-[9px]" data-testid="badge-active-growth">Your plan</Badge>
-              )}
-            </div>
+            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Growth</p>
             <p className="font-mono text-3xl font-bold" data-testid="text-growth-price">$39</p>
             <p className="text-xs text-muted-foreground">/ month · up to 3 sports</p>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-1.5">
             <ul className="space-y-1.5 text-xs">
               {PRO_FEATURES.map(f => (
                 <li key={f} className="flex items-start gap-2">
@@ -1082,21 +1004,12 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
                 </li>
               ))}
             </ul>
-            <Button
-              className="w-full"
-              variant="default"
-              disabled={isCheckingOut}
-              data-testid="button-upgrade-growth"
-              onClick={activePlanIndex === 1 ? handleUpgradeWithSelected : () => handleUpgrade(1)}
-            >
-              {isCheckingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Get Growth — $39/mo'}
-            </Button>
           </CardContent>
         </Card>
       </div>
 
-      {/* Pro (all 7) full-width card */}
-      <Card className={`mt-4 ${activePlanIndex === 2 ? 'ring-1 ring-border' : ''}`}>
+      {/* Pro full-width reference card */}
+      <Card className="mt-4 opacity-90">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1113,29 +1026,67 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center justify-between gap-4">
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs flex-1 min-w-0">
-            {PRO_FEATURES.map(f => (
-              <li key={f} className="flex items-start gap-2">
-                <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
-                <span className="text-muted-foreground">{f}</span>
-              </li>
-            ))}
-          </ul>
-          <Button
-            className="shrink-0"
-            disabled={isCheckingOut}
-            data-testid="button-upgrade-pro"
-            onClick={() => handleUpgrade(2)}
-          >
-            {isCheckingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Get Pro — $59/mo'}
-          </Button>
-        </CardContent>
       </Card>
 
-      <p className="text-xs text-muted-foreground text-center mt-3">
-        1 sport = $19/mo · 2–3 sports = $39/mo · all 7 sports = $59/mo · billed monthly · cancel anytime
-      </p>
+      {/* Interactive picker + dynamic upgrade CTA */}
+      <div className="mt-6 p-4 border border-border rounded-md bg-muted/20 space-y-4">
+        <div>
+          <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-2">
+            Pick your sports — price updates live
+          </p>
+          <div className="flex flex-wrap gap-2" data-testid="sport-picker">
+            {SPORT_OPTIONS.map(s => {
+              const active = selected.has(s.slug);
+              return (
+                <button
+                  key={s.slug}
+                  type="button"
+                  onClick={() => toggle(s.slug)}
+                  data-testid={`toggle-sport-${s.slug}`}
+                  className={[
+                    'rounded-md border px-3 py-1.5 text-xs font-mono font-semibold transition-opacity',
+                    active ? s.color : 'bg-muted/40 text-muted-foreground border-border opacity-50',
+                  ].join(' ')}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs text-muted-foreground" data-testid="text-sport-count">
+              {count === 0
+                ? 'Select at least 1 sport to continue'
+                : `${count} sport${count === 1 ? '' : 's'} selected`}
+            </p>
+            {count > 0 && (
+              <p className="font-mono font-bold text-lg mt-0.5" data-testid="text-live-price">
+                {tier.name} — ${tier.price}/mo
+              </p>
+            )}
+          </div>
+          <Button
+            disabled={!canAttemptUpgrade || isCheckingOut}
+            data-testid="button-upgrade-pro"
+            onClick={handleUpgrade}
+          >
+            {isCheckingOut
+              ? <Loader2 className="h-4 w-4 animate-spin" />
+              : count === 0
+              ? 'Select a sport to upgrade'
+              : isAuthenticated
+              ? `Upgrade — ${tier.name} $${tier.price}/mo`
+              : 'Sign in to upgrade'}
+          </Button>
+        </div>
+
+        <p className="text-xs text-muted-foreground">
+          1 sport = $19/mo · 2–3 sports = $39/mo · 4–7 sports = $59/mo · billed monthly · cancel anytime
+        </p>
+      </div>
     </section>
   );
 }
