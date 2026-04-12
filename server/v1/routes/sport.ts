@@ -15,7 +15,7 @@ import {
 import { logApiError } from '../utils/errorLog';
 import { db } from '../../db';
 import { teams, matches, playerGameStats, playerImpact } from '@shared/schema';
-import { eq, and, inArray, gte, lte, desc, asc, not, sql } from 'drizzle-orm';
+import { eq, and, inArray, gte, lte, desc, asc, not } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 interface OddsSnapshot {
@@ -646,45 +646,48 @@ router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRe
     // Return all players; filter to non-ACTIVE by default unless ?all=true
     const showAll = req.query.all === 'true';
 
-    interface InjuryRow {
-      playerName: string;
-      teamId: string;
-      position: string | null;
-      status: string;
-      injuryDescription: string | null;
-      gameDate: string | null;
-      projectedMinutes: number;
-      rating: number | null;
-    }
+    // Query all matching rows sorted by most recent first; deduplicate in memory
+    // to enforce one record per player+team (most recent game_date wins).
+    const allRows = await db
+      .select({
+        playerName: playerImpact.playerName,
+        teamId: playerImpact.teamId,
+        position: playerImpact.position,
+        status: playerImpact.status,
+        injuryDescription: playerImpact.injuryDescription,
+        gameDate: playerImpact.gameDate,
+        projectedMinutes: playerImpact.projectedMinutes,
+        rating: playerImpact.rating,
+      })
+      .from(playerImpact)
+      .where(
+        and(
+          inArray(playerImpact.teamId, leagueTeamIds),
+          showAll ? undefined : not(eq(playerImpact.status, 'ACTIVE')),
+        ),
+      )
+      .orderBy(asc(playerImpact.teamId), asc(playerImpact.playerName), desc(playerImpact.gameDate));
 
-    // Use DISTINCT ON to enforce most-recent-per-player-per-team (PostgreSQL-specific)
-    const result = await db.execute(sql`
-      SELECT DISTINCT ON (player_name, team_id)
-        player_name AS "playerName",
-        team_id AS "teamId",
-        position,
-        status,
-        injury_description AS "injuryDescription",
-        game_date AS "gameDate",
-        projected_minutes AS "projectedMinutes",
-        rating
-      FROM player_impact
-      WHERE team_id = ANY(${leagueTeamIds})
-        ${showAll ? sql`` : sql`AND status != 'ACTIVE'`}
-      ORDER BY player_name, team_id, game_date DESC NULLS LAST
-    `);
-
-    const formatted = (result.rows as InjuryRow[]).map(r => ({
-      player_name: r.playerName,
-      team: teamNameMap.get(r.teamId) ?? r.teamId,
-      team_id: r.teamId,
-      position: r.position ?? null,
-      status: r.status,
-      injury_description: r.injuryDescription ?? null,
-      game_date: r.gameDate ? r.gameDate.slice(0, 10) : null,
-      projected_minutes: r.projectedMinutes ?? null,
-      impact_rating: r.rating ?? null,
-    }));
+    // Deduplicate: keep first occurrence per (playerName, teamId) = most recent date
+    const seen = new Set<string>();
+    const formatted = allRows
+      .filter(r => {
+        const key = `${r.playerName}::${r.teamId}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map(r => ({
+        player_name: r.playerName,
+        team: teamNameMap.get(r.teamId) ?? r.teamId,
+        team_id: r.teamId,
+        position: r.position ?? null,
+        status: r.status,
+        injury_description: r.injuryDescription ?? null,
+        game_date: r.gameDate ? r.gameDate.toISOString().slice(0, 10) : null,
+        projected_minutes: r.projectedMinutes ?? null,
+        impact_rating: r.rating ?? null,
+      }));
 
     res.json({
       sport: sport.slug,
