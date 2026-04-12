@@ -452,8 +452,8 @@ GET /v1/epl/player-stats?limit=3   x-api-key: FREE_KEY   // goals/assists/shots/
 GET /v1/nhl/player-stats?limit=3   x-api-key: FREE_KEY   // goals/assists/shots/saves/+−
 GET /v1/afl/player-stats?limit=3   x-api-key: FREE_KEY   // goals/behinds/disposals/tackles
 GET /v1/nrl/player-stats?limit=3   x-api-key: FREE_KEY   // tries/try_assists/tackles/passes/points
-GET /v1/nfl/player-stats?limit=3   x-api-key: FREE_KEY   // points/passing_yards/receiving_yards/tackles
-GET /v1/mlb/player-stats?limit=3   x-api-key: FREE_KEY   // hits/rbi/strikeouts/innings_pitched/saves
+GET /v1/nfl/player-stats?limit=3   x-api-key: FREE_KEY   // points/touchdowns/passing_yards/rushing_yards/receiving_yards/tackles/sacks/interceptions
+GET /v1/mlb/player-stats?limit=3   x-api-key: FREE_KEY   // hits/home_runs/rbi/at_bats/walks/strikeouts/innings_pitched/earned_runs/saves
 
 # Filter examples:
 GET /v1/nba/player-stats?date=2026-04-10   x-api-key: FREE_KEY
@@ -566,7 +566,7 @@ x-api-key: FREE_KEY
 const PLAYERSTATS_AFL = `GET /v1/afl/player-stats?limit=1
 x-api-key: FREE_KEY
 
-// Response — AFL: goals/behinds/disposals/tackles
+// Response — AFL: goals/behinds/disposals/kicks/handballs/marks/tackles/clearances
 {
   "player_name": "Clayton Oliver",
   "team": "Melbourne",
@@ -577,13 +577,17 @@ x-api-key: FREE_KEY
   "goals": 1,
   "behinds": 0,
   "disposals": 38,
-  "tackles": 7
+  "kicks": 22,
+  "handballs": 16,
+  "marks": 5,
+  "tackles": 7,
+  "clearances": 9
 }`;
 
 const PLAYERSTATS_NFL = `GET /v1/nfl/player-stats?limit=1
 x-api-key: FREE_KEY
 
-// Response — NFL: points/passing_yards/receiving_yards/tackles/+−
+// Response — NFL: points/touchdowns/passing_yards/rushing_yards/receiving_yards/tackles/sacks/interceptions
 {
   "player_name": "Patrick Mahomes",
   "team": "Kansas City Chiefs",
@@ -592,16 +596,22 @@ x-api-key: FREE_KEY
   "is_starter": true,
   "position": "QB",
   "points": 21,
+  "touchdowns": 3,
   "passing_yards": 328,
+  "completions": 22,
+  "rushing_yards": 14,
   "receiving_yards": null,
   "tackles": 0,
+  "sacks": null,
+  "interceptions": 1,
+  "forced_fumbles": 0,
   "plus_minus": null
 }`;
 
 const PLAYERSTATS_MLB = `GET /v1/mlb/player-stats?limit=1
 x-api-key: FREE_KEY
 
-// Response — MLB: hits/rbi/strikeouts/innings_pitched/saves/+−
+// Response — MLB: batting (hits/home_runs/rbi/at_bats/walks) + pitching (strikeouts/innings_pitched/earned_runs/saves)
 {
   "player_name": "Freddie Freeman",
   "team": "Los Angeles Dodgers",
@@ -610,9 +620,13 @@ x-api-key: FREE_KEY
   "is_starter": true,
   "position": "1B",
   "hits": 2,
+  "home_runs": 1,
   "rbi": 3,
+  "at_bats": 4,
+  "walks": 1,
   "strikeouts": 1,
   "innings_pitched": null,
+  "earned_runs": null,
   "saves": null,
   "plus_minus": null
 }`;
@@ -1083,25 +1097,25 @@ export default function Developer() {
                     {
                       sport: "AFL",
                       color: "bg-amber-500/10 text-amber-400",
-                      fields: ["goals", "behinds", "disposals", "tackles"],
+                      fields: ["goals", "behinds", "disposals", "kicks", "handballs", "marks", "tackles", "clearances"],
                       sample: PLAYERSTATS_AFL,
                     },
                     {
                       sport: "NRL",
                       color: "bg-orange-500/10 text-orange-400",
-                      fields: ["tries", "try_assists", "tackles", "passes", "points"],
+                      fields: ["tries", "try_assists", "tackles", "passes", "points", "line_breaks", "errors"],
                       sample: PLAYERSTATS_RESPONSE,
                     },
                     {
                       sport: "NFL",
                       color: "bg-red-500/10 text-red-400",
-                      fields: ["points", "passing_yards", "receiving_yards", "tackles", "plus_minus"],
+                      fields: ["points", "touchdowns", "passing_yards", "completions", "rushing_yards", "receiving_yards", "tackles", "sacks", "interceptions", "forced_fumbles"],
                       sample: PLAYERSTATS_NFL,
                     },
                     {
                       sport: "MLB",
                       color: "bg-green-500/10 text-green-400",
-                      fields: ["hits", "rbi", "strikeouts", "innings_pitched", "saves", "plus_minus"],
+                      fields: ["hits", "home_runs", "rbi", "at_bats", "walks", "strikeouts", "innings_pitched", "earned_runs", "saves"],
                       sample: PLAYERSTATS_MLB,
                     },
                   ].map(({ sport, color, fields, sample }) => (

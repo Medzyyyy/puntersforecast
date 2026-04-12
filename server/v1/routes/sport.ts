@@ -371,7 +371,11 @@ function formatPlayerStatRow(
         goals: stat.goals ?? null,
         behinds: stat.assists ?? null,
         disposals: stat.passes ?? null,
+        kicks: stat.shotsOnTarget ?? null,
+        handballs: stat.passesCompleted ?? null,
+        marks: stat.rebounds ?? null,
         tackles: stat.tackles ?? null,
+        clearances: stat.interceptions ?? null,
       };
     case 'NRL':
       return {
@@ -381,23 +385,41 @@ function formatPlayerStatRow(
         tackles: stat.tackles ?? null,
         passes: stat.passes ?? null,
         points: stat.points ?? null,
+        line_breaks: stat.steals ?? null,
+        errors: stat.turnovers ?? null,
       };
     case 'NFL':
       return {
         ...base,
+        // Scoring
         points: stat.points ?? null,
+        touchdowns: stat.goals ?? null,
+        // Passing
         passing_yards: stat.passes ?? null,
+        completions: stat.passesCompleted ?? null,
+        // Rushing + receiving
+        rushing_yards: stat.rebounds ?? null,
         receiving_yards: stat.assists ?? null,
+        // Defense
         tackles: stat.tackles ?? null,
+        sacks: stat.steals ?? null,
+        interceptions: stat.interceptions ?? null,
+        forced_fumbles: stat.turnovers ?? null,
         plus_minus: stat.plusMinus ?? null,
       };
     case 'MLB':
       return {
         ...base,
+        // Batting
         hits: stat.goals ?? null,
+        home_runs: stat.rebounds ?? null,
         rbi: stat.assists ?? null,
+        at_bats: stat.shots ?? null,
+        walks: stat.fouls ?? null,
+        // Pitching
         strikeouts: stat.shotsOnTarget ?? null,
         innings_pitched: stat.passes ?? null,
+        earned_runs: stat.turnovers ?? null,
         saves: stat.saves ?? null,
         plus_minus: stat.plusMinus ?? null,
       };
