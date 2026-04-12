@@ -149,15 +149,35 @@ interface NRLDrawResponse {
 
 // ── Fetch helpers ──────────────────────────────────────────────────────────
 
-async function fetchNRLJson(url: string): Promise<any | null> {
+async function fetchNRLJson(url: string, extraHeaders?: Record<string, string>): Promise<any | null> {
   try {
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(10000),
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept': 'application/json, text/plain, */*',
+        'Accept-Language': 'en-AU,en;q=0.9',
+        'Accept-Encoding': 'gzip, deflate, br',
+        'Origin': 'https://www.nrl.com',
+        'Referer': 'https://www.nrl.com/',
+        'Sec-Fetch-Dest': 'empty',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': 'same-origin',
+        ...extraHeaders,
+      },
+      signal: AbortSignal.timeout(12000),
     });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
+    if (!res.ok) {
+      console.warn(`[NRL API] HTTP ${res.status} for ${url}`);
+      return null;
+    }
+    const text = await res.text();
+    if (!text || text.trim().startsWith('<')) {
+      console.warn(`[NRL API] HTML response (not JSON) for ${url}`);
+      return null;
+    }
+    return JSON.parse(text);
+  } catch (e: any) {
+    console.warn(`[NRL API] Fetch error for ${url}: ${e?.message ?? e}`);
     return null;
   }
 }
@@ -412,13 +432,67 @@ function parseNRLPlayerStats(
 }
 
 /**
+ * Extract the match centre JSON blob embedded in an NRL match page HTML response.
+ *
+ * The NRL website embeds the full match data as an HTML-entity-encoded JSON blob
+ * in a data attribute on the page. This function decodes and parses it.
+ *
+ * @returns Parsed match data or null if not found / parse error
+ */
+function extractNRLMatchCentreJson(html: string): any | null {
+  // Decode HTML entities
+  const decoded = html
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+
+  // Find the first occurrence of "homeTeam" — that's the start of the match data blob
+  const idx = decoded.indexOf('"homeTeam"');
+  if (idx === -1) return null;
+
+  // Scan backward to find the opening { of the JSON object
+  let start = -1;
+  let depth = 0;
+  for (let i = idx; i >= Math.max(0, idx - 8000); i--) {
+    if (decoded[i] === '}') depth++;
+    if (decoded[i] === '{') {
+      if (depth === 0) { start = i; break; }
+      depth--;
+    }
+  }
+  if (start === -1) return null;
+
+  // Find the matching closing }
+  let end = -1;
+  let braceDepth = 0;
+  for (let i = start; i < Math.min(decoded.length, start + 500000); i++) {
+    if (decoded[i] === '{') braceDepth++;
+    if (decoded[i] === '}') {
+      braceDepth--;
+      if (braceDepth === 0) { end = i; break; }
+    }
+  }
+  if (end === -1) return null;
+
+  try {
+    return JSON.parse(decoded.substring(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Fetch per-player statistics for a completed NRL match.
  *
- * Primary source: NRL match centre player-stats JSON endpoint
- * (`https://www.nrl.com/draw/nrl-premiership/{year}/{round}/{slug}/match-centre/player-stats/data`)
+ * Fetches the NRL match centre HTML page and extracts the embedded JSON blob
+ * containing per-player stats (tries, tryAssists, tacklesMade, passes, points,
+ * minutesPlayed). Cross-references with the player roster (firstName, lastName,
+ * position) to produce NRLPlayerStatRow[].
  *
- * Returns null (and logs) if the endpoint is unreachable or returns unexpected data.
- * This is always a best-effort call — callers should handle null gracefully.
+ * URL format: https://www.nrl.com/draw/nrl-premiership/{year}/{round}/{slug}
+ * (no trailing slash — the NRL site 404s with a trailing slash)
  */
 export async function fetchNRLPlayerStats(
   externalId: string,
@@ -432,27 +506,82 @@ export async function fetchNRLPlayerStats(
     return [];
   }
 
-  // Primary endpoint: match centre player-stats data
-  const statsUrl = `https://www.nrl.com${path}match-centre/player-stats/data`;
+  // Strip trailing slash — NRL.com 404s on paths with trailing slash
+  const pageUrl = `https://www.nrl.com${path.replace(/\/$/, '')}`;
+  console.log(`[NRL PLAYER STATS] Fetching match centre page: ${pageUrl}`);
 
-  console.log(`[NRL PLAYER STATS] Fetching from ${statsUrl}`);
-  const data = await fetchNRLJson(statsUrl);
+  const res = await fetch(pageUrl, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-AU,en;q=0.9',
+      'Referer': 'https://www.nrl.com/',
+    },
+    signal: AbortSignal.timeout(15000),
+  }).catch((e: any) => {
+    console.warn(`[NRL PLAYER STATS] Fetch error for ${pageUrl}: ${e?.message ?? e}`);
+    return null;
+  });
 
-  if (!data) {
-    // Fallback: try without trailing /data suffix (some API versions serve at the base path)
-    const fallbackUrl = `https://www.nrl.com${path}match-centre/player-stats`;
-    console.log(`[NRL PLAYER STATS] Primary endpoint returned null, trying fallback: ${fallbackUrl}`);
-    const fallbackData = await fetchNRLJson(fallbackUrl);
-    if (!fallbackData) {
-      console.warn(`[NRL PLAYER STATS] Both endpoints unavailable for ${externalId}`);
-      return [];
-    }
-    const fallbackRows = parseNRLPlayerStats(fallbackData, matchId, homeTeamId, awayTeamId);
-    console.log(`[NRL PLAYER STATS] Fallback parsed ${fallbackRows.length} rows for ${externalId}`);
-    return fallbackRows;
+  if (!res || !res.ok) {
+    console.warn(`[NRL PLAYER STATS] HTTP ${res?.status ?? 'ERR'} for ${pageUrl}`);
+    return [];
   }
 
-  const rows = parseNRLPlayerStats(data, matchId, homeTeamId, awayTeamId);
-  console.log(`[NRL PLAYER STATS] Parsed ${rows.length} player rows for ${externalId}`);
+  const html = await res.text();
+  const data = extractNRLMatchCentreJson(html);
+
+  if (!data) {
+    console.warn(`[NRL PLAYER STATS] Could not extract match centre JSON for ${externalId}`);
+    return [];
+  }
+
+  // Build playerId → player info map from the roster arrays
+  const rosterMap = new Map<number, { name: string; position: string; isStarter: boolean }>();
+  const buildRoster = (teamData: any) => {
+    for (const p of (teamData?.players ?? [])) {
+      if (p.playerId == null) continue;
+      rosterMap.set(Number(p.playerId), {
+        name: `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim(),
+        position: p.position ?? '',
+        isStarter: p.number != null && p.number <= 13,
+      });
+    }
+  };
+  buildRoster(data.homeTeam);
+  buildRoster(data.awayTeam);
+
+  const rows: NRLPlayerStatRow[] = [];
+
+  const processTeamStats = (statPlayers: any[], teamId: string) => {
+    if (!Array.isArray(statPlayers)) return;
+    for (const s of statPlayers) {
+      const pid = Number(s.playerId);
+      const roster = rosterMap.get(pid);
+      const playerName = roster?.name ?? `Player ${pid}`;
+      const position = roster?.position ?? '';
+      const isStarter = roster?.isStarter ?? true;
+
+      rows.push({
+        matchId,
+        teamId,
+        playerName,
+        playerApiId: String(pid),
+        position,
+        isStarter,
+        minutes: typeof s.minutesPlayed === 'number' ? s.minutesPlayed : 0,
+        goals: typeof s.tries === 'number' ? s.tries : null,
+        assists: typeof s.tryAssists === 'number' ? s.tryAssists : null,
+        tackles: typeof s.tacklesMade === 'number' ? s.tacklesMade : null,
+        passes: typeof s.passes === 'number' ? s.passes : null,
+        points: typeof s.points === 'number' ? s.points : null,
+      });
+    }
+  };
+
+  processTeamStats(data.stats?.players?.homeTeam ?? [], homeTeamId);
+  processTeamStats(data.stats?.players?.awayTeam ?? [], awayTeamId);
+
+  console.log(`[NRL PLAYER STATS] Parsed ${rows.length} player rows for ${externalId} (matchId: ${data.matchId})`);
   return rows;
 }

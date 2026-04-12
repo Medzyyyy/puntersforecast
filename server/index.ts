@@ -275,7 +275,7 @@ app.use((req, res, next) => {
       }
 
       // Step 2: Auto-run NBA player stats backfill if coverage is low
-      const { getBackfillProgress, backfillPlayerStats } = await import('./services/player-stats-backfill');
+      const { getBackfillProgress, backfillPlayerStats, backfillNRLPlayerStats } = await import('./services/player-stats-backfill');
       const progress = await getBackfillProgress();
       log(`[BACKFILL] Player stats coverage: ${progress.withPlayerStats}/${progress.totalCompleted} (${progress.coverage.toFixed(1)}%)`);
       if (progress.coverage < 99) {
@@ -290,6 +290,17 @@ app.use((req, res, next) => {
           log(`[BACKFILL] Auto-backfill error: ${message}`);
         });
       }
+
+      // Step 3: Auto-run NRL player stats backfill on every startup.
+      // Skips matches already covered, so it's safe to run unconditionally.
+      // Limit 200 covers a full NRL regular season in one pass.
+      log(`[NRL BACKFILL] Starting automatic NRL player stats backfill on deployment...`);
+      backfillNRLPlayerStats(200, false).then(result => {
+        log(`[NRL BACKFILL] Auto-backfill complete: ${result.successful} added, ${result.skipped} skipped, ${result.failed} failed`);
+      }).catch(err => {
+        const message = err instanceof Error ? err.message : String(err);
+        log(`[NRL BACKFILL] Auto-backfill error: ${message}`);
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log(`[BACKFILL] Startup check failed: ${message}`);
