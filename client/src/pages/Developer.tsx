@@ -6,8 +6,6 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CodeBlock } from "@/components/CodeBlock";
 import { usePageMeta } from "@/hooks/usePageMeta";
-import { useAuth } from "@/hooks/useAuth";
-import NotFound from "@/pages/not-found";
 
 const QUICKSTART_CURL = `curl https://puntersforecast.com/v1/nba/probabilities \\
   -H "x-api-key: FREE_KEY"`;
@@ -25,13 +23,27 @@ const STATUS_RESPONSE = `{
     {
       "slug": "nba",
       "name": "NBA Basketball",
-      "endpoints": [
+      "data_endpoints": [
+        "/v1/nba/teams",
+        "/v1/nba/schedule",
+        "/v1/nba/live-scores",
+        "/v1/nba/player-stats",
+        "/v1/nba/injuries"
+      ],
+      "signal_endpoints": [
         "/v1/nba/probabilities",
+        "/v1/nba/patterns",
+        "/v1/nba/historical",
         "/v1/nba/value-bets",
-        "/v1/nba/historical"
+        "/v1/nba/player-props",
+        "/v1/nba/signals"
       ]
     }
   ],
+  "tiers": {
+    "free": { "data": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"] },
+    "pro": { "data": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"] }
+  },
   "timestamp": "2026-04-10T18:00:00Z"
 }`;
 
@@ -321,6 +333,169 @@ pollSignals();`;
 
 const AUTH_CODE = `x-api-key: YOUR_API_KEY`;
 
+// ── Data API samples ──────────────────────────────────────────────────────────
+
+const TEAMS_REQUEST = `GET /v1/nrl/teams
+x-api-key: FREE_KEY`;
+
+const TEAMS_RESPONSE = `{
+  "sport": "nrl",
+  "count": 16,
+  "teams": [
+    {
+      "team_id": "7e68718a-5bbb-4c90-8215-7180dcd70816",
+      "name": "North Queensland Cowboys",
+      "abbreviation": "NQC",
+      "short_code": "Cowboys",
+      "logo_url": "https://a.espncdn.com/i/teamlogos/nrl/500/nqc.png"
+    },
+    {
+      "team_id": "daa48049-9164-47a1-a6f0-38cf35a87240",
+      "name": "Canterbury-Bankstown Bulldogs",
+      "abbreviation": "CBY",
+      "short_code": "Bulldogs",
+      "logo_url": "https://a.espncdn.com/i/teamlogos/nrl/500/cby.png"
+    }
+  ],
+  "generated_at": "2026-04-12T15:00:00Z"
+}`;
+
+const SCHEDULE_REQUEST = `GET /v1/afl/schedule?limit=5
+x-api-key: FREE_KEY`;
+
+const SCHEDULE_RESPONSE = `{
+  "sport": "afl",
+  "count": 5,
+  "schedule": [
+    {
+      "match_id": "abc123",
+      "game": "Melbourne vs Collingwood",
+      "home_team": "Melbourne",
+      "away_team": "Collingwood",
+      "home_team_id": "3f1a...",
+      "away_team_id": "9b2c...",
+      "start_time": "2026-04-13T09:30:00.000Z",
+      "venue": "MCG",
+      "status": "SCHEDULED"
+    }
+  ],
+  "generated_at": "2026-04-12T15:00:00Z"
+}`;
+
+const LIVESCORES_REQUEST = `GET /v1/nba/live-scores
+x-api-key: FREE_KEY`;
+
+const LIVESCORES_RESPONSE = `{
+  "sport": "nba",
+  "count": 3,
+  "live_scores": [
+    {
+      "match_id": "def456",
+      "game": "Los Angeles Lakers vs Golden State Warriors",
+      "home_team": "Los Angeles Lakers",
+      "away_team": "Golden State Warriors",
+      "home_team_id": "lal-id",
+      "away_team_id": "gsw-id",
+      "score_home": 87,
+      "score_away": 82,
+      "clock": "3:42 Q3",
+      "status": "IN_PROGRESS",
+      "start_time": "2026-04-12T19:30:00.000Z",
+      "is_final": false
+    },
+    {
+      "match_id": "ghi789",
+      "game": "Milwaukee Bucks vs Cleveland Cavaliers",
+      "home_team": "Milwaukee Bucks",
+      "away_team": "Cleveland Cavaliers",
+      "score_home": 118,
+      "score_away": 104,
+      "clock": null,
+      "status": "FINAL",
+      "start_time": "2026-04-12T17:00:00.000Z",
+      "is_final": true
+    }
+  ],
+  "generated_at": "2026-04-12T15:00:00Z"
+}`;
+
+const PLAYERSTATS_REQUEST = `GET /v1/nrl/player-stats?limit=3
+x-api-key: FREE_KEY`;
+
+const PLAYERSTATS_RESPONSE = `{
+  "sport": "nrl",
+  "count": 3,
+  "player_stats": [
+    {
+      "player_name": "Tom Dearden",
+      "player_id": null,
+      "team": "North Queensland Cowboys",
+      "team_id": "7e68718a-...",
+      "match_id": "fd530ab5-...",
+      "date": "2026-04-07",
+      "minutes": "80",
+      "is_starter": true,
+      "position": "HB",
+      "tries": 0,
+      "try_assists": 2,
+      "tackles": 31,
+      "passes": 52,
+      "points": 0
+    },
+    {
+      "player_name": "Jake Clifford",
+      "player_id": null,
+      "team": "North Queensland Cowboys",
+      "team_id": "7e68718a-...",
+      "match_id": "fd530ab5-...",
+      "date": "2026-04-07",
+      "minutes": "80",
+      "is_starter": true,
+      "position": "HB",
+      "tries": 1,
+      "try_assists": 3,
+      "tackles": 27,
+      "passes": 61,
+      "points": 4
+    }
+  ],
+  "generated_at": "2026-04-12T15:00:00Z"
+}`;
+
+const INJURIES_REQUEST = `GET /v1/nfl/injuries
+x-api-key: PRO_KEY`;
+
+const INJURIES_RESPONSE = `{
+  "sport": "nfl",
+  "count": 12,
+  "injuries": [
+    {
+      "player_name": "Patrick Mahomes",
+      "team": "Kansas City Chiefs",
+      "team_id": "kc-id",
+      "position": "QB",
+      "status": "QUESTIONABLE",
+      "injury_description": "Ankle — limited in practice Wed/Thu, full Fri",
+      "game_date": "2026-04-13",
+      "projected_minutes": 55,
+      "impact_rating": 10
+    },
+    {
+      "player_name": "Jared Verse",
+      "team": "Los Angeles Rams",
+      "team_id": "lar-id",
+      "position": "DE",
+      "status": "OUT",
+      "injury_description": "Hamstring — ruled out",
+      "game_date": "2026-04-13",
+      "projected_minutes": 0,
+      "impact_rating": 7
+    }
+  ],
+  "note": "Non-ACTIVE players only. Pass ?all=true for full roster availability.",
+  "generated_at": "2026-04-12T15:00:00Z"
+}`;
+
 interface CopyKeyButtonProps {
   value: string;
   testId: string;
@@ -460,15 +635,11 @@ function EndpointCard({
 }
 
 export default function Developer() {
-  const { isAdmin } = useAuth();
-
   usePageMeta(
-    "PuntersForecast Developer API — Sports Betting Intelligence",
-    "Access validated team patterns, player prop intelligence, and pattern-driven score projections for NBA and more via the PuntersForecast REST API. Free and Pro tiers available.",
+    "PuntersForecast Developer API — Raw Sports Data & Betting Signals",
+    "Raw sports data and AI-driven betting signals for NBA, NFL, AFL, NRL, EPL, NHL, and MLB. Teams, schedules, live scores, player stats, injuries, and pattern-driven signal endpoints. Free and Pro tiers.",
     "/developer"
   );
-
-  if (!isAdmin) return <NotFound />;
 
   function scrollTo(id: string) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -481,14 +652,14 @@ export default function Developer() {
         <div className="max-w-5xl mx-auto px-4 py-20 md:py-28">
           <div className="mb-4">
             <span className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
-              REST API · ADMIN PREVIEW
+              REST API · v1
             </span>
           </div>
           <h1 className="text-4xl md:text-5xl font-mono font-bold tracking-tight mb-4">
             PuntersForecast API
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground mb-6 max-w-2xl">
-            Validated team scoring patterns, player impact intelligence, and pattern-driven projections — our models generate the lines, you decide how to use them.
+            Two product lines in one integration — the <strong className="text-foreground">Data API</strong> for raw teams, schedules, live scores, player stats and injuries, plus the <strong className="text-foreground">Signals API</strong> for validated patterns, value-bet edges and AI-generated picks across all 7 sports.
           </p>
 
           {/* Who is this for + what it provides */}
@@ -592,12 +763,17 @@ export default function Developer() {
                 <span className="text-muted-foreground">{"{endpoint}"}</span>
               </p>
               <p className="text-sm text-muted-foreground">
+                <span className="font-mono text-foreground">teams</span>,{" "}
+                <span className="font-mono text-foreground">schedule</span>,{" "}
+                <span className="font-mono text-foreground">live-scores</span>,{" "}
+                <span className="font-mono text-foreground">player-stats</span>,{" "}
+                <span className="font-mono text-foreground">injuries</span>{" "}(Pro),{" "}
                 <span className="font-mono text-foreground">probabilities</span>,{" "}
                 <span className="font-mono text-foreground">patterns</span>,{" "}
                 <span className="font-mono text-foreground">player-props</span>,{" "}
                 <span className="font-mono text-foreground">value-bets</span>,{" "}
                 <span className="font-mono text-foreground">historical</span>,{" "}
-                <span className="font-mono text-foreground">signals</span>
+                <span className="font-mono text-foreground">signals</span>{" "}(Pro)
               </p>
             </div>
             <div>
@@ -609,11 +785,96 @@ export default function Developer() {
           </div>
         </section>
 
-        {/* Endpoints */}
+        {/* Data API Endpoints */}
+        <section id="data-api" data-testid="section-data-api">
+          <h2 className="font-mono text-xl font-semibold mb-1">Data API</h2>
+          <p className="text-sm text-muted-foreground mb-2">
+            Raw sports data across all 7 leagues — teams, schedules, live scores, player boxscores, and injury reports.
+            Ideal for fantasy tools, model trainers, and analytics dashboards.
+          </p>
+          <div className="flex flex-wrap gap-1.5 mb-6">
+            {[
+              { label: "NBA", color: "bg-blue-500/15 text-blue-400" },
+              { label: "EPL", color: "bg-purple-500/15 text-purple-400" },
+              { label: "NFL", color: "bg-red-500/15 text-red-400" },
+              { label: "AFL", color: "bg-amber-500/15 text-amber-400" },
+              { label: "MLB", color: "bg-green-500/15 text-green-400" },
+              { label: "NHL", color: "bg-cyan-500/15 text-cyan-400" },
+              { label: "NRL", color: "bg-orange-500/15 text-orange-400" },
+            ].map(s => (
+              <span key={s.label} className={`font-mono text-xs px-2 py-0.5 rounded-md ${s.color}`}>
+                {s.label}
+              </span>
+            ))}
+          </div>
+          <div className="space-y-4">
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/teams"
+              description="Full team list for the sport — name, abbreviation, short code, and logo URL. Use the returned team_id to filter other data endpoints."
+              tier="FREE + PRO"
+              requestCode={TEAMS_REQUEST}
+              responseCode={TEAMS_RESPONSE}
+              endpointKey="teams"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/schedule"
+              description="Upcoming scheduled matches with venue and kick-off time. Supports optional ?date=YYYY-MM-DD filter and ?limit= (max 100)."
+              tier="FREE + PRO"
+              params={[
+                { name: "date", type: "string", description: "Filter by date YYYY-MM-DD (UTC). Omit for all upcoming." },
+                { name: "limit", type: "integer", description: "1–100, default 20" },
+              ]}
+              requestCode={SCHEDULE_REQUEST}
+              responseCode={SCHEDULE_RESPONSE}
+              endpointKey="schedule"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/live-scores"
+              description="Live and recently completed matches (last 48 hours) with current scores, clock, and status. Refreshes every minute via our live feed."
+              tier="FREE + PRO"
+              requestCode={LIVESCORES_REQUEST}
+              responseCode={LIVESCORES_RESPONSE}
+              endpointKey="live-scores"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/player-stats"
+              description="Per-game player boxscores from completed matches. Fields are sport-specific: NBA returns pts/reb/ast/stl/blk/fg%; NRL returns tries/try_assists/tackles/passes/points; EPL returns goals/shots/passes/tackles/cards; AFL returns goals/behinds/disposals/tackles; NHL returns goals/assists/shots/saves/+−; NFL returns pts/passing_yards/tackles."
+              tier="FREE + PRO"
+              params={[
+                { name: "matchId", type: "string", description: "Filter to a single match" },
+                { name: "teamId", type: "string", description: "Filter to a single team (use ID from /teams)" },
+                { name: "date", type: "string", description: "Filter by match date YYYY-MM-DD" },
+                { name: "limit", type: "integer", description: "1–200, default 50" },
+              ]}
+              requestCode={PLAYERSTATS_REQUEST}
+              responseCode={PLAYERSTATS_RESPONSE}
+              endpointKey="player-stats"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/injuries"
+              description="Current player availability and injury reports — status (ACTIVE / QUESTIONABLE / DOUBTFUL / OUT), injury description, projected minutes, and impact rating (1–10). The rarest data point for NFL and NHL where injury info is commercially licensed by most providers."
+              tier="PRO ONLY"
+              params={[
+                { name: "all", type: "boolean", description: "Pass ?all=true to return all players including ACTIVE. Default: injured only." },
+              ]}
+              note="Pro tier only. NFL and NHL injury data is the highest-value endpoint — most commercial data providers charge $200+/mo for equivalent coverage."
+              requestCode={INJURIES_REQUEST}
+              responseCode={INJURIES_RESPONSE}
+              endpointKey="injuries"
+            />
+          </div>
+        </section>
+
+        {/* Signals API Endpoints */}
         <section id="endpoints" data-testid="section-endpoints">
-          <h2 className="font-mono text-xl font-semibold mb-1">API Reference</h2>
+          <h2 className="font-mono text-xl font-semibold mb-1">Signals API</h2>
           <p className="text-sm text-muted-foreground mb-6">
-            All responses are JSON. All endpoints return{" "}
+            Pattern-driven predictions, value-bet edges, and trading signals. All responses are JSON. All endpoints return{" "}
             <span className="font-mono text-foreground">X-API-Version</span> headers.
           </p>
           <div className="space-y-4">
@@ -818,11 +1079,12 @@ export default function Developer() {
                 </div>
                 <ul className="space-y-2 text-sm">
                   {[
+                    "Teams, schedule & live scores — all 7 sports",
+                    "Player boxscores (NBA, NRL, AFL, EPL, NHL, NFL, MLB)",
                     "Pattern-driven score projections (spread, O/U, win prob)",
                     "Team betting patterns — ATS, rest splits, strength splits",
                     "Historical prediction results",
                     "20 requests / hour",
-                    "NBA live now",
                   ].map(f => (
                     <li key={f} className="flex items-start gap-2">
                       <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
@@ -856,6 +1118,7 @@ export default function Developer() {
                 <ul className="space-y-2 text-sm">
                   {[
                     "Everything in Free",
+                    "Injury & availability reports — all 7 sports",
                     "Signals endpoint — one call per game with pick, edge %, Kelly fraction, signal strength, ATS trend",
                     "Player prop intelligence — validated OVER/UNDER with confidence",
                     "Value-bet edge calculations — POST your odds, get edge %",
@@ -957,10 +1220,10 @@ export default function Developer() {
       <div className="bg-muted border-t mt-8">
         <div className="max-w-5xl mx-auto px-4 py-10 text-center">
           <p className="font-mono text-xl font-semibold mb-2">
-            8 sports. One API. Same integration.
+            7 sports. Two APIs. One integration.
           </p>
           <p className="text-muted-foreground text-sm">
-            Swap the sport slug. The rest stays identical.
+            Swap the sport slug. Data API and Signals API share the same auth and URL pattern.
           </p>
         </div>
       </div>

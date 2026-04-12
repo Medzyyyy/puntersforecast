@@ -15,7 +15,8 @@ import {
 import { logApiError } from '../utils/errorLog';
 import { db } from '../../db';
 import { teams, matches, playerGameStats, playerImpact } from '@shared/schema';
-import { eq, and, inArray, gte, lte, desc, asc, lt, not, isNotNull, sql } from 'drizzle-orm';
+import { eq, and, inArray, gte, lte, desc, asc, not, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 interface OddsSnapshot {
   home_odds: number;
@@ -449,32 +450,31 @@ router.get('/:sport/schedule', apiKeyMiddleware, async (req: SportRequest, res: 
     const limit = isNaN(rawLimit) ? 20 : Math.min(Math.max(1, rawLimit), 100);
     const dateParam = req.query.date ? String(req.query.date) : null;
 
-    let dateFilter;
-    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-      const dayStart = new Date(dateParam + 'T00:00:00Z');
-      const dayEnd = new Date(dateParam + 'T23:59:59Z');
-      dateFilter = and(gte(matches.startTime, dayStart), lte(matches.startTime, dayEnd));
-    } else {
-      dateFilter = gte(matches.startTime, new Date());
-    }
+    const homeTeam = alias(teams, 'ht');
+    const awayTeam = alias(teams, 'at');
 
-    const homeTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('ht');
-    const awayTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('at');
+    const dateFilter =
+      dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+        ? and(
+            gte(matches.startTime, new Date(dateParam + 'T00:00:00Z')),
+            lte(matches.startTime, new Date(dateParam + 'T23:59:59Z')),
+          )
+        : gte(matches.startTime, new Date());
 
     const rows = await db
       .select({
         match_id: matches.id,
         home_team_id: matches.homeTeamId,
         away_team_id: matches.awayTeamId,
-        home_team: homeTeams.name,
-        away_team: awayTeams.name,
+        home_team: homeTeam.name,
+        away_team: awayTeam.name,
         start_time: matches.startTime,
         venue: matches.venue,
         status: matches.status,
       })
       .from(matches)
-      .innerJoin(homeTeams, eq(matches.homeTeamId, homeTeams.id))
-      .innerJoin(awayTeams, eq(matches.awayTeamId, awayTeams.id))
+      .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
+      .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
       .where(and(eq(matches.league, sport.id), eq(matches.status, 'SCHEDULED'), dateFilter))
       .orderBy(asc(matches.startTime))
       .limit(limit);
@@ -506,14 +506,14 @@ router.get('/:sport/live-scores', apiKeyMiddleware, async (req: SportRequest, re
   const sport = req.sport!;
   try {
     const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
-    const homeTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('ht');
-    const awayTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('at');
+    const homeTeam = alias(teams, 'ht');
+    const awayTeam = alias(teams, 'at');
 
     const rows = await db
       .select({
         match_id: matches.id,
-        home_team: homeTeams.name,
-        away_team: awayTeams.name,
+        home_team: homeTeam.name,
+        away_team: awayTeam.name,
         home_team_id: matches.homeTeamId,
         away_team_id: matches.awayTeamId,
         score_home: matches.scoreHome,
@@ -523,8 +523,8 @@ router.get('/:sport/live-scores', apiKeyMiddleware, async (req: SportRequest, re
         start_time: matches.startTime,
       })
       .from(matches)
-      .innerJoin(homeTeams, eq(matches.homeTeamId, homeTeams.id))
-      .innerJoin(awayTeams, eq(matches.awayTeamId, awayTeams.id))
+      .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
+      .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
       .where(
         and(
           eq(matches.league, sport.id),
@@ -571,7 +571,7 @@ router.get('/:sport/player-stats', apiKeyMiddleware, async (req: SportRequest, r
     const teamIdParam = req.query.teamId ? String(req.query.teamId) : null;
     const dateParam = req.query.date ? String(req.query.date) : null;
 
-    // Resolve teamId from teams in this league to prevent cross-league leakage
+    // Resolve teams in this league to prevent cross-league leakage
     const leagueTeams = await db
       .select({ id: teams.id, name: teams.name })
       .from(teams)
@@ -583,61 +583,25 @@ router.get('/:sport/player-stats', apiKeyMiddleware, async (req: SportRequest, r
       return res.json({ sport: sport.slug, count: 0, player_stats: [], generated_at: new Date().toISOString() });
     }
 
-    // Build match-level filters
-    const matchConditions: Parameters<typeof and>[] = [
-      inArray(playerGameStats.teamId, leagueTeamIds) as any,
-    ];
-
-    if (teamIdParam) {
-      if (!leagueTeamIds.includes(teamIdParam)) {
-        return res.status(400).json({ error: 'teamId does not belong to this sport', code: 'INVALID_PARAM' });
-      }
-      matchConditions.push(eq(playerGameStats.teamId, teamIdParam) as any);
+    if (teamIdParam && !leagueTeamIds.includes(teamIdParam)) {
+      return res.status(400).json({ error: 'teamId does not belong to this sport', code: 'INVALID_PARAM' });
     }
 
-    if (matchIdParam) {
-      matchConditions.push(eq(playerGameStats.matchId, matchIdParam) as any);
-    }
-
-    // Join matches for date filtering and metadata
-    const homeTeams = db.select({ id: teams.id }).from(teams).as('ht');
-
-    let query = db
-      .select({
-        stat: playerGameStats,
-        matchDate: matches.startTime,
-      })
-      .from(playerGameStats)
-      .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
-      .where(and(...(matchConditions as any[])));
-
-    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-      const dayStart = new Date(dateParam + 'T00:00:00Z');
-      const dayEnd = new Date(dateParam + 'T23:59:59Z');
-      (query as any) = (query as any).where(
-        and(
-          and(...(matchConditions as any[])),
-          gte(matches.startTime, dayStart),
-          lte(matches.startTime, dayEnd),
-        ),
-      );
-    }
+    const dateStart = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? new Date(dateParam + 'T00:00:00Z') : null;
+    const dateEnd = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? new Date(dateParam + 'T23:59:59Z') : null;
 
     const rows = await db
-      .select({
-        stat: playerGameStats,
-        matchDate: matches.startTime,
-      })
+      .select({ stat: playerGameStats, matchDate: matches.startTime })
       .from(playerGameStats)
       .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
       .where(
-        dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
-          ? and(
-              and(...(matchConditions as any[])),
-              gte(matches.startTime, new Date(dateParam + 'T00:00:00Z')),
-              lte(matches.startTime, new Date(dateParam + 'T23:59:59Z')),
-            )
-          : and(...(matchConditions as any[])),
+        and(
+          inArray(playerGameStats.teamId, leagueTeamIds),
+          teamIdParam ? eq(playerGameStats.teamId, teamIdParam) : undefined,
+          matchIdParam ? eq(playerGameStats.matchId, matchIdParam) : undefined,
+          dateStart ? gte(matches.startTime, dateStart) : undefined,
+          dateEnd ? lte(matches.startTime, dateEnd) : undefined,
+        ),
       )
       .orderBy(desc(matches.startTime), asc(playerGameStats.teamId))
       .limit(limit);
