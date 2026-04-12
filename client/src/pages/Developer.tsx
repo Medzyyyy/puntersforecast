@@ -710,13 +710,76 @@ function CopyKeyButton({ value, testId }: CopyKeyButtonProps) {
 }
 
 const SPORTS = [
-  { name: "NBA", slug: "nba", live: true },
-  { name: "EPL", slug: "epl", live: false },
-  { name: "NFL", slug: "nfl", live: false },
-  { name: "AFL", slug: "afl", live: false },
-  { name: "MLB", slug: "mlb", live: false },
-  { name: "NHL", slug: "nhl", live: false },
-  { name: "NRL", slug: "nrl", live: false },
+  {
+    name: "NBA",
+    slug: "nba",
+    live: true,
+    fullName: "NBA Basketball",
+    region: "North America",
+    color: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+    dot: "bg-blue-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
+  {
+    name: "EPL",
+    slug: "epl",
+    live: true,
+    fullName: "English Premier League",
+    region: "England",
+    color: "bg-purple-500/15 text-purple-400 border-purple-500/30",
+    dot: "bg-purple-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
+  {
+    name: "NFL",
+    slug: "nfl",
+    live: true,
+    fullName: "NFL American Football",
+    region: "North America",
+    color: "bg-green-500/15 text-green-400 border-green-500/30",
+    dot: "bg-green-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
+  {
+    name: "AFL",
+    slug: "afl",
+    live: true,
+    fullName: "AFL Australian Rules",
+    region: "Australia",
+    color: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
+    dot: "bg-yellow-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
+  {
+    name: "MLB",
+    slug: "mlb",
+    live: true,
+    fullName: "MLB Baseball",
+    region: "North America",
+    color: "bg-red-500/15 text-red-400 border-red-500/30",
+    dot: "bg-red-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
+  {
+    name: "NHL",
+    slug: "nhl",
+    live: true,
+    fullName: "NHL Ice Hockey",
+    region: "North America",
+    color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
+    dot: "bg-cyan-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
+  {
+    name: "NRL",
+    slug: "nrl",
+    live: true,
+    fullName: "NRL Rugby League",
+    region: "Australia & NZ",
+    color: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    dot: "bg-orange-400",
+    endpoints: ["teams", "schedule", "live-scores", "player-stats", "injuries", "probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+  },
 ];
 
 const ERROR_CODES = [
@@ -724,7 +787,7 @@ const ERROR_CODES = [
   { status: "403", code: "INVALID_KEY", meaning: "Key not recognised" },
   { status: "403", code: "FORBIDDEN_TIER", meaning: "Endpoint requires Pro" },
   { status: "429", code: "RATE_LIMITED", meaning: "Too many requests" },
-  { status: "404", code: "SPORT_NOT_FOUND", meaning: "Sport slug not active yet" },
+  { status: "404", code: "SPORT_NOT_FOUND", meaning: "Sport slug not recognised (check /v1/status for the 7 active slugs)" },
 ];
 
 interface EndpointCardProps {
@@ -1614,37 +1677,88 @@ export default function Developer() {
           </div>
         </section>
 
-        {/* Sports Roadmap */}
+        {/* Active Sports */}
         <section id="roadmap" data-testid="section-roadmap">
-          <h2 className="font-mono text-xl font-semibold mb-1">Sports Roadmap</h2>
-          <p className="text-sm text-muted-foreground mb-6">
-            8 sports pre-configured. One integration for all of them.
-          </p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div>
+              <h2 className="font-mono text-xl font-semibold mb-1">Active Sports</h2>
+              <p className="text-sm text-muted-foreground">
+                All 7 leagues are live and fully covered — same endpoints, same auth, swap the slug.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 bg-green-500/10 border border-green-500/20 rounded-md px-3 py-1.5">
+              <span className="h-2 w-2 rounded-full bg-green-500 shrink-0 animate-pulse" />
+              <span className="text-xs font-mono text-green-400 font-semibold">7 / 7 live</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-8">
             {SPORTS.map(sport => (
               <div
                 key={sport.slug}
-                className="flex items-center gap-2 bg-muted/40 rounded-md px-3 py-2 text-sm"
+                className={`border rounded-md p-4 ${sport.color}`}
+                data-testid={`card-sport-${sport.slug}`}
               >
-                {sport.live ? (
-                  <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
-                ) : (
-                  <span className="h-2 w-2 rounded-full bg-muted-foreground/30 shrink-0" />
-                )}
-                <span className={sport.live ? "font-mono text-foreground" : "font-mono text-muted-foreground"}>
-                  {sport.name}
-                </span>
-                {!sport.live && (
-                  <span className="text-xs text-muted-foreground/60 ml-auto">
-                    Soon
-                  </span>
-                )}
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span className={`h-2 w-2 rounded-full shrink-0 ${sport.dot}`} />
+                      <span className="font-mono font-bold text-sm">{sport.name}</span>
+                      <Badge variant="outline" className="font-mono text-[9px] uppercase px-1.5 py-0 border-current opacity-60">
+                        live
+                      </Badge>
+                    </div>
+                    <p className="text-xs opacity-70 pl-4">{sport.fullName} · {sport.region}</p>
+                  </div>
+                  <code className="text-[10px] font-mono opacity-50 bg-background/30 rounded px-1.5 py-0.5 shrink-0">
+                    /v1/{sport.slug}/…
+                  </code>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {sport.endpoints.map(ep => (
+                    <span
+                      key={ep}
+                      className="text-[9px] font-mono bg-background/25 rounded px-1.5 py-0.5 opacity-80"
+                    >
+                      {ep}
+                    </span>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
-          <p className="text-sm text-muted-foreground">
-            When a sport goes live, your integration requires zero changes — just update the slug.
-          </p>
+
+          <div className="border border-border rounded-md p-4 bg-muted/20">
+            <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">Endpoint coverage — all 7 sports</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+              {[
+                { ep: "teams", tier: "Free", desc: "Rosters, standings, team metadata" },
+                { ep: "schedule", tier: "Free", desc: "Fixtures, results, match metadata" },
+                { ep: "live-scores", tier: "Free", desc: "In-game scores and period data" },
+                { ep: "player-stats", tier: "Free", desc: "Boxscores, shot charts, advanced metrics" },
+                { ep: "probabilities", tier: "Free", desc: "Win prob, spread & over/under projections" },
+                { ep: "patterns", tier: "Free", desc: "ATS trends, rest splits, strength splits" },
+                { ep: "historical", tier: "Free", desc: "Past predictions and graded results" },
+                { ep: "injuries", tier: "Pro", desc: "Status, description, impact rating (1–10)" },
+                { ep: "signals", tier: "Pro", desc: "Pick, edge %, Kelly fraction, signal strength" },
+                { ep: "player-props", tier: "Pro", desc: "OVER/UNDER props with confidence score" },
+                { ep: "value-bets", tier: "Pro", desc: "POST your odds → get edge % back" },
+              ].map(({ ep, tier, desc }) => (
+                <div key={ep} className="flex items-start gap-2">
+                  <Badge
+                    variant={tier === "Pro" ? "default" : "secondary"}
+                    className="font-mono text-[9px] uppercase shrink-0 mt-0.5"
+                  >
+                    {tier}
+                  </Badge>
+                  <div>
+                    <span className="font-mono text-xs text-foreground">{ep}</span>
+                    <span className="text-xs text-muted-foreground"> — {desc}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
       </div>
 
