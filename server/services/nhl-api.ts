@@ -190,6 +190,16 @@ export async function fetchNHLBoxscore(gameId: string | number): Promise<NHLBoxs
   };
 }
 
+/**
+ * Fetch the full raw boxscore payload for a game (including `playerByGameStats`).
+ * Returns the unmodified API response, or null on any error.
+ * Use this when you need player-level data (e.g. goals, assists, +/-) beyond
+ * the summarised score fields exposed by `fetchNHLBoxscore`.
+ */
+export async function fetchNHLBoxscoreRaw(gameId: string | number): Promise<Record<string, any> | null> {
+  return fetchNHLJson(`${NHL_GAMECENTER_BASE}/${gameId}/boxscore`);
+}
+
 // ── Play-by-play ───────────────────────────────────────────────────────────
 
 export interface NHLPlayEvent {

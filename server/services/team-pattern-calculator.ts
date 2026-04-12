@@ -26,6 +26,7 @@ import {
   isNotNull,
   inArray,
 } from "drizzle-orm";
+import { fetchNHLBoxscoreRaw } from "./nhl-api";
 
 // Accuracy thresholds per league — "validated" if projected score is within this margin
 const ACCURACY_THRESHOLD: Record<string, number> = {
@@ -847,21 +848,12 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       `);
 
       if (last10Games.rows.length >= 3) {
-        const { fetchNHLJson: nhlFetch } = await import('./nhl-api').then(m => ({
-          fetchNHLJson: async (url: string) => {
-            const resp = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
-            return resp.ok ? resp.json() : null;
-          },
-        }));
-
         let totalImpact = 0;
         let gamesWithData = 0;
 
         for (const row of last10Games.rows as Array<{ externalId: string; side: string }>) {
           try {
-            const data = await nhlFetch(
-              `https://api-web.nhle.com/v1/gamecenter/${row.externalId}/boxscore`
-            );
+            const data = await fetchNHLBoxscoreRaw(row.externalId);
             if (!data?.playerByGameStats) continue;
 
             const teamSection = row.side === 'home'
