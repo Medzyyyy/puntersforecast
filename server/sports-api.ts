@@ -448,37 +448,47 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
  * Prevents duplicate team rows when ESPN changes casing or drops a city prefix.
  */
 const NRL_TEAM_NAME_CANONICAL: Record<string, string> = {
-  // Brisbane Broncos
+  // Brisbane Broncos — ESPN short form: "Broncos"
   'Brisbane Broncos': 'Brisbane Broncos',
-  // Canberra Raiders
+  'Broncos': 'Brisbane Broncos',
+  // Canberra Raiders — ESPN short form: "Raiders"
   'Canberra Raiders': 'Canberra Raiders',
-  // Canterbury Bulldogs — ESPN sometimes uses full or short form
+  'Raiders': 'Canberra Raiders',
+  // Canterbury Bulldogs — ESPN uses full or short form
   'Canterbury-Bankstown Bulldogs': 'Canterbury-Bankstown Bulldogs',
   'Canterbury Bulldogs': 'Canterbury-Bankstown Bulldogs',
   'Bulldogs': 'Canterbury-Bankstown Bulldogs',
-  // Cronulla Sharks
+  // Cronulla Sharks — ESPN short form: "Sharks"
   'Cronulla-Sutherland Sharks': 'Cronulla-Sutherland Sharks',
   'Cronulla Sharks': 'Cronulla-Sutherland Sharks',
-  // Gold Coast Titans
+  'Sharks': 'Cronulla-Sutherland Sharks',
+  // Gold Coast Titans — ESPN short form: "Titans"
   'Gold Coast Titans': 'Gold Coast Titans',
-  // Manly Sea Eagles
+  'Titans': 'Gold Coast Titans',
+  // Manly Sea Eagles — ESPN short form: "Sea Eagles"
   'Manly Warringah Sea Eagles': 'Manly Warringah Sea Eagles',
   'Manly Sea Eagles': 'Manly Warringah Sea Eagles',
-  // Melbourne Storm
+  'Sea Eagles': 'Manly Warringah Sea Eagles',
+  // Melbourne Storm — ESPN short form: "Storm"
   'Melbourne Storm': 'Melbourne Storm',
-  // New Zealand Warriors — sometimes listed without city
+  'Storm': 'Melbourne Storm',
+  // New Zealand Warriors — ESPN short forms
   'New Zealand Warriors': 'New Zealand Warriors',
   'Warriors': 'New Zealand Warriors',
   'NZ Warriors': 'New Zealand Warriors',
-  // Newcastle Knights
+  // Newcastle Knights — ESPN short form: "Knights"
   'Newcastle Knights': 'Newcastle Knights',
-  // North Queensland Cowboys
+  'Knights': 'Newcastle Knights',
+  // North Queensland Cowboys — ESPN short form: "Cowboys"
   'North Queensland Cowboys': 'North Queensland Cowboys',
+  'Cowboys': 'North Queensland Cowboys',
   'NQ Cowboys': 'North Queensland Cowboys',
-  // Parramatta Eels
+  // Parramatta Eels — ESPN short form: "Eels"
   'Parramatta Eels': 'Parramatta Eels',
-  // Penrith Panthers
+  'Eels': 'Parramatta Eels',
+  // Penrith Panthers — ESPN short form: "Panthers"
   'Penrith Panthers': 'Penrith Panthers',
+  'Panthers': 'Penrith Panthers',
   // South Sydney Rabbitohs — sometimes shortened
   'South Sydney Rabbitohs': 'South Sydney Rabbitohs',
   'Rabbitohs': 'South Sydney Rabbitohs',
@@ -486,11 +496,12 @@ const NRL_TEAM_NAME_CANONICAL: Record<string, string> = {
   'St. George Illawarra Dragons': 'St. George Illawarra Dragons',
   'St George Illawarra Dragons': 'St. George Illawarra Dragons',
   'Dragons': 'St. George Illawarra Dragons',
-  // Sydney Roosters
+  // Sydney Roosters — ESPN short form: "Roosters"
   'Sydney Roosters': 'Sydney Roosters',
   'Roosters': 'Sydney Roosters',
-  // Wests Tigers
+  // Wests Tigers — ESPN short form: "Tigers"
   'Wests Tigers': 'Wests Tigers',
+  'Tigers': 'Wests Tigers',
   // Dolphins (2023 expansion)
   'Dolphins': 'Dolphins',
   'Redcliffe Dolphins': 'Dolphins',
@@ -502,17 +513,18 @@ function normalizeNRLTeamName(displayName: string): string {
 
 /**
  * Sync NRL (National Rugby League) matches from ESPN scoreboard.
- * ESPN slug: rugby-league/nrl
+ * ESPN rugby-league uses numeric league ID "3" (not the slug "nrl").
+ * Supports optional ?dates=YYYYMMDD to filter by specific dates.
  * Sport type: RUGBY_LEAGUE
  */
 export async function syncNRLMatches(dates?: string[]): Promise<number> {
   console.log(`[SYNC] Syncing NRL matches for ${dates ? dates.join(', ') : "today"}...`);
 
-  // ESPN NRL endpoint does not support ?dates=YYYYMMDD — fetch the full current
-  // scoreboard (which covers the active round) and optionally filter by date range.
-  const fetchScoreboard = async (): Promise<ESPNEvent[]> => {
+  const fetchScoreboard = async (date?: string): Promise<ESPNEvent[]> => {
     try {
-      const url = `${ESPN_BASE_URL}/rugby-league/nrl/scoreboard`;
+      const url = date
+        ? `${ESPN_BASE_URL}/rugby-league/3/scoreboard?dates=${date}`
+        : `${ESPN_BASE_URL}/rugby-league/3/scoreboard`;
       const response = await fetch(url);
       if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
       const data: ESPNScoreboardResponse = await response.json();
@@ -524,15 +536,13 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
     }
   };
 
-  let allEvents: ESPNEvent[] = await fetchScoreboard();
-
-  // If a date window was requested, filter events to only those within that window.
+  const allEvents: ESPNEvent[] = [];
   if (dates && dates.length > 0) {
-    const dateSet = new Set(dates); // Set of YYYYMMDD strings
-    allEvents = allEvents.filter(event => {
-      const eventDate = event.date ? event.date.substring(0, 10).replace(/-/g, '') : '';
-      return dateSet.has(eventDate);
-    });
+    for (const date of dates) {
+      allEvents.push(...await fetchScoreboard(date));
+    }
+  } else {
+    allEvents.push(...await fetchScoreboard());
   }
 
   let synced = 0;
@@ -602,11 +612,20 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
       };
 
       if (existingMatch) {
+        const safeMatchData = { ...matchData };
+        // Preserve existing non-zero scores when the API returns 0-0
+        if (
+          safeMatchData.scoreHome === 0 && safeMatchData.scoreAway === 0 &&
+          ((existingMatch.scoreHome ?? 0) > 0 || (existingMatch.scoreAway ?? 0) > 0)
+        ) {
+          safeMatchData.scoreHome = existingMatch.scoreHome ?? 0;
+          safeMatchData.scoreAway = existingMatch.scoreAway ?? 0;
+        }
         const oldScoreHome = existingMatch.scoreHome;
         const oldScoreAway = existingMatch.scoreAway;
-        await storage.updateMatch(existingMatch.id, matchData);
+        await storage.updateMatch(existingMatch.id, safeMatchData);
         const { broadcastScoreUpdate } = await import('./routes');
-        if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
+        if (oldScoreHome !== safeMatchData.scoreHome || oldScoreAway !== safeMatchData.scoreAway) {
           broadcastScoreUpdate(existingMatch.id);
         }
         if (matchStatus === 'FINAL') {
@@ -984,7 +1003,18 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
 
       const existingMatch = await storage.getMatchByExternalId(event.id);
       if (existingMatch) {
-        await storage.updateMatch(existingMatch.id, matchData);
+        // Never overwrite an existing non-zero score with 0-0 from the scoreboard.
+        // ESPN omits scores from the scoreboard for games that finished hours ago;
+        // in that case the summary endpoint is the authoritative source (used in live updates).
+        const safeMatchData = { ...matchData };
+        if (
+          safeMatchData.scoreHome === 0 && safeMatchData.scoreAway === 0 &&
+          ((existingMatch.scoreHome ?? 0) > 0 || (existingMatch.scoreAway ?? 0) > 0)
+        ) {
+          safeMatchData.scoreHome = existingMatch.scoreHome ?? 0;
+          safeMatchData.scoreAway = existingMatch.scoreAway ?? 0;
+        }
+        await storage.updateMatch(existingMatch.id, safeMatchData);
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
@@ -1167,17 +1197,12 @@ export async function updateLiveScores(): Promise<void> {
           case "NHL":
             url = `${ESPN_BASE_URL}/hockey/nhl/summary?event=${match.externalId}`;
             break;
-          case "LA_LIGA":
-            url = `${ESPN_BASE_URL}/soccer/esp.1/summary?event=${match.externalId}`;
-            break;
-          case "BUNDESLIGA":
-            url = `${ESPN_BASE_URL}/soccer/ger.1/summary?event=${match.externalId}`;
+          case "NRL":
+            // NRL uses numeric league ID "3" (not the slug "nrl")
+            url = `${ESPN_BASE_URL}/rugby-league/3/summary?event=${match.externalId}`;
             break;
           case "UCL":
             url = `${ESPN_BASE_URL}/soccer/uefa.champions/summary?event=${match.externalId}`;
-            break;
-          case "MLS":
-            url = `${ESPN_BASE_URL}/soccer/usa.1/summary?event=${match.externalId}`;
             break;
           default:
             continue;

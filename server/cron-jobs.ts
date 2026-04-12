@@ -114,10 +114,14 @@ export async function hourlyPredictionGeneration() {
     const aflWindowMs = AFL_WINDOW_HOURS * 60 * 60 * 1000;
     const nrlWindowMs = NRL_WINDOW_HOURS * 60 * 60 * 1000;
 
+    const ACTIVE_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL', 'UCL']);
+
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
       (match) => {
         if (match.status !== "SCHEDULED") return false;
+        // Only predict matches for active leagues
+        if (!ACTIVE_LEAGUES.has(match.league)) return false;
         const matchTime = new Date(match.startTime).getTime();
         const timeUntilMatch = matchTime - currentTime;
         
@@ -301,6 +305,61 @@ async function updatePlayByPlay() {
   }
 }
 
+// ESPN summary URL per league (used for score backfill of FINAL 0-0 matches)
+const ESPN_SUMMARY_URL_MAP: Record<string, string> = {
+  NBA: 'basketball/nba',
+  NHL: 'hockey/nhl',
+  MLB: 'baseball/mlb',
+  NFL: 'football/nfl',
+  EPL: 'soccer/eng.1',
+  UCL: 'soccer/uefa.champions',
+  NRL: 'rugby-league/3',
+};
+const ESPN_SUMMARY_BASE = 'https://site.api.espn.com/apis/site/v2/sports';
+
+async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof storage.getMatches>>): Promise<number> {
+  // Only attempt backfill for FINAL matches within the past 3 days.
+  // ESPN summary endpoint only serves recent event data; older matches return 404.
+  const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  const zeroScoreMatches = finalMatches.filter(
+    m => (m.scoreHome ?? 0) === 0 && (m.scoreAway ?? 0) === 0
+      && m.externalId
+      && m.league in ESPN_SUMMARY_URL_MAP
+      && new Date(m.startTime).getTime() >= cutoff
+  );
+
+  let backfilled = 0;
+  for (const match of zeroScoreMatches) {
+    try {
+      const slug = ESPN_SUMMARY_URL_MAP[match.league];
+      // Strip any sport prefix (e.g. "mlb-824939" → "824939") to get the bare ESPN event ID
+      const eventId = match.externalId!.replace(/^[a-z]+-/, '');
+      const url = `${ESPN_SUMMARY_BASE}/${slug}/summary?event=${eventId}`;
+      const resp = await fetch(url);
+      if (!resp.ok) continue;
+      const data = await resp.json() as any;
+      const competition = data.header?.competitions?.[0];
+      if (!competition) continue;
+      const home = competition.competitors?.find((c: any) => c.homeAway === 'home');
+      const away = competition.competitors?.find((c: any) => c.homeAway === 'away');
+      const homeScore = parseInt(home?.score ?? '0') || 0;
+      const awayScore = parseInt(away?.score ?? '0') || 0;
+      if (homeScore === 0 && awayScore === 0) continue; // truly 0-0 (rare) or still no data
+      await storage.updateMatch(match.id, {
+        scoreHome: homeScore,
+        scoreAway: awayScore,
+      });
+      backfilled++;
+    } catch {
+      // silently skip if summary fetch fails
+    }
+  }
+  if (backfilled > 0) {
+    console.log(`[CRON] Backfilled scores for ${backfilled} FINAL 0-0 matches via ESPN summary`);
+  }
+  return backfilled;
+}
+
 async function gradeUngradedMatches() {
   console.log("[CRON] Checking for ungraded FINAL matches");
 
@@ -310,6 +369,9 @@ async function gradeUngradedMatches() {
     // Find all FINAL matches
     const allMatches = await storage.getMatches();
     const finalMatches = allMatches.filter(m => m.status === 'FINAL');
+
+    // First: backfill scores for FINAL matches stuck at 0-0
+    await backfillMissingScores(finalMatches);
     
     let gradedCount = 0;
     
@@ -915,7 +977,7 @@ export function initializeCronJobs() {
   cron.schedule("*/1 * * * *", updateLiveScores, {
     timezone: "UTC",
   });
-  console.log("[CRON] Scheduled: Live score updates every 1 minute (BALLDONTLIE)");
+  console.log("[CRON] Scheduled: Live score updates every 1 minute (ESPN)");
 
   cron.schedule("*/2 * * * *", updatePlayByPlay, {
     timezone: "UTC",
