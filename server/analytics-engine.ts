@@ -1114,24 +1114,29 @@ export async function calculateWinProbability(params: {
 
       let nrlProbAdj = 0; // positive = home favoured
 
-      // B2B penalty: a team on short rest (b2bGames > 0 recently) is slightly disadvantaged.
-      // Use b2bLosses ratio as a proxy: high b2bLosses relative to b2bGames = vulnerable.
-      const homeB2bGames = homeSd.b2bGames != null ? Number(homeSd.b2bGames) : 0;
-      const awayB2bGames = awaySd.b2bGames != null ? Number(awaySd.b2bGames) : 0;
-      const homeB2bLosses = homeSd.b2bLosses != null ? Number(homeSd.b2bLosses) : 0;
-      const awayB2bLosses = awaySd.b2bLosses != null ? Number(awaySd.b2bLosses) : 0;
-      if (homeB2bGames > 0 || awayB2bGames > 0) {
-        const homeB2bStress = homeB2bGames > 0 ? homeB2bLosses / homeB2bGames : 0;
-        const awayB2bStress = awayB2bGames > 0 ? awayB2bLosses / awayB2bGames : 0;
+      // B2B penalty: only applied when a team IS currently on short rest for this fixture.
+      // isCurrentB2b is true when the team's most recent FINAL game was ≤ 7 days ago.
+      // If on short rest, scale the penalty by their historical B2B loss rate.
+      const homeIsB2b = homeSd.isCurrentB2b === true;
+      const awayIsB2b = awaySd.isCurrentB2b === true;
+      if (homeIsB2b || awayIsB2b) {
+        const homeB2bGames = homeSd.b2bGames != null ? Number(homeSd.b2bGames) : 0;
+        const awayB2bGames = awaySd.b2bGames != null ? Number(awaySd.b2bGames) : 0;
+        const homeB2bLosses = homeSd.b2bLosses != null ? Number(homeSd.b2bLosses) : 0;
+        const awayB2bLosses = awaySd.b2bLosses != null ? Number(awaySd.b2bLosses) : 0;
+        // Historical B2B loss rate (0–1); default 0.5 if no history to avoid over-penalising
+        const homeB2bStress = homeIsB2b ? (homeB2bGames > 0 ? homeB2bLosses / homeB2bGames : 0.5) : 0;
+        const awayB2bStress = awayIsB2b ? (awayB2bGames > 0 ? awayB2bLosses / awayB2bGames : 0.5) : 0;
         // Positive = away team more B2B-stressed (benefits home); negative = home more stressed
         nrlProbAdj += Math.max(-2, Math.min(2, (awayB2bStress - homeB2bStress) * 4));
       }
 
-      // State of Origin disruption: if currently in Origin window (May–July),
-      // teams with low originWinRate are penalised relative to the opponent.
-      const homeOrigin = homeSd.originPeriod === true;
-      const awayOrigin = awaySd.originPeriod === true;
-      if (homeOrigin || awayOrigin) {
+      // State of Origin disruption: only active during the live Origin window (May–July).
+      // Uses isCurrentOriginWindow flag — a now-flag set at pattern compute time, not a
+      // historical aggregate, so it always reflects the current fixture's seasonal context.
+      const homeInOriginWindow = homeSd.isCurrentOriginWindow === true;
+      const awayInOriginWindow = awaySd.isCurrentOriginWindow === true;
+      if (homeInOriginWindow || awayInOriginWindow) {
         const homeOriginWR = homeSd.originWinRate != null ? Number(homeSd.originWinRate) : 50;
         const awayOriginWR = awaySd.originWinRate != null ? Number(awaySd.originWinRate) : 50;
         // Differential in origin win rate: +50% gap → ±1 pct-point max

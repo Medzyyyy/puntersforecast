@@ -724,7 +724,12 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
     const originWinRate = originGames >= 3
       ? Math.round(originWins / originGames * 100)
       : null;
-    const originPeriod = new Date().getMonth() + 1 >= 5 && new Date().getMonth() + 1 <= 7;
+    // isCurrentOriginWindow: true if today's date falls in the Origin window (May–July).
+    // This is the live fixture-context flag used by the analytics engine to apply an
+    // in-season disruption penalty. Named explicitly so consumers know it is a NOW flag.
+    const isCurrentOriginWindow = new Date().getMonth() + 1 >= 5 && new Date().getMonth() + 1 <= 7;
+    // Keep originPeriod as alias so existing API consumers are not broken
+    const originPeriod = isCurrentOriginWindow;
 
     // ── NRL: Derby (rivalry) detection ────────────────────────────────────────
     // 5 canonical NRL derbies by opponent pair (symmetric — either team can be home)
@@ -780,6 +785,18 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
     const nrlWinMargins = matchRows.filter(r => r.teamScore > r.oppScore).map(r => r.teamScore - r.oppScore);
     const nrlLossMargins = matchRows.filter(r => r.teamScore < r.oppScore).map(r => r.oppScore - r.teamScore);
 
+    // ── NRL: Current short-rest flag ──────────────────────────────────────────
+    // If the team's most recent FINAL game was within 7 days of now, the team is
+    // on short rest for their next fixture. This is the current-game context flag
+    // consumed by the analytics engine — distinct from the historical b2bGames aggregate.
+    const mostRecentGameDate = matchRows.length > 0
+      ? new Date(matchRows[matchRows.length - 1].startTime)
+      : null;
+    const daysSinceLastGame = mostRecentGameDate
+      ? (Date.now() - mostRecentGameDate.getTime()) / 86_400_000
+      : null;
+    const isCurrentB2b = daysSinceLastGame !== null && daysSinceLastGame <= 7;
+
     sportData = {
       // Back-to-back record (games within 7 days of previous game)
       b2bWins,
@@ -787,9 +804,12 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       b2bGames: b2bWins + b2bLosses,
       b2bAvgMargin: r1(avg(b2bMargins)),
       b2bAvgScore: r1(avg(b2bScores)),
+      // isCurrentB2b: true if this team's last game was ≤ 7 days ago (short-rest flag for current fixture)
+      isCurrentB2b,
       // State of Origin disruption flag (May-July round matches)
-      originPeriod,          // true if current date is in Origin window (flag for live use)
-      originWinRate,         // win rate during Origin-period games
+      originPeriod,               // backward-compat alias
+      isCurrentOriginWindow,      // explicit current-window flag consumed by analytics engine
+      originWinRate,              // win rate during Origin-period games
       originGamesTracked: originGames,
       // Derby (rivalry) record
       derbyRecord: {
@@ -893,7 +913,7 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
           nhlPlayerImpactRaw = r1(avgImpact);
           // Theoretical max: 6 skaters × (3goals×3 + 3assists×1.5 + 6plusMinus×1) = 6×(9+4.5+6) ≈ 117
           // Practical top tier is ~20-30; normalise to 0-100 with divisor 30
-          nhlPlayerImpactScore = Math.min(100, Math.round(avgImpact / 30 * 100));
+          nhlPlayerImpactScore = Math.max(0, Math.min(100, Math.round(avgImpact / 30 * 100)));
         }
       }
     } catch (nhlImpactErr) {

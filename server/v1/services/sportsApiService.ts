@@ -893,7 +893,11 @@ interface TeamPatternData {
     b2b_games: number | null;
     b2b_avg_margin: number | null;
     b2b_avg_score: number | null;
+    /** true when this team's last game was ≤ 7 days ago (current-fixture short-rest flag) */
+    is_current_b2b: boolean | null;
     origin_period: boolean | null;
+    /** true when today falls in the Origin window (May–July); live fixture-context flag */
+    is_current_origin_window: boolean | null;
     origin_win_rate: number | null;
     origin_games_tracked: number | null;
     derby_record: {
@@ -1002,7 +1006,9 @@ function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): Tea
         b2b_games: sd.b2bGames != null ? Number(sd.b2bGames) : null,
         b2b_avg_margin: sd.b2bAvgMargin != null ? Number(sd.b2bAvgMargin) : null,
         b2b_avg_score: sd.b2bAvgScore != null ? Number(sd.b2bAvgScore) : null,
+        is_current_b2b: sd.isCurrentB2b != null ? Boolean(sd.isCurrentB2b) : null,
         origin_period: sd.originPeriod != null ? Boolean(sd.originPeriod) : null,
+        is_current_origin_window: sd.isCurrentOriginWindow != null ? Boolean(sd.isCurrentOriginWindow) : null,
         origin_win_rate: sd.originWinRate != null ? Number(sd.originWinRate) : null,
         origin_games_tracked: sd.originGamesTracked != null ? Number(sd.originGamesTracked) : null,
         derby_record: sd.derbyRecord != null ? (() => {
