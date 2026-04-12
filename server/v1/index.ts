@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { getActiveSports } from './config/sports';
 import { API_KEY_STORE, API_VERSION, apiKeyMiddleware, requirePro } from './middleware/apiKey';
-import { getTradingSignals, DataUnavailableError, TradingSignal } from './services/sportsApiService';
+import { getTradingSignals, TradingSignal } from './services/sportsApiService';
 import sportRouter from './routes/sport';
 
 const router = Router();
