@@ -20,25 +20,31 @@ router.get('/status', (_req: Request, res: Response) => {
     api: 'PuntersForecast API',
     version: API_VERSION,
     status: 'operational',
-    active_sports: getActiveSports().map(s => ({
-      slug: s.slug,
-      name: s.name,
-      data_endpoints: [
+    active_sports: getActiveSports().map(s => {
+      const dataEndpoints = [
         `/v1/${s.slug}/teams`,
         `/v1/${s.slug}/schedule`,
         `/v1/${s.slug}/live-scores`,
         `/v1/${s.slug}/player-stats`,
         `/v1/${s.slug}/injuries`,
-      ],
-      signal_endpoints: [
+      ];
+      const signalEndpoints = [
         `/v1/${s.slug}/probabilities`,
         `/v1/${s.slug}/patterns`,
         `/v1/${s.slug}/historical`,
         `/v1/${s.slug}/value-bets`,
         `/v1/${s.slug}/player-props`,
         `/v1/${s.slug}/signals`,
-      ],
-    })),
+      ];
+      return {
+        slug: s.slug,
+        name: s.name,
+        data_endpoints: dataEndpoints,
+        signal_endpoints: signalEndpoints,
+        // Backward-compatible combined list
+        endpoints: [...dataEndpoints, ...signalEndpoints],
+      };
+    }),
     cross_sport_endpoints: ['/v1/signals/today'],
     tiers: {
       free: {

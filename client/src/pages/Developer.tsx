@@ -41,8 +41,8 @@ const STATUS_RESPONSE = `{
     }
   ],
   "tiers": {
-    "free": { "endpoints": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"] },
-    "pro": { "endpoints": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"] }
+    "free": { "requests_per_hour": 20, "endpoints": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"] },
+    "pro": { "requests_per_hour": 500, "endpoints": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"] }
   },
   "timestamp": "2026-04-10T18:00:00Z"
 }`;
@@ -1127,12 +1127,12 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/injuries"
-              description="Current player availability and injury reports — status (ACTIVE / QUESTIONABLE / DOUBTFUL / OUT), injury description, projected minutes, and impact rating (1–10). The rarest data point for NFL and NHL where injury info is commercially licensed by most providers."
+              description="Player injury and availability reports — status (ACTIVE / QUESTIONABLE / DOUBTFUL / OUT), injury description, projected minutes, and impact rating (1–10). By default returns only non-ACTIVE players (injured/questionable/doubtful/out). Pass ?all=true to include fully active players. The rarest data point for NFL and NHL where injury info is commercially licensed by most providers."
               tier="PRO ONLY"
               params={[
-                { name: "all", type: "boolean", description: "Pass ?all=true to return all players including ACTIVE. Default: injured only." },
+                { name: "all", type: "boolean", description: "Default false — returns non-ACTIVE players only (injured/doubtful/out). Pass ?all=true to include all players regardless of availability status." },
               ]}
-              note="Pro tier only. NFL and NHL injury data is the highest-value endpoint — most commercial data providers charge $200+/mo for equivalent coverage."
+              note="Pro tier only. Returns the most-recent availability record per player per team. NFL and NHL injury data is the highest-value endpoint — most commercial providers charge $200+/mo for equivalent coverage."
               requestCode={INJURIES_REQUEST}
               responseCode={INJURIES_RESPONSE}
               endpointKey="injuries"
