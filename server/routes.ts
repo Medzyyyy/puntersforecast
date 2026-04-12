@@ -4542,14 +4542,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
               const fallbackPlayers = fallbackRows.map(p => {
                 const pos = p.position ?? '';
                 const [imp, role] = nrlPosMap[pos] ?? [5, pos || 'PLAYER'];
-                const tier: 'HIGH' | 'MEDIUM' | 'LOW' = imp >= 8 ? 'HIGH' : imp >= 6 ? 'MEDIUM' : 'LOW';
+                const rawRating = p.rating ?? imp;
+                const importanceRating = Math.min(10, Math.max(1, Math.round(rawRating)));
+                const tier: 'HIGH' | 'MEDIUM' | 'LOW' = importanceRating >= 8 ? 'HIGH' : importanceRating >= 5 ? 'MEDIUM' : 'LOW';
                 return {
                   playerName: p.playerName,
                   tier,
                   netRating: 0,
                   estimatedBPM: 0,
                   projectedMinutes: 0,
-                  importanceRating: p.rating ?? imp,
+                  importanceRating,
                   roleTag: role,
                   status: p.status ?? 'ACTIVE',
                   injuryDescription: p.injuryDescription ?? null,
@@ -4592,9 +4594,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           let tier: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
 
           if (isNRL) {
-            // NRL: full-game players average 60-80 min; interchange 20-50 min
+            // NRL: full-game players average 60-80 min; interchange 20-59 min; reserve <20 min
             if (minutes >= 55 || eScore >= 3) tier = 'HIGH';
-            else if (minutes >= 25 || eScore >= 0) tier = 'MEDIUM';
+            else if (minutes >= 20 || eScore >= 0) tier = 'MEDIUM';
           } else {
             // NBA thresholds
             if (minutes >= 28 || eScore >= 3) tier = 'HIGH';
@@ -4604,9 +4606,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Role tag
           let roleTag: string;
           if (isNRL) {
-            // NRL: classify by minutes (starters play full or near-full game)
+            // NRL: STARTER 60+ min, INTERCHANGE 20-59 min, RESERVE <20 min
             if (m.impactTier === 'star' || minutes >= 60) roleTag = 'STARTER';
-            else if (minutes >= 25) roleTag = 'INTERCHANGE';
+            else if (minutes >= 20) roleTag = 'INTERCHANGE';
             else roleTag = 'RESERVE';
           } else {
             const nbaRoleTagMap: Record<string, string> = {
@@ -4643,13 +4645,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           };
         });
 
-        // Sort: HIGH first, then by importance rating desc
+        // Sort: importanceRating DESC primary, then tier as tiebreaker
         const tierOrder: Record<string, number> = { 'HIGH': 0, 'MEDIUM': 1, 'LOW': 2 };
         enrichedPlayers.sort((a, b) => {
-          if (tierOrder[a.tier] !== tierOrder[b.tier]) {
-            return tierOrder[a.tier] - tierOrder[b.tier];
+          if (b.importanceRating !== a.importanceRating) {
+            return b.importanceRating - a.importanceRating;
           }
-          return b.importanceRating - a.importanceRating;
+          return tierOrder[a.tier] - tierOrder[b.tier];
         });
 
         return res.json({
