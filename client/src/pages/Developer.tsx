@@ -344,6 +344,7 @@ const TEAMS_RESPONSE = `{
   "teams": [
     {
       "team_id": "7e68718a-5bbb-4c90-8215-7180dcd70816",
+      "external_id": "31",
       "name": "North Queensland Cowboys",
       "abbreviation": "NQC",
       "short_code": "Cowboys",
@@ -351,6 +352,7 @@ const TEAMS_RESPONSE = `{
     },
     {
       "team_id": "daa48049-9164-47a1-a6f0-38cf35a87240",
+      "external_id": "27",
       "name": "Canterbury-Bankstown Bulldogs",
       "abbreviation": "CBY",
       "short_code": "Bulldogs",
@@ -966,7 +968,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/teams"
-              description="Full team list for the sport — name, abbreviation, short code, and logo URL. Use the returned team_id to filter other data endpoints."
+              description="Full team list for the sport — team_id (internal UUID), external_id (ESPN/sport-authority ID), name, abbreviation, short code, and logo URL. Use team_id to filter player-stats and injuries endpoints."
               tier="FREE + PRO"
               requestCode={TEAMS_REQUEST}
               responseCode={TEAMS_RESPONSE}
