@@ -206,7 +206,7 @@ export default function Whitepaper() {
                 The entire pipeline from raw data ingestion to published prediction is automated.
               </p>
               <p>
-                Each of the eleven covered leagues runs through its own trained model instance with
+                Each of the seven active leagues runs through its own trained model instance with
                 sport-specific feature engineering, K-factor tuning, and minimum sample thresholds
                 calibrated to that league's season length and data availability.
               </p>
@@ -321,7 +321,7 @@ export default function Whitepaper() {
               id="player-props"
               icon={Sigma}
               title="Player Prop Engine"
-              subtitle="Statistical pattern detection across all eleven sports"
+              subtitle="Statistical pattern detection across all seven sports"
             />
             <div className="font-mono text-sm leading-relaxed text-foreground/80 space-y-4">
               <p>
@@ -517,7 +517,7 @@ export default function Whitepaper() {
                 {
                   icon: Sigma,
                   title: "Player Prop Predictions",
-                  items: ["High-confidence player prop picks", "Pattern-backed reasoning per prop", "Primary and secondary stat analysis", "Matchup-specific context factors", "Available for all eleven sports"],
+                  items: ["High-confidence player prop picks", "Pattern-backed reasoning per prop", "Primary and secondary stat analysis", "Matchup-specific context factors", "Available for all seven sports"],
                 },
                 {
                   icon: Target,
@@ -537,12 +537,12 @@ export default function Whitepaper() {
                 {
                   icon: Globe,
                   title: "Multi-Sport Coverage",
-                  items: ["7 leagues across 6 sports", "NBA, NFL, MLB, NHL", "EPL", "AFL, NRL"],
+                  items: ["7 leagues, 7 sports", "NBA, NFL, MLB, NHL", "EPL, AFL, NRL"],
                 },
                 {
                   icon: Code2,
                   title: "Developer API",
-                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (20 req/hr) and Pro tier ($19/mo)", "Rate-limit headers on every response"],
+                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (20 req/hr) · Pro from $19/mo (1 sport), $39 (2–3), $59 (4–7)", "Rate-limit headers on every response"],
                 },
               ].map(({ icon: Icon, title, items }) => (
                 <div key={title} className="p-4 rounded-md border bg-card space-y-3">
@@ -631,7 +631,7 @@ export default function Whitepaper() {
                   "Public accuracy track record — 6-month rolling report per league",
                   "Player props expanded: broader sport coverage and more stat types",
                   "Mobile app (Android / iOS via PWA and Capacitor)",
-                  "PuntersForecast API launched — Free tier (20 req/hr) and Pro tier ($19/mo)",
+                  "PuntersForecast API launched — Free (20 req/hr) · Pro from $19/mo (tiered by sport count)",
                   "Developer portal with full endpoint documentation and trading bot examples",
                 ]}
               />
@@ -643,8 +643,8 @@ export default function Whitepaper() {
                   "Expand live data pipeline beyond NBA to EPL, AFL, and NRL",
                   "Webhook support for real-time prediction and result delivery",
                   "Value-bet odds feed: integrate external odds providers",
-                  "Tiered API pricing for media, fantasy, and institutional customers",
                   "Player prop API endpoints with pattern signal detail",
+                  "API tiers for media, fantasy, and institutional customers",
                 ]}
               />
               <RoadmapItem
@@ -675,7 +675,7 @@ export default function Whitepaper() {
                 { label: "Backend", value: "Node.js + Express.js" },
                 { label: "Database", value: "PostgreSQL + Drizzle ORM" },
                 { label: "AI Rationale", value: "Groq (Llama-3.3-70B)" },
-                { label: "ML Models", value: "Per-league Logistic Regression + Isotonic Calibration + Monte Carlo (11 model instances)" },
+                { label: "ML Models", value: "Per-league Logistic Regression + Isotonic Calibration + Monte Carlo (7 model instances)" },
                 { label: "Player Props", value: "Chi-square pattern detection + prop selection engine with league-specific config" },
                 { label: "Real-Time", value: "WebSocket Protocol" },
                 { label: "Authentication", value: "Session-based with OIDC support" },

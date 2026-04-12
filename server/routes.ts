@@ -10616,6 +10616,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateUser(userId, { stripeCustomerId: customerId });
       }
 
+      const sportCount = count === 1 ? '1 sport' : count <= 3 ? `${count} sports` : `${count} sports`;
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'subscription',
@@ -10623,8 +10624,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `PuntersForecast API — ${planLabel}`,
-              description: `${sportLabel} · 500 req/hr · injuries, signals, value-bets, player props`,
+              name: `PuntersForecast Developer API — ${planLabel}`,
+              description: `${sportLabel} · ${sportCount} · 500 req/hr · signals, value-bets, injuries, player props, trading bot · billed monthly`,
+              metadata: {
+                product: 'developer_api',
+                tier: planLabel.toLowerCase(),
+                sports: sportLabel,
+              },
             },
             unit_amount: unitAmount,
             recurring: { interval: 'month' },
