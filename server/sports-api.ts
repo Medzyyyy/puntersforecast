@@ -1574,6 +1574,28 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       }
     }
 
+    // Fetch and save player statistics for NHL games (skaters + goalies)
+    if (match.league === 'NHL' && match.externalId) {
+      try {
+        const { fetchNHLPlayerStats } = await import('./services/nhl-api');
+        console.log(`[AUTO-GRADE] Fetching player stats for NHL game ${match.externalId}`);
+        const playerStats = await fetchNHLPlayerStats(
+          match.externalId,
+          matchId,
+          match.homeTeamId,
+          match.awayTeamId,
+        );
+        if (playerStats.length > 0) {
+          await storage.savePlayerGameStats(playerStats);
+          console.log(`[AUTO-GRADE] Saved ${playerStats.length} player stats for NHL match ${matchId}`);
+        } else {
+          console.log(`[AUTO-GRADE] No player stats returned for NHL match ${matchId}`);
+        }
+      } catch (error) {
+        console.error(`[AUTO-GRADE] Failed to fetch/save NHL player stats for match ${matchId}:`, error);
+      }
+    }
+
     // Grade prop tip if one exists for this NBA game (must happen after player stats are saved)
     if (match.sport?.toLowerCase() === 'basketball' && match.league === 'NBA') {
       try {

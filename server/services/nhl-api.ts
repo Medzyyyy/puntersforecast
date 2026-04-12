@@ -3,9 +3,10 @@
  * Replaces ESPN-based NHL data for match sync, team stats, and live scores.
  *
  * Endpoints used:
- *   - Schedule:   https://api-web.nhle.com/v1/schedule/{date}  (YYYY-MM-DD)
- *   - Boxscore:   https://api-web.nhle.com/v1/gamecenter/{gameId}/boxscore
- *   - Team Stats: https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId=20242025
+ *   - Schedule:     https://api-web.nhle.com/v1/schedule/{date}  (YYYY-MM-DD)
+ *   - Boxscore:     https://api-web.nhle.com/v1/gamecenter/{gameId}/boxscore
+ *   - Play-by-play: https://api-web.nhle.com/v1/gamecenter/{gameId}/play-by-play
+ *   - Team Stats:   https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId=20242025
  *
  * Game states: FUT → SCHEDULED, LIVE → LIVE, OFF/FINAL → FINAL
  * GameId format: YYYYTTGGGG (no external separator needed)
@@ -183,6 +184,159 @@ export async function fetchNHLBoxscore(gameId: string | number): Promise<NHLBoxs
     clock: data.clock,
     periodDescriptor: data.periodDescriptor,
   };
+}
+
+// ── Play-by-play ───────────────────────────────────────────────────────────
+
+export interface NHLPlayEvent {
+  eventId: number;
+  periodDescriptor: { number: number; periodType: string };
+  timeInPeriod: string;       // e.g. "17:23"
+  timeRemaining: string;
+  situationCode?: string;
+  typeDescKey: string;        // e.g. "goal", "shot-on-goal", "hit", "faceoff"
+  typeCode: number;
+  details?: Record<string, any>;
+}
+
+export interface NHLPlayByPlay {
+  gameId: number;
+  gameState: NHLGameState;
+  homeTeam: { abbrev: string; score: number };
+  awayTeam: { abbrev: string; score: number };
+  plays: NHLPlayEvent[];
+  periodDescriptor?: { number: number; periodType: string };
+}
+
+export async function fetchNHLPlayByPlay(gameId: string | number): Promise<NHLPlayByPlay | null> {
+  const data = await fetchNHLJson(`${NHL_GAMECENTER_BASE}/${gameId}/play-by-play`);
+  if (!data) return null;
+
+  return {
+    gameId: data.id ?? Number(gameId),
+    gameState: data.gameState ?? 'FUT',
+    homeTeam: {
+      abbrev: data.homeTeam?.abbrev ?? '',
+      score: data.homeTeam?.score ?? 0,
+    },
+    awayTeam: {
+      abbrev: data.awayTeam?.abbrev ?? '',
+      score: data.awayTeam?.score ?? 0,
+    },
+    plays: (data.plays ?? []) as NHLPlayEvent[],
+    periodDescriptor: data.periodDescriptor,
+  };
+}
+
+// ── NHL Player Stats parsing ────────────────────────────────────────────────
+
+export interface NHLPlayerStatRow {
+  matchId: string;
+  teamId: string;
+  playerName: string;
+  playerApiId: string;
+  position: string;
+  isStarter: boolean;
+  minutes: string;
+  // Skater fields
+  goals: number | null;
+  assists: number | null;
+  shots: number | null;
+  plusMinus: number | null;
+  // Goalie fields (stored in saves + shots for saves/shots-against)
+  saves: number | null;
+  shotsOnTarget: number | null; // used for shots-against on goalies
+}
+
+/**
+ * Parse NHL boxscore playerByGameStats into player_game_stats rows.
+ * Returns an array ready for storage.savePlayerGameStats().
+ */
+export function parseNHLPlayerStats(
+  boxscoreData: any,
+  matchId: string,
+  homeTeamId: string,
+  awayTeamId: string,
+): NHLPlayerStatRow[] {
+  const rows: NHLPlayerStatRow[] = [];
+
+  const processSection = (
+    players: any[],
+    teamId: string,
+    isGoalie: boolean,
+  ) => {
+    if (!Array.isArray(players)) return;
+    for (const p of players) {
+      const nameObj = p.name ?? {};
+      const name: string = nameObj.default ?? nameObj.cs ?? '';
+      if (!name) continue;
+
+      if (isGoalie) {
+        rows.push({
+          matchId,
+          teamId,
+          playerName: name,
+          playerApiId: String(p.playerId ?? ''),
+          position: 'G',
+          isStarter: p.starter === true,
+          minutes: p.toi ?? '',
+          goals: null,
+          assists: null,
+          shots: null,
+          plusMinus: null,
+          saves: typeof p.saves === 'number' ? p.saves : null,
+          shotsOnTarget: typeof p.shotsAgainst === 'number' ? p.shotsAgainst : null,
+        });
+      } else {
+        rows.push({
+          matchId,
+          teamId,
+          playerName: name,
+          playerApiId: String(p.playerId ?? ''),
+          position: p.position ?? '',
+          isStarter: true, // NHL API doesn't distinguish starters for skaters
+          minutes: p.toi ?? '',
+          goals: typeof p.goals === 'number' ? p.goals : null,
+          assists: typeof p.assists === 'number' ? p.assists : null,
+          shots: typeof p.sog === 'number' ? p.sog : null,
+          plusMinus: typeof p.plusMinus === 'number' ? p.plusMinus : null,
+          saves: null,
+          shotsOnTarget: null,
+        });
+      }
+    }
+  };
+
+  const pgs = boxscoreData?.playerByGameStats;
+  if (!pgs) return rows;
+
+  // Home team
+  const ht = pgs.homeTeam ?? {};
+  processSection(ht.forwards ?? [], homeTeamId, false);
+  processSection(ht.defense ?? [], homeTeamId, false);
+  processSection(ht.goalies ?? [], homeTeamId, true);
+
+  // Away team
+  const at = pgs.awayTeam ?? {};
+  processSection(at.forwards ?? [], awayTeamId, false);
+  processSection(at.defense ?? [], awayTeamId, false);
+  processSection(at.goalies ?? [], awayTeamId, true);
+
+  return rows;
+}
+
+/**
+ * Fetch NHL boxscore and return parsed player stats rows.
+ */
+export async function fetchNHLPlayerStats(
+  gameId: string | number,
+  matchId: string,
+  homeTeamId: string,
+  awayTeamId: string,
+): Promise<NHLPlayerStatRow[]> {
+  const data = await fetchNHLJson(`${NHL_GAMECENTER_BASE}/${gameId}/boxscore`);
+  if (!data) return [];
+  return parseNHLPlayerStats(data, matchId, homeTeamId, awayTeamId);
 }
 
 // ── Team Stats (NHLe Stats REST API) ──────────────────────────────────────
