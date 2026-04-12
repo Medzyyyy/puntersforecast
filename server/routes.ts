@@ -4509,14 +4509,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // For NBA teams: compute player impact dynamically from box score data
-      // (player_game_stats table). This avoids dependency on the player_impact
-      // table which is populated separately and may lag behind.
-      if (teamData.league === 'NBA') {
+      // For NBA and NRL teams: compute player impact dynamically from box score
+      // data (player_game_stats table) using the sport-appropriate formula.
+      // NBA  → Estimated Box Plus/Minus (eBPM) per 36 min
+      // NRL  → Estimated Try Contribution (eTC) per 80 min
+      if (teamData.league === 'NBA' || teamData.league === 'NRL') {
+        const isNRL = teamData.league === 'NRL';
         const { getTeamPlayerImpacts } = await import('./services/ml/player-impact-calculator');
-        const metrics = await getTeamPlayerImpacts(teamData.id);
+        // NRL data collection is ongoing — allow 1 game minimum so players appear as soon as any match is scraped
+        const minGames = isNRL ? 1 : undefined;
+        const metrics = await getTeamPlayerImpacts(teamData.id, undefined, teamData.league, minGames);
 
         if (metrics.length === 0) {
+          // NRL fallback: serve moderator-entered player_impact rows if available
+          if (isNRL) {
+            const nrlPosMap: Record<string, [number, string]> = {
+              'Halfback': [9, 'HALFBACK'], 'Half': [9, 'HALFBACK'],
+              'Five-eighth': [8, 'FIVE-EIGHTH'], 'Hooker': [8, 'HOOKER'],
+              'Fullback': [7, 'FULLBACK'],
+              'Winger': [6, 'WINGER'], 'Centre': [6, 'CENTRE'],
+              'Second-row': [6, 'SECOND-ROW'], 'Lock': [6, 'LOCK'],
+              'Prop': [5, 'PROP'],
+            };
+            const fallbackRows = await db
+              .select()
+              .from(playerImpact)
+              .where(eq(playerImpact.teamId, teamData.id))
+              .orderBy(desc(playerImpact.rating), desc(playerImpact.gameDate))
+              .limit(25);
+
+            if (fallbackRows.length > 0) {
+              const fallbackPlayers = fallbackRows.map(p => {
+                const pos = p.position ?? '';
+                const [imp, role] = nrlPosMap[pos] ?? [5, pos || 'PLAYER'];
+                const tier: 'HIGH' | 'MEDIUM' | 'LOW' = imp >= 8 ? 'HIGH' : imp >= 6 ? 'MEDIUM' : 'LOW';
+                return {
+                  playerName: p.playerName,
+                  tier,
+                  netRating: 0,
+                  estimatedBPM: 0,
+                  projectedMinutes: 0,
+                  importanceRating: p.rating ?? imp,
+                  roleTag: role,
+                  status: p.status ?? 'ACTIVE',
+                  injuryDescription: p.injuryDescription ?? null,
+                  gameDate: null,
+                };
+              });
+              return res.json({
+                hasData: true,
+                teamId: teamData.id,
+                teamName: teamData.name,
+                league: teamData.league,
+                players: fallbackPlayers,
+              });
+            }
+
+            return res.json({
+              hasData: false,
+              teamId: teamData.id,
+              teamName: teamData.name,
+              league: teamData.league,
+              players: [],
+              message: "Collecting NRL player data — check back after the next match",
+            });
+          }
+
           return res.json({
             hasData: false,
             teamId: teamData.id,
@@ -4529,37 +4587,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const enrichedPlayers = metrics.map(m => {
           const minutes = m.avgMinutes;
-          const eBPM = m.estimatedBPM;
+          const eScore = m.estimatedBPM; // eBPM for NBA, eTC for NRL
 
-          // Tier based on box-score derived metrics
           let tier: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
-          if (minutes >= 28 || eBPM >= 3) tier = 'HIGH';
-          else if (minutes >= 18 || eBPM >= 0) tier = 'MEDIUM';
 
-          // Role tag derived from impact tier
-          const roleTagMap: Record<string, string> = {
-            star: 'STAR',
-            starter: 'STARTER',
-            rotation: 'ROTATION',
-            bench: 'BENCH',
-          };
+          if (isNRL) {
+            // NRL: full-game players average 60-80 min; interchange 20-50 min
+            if (minutes >= 55 || eScore >= 3) tier = 'HIGH';
+            else if (minutes >= 25 || eScore >= 0) tier = 'MEDIUM';
+          } else {
+            // NBA thresholds
+            if (minutes >= 28 || eScore >= 3) tier = 'HIGH';
+            else if (minutes >= 18 || eScore >= 0) tier = 'MEDIUM';
+          }
 
-          // Importance rating 1-10: blends minutes share + eBPM
+          // Role tag
+          let roleTag: string;
+          if (isNRL) {
+            // NRL: classify by minutes (starters play full or near-full game)
+            if (m.impactTier === 'star' || minutes >= 60) roleTag = 'STARTER';
+            else if (minutes >= 25) roleTag = 'INTERCHANGE';
+            else roleTag = 'RESERVE';
+          } else {
+            const nbaRoleTagMap: Record<string, string> = {
+              star: 'STAR',
+              starter: 'STARTER',
+              rotation: 'ROTATION',
+              bench: 'BENCH',
+            };
+            roleTag = nbaRoleTagMap[m.impactTier] || 'UNKNOWN';
+          }
+
+          // Importance rating 1-10
+          // NRL: full game = 80 min (÷80 gives ~0.75 base × 6 = ~4.5, plus eTC bonus)
+          // NBA: half = 40 min (÷40 gives ~0.7 base × 6 = ~4.2, plus eBPM bonus)
+          const minutesDivisor = isNRL ? 80 : 40;
           const importanceRating = Math.min(10, Math.max(1,
             Math.round(
-              (minutes / 40) * 6.0 +
-              Math.max(eBPM * 0.35, 0)
+              (minutes / minutesDivisor) * 6.0 +
+              Math.max(eScore * 0.35, 0)
             )
           ));
 
           return {
             playerName: m.playerName,
             tier,
-            netRating: parseFloat(m.estimatedBPM.toFixed(1)),
-            estimatedBPM: parseFloat(eBPM.toFixed(2)),
+            netRating: parseFloat(eScore.toFixed(1)),
+            estimatedBPM: parseFloat(eScore.toFixed(2)),
             projectedMinutes: parseFloat(minutes.toFixed(1)),
             importanceRating,
-            roleTag: roleTagMap[m.impactTier] || 'UNKNOWN',
+            roleTag,
             status: 'ACTIVE',
             injuryDescription: null,
             gameDate: null,
@@ -4580,7 +4657,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           teamId: teamData.id,
           teamName: teamData.name,
           league: teamData.league,
-          players: enrichedPlayers.slice(0, 15),
+          players: enrichedPlayers.slice(0, isNRL ? 19 : 15),
         });
       }
 

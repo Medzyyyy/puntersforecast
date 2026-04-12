@@ -367,6 +367,7 @@ export async function getTeamPlayerImpacts(
   teamId: string,
   gameWindow: number = GAME_WINDOW,
   league: string = 'NBA',
+  minGames: number = MIN_GAMES_REQUIRED,
 ): Promise<PlayerImpactMetrics[]> {
   try {
     const recentMatchIds = await db
@@ -521,7 +522,7 @@ export async function getTeamPlayerImpacts(
 
     for (const data of Array.from(playerAggregates.values())) {
       const gamesPlayed = data.games.length;
-      if (gamesPlayed < MIN_GAMES_REQUIRED) continue;
+      if (gamesPlayed < minGames) continue;
 
       const totalPlusMinus = data.games.reduce((s, g) => s + g.plusMinus, 0);
       const totalMinutes = data.games.reduce((s, g) => s + g.minutes, 0);
