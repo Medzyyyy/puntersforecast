@@ -334,6 +334,10 @@ async function getLeagueBiasCorrection(league: string): Promise<{ totalBias: num
   }
 
   try {
+    // Exclude predictions where the predicted scale was clearly wrong
+    // (e.g. early NHL predictions that used NBA-level score defaults).
+    // A prediction is excluded when predicted_total > 5x the actual total,
+    // which catches cross-sport default fallbacks without filtering valid outlier games.
     const result = await db.execute(sql`
       SELECT
         AVG(
@@ -345,6 +349,8 @@ async function getLeagueBiasCorrection(league: string): Promise<{ totalBias: num
         AND actual_home_score IS NOT NULL
         AND actual_away_score IS NOT NULL
         AND league = ${league}
+        AND (actual_home_score + actual_away_score) > 0
+        AND predicted_total <= (actual_home_score + actual_away_score) * 5
     `);
 
     const row = (result.rows as any[])[0];
@@ -362,10 +368,23 @@ async function getLeagueBiasCorrection(league: string): Promise<{ totalBias: num
 
 const LEAGUE_DEFAULTS: Record<string, { avgScore: number; minGames: number }> = {
   NBA: { avgScore: 112, minGames: 3 },
-  EPL: { avgScore: 1.5, minGames: 3 },
-  NFL: { avgScore: 23, minGames: 2 },
-  MLB: { avgScore: 4.5, minGames: 3 },
-  AFL: { avgScore: 85, minGames: 3 },
+  EPL: { avgScore: 1.5,  minGames: 3 },
+  NFL: { avgScore: 23,   minGames: 2 },
+  MLB: { avgScore: 4.5,  minGames: 3 },
+  AFL: { avgScore: 85,   minGames: 3 },
+  NHL: { avgScore: 3.0,  minGames: 3 }, // NHL teams average ~3 goals per game
+  NRL: { avgScore: 22,   minGames: 3 }, // NRL teams average ~22 points per game
+};
+
+// Minimum projected score per team (floor applied after all bias corrections)
+const LEAGUE_MIN_SCORE: Record<string, number> = {
+  NBA: 70,
+  EPL: 0.3,
+  NFL: 7,
+  MLB: 1,
+  AFL: 40,
+  NHL: 0.5,  // minimum half a goal per team
+  NRL: 6,
 };
 
 const HOME_COURT_ADVANTAGE: Record<string, number> = {
@@ -374,6 +393,8 @@ const HOME_COURT_ADVANTAGE: Record<string, number> = {
   NFL: 2.5,
   MLB: 0.3,
   AFL: 4.0, // used as fallback; real value comes from getAFLSpreadHomeAdvantage()
+  NHL: 0.2, // small home ice advantage in goals
+  NRL: 3.0, // typical home ground advantage in rugby league
 };
 
 // ── AFL Venue-Aware Home Advantage (mirrors prediction-engine.ts logic) ──────
@@ -694,6 +715,8 @@ async function getTeamBiasCorrection(
            AND sp.actual_away_score IS NOT NULL
            AND sp.league = ${league}
            AND (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+           AND (sp.actual_home_score + sp.actual_away_score) > 0
+           AND sp.predicted_total <= (sp.actual_home_score + sp.actual_away_score) * 5
            ${venueClause}
          ORDER BY sp.created_at DESC
          LIMIT 30
@@ -1248,14 +1271,19 @@ export async function calculateProjectedScores(
     // Corrects systematic league-wide under/over prediction using our full graded history.
     // Applied BEFORE per-team corrections so per-team corrections handle the residual.
     // Damping factor 0.65 prevents overcorrection while meaningfully shifting predictions.
+    // Cap: correction per team cannot exceed 40% of the raw projected score to prevent
+    // stale bias data (e.g. early wrong-scale predictions) from flipping signs.
     try {
       const leagueBias = await getLeagueBiasCorrection(league);
       if (leagueBias.sampleSize >= 5) {
         // leagueBias.totalBias is avg(predicted - actual): negative = under-predicting
-        const leagueCorrection = leagueBias.totalBias * 0.65; // dampen at 65%
+        const rawLeagueCorrection = leagueBias.totalBias * 0.65; // dampen at 65%
+        // Cap the correction so it can't move each team's score by more than 40%
+        const maxCorrectionPerTeam = ((homeScore + awayScore) / 2) * 0.4;
+        const leagueCorrection = Math.max(-maxCorrectionPerTeam * 2, Math.min(maxCorrectionPerTeam * 2, rawLeagueCorrection));
         homeScore -= leagueCorrection / 2;
         awayScore -= leagueCorrection / 2;
-        console.log(`[LEAGUE-BIAS] ${league} correction: ${(-leagueCorrection).toFixed(1)} pts total (${(-leagueCorrection / 2).toFixed(1)} per team) — league avg bias=${leagueBias.totalBias.toFixed(2)}, n=${leagueBias.sampleSize}`);
+        console.log(`[LEAGUE-BIAS] ${league} correction: ${(-leagueCorrection).toFixed(2)} pts total (${(-leagueCorrection / 2).toFixed(2)} per team) — raw bias=${leagueBias.totalBias.toFixed(2)}, capped=${leagueCorrection !== rawLeagueCorrection}, n=${leagueBias.sampleSize}`);
       }
     } catch { /* non-fatal */ }
 
@@ -1291,6 +1319,12 @@ export async function calculateProjectedScores(
         awayScore -= awaySpreadAdj / 2;
       }
     } catch { /* non-fatal — proceed without bias correction */ }
+
+    // Apply per-league minimum score floor — prevents stale bias data from producing
+    // negative or physically impossible projected scores (e.g. negative NHL goals).
+    const minScore = LEAGUE_MIN_SCORE[league] ?? 0;
+    homeScore = Math.max(homeScore, minScore);
+    awayScore = Math.max(awayScore, minScore);
 
     // Recalculate spread and total after injury + bias adjustments
     // Round to nearest 0.5
@@ -2160,6 +2194,8 @@ export async function computeTeamScoreBias(): Promise<void> {
           AND sp.actual_home_score IS NOT NULL
           AND sp.actual_away_score IS NOT NULL
           AND sp.created_at >= NOW() - INTERVAL '60 days'
+          AND (sp.actual_home_score + sp.actual_away_score) > 0
+          AND sp.predicted_total <= (sp.actual_home_score + sp.actual_away_score) * 5
         GROUP BY m.home_team_id, sp.league
         HAVING COUNT(*) >= 3
       ),
@@ -2185,6 +2221,8 @@ export async function computeTeamScoreBias(): Promise<void> {
           AND sp.actual_home_score IS NOT NULL
           AND sp.actual_away_score IS NOT NULL
           AND sp.created_at >= NOW() - INTERVAL '60 days'
+          AND (sp.actual_home_score + sp.actual_away_score) > 0
+          AND sp.predicted_total <= (sp.actual_home_score + sp.actual_away_score) * 5
         GROUP BY m.away_team_id, sp.league
         HAVING COUNT(*) >= 3
       ),
