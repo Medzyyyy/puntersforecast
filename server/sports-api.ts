@@ -459,172 +459,75 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
 }
 
 /**
- * Canonical NRL team name map.
- * Maps any ESPN displayName variant → the single stored canonical name.
- * Prevents duplicate team rows when ESPN changes casing or drops a city prefix.
- */
-const NRL_TEAM_NAME_CANONICAL: Record<string, string> = {
-  // Brisbane Broncos — ESPN short form: "Broncos"
-  'Brisbane Broncos': 'Brisbane Broncos',
-  'Broncos': 'Brisbane Broncos',
-  // Canberra Raiders — ESPN short form: "Raiders"
-  'Canberra Raiders': 'Canberra Raiders',
-  'Raiders': 'Canberra Raiders',
-  // Canterbury Bulldogs — ESPN uses full or short form
-  'Canterbury-Bankstown Bulldogs': 'Canterbury-Bankstown Bulldogs',
-  'Canterbury Bulldogs': 'Canterbury-Bankstown Bulldogs',
-  'Bulldogs': 'Canterbury-Bankstown Bulldogs',
-  // Cronulla Sharks — ESPN short form: "Sharks"
-  'Cronulla-Sutherland Sharks': 'Cronulla-Sutherland Sharks',
-  'Cronulla Sharks': 'Cronulla-Sutherland Sharks',
-  'Sharks': 'Cronulla-Sutherland Sharks',
-  // Gold Coast Titans — ESPN short form: "Titans"
-  'Gold Coast Titans': 'Gold Coast Titans',
-  'Titans': 'Gold Coast Titans',
-  // Manly Sea Eagles — ESPN short form: "Sea Eagles"
-  'Manly Warringah Sea Eagles': 'Manly Warringah Sea Eagles',
-  'Manly Sea Eagles': 'Manly Warringah Sea Eagles',
-  'Sea Eagles': 'Manly Warringah Sea Eagles',
-  // Melbourne Storm — ESPN short form: "Storm"
-  'Melbourne Storm': 'Melbourne Storm',
-  'Storm': 'Melbourne Storm',
-  // New Zealand Warriors — ESPN short forms
-  'New Zealand Warriors': 'New Zealand Warriors',
-  'Warriors': 'New Zealand Warriors',
-  'NZ Warriors': 'New Zealand Warriors',
-  // Newcastle Knights — ESPN short form: "Knights"
-  'Newcastle Knights': 'Newcastle Knights',
-  'Knights': 'Newcastle Knights',
-  // North Queensland Cowboys — ESPN short form: "Cowboys"
-  'North Queensland Cowboys': 'North Queensland Cowboys',
-  'Cowboys': 'North Queensland Cowboys',
-  'NQ Cowboys': 'North Queensland Cowboys',
-  // Parramatta Eels — ESPN short form: "Eels"
-  'Parramatta Eels': 'Parramatta Eels',
-  'Eels': 'Parramatta Eels',
-  // Penrith Panthers — ESPN short form: "Panthers"
-  'Penrith Panthers': 'Penrith Panthers',
-  'Panthers': 'Penrith Panthers',
-  // South Sydney Rabbitohs — sometimes shortened
-  'South Sydney Rabbitohs': 'South Sydney Rabbitohs',
-  'Rabbitohs': 'South Sydney Rabbitohs',
-  // St. George Illawarra Dragons — both hyphenations exist
-  'St. George Illawarra Dragons': 'St. George Illawarra Dragons',
-  'St George Illawarra Dragons': 'St. George Illawarra Dragons',
-  'Dragons': 'St. George Illawarra Dragons',
-  // Sydney Roosters — ESPN short form: "Roosters"
-  'Sydney Roosters': 'Sydney Roosters',
-  'Roosters': 'Sydney Roosters',
-  // Wests Tigers — ESPN short form: "Tigers"
-  'Wests Tigers': 'Wests Tigers',
-  'Tigers': 'Wests Tigers',
-  // Dolphins (2023 expansion)
-  'Dolphins': 'Dolphins',
-  'Redcliffe Dolphins': 'Dolphins',
-};
-
-function normalizeNRLTeamName(displayName: string): string {
-  return NRL_TEAM_NAME_CANONICAL[displayName] ?? displayName;
-}
-
-/**
- * Sync NRL (National Rugby League) matches from ESPN scoreboard.
- * ESPN rugby-league uses numeric league ID "3" (not the slug "nrl").
- * Supports optional ?dates=YYYYMMDD to filter by specific dates.
+ * Sync NRL (National Rugby League) matches from the official NRL draw API.
+ * Uses nrl.com/draw/data with round-based querying (current round ± offsets).
  * Sport type: RUGBY_LEAGUE
  */
 export async function syncNRLMatches(dates?: string[]): Promise<number> {
-  console.log(`[SYNC] Syncing NRL matches for ${dates ? dates.join(', ') : "today"}...`);
+  console.log(`[SYNC] Syncing NRL matches via official NRL API...`);
 
-  const fetchScoreboard = async (date?: string): Promise<ESPNEvent[]> => {
-    try {
-      const url = date
-        ? `${ESPN_BASE_URL}/rugby-league/3/scoreboard?dates=${date}`
-        : `${ESPN_BASE_URL}/rugby-league/3/scoreboard`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`ESPN API error: ${response.status}`);
-      const data: ESPNScoreboardResponse = await response.json();
-      return data.events || [];
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      console.warn(`[ESPN API] NRL scoreboard unavailable: ${msg}`);
-      return [];
-    }
-  };
+  const {
+    fetchNRLFixturesForWindow,
+    resolveNRLTeamName,
+    NRL_TEAM_ABBREVIATION,
+    mapNRLMatchState,
+    buildNRLExternalId,
+  } = await import('./services/nrl-api');
 
-  const allEvents: ESPNEvent[] = [];
-  if (dates && dates.length > 0) {
-    for (const date of dates) {
-      allEvents.push(...await fetchScoreboard(date));
-    }
-  } else {
-    allEvents.push(...await fetchScoreboard());
-  }
+  const fixtures = await fetchNRLFixturesForWindow(dates);
 
   let synced = 0;
-  for (const event of allEvents) {
+  for (const fixture of fixtures) {
     try {
-      const competition = event.competitions[0];
-      if (!competition) continue;
-
-      const homeCompetitor = competition.competitors.find((c) => c.homeAway === "home");
-      const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
-      if (!homeCompetitor || !awayCompetitor) continue;
-
-      const homeCanonicalName = normalizeNRLTeamName(homeCompetitor.team.displayName);
-      const awayCanonicalName = normalizeNRLTeamName(awayCompetitor.team.displayName);
+      const homeNickName = fixture.homeTeam.nickName;
+      const awayNickName = fixture.awayTeam.nickName;
+      const homeCanonicalName = resolveNRLTeamName(homeNickName);
+      const awayCanonicalName = resolveNRLTeamName(awayNickName);
 
       let homeTeam = await storage.getTeamByNameAndLeague(homeCanonicalName, "NRL");
       if (!homeTeam) {
+        const abbr = NRL_TEAM_ABBREVIATION[homeCanonicalName] ?? homeNickName.slice(0, 3).toUpperCase();
         await storage.createTeam({
           name: homeCanonicalName,
-          shortCode: homeCompetitor.team.abbreviation,
-          abbreviation: homeCompetitor.team.abbreviation,
-          logo: homeCompetitor.team.logo || "",
+          shortCode: abbr,
+          abbreviation: abbr,
+          logo: "",
           league: "NRL",
-          espnTeamId: homeCompetitor.team.id || null,
+          espnTeamId: null,
         });
         homeTeam = await storage.getTeamByNameAndLeague(homeCanonicalName, "NRL");
-      } else if (!homeTeam.espnTeamId && homeCompetitor.team.id) {
-        await storage.updateTeamEspnId(homeTeam.id, homeCompetitor.team.id);
-        homeTeam = { ...homeTeam, espnTeamId: homeCompetitor.team.id };
       }
 
       let awayTeam = await storage.getTeamByNameAndLeague(awayCanonicalName, "NRL");
       if (!awayTeam) {
+        const abbr = NRL_TEAM_ABBREVIATION[awayCanonicalName] ?? awayNickName.slice(0, 3).toUpperCase();
         await storage.createTeam({
           name: awayCanonicalName,
-          shortCode: awayCompetitor.team.abbreviation,
-          abbreviation: awayCompetitor.team.abbreviation,
-          logo: awayCompetitor.team.logo || "",
+          shortCode: abbr,
+          abbreviation: abbr,
+          logo: "",
           league: "NRL",
-          espnTeamId: awayCompetitor.team.id || null,
+          espnTeamId: null,
         });
         awayTeam = await storage.getTeamByNameAndLeague(awayCanonicalName, "NRL");
-      } else if (!awayTeam.espnTeamId && awayCompetitor.team.id) {
-        await storage.updateTeamEspnId(awayTeam.id, awayCompetitor.team.id);
-        awayTeam = { ...awayTeam, espnTeamId: awayCompetitor.team.id };
       }
 
       if (!homeTeam || !awayTeam) continue;
 
-      const existingMatch = await storage.getMatchByExternalId(event.id);
-      const matchStatus = competition.status.type.completed
-        ? "FINAL"
-        : competition.status.type.state === "in"
-        ? "LIVE"
-        : "SCHEDULED";
+      const externalId = buildNRLExternalId(fixture.matchCentreUrl);
+      const existingMatch = await storage.getMatchByExternalId(externalId);
+      const matchStatus = mapNRLMatchState(fixture.matchState);
 
       const matchData: InsertMatch = {
-        externalId: event.id,
+        externalId,
         sport: "RUGBY_LEAGUE",
         league: "NRL",
         homeTeamId: homeTeam.id,
         awayTeamId: awayTeam.id,
-        startTime: new Date(event.date),
+        startTime: new Date(fixture.clock.kickOffTimeLong),
         status: matchStatus,
-        scoreHome: homeCompetitor.score ? parseInt(homeCompetitor.score) : 0,
-        scoreAway: awayCompetitor.score ? parseInt(awayCompetitor.score) : 0,
+        scoreHome: fixture.homeTeam.score ?? 0,
+        scoreAway: fixture.awayTeam.score ?? 0,
       };
 
       if (existingMatch) {
@@ -649,7 +552,7 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
           if (!existingGrading) {
             const prediction = await storage.getPredictionByMatchId(existingMatch.id);
             if (prediction) {
-              console.log(`[SYNC] NRL match needs grading: ${awayCompetitor.team.abbreviation} @ ${homeCompetitor.team.abbreviation}`);
+              console.log(`[SYNC] NRL match needs grading: ${awayNickName} @ ${homeNickName}`);
               await autoGradeMatch(existingMatch.id);
             }
           }
@@ -659,7 +562,7 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
       }
       synced++;
     } catch (error) {
-      console.error(`[SYNC] Error syncing NRL match ${event.id}:`, error);
+      console.error(`[SYNC] Error syncing NRL fixture:`, error);
     }
   }
 
@@ -1244,10 +1147,40 @@ export async function updateLiveScores(): Promise<void> {
             }
             continue; // Already handled above
           }
-          case "NRL":
-            // NRL uses numeric league ID "3" (not the slug "nrl")
-            url = `${ESPN_BASE_URL}/rugby-league/3/summary?event=${match.externalId}`;
-            break;
+          case "NRL": {
+            // NRL uses the official NRL draw API for live scores
+            try {
+              const { fetchNRLMatchScore, mapNRLMatchState } = await import('./services/nrl-api');
+              const fixture = await fetchNRLMatchScore(match.externalId!);
+              if (!fixture) continue;
+
+              const nrlStatus = mapNRLMatchState(fixture.matchState);
+              const nrlHomeScore = fixture.homeTeam.score ?? 0;
+              const nrlAwayScore = fixture.awayTeam.score ?? 0;
+              const oldStatus = match.status;
+              const oldScoreHome = match.scoreHome;
+              const oldScoreAway = match.scoreAway;
+
+              await storage.updateMatch(match.id, {
+                status: nrlStatus,
+                scoreHome: nrlHomeScore,
+                scoreAway: nrlAwayScore,
+              });
+
+              if (oldScoreHome !== nrlHomeScore || oldScoreAway !== nrlAwayScore || oldStatus !== nrlStatus) {
+                console.log(`[SYNC] NRL updated: ${match.id} - ${nrlAwayScore}-${nrlHomeScore} (${nrlStatus}${oldStatus !== nrlStatus ? ` was ${oldStatus}` : ''})`);
+                broadcastScoreUpdate(match.id);
+              }
+
+              if (oldStatus !== 'FINAL' && nrlStatus === 'FINAL') {
+                console.log(`[SYNC] NRL match completed: ${match.id} - Triggering auto-grade`);
+                await autoGradeMatch(match.id);
+              }
+            } catch (nrlErr) {
+              console.error(`[SYNC] NRL score fetch error for ${match.id}:`, nrlErr);
+            }
+            continue; // Already handled above
+          }
           default:
             continue;
         }

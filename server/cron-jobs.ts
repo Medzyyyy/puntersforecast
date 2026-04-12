@@ -306,13 +306,12 @@ async function updatePlayByPlay() {
 }
 
 // ESPN summary URL per league (used for score backfill of FINAL 0-0 matches)
-// NHL is handled separately via the official NHL gamecenter boxscore API
+// NHL and NRL are handled separately via their respective official APIs
 const ESPN_SUMMARY_URL_MAP: Record<string, string> = {
   NBA: 'basketball/nba',
   MLB: 'baseball/mlb',
   NFL: 'football/nfl',
   EPL: 'soccer/eng.1',
-  NRL: 'rugby-league/3',
 };
 const ESPN_SUMMARY_BASE = 'https://site.api.espn.com/apis/site/v2/sports';
 
@@ -322,7 +321,7 @@ async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof sto
   const zeroScoreMatches = finalMatches.filter(
     m => (m.scoreHome ?? 0) === 0 && (m.scoreAway ?? 0) === 0
       && m.externalId
-      && (m.league in ESPN_SUMMARY_URL_MAP || m.league === 'NHL')
+      && (m.league in ESPN_SUMMARY_URL_MAP || m.league === 'NHL' || m.league === 'NRL')
       && new Date(m.startTime).getTime() >= cutoff
   );
 
@@ -336,6 +335,19 @@ async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof sto
         if (!boxscore) continue;
         const homeScore = boxscore.homeTeam.score;
         const awayScore = boxscore.awayTeam.score;
+        if (homeScore === 0 && awayScore === 0) continue;
+        await storage.updateMatch(match.id, { scoreHome: homeScore, scoreAway: awayScore });
+        backfilled++;
+        continue;
+      }
+
+      // NRL uses the official NRL draw API
+      if (match.league === 'NRL') {
+        const { fetchNRLMatchScore } = await import('./services/nrl-api');
+        const fixture = await fetchNRLMatchScore(match.externalId!);
+        if (!fixture) continue;
+        const homeScore = fixture.homeTeam.score ?? 0;
+        const awayScore = fixture.awayTeam.score ?? 0;
         if (homeScore === 0 && awayScore === 0) continue;
         await storage.updateMatch(match.id, { scoreHome: homeScore, scoreAway: awayScore });
         backfilled++;
