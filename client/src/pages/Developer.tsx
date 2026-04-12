@@ -998,8 +998,8 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
         Pay only for the sports you need. All paid plans include the full Pro feature set.
       </p>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Free card */}
+      {/* Free card */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
         <Card>
           <CardHeader className="pb-3">
             <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Free</p>
@@ -1016,8 +1016,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
                 "Teams, schedules & live scores",
                 "Player boxscores — all 7 sports",
                 "Score projections (spread, O/U, win prob)",
-                "Team betting patterns",
-                "Historical results",
+                "Team betting patterns & historical results",
                 "20 req / hour",
               ].map(f => (
                 <li key={f} className="flex items-start gap-2">
@@ -1032,15 +1031,15 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
           </CardContent>
         </Card>
 
-        {/* Starter reference card */}
-        <Card className="opacity-90">
+        {/* Pro features summary */}
+        <Card>
           <CardHeader className="pb-3">
-            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Starter</p>
-            <p className="font-mono text-3xl font-bold" data-testid="text-starter-price">$19</p>
-            <p className="text-xs text-muted-foreground">/ month · 1 sport</p>
+            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Pro — all tiers</p>
+            <p className="font-mono text-3xl font-bold">$19–$59</p>
+            <p className="text-xs text-muted-foreground">/ month · price by sports selected</p>
           </CardHeader>
-          <CardContent className="space-y-1.5">
-            <ul className="space-y-1.5 text-xs">
+          <CardContent>
+            <ul className="space-y-1.5 text-xs mb-4">
               {PRO_FEATURES.map(f => (
                 <li key={f} className="flex items-start gap-2">
                   <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
@@ -1048,48 +1047,22 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
                 </li>
               ))}
             </ul>
-          </CardContent>
-        </Card>
-
-        {/* Growth reference card */}
-        <Card className="opacity-90">
-          <CardHeader className="pb-3">
-            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Growth</p>
-            <p className="font-mono text-3xl font-bold" data-testid="text-growth-price">$39</p>
-            <p className="text-xs text-muted-foreground">/ month · up to 3 sports</p>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            <ul className="space-y-1.5 text-xs">
-              {PRO_FEATURES.map(f => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
-                  <span className="text-muted-foreground">{f}</span>
-                </li>
+            <div className="border-t pt-3 grid grid-cols-3 gap-2 text-center">
+              {[
+                { label: "Starter", price: "$19", scope: "1 sport", testId: "text-starter-price" },
+                { label: "Growth", price: "$39", scope: "2–3 sports", testId: "text-growth-price" },
+                { label: "Pro", price: "$59", scope: "4–7 sports", testId: "text-pro-price" },
+              ].map(t => (
+                <div key={t.label} className="bg-muted/40 rounded-md p-2">
+                  <p className="font-mono text-[10px] text-muted-foreground uppercase tracking-wide mb-0.5">{t.label}</p>
+                  <p className="font-mono font-bold text-sm" data-testid={t.testId}>{t.price}</p>
+                  <p className="text-[10px] text-muted-foreground">{t.scope}</p>
+                </div>
               ))}
-            </ul>
+            </div>
           </CardContent>
         </Card>
       </div>
-
-      {/* Pro full-width reference card */}
-      <Card className="mt-4 opacity-90">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Pro</p>
-              <p className="font-mono text-3xl font-bold" data-testid="text-pro-price">$59</p>
-              <p className="text-xs text-muted-foreground">/ month · all 7 active sports</p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {SPORT_OPTIONS.map(s => (
-                <Badge key={s.slug} variant="outline" className={`font-mono text-[9px] uppercase ${s.color}`}>
-                  {s.label}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        </CardHeader>
-      </Card>
 
       {/* Interactive picker + dynamic upgrade CTA */}
       <div className="mt-6 p-4 border border-border rounded-md bg-muted/20 space-y-4">
@@ -1182,26 +1155,18 @@ export default function Developer() {
             Two product lines in one integration — the <strong className="text-foreground">Data API</strong> for raw teams, schedules, live scores, player stats and injuries, plus the <strong className="text-foreground">Signals API</strong> for validated patterns, value-bet edges and AI-generated picks across all 7 sports.
           </p>
 
-          {/* Who is this for + what it provides */}
-          <div className="bg-muted/40 border border-border rounded-md p-5 mb-8 max-w-2xl space-y-3">
-            <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold">WHO IS THIS FOR</p>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              The PuntersForecast API is built for <span className="text-foreground font-medium">developers, quants, and betting data platforms</span> who want to plug pre-built predictive intelligence directly into their own apps, models, or dashboards — without running their own sports models.
-            </p>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              It is ideal for <span className="text-foreground font-medium">sports betting apps</span> that want validated team and player patterns, <span className="text-foreground font-medium">trading bots</span> that need pattern-driven projected lines, and <span className="text-foreground font-medium">research tools</span> tracking historical prediction accuracy across leagues.
-            </p>
-            <div className="border-t border-border pt-3">
-              <p className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold mb-2">WHAT THE API PROVIDES</p>
-              <ul className="text-sm text-muted-foreground space-y-1">
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Pattern-driven score projections — projected home &amp; away scores, predicted spread, and O/U line generated from validated team scoring patterns</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Team betting patterns — ATS records, rest-day splits, opponent-strength splits, and last-10 scoring trends validated against real results</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Trading signals (Pro) — one call per game with pick, confidence, edge %, Kelly fraction, signal strength, ATS trend, and timing data for bots</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Player prop intelligence (Pro) — validated OVER/UNDER projections per player, per game, with confidence and recent-form context</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Value-bet edges (Pro) — POST your bookmaker's decimal odds; we return edge %, Kelly fraction, and line movement detection</li>
-                <li className="flex gap-2"><span className="text-foreground shrink-0">·</span> Historical accuracy — back-test and calibrate against our full graded prediction record</li>
-              </ul>
-            </div>
+          {/* Built for + capabilities */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 max-w-2xl">
+            {[
+              { who: "Betting Apps", what: "Validated patterns, injury data, and live signals without running your own models." },
+              { who: "Trading Bots", what: "Pick, edge %, Kelly fraction, and timing in one call — built for automated systems." },
+              { who: "Research Tools", what: "Full graded history, ATS records, and Brier scores for back-testing and calibration." },
+            ].map(card => (
+              <div key={card.who} className="border border-border rounded-md p-4 bg-muted/30">
+                <p className="font-mono text-xs font-semibold text-foreground mb-1">{card.who}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">{card.what}</p>
+              </div>
+            ))}
           </div>
           <div className="flex flex-wrap gap-3 mb-10">
             <Button
@@ -1221,15 +1186,14 @@ export default function Developer() {
           </div>
           <div className="flex flex-wrap gap-3">
             <div className="flex items-center gap-2 bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono">
-              <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
-              NBA Live
-            </div>
-            <div className="flex items-center gap-2 bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono">
-              <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
-              7 Active Sports
+              <span className="h-2 w-2 rounded-full bg-green-500 shrink-0 animate-pulse" />
+              7 Sports · All Live
             </div>
             <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
               REST · JSON
+            </div>
+            <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
+              Free + Pro
             </div>
           </div>
         </div>
@@ -1547,49 +1511,31 @@ export default function Developer() {
           </div>
         </section>
 
-        {/* Value Bets Explainer */}
-        <section className="border-y py-8">
-          <h2 className="font-mono text-xl font-semibold mb-6">How Value Bets Work</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div>
-              <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">
-                Formula
-              </p>
-              <div className="space-y-2 font-mono text-sm">
-                <p className="text-foreground">
-                  edge = model_probability − implied_probability
-                </p>
-                <p className="text-muted-foreground">
-                  implied_probability = 1 / decimal_odds{" "}
-                  <span className="text-xs">(after vig removal)</span>
-                </p>
-              </div>
-              <div className="mt-4 space-y-1.5 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md">HIGH</span>
-                  <span className="text-muted-foreground">&gt;7% edge</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md">MEDIUM</span>
-                  <span className="text-muted-foreground">4–7% edge</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs bg-muted px-2 py-0.5 rounded-md">LOW</span>
-                  <span className="text-muted-foreground">&lt;4% edge</span>
-                </div>
-              </div>
+        {/* Value Bets Explainer — compact callout */}
+        <div className="border border-border rounded-md p-4 bg-muted/20 -mt-8">
+          <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">How edge is calculated</p>
+          <div className="flex flex-wrap gap-6 items-start">
+            <div className="space-y-1 font-mono text-sm">
+              <p className="text-foreground">edge = model_prob − implied_prob</p>
+              <p className="text-muted-foreground text-xs">implied_prob = 1 / decimal_odds (after vig)</p>
             </div>
-            <div>
-              <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">
-                Example
-              </p>
-              <CodeBlock
-                code={`Model says:   61.4% Lakers win\nMarket says:  53.5% (odds 1.87 after vig)\nEdge:        +7.9% → HIGH confidence`}
-                language="bash"
-              />
+            <div className="flex gap-2 flex-wrap text-xs">
+              {[
+                { label: "HIGH", range: ">7%" },
+                { label: "MEDIUM", range: "4–7%" },
+                { label: "LOW", range: "<4%" },
+              ].map(c => (
+                <div key={c.label} className="flex items-center gap-1.5 bg-muted rounded-md px-2 py-1">
+                  <span className="font-mono font-semibold text-foreground">{c.label}</span>
+                  <span className="text-muted-foreground">{c.range}</span>
+                </div>
+              ))}
+            </div>
+            <div className="text-xs font-mono text-muted-foreground">
+              <span className="text-foreground">e.g.</span> Model 61.4% · Market 53.5% → <span className="text-foreground">+7.9% HIGH</span>
             </div>
           </div>
-        </section>
+        </div>
 
         {/* Trading Bot */}
         <section id="trading-bot" data-testid="section-trading-bot" className="border-y py-8">
@@ -1597,15 +1543,15 @@ export default function Developer() {
           <p className="text-sm text-muted-foreground mb-6 max-w-2xl">
             The <span className="font-mono text-foreground">/signals</span> endpoint consolidates every piece of intelligence into one response per game — pick, edge, Kelly stake size, ATS trend, and timing. Built for bots that poll on a schedule and act without human review.
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div className="border border-border rounded-md divide-y divide-border mb-6">
             {[
-              { label: "signal_strength", desc: "0–100 composite score (spread confidence + model prob + ATS win rate). Filter above 70 for high-conviction picks." },
-              { label: "kelly_fraction", desc: "Pre-calculated Kelly stake input. Multiply by your bankroll to get a suggested stake size. Capped at 0.25 (25%)." },
-              { label: "minutes_to_start", desc: "Time to game start in minutes. Use to skip games that start in under 5 min or to prioritise early markets." },
+              { label: "signal_strength", desc: "0–100 composite. Filter ≥ 70 for high-conviction picks." },
+              { label: "kelly_fraction", desc: "Multiply by bankroll → suggested stake. Capped at 25%." },
+              { label: "minutes_to_start", desc: "Skip < 5 min or prioritise early markets." },
             ].map(f => (
-              <div key={f.label} className="bg-muted/40 rounded-md p-4">
-                <p className="font-mono text-sm font-semibold mb-1">{f.label}</p>
-                <p className="text-sm text-muted-foreground">{f.desc}</p>
+              <div key={f.label} className="flex items-baseline gap-3 px-4 py-2.5">
+                <span className="font-mono text-xs text-foreground shrink-0">{f.label}</span>
+                <span className="text-xs text-muted-foreground">{f.desc}</span>
               </div>
             ))}
           </div>
