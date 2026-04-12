@@ -41,8 +41,8 @@ const STATUS_RESPONSE = `{
     }
   ],
   "tiers": {
-    "free": { "data": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"] },
-    "pro": { "data": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"] }
+    "free": { "endpoints": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"] },
+    "pro": { "endpoints": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"] }
   },
   "timestamp": "2026-04-10T18:00:00Z"
 }`;

@@ -43,11 +43,11 @@ router.get('/status', (_req: Request, res: Response) => {
     tiers: {
       free: {
         requests_per_hour: 20,
-        data: ['teams', 'schedule', 'live-scores', 'player-stats', 'probabilities', 'patterns', 'historical'],
+        endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'probabilities', 'patterns', 'historical'],
       },
       pro: {
         requests_per_hour: 500,
-        data: ['teams', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'value-bets', 'player-props', 'signals'],
+        endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'value-bets', 'player-props', 'signals'],
       },
     },
     timestamp: new Date().toISOString(),

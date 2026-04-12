@@ -598,6 +598,8 @@ router.get('/:sport/player-stats', apiKeyMiddleware, async (req: SportRequest, r
       .where(
         and(
           inArray(playerGameStats.teamId, leagueTeamIds),
+          // Only return data from completed matches to enforce strict contract
+          inArray(matches.status, ['FINAL', 'completed', 'STATUS_FINAL']),
           teamIdParam ? eq(playerGameStats.teamId, teamIdParam) : undefined,
           matchIdParam ? eq(playerGameStats.matchId, matchIdParam) : undefined,
           dateStart ? gte(matches.startTime, dateStart) : undefined,
