@@ -45,6 +45,9 @@ const PROBS_RESPONSE = `[
     "away_team": "Golden State Warriors",
     "home_team_prob": 0.614,
     "away_team_prob": 0.386,
+    "raw_home_prob": 0.614,
+    "raw_away_prob": 0.386,
+    "raw_draw_prob": null,
     "projected_home_score": 114.2,
     "projected_away_score": 108.7,
     "predicted_spread": -5.5,
@@ -626,7 +629,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/probabilities"
-              description="Pattern-driven score projections and win probabilities for today's games. Includes projected home/away scores, predicted spread, O/U line, confidence level, and key factors."
+              description="Pattern-driven score projections and win probabilities for today's games. Includes projected home/away scores, predicted spread, O/U line, confidence level, raw model win probabilities (raw_home_prob, raw_away_prob, raw_draw_prob), and key factors."
               tier="FREE + PRO"
               requestCode={PROBS_REQUEST}
               responseCode={PROBS_RESPONSE}
