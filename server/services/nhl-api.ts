@@ -121,12 +121,16 @@ async function fetchNHLJson(url: string): Promise<any | null> {
 
 /**
  * Fetch NHL games for a single calendar date (YYYY-MM-DD).
+ * The API returns a `gameWeek` array spanning several days; we filter to only
+ * the requested date to avoid over-syncing games from adjacent days.
  */
 export async function fetchNHLScheduleForDate(date: string): Promise<NHLScheduleGame[]> {
   const data = await fetchNHLJson(`${NHL_SCHEDULE_BASE}/${date}`);
   if (!data?.gameWeek) return [];
   const days: NHLScheduleDay[] = data.gameWeek;
-  return days.flatMap(d => d.games ?? []);
+  // Filter to exactly the requested date — the API may include surrounding days
+  const exactDay = days.find(d => d.date === date);
+  return exactDay?.games ?? [];
 }
 
 /**
