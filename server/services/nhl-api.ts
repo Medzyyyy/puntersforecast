@@ -1,0 +1,340 @@
+/**
+ * NHL Official API integration using api-web.nhle.com and api.nhle.com
+ * Replaces ESPN-based NHL data for match sync, team stats, and live scores.
+ *
+ * Endpoints used:
+ *   - Schedule:   https://api-web.nhle.com/v1/schedule/{date}  (YYYY-MM-DD)
+ *   - Boxscore:   https://api-web.nhle.com/v1/gamecenter/{gameId}/boxscore
+ *   - Team Stats: https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId=20242025
+ *
+ * Game states: FUT → SCHEDULED, LIVE → LIVE, OFF/FINAL → FINAL
+ * GameId format: YYYYTTGGGG (no external separator needed)
+ */
+
+import memoizee from "memoizee";
+
+const NHL_SCHEDULE_BASE = "https://api-web.nhle.com/v1/schedule";
+const NHL_GAMECENTER_BASE = "https://api-web.nhle.com/v1/gamecenter";
+const NHL_STATS_BASE = "https://api.nhle.com/stats/rest/en/team";
+
+// ── Team name mappings ─────────────────────────────────────────────────────
+// Maps NHL API triCode abbreviations → canonical full team names
+// These must match names already stored in the DB from ESPN sync
+export const NHL_ABBR_TO_NAME: Record<string, string> = {
+  ANA: 'Anaheim Ducks',
+  BOS: 'Boston Bruins',
+  BUF: 'Buffalo Sabres',
+  CGY: 'Calgary Flames',
+  CAR: 'Carolina Hurricanes',
+  CHI: 'Chicago Blackhawks',
+  COL: 'Colorado Avalanche',
+  CBJ: 'Columbus Blue Jackets',
+  DAL: 'Dallas Stars',
+  DET: 'Detroit Red Wings',
+  EDM: 'Edmonton Oilers',
+  FLA: 'Florida Panthers',
+  LAK: 'Los Angeles Kings',
+  MIN: 'Minnesota Wild',
+  MTL: 'Montreal Canadiens',
+  NSH: 'Nashville Predators',
+  NJD: 'New Jersey Devils',
+  NYI: 'New York Islanders',
+  NYR: 'New York Rangers',
+  OTT: 'Ottawa Senators',
+  PHI: 'Philadelphia Flyers',
+  PIT: 'Pittsburgh Penguins',
+  SJS: 'San Jose Sharks',
+  SEA: 'Seattle Kraken',
+  STL: 'St. Louis Blues',
+  TBL: 'Tampa Bay Lightning',
+  TOR: 'Toronto Maple Leafs',
+  UTA: 'Utah Hockey Club',
+  VAN: 'Vancouver Canucks',
+  VGK: 'Vegas Golden Knights',
+  WSH: 'Washington Capitals',
+  WPG: 'Winnipeg Jets',
+};
+
+// Default NHL logo base (svg format from nhle)
+const NHL_LOGO_BASE = "https://assets.nhle.com/logos/nhl/svg";
+
+export function getNHLLogoUrl(abbr: string): string {
+  return `${NHL_LOGO_BASE}/${abbr}_light.svg`;
+}
+
+// ── Game state mapping ─────────────────────────────────────────────────────
+
+export type NHLGameState = 'FUT' | 'PRE' | 'LIVE' | 'CRIT' | 'OFF' | 'FINAL' | string;
+
+export function mapNHLGameState(gameState: NHLGameState): 'SCHEDULED' | 'LIVE' | 'FINAL' {
+  switch (gameState) {
+    case 'LIVE':
+    case 'CRIT': // "critical" state — final minutes, still live
+      return 'LIVE';
+    case 'OFF':
+    case 'FINAL':
+      return 'FINAL';
+    default:
+      return 'SCHEDULED'; // FUT, PRE, or any unknown
+  }
+}
+
+// ── Schedule response types ────────────────────────────────────────────────
+
+export interface NHLScheduleGame {
+  id: number;                      // gameId (e.g. 2024020001)
+  gameDate: string;                // "2024-10-09"
+  startTimeUTC: string;            // ISO 8601
+  gameState: NHLGameState;
+  homeTeam: { abbrev: string; score?: number };
+  awayTeam: { abbrev: string; score?: number };
+  venue?: { default?: string };
+}
+
+interface NHLScheduleDay {
+  date: string;
+  games: NHLScheduleGame[];
+}
+
+interface NHLScheduleResponse {
+  gameWeek?: NHLScheduleDay[];   // future schedule endpoint
+  gameDate?: string;             // current schedule endpoint uses gameWeek array
+}
+
+// ── Fetch helpers ──────────────────────────────────────────────────────────
+
+async function fetchNHLJson(url: string): Promise<any | null> {
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+// ── Schedule fetching ──────────────────────────────────────────────────────
+
+/**
+ * Fetch NHL games for a single calendar date (YYYY-MM-DD).
+ */
+export async function fetchNHLScheduleForDate(date: string): Promise<NHLScheduleGame[]> {
+  const data = await fetchNHLJson(`${NHL_SCHEDULE_BASE}/${date}`);
+  if (!data?.gameWeek) return [];
+  const days: NHLScheduleDay[] = data.gameWeek;
+  return days.flatMap(d => d.games ?? []);
+}
+
+/**
+ * Fetch NHL games for an array of dates (YYYYMMDD format, as used by other sync functions).
+ * Converts YYYYMMDD → YYYY-MM-DD for the NHL API.
+ */
+export async function fetchNHLGamesForDates(dates: string[]): Promise<NHLScheduleGame[]> {
+  const allGames: NHLScheduleGame[] = [];
+  const seen = new Set<number>();
+
+  for (const rawDate of dates) {
+    // Accept both YYYYMMDD (8 digits) and YYYY-MM-DD (10 chars)
+    const apiDate = rawDate.length === 8
+      ? `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`
+      : rawDate;
+
+    const games = await fetchNHLScheduleForDate(apiDate);
+    for (const g of games) {
+      if (!seen.has(g.id)) {
+        seen.add(g.id);
+        allGames.push(g);
+      }
+    }
+  }
+
+  return allGames;
+}
+
+// ── Boxscore (live score) fetching ─────────────────────────────────────────
+
+export interface NHLBoxscore {
+  gameId: number;
+  gameState: NHLGameState;
+  homeTeam: { abbrev: string; score: number };
+  awayTeam: { abbrev: string; score: number };
+  clock?: { timeRemaining: string; inIntermission: boolean };
+  periodDescriptor?: { number: number; periodType: string };
+}
+
+export async function fetchNHLBoxscore(gameId: string | number): Promise<NHLBoxscore | null> {
+  const data = await fetchNHLJson(`${NHL_GAMECENTER_BASE}/${gameId}/boxscore`);
+  if (!data) return null;
+
+  return {
+    gameId: data.id ?? Number(gameId),
+    gameState: data.gameState ?? 'FUT',
+    homeTeam: {
+      abbrev: data.homeTeam?.abbrev ?? '',
+      score: data.homeTeam?.score ?? 0,
+    },
+    awayTeam: {
+      abbrev: data.awayTeam?.abbrev ?? '',
+      score: data.awayTeam?.score ?? 0,
+    },
+    clock: data.clock,
+    periodDescriptor: data.periodDescriptor,
+  };
+}
+
+// ── Team Stats (NHLe Stats REST API) ──────────────────────────────────────
+
+export interface NHLTeamStats {
+  teamName: string;
+  triCode: string;
+  gamesPlayed: number;
+  wins: number;
+  losses: number;
+  otLosses: number;
+  points: number;
+  goalsForPerGame: number;
+  goalsAgainstPerGame: number;
+  powerPlayPct: number;
+  penaltyKillPct: number;
+  shotsForPerGame: number;
+  savePercent: number;
+}
+
+interface NHLStatsRow {
+  teamFullName: string;
+  teamId: number;
+  gamesPlayed: number;
+  wins: number;
+  losses: number;
+  otLosses: number;
+  points: number;
+  goalsForPerGame: number;
+  goalsAgainstPerGame: number;
+  powerPlayPct: number;
+  penaltyKillPct: number;
+  shotsForPerGame: number;
+  shotsAgainstPerGame: number;
+}
+
+let cachedNHLSeasonId: string | null = null;
+
+/**
+ * Get current NHL season ID (e.g. "20242025") from the season endpoint.
+ * Falls back to a computed value if the API fails.
+ */
+async function getCurrentNHLSeasonId(): Promise<string> {
+  if (cachedNHLSeasonId) return cachedNHLSeasonId;
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  // NHL season starts in October; before October use previous season
+  const seasonStart = month >= 10 ? year : year - 1;
+  const computed = `${seasonStart}${seasonStart + 1}`;
+
+  try {
+    const data = await fetchNHLJson('https://api-web.nhle.com/v1/season');
+    if (Array.isArray(data) && data.length > 0) {
+      const latest = data[data.length - 1];
+      if (latest && typeof latest === 'number') {
+        cachedNHLSeasonId = String(latest);
+        return cachedNHLSeasonId;
+      }
+    }
+  } catch {
+    // fall through
+  }
+
+  cachedNHLSeasonId = computed;
+  return cachedNHLSeasonId;
+}
+
+// NHL team name → abbreviation reverse map (built from NHL_ABBR_TO_NAME)
+const NHL_NAME_TO_ABBR: Record<string, string> = {};
+for (const [abbr, name] of Object.entries(NHL_ABBR_TO_NAME)) {
+  NHL_NAME_TO_ABBR[name] = abbr;
+}
+
+/**
+ * Fetch NHL team stats for the current season from the official stats REST API.
+ * Returns a map of teamFullName → NHLTeamStats.
+ * Save% is computed from shotsAgainstPerGame and goalsAgainstPerGame.
+ */
+async function fetchAllNHLTeamStatsUncached(): Promise<Map<string, NHLTeamStats>> {
+  const seasonId = await getCurrentNHLSeasonId();
+  const url = `${NHL_STATS_BASE}/summary?cayenneExp=seasonId%3D${seasonId}&sort=points&dir=DESC&start=0&limit=40`;
+  const data = await fetchNHLJson(url);
+
+  const result = new Map<string, NHLTeamStats>();
+  if (!data?.data) return result;
+
+  for (const row of (data.data as NHLStatsRow[])) {
+    const fullName: string = row.teamFullName?.trim();
+    if (!fullName) continue;
+
+    // Look up triCode from our reverse map; fallback to empty string
+    const abbr = NHL_NAME_TO_ABBR[fullName] ?? '';
+
+    // Compute save% from shots against and goals against
+    // SV% = 1 − (GA/G ÷ SA/G), expressed as a percentage (e.g. 91.2)
+    const shotsAgainstPerGame = row.shotsAgainstPerGame ?? 0;
+    const goalsAgainstPerGame = row.goalsAgainstPerGame ?? 0;
+    const savePercent = shotsAgainstPerGame > 0
+      ? Math.round((1 - goalsAgainstPerGame / shotsAgainstPerGame) * 1000) / 10
+      : 0;
+
+    // PP% and PK% from the API come as fractions (e.g. 0.239) — convert to percentage
+    const powerPlayPct = Math.round((row.powerPlayPct ?? 0) * 1000) / 10;
+    const penaltyKillPct = Math.round((row.penaltyKillPct ?? 0) * 1000) / 10;
+
+    result.set(fullName, {
+      teamName: fullName,
+      triCode: abbr,
+      gamesPlayed: row.gamesPlayed ?? 0,
+      wins: row.wins ?? 0,
+      losses: row.losses ?? 0,
+      otLosses: row.otLosses ?? 0,
+      points: row.points ?? 0,
+      goalsForPerGame: Math.round((row.goalsForPerGame ?? 0) * 100) / 100,
+      goalsAgainstPerGame: Math.round(goalsAgainstPerGame * 100) / 100,
+      powerPlayPct,
+      penaltyKillPct,
+      shotsForPerGame: Math.round((row.shotsForPerGame ?? 0) * 10) / 10,
+      savePercent,
+    });
+  }
+
+  return result;
+}
+
+// Cache team stats for 6 hours — stats are only updated daily during the season
+export const fetchAllNHLTeamStats = memoizee(fetchAllNHLTeamStatsUncached, {
+  maxAge: 6 * 60 * 60 * 1000,
+  promise: true,
+});
+
+/**
+ * Get NHL team stats for a single team by full name or abbreviation.
+ * Map is keyed by teamFullName (e.g. "Toronto Maple Leafs").
+ */
+export async function getNHLTeamStats(teamName: string): Promise<NHLTeamStats | null> {
+  const statsMap = await fetchAllNHLTeamStats();
+
+  // Direct lookup by full name (primary key of the map)
+  if (statsMap.has(teamName)) return statsMap.get(teamName)!;
+
+  // Normalise "St." differences (e.g. "St. Louis Blues" vs "St Louis Blues")
+  const normalised = teamName.replace(/\./g, '').toLowerCase();
+  for (const [key, stats] of statsMap) {
+    if (key.replace(/\./g, '').toLowerCase() === normalised) return stats;
+  }
+
+  // If caller passed an abbreviation (e.g. "TOR"), resolve via NHL_ABBR_TO_NAME first
+  const resolvedName = NHL_ABBR_TO_NAME[teamName];
+  if (resolvedName) return statsMap.get(resolvedName) ?? null;
+
+  return null;
+}

@@ -1771,7 +1771,7 @@ ${awayRanking ? `${awayTeam.name}: Rank #${awayRanking.rank} | Net Strength: ${a
 
   const advancedSection = (homeAdvanced || awayAdvanced) ? `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🏒 NHL SEASON STATISTICS (ESPN):
+🏒 NHL SEASON STATISTICS (Official NHL API):
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${homeAdvanced ? `${homeTeam.name} (HOME):
   • Record: ${homeAdvanced.wins}-${homeAdvanced.losses}-${homeAdvanced.otLosses} (${homeAdvanced.points} pts)

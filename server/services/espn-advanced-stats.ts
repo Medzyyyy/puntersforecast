@@ -285,43 +285,31 @@ export const getNFLAdvancedStats = memoizee(getNFLAdvancedStatsUncached, {
 });
 
 async function getNHLAdvancedStatsUncached(teamName: string): Promise<NHLAdvancedStats | null> {
-  const espnId = NHL_TEAM_ESPN_ID[teamName];
-  if (!espnId) return null;
+  // Use the official NHL Stats REST API instead of ESPN
+  const { getNHLTeamStats } = await import('./nhl-api');
+  const stats = await getNHLTeamStats(teamName);
+  if (!stats) return null;
 
-  const data = await fetchJSON(`${NHL_BASE}/teams/${espnId}/statistics`);
-  if (!data?.results?.stats?.categories) return null;
-  const cats = data.results.stats.categories;
-
-  const goalsPerGame = getStatValue(cats, 'goalsPerGame') ?? getStatValue(cats, 'avgGoals') ?? 0;
-  const goalsAgainstPerGame = getStatValue(cats, 'goalsAgainstPerGame') ?? getStatValue(cats, 'avgGoalsAgainst') ?? 0;
-  const powerPlayPct = getStatValue(cats, 'powerPlayPct') ?? getStatValue(cats, 'powerPlayPercentage') ?? 0;
-  const penaltyKillPct = getStatValue(cats, 'penaltyKillPct') ?? getStatValue(cats, 'penaltyKillPercentage') ?? 0;
-  const shotsPerGame = getStatValue(cats, 'shotsPerGame') ?? getStatValue(cats, 'avgShots') ?? 0;
-  const savePercent = getStatValue(cats, 'savePct') ?? getStatValue(cats, 'savePercentage') ?? 0;
-  const wins = getStatValue(cats, 'wins') ?? 0;
-  const losses = getStatValue(cats, 'losses') ?? 0;
-  const otLosses = getStatValue(cats, 'otLosses') ?? getStatValue(cats, 'overtimeLosses') ?? 0;
-  const points = getStatValue(cats, 'points') ?? (wins * 2 + otLosses);
-
-  if (goalsPerGame === 0 && powerPlayPct === 0 && shotsPerGame === 0) return null;
+  // Validate we got meaningful data
+  if (stats.goalsForPerGame === 0 && stats.powerPlayPct === 0 && stats.shotsForPerGame === 0) return null;
 
   return {
     teamName,
-    goalsPerGame: Math.round(goalsPerGame * 100) / 100,
-    goalsAgainstPerGame: Math.round(goalsAgainstPerGame * 100) / 100,
-    powerPlayPct: Math.round(powerPlayPct * 10) / 10,
-    penaltyKillPct: Math.round(penaltyKillPct * 10) / 10,
-    shotsPerGame: Math.round(shotsPerGame * 10) / 10,
-    savePercent: Math.round(savePercent * 1000) / 10,
-    wins: Math.round(wins),
-    losses: Math.round(losses),
-    otLosses: Math.round(otLosses),
-    points: Math.round(points),
+    goalsPerGame: stats.goalsForPerGame,
+    goalsAgainstPerGame: stats.goalsAgainstPerGame,
+    powerPlayPct: stats.powerPlayPct,
+    penaltyKillPct: stats.penaltyKillPct,
+    shotsPerGame: stats.shotsForPerGame,
+    savePercent: stats.savePercent,
+    wins: stats.wins,
+    losses: stats.losses,
+    otLosses: stats.otLosses,
+    points: stats.points,
   };
 }
 
 export const getNHLAdvancedStats = memoizee(getNHLAdvancedStatsUncached, {
-  maxAge: 12 * 60 * 60 * 1000,
+  maxAge: 6 * 60 * 60 * 1000,
   promise: true,
   normalizer: (args) => args[0],
 });

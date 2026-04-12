@@ -306,9 +306,9 @@ async function updatePlayByPlay() {
 }
 
 // ESPN summary URL per league (used for score backfill of FINAL 0-0 matches)
+// NHL is handled separately via the official NHL gamecenter boxscore API
 const ESPN_SUMMARY_URL_MAP: Record<string, string> = {
   NBA: 'basketball/nba',
-  NHL: 'hockey/nhl',
   MLB: 'baseball/mlb',
   NFL: 'football/nfl',
   EPL: 'soccer/eng.1',
@@ -318,19 +318,33 @@ const ESPN_SUMMARY_BASE = 'https://site.api.espn.com/apis/site/v2/sports';
 
 async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof storage.getMatches>>): Promise<number> {
   // Only attempt backfill for FINAL matches within the past 3 days.
-  // ESPN summary endpoint only serves recent event data; older matches return 404.
   const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
   const zeroScoreMatches = finalMatches.filter(
     m => (m.scoreHome ?? 0) === 0 && (m.scoreAway ?? 0) === 0
       && m.externalId
-      && m.league in ESPN_SUMMARY_URL_MAP
+      && (m.league in ESPN_SUMMARY_URL_MAP || m.league === 'NHL')
       && new Date(m.startTime).getTime() >= cutoff
   );
 
   let backfilled = 0;
   for (const match of zeroScoreMatches) {
     try {
+      // NHL uses official NHL gamecenter boxscore API
+      if (match.league === 'NHL') {
+        const { fetchNHLBoxscore } = await import('./services/nhl-api');
+        const boxscore = await fetchNHLBoxscore(match.externalId!);
+        if (!boxscore) continue;
+        const homeScore = boxscore.homeTeam.score;
+        const awayScore = boxscore.awayTeam.score;
+        if (homeScore === 0 && awayScore === 0) continue;
+        await storage.updateMatch(match.id, { scoreHome: homeScore, scoreAway: awayScore });
+        backfilled++;
+        continue;
+      }
+
+      // All other leagues use ESPN summary endpoint
       const slug = ESPN_SUMMARY_URL_MAP[match.league];
+      if (!slug) continue;
       // Strip any sport prefix (e.g. "mlb-824939" → "824939") to get the bare ESPN event ID
       const eventId = match.externalId!.replace(/^[a-z]+-/, '');
       const url = `${ESPN_SUMMARY_BASE}/${slug}/summary?event=${eventId}`;
@@ -354,7 +368,7 @@ async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof sto
     }
   }
   if (backfilled > 0) {
-    console.log(`[CRON] Backfilled scores for ${backfilled} FINAL 0-0 matches via ESPN summary`);
+    console.log(`[CRON] Backfilled scores for ${backfilled} FINAL 0-0 matches`);
   }
   return backfilled;
 }
