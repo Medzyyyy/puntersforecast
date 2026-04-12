@@ -2351,7 +2351,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         return await getAFLTeamSeasonAverages(awayTeam.name, match.startTime.getFullYear());
       } catch { return null; }
     })() : Promise.resolve(null),
-    // NHL advanced stats from ESPN (GPG, GAPG, PP%, PK%, shots, save%)
+    // NHL advanced stats from official NHL Stats REST API (GPG, GAPG, PP%, PK%, shots, save%)
     match.league === 'NHL' ? getNHLAdvancedStats(homeTeam.name) : Promise.resolve(null),
     match.league === 'NHL' ? getNHLAdvancedStats(awayTeam.name) : Promise.resolve(null),
     // AFL: player season averages (top forward goals/game, ruckman hitouts, midfielder disposals)
