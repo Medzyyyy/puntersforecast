@@ -8119,6 +8119,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin endpoint to backfill NRL player stats from the NRL match centre API
+  app.post('/api/admin/nrl-player-stats-backfill', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.session?.userId;
+      const adminUserId = process.env.ADMIN_USER_ID || '12326046';
+      if (userId !== adminUserId) {
+        return res.status(403).json({ success: false, message: "Unauthorized: Admin access required" });
+      }
+
+      const { limit = 30, dryRun = false } = req.body ?? {};
+      const { backfillNRLPlayerStats } = await import('./services/player-stats-backfill');
+
+      backfillNRLPlayerStats(Number(limit), Boolean(dryRun))
+        .then(result => console.log('[ADMIN] NRL player stats backfill complete:', result))
+        .catch(err => console.error('[ADMIN] NRL player stats backfill error:', err));
+
+      res.json({
+        success: true,
+        message: `NRL player stats backfill started. Processing up to ${limit} matches. Check logs for progress.`,
+        limit: Number(limit),
+        dryRun: Boolean(dryRun),
+      });
+    } catch (error: any) {
+      console.error('[ADMIN] Error triggering NRL player stats backfill:', error);
+      res.status(500).json({ message: 'Failed to trigger NRL player stats backfill' });
+    }
+  });
+
   // Admin endpoint to sync upcoming matches for the next 2 weeks
   app.post('/api/admin/sync-upcoming', async (req: any, res) => {
     try {

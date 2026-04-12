@@ -1,7 +1,7 @@
 /**
  * Historical Player Stats Backfill Service
  * 
- * Fetches and stores player statistics for completed NBA games to enable
+ * Fetches and stores player statistics for completed NBA and NRL games to enable
  * enhanced ML training with historical data.
  */
 
@@ -213,4 +213,99 @@ export async function getBackfillProgress(): Promise<{
     withoutPlayerStats,
     coverage,
   };
+}
+
+/**
+ * Backfill player stats for completed NRL matches.
+ *
+ * Finds completed NRL matches without player stats and fetches
+ * per-player data from the NRL match centre API (tries, assists,
+ * tackles, passes, points, minutes).
+ */
+export async function backfillNRLPlayerStats(
+  limit: number = 30,
+  dryRun: boolean = false,
+): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
+  console.log(`[NRL BACKFILL] Starting NRL player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
+
+  let processed = 0, successful = 0, failed = 0, skipped = 0;
+
+  // Find completed NRL matches with an externalId
+  const completedMatches = await db
+    .select({
+      id: matches.id,
+      externalId: matches.externalId,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+    })
+    .from(matches)
+    .where(and(
+      eq(matches.league, 'NRL'),
+      eq(matches.status, 'FINAL'),
+      isNotNull(matches.externalId),
+    ))
+    .orderBy(sql`${matches.startTime} DESC`)
+    .limit(500);
+
+  console.log(`[NRL BACKFILL] Found ${completedMatches.length} completed NRL matches to check`);
+
+  const { fetchNRLPlayerStats } = await import('./nrl-api');
+
+  for (const match of completedMatches) {
+    if (processed >= limit) break;
+
+    // Skip if both teams already have stats
+    const existing = await storage.getPlayerGameStatsByMatch(match.id);
+    const covered = new Set(existing.map((s: any) => s.teamId));
+    if (covered.has(match.homeTeamId) && covered.has(match.awayTeamId)) {
+      skipped++;
+      continue;
+    }
+
+    processed++;
+
+    try {
+      console.log(`[NRL BACKFILL] [${processed}/${limit}] Processing ${match.id} (${match.externalId})`);
+
+      const playerStats = await fetchNRLPlayerStats(
+        match.externalId!,
+        match.id,
+        match.homeTeamId,
+        match.awayTeamId,
+      );
+
+      if (playerStats.length === 0) {
+        console.log(`[NRL BACKFILL] No player stats for ${match.id}`);
+        failed++;
+        continue;
+      }
+
+      // Filter to only teams that don't already have stats
+      const filtered = playerStats.filter((r: any) => !covered.has(r.teamId));
+
+      if (filtered.length === 0) {
+        console.log(`[NRL BACKFILL] All teams already have stats for ${match.id}`);
+        skipped++;
+        continue;
+      }
+
+      if (!dryRun) {
+        await storage.savePlayerGameStats(filtered);
+        console.log(`[NRL BACKFILL] Saved ${filtered.length} player stats for ${match.id}`);
+      } else {
+        console.log(`[NRL BACKFILL] [DRY RUN] Would save ${filtered.length} rows for ${match.id}`);
+      }
+
+      successful++;
+
+      // Polite rate limiting between requests
+      await new Promise(r => setTimeout(r, 500));
+    } catch (error) {
+      console.error(`[NRL BACKFILL] Error processing ${match.id}:`, error);
+      failed++;
+    }
+  }
+
+  console.log(`[NRL BACKFILL] Complete — processed: ${processed}, successful: ${successful}, failed: ${failed}, skipped: ${skipped}`);
+  return { processed, successful, failed, skipped };
 }

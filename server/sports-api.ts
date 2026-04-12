@@ -1645,6 +1645,28 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       }
     }
 
+    // Fetch and save player statistics for NRL games (tries, assists, tackles, passes)
+    if (match.league === 'NRL' && match.externalId) {
+      try {
+        const { fetchNRLPlayerStats } = await import('./services/nrl-api');
+        console.log(`[AUTO-GRADE] Fetching player stats for NRL game ${match.externalId}`);
+        const playerStats = await fetchNRLPlayerStats(
+          match.externalId,
+          matchId,
+          match.homeTeamId,
+          match.awayTeamId,
+        );
+        if (playerStats.length > 0) {
+          await storage.savePlayerGameStats(playerStats);
+          console.log(`[AUTO-GRADE] Saved ${playerStats.length} player stats for NRL match ${matchId}`);
+        } else {
+          console.log(`[AUTO-GRADE] No player stats returned for NRL match ${matchId}`);
+        }
+      } catch (error) {
+        console.error(`[AUTO-GRADE] Failed to fetch/save NRL player stats for match ${matchId}:`, error);
+      }
+    }
+
     // Grade prop tip if one exists for this NBA game (must happen after player stats are saved)
     if (match.sport?.toLowerCase() === 'basketball' && match.league === 'NBA') {
       try {

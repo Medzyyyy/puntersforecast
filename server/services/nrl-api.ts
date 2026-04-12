@@ -278,3 +278,181 @@ export async function fetchNRLMatchScore(externalId: string): Promise<NRLFixture
   const fixtures = await fetchNRLRound(season, round);
   return fixtures.find(f => buildNRLExternalId(f.matchCentreUrl) === externalId) ?? null;
 }
+
+// ── Player statistics fetching ─────────────────────────────────────────────
+
+export interface NRLPlayerStatRow {
+  matchId: string;
+  teamId: string;
+  playerName: string;
+  playerApiId: string | null;
+  position: string;
+  isStarter: boolean;
+  minutes: number;
+  /** tries scored → stored in goals column (eTC formula) */
+  goals: number | null;
+  /** try assists / linebreak assists → stored in assists column */
+  assists: number | null;
+  /** defensive tackles → stored in tackles column */
+  tackles: number | null;
+  /** total passes → stored in passes column */
+  passes: number | null;
+  /** total points (tries×4 + conversions×2 + field goals) → stored in points column */
+  points: number | null;
+}
+
+/**
+ * Reconstruct the relative matchCentreUrl path from a stored NRL external ID.
+ * e.g. "nrl-2026-round-7-cowboys-v-sea-eagles"
+ *   →  "/draw/nrl-premiership/2026/round-7/cowboys-v-sea-eagles/"
+ */
+function externalIdToMatchCentrePath(externalId: string): string | null {
+  // Format: nrl-{year}-round-{n}-{slug}
+  const m = externalId.match(/^nrl-(\d{4})-(round-\d+)-(.+)$/);
+  if (!m) return null;
+  const [, year, round, slug] = m;
+  return `/draw/nrl-premiership/${year}/${round}/${slug}/`;
+}
+
+/**
+ * Parse a raw NRL match centre player-stats response into NRLPlayerStatRow[].
+ * Handles two common formats:
+ *   A) { homeTeam: { players: [...] }, awayTeam: { players: [...] } }
+ *   B) { data: { homeTeam: { players: [...] }, awayTeam: { players: [...] } } }
+ */
+function parseNRLPlayerStats(
+  data: any,
+  matchId: string,
+  homeTeamId: string,
+  awayTeamId: string,
+): NRLPlayerStatRow[] {
+  const rows: NRLPlayerStatRow[] = [];
+
+  // Unwrap envelope if present
+  const root = data?.data ?? data;
+  if (!root) return rows;
+
+  const processTeam = (teamData: any, teamId: string) => {
+    const players: any[] = teamData?.players ?? teamData?.playerStats ?? [];
+    if (!Array.isArray(players)) return;
+
+    for (const p of players) {
+      // Support various name field formats
+      const name: string =
+        p.fullName ?? p.name ?? p.playerName ??
+        ((p.firstName && p.lastName) ? `${p.firstName} ${p.lastName}` : null) ?? '';
+      if (!name) continue;
+
+      const stats = p.stats ?? p;
+
+      // Tries: various field names across NRL API versions
+      const tries: number | null =
+        typeof stats.tries === 'number' ? stats.tries :
+        typeof stats.triesScored === 'number' ? stats.triesScored :
+        typeof p.tries === 'number' ? p.tries : null;
+
+      // Try assists
+      const tryAssists: number | null =
+        typeof stats.tryAssists === 'number' ? stats.tryAssists :
+        typeof stats.lineBreakAssists === 'number' ? stats.lineBreakAssists :
+        typeof p.tryAssists === 'number' ? p.tryAssists : null;
+
+      // Tackles
+      const tackles: number | null =
+        typeof stats.tackles === 'number' ? stats.tackles :
+        typeof stats.tacklesMade === 'number' ? stats.tacklesMade :
+        typeof p.tackles === 'number' ? p.tackles : null;
+
+      // Passes
+      const passes: number | null =
+        typeof stats.passes === 'number' ? stats.passes :
+        typeof stats.totalPasses === 'number' ? stats.totalPasses :
+        typeof p.passes === 'number' ? p.passes : null;
+
+      // Points
+      const points: number | null =
+        typeof stats.points === 'number' ? stats.points :
+        typeof stats.pointsScored === 'number' ? stats.pointsScored :
+        typeof p.points === 'number' ? p.points : null;
+
+      // Minutes played
+      const minutes: number =
+        typeof stats.minutesPlayed === 'number' ? stats.minutesPlayed :
+        typeof stats.minutes === 'number' ? stats.minutes :
+        typeof p.minutesPlayed === 'number' ? p.minutesPlayed :
+        typeof p.minutes === 'number' ? p.minutes : 0;
+
+      const position: string = p.position ?? p.pos ?? stats.position ?? '';
+      const isStarter: boolean = p.isStarter ?? p.starter ?? true;
+      const playerApiId: string | null =
+        p.playerId != null ? String(p.playerId) :
+        p.playerApiId != null ? String(p.playerApiId) : null;
+
+      rows.push({
+        matchId,
+        teamId,
+        playerName: name,
+        playerApiId,
+        position,
+        isStarter,
+        minutes,
+        goals: tries,
+        assists: tryAssists,
+        tackles,
+        passes,
+        points,
+      });
+    }
+  };
+
+  processTeam(root.homeTeam ?? root.home, homeTeamId);
+  processTeam(root.awayTeam ?? root.away, awayTeamId);
+
+  return rows;
+}
+
+/**
+ * Fetch per-player statistics for a completed NRL match.
+ *
+ * Primary source: NRL match centre player-stats JSON endpoint
+ * (`https://www.nrl.com/draw/nrl-premiership/{year}/{round}/{slug}/match-centre/player-stats/data`)
+ *
+ * Returns null (and logs) if the endpoint is unreachable or returns unexpected data.
+ * This is always a best-effort call — callers should handle null gracefully.
+ */
+export async function fetchNRLPlayerStats(
+  externalId: string,
+  matchId: string,
+  homeTeamId: string,
+  awayTeamId: string,
+): Promise<NRLPlayerStatRow[]> {
+  const path = externalIdToMatchCentrePath(externalId);
+  if (!path) {
+    console.warn(`[NRL PLAYER STATS] Could not reconstruct matchCentrePath from externalId: ${externalId}`);
+    return [];
+  }
+
+  // Primary endpoint: match centre player-stats data
+  const statsUrl = `https://www.nrl.com${path}match-centre/player-stats/data`;
+
+  console.log(`[NRL PLAYER STATS] Fetching from ${statsUrl}`);
+  const data = await fetchNRLJson(statsUrl);
+
+  if (!data) {
+    // Fallback: try without trailing /data suffix (some API versions serve at the base path)
+    const fallbackUrl = `https://www.nrl.com${path}match-centre/player-stats`;
+    console.log(`[NRL PLAYER STATS] Primary endpoint returned null, trying fallback: ${fallbackUrl}`);
+    const fallbackData = await fetchNRLJson(fallbackUrl);
+    if (!fallbackData) {
+      console.warn(`[NRL PLAYER STATS] Both endpoints unavailable for ${externalId}`);
+      return [];
+    }
+    const fallbackRows = parseNRLPlayerStats(fallbackData, matchId, homeTeamId, awayTeamId);
+    console.log(`[NRL PLAYER STATS] Fallback parsed ${fallbackRows.length} rows for ${externalId}`);
+    return fallbackRows;
+  }
+
+  const rows = parseNRLPlayerStats(data, matchId, homeTeamId, awayTeamId);
+  console.log(`[NRL PLAYER STATS] Parsed ${rows.length} player rows for ${externalId}`);
+  return rows;
+}
