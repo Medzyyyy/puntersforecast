@@ -713,6 +713,25 @@ export default function Admin() {
     onError: (err: any) => toast({ title: 'Elo rebuild failed', description: err.message, variant: 'destructive' }),
   });
 
+  const [nrlBackfillLimit, setNrlBackfillLimit] = useState(30);
+  const [nrlBackfillResult, setNrlBackfillResult] = useState<Record<string, any> | null>(null);
+
+  const nrlPlayerStatsBackfillMutation = useMutation({
+    mutationFn: async ({ limit, dryRun }: { limit: number; dryRun: boolean }) => {
+      const res = await apiRequest('POST', '/api/admin/nrl-player-stats-backfill', { limit, dryRun });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || 'NRL backfill failed');
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      setNrlBackfillResult(data);
+      toast({ title: 'NRL Player Stats Backfill Started', description: data.message });
+    },
+    onError: (err: any) => toast({ title: 'NRL backfill failed', description: err.message, variant: 'destructive' }),
+  });
+
   const generateMissingMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest('POST', '/api/admin/generate-all-predictions', {});
@@ -2291,6 +2310,57 @@ export default function Admin() {
                     )}
                     {backfillSummary.error && <p className="text-destructive">{backfillSummary.error}</p>}
                     {backfillJobId && <p className="text-muted-foreground">Job: {backfillJobId}</p>}
+                  </div>
+                )}
+              </div>
+              <div className="pt-2 border-t border-border space-y-2">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-sm font-semibold">NRL Player Stats Backfill</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    Fetches per-player box score data (tries, assists, tackles, passes, points) from the NRL match centre for completed NRL matches that are missing player stats. Runs in background — check server logs for progress.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-mono text-muted-foreground">Limit:</span>
+                    <select
+                      className="text-xs font-mono h-8 rounded-md border border-input bg-background px-2"
+                      value={nrlBackfillLimit}
+                      onChange={e => setNrlBackfillLimit(Number(e.target.value))}
+                      data-testid="select-nrl-backfill-limit"
+                    >
+                      <option value={10}>10</option>
+                      <option value={30}>30</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono"
+                    disabled={nrlPlayerStatsBackfillMutation.isPending}
+                    onClick={() => nrlPlayerStatsBackfillMutation.mutate({ limit: nrlBackfillLimit, dryRun: false })}
+                    data-testid="button-nrl-player-stats-backfill"
+                  >
+                    {nrlPlayerStatsBackfillMutation.isPending ? 'Starting…' : 'Run NRL Backfill'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="font-mono"
+                    disabled={nrlPlayerStatsBackfillMutation.isPending}
+                    onClick={() => nrlPlayerStatsBackfillMutation.mutate({ limit: nrlBackfillLimit, dryRun: true })}
+                    data-testid="button-nrl-player-stats-backfill-dry"
+                  >
+                    Dry Run
+                  </Button>
+                </div>
+                {nrlBackfillResult && (
+                  <div className="text-xs font-mono p-2 rounded-md bg-muted space-y-0.5" data-testid="nrl-backfill-result">
+                    <p className="text-green-600 dark:text-green-400 font-semibold">Backfill running in background</p>
+                    <p>Limit: {nrlBackfillResult.limit} · Dry run: {nrlBackfillResult.dryRun ? 'yes' : 'no'}</p>
+                    <p className="text-muted-foreground">{nrlBackfillResult.message}</p>
                   </div>
                 )}
               </div>
