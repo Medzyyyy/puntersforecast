@@ -444,14 +444,8 @@ const PLAYERSTATS_RESPONSE = `{
     },
     {
       "player_name": "Jake Clifford",
-      "player_id": null,
       "team": "North Queensland Cowboys",
-      "team_id": "7e68718a-...",
-      "match_id": "fd530ab5-...",
       "date": "2026-04-07",
-      "minutes": "80",
-      "is_starter": true,
-      "position": "HB",
       "tries": 1,
       "try_assists": 3,
       "tackles": 27,
@@ -460,6 +454,130 @@ const PLAYERSTATS_RESPONSE = `{
     }
   ],
   "generated_at": "2026-04-12T15:00:00Z"
+}`;
+
+// Per-sport player-stats sample responses
+const PLAYERSTATS_NBA = `GET /v1/nba/player-stats?limit=1
+x-api-key: FREE_KEY
+
+// Response — NBA: pts/reb/ast/stl/blk/turnovers/fouls/fg/3p/ft/+−
+{
+  "player_name": "LeBron James",
+  "team": "Los Angeles Lakers",
+  "date": "2026-04-10",
+  "minutes": "35",
+  "is_starter": true,
+  "position": "SF",
+  "points": 27,
+  "rebounds": 8,
+  "assists": 9,
+  "steals": 1,
+  "blocks": 1,
+  "turnovers": 3,
+  "fouls": 2,
+  "field_goals_made": 11,
+  "field_goals_attempted": 19,
+  "three_pointers_made": 3,
+  "three_pointers_attempted": 6,
+  "free_throws_made": 2,
+  "free_throws_attempted": 2,
+  "plus_minus": 12
+}`;
+
+const PLAYERSTATS_EPL = `GET /v1/epl/player-stats?limit=1
+x-api-key: FREE_KEY
+
+// Response — EPL: goals/assists/shots/shots_on_target/passes/tackles/cards/saves
+{
+  "player_name": "Mohamed Salah",
+  "team": "Liverpool",
+  "date": "2026-04-12",
+  "minutes": "90",
+  "is_starter": true,
+  "position": "RW",
+  "goals": 2,
+  "assists": 1,
+  "shots": 5,
+  "shots_on_target": 3,
+  "passes": 42,
+  "passes_completed": 37,
+  "tackles": 1,
+  "interceptions": 0,
+  "yellow_cards": 0,
+  "red_cards": 0,
+  "saves": null
+}`;
+
+const PLAYERSTATS_NHL = `GET /v1/nhl/player-stats?limit=1
+x-api-key: FREE_KEY
+
+// Response — NHL: goals/assists/shots/saves/+−
+{
+  "player_name": "Nathan MacKinnon",
+  "team": "Colorado Avalanche",
+  "date": "2026-04-09",
+  "minutes": "21",
+  "is_starter": true,
+  "position": "C",
+  "goals": 1,
+  "assists": 2,
+  "shots": 4,
+  "saves": null,
+  "plus_minus": 3
+}`;
+
+const PLAYERSTATS_AFL = `GET /v1/afl/player-stats?limit=1
+x-api-key: FREE_KEY
+
+// Response — AFL: goals/behinds/disposals/tackles
+{
+  "player_name": "Clayton Oliver",
+  "team": "Melbourne",
+  "date": "2026-04-13",
+  "minutes": "120",
+  "is_starter": true,
+  "position": "MID",
+  "goals": 1,
+  "behinds": 0,
+  "disposals": 38,
+  "tackles": 7
+}`;
+
+const PLAYERSTATS_NFL = `GET /v1/nfl/player-stats?limit=1
+x-api-key: FREE_KEY
+
+// Response — NFL: points/passing_yards/receiving_yards/tackles/+−
+{
+  "player_name": "Patrick Mahomes",
+  "team": "Kansas City Chiefs",
+  "date": "2026-02-09",
+  "minutes": "60",
+  "is_starter": true,
+  "position": "QB",
+  "points": 21,
+  "passing_yards": 328,
+  "receiving_yards": null,
+  "tackles": 0,
+  "plus_minus": null
+}`;
+
+const PLAYERSTATS_MLB = `GET /v1/mlb/player-stats?limit=1
+x-api-key: FREE_KEY
+
+// Response — MLB: hits/rbi/strikeouts/innings_pitched/saves/+−
+{
+  "player_name": "Freddie Freeman",
+  "team": "Los Angeles Dodgers",
+  "date": "2026-04-11",
+  "minutes": null,
+  "is_starter": true,
+  "position": "1B",
+  "hits": 2,
+  "rbi": 3,
+  "strikeouts": 1,
+  "innings_pitched": null,
+  "saves": null,
+  "plus_minus": null
 }`;
 
 const INJURIES_REQUEST = `GET /v1/nfl/injuries
@@ -631,6 +749,43 @@ function EndpointCard({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function SportStatsSample({
+  sport,
+  color,
+  fields,
+  sample,
+}: {
+  sport: string;
+  color: string;
+  fields: string[];
+  sample: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border rounded-md overflow-hidden">
+      <button
+        type="button"
+        className="w-full flex items-center justify-between px-4 py-3 hover-elevate active-elevate-2 text-left"
+        onClick={() => setOpen(o => !o)}
+        data-testid={`toggle-sport-stats-${sport.toLowerCase()}`}
+      >
+        <div className="flex items-center gap-2">
+          <span className={`font-mono text-xs px-2 py-0.5 rounded-md ${color}`}>{sport}</span>
+          <span className="text-xs text-muted-foreground font-mono">{fields.join(" · ")}</span>
+        </div>
+        <ChevronRight className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div className="border-t">
+          <pre className="bg-zinc-950 text-zinc-300 text-xs font-mono p-4 overflow-x-auto whitespace-pre-wrap leading-relaxed">
+            {sample}
+          </pre>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -854,6 +1009,60 @@ export default function Developer() {
               responseCode={PLAYERSTATS_RESPONSE}
               endpointKey="player-stats"
             />
+            {/* Per-sport player-stats field reference */}
+            <Card data-testid="card-player-stats-sport-reference">
+              <CardContent className="p-5">
+                <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-4">Sport-specific response fields — Player Stats</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {[
+                    {
+                      sport: "NBA",
+                      color: "bg-blue-500/10 text-blue-400",
+                      fields: ["points", "rebounds", "assists", "steals", "blocks", "turnovers", "fouls", "field_goals_made", "field_goals_attempted", "three_pointers_made", "three_pointers_attempted", "free_throws_made", "free_throws_attempted", "plus_minus"],
+                      sample: PLAYERSTATS_NBA,
+                    },
+                    {
+                      sport: "EPL",
+                      color: "bg-purple-500/10 text-purple-400",
+                      fields: ["goals", "assists", "shots", "shots_on_target", "passes", "passes_completed", "tackles", "interceptions", "yellow_cards", "red_cards", "saves"],
+                      sample: PLAYERSTATS_EPL,
+                    },
+                    {
+                      sport: "NHL",
+                      color: "bg-cyan-500/10 text-cyan-400",
+                      fields: ["goals", "assists", "shots", "saves", "plus_minus"],
+                      sample: PLAYERSTATS_NHL,
+                    },
+                    {
+                      sport: "AFL",
+                      color: "bg-amber-500/10 text-amber-400",
+                      fields: ["goals", "behinds", "disposals", "tackles"],
+                      sample: PLAYERSTATS_AFL,
+                    },
+                    {
+                      sport: "NRL",
+                      color: "bg-orange-500/10 text-orange-400",
+                      fields: ["tries", "try_assists", "tackles", "passes", "points"],
+                      sample: PLAYERSTATS_RESPONSE,
+                    },
+                    {
+                      sport: "NFL",
+                      color: "bg-red-500/10 text-red-400",
+                      fields: ["points", "passing_yards", "receiving_yards", "tackles", "plus_minus"],
+                      sample: PLAYERSTATS_NFL,
+                    },
+                    {
+                      sport: "MLB",
+                      color: "bg-green-500/10 text-green-400",
+                      fields: ["hits", "rbi", "strikeouts", "innings_pitched", "saves", "plus_minus"],
+                      sample: PLAYERSTATS_MLB,
+                    },
+                  ].map(({ sport, color, fields, sample }) => (
+                    <SportStatsSample key={sport} sport={sport} color={color} fields={fields} sample={sample} />
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
             <EndpointCard
               method="GET"
               path="/v1/{sport}/injuries"
