@@ -2764,6 +2764,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const byLeague: Record<string, { correct: boolean; }[]> = {};
       for (const row of rows) {
+        // Skip leagues no longer active on the platform
+        if (!ALLOWED_LEAGUES.has(row.league)) continue;
         // Skip premium leagues for non-privileged users
         if (!machineStatsCanPremium && isPremiumLeague(row.league)) continue;
         if (!byLeague[row.league]) byLeague[row.league] = [];
@@ -2817,9 +2819,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .innerJoin(matches, eq(grading.matchId, matches.id))
         .groupBy(matches.league);
 
+      // Filter to only active leagues (exclude removed leagues like UCL from historical data)
+      const activeLeagueStats = leagueStats.filter(l => ALLOWED_LEAGUES.has(l.league));
+
       // Calculate overall stats
-      const totalGraded = leagueStats.reduce((sum, l) => sum + l.totalGraded, 0);
-      const totalCorrect = leagueStats.reduce((sum, l) => sum + l.machineCorrect, 0);
+      const totalGraded = activeLeagueStats.reduce((sum, l) => sum + l.totalGraded, 0);
+      const totalCorrect = activeLeagueStats.reduce((sum, l) => sum + l.machineCorrect, 0);
 
       // Get spread prediction stats - properly count wins/losses for totals
       const spreadStats = await db
@@ -2905,7 +2910,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalCorrect,
           accuracy: totalGraded > 0 ? Math.round((totalCorrect / totalGraded) * 1000) / 10 : 0,
         },
-        byLeague: leagueStats.map(l => ({
+        byLeague: activeLeagueStats.map(l => ({
           league: l.league,
           totalGraded: l.totalGraded,
           totalCorrect: l.machineCorrect,
@@ -3251,10 +3256,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .innerJoin(matches, eq(grading.matchId, matches.id))
         .innerJoin(predictions, eq(predictions.matchId, matches.id));
       
-      // Filter by premium league access, then by league if specified
+      // Filter by active leagues first, then premium access, then by league if specified
+      const allowedFiltered = allGradedWithDetails.filter(m => ALLOWED_LEAGUES.has(m.league));
       const accessFilteredGraded = analyticsCanAccessPremium
-        ? allGradedWithDetails
-        : allGradedWithDetails.filter(m => !isPremiumLeague(m.league));
+        ? allowedFiltered
+        : allowedFiltered.filter(m => !isPremiumLeague(m.league));
 
       const filteredForDaily = leagueFilter && leagueFilter !== 'ALL'
         ? accessFilteredGraded.filter(m => m.league === leagueFilter)
