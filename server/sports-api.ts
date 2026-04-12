@@ -996,33 +996,57 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
 
 export async function syncAFLMatches(year?: number): Promise<number> {
   const resolvedYear = year ?? new Date().getFullYear();
-  console.log(`[SYNC] Syncing AFL matches for ${resolvedYear} season...`);
+  console.log(`[SYNC] Syncing AFL matches for ${resolvedYear} season via AFL official API...`);
 
-  const { getAFLGames, getAFLTeams } = await import('./services/squiggle-api');
+  const {
+    fetchAFLMatchesForWindow,
+    fetchAFLSeasonId,
+    fetchAFLRound,
+    fetchAFLCurrentRound,
+    buildAFLExternalId,
+    mapAFLMatchStatus,
+  } = await import('./services/afl-api');
 
-  const [games, teams] = await Promise.all([
-    getAFLGames(resolvedYear),
-    getAFLTeams(),
-  ]);
+  // When year != current year, attempt to sync the entire season for that year;
+  // otherwise sync a rolling window around the current round.
+  let matches;
+  if (year && year !== new Date().getFullYear()) {
+    const seasonId = await fetchAFLSeasonId(year);
+    if (!seasonId) {
+      console.warn(`[SYNC] No AFL seasonId for ${year}`);
+      return 0;
+    }
+    const currentRound = await fetchAFLCurrentRound(seasonId);
+    if (!currentRound) {
+      console.warn(`[SYNC] No AFL current round for season ${seasonId}`);
+      return 0;
+    }
+    // Sync all rounds up to and including the current round
+    const allMatches: Awaited<ReturnType<typeof fetchAFLRound>> = [];
+    for (let r = 0; r <= currentRound; r++) {
+      const rMatches = await fetchAFLRound(seasonId, r);
+      allMatches.push(...rMatches.filter(m => m.status !== 'PLACEHOLDER' && m.home?.team?.name && m.away?.team?.name));
+    }
+    matches = allMatches;
+  } else {
+    matches = await fetchAFLMatchesForWindow();
+  }
 
-  if (!games.length) {
-    console.log('[SYNC] No AFL games found for current year.');
+  if (!matches.length) {
+    console.log('[SYNC] No AFL matches returned from AFL official API.');
     return 0;
   }
 
-  const teamMap = new Map(teams.map(t => [t.id, t]));
   let synced = 0;
 
-  for (const game of games) {
+  for (const game of matches) {
     try {
-      const squiggleHome = teamMap.get(game.hteamid);
-      const squiggleAway = teamMap.get(game.ateamid);
-      const homeTeamName = game.hteam;
-      const awayTeamName = game.ateam;
-      // Skip games with no team names (e.g. unscheduled finals with TBD opponents)
+      const homeTeamName = game.home.team.name;
+      const awayTeamName = game.away.team.name;
       if (!homeTeamName || !awayTeamName) continue;
-      const homeAbbrev = squiggleHome?.abbrev ?? homeTeamName.substring(0, 3).toUpperCase();
-      const awayAbbrev = squiggleAway?.abbrev ?? awayTeamName.substring(0, 3).toUpperCase();
+
+      const homeAbbrev = game.home.team.abbreviation ?? homeTeamName.substring(0, 4).toUpperCase();
+      const awayAbbrev = game.away.team.abbreviation ?? awayTeamName.substring(0, 4).toUpperCase();
 
       let homeTeam = await storage.getTeamByNameAndLeague(homeTeamName, 'AFL');
       if (!homeTeam) {
@@ -1052,27 +1076,49 @@ export async function syncAFLMatches(year?: number): Promise<number> {
 
       if (!homeTeam || !awayTeam) continue;
 
-      const externalId = `afl-${game.id}`;
-      const existingMatch = await storage.getMatchByExternalId(externalId);
+      const matchStatus = mapAFLMatchStatus(game.status);
+      if (!matchStatus) continue; // Skip PLACEHOLDER
 
-      const matchStatus: 'SCHEDULED' | 'LIVE' | 'FINAL' =
-        game.complete === 100 ? 'FINAL'
-        : game.complete > 0   ? 'LIVE'
-        : 'SCHEDULED';
+      const startTime = new Date(game.utcStartTime);
+      const homeScore = game.home.score?.totalScore ?? 0;
+      const awayScore = game.away.score?.totalScore ?? 0;
+      const newExternalId = buildAFLExternalId(game.id);
 
-      // Parse the game date — Squiggle uses "YYYY-MM-DD HH:MM:SS" with an offset tz field
-      const startTime = new Date(game.unixtime * 1000);
+      // ── Squiggle ID reconciliation ────────────────────────────────────────
+      // Existing matches were stored with Squiggle-era IDs (afl-{squiggleId}).
+      // AFL API IDs are in the 8000 range (2026) vs Squiggle IDs 30000+.
+      // Search by teams + date for an existing record with the old ID and
+      // migrate it to the new AFL API external ID.
+      let existingMatch = await storage.getMatchByExternalId(newExternalId);
+
+      if (!existingMatch) {
+        // Look for an existing match with the same teams on the same day
+        const allMatches = await storage.getMatches();
+        const matchDate = startTime.toISOString().slice(0, 10);
+        const candidate = allMatches.find(m =>
+          m.league === 'AFL'
+          && m.homeTeamId === homeTeam!.id
+          && m.awayTeamId === awayTeam!.id
+          && m.externalId?.startsWith('afl-')
+          && new Date(m.startTime).toISOString().slice(0, 10) === matchDate
+        );
+        if (candidate) {
+          // Migrate: update the externalId from the old Squiggle ID to the AFL API ID
+          existingMatch = candidate;
+          console.log(`[SYNC] AFL: migrating externalId ${candidate.externalId} → ${newExternalId}`);
+        }
+      }
 
       const matchData: InsertMatch = {
-        externalId,
+        externalId: newExternalId,
         sport: 'AFL',
         league: 'AFL',
         homeTeamId: homeTeam.id,
         awayTeamId: awayTeam.id,
         startTime,
         status: matchStatus,
-        scoreHome: game.hscore ?? 0,
-        scoreAway: game.ascore ?? 0,
+        scoreHome: homeScore,
+        scoreAway: awayScore,
       };
 
       if (existingMatch) {
@@ -1121,17 +1167,10 @@ export async function updateLiveScores(): Promise<void> {
     
     console.log(`[SYNC] Found ${liveMatches.length} LIVE/potentially-live matches to update`);
     
-    // AFL uses the Squiggle API — sync once if any live AFL matches exist
-    const hasLiveAFL = liveMatches.some(m => m.league === "AFL");
-    if (hasLiveAFL) {
-      await syncAFLMatches();
-    }
-
-    // Update each live match from ESPN play-by-play
+    // Update each live match from their respective data sources
     for (const match of liveMatches) {
       try {
-        // Skip AFL — handled above; skip old-format MLB records (mlb-{gamePk}) which are already FINAL
-        if (match.league === "AFL") continue;
+        // Skip old-format MLB records (mlb-{gamePk}) which are already FINAL
         if (match.league === "MLB" && match.externalId?.startsWith('mlb-')) continue;
 
         // Fetch ESPN summary data directly
@@ -1149,6 +1188,47 @@ export async function updateLiveScores(): Promise<void> {
           case "MLB":
             url = `${ESPN_BASE_URL}/baseball/mlb/summary?event=${match.externalId}`;
             break;
+          case "AFL": {
+            // AFL uses the official AFL API for live score polling
+            try {
+              const { fetchAFLMatchScore, mapAFLMatchStatus } = await import('./services/afl-api');
+              const aflMatch = await fetchAFLMatchScore(match.externalId!);
+
+              if (!aflMatch) {
+                // Squiggle-era ID (> 20000): fall back to bulk round sync once
+                await syncAFLMatches();
+                continue;
+              }
+
+              const aflStatus = mapAFLMatchStatus(aflMatch.status);
+              if (!aflStatus) continue; // PLACEHOLDER – skip
+
+              const aflHomeScore = aflMatch.home.score?.totalScore ?? 0;
+              const aflAwayScore = aflMatch.away.score?.totalScore ?? 0;
+              const oldStatus = match.status;
+              const oldScoreHome = match.scoreHome;
+              const oldScoreAway = match.scoreAway;
+
+              await storage.updateMatch(match.id, {
+                status: aflStatus,
+                scoreHome: aflHomeScore,
+                scoreAway: aflAwayScore,
+              });
+
+              if (oldScoreHome !== aflHomeScore || oldScoreAway !== aflAwayScore || oldStatus !== aflStatus) {
+                console.log(`[SYNC] AFL updated: ${match.id} - ${aflAwayScore}-${aflHomeScore} (${aflStatus}${oldStatus !== aflStatus ? ` was ${oldStatus}` : ''})`);
+                broadcastScoreUpdate(match.id);
+              }
+
+              if (oldStatus !== 'FINAL' && aflStatus === 'FINAL') {
+                console.log(`[SYNC] AFL match completed: ${match.id} - Triggering auto-grade`);
+                await autoGradeMatch(match.id);
+              }
+            } catch (aflErr) {
+              console.error(`[SYNC] AFL score fetch error for ${match.id}:`, aflErr);
+            }
+            continue; // Already handled above
+          }
           case "NHL": {
             // NHL uses the official NHL gamecenter boxscore API
             try {

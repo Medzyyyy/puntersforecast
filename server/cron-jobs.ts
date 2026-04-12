@@ -321,7 +321,7 @@ async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof sto
   const zeroScoreMatches = finalMatches.filter(
     m => (m.scoreHome ?? 0) === 0 && (m.scoreAway ?? 0) === 0
       && m.externalId
-      && (m.league in ESPN_SUMMARY_URL_MAP || m.league === 'NHL' || m.league === 'NRL')
+      && (m.league in ESPN_SUMMARY_URL_MAP || m.league === 'NHL' || m.league === 'NRL' || m.league === 'AFL')
       && new Date(m.startTime).getTime() >= cutoff
   );
 
@@ -348,6 +348,19 @@ async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof sto
         if (!fixture) continue;
         const homeScore = fixture.homeTeam.score ?? 0;
         const awayScore = fixture.awayTeam.score ?? 0;
+        if (homeScore === 0 && awayScore === 0) continue;
+        await storage.updateMatch(match.id, { scoreHome: homeScore, scoreAway: awayScore });
+        backfilled++;
+        continue;
+      }
+
+      // AFL uses the official AFL API
+      if (match.league === 'AFL') {
+        const { fetchAFLMatchScore } = await import('./services/afl-api');
+        const aflMatch = await fetchAFLMatchScore(match.externalId!);
+        if (!aflMatch) continue;
+        const homeScore = aflMatch.home.score?.totalScore ?? 0;
+        const awayScore = aflMatch.away.score?.totalScore ?? 0;
         if (homeScore === 0 && awayScore === 0) continue;
         await storage.updateMatch(match.id, { scoreHome: homeScore, scoreAway: awayScore });
         backfilled++;
