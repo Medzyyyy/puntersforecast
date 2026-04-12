@@ -472,6 +472,7 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
     NRL_TEAM_ABBREVIATION,
     mapNRLMatchState,
     buildNRLExternalId,
+    getNRLLogoUrl,
   } = await import('./services/nrl-api');
 
   const fixtures = await fetchNRLFixturesForWindow(dates);
@@ -483,6 +484,8 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
       const awayNickName = fixture.awayTeam.nickName;
       const homeCanonicalName = resolveNRLTeamName(homeNickName);
       const awayCanonicalName = resolveNRLTeamName(awayNickName);
+      const homeLogo = getNRLLogoUrl(fixture.homeTeam.theme.key);
+      const awayLogo = getNRLLogoUrl(fixture.awayTeam.theme.key);
 
       let homeTeam = await storage.getTeamByNameAndLeague(homeCanonicalName, "NRL");
       if (!homeTeam) {
@@ -491,7 +494,7 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
           name: homeCanonicalName,
           shortCode: abbr,
           abbreviation: abbr,
-          logo: "",
+          logo: homeLogo,
           league: "NRL",
           espnTeamId: null,
         });
@@ -505,7 +508,7 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
           name: awayCanonicalName,
           shortCode: abbr,
           abbreviation: abbr,
-          logo: "",
+          logo: awayLogo,
           league: "NRL",
           espnTeamId: null,
         });
@@ -515,7 +518,39 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
       if (!homeTeam || !awayTeam) continue;
 
       const externalId = buildNRLExternalId(fixture.matchCentreUrl);
-      const existingMatch = await storage.getMatchByExternalId(externalId);
+      let existingMatch = await storage.getMatchByExternalId(externalId);
+
+      // ESPN→NRL externalId reconciliation:
+      // Legacy records from the old ESPN sync have ESPN-format external IDs.
+      // When no record is found by the new NRL external ID, search for an existing match
+      // with the same teams on the same calendar day — if found, migrate its externalId
+      // to the new NRL ID so we never create duplicate rows for the same game.
+      if (!existingMatch) {
+        const kickOff = new Date(fixture.clock.kickOffTimeLong);
+        const dayStart = new Date(kickOff);
+        dayStart.setUTCHours(0, 0, 0, 0);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+
+        const candidateMatches = await storage.getMatchesByTeams(
+          homeTeam.id,
+          awayTeam.id,
+          "RUGBY_LEAGUE",
+          "NRL"
+        );
+        const legacyMatch = candidateMatches.find(m => {
+          if (m.externalId === externalId) return false;
+          const mTime = new Date(m.startTime).getTime();
+          return mTime >= dayStart.getTime() && mTime < dayEnd.getTime();
+        });
+
+        if (legacyMatch) {
+          console.log(`[SYNC] NRL ID migration: match ${legacyMatch.id} externalId ${legacyMatch.externalId} → ${externalId}`);
+          await storage.updateMatch(legacyMatch.id, { externalId });
+          existingMatch = { ...legacyMatch, externalId };
+        }
+      }
+
       const matchStatus = mapNRLMatchState(fixture.matchState);
 
       const matchData: InsertMatch = {
@@ -542,12 +577,13 @@ export async function syncNRLMatches(dates?: string[]): Promise<number> {
         }
         const oldScoreHome = existingMatch.scoreHome;
         const oldScoreAway = existingMatch.scoreAway;
+        const oldStatus = existingMatch.status;
         await storage.updateMatch(existingMatch.id, safeMatchData);
         const { broadcastScoreUpdate } = await import('./routes');
         if (oldScoreHome !== safeMatchData.scoreHome || oldScoreAway !== safeMatchData.scoreAway) {
           broadcastScoreUpdate(existingMatch.id);
         }
-        if (matchStatus === 'FINAL') {
+        if (oldStatus !== 'FINAL' && matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {
             const prediction = await storage.getPredictionByMatchId(existingMatch.id);

@@ -6,11 +6,22 @@
  *   - Draw:  https://www.nrl.com/draw/data?competition=111&season={year}&round={n}
  *
  * Match states: Upcoming/Pre → SCHEDULED, InProgress/Playing → LIVE, FullTime/Post → FINAL
- * External ID format: nrl-{year}-r{round}-{home-slug}-v-{away-slug}
+ * External ID format: nrl-{year}-round-{n}-{home-slug}-v-{away-slug}
  */
 
 const NRL_DRAW_BASE = "https://www.nrl.com/draw/data";
 const NRL_COMPETITION_ID = 111; // NRL Telstra Premiership
+
+// NRL CDN logo base — badge SVGs keyed by team theme key (e.g. "bulldogs")
+const NRL_LOGO_CDN_BASE = "https://media.aws.nrl.com/2024/NRL/Logos";
+
+/**
+ * Construct the NRL CDN logo URL for a team theme key.
+ * e.g. getNRLLogoUrl("bulldogs") → "https://media.aws.nrl.com/2024/NRL/Logos/bulldogs.svg"
+ */
+export function getNRLLogoUrl(themeKey: string): string {
+  return `${NRL_LOGO_CDN_BASE}/${themeKey}.svg`;
+}
 
 // ── Team name mappings ─────────────────────────────────────────────────────
 // Maps NRL API nickName (short form) → canonical full team name
@@ -156,7 +167,6 @@ async function fetchNRLJson(url: string): Promise<any | null> {
  * Output: "nrl-2026-round-7-cowboys-v-sea-eagles"
  */
 export function buildNRLExternalId(matchCentreUrl: string): string {
-  // Strip leading "/draw/nrl-premiership/" and trailing "/"
   const stripped = matchCentreUrl
     .replace(/^\/draw\/nrl-premiership\//, '')
     .replace(/\/$/, '');
@@ -188,15 +198,13 @@ export async function fetchNRLRound(season: number, round: number): Promise<NRLF
 
 /**
  * Fetch NRL fixtures across a window of rounds to cover the 14-day sync range.
- * Queries currentRound−1 through currentRound+3 (5 rounds = ~5 weeks coverage).
+ * Queries currentRound−1 through currentRound+3 (5 rounds total).
+ * When a `dates` array is provided (YYYYMMDD strings), fixtures are filtered to only
+ * those whose kick-off time falls within the requested date window.
  * Deduplicates by external ID.
- *
- * The `dates` parameter is accepted for API compatibility but NRL uses rounds —
- * we compute the relevant rounds using the current round pointer and cover the
- * full sync window by scanning ±rounds.
  */
 export async function fetchNRLFixturesForWindow(
-  _dates?: string[],
+  dates?: string[],
 ): Promise<NRLFixture[]> {
   const season = new Date().getFullYear();
   const currentRound = await fetchNRLCurrentRound(season);
@@ -206,7 +214,19 @@ export async function fetchNRLFixturesForWindow(
     return [];
   }
 
-  // Scan previous round + current + next 3 rounds to cover 14-day window
+  // Build a Set of requested date strings (YYYY-MM-DD) for fast filtering
+  let requestedDates: Set<string> | null = null;
+  if (dates && dates.length > 0) {
+    requestedDates = new Set(
+      dates.map(d =>
+        d.length === 8
+          ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`
+          : d
+      )
+    );
+  }
+
+  // Scan previous round + current + next 3 rounds to cover the 14-day window
   const roundsToFetch: number[] = [];
   for (let offset = -1; offset <= 3; offset++) {
     const r = currentRound + offset;
@@ -220,10 +240,16 @@ export async function fetchNRLFixturesForWindow(
     const fixtures = await fetchNRLRound(season, round);
     for (const f of fixtures) {
       const externalId = buildNRLExternalId(f.matchCentreUrl);
-      if (!seen.has(externalId)) {
-        seen.add(externalId);
-        allFixtures.push(f);
+      if (seen.has(externalId)) continue;
+
+      // If specific dates were requested, filter to fixtures in that window
+      if (requestedDates !== null) {
+        const fixtureDate = f.clock.kickOffTimeLong.slice(0, 10); // "YYYY-MM-DD"
+        if (!requestedDates.has(fixtureDate)) continue;
       }
+
+      seen.add(externalId);
+      allFixtures.push(f);
     }
   }
 
@@ -236,12 +262,10 @@ export async function fetchNRLFixturesForWindow(
  * Fetch live/current scores for a single NRL match by its external ID.
  * Parses the external ID to determine season and round, then fetches that round's data.
  *
- * External ID format: "nrl-{year}-{round-slug}-{home}-v-{away}"
+ * External ID format: "nrl-{year}-round-{n}-{home}-v-{away}"
  * e.g.: "nrl-2026-round-7-cowboys-v-sea-eagles"
  */
 export async function fetchNRLMatchScore(externalId: string): Promise<NRLFixture | null> {
-  // Parse year and round from external ID
-  // Format: nrl-{year}-round-{n}-...
   const match = externalId.match(/^nrl-(\d{4})-round-(\d+)-/);
   if (!match) return null;
 
