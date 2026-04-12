@@ -667,6 +667,12 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       console.warn(`[TEAM-PATTERNS] AFL afltables enrichment skipped for ${teamId}:`, aflErr);
     }
 
+    // AFL score variance: std dev of points scored across ALL games (home + away).
+    // Captures how consistently/unpredictably a team scores — used by analytics engine
+    // alongside sigma calibration. Distinct from the league-level sigma (38 pts).
+    const allScoredAfl = [...homeScored, ...awayScored];
+    const scoreVarianceAfl = r1(stddev(allScoredAfl));
+
     sportData = {
       avgScoreHome: r1(avg(homeScored)),
       avgScoreAway: r1(avg(awayScored)),
@@ -683,6 +689,8 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       avgMarginWin: r1(avg(winMargins)),
       avgMarginLoss: r1(avg(lossMargins)),
       blowoutRate,
+      // scoreVarianceAfl: std dev of points scored (all games). Reflects scoring consistency.
+      scoreVarianceAfl,
       ...aflTablesData,
       ...weatherPatterns,
     };

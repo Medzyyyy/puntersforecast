@@ -866,7 +866,7 @@ interface TeamPatternData {
     full_roster: number | null;
     key_player_out: number | null;
   };
-  // AFL-specific enrichment (only present for AFL teams)
+  // AFL-specific enrichment (always present for AFL teams; fields are null when pattern data not yet computed)
   afl_patterns?: {
     player_impact_score: number | null;
     player_impact_raw: number | null;
@@ -876,6 +876,7 @@ interface TeamPatternData {
     venue_win_rate: number | null;
     avg_margin_home: number | null;
     avg_margin_away: number | null;
+    score_variance_afl: number | null;
     win_rate_home: number | null;
     win_rate_away: number | null;
     avg_margin_win: number | null;
@@ -905,12 +906,9 @@ function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): Tea
   const totalAts = row.atsWins + row.atsLosses;
   const sd = (row.sportData ?? {}) as Record<string, unknown>;
 
-  // Detect AFL-enriched sport_data by presence of AFL-specific keys
-  const hasAflPatterns = row.league === 'AFL' && (
-    sd.playerImpactScore !== undefined ||
-    sd.quarterBias !== undefined ||
-    sd.venueWinRate !== undefined
-  );
+  // AFL teams always receive an afl_patterns block (fields are null when not yet enriched).
+  // This provides a stable API shape regardless of whether afltables enrichment has run.
+  const hasAflPatterns = row.league === 'AFL';
 
   return {
     ats_record: {
@@ -949,6 +947,8 @@ function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): Tea
         // avgMarginHome/Away: avg score margin when playing at home/away (positive = net winning margin)
         avg_margin_home: sd.avgMarginHome != null ? Number(sd.avgMarginHome) : (row.avgMarginHome ?? null),
         avg_margin_away: sd.avgMarginAway != null ? Number(sd.avgMarginAway) : (row.avgMarginAway ?? null),
+        // score_variance_afl: std dev of AFL points scored; reflects scoring consistency/predictability
+        score_variance_afl: sd.scoreVarianceAfl != null ? Number(sd.scoreVarianceAfl) : null,
         win_rate_home: sd.winRateHome != null ? Number(sd.winRateHome) : null,
         win_rate_away: sd.winRateAway != null ? Number(sd.winRateAway) : null,
         avg_margin_win: sd.avgMarginWin != null ? Number(sd.avgMarginWin) : null,
