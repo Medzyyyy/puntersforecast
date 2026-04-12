@@ -1569,6 +1569,27 @@ export async function createSpreadPrediction(
         h2hSummary: scores.h2hSummary,
         modelVersion: MODEL_VERSION,
       })
+      .onConflictDoUpdate({
+        target: spreadPredictions.matchId,
+        set: {
+          predictedHomeScore: weatherAdjustedHome,
+          predictedAwayScore: weatherAdjustedAway,
+          predictedSpread: weatherAdjustedSpread,
+          predictedTotal: weatherAdjustedTotal,
+          spreadConfidence: scores.spreadConfidence,
+          totalConfidence: scores.totalConfidence,
+          marketTotalLine,
+          marketSpreadLine,
+          aiTotalPick,
+          analysis: scores.analysis,
+          homeTeamForm: scores.homeTeamForm,
+          awayTeamForm: scores.awayTeamForm,
+          keyFactors: JSON.stringify(scores.keyFactors),
+          injuries: JSON.stringify(injuriesWithImpact),
+          h2hSummary: scores.h2hSummary,
+          modelVersion: MODEL_VERSION,
+        },
+      })
       .returning();
 
     console.log(`[SPREAD-PREDICT] Created prediction for ${matchId}: Spread ${scores.spread}, Total ${scores.total}${marketTotalLine ? `, Market O/U: ${marketTotalLine}, AI Pick: ${aiTotalPick}` : ''}`);

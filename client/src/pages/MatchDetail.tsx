@@ -367,7 +367,7 @@ function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string
   });
 }
 
-function StructuredAnalysis({ text, testId, homeTeam, awayTeam }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string }) {
+function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayScore }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string; homeScore?: number; awayScore?: number }) {
   const sections = parseFullAnalysis(text);
 
   if (sections.length === 0) {
@@ -474,10 +474,14 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam }: { text: string
 
         if (section.type === 'score') {
           testIdPlaced = true;
+          // Prefer DB-backed scores over AI-generated text (AI text may have wrong values)
+          const scoreDisplay = (homeScore != null && awayScore != null && homeTeam && awayTeam)
+            ? `${homeTeam} ${homeScore % 1 === 0 ? homeScore.toFixed(0) : homeScore} — ${awayTeam} ${awayScore % 1 === 0 ? awayScore.toFixed(0) : awayScore}`
+            : section.lines.join(' ');
           return (
             <div key={si} className="px-4 py-4 flex items-center gap-4">
               <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold shrink-0">PROJECTED SCORE</span>
-              <span className="font-mono text-2xl font-black text-foreground">{section.lines.join(' ')}</span>
+              <span className="font-mono text-2xl font-black text-foreground">{scoreDisplay}</span>
             </div>
           );
         }
@@ -1983,7 +1987,7 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
-              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} />
+              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeScore={spreadPred?.predictedHomeScore} awayScore={spreadPred?.predictedAwayScore} />
             </div>
           )}
 
