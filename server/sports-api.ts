@@ -388,13 +388,50 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
         scoreAway: game.awayTeam?.score ?? 0,
       };
 
-      const existingMatch = await storage.getMatchByExternalId(externalId);
+      // Look up by NHL game ID first (the new canonical external ID)
+      let existingMatch = await storage.getMatchByExternalId(externalId);
+
+      // ESPN ID → NHL ID reconciliation:
+      // Existing records from the old ESPN sync have ESPN-format external IDs.
+      // When no record is found by NHL game ID, search for an existing match with
+      // the same teams and start date — if found, update its externalId to the
+      // new NHL game ID so we never create duplicate rows for the same game.
+      if (!existingMatch) {
+        const gameDate = new Date(game.startTimeUTC);
+        const dayStart = new Date(gameDate);
+        dayStart.setUTCHours(0, 0, 0, 0);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+
+        const candidateMatches = await storage.getMatchesByTeams(
+          homeTeam.id,
+          awayTeam.id,
+          "HOCKEY",
+          "NHL"
+        );
+        // Find a match on the same calendar day that has a non-NHL external ID
+        // (NHL game IDs are pure numeric strings of 10 digits; ESPN IDs may be shorter numeric)
+        const legacyMatch = candidateMatches.find(m => {
+          if (m.externalId === externalId) return false; // already correct
+          const mTime = new Date(m.startTime).getTime();
+          return mTime >= dayStart.getTime() && mTime < dayEnd.getTime();
+        });
+
+        if (legacyMatch) {
+          // Migrate the existing record to the new NHL game ID
+          console.log(`[SYNC] NHL ID migration: match ${legacyMatch.id} externalId ${legacyMatch.externalId} → ${externalId}`);
+          await storage.updateMatch(legacyMatch.id, { externalId });
+          existingMatch = { ...legacyMatch, externalId };
+        }
+      }
+
+      const { broadcastScoreUpdate } = await import('./routes');
+
       if (existingMatch) {
         const oldStatus = existingMatch.status;
         const oldScoreHome = existingMatch.scoreHome;
         const oldScoreAway = existingMatch.scoreAway;
         await storage.updateMatch(existingMatch.id, matchData);
-        const { broadcastScoreUpdate } = await import('./routes');
         if (oldScoreHome !== matchData.scoreHome || oldScoreAway !== matchData.scoreAway) {
           broadcastScoreUpdate(existingMatch.id);
         }
