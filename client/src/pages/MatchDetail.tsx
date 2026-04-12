@@ -475,8 +475,9 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
         if (section.type === 'score') {
           testIdPlaced = true;
           // Prefer DB-backed scores over AI-generated text (AI text may have wrong values)
+          // Round to nearest integer — projected scores are always whole numbers in all supported sports
           const scoreDisplay = (homeScore != null && awayScore != null && homeTeam && awayTeam)
-            ? `${homeTeam} ${homeScore % 1 === 0 ? homeScore.toFixed(0) : homeScore} — ${awayTeam} ${awayScore % 1 === 0 ? awayScore.toFixed(0) : awayScore}`
+            ? `${homeTeam} ${Math.round(homeScore)} — ${awayTeam} ${Math.round(awayScore)}`
             : section.lines.join(' ');
           return (
             <div key={si} className="px-4 py-4 flex items-center gap-4">
