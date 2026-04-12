@@ -471,24 +471,51 @@ export const fetchAllNHLTeamStats = memoizee(fetchAllNHLTeamStatsUncached, {
 });
 
 /**
+ * Normalise a team name for fuzzy matching:
+ * - lower-case
+ * - strip diacritics (é → e, ö → o, etc.)
+ * - remove punctuation (dots, dashes, apostrophes)
+ * - collapse multiple spaces
+ */
+function normaliseTeamName(name: string): string {
+  return name
+    .normalize('NFD')                    // decompose accented chars
+    .replace(/[\u0300-\u036f]/g, '')     // strip combining diacritical marks
+    .replace(/[.\-']/g, '')              // remove dots, hyphens, apostrophes
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .trim();
+}
+
+/**
  * Get NHL team stats for a single team by full name or abbreviation.
  * Map is keyed by teamFullName (e.g. "Toronto Maple Leafs").
+ * Falls back to normalised fuzzy matching to handle diacritics and punctuation variants.
  */
 export async function getNHLTeamStats(teamName: string): Promise<NHLTeamStats | null> {
   const statsMap = await fetchAllNHLTeamStats();
 
-  // Direct lookup by full name (primary key of the map)
+  // 1. Direct lookup by full name (fast path)
   if (statsMap.has(teamName)) return statsMap.get(teamName)!;
 
-  // Normalise "St." differences (e.g. "St. Louis Blues" vs "St Louis Blues")
-  const normalised = teamName.replace(/\./g, '').toLowerCase();
+  // 2. Normalised fuzzy match — handles St. vs St, diacritics, case differences
+  const normInput = normaliseTeamName(teamName);
   for (const [key, stats] of statsMap) {
-    if (key.replace(/\./g, '').toLowerCase() === normalised) return stats;
+    if (normaliseTeamName(key) === normInput) return stats;
   }
 
-  // If caller passed an abbreviation (e.g. "TOR"), resolve via NHL_ABBR_TO_NAME first
+  // 3. If caller passed an abbreviation (e.g. "TOR"), resolve via NHL_ABBR_TO_NAME
   const resolvedName = NHL_ABBR_TO_NAME[teamName];
-  if (resolvedName) return statsMap.get(resolvedName) ?? null;
+  if (resolvedName) {
+    const byAbbr = statsMap.get(resolvedName);
+    if (byAbbr) return byAbbr;
+    // Still try normalised match on the resolved name
+    const normResolved = normaliseTeamName(resolvedName);
+    for (const [key, stats] of statsMap) {
+      if (normaliseTeamName(key) === normResolved) return stats;
+    }
+  }
 
+  console.warn(`[NHL-STATS] No stats found for team: "${teamName}" (normalised: "${normInput}") — check NHL_ABBR_TO_NAME or API payload`);
   return null;
 }
