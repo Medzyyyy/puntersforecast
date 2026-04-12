@@ -13,7 +13,9 @@ const NRL_DRAW_BASE = "https://www.nrl.com/draw/data";
 const NRL_COMPETITION_ID = 111; // NRL Telstra Premiership
 
 // NRL CDN logo base — badge SVGs keyed by team theme key (e.g. "bulldogs")
-const NRL_LOGO_CDN_BASE = "https://media.aws.nrl.com/2024/NRL/Logos";
+// Season segment in the path may change; update NRL_LOGO_CDN_SEASON when the CDN rolls over.
+const NRL_LOGO_CDN_SEASON = "2024";
+const NRL_LOGO_CDN_BASE = `https://media.aws.nrl.com/${NRL_LOGO_CDN_SEASON}/NRL/Logos`;
 
 /**
  * Construct the NRL CDN logo URL for a team theme key.
@@ -102,6 +104,7 @@ export type NRLMatchState = 'Upcoming' | 'InProgress' | 'Playing' | 'Live' | 'Fu
 export function mapNRLMatchState(matchState: NRLMatchState): 'SCHEDULED' | 'LIVE' | 'FINAL' {
   switch (matchState) {
     case 'FullTime':
+    case 'Post':
       return 'FINAL';
     case 'InProgress':
     case 'Playing':
