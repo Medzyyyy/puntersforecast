@@ -328,6 +328,7 @@ export default function Admin() {
   interface ApiKeyRow {
     key: string;
     tier: 'free' | 'pro';
+    allowed_sports: string[] | null;
     total_requests: number;
     by_endpoint: Record<string, number>;
     by_sport: Record<string, number>;
@@ -2549,6 +2550,7 @@ export default function Admin() {
                     <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">KEY</th>
                     <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">OWNER</th>
                     <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TIER</th>
+                    <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">SPORTS</th>
                     <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">TOTAL REQ</th>
                     <th className="text-right px-3 py-2 text-muted-foreground tracking-widest text-[10px]">WINDOW LEFT</th>
                     <th className="text-left px-3 py-2 text-muted-foreground tracking-widest text-[10px]">LAST SEEN</th>
@@ -2573,6 +2575,21 @@ export default function Admin() {
                         <Badge variant={k.tier === 'pro' ? 'default' : 'secondary'} className="font-mono text-[10px] uppercase">
                           {k.tier}
                         </Badge>
+                      </td>
+                      <td className="px-3 py-2" data-testid={`text-sports-${k.key}`}>
+                        {k.allowed_sports === null || k.allowed_sports === undefined ? (
+                          <span className="text-muted-foreground text-[10px]">All</span>
+                        ) : k.allowed_sports.length === 0 ? (
+                          <span className="text-muted-foreground text-[10px]">None</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-0.5">
+                            {k.allowed_sports.map(s => (
+                              <Badge key={s} variant="outline" className="font-mono text-[9px] uppercase px-1 py-0">
+                                {s}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right">{k.total_requests.toLocaleString()}</td>
                       <td className="px-3 py-2 text-right">{k.window_remaining}</td>

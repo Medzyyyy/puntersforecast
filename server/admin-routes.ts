@@ -1884,6 +1884,7 @@ function registerV1AdminRoutes(app: Express) {
         return {
           key,
           tier: record.tier,
+          allowed_sports: record.allowedSports ?? null,
           total_requests: record.requests.total,
           by_endpoint: record.requests.byEndpoint,
           by_sport: record.requests.bySport,

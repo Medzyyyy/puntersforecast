@@ -850,6 +850,168 @@ function SportStatsSample({
   );
 }
 
+const SPORT_OPTIONS = [
+  { slug: 'nba', label: 'NBA', color: 'bg-blue-500/20 text-blue-400 border-blue-500/40' },
+  { slug: 'epl', label: 'EPL', color: 'bg-purple-500/20 text-purple-400 border-purple-500/40' },
+  { slug: 'nfl', label: 'NFL', color: 'bg-green-500/20 text-green-400 border-green-500/40' },
+  { slug: 'afl', label: 'AFL', color: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40' },
+  { slug: 'mlb', label: 'MLB', color: 'bg-red-500/20 text-red-400 border-red-500/40' },
+  { slug: 'nhl', label: 'NHL', color: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40' },
+  { slug: 'nrl', label: 'NRL', color: 'bg-orange-500/20 text-orange-400 border-orange-500/40' },
+];
+
+function getPlanFromCount(count: number): { name: string; price: number; desc: string } {
+  if (count === 0) return { name: 'Starter', price: 19, desc: 'Select 1 sport' };
+  if (count === 1) return { name: 'Starter', price: 19, desc: '1 sport · $19/mo' };
+  if (count <= 3) return { name: 'Growth', price: 39, desc: `${count} sports · $39/mo` };
+  return { name: 'Pro', price: 59, desc: `${count} sports · $59/mo` };
+}
+
+function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set(['nba']));
+
+  function toggle(slug: string) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(slug)) {
+        next.delete(slug);
+      } else {
+        next.add(slug);
+      }
+      return next;
+    });
+  }
+
+  const count = selected.size;
+  const plan = getPlanFromCount(count);
+
+  return (
+    <section id="pricing" data-testid="section-pricing">
+      <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
+      <p className="text-sm text-muted-foreground mb-6">
+        Pay only for the sports you need. All Pro plans include the full feature set.
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Free */}
+        <Card>
+          <CardHeader className="pb-4">
+            <p className="font-mono text-sm text-muted-foreground uppercase tracking-widest">Free</p>
+            <p className="font-mono text-3xl font-bold">$0</p>
+            <p className="text-sm text-muted-foreground">/ month</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="text-xs font-mono text-muted-foreground mb-2">Demo API Key</p>
+              <CopyKeyButton value="FREE_KEY" testId="button-copy-free-key" />
+            </div>
+            <ul className="space-y-2 text-sm">
+              {[
+                "Teams, schedule & live scores — all 7 sports",
+                "Player boxscores (NBA, NRL, AFL, EPL, NHL, NFL, MLB)",
+                "Pattern-driven score projections (spread, O/U, win prob)",
+                "Team betting patterns — ATS, rest splits, strength splits",
+                "Historical prediction results",
+                "20 requests / hour",
+              ].map(f => (
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                  <span className="text-muted-foreground">{f}</span>
+                </li>
+              ))}
+            </ul>
+            <Button variant="outline" className="w-full" onClick={() => scrollTo("endpoints")}>
+              Start Building
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Pro — interactive sport picker */}
+        <Card className="ring-1 ring-border">
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-sm text-muted-foreground uppercase tracking-widest">
+                Pro
+              </p>
+              <Badge variant="outline" className="font-mono text-[10px]" data-testid="badge-plan-name">
+                {plan.name}
+              </Badge>
+            </div>
+            <p className="font-mono text-3xl font-bold" data-testid="text-pro-price">
+              ${plan.price}
+            </p>
+            <p className="text-sm text-muted-foreground">/ month · {plan.desc}</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="text-xs font-mono text-muted-foreground mb-2">
+                Choose your sports — price updates live
+              </p>
+              <div className="flex flex-wrap gap-1.5" data-testid="sport-picker">
+                {SPORT_OPTIONS.map(s => {
+                  const active = selected.has(s.slug);
+                  return (
+                    <button
+                      key={s.slug}
+                      type="button"
+                      onClick={() => toggle(s.slug)}
+                      data-testid={`toggle-sport-${s.slug}`}
+                      className={[
+                        'rounded-md border px-2.5 py-1 text-xs font-mono font-semibold transition-opacity',
+                        active ? s.color : 'bg-muted/40 text-muted-foreground border-border opacity-50',
+                      ].join(' ')}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                {count === 0
+                  ? 'Select at least 1 sport to continue'
+                  : count <= 3
+                  ? `${count} sport${count === 1 ? '' : 's'} selected — $${plan.price}/mo`
+                  : `${count} sports selected — $${plan.price}/mo (all sports)`}
+              </p>
+            </div>
+            <ul className="space-y-2 text-sm">
+              {[
+                "Everything in Free",
+                "Injury & availability reports",
+                "Signals — pick, edge %, Kelly fraction, signal strength, ATS trend",
+                "Player prop intelligence — validated OVER/UNDER with confidence",
+                "Value-bet edge calculations — POST your odds, get edge %",
+                "Confidence ratings (HIGH / MEDIUM / LOW)",
+                "500 requests / hour",
+              ].map(f => (
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                  <span className="text-muted-foreground">{f}</span>
+                </li>
+              ))}
+            </ul>
+            <Button
+              className="w-full"
+              disabled={count === 0}
+              data-testid="button-upgrade-pro"
+              onClick={() => {
+                const params = new URLSearchParams({ sports: [...selected].join(',') });
+                window.location.href = `/my-api?checkout=1&${params}`;
+              }}
+            >
+              {count === 0
+                ? 'Select a sport to upgrade'
+                : `Upgrade — $${plan.price}/mo`}
+            </Button>
+            <p className="text-xs text-muted-foreground text-center">
+              1 sport = $19 · up to 3 sports = $39 · all 7 sports = $59
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    </section>
+  );
+}
+
 export default function Developer() {
   usePageMeta(
     "PuntersForecast Developer API — Raw Sports Data & Betting Signals",
@@ -920,8 +1082,9 @@ export default function Developer() {
               <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
               NBA Live
             </div>
-            <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
-              11 Sports Roadmap
+            <div className="flex items-center gap-2 bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono">
+              <span className="h-2 w-2 rounded-full bg-green-500 shrink-0" />
+              7 Active Sports
             </div>
             <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
               REST · JSON
@@ -971,7 +1134,10 @@ export default function Developer() {
                 Sport slug: <span className="font-mono text-foreground">nba</span>,{" "}
                 <span className="font-mono text-foreground">epl</span>,{" "}
                 <span className="font-mono text-foreground">nfl</span>,{" "}
-                <span className="font-mono text-foreground">afl</span> etc.
+                <span className="font-mono text-foreground">afl</span>,{" "}
+                <span className="font-mono text-foreground">mlb</span>,{" "}
+                <span className="font-mono text-foreground">nhl</span>,{" "}
+                <span className="font-mono text-foreground">nrl</span>
               </p>
             </div>
             <div>
@@ -1327,90 +1493,7 @@ export default function Developer() {
         </section>
 
         {/* Pricing */}
-        <section id="pricing" data-testid="section-pricing">
-          <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
-          <p className="text-sm text-muted-foreground mb-6">
-            Start free. Upgrade for player props and value-bet edges.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Free */}
-            <Card>
-              <CardHeader className="pb-4">
-                <p className="font-mono text-sm text-muted-foreground uppercase tracking-widest">
-                  Free
-                </p>
-                <p className="font-mono text-3xl font-bold">$0</p>
-                <p className="text-sm text-muted-foreground">/ month</p>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-xs font-mono text-muted-foreground mb-2">Your API Key</p>
-                  <CopyKeyButton value="FREE_KEY" testId="button-copy-free-key" />
-                </div>
-                <ul className="space-y-2 text-sm">
-                  {[
-                    "Teams, schedule & live scores — all 7 sports",
-                    "Player boxscores (NBA, NRL, AFL, EPL, NHL, NFL, MLB)",
-                    "Pattern-driven score projections (spread, O/U, win prob)",
-                    "Team betting patterns — ATS, rest splits, strength splits",
-                    "Historical prediction results",
-                    "20 requests / hour",
-                  ].map(f => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                      <span className="text-muted-foreground">{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button variant="outline" className="w-full" onClick={() => scrollTo("endpoints")}>
-                  Start Building
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Pro */}
-            <Card className="ring-1 ring-border">
-              <CardHeader className="pb-4">
-                <p className="font-mono text-sm text-muted-foreground uppercase tracking-widest">
-                  Pro
-                </p>
-                <p className="font-mono text-3xl font-bold">$19</p>
-                <p className="text-sm text-muted-foreground">/ month</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Early adopter rate — locked in for life
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-xs font-mono text-muted-foreground mb-2">Your API Key</p>
-                  <CopyKeyButton value="PRO_KEY" testId="button-copy-pro-key" />
-                </div>
-                <ul className="space-y-2 text-sm">
-                  {[
-                    "Everything in Free",
-                    "Injury & availability reports — all 7 sports",
-                    "Signals endpoint — one call per game with pick, edge %, Kelly fraction, signal strength, ATS trend",
-                    "Player prop intelligence — validated OVER/UNDER with confidence",
-                    "Value-bet edge calculations — POST your odds, get edge %",
-                    "Confidence ratings (HIGH / MEDIUM / LOW)",
-                    "Line movement detection on submitted odds",
-                    "500 requests / hour",
-                    "All active sports included",
-                  ].map(f => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                      <span className="text-muted-foreground">{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button className="w-full">Upgrade to Pro</Button>
-                <p className="text-xs text-muted-foreground text-center">
-                  Coming soon. Contact us for early access. Early adopters lock in $19/mo permanently.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
+        <PricingSection scrollTo={scrollTo} />
 
         {/* Authentication */}
         <section id="auth">

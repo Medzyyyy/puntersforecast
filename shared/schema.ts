@@ -1962,6 +1962,8 @@ export const apiKeys = pgTable("api_keys", {
   key: varchar("key").notNull().unique(),
   tier: varchar("tier").notNull().default("free"), // 'free' | 'pro'
   stripeSubscriptionId: varchar("stripe_subscription_id"),
+  // null = unrestricted (legacy Pro / admin keys). Array = specific sport slugs this key can access on Pro endpoints.
+  allowedSports: text("allowed_sports").array(),
   revokedAt: timestamp("revoked_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });

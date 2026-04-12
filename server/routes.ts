@@ -31,7 +31,7 @@ import { canAccessPremiumLeagues, isPremiumLeague } from "./utils/premium";
 import { PREMIUM_LEAGUES } from "./config/premium-leagues";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
-import { loadKeysFromDatabase, API_KEY_STORE, createApiKey as createApiKeyInStore, updateApiKeyTier as updateApiKeyTierInStore } from "./v1/middleware/apiKey";
+import { loadKeysFromDatabase, API_KEY_STORE, createApiKey as createApiKeyInStore, updateApiKeyTier as updateApiKeyTierInStore, updateApiKeyAllowedSports as updateApiKeyAllowedSportsInStore } from "./v1/middleware/apiKey";
 
 import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
@@ -10569,6 +10569,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // POST /api/developer/checkout — create a Stripe Checkout session for Pro upgrade
+  // Body: { sports: string[] }  (1–7 valid sport slugs)
+  // Pricing tiers: 1 sport = $19, 2–3 sports = $39, 4–7 sports = $59
   app.post('/api/developer/checkout', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session?.userId;
@@ -10580,6 +10582,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const keyRecord = await storage.getApiKeyByUserId(userId);
       if (!keyRecord) return res.status(400).json({ error: 'You need a free API key first' });
       if (keyRecord.tier === 'pro') return res.status(400).json({ error: 'Already on Pro tier' });
+
+      // Validate selected sports
+      const VALID_SLUGS = ['nba', 'epl', 'nfl', 'afl', 'mlb', 'nhl', 'nrl'];
+      const rawSports: string[] = Array.isArray(req.body?.sports) ? req.body.sports : [];
+      const selectedSports = rawSports.filter(s => VALID_SLUGS.includes(s));
+      if (selectedSports.length === 0) {
+        return res.status(400).json({ error: 'Select at least one sport' });
+      }
+
+      // Compute tiered price: 1=$19, 2-3=$39, 4+=$59
+      const count = selectedSports.length;
+      const unitAmount = count === 1 ? 1900 : count <= 3 ? 3900 : 5900;
+      const planLabel = count === 1 ? 'Starter' : count <= 3 ? 'Growth' : 'Pro';
+      const sportLabel = selectedSports.map(s => s.toUpperCase()).join(', ');
 
       if (!process.env.STRIPE_SECRET_KEY) {
         return res.status(503).json({ error: 'Payment system not configured' });
@@ -10606,17 +10622,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: 'PuntersForecast API — Pro',
-              description: '500 requests/hour, value-bet edges, all active sports',
+              name: `PuntersForecast API — ${planLabel}`,
+              description: `${sportLabel} · 500 req/hr · injuries, signals, value-bets, player props`,
             },
-            unit_amount: 1900,
+            unit_amount: unitAmount,
             recurring: { interval: 'month' },
           },
           quantity: 1,
         }],
-        metadata: { userId, apiKey: keyRecord.key },
+        metadata: {
+          userId,
+          apiKey: keyRecord.key,
+          allowedSports: selectedSports.join(','),
+        },
         success_url: `${origin}/my-api?upgraded=1`,
-        cancel_url: `${origin}/my-api`,
+        cancel_url: `${origin}/developer#pricing`,
       });
 
       res.json({ url: session.url });
@@ -10689,16 +10709,25 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       const userId = session.metadata?.userId;
       const apiKey = session.metadata?.apiKey;
       const subscriptionId = session.subscription;
+      const allowedSportsRaw: string | undefined = session.metadata?.allowedSports;
+      const allowedSports: string[] | null = allowedSportsRaw
+        ? allowedSportsRaw.split(',').map((s: string) => s.trim()).filter(Boolean)
+        : null;
 
       if (userId && apiKey) {
         await storage.upgradeApiKeyTier(apiKey, 'pro', subscriptionId);
         updateApiKeyTierInStore(apiKey, 'pro');
 
+        // Store the per-sport restriction on the API key
+        await storage.updateApiKeyAllowedSports(apiKey, allowedSports);
+        updateApiKeyAllowedSportsInStore(apiKey, allowedSports);
+
         if (subscriptionId) {
           await storage.updateUser(userId, { stripeSubscriptionId: subscriptionId });
         }
 
-        console.log(`[Stripe Webhook] Upgraded key ${apiKey} to Pro for user ${userId}`);
+        const sportsLabel = allowedSports ? allowedSports.join(', ') : 'all';
+        console.log(`[Stripe Webhook] Upgraded key ${apiKey} to Pro for user ${userId} — sports: ${sportsLabel}`);
       }
     }
 

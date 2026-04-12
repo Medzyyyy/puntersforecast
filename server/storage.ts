@@ -490,6 +490,7 @@ export interface IStorage {
   getAllActiveApiKeys(): Promise<ApiKey[]>;
   createApiKeyRecord(data: { userId?: string | null; key: string; tier: 'free' | 'pro' }): Promise<ApiKey>;
   upgradeApiKeyTier(key: string, tier: 'free' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined>;
+  updateApiKeyAllowedSports(key: string, sports: string[] | null): Promise<ApiKey | undefined>;
   revokeApiKeyRecord(key: string): Promise<void>;
 }
 
@@ -4595,6 +4596,15 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db
       .update(apiKeys)
       .set(updateData)
+      .where(eq(apiKeys.key, key))
+      .returning();
+    return updated;
+  }
+
+  async updateApiKeyAllowedSports(key: string, sports: string[] | null): Promise<ApiKey | undefined> {
+    const [updated] = await db
+      .update(apiKeys)
+      .set({ allowedSports: sports })
       .where(eq(apiKeys.key, key))
       .returning();
     return updated;

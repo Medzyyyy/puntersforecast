@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 
 export interface KeyRecord {
   tier: 'free' | 'pro';
+  allowedSports: string[] | null; // null = unrestricted (all sports); array = specific slugs
   requests: {
     total: number;
     byEndpoint: Record<string, number>;
@@ -19,9 +20,10 @@ function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function makeEmptyKeyRecord(tier: 'free' | 'pro', createdAt?: string): KeyRecord {
+function makeEmptyKeyRecord(tier: 'free' | 'pro', createdAt?: string, allowedSports?: string[] | null): KeyRecord {
   return {
     tier,
+    allowedSports: allowedSports ?? null,
     requests: {
       total: 0,
       byEndpoint: {},
@@ -51,8 +53,8 @@ const WINDOW_MS = 60 * 60 * 1000;
 export const API_VERSION = '1.0.0';
 export const MODEL_VERSION = 'v1.7';
 
-export function createApiKey(key: string, tier: 'free' | 'pro'): void {
-  API_KEY_STORE[key] = makeEmptyKeyRecord(tier);
+export function createApiKey(key: string, tier: 'free' | 'pro', allowedSports?: string[] | null): void {
+  API_KEY_STORE[key] = makeEmptyKeyRecord(tier, undefined, allowedSports ?? null);
 }
 
 export function revokeApiKey(key: string): void {
@@ -62,6 +64,12 @@ export function revokeApiKey(key: string): void {
 export function updateApiKeyTier(key: string, tier: 'free' | 'pro'): void {
   if (API_KEY_STORE[key]) {
     API_KEY_STORE[key].tier = tier;
+  }
+}
+
+export function updateApiKeyAllowedSports(key: string, sports: string[] | null): void {
+  if (API_KEY_STORE[key]) {
+    API_KEY_STORE[key].allowedSports = sports;
   }
 }
 
@@ -80,13 +88,16 @@ export async function loadKeysFromDatabase(storage: import('../../storage').ISto
   try {
     const activeKeys = await storage.getAllActiveApiKeys();
     for (const keyRecord of activeKeys) {
+      const allowedSports = keyRecord.allowedSports ?? null;
       if (!API_KEY_STORE[keyRecord.key]) {
         API_KEY_STORE[keyRecord.key] = makeEmptyKeyRecord(
           keyRecord.tier as 'free' | 'pro',
-          keyRecord.createdAt?.toISOString()
+          keyRecord.createdAt?.toISOString(),
+          allowedSports,
         );
       } else {
         API_KEY_STORE[keyRecord.key].tier = keyRecord.tier as 'free' | 'pro';
+        API_KEY_STORE[keyRecord.key].allowedSports = allowedSports;
       }
     }
     console.log(`[API Keys] Loaded ${activeKeys.length} keys from database into memory store`);
@@ -216,5 +227,21 @@ export function requirePro(req: Request, res: Response, next: NextFunction): voi
     });
     return;
   }
+
+  // If the key has sport restrictions, verify this sport is included
+  const record = req.apiKey ? API_KEY_STORE[req.apiKey] : undefined;
+  if (record?.allowedSports !== null && record?.allowedSports !== undefined) {
+    const sportSlug = req.params['sport'];
+    if (sportSlug && !record.allowedSports.includes(sportSlug)) {
+      res.status(403).json({
+        error: `Sport "${sportSlug}" is not included in your plan`,
+        included_sports: record.allowedSports,
+        upgrade: 'https://puntersforecast.com/developer#pricing',
+        code: 'SPORT_NOT_IN_PLAN',
+      });
+      return;
+    }
+  }
+
   next();
 }
