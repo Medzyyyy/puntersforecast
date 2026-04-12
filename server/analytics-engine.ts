@@ -1103,6 +1103,88 @@ export async function calculateWinProbability(params: {
     }
   }
 
+  // ── NRL Pattern Adjustment (probability space) ────────────────────────────────
+  // Reads NRL sport_data: B2B flag (home or away team playing second game in 7 days)
+  // and State of Origin period (May–July call-up disruption). Both reduce the
+  // affected team's win probability modestly (≤ 3 pct-points combined).
+  if (match.league === 'NRL') {
+    try {
+      const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+      const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+
+      let nrlProbAdj = 0; // positive = home favoured
+
+      // B2B penalty: a team on short rest (b2bGames > 0 recently) is slightly disadvantaged.
+      // Use b2bLosses ratio as a proxy: high b2bLosses relative to b2bGames = vulnerable.
+      const homeB2bGames = homeSd.b2bGames != null ? Number(homeSd.b2bGames) : 0;
+      const awayB2bGames = awaySd.b2bGames != null ? Number(awaySd.b2bGames) : 0;
+      const homeB2bLosses = homeSd.b2bLosses != null ? Number(homeSd.b2bLosses) : 0;
+      const awayB2bLosses = awaySd.b2bLosses != null ? Number(awaySd.b2bLosses) : 0;
+      if (homeB2bGames > 0 || awayB2bGames > 0) {
+        const homeB2bStress = homeB2bGames > 0 ? homeB2bLosses / homeB2bGames : 0;
+        const awayB2bStress = awayB2bGames > 0 ? awayB2bLosses / awayB2bGames : 0;
+        // Positive = away team more B2B-stressed (benefits home); negative = home more stressed
+        nrlProbAdj += Math.max(-2, Math.min(2, (awayB2bStress - homeB2bStress) * 4));
+      }
+
+      // State of Origin disruption: if currently in Origin window (May–July),
+      // teams with low originWinRate are penalised relative to the opponent.
+      const homeOrigin = homeSd.originPeriod === true;
+      const awayOrigin = awaySd.originPeriod === true;
+      if (homeOrigin || awayOrigin) {
+        const homeOriginWR = homeSd.originWinRate != null ? Number(homeSd.originWinRate) : 50;
+        const awayOriginWR = awaySd.originWinRate != null ? Number(awaySd.originWinRate) : 50;
+        // Differential in origin win rate: +50% gap → ±1 pct-point max
+        nrlProbAdj += Math.max(-1, Math.min(1, (homeOriginWR - awayOriginWR) / 50));
+      }
+
+      // Hard cap: NRL pattern shift ≤ ±3 pct-points
+      nrlProbAdj = Math.max(-3, Math.min(3, nrlProbAdj));
+
+      if (Math.abs(nrlProbAdj) > 0.01) {
+        homeWinProb = Math.max(1, Math.min(99, homeWinProb + nrlProbAdj));
+        awayWinProb = Math.max(1, Math.min(99, awayWinProb - nrlProbAdj));
+        const nrlTotal = homeWinProb + awayWinProb + drawProb;
+        homeWinProb = (homeWinProb / nrlTotal) * 100;
+        awayWinProb = (awayWinProb / nrlTotal) * 100;
+        drawProb = (drawProb / nrlTotal) * 100;
+        console.log(`[ANALYTICS] NRL pattern prob adj: ${nrlProbAdj > 0 ? '+' : ''}${nrlProbAdj.toFixed(2)}% (b2b/origin) → home=${homeWinProb.toFixed(1)}%`);
+      }
+    } catch {
+      // Non-fatal — skip NRL pattern probability adjustment on error
+    }
+  }
+
+  // ── NHL Player Impact Adjustment (probability space) ──────────────────────────
+  // Mirrors AFL pattern approach: reads playerImpactScore (0–100) from each team's
+  // sport_data. Differential capped at ±4 pct-points (NHL is lower variance than AFL).
+  if (match.league === 'NHL') {
+    try {
+      const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+      const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+
+      const homeImpact = homeSd.playerImpactScore != null ? Number(homeSd.playerImpactScore) : null;
+      const awayImpact = awaySd.playerImpactScore != null ? Number(awaySd.playerImpactScore) : null;
+
+      if (homeImpact !== null && awayImpact !== null) {
+        // Impact range 0–100; differential [−100, +100] → ±4 pct-point max (NHL is tighter than AFL)
+        let nhlImpactAdj = Math.max(-4, Math.min(4, (homeImpact - awayImpact) / 100 * 4.0));
+
+        if (Math.abs(nhlImpactAdj) > 0.01) {
+          homeWinProb = Math.max(1, Math.min(99, homeWinProb + nhlImpactAdj));
+          awayWinProb = Math.max(1, Math.min(99, awayWinProb - nhlImpactAdj));
+          const nhlTotal = homeWinProb + awayWinProb + drawProb;
+          homeWinProb = (homeWinProb / nhlTotal) * 100;
+          awayWinProb = (awayWinProb / nhlTotal) * 100;
+          drawProb = (drawProb / nhlTotal) * 100;
+          console.log(`[ANALYTICS] NHL player impact adj: ${nhlImpactAdj > 0 ? '+' : ''}${nhlImpactAdj.toFixed(2)}% (home=${homeImpact}, away=${awayImpact}) → home=${homeWinProb.toFixed(1)}%`);
+        }
+      }
+    } catch {
+      // Non-fatal — skip NHL player impact probability adjustment on error
+    }
+  }
+
   console.log(`[ANALYTICS] Probabilities - Home: ${homeWinProb.toFixed(1)}%, Away: ${awayWinProb.toFixed(1)}%, Draw: ${drawProb.toFixed(1)}%`);
 
   // Determine recommendation

@@ -694,6 +694,121 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       ...aflTablesData,
       ...weatherPatterns,
     };
+  } else if (league === "NRL") {
+    // ── NRL: B2B detection (games within 7 days) ──────────────────────────────
+    let b2bWins = 0, b2bLosses = 0;
+    const b2bScores: number[] = [];
+    const b2bMargins: number[] = [];
+    for (let i = 1; i < matchRows.length; i++) {
+      const daysBetween =
+        (new Date(matchRows[i].startTime).getTime() - new Date(matchRows[i - 1].startTime).getTime()) / 86_400_000;
+      if (daysBetween <= 7) {
+        const row = matchRows[i];
+        b2bScores.push(row.teamScore);
+        const margin = row.teamScore - row.oppScore;
+        b2bMargins.push(margin);
+        if (row.teamScore > row.oppScore) b2bWins++;
+        else if (row.teamScore < row.oppScore) b2bLosses++;
+      }
+    }
+
+    // ── NRL: State of Origin period (May–July) ────────────────────────────────
+    // Matches played May-July are flagged — representative call-ups disrupt NRL squads
+    const originMatches = matchRows.filter(r => {
+      const month = new Date(r.startTime).getMonth() + 1; // 1-12
+      return month >= 5 && month <= 7;
+    });
+    const originWins = originMatches.filter(r => r.teamScore > r.oppScore).length;
+    const originGames = originMatches.length;
+    const originWinRate = originGames >= 3
+      ? Math.round(originWins / originGames * 100)
+      : null;
+    const originPeriod = new Date().getMonth() + 1 >= 5 && new Date().getMonth() + 1 <= 7;
+
+    // ── NRL: Derby (rivalry) detection ────────────────────────────────────────
+    // 5 canonical NRL derbies by opponent pair (symmetric — either team can be home)
+    const NRL_DERBIES: Array<[string, string]> = [
+      ['Melbourne Storm',                   'Brisbane Broncos'],
+      ['Sydney Roosters',                    'South Sydney Rabbitohs'],
+      ['Penrith Panthers',                   'Parramatta Eels'],
+      ['Canterbury-Bankstown Bulldogs',     'South Sydney Rabbitohs'],
+      ['North Queensland Cowboys',          'Brisbane Broncos'],
+    ];
+
+    // Get this team's name to check which derbies apply
+    let teamNameNrl = "";
+    try {
+      const nameRow = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, teamId)).limit(1);
+      teamNameNrl = nameRow[0]?.name ?? "";
+    } catch { /* non-fatal */ }
+
+    // Opponent names for derby games this team is involved in
+    const rivalTeamNames = NRL_DERBIES
+      .filter(([a, b]) => a === teamNameNrl || b === teamNameNrl)
+      .map(([a, b]) => a === teamNameNrl ? b : a);
+
+    let derbyWins = 0, derbyLosses = 0;
+    const derbyMargins: number[] = [];
+    if (rivalTeamNames.length > 0) {
+      // Find matches against rivals using the opponents table join via match rows
+      const rivalRows = await db.execute(sql`
+        SELECT
+          CASE WHEN m.home_team_id = ${teamId} THEN m.score_home ELSE m.score_away END AS "teamScore",
+          CASE WHEN m.home_team_id = ${teamId} THEN m.score_away ELSE m.score_home END AS "oppScore"
+        FROM matches m
+        JOIN teams opp ON opp.id = CASE WHEN m.home_team_id = ${teamId} THEN m.away_team_id ELSE m.home_team_id END
+        WHERE (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+          AND m.status = 'FINAL'
+          AND opp.name = ANY(${sql.raw(`ARRAY[${rivalTeamNames.map(n => `'${n.replace(/'/g, "''")}'`).join(",")}]::text[]`)})
+          AND (m.score_home > 0 OR m.score_away > 0)
+      `);
+      for (const r of rivalRows.rows as Array<{ teamScore: number; oppScore: number }>) {
+        if (r.teamScore > r.oppScore) derbyWins++;
+        else if (r.teamScore < r.oppScore) derbyLosses++;
+        derbyMargins.push(r.teamScore - r.oppScore);
+      }
+    }
+
+    // ── NRL: Home/away win rates and margin splits ────────────────────────────
+    const nrlWinRateHome = homeScored.length > 0
+      ? Math.round(matchRows.filter(r => r.wasHome && r.teamScore > r.oppScore).length / homeScored.length * 100)
+      : null;
+    const nrlWinRateAway = awayScored.length > 0
+      ? Math.round(matchRows.filter(r => !r.wasHome && r.teamScore > r.oppScore).length / awayScored.length * 100)
+      : null;
+    const nrlWinMargins = matchRows.filter(r => r.teamScore > r.oppScore).map(r => r.teamScore - r.oppScore);
+    const nrlLossMargins = matchRows.filter(r => r.teamScore < r.oppScore).map(r => r.oppScore - r.teamScore);
+
+    sportData = {
+      // Back-to-back record (games within 7 days of previous game)
+      b2bWins,
+      b2bLosses,
+      b2bGames: b2bWins + b2bLosses,
+      b2bAvgMargin: r1(avg(b2bMargins)),
+      b2bAvgScore: r1(avg(b2bScores)),
+      // State of Origin disruption flag (May-July round matches)
+      originPeriod,          // true if current date is in Origin window (flag for live use)
+      originWinRate,         // win rate during Origin-period games
+      originGamesTracked: originGames,
+      // Derby (rivalry) record
+      derbyRecord: {
+        wins: derbyWins,
+        losses: derbyLosses,
+        avgMargin: r1(avg(derbyMargins)),
+        gamesTracked: derbyWins + derbyLosses,
+        rivalTeams: rivalTeamNames,
+      },
+      // Home/away splits
+      winRateHome: nrlWinRateHome,
+      winRateAway: nrlWinRateAway,
+      avgMarginWin: r1(avg(nrlWinMargins)),
+      avgMarginLoss: r1(avg(nrlLossMargins)),
+      avgScoreHome: r1(avg(homeScored)),
+      avgScoreAway: r1(avg(awayScored)),
+      avgAllowedHome: r1(avg(homeAllowed)),
+      avgAllowedAway: r1(avg(awayAllowed)),
+      nrlGamesTracked: matchRows.length,
+    };
   } else if (league === "NHL") {
     let b2bWins = 0, b2bLosses = 0;
     const b2bScores: number[] = [];
@@ -708,6 +823,91 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       }
     }
 
+    // ── NHL: Player impact scoring (last 10 completed games) ──────────────────
+    // Weighted contribution: goals×3 + assists×1.5 + plusMinus×1.0 for top-6 skaters.
+    // Normalised to 0–100 (raw score / theoretical max of ~30 pts per game × 0.1).
+    let nhlPlayerImpactScore: number | null = null;
+    let nhlPlayerImpactRaw: number | null = null;
+    try {
+      // Pull the last 10 FINAL games for this team from the DB (need externalId + home/away)
+      const last10Games = await db.execute(sql`
+        SELECT
+          m.external_id AS "externalId",
+          CASE WHEN m.home_team_id = ${teamId} THEN 'home' ELSE 'away' END AS "side",
+          CASE WHEN m.home_team_id = ${teamId} THEN t_away.name ELSE t_home.name END AS "opponentName"
+        FROM matches m
+        JOIN teams t_home ON t_home.id = m.home_team_id
+        JOIN teams t_away ON t_away.id = m.away_team_id
+        WHERE (m.home_team_id = ${teamId} OR m.away_team_id = ${teamId})
+          AND m.status = 'FINAL'
+          AND m.league = 'NHL'
+          AND m.external_id IS NOT NULL
+        ORDER BY m.start_time DESC
+        LIMIT 10
+      `);
+
+      if (last10Games.rows.length >= 3) {
+        const { fetchNHLJson: nhlFetch } = await import('./nhl-api').then(m => ({
+          fetchNHLJson: async (url: string) => {
+            const resp = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+            return resp.ok ? resp.json() : null;
+          },
+        }));
+
+        let totalImpact = 0;
+        let gamesWithData = 0;
+
+        for (const row of last10Games.rows as Array<{ externalId: string; side: string }>) {
+          try {
+            const data = await nhlFetch(
+              `https://api-web.nhle.com/v1/gamecenter/${row.externalId}/boxscore`
+            );
+            if (!data?.playerByGameStats) continue;
+
+            const teamSection = row.side === 'home'
+              ? data.playerByGameStats.homeTeam
+              : data.playerByGameStats.awayTeam;
+            if (!teamSection) continue;
+
+            // Collect skater stats (forwards + defense; exclude goalies)
+            const skaters: Array<{ goals: number; assists: number; plusMinus: number }> = [];
+            for (const player of [...(teamSection.forwards ?? []), ...(teamSection.defense ?? [])]) {
+              skaters.push({
+                goals: typeof player.goals === 'number' ? player.goals : 0,
+                assists: typeof player.assists === 'number' ? player.assists : 0,
+                plusMinus: typeof player.plusMinus === 'number' ? player.plusMinus : 0,
+              });
+            }
+
+            if (skaters.length === 0) continue;
+
+            // Score each skater: goals×3 + assists×1.5 + plusMinus×1.0
+            const scored = skaters
+              .map(s => s.goals * 3 + s.assists * 1.5 + s.plusMinus * 1.0)
+              .sort((a, b) => b - a);
+
+            // Top-6 contribution (or all if fewer)
+            const top6 = scored.slice(0, 6);
+            const gameImpact = top6.reduce((s, v) => s + v, 0);
+            totalImpact += gameImpact;
+            gamesWithData++;
+          } catch {
+            // Non-fatal: skip individual game fetch failure
+          }
+        }
+
+        if (gamesWithData >= 3) {
+          const avgImpact = totalImpact / gamesWithData;
+          nhlPlayerImpactRaw = r1(avgImpact);
+          // Theoretical max: 6 skaters × (3goals×3 + 3assists×1.5 + 6plusMinus×1) = 6×(9+4.5+6) ≈ 117
+          // Practical top tier is ~20-30; normalise to 0-100 with divisor 30
+          nhlPlayerImpactScore = Math.min(100, Math.round(avgImpact / 30 * 100));
+        }
+      }
+    } catch (nhlImpactErr) {
+      console.warn(`[TEAM-PATTERNS] NHL player impact fetch failed for ${teamId} (non-fatal):`, nhlImpactErr);
+    }
+
     sportData = {
       b2bWins,
       b2bLosses,
@@ -716,6 +916,8 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       avgGoalsAway: r1(avg(awayScored)),
       avgAllowedHome: r1(avg(homeAllowed)),
       avgAllowedAway: r1(avg(awayAllowed)),
+      playerImpactScore: nhlPlayerImpactScore,
+      playerImpactRaw: nhlPlayerImpactRaw,
     };
   }
 

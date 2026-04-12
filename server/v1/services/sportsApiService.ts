@@ -886,6 +886,41 @@ interface TeamPatternData {
     low_crowd_avg_score: number | null;
     afl_games_tracked: number | null;
   } | null;
+  // NRL-specific enrichment (always present for NRL teams; fields null when not yet computed)
+  nrl_patterns?: {
+    b2b_wins: number | null;
+    b2b_losses: number | null;
+    b2b_games: number | null;
+    b2b_avg_margin: number | null;
+    b2b_avg_score: number | null;
+    origin_period: boolean | null;
+    origin_win_rate: number | null;
+    origin_games_tracked: number | null;
+    derby_record: {
+      wins: number;
+      losses: number;
+      avg_margin: number | null;
+      games_tracked: number;
+      rival_teams: string[];
+    } | null;
+    win_rate_home: number | null;
+    win_rate_away: number | null;
+    avg_margin_win: number | null;
+    avg_margin_loss: number | null;
+    avg_score_home: number | null;
+    avg_score_away: number | null;
+    nrl_games_tracked: number | null;
+  } | null;
+  // NHL-specific enrichment (always present for NHL teams; fields null when not yet computed)
+  nhl_patterns?: {
+    player_impact_score: number | null;
+    player_impact_raw: number | null;
+    b2b_wins: number | null;
+    b2b_losses: number | null;
+    b2b_avg_score: number | null;
+    avg_goals_home: number | null;
+    avg_goals_away: number | null;
+  } | null;
 }
 
 export interface PatternResult {
@@ -957,6 +992,48 @@ function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): Tea
         high_crowd_avg_score: sd.highCrowdAvgScore != null ? Number(sd.highCrowdAvgScore) : null,
         low_crowd_avg_score: sd.lowCrowdAvgScore != null ? Number(sd.lowCrowdAvgScore) : null,
         afl_games_tracked: sd.aflGamesTracked != null ? Number(sd.aflGamesTracked) : null,
+      },
+    } : {}),
+    // NRL teams always receive a nrl_patterns block; fields are null before first pattern run
+    ...(row.league === 'NRL' ? {
+      nrl_patterns: {
+        b2b_wins: sd.b2bWins != null ? Number(sd.b2bWins) : null,
+        b2b_losses: sd.b2bLosses != null ? Number(sd.b2bLosses) : null,
+        b2b_games: sd.b2bGames != null ? Number(sd.b2bGames) : null,
+        b2b_avg_margin: sd.b2bAvgMargin != null ? Number(sd.b2bAvgMargin) : null,
+        b2b_avg_score: sd.b2bAvgScore != null ? Number(sd.b2bAvgScore) : null,
+        origin_period: sd.originPeriod != null ? Boolean(sd.originPeriod) : null,
+        origin_win_rate: sd.originWinRate != null ? Number(sd.originWinRate) : null,
+        origin_games_tracked: sd.originGamesTracked != null ? Number(sd.originGamesTracked) : null,
+        derby_record: sd.derbyRecord != null ? (() => {
+          const dr = sd.derbyRecord as Record<string, unknown>;
+          return {
+            wins: dr.wins != null ? Number(dr.wins) : 0,
+            losses: dr.losses != null ? Number(dr.losses) : 0,
+            avg_margin: dr.avgMargin != null ? Number(dr.avgMargin) : null,
+            games_tracked: dr.gamesTracked != null ? Number(dr.gamesTracked) : 0,
+            rival_teams: Array.isArray(dr.rivalTeams) ? (dr.rivalTeams as string[]) : [],
+          };
+        })() : null,
+        win_rate_home: sd.winRateHome != null ? Number(sd.winRateHome) : null,
+        win_rate_away: sd.winRateAway != null ? Number(sd.winRateAway) : null,
+        avg_margin_win: sd.avgMarginWin != null ? Number(sd.avgMarginWin) : null,
+        avg_margin_loss: sd.avgMarginLoss != null ? Number(sd.avgMarginLoss) : null,
+        avg_score_home: sd.avgScoreHome != null ? Number(sd.avgScoreHome) : null,
+        avg_score_away: sd.avgScoreAway != null ? Number(sd.avgScoreAway) : null,
+        nrl_games_tracked: sd.nrlGamesTracked != null ? Number(sd.nrlGamesTracked) : null,
+      },
+    } : {}),
+    // NHL teams always receive a nhl_patterns block; fields are null before first pattern run
+    ...(row.league === 'NHL' ? {
+      nhl_patterns: {
+        player_impact_score: sd.playerImpactScore != null ? Number(sd.playerImpactScore) : null,
+        player_impact_raw: sd.playerImpactRaw != null ? Number(sd.playerImpactRaw) : null,
+        b2b_wins: sd.b2bWins != null ? Number(sd.b2bWins) : null,
+        b2b_losses: sd.b2bLosses != null ? Number(sd.b2bLosses) : null,
+        b2b_avg_score: sd.b2bAvgScore != null ? Number(sd.b2bAvgScore) : null,
+        avg_goals_home: sd.avgGoalsHome != null ? Number(sd.avgGoalsHome) : null,
+        avg_goals_away: sd.avgGoalsAway != null ? Number(sd.avgGoalsAway) : null,
       },
     } : {}),
   };
