@@ -672,10 +672,14 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       avgScoreAway: r1(avg(awayScored)),
       avgAllowedHome: r1(avg(homeAllowed)),
       avgAllowedAway: r1(avg(awayAllowed)),
+      // avgMarginHome/Away: avg margin IN HOME/AWAY games (positive = winning by that margin)
+      avgMarginHome,
+      avgMarginAway,
       homeGames: homeScored.length,
       awayGames: awayScored.length,
       winRateHome,
       winRateAway,
+      // avgMarginWin/Loss: avg margin across ALL wins/losses regardless of venue
       avgMarginWin: r1(avg(winMargins)),
       avgMarginLoss: r1(avg(lossMargins)),
       blowoutRate,

@@ -15,6 +15,10 @@ import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
 import { computeAllTeamPatterns, computeTeamPatterns } from "./services/team-pattern-calculator";
 import { fetchUpcomingMatchWeather, backfillHistoricalWeather } from "./services/weather-service";
 
+// Module-level timestamp: tracks last time AFL team patterns were recomputed via
+// sync-event trigger. Used to avoid redundant runs within the same hour.
+let lastAFLPatternRun = 0;
+
 // Helper function to get today's date in ET timezone for gold lottery
 // Returns a normalized UTC date key based on ET's calendar date
 export function getETDateKey(referenceDate?: Date): Date {
@@ -91,7 +95,26 @@ export async function hourlyPredictionGeneration() {
     await syncNFLMatches(datesToSync);
     await syncMLBMatches(datesToSync);
     // AFL sync fetches the entire current season from Squiggle (date params not needed)
+    const aflFinalsBefore = (await db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(and(eq(matches.league, 'AFL'), eq(matches.status, 'FINAL'))))
+      .length;
     await syncAFLMatches();
+    // Sync-event trigger: if any AFL matches became FINAL during this sync cycle
+    // and patterns haven't been recomputed in the last 6 hours, recompute now.
+    const aflFinalsAfter = (await db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(and(eq(matches.league, 'AFL'), eq(matches.status, 'FINAL'))))
+      .length;
+    const AFL_PATTERN_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+    if (aflFinalsAfter > aflFinalsBefore && Date.now() - lastAFLPatternRun > AFL_PATTERN_COOLDOWN_MS) {
+      console.log(`[CRON] AFL sync: ${aflFinalsAfter - aflFinalsBefore} new FINAL matches detected → triggering AFL pattern recompute`);
+      refreshAFLTeamPatterns().then(() => { lastAFLPatternRun = Date.now(); }).catch(err => {
+        console.error('[CRON] Post-sync AFL pattern refresh failed (non-fatal):', err);
+      });
+    }
     // Premium leagues
     await syncNHLMatches(datesToSync);
     await syncNRLMatches(datesToSync);
@@ -996,6 +1019,7 @@ export async function nightlyMultiplierFreeze() {
  */
 async function refreshAFLTeamPatterns() {
   console.log("[CRON] Refreshing AFL team betting patterns...");
+  lastAFLPatternRun = Date.now();
   try {
     const aflTeams = await db
       .select({ id: teams.id, name: teams.name })

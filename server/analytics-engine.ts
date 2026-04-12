@@ -988,45 +988,9 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  // ── AFL Pattern Adjustment: player impact differential + quarter bias ────────
-  // Reads playerImpactScore (0–100) and quarterBias from each team's sport_data
-  // JSON column (computed by team-pattern-calculator AFL section).
-  //   playerImpactScore: weighted avg of top-5 contributors (disposals/goals/marks/tackles)
-  //   quarterBias: Q4-avg-diff minus Q1-avg-diff (positive = "closer", negative = "starter")
-  // Caps: ±2 pts from impact differential, ±1 pt from quarter momentum → total ±3 pts.
-  let aflPatternAdj = 0;
-  if (match.league === 'AFL') {
-    try {
-      const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
-      const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
-
-      const homeImpact = homeSd.playerImpactScore != null ? Number(homeSd.playerImpactScore) : null;
-      const awayImpact = awaySd.playerImpactScore != null ? Number(awaySd.playerImpactScore) : null;
-      if (homeImpact !== null && awayImpact !== null) {
-        // Differential in [−100, +100], scale to ±2 pts max
-        const impactAdj = Math.max(-2, Math.min(2, (homeImpact - awayImpact) / 100 * 2.0));
-        aflPatternAdj += impactAdj;
-      }
-
-      const homeQBias = homeSd.quarterBias != null ? Number(homeSd.quarterBias) : null;
-      const awayQBias = awaySd.quarterBias != null ? Number(awaySd.quarterBias) : null;
-      if (homeQBias !== null && awayQBias !== null) {
-        // Each team's bias measured in pts vs opponent per quarter; diff scaled to ±1 pt
-        const qBiasAdj = Math.max(-1, Math.min(1, (homeQBias - awayQBias) * 0.02));
-        aflPatternAdj += qBiasAdj;
-      }
-
-      if (Math.abs(aflPatternAdj) > 0.01) {
-        console.log(`[ANALYTICS] AFL pattern adj: ${aflPatternAdj.toFixed(2)} pts (impact: ${homeImpact ?? 'N/A'}→${awayImpact ?? 'N/A'}, qBias: ${homeQBias ?? 'N/A'}→${awayQBias ?? 'N/A'})`);
-      }
-    } catch {
-      // Non-fatal — skip AFL pattern adjustment on error
-    }
-  }
-
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + mlsGeoAdj + aflPatternAdj;
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + mlsGeoAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}, AFLPattern: ${aflPatternAdj.toFixed(2)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);
@@ -1093,6 +1057,50 @@ export async function calculateWinProbability(params: {
     drawProb = (drawProb / blendedTotal) * 100;
 
     console.log(`[ANALYTICS] Margin blend (margin=${projectedHomeMargin.toFixed(1)}): marginProb=${marginProb.toFixed(1)}% → blended home=${homeWinProb.toFixed(1)}%`);
+  }
+
+  // ── AFL Pattern Adjustment (probability space) ────────────────────────────────
+  // Applied AFTER sigmoid/margin-blend conversions so the cap is explicitly in
+  // probability terms. playerImpactScore differential: ±5 pct-point cap (task spec).
+  // quarterBias (Q4-Q1 momentum): additional ±2 pct-point contribution.
+  // Hard cap: total AFL pattern adjustment ≤ ±5 percentage points.
+  if (match.league === 'AFL') {
+    try {
+      const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+      const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+
+      let probAdj = 0;
+
+      const homeImpact = homeSd.playerImpactScore != null ? Number(homeSd.playerImpactScore) : null;
+      const awayImpact = awaySd.playerImpactScore != null ? Number(awaySd.playerImpactScore) : null;
+      if (homeImpact !== null && awayImpact !== null) {
+        // Impact range 0–100; differential [−100, +100] → ±5 pct-point max
+        probAdj += Math.max(-5, Math.min(5, (homeImpact - awayImpact) / 100 * 5.0));
+      }
+
+      const homeQBias = homeSd.quarterBias != null ? Number(homeSd.quarterBias) : null;
+      const awayQBias = awaySd.quarterBias != null ? Number(awaySd.quarterBias) : null;
+      if (homeQBias !== null && awayQBias !== null) {
+        // quarterBias in pts-per-quarter; 20pt swing → ±2 pct-point contribution
+        probAdj += Math.max(-2, Math.min(2, (homeQBias - awayQBias) * 0.1));
+      }
+
+      // Hard cap: total AFL pattern shift ≤ ±5 pct-points
+      probAdj = Math.max(-5, Math.min(5, probAdj));
+
+      if (Math.abs(probAdj) > 0.01) {
+        homeWinProb = Math.max(1, Math.min(99, homeWinProb + probAdj));
+        awayWinProb = Math.max(1, Math.min(99, awayWinProb - probAdj));
+        // Re-normalise to 100
+        const aflTotal = homeWinProb + awayWinProb + drawProb;
+        homeWinProb = (homeWinProb / aflTotal) * 100;
+        awayWinProb = (awayWinProb / aflTotal) * 100;
+        drawProb = (drawProb / aflTotal) * 100;
+        console.log(`[ANALYTICS] AFL pattern prob adj: ${probAdj > 0 ? '+' : ''}${probAdj.toFixed(2)}% (impact: ${homeImpact ?? 'N/A'}→${awayImpact ?? 'N/A'}, qBias: ${homeQBias ?? 'N/A'}→${awayQBias ?? 'N/A'}) → home=${homeWinProb.toFixed(1)}%`);
+      }
+    } catch {
+      // Non-fatal — skip AFL pattern probability adjustment on error
+    }
   }
 
   console.log(`[ANALYTICS] Probabilities - Home: ${homeWinProb.toFixed(1)}%, Away: ${awayWinProb.toFixed(1)}%, Draw: ${drawProb.toFixed(1)}%`);

@@ -874,6 +874,8 @@ interface TeamPatternData {
     quarter_avg_diffs: (number | null)[] | null;
     dominant_quarter: number | null;
     venue_win_rate: number | null;
+    avg_margin_home: number | null;
+    avg_margin_away: number | null;
     win_rate_home: number | null;
     win_rate_away: number | null;
     avg_margin_win: number | null;
@@ -944,6 +946,9 @@ function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): Tea
         quarter_avg_diffs: Array.isArray(sd.quarterAvgDiffs) ? (sd.quarterAvgDiffs as (number | null)[]) : null,
         dominant_quarter: sd.dominantQuarter != null ? Number(sd.dominantQuarter) : null,
         venue_win_rate: sd.venueWinRate != null ? Number(sd.venueWinRate) : null,
+        // avgMarginHome/Away: avg score margin when playing at home/away (positive = net winning margin)
+        avg_margin_home: sd.avgMarginHome != null ? Number(sd.avgMarginHome) : (row.avgMarginHome ?? null),
+        avg_margin_away: sd.avgMarginAway != null ? Number(sd.avgMarginAway) : (row.avgMarginAway ?? null),
         win_rate_home: sd.winRateHome != null ? Number(sd.winRateHome) : null,
         win_rate_away: sd.winRateAway != null ? Number(sd.winRateAway) : null,
         avg_margin_win: sd.avgMarginWin != null ? Number(sd.avgMarginWin) : null,
