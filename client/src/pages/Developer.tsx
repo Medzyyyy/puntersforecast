@@ -335,8 +335,15 @@ const AUTH_CODE = `x-api-key: YOUR_API_KEY`;
 
 // ── Data API samples ──────────────────────────────────────────────────────────
 
-const TEAMS_REQUEST = `GET /v1/nrl/teams
-x-api-key: FREE_KEY`;
+const TEAMS_REQUEST = `# All 7 sports — same structure, swap the slug
+
+GET /v1/nba/teams   x-api-key: FREE_KEY   // NBA Basketball
+GET /v1/nfl/teams   x-api-key: FREE_KEY   // NFL American Football
+GET /v1/epl/teams   x-api-key: FREE_KEY   // EPL Soccer
+GET /v1/afl/teams   x-api-key: FREE_KEY   // AFL Australian Rules
+GET /v1/nrl/teams   x-api-key: FREE_KEY   // NRL Rugby League
+GET /v1/nhl/teams   x-api-key: FREE_KEY   // NHL Ice Hockey
+GET /v1/mlb/teams   x-api-key: FREE_KEY   // MLB Baseball`;
 
 const TEAMS_RESPONSE = `{
   "sport": "nrl",
@@ -362,8 +369,18 @@ const TEAMS_RESPONSE = `{
   "generated_at": "2026-04-12T15:00:00Z"
 }`;
 
-const SCHEDULE_REQUEST = `GET /v1/afl/schedule?limit=5
-x-api-key: FREE_KEY`;
+const SCHEDULE_REQUEST = `# All 7 sports — same structure, swap the slug
+
+GET /v1/nba/schedule?limit=5   x-api-key: FREE_KEY   // NBA
+GET /v1/nfl/schedule?limit=5   x-api-key: FREE_KEY   // NFL
+GET /v1/epl/schedule?limit=5   x-api-key: FREE_KEY   // EPL
+GET /v1/afl/schedule?limit=5   x-api-key: FREE_KEY   // AFL
+GET /v1/nrl/schedule?limit=5   x-api-key: FREE_KEY   // NRL
+GET /v1/nhl/schedule?limit=5   x-api-key: FREE_KEY   // NHL
+GET /v1/mlb/schedule?limit=5   x-api-key: FREE_KEY   // MLB
+
+# With date filter:
+GET /v1/afl/schedule?date=2026-04-13&limit=5   x-api-key: FREE_KEY`;
 
 const SCHEDULE_RESPONSE = `{
   "sport": "afl",
@@ -384,8 +401,15 @@ const SCHEDULE_RESPONSE = `{
   "generated_at": "2026-04-12T15:00:00Z"
 }`;
 
-const LIVESCORES_REQUEST = `GET /v1/nba/live-scores
-x-api-key: FREE_KEY`;
+const LIVESCORES_REQUEST = `# All 7 sports — same structure, swap the slug
+
+GET /v1/nba/live-scores   x-api-key: FREE_KEY   // NBA
+GET /v1/nfl/live-scores   x-api-key: FREE_KEY   // NFL
+GET /v1/epl/live-scores   x-api-key: FREE_KEY   // EPL
+GET /v1/afl/live-scores   x-api-key: FREE_KEY   // AFL
+GET /v1/nrl/live-scores   x-api-key: FREE_KEY   // NRL
+GET /v1/nhl/live-scores   x-api-key: FREE_KEY   // NHL
+GET /v1/mlb/live-scores   x-api-key: FREE_KEY   // MLB`;
 
 const LIVESCORES_RESPONSE = `{
   "sport": "nba",
@@ -421,8 +445,19 @@ const LIVESCORES_RESPONSE = `{
   "generated_at": "2026-04-12T15:00:00Z"
 }`;
 
-const PLAYERSTATS_REQUEST = `GET /v1/nrl/player-stats?limit=3
-x-api-key: FREE_KEY`;
+const PLAYERSTATS_REQUEST = `# Fields vary by sport — see sport-specific reference below
+
+GET /v1/nba/player-stats?limit=3   x-api-key: FREE_KEY   // pts/reb/ast/stl/blk/fg/3p/ft/+−
+GET /v1/epl/player-stats?limit=3   x-api-key: FREE_KEY   // goals/assists/shots/passes/tackles/cards
+GET /v1/nhl/player-stats?limit=3   x-api-key: FREE_KEY   // goals/assists/shots/saves/+−
+GET /v1/afl/player-stats?limit=3   x-api-key: FREE_KEY   // goals/behinds/disposals/tackles
+GET /v1/nrl/player-stats?limit=3   x-api-key: FREE_KEY   // tries/try_assists/tackles/passes/points
+GET /v1/nfl/player-stats?limit=3   x-api-key: FREE_KEY   // points/passing_yards/receiving_yards/tackles
+GET /v1/mlb/player-stats?limit=3   x-api-key: FREE_KEY   // hits/rbi/strikeouts/innings_pitched/saves
+
+# Filter examples:
+GET /v1/nba/player-stats?date=2026-04-10   x-api-key: FREE_KEY
+GET /v1/nrl/player-stats?teamId=<UUID>     x-api-key: FREE_KEY`;
 
 const PLAYERSTATS_RESPONSE = `{
   "sport": "nrl",
@@ -582,8 +617,18 @@ x-api-key: FREE_KEY
   "plus_minus": null
 }`;
 
-const INJURIES_REQUEST = `GET /v1/nfl/injuries
-x-api-key: PRO_KEY`;
+const INJURIES_REQUEST = `# All 7 sports — same structure, swap the slug (PRO key required)
+
+GET /v1/nba/injuries   x-api-key: PRO_KEY   // NBA player availability
+GET /v1/nfl/injuries   x-api-key: PRO_KEY   // NFL injury reports
+GET /v1/epl/injuries   x-api-key: PRO_KEY   // EPL fitness status
+GET /v1/afl/injuries   x-api-key: PRO_KEY   // AFL availability
+GET /v1/nrl/injuries   x-api-key: PRO_KEY   // NRL injuries
+GET /v1/nhl/injuries   x-api-key: PRO_KEY   // NHL injury reports
+GET /v1/mlb/injuries   x-api-key: PRO_KEY   // MLB IL status
+
+# Include active players too:
+GET /v1/nfl/injuries?all=true   x-api-key: PRO_KEY`;
 
 const INJURIES_RESPONSE = `{
   "sport": "nfl",

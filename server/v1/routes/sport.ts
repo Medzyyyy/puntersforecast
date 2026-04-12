@@ -644,17 +644,19 @@ router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRe
     // Return all players; filter to non-ACTIVE by default unless ?all=true
     const showAll = req.query.all === 'true';
 
-    // Use DISTINCT ON to enforce most-recent-per-player-per-team (PostgreSQL-specific)
-    const rows = await db.execute<{
+    interface InjuryRow {
       playerName: string;
       teamId: string;
       position: string | null;
       status: string;
       injuryDescription: string | null;
-      gameDate: Date | null;
+      gameDate: string | null;
       projectedMinutes: number;
       rating: number | null;
-    }>(sql`
+    }
+
+    // Use DISTINCT ON to enforce most-recent-per-player-per-team (PostgreSQL-specific)
+    const result = await db.execute(sql`
       SELECT DISTINCT ON (player_name, team_id)
         player_name AS "playerName",
         team_id AS "teamId",
@@ -670,14 +672,14 @@ router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRe
       ORDER BY player_name, team_id, game_date DESC NULLS LAST
     `);
 
-    const formatted = (rows.rows ?? []).map((r: any) => ({
+    const formatted = (result.rows as InjuryRow[]).map(r => ({
       player_name: r.playerName,
       team: teamNameMap.get(r.teamId) ?? r.teamId,
       team_id: r.teamId,
       position: r.position ?? null,
       status: r.status,
       injury_description: r.injuryDescription ?? null,
-      game_date: r.gameDate ? new Date(r.gameDate).toISOString().slice(0, 10) : null,
+      game_date: r.gameDate ? r.gameDate.slice(0, 10) : null,
       projected_minutes: r.projectedMinutes ?? null,
       impact_rating: r.rating ?? null,
     }));
