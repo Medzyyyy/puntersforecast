@@ -475,10 +475,21 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
         if (section.type === 'score') {
           testIdPlaced = true;
           // Prefer DB-backed scores over AI-generated text (AI text may have wrong values)
-          // Round to nearest integer — projected scores are always whole numbers in all supported sports
-          const scoreDisplay = (homeScore != null && awayScore != null && homeTeam && awayTeam)
-            ? `${homeTeam} ${Math.round(homeScore)} — ${awayTeam} ${Math.round(awayScore)}`
-            : section.lines.join(' ');
+          // Round to nearest integer — projected scores are always whole numbers in all supported sports.
+          // If rounding collapses two different raw values to the same integer, preserve the winner
+          // by flooring the losing side (e.g. home=2.5, away=3.0 → display 2 vs 3, not 3 vs 3).
+          let scoreDisplay: string;
+          if (homeScore != null && awayScore != null && homeTeam && awayTeam) {
+            let displayHome = Math.round(homeScore);
+            let displayAway = Math.round(awayScore);
+            if (displayHome === displayAway && homeScore !== awayScore) {
+              if (homeScore > awayScore) displayAway = displayHome - 1;
+              else displayHome = displayAway - 1;
+            }
+            scoreDisplay = `${homeTeam} ${displayHome} — ${awayTeam} ${displayAway}`;
+          } else {
+            scoreDisplay = section.lines.join(' ');
+          }
           return (
             <div key={si} className="px-4 py-4 flex items-center gap-4">
               <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold shrink-0">PROJECTED SCORE</span>
