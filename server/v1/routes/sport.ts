@@ -260,8 +260,14 @@ router.get('/:sport/historical', apiKeyMiddleware, async (req: SportRequest, res
   const sport = req.sport!;
   try {
     const rawLimit = parseInt(String(req.query.limit ?? '10'), 10);
-    const limit = isNaN(rawLimit) ? 10 : Math.min(Math.max(1, rawLimit), 50);
-    const result = await getHistoricalResults(sport, limit);
+    const rawOffset = parseInt(String(req.query.offset ?? '0'), 10);
+    const rawSeason = req.query.season ? parseInt(String(req.query.season), 10) : undefined;
+    const limit = isNaN(rawLimit) ? 10 : Math.min(Math.max(1, rawLimit), 500);
+    const offset = isNaN(rawOffset) ? 0 : Math.max(0, rawOffset);
+    const season = rawSeason != null && !isNaN(rawSeason) && rawSeason >= 2000 && rawSeason <= 2100
+      ? rawSeason
+      : undefined;
+    const result = await getHistoricalResults(sport, limit, offset, season);
     res.json(result);
   } catch (err: unknown) {
     if (!(err instanceof DataUnavailableError)) {

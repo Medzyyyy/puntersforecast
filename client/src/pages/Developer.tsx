@@ -140,25 +140,35 @@ const VALUEBETS_RESPONSE = `[
   }
 ]`;
 
-const HISTORICAL_REQUEST = `GET /v1/nba/historical?limit=10
+const HISTORICAL_REQUEST = `GET /v1/nba/historical?limit=50&offset=0&season=2026
 x-api-key: FREE_KEY`;
 
 const HISTORICAL_RESPONSE = `[
   {
     "game": "Milwaukee Bucks vs Cleveland Cavaliers",
     "date": "2026-04-09",
+    "season": 2026,
     "our_pick": "Milwaukee Bucks",
     "result": "WIN",
     "final_score": "118-104",
-    "confidence_pct": 71
+    "confidence_pct": 71,
+    "raw_home_prob": 0.629,
+    "raw_away_prob": 0.371,
+    "raw_draw_prob": null,
+    "brier_score_contribution": 0.137
   },
   {
     "game": "Denver Nuggets vs Phoenix Suns",
     "date": "2026-04-08",
+    "season": 2026,
     "our_pick": "Denver Nuggets",
     "result": "WIN",
     "final_score": "121-109",
-    "confidence_pct": 68
+    "confidence_pct": 68,
+    "raw_home_prob": 0.601,
+    "raw_away_prob": 0.399,
+    "raw_draw_prob": null,
+    "brier_score_contribution": 0.159
   }
 ]`;
 
@@ -219,9 +229,51 @@ const SIGNALS_RESPONSE = `[
       "Anthony Davis back from rest — strong recent pattern",
       "GSW 3-7 ATS on 1-day rest"
     ],
+    "raw_home_prob": 0.614,
+    "raw_away_prob": 0.386,
+    "raw_draw_prob": null,
     "signal_generated_at": "2026-04-10T18:00:00Z"
   }
 ]`;
+
+const SIGNALS_TODAY_REQUEST = `GET /v1/signals/today
+x-api-key: PRO_KEY`;
+
+const SIGNALS_TODAY_RESPONSE = `{
+  "sport": "cross-sport",
+  "count": 3,
+  "signals": [
+    {
+      "sport": "nba",
+      "signal_id": "nba-lakers-warriors-20260410",
+      "game": "Los Angeles Lakers vs Golden State Warriors",
+      "pick_name": "Los Angeles Lakers",
+      "edge_pct": 11.4,
+      "signal_strength": 74,
+      "kelly_fraction": 0.114,
+      "raw_home_prob": 0.614,
+      "raw_away_prob": 0.386,
+      "raw_draw_prob": null,
+      "minutes_to_start": 298,
+      "commence_time": "2026-04-10T23:00:00Z"
+    },
+    {
+      "sport": "epl",
+      "signal_id": "epl-arsenal-chelsea-20260410",
+      "game": "Arsenal vs Chelsea",
+      "pick_name": "Arsenal",
+      "edge_pct": 9.8,
+      "signal_strength": 71,
+      "kelly_fraction": 0.098,
+      "raw_home_prob": 0.491,
+      "raw_away_prob": 0.298,
+      "raw_draw_prob": 0.211,
+      "minutes_to_start": 144,
+      "commence_time": "2026-04-10T20:00:00Z"
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
 
 const BOT_EXAMPLE_JS = `// Trading Bot — PuntersForecast API
 // Poll /signals every 15 min, filter high-confidence picks,
@@ -541,7 +593,8 @@ export default function Developer() {
                 <span className="font-mono text-foreground">patterns</span>,{" "}
                 <span className="font-mono text-foreground">player-props</span>,{" "}
                 <span className="font-mono text-foreground">value-bets</span>,{" "}
-                <span className="font-mono text-foreground">historical</span>
+                <span className="font-mono text-foreground">historical</span>,{" "}
+                <span className="font-mono text-foreground">signals</span>
               </p>
             </div>
             <div>
@@ -591,9 +644,13 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/historical"
-              description="Past prediction results with graded outcomes. Use for back-testing, model calibration, and accuracy tracking."
+              description="Past prediction results with graded outcomes. Includes raw model win probabilities and Brier score contribution per result. Use for back-testing, model calibration, and accuracy tracking."
               tier="FREE + PRO"
-              params={[{ name: "limit", type: "integer", description: "1–50, default 10" }]}
+              params={[
+                { name: "limit", type: "integer", description: "1–500, default 10" },
+                { name: "offset", type: "integer", description: "Pagination offset, default 0" },
+                { name: "season", type: "integer", description: "Filter by season year e.g. 2026" },
+              ]}
               requestCode={HISTORICAL_REQUEST}
               responseCode={HISTORICAL_RESPONSE}
               endpointKey="historical"
@@ -629,11 +686,21 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/signals"
-              description="Consolidated trading signal per game — one call returns pick, edge %, Kelly fraction, signal strength, ATS trend, top prop tip, and timing data. Designed for automated betting systems."
+              description="Consolidated trading signal per game — one call returns pick, edge %, Kelly fraction, signal strength, ATS trend, top prop tip, and raw model win probabilities. Designed for automated betting systems."
               tier="PRO ONLY"
               requestCode={SIGNALS_REQUEST}
               responseCode={SIGNALS_RESPONSE}
               endpointKey="signals"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/signals/today"
+              description="Cross-sport best signals for today — aggregates all active sports, sorts by edge %, and returns the top 20. Each signal includes a sport field. Ideal for scanning every market in a single call."
+              tier="PRO ONLY"
+              note="No sport prefix required. Results are edge-sorted across all 7 active sports."
+              requestCode={SIGNALS_TODAY_REQUEST}
+              responseCode={SIGNALS_TODAY_RESPONSE}
+              endpointKey="signals-today"
             />
           </div>
         </section>

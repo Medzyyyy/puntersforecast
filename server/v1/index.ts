@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { getActiveSports } from './config/sports';
-import { API_KEY_STORE, API_VERSION } from './middleware/apiKey';
+import { API_KEY_STORE, API_VERSION, apiKeyMiddleware, requirePro } from './middleware/apiKey';
+import { getTradingSignals, DataUnavailableError, TradingSignal } from './services/sportsApiService';
 import sportRouter from './routes/sport';
 
 const router = Router();
@@ -63,6 +64,44 @@ router.get('/admin/usage', (req: Request, res: Response) => {
   });
 
   res.json({ keys });
+});
+
+// Cross-sport today endpoint — Pro tier only, returns top 20 signals across all active sports sorted by edge
+router.get('/signals/today', apiKeyMiddleware, requirePro, async (_req: Request, res: Response) => {
+  const sports = getActiveSports();
+  try {
+    const results = await Promise.allSettled(sports.map(sport => getTradingSignals(sport)));
+
+    const merged: (TradingSignal & { sport: string })[] = [];
+    for (let i = 0; i < sports.length; i++) {
+      const outcome = results[i];
+      if (outcome.status === 'rejected') continue;
+      const payload = outcome.value;
+      // StaleResponse wraps signals in .data; plain arrays are returned directly
+      const signals: TradingSignal[] = Array.isArray(payload)
+        ? payload
+        : (payload as { data: TradingSignal[] }).data ?? [];
+      for (const sig of signals) {
+        merged.push({ ...sig, sport: sports[i].slug });
+      }
+    }
+
+    merged.sort((a, b) => (b.edge_pct ?? 0) - (a.edge_pct ?? 0));
+    const top20 = merged.slice(0, 20);
+
+    res.json({
+      sport: 'cross-sport',
+      count: top20.length,
+      signals: top20,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
 });
 
 router.use('/', sportRouter);

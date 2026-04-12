@@ -127,6 +127,10 @@ export interface ProbabilityResult {
   // Bot-friendly timing fields
   minutes_to_start: number;
   is_live: boolean;
+  // Raw model win probabilities (always present, all three sum to 1.0 when draw is applicable)
+  raw_home_prob?: number;
+  raw_away_prob?: number;
+  raw_draw_prob?: number | null;
   // Soccer-specific advanced stats (EPL, La Liga, Bundesliga, Serie A, Ligue 1, UCL)
   advanced_stats?: SoccerAdvancedStats | null;
 }
@@ -168,10 +172,15 @@ export interface ExternalOdds {
 export interface HistoricalResult {
   game: string;
   date: string;
+  season: number;
   our_pick: string;
   result: 'WIN' | 'LOSS';
   final_score: string;
   confidence_pct: number;
+  raw_home_prob: number | null;
+  raw_away_prob: number | null;
+  raw_draw_prob: number | null;
+  brier_score_contribution: number | null;
 }
 
 export interface StaleResponse<T> {
@@ -279,6 +288,8 @@ async function probabilitiesViaSpread(
       awayTeamId: game.awayTeamId,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
+      raw_home_prob: homeProb,
+      raw_away_prob: round3(1 - homeProb),
       projected_home_score: spread.predictedHomeScore ?? null,
       projected_away_score: spread.predictedAwayScore ?? null,
       predicted_spread: spread.predictedSpread ?? null,
@@ -357,6 +368,8 @@ async function probabilitiesViaConfidence(
       awayTeamId: game.awayTeamId,
       home_team_prob: homeProb,
       away_team_prob: awayProb,
+      raw_home_prob: homeProb,
+      raw_away_prob: awayProb,
       projected_home_score: null,
       projected_away_score: null,
       predicted_spread: null,
@@ -374,7 +387,9 @@ async function probabilitiesViaConfidence(
     };
 
     if (sport.drawPossible && homeProb < 0.60 && awayProb < 0.60) {
-      entry.draw_prob = round3(1 - homeProb - awayProb);
+      const dp = round3(1 - homeProb - awayProb);
+      entry.draw_prob = dp;
+      entry.raw_draw_prob = dp;
     }
 
     results.push(entry);
@@ -419,6 +434,8 @@ async function probabilitiesViaElo(
       awayTeamId: game.awayTeamId,
       home_team_prob: homeProb,
       away_team_prob: round3(1 - homeProb),
+      raw_home_prob: homeProb,
+      raw_away_prob: round3(1 - homeProb),
       projected_home_score: null,
       projected_away_score: null,
       predicted_spread: null,
@@ -743,10 +760,13 @@ export async function getValueBets(
 
 export async function getHistoricalResults(
   sport: SportConfig,
-  limit = 10
+  limit = 10,
+  offset = 0,
+  season?: number
 ): Promise<HistoricalResult[] | StaleResponse<HistoricalResult>> {
-  const safeLimit = Math.min(Math.max(1, limit), 50);
-  const cacheKey = `${sport.id}:historical:${safeLimit}`;
+  const safeLimit = Math.min(Math.max(1, limit), 500);
+  const safeOffset = Math.max(0, offset);
+  const cacheKey = `${sport.id}:historical:${safeLimit}:${safeOffset}:${season ?? 'all'}`;
 
   if (STALE_MODE) {
     const stale = getStaleEntry<HistoricalResult[]>(cacheKey);
@@ -760,6 +780,17 @@ export async function getHistoricalResults(
   if (cached) return cached.data;
 
   try {
+    // Build WHERE conditions. Season filter: matches in calendar year `season`.
+    const whereConditions = [
+      eq(matches.league, sport.id),
+      eq(matches.status, 'FINAL'),
+    ];
+    if (season != null) {
+      whereConditions.push(
+        sql`EXTRACT(YEAR FROM ${matches.startTime} AT TIME ZONE 'UTC') = ${season}`
+      );
+    }
+
     const rows = await db
       .select({
         matchId: matches.id,
@@ -773,18 +804,34 @@ export async function getHistoricalResults(
       })
       .from(matches)
       .innerJoin(predictions, eq(predictions.matchId, matches.id))
-      .where(
-        and(
-          eq(matches.league, sport.id),
-          eq(matches.status, 'FINAL')
-        )
-      )
+      .where(and(...whereConditions))
       .orderBy(desc(matches.startTime))
-      .limit(safeLimit);
+      .limit(safeLimit)
+      .offset(safeOffset);
 
     if (rows.length === 0) {
       setCache(cacheKey, [], CACHE_TTL.HISTORICAL);
       return [];
+    }
+
+    // Fetch spread predictions for raw probability derivation.
+    // raw_home_prob / raw_away_prob are derived from the logistic formula over
+    // the predicted margin (same formula as probabilitiesViaSpread).
+    const matchIds = rows.map(r => r.matchId);
+    const spreadRows = await db
+      .select({
+        matchId: spreadPredictions.matchId,
+        predictedHomeScore: spreadPredictions.predictedHomeScore,
+        predictedAwayScore: spreadPredictions.predictedAwayScore,
+        createdAt: spreadPredictions.createdAt,
+      })
+      .from(spreadPredictions)
+      .where(inArray(spreadPredictions.matchId, matchIds))
+      .orderBy(desc(spreadPredictions.createdAt));
+
+    const spreadMap = new Map<string, { predictedHomeScore: number | null; predictedAwayScore: number | null }>();
+    for (const sr of spreadRows) {
+      if (!spreadMap.has(sr.matchId)) spreadMap.set(sr.matchId, sr);
     }
 
     const teamIds = [...new Set([...rows.map(r => r.homeTeamId), ...rows.map(r => r.awayTeamId)])];
@@ -801,6 +848,7 @@ export async function getHistoricalResults(
       const scoreHome = row.scoreHome ?? 0;
       const scoreAway = row.scoreAway ?? 0;
       const pick = row.machinePick ?? '';
+      const startTime = row.startTime instanceof Date ? row.startTime : new Date(String(row.startTime));
 
       let ourPick: string;
       let result: 'WIN' | 'LOSS';
@@ -819,15 +867,58 @@ export async function getHistoricalResults(
         result = 'LOSS';
       }
 
-      const startTime = row.startTime instanceof Date ? row.startTime : new Date(String(row.startTime));
+      // Derive raw win probabilities from spread predictions (logistic on score margin).
+      // For confidence-based sports without spread predictions, fall back to confidence_pct.
+      const spread = spreadMap.get(row.matchId);
+      let rawHomeProb: number | null = null;
+      let rawAwayProb: number | null = null;
+      let rawDrawProb: number | null = null;
+
+      if (spread?.predictedHomeScore != null && spread?.predictedAwayScore != null) {
+        const margin = spread.predictedHomeScore - spread.predictedAwayScore;
+        rawHomeProb = round3(1 / (1 + Math.exp(-margin / sport.scoreScale)));
+        rawAwayProb = round3(1 - rawHomeProb);
+        if (sport.drawPossible && rawHomeProb < 0.60 && rawAwayProb < 0.60) {
+          rawDrawProb = round3(1 - rawHomeProb - rawAwayProb);
+        }
+      } else if (row.confidencePct != null && pick !== '') {
+        const conf = row.confidencePct / 100;
+        if (pick === 'HOME') {
+          rawHomeProb = round3(conf);
+          rawAwayProb = round3(1 - conf);
+        } else if (pick === 'AWAY') {
+          rawAwayProb = round3(conf);
+          rawHomeProb = round3(1 - conf);
+        }
+      }
+
+      // Brier score contribution: (prob_assigned_to_outcome - 1)^2
+      // Lower is better: 0 = perfect calibration, 1 = maximally wrong.
+      let brierContrib: number | null = null;
+      if (rawHomeProb !== null && rawAwayProb !== null) {
+        const outcomeHomeWin = scoreHome > scoreAway ? 1 : 0;
+        const outcomeAwayWin = scoreAway > scoreHome ? 1 : 0;
+        const outcomeDraw = scoreHome === scoreAway ? 1 : 0;
+        const dp = rawDrawProb ?? 0;
+        brierContrib = round3(
+          Math.pow(rawHomeProb - outcomeHomeWin, 2) +
+          Math.pow(rawAwayProb - outcomeAwayWin, 2) +
+          Math.pow(dp - outcomeDraw, 2)
+        );
+      }
 
       return {
         game: `${homeTeam} vs ${awayTeam}`,
         date: startTime.toISOString().slice(0, 10),
+        season: startTime.getUTCFullYear(),
         our_pick: ourPick,
         result,
         final_score: `${scoreHome}-${scoreAway}`,
         confidence_pct: row.confidencePct ?? 0,
+        raw_home_prob: rawHomeProb,
+        raw_away_prob: rawAwayProb,
+        raw_draw_prob: rawDrawProb,
+        brier_score_contribution: brierContrib,
       };
     });
 
@@ -1268,6 +1359,9 @@ export interface TradingSignal {
   } | null;
   key_factors: string[] | null;
   signal_generated_at: string;
+  raw_home_prob: number;
+  raw_away_prob: number;
+  raw_draw_prob: number | null;
   // Soccer (EPL) only — PPDA pressing mismatch context
   ppda_mismatch_context?: {
     home_ppda: number | null;
@@ -1534,6 +1628,9 @@ export async function getTradingSignals(
       top_prop: topProp,
       key_factors: prob.key_factors,
       signal_generated_at: now,
+      raw_home_prob: prob.home_team_prob,
+      raw_away_prob: prob.away_team_prob,
+      raw_draw_prob: prob.draw_prob ?? null,
       ppda_mismatch_context: ppdaMismatchContext,
       transfer_context: transferCtx,
     });
