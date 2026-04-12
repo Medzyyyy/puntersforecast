@@ -23,7 +23,7 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 
 #### Feature Specifications
 *   **Gamification:** A flat and fair star system for correct picks, with no multipliers, streak protection, or power-ups.
-*   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, MLB, and Australian AFL, with sport-specific analysis, projected scores, and tailored AI prompts.
+*   **Prediction System:** AI-driven daily match predictions for NBA, EPL, NFL, MLB, AFL, NHL, NRL, and UCL, with sport-specific analysis, projected scores, and tailored AI prompts.
 *   **Competitions:** Weekly and Monthly competitions with automated winner capture and leaderboard tracking.
 *   **Daily Bounty:** A single daily task offering bonus stars.
 *   **Social Interaction:** Real-time public match chat, direct messaging, notifications, and a public social feed with anonymous posting, threaded discussions, voting, and moderation.

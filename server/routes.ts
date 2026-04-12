@@ -203,6 +203,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.setHeader('Set-Cookie', existing
           ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
           : newCookie);
+        res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
       }
 
       // Hash the stable token (not the IP) so country backfill always matches
