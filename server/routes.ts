@@ -10586,7 +10586,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Validate selected sports
       const VALID_SLUGS = ['nba', 'epl', 'nfl', 'afl', 'mlb', 'nhl', 'nrl'];
       const rawSports: string[] = Array.isArray(req.body?.sports) ? req.body.sports : [];
-      const selectedSports = rawSports.filter(s => VALID_SLUGS.includes(s));
+      // Deduplicate and validate slugs
+      const selectedSports = Array.from(new Set(rawSports.filter(s => VALID_SLUGS.includes(s))));
       if (selectedSports.length === 0) {
         return res.status(400).json({ error: 'Select at least one sport' });
       }

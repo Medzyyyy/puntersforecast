@@ -901,8 +901,8 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
   const selectedArr = [...selected];
   const count = selectedArr.length;
   const tier = tierFromCount(count);
-  // Button is enabled when >=1 sport is selected (click triggers login modal if not authenticated)
-  const canAttemptUpgrade = count >= 1;
+  // Button enabled only when authenticated AND >=1 sport selected per spec
+  const upgradeEnabled = isAuthenticated && count >= 1;
 
   async function handleUpgrade() {
     if (!isAuthenticated) {
@@ -1069,7 +1069,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
             )}
           </div>
           <Button
-            disabled={!canAttemptUpgrade || isCheckingOut}
+            disabled={!upgradeEnabled || isCheckingOut}
             data-testid="button-upgrade-pro"
             onClick={handleUpgrade}
           >
