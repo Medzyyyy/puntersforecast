@@ -89,10 +89,24 @@ router.get('/signals/today', apiKeyMiddleware, requirePro, async (_req: Request,
     merged.sort((a, b) => (b.edge_pct ?? 0) - (a.edge_pct ?? 0));
     const top20 = merged.slice(0, 20);
 
+    const successCount = results.filter(r => r.status === 'fulfilled').length;
+    const failedCount = results.length - successCount;
+
+    // If every sport failed, surface as a service error rather than silently returning empty
+    if (successCount === 0) {
+      res.status(503).json({
+        error: 'Data temporarily unavailable — all sport feeds failed',
+        code: 'DATA_UNAVAILABLE',
+        retry_after_seconds: 60,
+      });
+      return;
+    }
+
     res.json({
       sport: 'cross-sport',
       count: top20.length,
       signals: top20,
+      ...(failedCount > 0 ? { partial_failure: true, failed_sport_count: failedCount } : {}),
       generated_at: new Date().toISOString(),
     });
   } catch (err) {
