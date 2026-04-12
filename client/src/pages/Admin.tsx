@@ -2583,11 +2583,22 @@ export default function Admin() {
                           <span className="text-muted-foreground text-[10px]">None</span>
                         ) : (
                           <div className="flex flex-wrap gap-0.5">
-                            {k.allowed_sports.map(s => (
-                              <Badge key={s} variant="outline" className="font-mono text-[9px] uppercase px-1 py-0">
-                                {s}
-                              </Badge>
-                            ))}
+                            {k.allowed_sports.map(s => {
+                              const sportColors: Record<string, string> = {
+                                nba: 'bg-blue-500/20 text-blue-400 border-blue-500/40',
+                                epl: 'bg-purple-500/20 text-purple-400 border-purple-500/40',
+                                nfl: 'bg-green-500/20 text-green-400 border-green-500/40',
+                                afl: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40',
+                                mlb: 'bg-red-500/20 text-red-400 border-red-500/40',
+                                nhl: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40',
+                                nrl: 'bg-orange-500/20 text-orange-400 border-orange-500/40',
+                              };
+                              return (
+                                <Badge key={s} variant="outline" className={`font-mono text-[9px] uppercase px-1 py-0 ${sportColors[s] ?? ''}`}>
+                                  {s}
+                                </Badge>
+                              );
+                            })}
                           </div>
                         )}
                       </td>
