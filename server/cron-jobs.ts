@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, messages, matches, playerImpactJobs } from "@shared/schema";
+import { users, messages, matches, playerImpactJobs, teams } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { notifyMatchStart } from "./notifications";
 import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncNRLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
@@ -12,7 +12,7 @@ import { computeDailyMetrics } from "./services/ml/metrics";
 import { trainAndSaveIsotonic } from "./services/ml/calibration";
 import { trainAllModels } from "./services/ml/trainer";
 import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
-import { computeAllTeamPatterns } from "./services/team-pattern-calculator";
+import { computeAllTeamPatterns, computeTeamPatterns } from "./services/team-pattern-calculator";
 import { fetchUpcomingMatchWeather, backfillHistoricalWeather } from "./services/weather-service";
 
 // Helper function to get today's date in ET timezone for gold lottery
@@ -989,6 +989,36 @@ export async function nightlyMultiplierFreeze() {
   }
 }
 
+/**
+ * Recompute team_betting_patterns for AFL teams only.
+ * Runs weekly on Thursday mornings before the round starts (AEST Thursday evenings).
+ * Much faster than computeAllTeamPatterns since it only processes ~18 AFL teams.
+ */
+async function refreshAFLTeamPatterns() {
+  console.log("[CRON] Refreshing AFL team betting patterns...");
+  try {
+    const aflTeams = await db
+      .select({ id: teams.id, name: teams.name })
+      .from(teams)
+      .where(eq(teams.league, 'AFL'));
+
+    let processed = 0;
+    let failed = 0;
+    for (const team of aflTeams) {
+      try {
+        await computeTeamPatterns(team.id, 'AFL');
+        processed++;
+      } catch (err) {
+        console.error(`[CRON] AFL pattern refresh failed for ${team.name}:`, err);
+        failed++;
+      }
+    }
+    console.log(`[CRON] AFL pattern refresh complete: ${processed} teams processed, ${failed} failed`);
+  } catch (err) {
+    console.error("[CRON] AFL pattern refresh failed:", err);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1066,6 +1096,12 @@ export function initializeCronJobs() {
     }
   }, { timezone: "UTC" });
   console.log("[CRON] Scheduled: Team betting patterns daily at 4:30 AM UTC");
+
+  // AFL-specific pattern refresh: Thursday 09:00 UTC = before AFL rounds start (Thu evenings AEST)
+  // Also runs Saturday 09:00 UTC to capture data from early-round games before Saturday fixtures.
+  // Recomputes only AFL teams (~18) so it's much faster than the full daily run.
+  cron.schedule("0 9 * * 4,6", refreshAFLTeamPatterns, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: AFL team pattern refresh Thursday + Saturday 09:00 UTC");
 
   cron.schedule("0 6 * * *", async () => {
     try {

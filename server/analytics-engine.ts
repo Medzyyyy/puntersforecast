@@ -988,9 +988,45 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + mlsGeoAdj;
+  // ── AFL Pattern Adjustment: player impact differential + quarter bias ────────
+  // Reads playerImpactScore (0–100) and quarterBias from each team's sport_data
+  // JSON column (computed by team-pattern-calculator AFL section).
+  //   playerImpactScore: weighted avg of top-5 contributors (disposals/goals/marks/tackles)
+  //   quarterBias: Q4-avg-diff minus Q1-avg-diff (positive = "closer", negative = "starter")
+  // Caps: ±2 pts from impact differential, ±1 pt from quarter momentum → total ±3 pts.
+  let aflPatternAdj = 0;
+  if (match.league === 'AFL') {
+    try {
+      const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+      const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+
+      const homeImpact = homeSd.playerImpactScore != null ? Number(homeSd.playerImpactScore) : null;
+      const awayImpact = awaySd.playerImpactScore != null ? Number(awaySd.playerImpactScore) : null;
+      if (homeImpact !== null && awayImpact !== null) {
+        // Differential in [−100, +100], scale to ±2 pts max
+        const impactAdj = Math.max(-2, Math.min(2, (homeImpact - awayImpact) / 100 * 2.0));
+        aflPatternAdj += impactAdj;
+      }
+
+      const homeQBias = homeSd.quarterBias != null ? Number(homeSd.quarterBias) : null;
+      const awayQBias = awaySd.quarterBias != null ? Number(awaySd.quarterBias) : null;
+      if (homeQBias !== null && awayQBias !== null) {
+        // Each team's bias measured in pts vs opponent per quarter; diff scaled to ±1 pt
+        const qBiasAdj = Math.max(-1, Math.min(1, (homeQBias - awayQBias) * 0.02));
+        aflPatternAdj += qBiasAdj;
+      }
+
+      if (Math.abs(aflPatternAdj) > 0.01) {
+        console.log(`[ANALYTICS] AFL pattern adj: ${aflPatternAdj.toFixed(2)} pts (impact: ${homeImpact ?? 'N/A'}→${awayImpact ?? 'N/A'}, qBias: ${homeQBias ?? 'N/A'}→${awayQBias ?? 'N/A'})`);
+      }
+    } catch {
+      // Non-fatal — skip AFL pattern adjustment on error
+    }
+  }
+
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + mlsGeoAdj + aflPatternAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}, AFLPattern: ${aflPatternAdj.toFixed(2)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);

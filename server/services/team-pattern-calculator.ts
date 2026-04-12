@@ -545,11 +545,141 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
       ...weatherPatterns,
     };
   } else if (league === "AFL") {
+    // Base metrics derived from DB match rows (same approach as NBA/NFL)
+    const winRateHome = homeScored.length > 0
+      ? Math.round(matchRows.filter(r => r.wasHome && r.teamScore > r.oppScore).length / homeScored.length * 100)
+      : null;
+    const winRateAway = awayScored.length > 0
+      ? Math.round(matchRows.filter(r => !r.wasHome && r.teamScore > r.oppScore).length / awayScored.length * 100)
+      : null;
+    const winMargins = matchRows.filter(r => r.teamScore > r.oppScore).map(r => r.teamScore - r.oppScore);
+    const lossMargins = matchRows.filter(r => r.teamScore < r.oppScore).map(r => r.oppScore - r.teamScore);
+    const blowoutWins = winMargins.filter(m => m >= 30).length;
+    const blowoutRate = winMargins.length > 0 ? Math.round(blowoutWins / winMargins.length * 100) : null;
+
+    // AFL-specific enrichment from afltables (player stats, quarter data, venue/crowd patterns)
+    let aflTablesData: Record<string, unknown> = {};
+
+    try {
+      const teamResult = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, teamId)).limit(1);
+      const teamName = teamResult[0]?.name ?? "";
+      const currentYear = new Date().getFullYear();
+
+      const {
+        getTeamSlug,
+        getAFLTeamGames: aflGetGames,
+        getAFLTeamPlayerSeasonStats,
+        getAFLGamePlayerStats,
+      } = await import('./afltables');
+
+      const slug = getTeamSlug(teamName);
+      if (slug && teamName) {
+        // ── 1. Season game list: venue win rate + crowd correlation ────────────
+        const games = await aflGetGames(slug, currentYear);
+        const completedGames = games.filter(g => g.result !== null);
+
+        if (completedGames.length >= 3) {
+          const homeGamesAfl = completedGames.filter(g => g.isHome);
+          const homeWinsAfl = homeGamesAfl.filter(g => g.result === 'W').length;
+          aflTablesData.venueWinRate = homeGamesAfl.length > 0
+            ? Math.round(homeWinsAfl / homeGamesAfl.length * 100)
+            : null;
+          aflTablesData.aflGamesTracked = completedGames.length;
+
+          // Crowd split: high-crowd vs low-crowd scoring average
+          const crowdGames = completedGames.filter(g => g.crowd !== null && g.crowd! > 0);
+          if (crowdGames.length >= 4) {
+            const avgCrowdVal = crowdGames.reduce((s, g) => s + g.crowd!, 0) / crowdGames.length;
+            const hiScores = crowdGames.filter(g => g.crowd! > avgCrowdVal).map(g => g.ourFinalScore ?? 0);
+            const loScores = crowdGames.filter(g => g.crowd! <= avgCrowdVal).map(g => g.ourFinalScore ?? 0);
+            if (hiScores.length > 0) {
+              aflTablesData.highCrowdAvgScore = Math.round(hiScores.reduce((a, b) => a + b, 0) / hiScores.length);
+            }
+            if (loScores.length > 0) {
+              aflTablesData.lowCrowdAvgScore = Math.round(loScores.reduce((a, b) => a + b, 0) / loScores.length);
+            }
+          }
+        }
+
+        // ── 2. Player impact score (top-5 contributors, normalised 0–100) ─────
+        // Formula: disposals×0.3 + goals×2.5 + marks×0.4 + tackles×0.5
+        // This matches the afltables player season averages already computed.
+        const playerStats = await getAFLTeamPlayerSeasonStats(teamName, currentYear, 8);
+        if (playerStats.length >= 3) {
+          const rawScores = playerStats.map(
+            p => p.avgDisposals * 0.3 + p.avgGoals * 2.5 + p.avgMarks * 0.4 + p.avgTackles * 0.5
+          );
+          const top5Raw = [...rawScores].sort((a, b) => b - a).slice(0, 5);
+          const rawImpact = top5Raw.reduce((s, v) => s + v, 0) / top5Raw.length;
+
+          // Normalise against AFL realistic range:
+          //   Low  ~10 pt (avg disposals~22, goals~0.5, marks~3, tackles~3)
+          //   High ~28 pt (elite: disposals~35, goals~4, marks~9, tackles~9)
+          const AFL_IMPACT_MIN = 10.0;
+          const AFL_IMPACT_MAX = 28.0;
+          aflTablesData.playerImpactScore = Math.round(
+            Math.max(0, Math.min(100, (rawImpact - AFL_IMPACT_MIN) / (AFL_IMPACT_MAX - AFL_IMPACT_MIN) * 100))
+          );
+          aflTablesData.playerImpactRaw = parseFloat(rawImpact.toFixed(2));
+        }
+
+        // ── 3. Quarter bias from recent game stats pages (last 4 games) ────────
+        // quarterBias: Q4-avg-diff minus Q1-avg-diff (positive = Q4 "closer", negative = Q1 "starter")
+        const gamesWithUrl = completedGames.filter(g => g.gameUrl !== null).slice(-4);
+        if (gamesWithUrl.length >= 2) {
+          const qDiffs: [number[], number[], number[], number[]] = [[], [], [], []];
+
+          for (const game of gamesWithUrl) {
+            try {
+              const stats = await getAFLGamePlayerStats(game.gameUrl!);
+              if (!stats) continue;
+              for (let q = 0; q < 4; q++) {
+                const ourQ = game.isHome ? (stats.quarters.home[q] ?? 0) : (stats.quarters.away[q] ?? 0);
+                const oppQ = game.isHome ? (stats.quarters.away[q] ?? 0) : (stats.quarters.home[q] ?? 0);
+                if (ourQ > 0 || oppQ > 0) {
+                  qDiffs[q].push(ourQ - oppQ);
+                }
+              }
+            } catch {
+              // Skip individual game fetch failures — non-fatal
+            }
+          }
+
+          const qAvgs = qDiffs.map(diffs =>
+            diffs.length > 0
+              ? parseFloat((diffs.reduce((a, b) => a + b, 0) / diffs.length).toFixed(1))
+              : null
+          );
+
+          const validAvgs = qAvgs.filter((v): v is number => v !== null);
+          if (validAvgs.length >= 2) {
+            const q1 = qAvgs[0] ?? 0;
+            const q4 = qAvgs[3] ?? 0;
+            aflTablesData.quarterBias = parseFloat((q4 - q1).toFixed(1));
+            aflTablesData.quarterAvgDiffs = qAvgs;
+            const maxDiff = Math.max(...validAvgs);
+            aflTablesData.dominantQuarter = qAvgs.findIndex(v => v === maxDiff) + 1;
+            aflTablesData.quarterDataGames = gamesWithUrl.length;
+          }
+        }
+      }
+    } catch (aflErr) {
+      console.warn(`[TEAM-PATTERNS] AFL afltables enrichment skipped for ${teamId}:`, aflErr);
+    }
+
     sportData = {
       avgScoreHome: r1(avg(homeScored)),
       avgScoreAway: r1(avg(awayScored)),
+      avgAllowedHome: r1(avg(homeAllowed)),
+      avgAllowedAway: r1(avg(awayAllowed)),
       homeGames: homeScored.length,
       awayGames: awayScored.length,
+      winRateHome,
+      winRateAway,
+      avgMarginWin: r1(avg(winMargins)),
+      avgMarginLoss: r1(avg(lossMargins)),
+      blowoutRate,
+      ...aflTablesData,
       ...weatherPatterns,
     };
   } else if (league === "NHL") {

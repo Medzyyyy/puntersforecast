@@ -866,6 +866,23 @@ interface TeamPatternData {
     full_roster: number | null;
     key_player_out: number | null;
   };
+  // AFL-specific enrichment (only present for AFL teams)
+  afl_patterns?: {
+    player_impact_score: number | null;
+    player_impact_raw: number | null;
+    quarter_bias: number | null;
+    quarter_avg_diffs: (number | null)[] | null;
+    dominant_quarter: number | null;
+    venue_win_rate: number | null;
+    win_rate_home: number | null;
+    win_rate_away: number | null;
+    avg_margin_win: number | null;
+    avg_margin_loss: number | null;
+    blowout_rate: number | null;
+    high_crowd_avg_score: number | null;
+    low_crowd_avg_score: number | null;
+    afl_games_tracked: number | null;
+  } | null;
 }
 
 export interface PatternResult {
@@ -884,6 +901,15 @@ export interface PatternResult {
 
 function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): TeamPatternData {
   const totalAts = row.atsWins + row.atsLosses;
+  const sd = (row.sportData ?? {}) as Record<string, unknown>;
+
+  // Detect AFL-enriched sport_data by presence of AFL-specific keys
+  const hasAflPatterns = row.league === 'AFL' && (
+    sd.playerImpactScore !== undefined ||
+    sd.quarterBias !== undefined ||
+    sd.venueWinRate !== undefined
+  );
+
   return {
     ats_record: {
       wins: row.atsWins,
@@ -910,6 +936,24 @@ function buildTeamPatternData(row: typeof teamBettingPatterns.$inferSelect): Tea
       full_roster: row.avgScoreFullRoster ?? null,
       key_player_out: row.avgScoreKeyOut ?? null,
     },
+    ...(hasAflPatterns ? {
+      afl_patterns: {
+        player_impact_score: sd.playerImpactScore != null ? Number(sd.playerImpactScore) : null,
+        player_impact_raw: sd.playerImpactRaw != null ? Number(sd.playerImpactRaw) : null,
+        quarter_bias: sd.quarterBias != null ? Number(sd.quarterBias) : null,
+        quarter_avg_diffs: Array.isArray(sd.quarterAvgDiffs) ? (sd.quarterAvgDiffs as (number | null)[]) : null,
+        dominant_quarter: sd.dominantQuarter != null ? Number(sd.dominantQuarter) : null,
+        venue_win_rate: sd.venueWinRate != null ? Number(sd.venueWinRate) : null,
+        win_rate_home: sd.winRateHome != null ? Number(sd.winRateHome) : null,
+        win_rate_away: sd.winRateAway != null ? Number(sd.winRateAway) : null,
+        avg_margin_win: sd.avgMarginWin != null ? Number(sd.avgMarginWin) : null,
+        avg_margin_loss: sd.avgMarginLoss != null ? Number(sd.avgMarginLoss) : null,
+        blowout_rate: sd.blowoutRate != null ? Number(sd.blowoutRate) : null,
+        high_crowd_avg_score: sd.highCrowdAvgScore != null ? Number(sd.highCrowdAvgScore) : null,
+        low_crowd_avg_score: sd.lowCrowdAvgScore != null ? Number(sd.lowCrowdAvgScore) : null,
+        afl_games_tracked: sd.aflGamesTracked != null ? Number(sd.aflGamesTracked) : null,
+      },
+    } : {}),
   };
 }
 

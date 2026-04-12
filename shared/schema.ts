@@ -1817,10 +1817,13 @@ export const teamBettingPatterns = pgTable("team_betting_patterns", {
   // Sport-specific extras stored as JSON
   sportData: jsonb("sport_data"),
   // NBA:  { pace, offRating, defRating, b2bAvgScore, b2bWins, b2bLosses }
-  // EPL:  { cleanSheetsHome, cleanSheetsAway, bttsRate, over2GoalsRate }
+  // EPL:  { cleanSheetsHome, cleanSheetsAway, bttsRate, over2GoalsRate, fbrefNpxGPer90, ... }
   // MLB:  { runsPerGameHome, runsPerGameAway, parkFactor }
-  // NFL:  { ptsForHome, ptsForAway, domePct }
-  // AFL:  { avgScoreHome, avgScoreAway, interstateRecord }
+  // NFL:  { ptsForHome, ptsForAway, isDomeTeam }
+  // AFL:  { avgScoreHome, avgScoreAway, avgAllowedHome, avgAllowedAway, homeGames, awayGames,
+  //          winRateHome, winRateAway, avgMarginWin, avgMarginLoss, blowoutRate,
+  //          playerImpactScore (0-100), playerImpactRaw, quarterBias, quarterAvgDiffs,
+  //          dominantQuarter, venueWinRate, highCrowdAvgScore, lowCrowdAvgScore, aflGamesTracked }
 },
 (table) => [
   unique("uniq_team_betting_patterns_team_id").on(table.teamId),
