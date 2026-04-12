@@ -1050,12 +1050,10 @@ function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTea
   const fbrefSection = (fbrefHome || fbrefAway)
     ? formatFBrefForPrompt(fbrefHome ?? null, fbrefAway ?? null, homeTeam.name, awayTeam.name)
     : '';
-  const uclDomesticFormNote = (match.league === 'UCL' && (homeXGForm || awayXGForm))
-    ? `\n  Note: UCL xG form merges the last 5 UCL matches + last 5 domestic league matches per team (sorted newest-first). Domestic league form is identified by team country (EPL/La Liga/Bundesliga/Ligue 1/Serie A). This cross-competition view is the standard industry approach for Champions League form analysis.`
-    : '';
+  const uclDomesticFormNote = '';
 
   // Home fortress section: DB-sourced home W/D/L record + goal averages
-  const homeFortressSection = (['EPL', 'UCL'].includes(match.league) && (homeVenueRecord || awayVenueRecord)) ? (() => {
+  const homeFortressSection = (match.league === 'EPL' && (homeVenueRecord || awayVenueRecord)) ? (() => {
     const fmtRecord = (r: TeamVenueRecord | null | undefined, teamName: string, isHome: boolean) => {
       if (!r || r.matchesCount < 3) return `  ${teamName}: insufficient ${isHome ? 'home' : 'away'} record in database (${r?.matchesCount ?? 0} games)`;
       const label = isHome ? '🏠 HOME RECORD' : '✈️ AWAY RECORD';
@@ -1249,19 +1247,7 @@ This is a VALUE opportunity where analytics identify an edge the market missed.
 Your analysis should HIGHLIGHT why analytics see value that bookmakers don't.
 This disagreement INCREASES confidence - explain the analytical edge clearly.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` : ''}
-${match.league === 'UCL' ? `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🏆 UEFA CHAMPIONS LEAGUE — COMPETITION CONTEXT:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CRITICAL CONTEXT FACTORS (you MUST address these in your analysis):
-  • COMPETITION STAGE matters enormously: group stage (early season, rotation common), knockout (legs 1 or 2 with away-goals implications if applicable), or finals
-  • If this is a knockout LEG 2: the away-goals history and aggregate scoreline completely dominate the tactical picture — one side may need to attack/defend aggressively
-  • UCL experience gap: clubs making deep runs vs. first-time qualifiers shows in big-match composure
-  • Domestic league position is correlated with UCL readiness — teams fighting relegation at home often rotate for UCL
-  • Travel fatigue: clubs from Eastern Europe or beyond face significant travel disadvantage vs. Western European hosts
-  • UCL defensive structures differ from domestic play — compact 4-4-2 blocks from underdog away sides are the norm
-  • Head coach tactical philosophy for European nights (Pep's City, Klopp's Liverpool, Mourinho's counter-attack)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-` : ''}⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
+⚠️ MANDATORY INSTRUCTION - THIS IS YOUR FINAL PICK:
 The analytics decision above is FINAL. This is what you're predicting.
 The analytics engine ran FIRST and calculated this pick independently.
 Your job: EXPLAIN the analytical reasoning behind this pick using the STORY HOOKS above.
