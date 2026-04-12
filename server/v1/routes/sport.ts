@@ -12,8 +12,10 @@ import {
   DataUnavailableError,
   ExternalOdds,
 } from '../services/sportsApiService';
-
 import { logApiError } from '../utils/errorLog';
+import { db } from '../../db';
+import { teams, matches, playerGameStats, playerImpact } from '@shared/schema';
+import { eq, and, inArray, gte, lte, desc, asc, lt, not, isNotNull, sql } from 'drizzle-orm';
 
 interface OddsSnapshot {
   home_odds: number;
@@ -295,6 +297,430 @@ router.get('/:sport/signals', apiKeyMiddleware, requirePro, async (req: SportReq
       code: 'DATA_UNAVAILABLE',
       retry_after_seconds: 60,
     });
+  }
+});
+
+// ── Data API endpoints ────────────────────────────────────────────────────────
+
+/** Format sport-specific player stat fields from the generic row. */
+function formatPlayerStatRow(
+  stat: typeof playerGameStats.$inferSelect,
+  sportId: string,
+  teamName: string,
+  matchDate: string | null,
+) {
+  const base = {
+    player_name: stat.playerName,
+    player_id: stat.playerApiId ?? null,
+    team: teamName,
+    team_id: stat.teamId,
+    match_id: stat.matchId,
+    date: matchDate,
+    minutes: stat.minutes ?? null,
+    is_starter: stat.isStarter,
+    position: stat.position ?? null,
+  };
+
+  switch (sportId) {
+    case 'NBA':
+      return {
+        ...base,
+        points: stat.points ?? null,
+        rebounds: stat.rebounds ?? null,
+        assists: stat.assists ?? null,
+        steals: stat.steals ?? null,
+        blocks: stat.blocks ?? null,
+        turnovers: stat.turnovers ?? null,
+        fouls: stat.fouls ?? null,
+        field_goals_made: stat.fieldGoalsMade ?? null,
+        field_goals_attempted: stat.fieldGoalsAttempted ?? null,
+        three_pointers_made: stat.threePointersMade ?? null,
+        three_pointers_attempted: stat.threePointersAttempted ?? null,
+        free_throws_made: stat.freeThrowsMade ?? null,
+        free_throws_attempted: stat.freeThrowsAttempted ?? null,
+        plus_minus: stat.plusMinus ?? null,
+      };
+    case 'EPL':
+      return {
+        ...base,
+        goals: stat.goals ?? null,
+        assists: stat.assists ?? null,
+        shots: stat.shots ?? null,
+        shots_on_target: stat.shotsOnTarget ?? null,
+        passes: stat.passes ?? null,
+        passes_completed: stat.passesCompleted ?? null,
+        tackles: stat.tackles ?? null,
+        interceptions: stat.interceptions ?? null,
+        yellow_cards: stat.yellowCards ?? null,
+        red_cards: stat.redCards ?? null,
+        saves: stat.saves ?? null,
+      };
+    case 'NHL':
+      return {
+        ...base,
+        goals: stat.goals ?? null,
+        assists: stat.assists ?? null,
+        shots: stat.shotsOnTarget ?? null,
+        saves: stat.saves ?? null,
+        plus_minus: stat.plusMinus ?? null,
+      };
+    case 'AFL':
+      return {
+        ...base,
+        goals: stat.goals ?? null,
+        behinds: stat.assists ?? null,
+        disposals: stat.passes ?? null,
+        tackles: stat.tackles ?? null,
+      };
+    case 'NRL':
+      return {
+        ...base,
+        tries: stat.goals ?? null,
+        try_assists: stat.assists ?? null,
+        tackles: stat.tackles ?? null,
+        passes: stat.passes ?? null,
+        points: stat.points ?? null,
+      };
+    case 'NFL':
+      return {
+        ...base,
+        points: stat.points ?? null,
+        passing_yards: stat.passes ?? null,
+        receiving_yards: stat.assists ?? null,
+        tackles: stat.tackles ?? null,
+        plus_minus: stat.plusMinus ?? null,
+      };
+    case 'MLB':
+      return {
+        ...base,
+        hits: stat.goals ?? null,
+        rbi: stat.assists ?? null,
+        strikeouts: stat.shotsOnTarget ?? null,
+        innings_pitched: stat.passes ?? null,
+        saves: stat.saves ?? null,
+        plus_minus: stat.plusMinus ?? null,
+      };
+    default:
+      return {
+        ...base,
+        points: stat.points ?? null,
+        goals: stat.goals ?? null,
+        assists: stat.assists ?? null,
+        tackles: stat.tackles ?? null,
+        passes: stat.passes ?? null,
+        plus_minus: stat.plusMinus ?? null,
+      };
+  }
+}
+
+// GET /:sport/teams — team list for the sport (free tier)
+router.get('/:sport/teams', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const rows = await db
+      .select({
+        team_id: teams.id,
+        name: teams.name,
+        abbreviation: teams.abbreviation,
+        short_code: teams.shortCode,
+        logo_url: teams.logo,
+      })
+      .from(teams)
+      .where(eq(teams.league, sport.id))
+      .orderBy(asc(teams.name));
+
+    res.json({
+      sport: sport.slug,
+      count: rows.length,
+      teams: rows,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logApiError('teams', sport.slug, err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
+  }
+});
+
+// GET /:sport/schedule — upcoming matches (free tier)
+router.get('/:sport/schedule', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const rawLimit = parseInt(String(req.query.limit ?? '20'), 10);
+    const limit = isNaN(rawLimit) ? 20 : Math.min(Math.max(1, rawLimit), 100);
+    const dateParam = req.query.date ? String(req.query.date) : null;
+
+    let dateFilter;
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      const dayStart = new Date(dateParam + 'T00:00:00Z');
+      const dayEnd = new Date(dateParam + 'T23:59:59Z');
+      dateFilter = and(gte(matches.startTime, dayStart), lte(matches.startTime, dayEnd));
+    } else {
+      dateFilter = gte(matches.startTime, new Date());
+    }
+
+    const homeTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('ht');
+    const awayTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('at');
+
+    const rows = await db
+      .select({
+        match_id: matches.id,
+        home_team_id: matches.homeTeamId,
+        away_team_id: matches.awayTeamId,
+        home_team: homeTeams.name,
+        away_team: awayTeams.name,
+        start_time: matches.startTime,
+        venue: matches.venue,
+        status: matches.status,
+      })
+      .from(matches)
+      .innerJoin(homeTeams, eq(matches.homeTeamId, homeTeams.id))
+      .innerJoin(awayTeams, eq(matches.awayTeamId, awayTeams.id))
+      .where(and(eq(matches.league, sport.id), eq(matches.status, 'SCHEDULED'), dateFilter))
+      .orderBy(asc(matches.startTime))
+      .limit(limit);
+
+    res.json({
+      sport: sport.slug,
+      count: rows.length,
+      schedule: rows.map(r => ({
+        match_id: r.match_id,
+        game: `${r.home_team} vs ${r.away_team}`,
+        home_team: r.home_team,
+        away_team: r.away_team,
+        home_team_id: r.home_team_id,
+        away_team_id: r.away_team_id,
+        start_time: r.start_time?.toISOString() ?? null,
+        venue: r.venue ?? null,
+        status: r.status,
+      })),
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logApiError('schedule', sport.slug, err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
+  }
+});
+
+// GET /:sport/live-scores — live + recently completed matches (free tier)
+router.get('/:sport/live-scores', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    const homeTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('ht');
+    const awayTeams = db.select({ id: teams.id, name: teams.name }).from(teams).as('at');
+
+    const rows = await db
+      .select({
+        match_id: matches.id,
+        home_team: homeTeams.name,
+        away_team: awayTeams.name,
+        home_team_id: matches.homeTeamId,
+        away_team_id: matches.awayTeamId,
+        score_home: matches.scoreHome,
+        score_away: matches.scoreAway,
+        clock: matches.clock,
+        status: matches.status,
+        start_time: matches.startTime,
+      })
+      .from(matches)
+      .innerJoin(homeTeams, eq(matches.homeTeamId, homeTeams.id))
+      .innerJoin(awayTeams, eq(matches.awayTeamId, awayTeams.id))
+      .where(
+        and(
+          eq(matches.league, sport.id),
+          not(eq(matches.status, 'SCHEDULED')),
+          gte(matches.startTime, cutoff),
+        ),
+      )
+      .orderBy(desc(matches.startTime))
+      .limit(50);
+
+    res.json({
+      sport: sport.slug,
+      count: rows.length,
+      live_scores: rows.map(r => ({
+        match_id: r.match_id,
+        game: `${r.home_team} vs ${r.away_team}`,
+        home_team: r.home_team,
+        away_team: r.away_team,
+        home_team_id: r.home_team_id,
+        away_team_id: r.away_team_id,
+        score_home: r.score_home,
+        score_away: r.score_away,
+        clock: r.clock ?? null,
+        status: r.status,
+        start_time: r.start_time?.toISOString() ?? null,
+        is_final: r.status === 'FINAL' || r.status === 'completed',
+      })),
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logApiError('live-scores', sport.slug, err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
+  }
+});
+
+// GET /:sport/player-stats — per-game boxscores (free tier)
+router.get('/:sport/player-stats', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const rawLimit = parseInt(String(req.query.limit ?? '50'), 10);
+    const limit = isNaN(rawLimit) ? 50 : Math.min(Math.max(1, rawLimit), 200);
+
+    const matchIdParam = req.query.matchId ? String(req.query.matchId) : null;
+    const teamIdParam = req.query.teamId ? String(req.query.teamId) : null;
+    const dateParam = req.query.date ? String(req.query.date) : null;
+
+    // Resolve teamId from teams in this league to prevent cross-league leakage
+    const leagueTeams = await db
+      .select({ id: teams.id, name: teams.name })
+      .from(teams)
+      .where(eq(teams.league, sport.id));
+    const leagueTeamIds = leagueTeams.map(t => t.id);
+    const teamNameMap = new Map(leagueTeams.map(t => [t.id, t.name]));
+
+    if (leagueTeamIds.length === 0) {
+      return res.json({ sport: sport.slug, count: 0, player_stats: [], generated_at: new Date().toISOString() });
+    }
+
+    // Build match-level filters
+    const matchConditions: Parameters<typeof and>[] = [
+      inArray(playerGameStats.teamId, leagueTeamIds) as any,
+    ];
+
+    if (teamIdParam) {
+      if (!leagueTeamIds.includes(teamIdParam)) {
+        return res.status(400).json({ error: 'teamId does not belong to this sport', code: 'INVALID_PARAM' });
+      }
+      matchConditions.push(eq(playerGameStats.teamId, teamIdParam) as any);
+    }
+
+    if (matchIdParam) {
+      matchConditions.push(eq(playerGameStats.matchId, matchIdParam) as any);
+    }
+
+    // Join matches for date filtering and metadata
+    const homeTeams = db.select({ id: teams.id }).from(teams).as('ht');
+
+    let query = db
+      .select({
+        stat: playerGameStats,
+        matchDate: matches.startTime,
+      })
+      .from(playerGameStats)
+      .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+      .where(and(...(matchConditions as any[])));
+
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      const dayStart = new Date(dateParam + 'T00:00:00Z');
+      const dayEnd = new Date(dateParam + 'T23:59:59Z');
+      (query as any) = (query as any).where(
+        and(
+          and(...(matchConditions as any[])),
+          gte(matches.startTime, dayStart),
+          lte(matches.startTime, dayEnd),
+        ),
+      );
+    }
+
+    const rows = await db
+      .select({
+        stat: playerGameStats,
+        matchDate: matches.startTime,
+      })
+      .from(playerGameStats)
+      .innerJoin(matches, eq(playerGameStats.matchId, matches.id))
+      .where(
+        dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+          ? and(
+              and(...(matchConditions as any[])),
+              gte(matches.startTime, new Date(dateParam + 'T00:00:00Z')),
+              lte(matches.startTime, new Date(dateParam + 'T23:59:59Z')),
+            )
+          : and(...(matchConditions as any[])),
+      )
+      .orderBy(desc(matches.startTime), asc(playerGameStats.teamId))
+      .limit(limit);
+
+    const formatted = rows.map(r => {
+      const teamName = teamNameMap.get(r.stat.teamId) ?? r.stat.teamId;
+      const matchDate = r.matchDate ? r.matchDate.toISOString().slice(0, 10) : null;
+      return formatPlayerStatRow(r.stat, sport.id, teamName, matchDate);
+    });
+
+    res.json({
+      sport: sport.slug,
+      count: formatted.length,
+      player_stats: formatted,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logApiError('player-stats', sport.slug, err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
+  }
+});
+
+// GET /:sport/injuries — player availability (Pro tier only)
+router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const leagueTeams = await db
+      .select({ id: teams.id, name: teams.name })
+      .from(teams)
+      .where(eq(teams.league, sport.id));
+
+    if (leagueTeams.length === 0) {
+      return res.json({ sport: sport.slug, count: 0, injuries: [], generated_at: new Date().toISOString() });
+    }
+
+    const leagueTeamIds = leagueTeams.map(t => t.id);
+    const teamNameMap = new Map(leagueTeams.map(t => [t.id, t.name]));
+
+    // Return all players; filter to non-ACTIVE by default unless ?all=true
+    const showAll = req.query.all === 'true';
+
+    const rows = await db
+      .select({
+        playerName: playerImpact.playerName,
+        teamId: playerImpact.teamId,
+        position: playerImpact.position,
+        status: playerImpact.status,
+        injuryDescription: playerImpact.injuryDescription,
+        gameDate: playerImpact.gameDate,
+        projectedMinutes: playerImpact.projectedMinutes,
+        rating: playerImpact.rating,
+      })
+      .from(playerImpact)
+      .where(
+        and(
+          inArray(playerImpact.teamId, leagueTeamIds),
+          showAll ? undefined : not(eq(playerImpact.status, 'ACTIVE')),
+        ),
+      )
+      .orderBy(asc(playerImpact.teamId), desc(playerImpact.gameDate));
+
+    const formatted = rows.map(r => ({
+      player_name: r.playerName,
+      team: teamNameMap.get(r.teamId) ?? r.teamId,
+      team_id: r.teamId,
+      position: r.position ?? null,
+      status: r.status,
+      injury_description: r.injuryDescription ?? null,
+      game_date: r.gameDate ? r.gameDate.toISOString().slice(0, 10) : null,
+      projected_minutes: r.projectedMinutes ?? null,
+      impact_rating: r.rating ?? null,
+    }));
+
+    res.json({
+      sport: sport.slug,
+      count: formatted.length,
+      injuries: formatted,
+      note: showAll ? 'All players returned (ACTIVE + injured)' : 'Non-ACTIVE players only. Pass ?all=true for full roster availability.',
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logApiError('injuries', sport.slug, err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
   }
 });
 
