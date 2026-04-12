@@ -299,7 +299,6 @@ function CopyKeyButton({ value, testId }: CopyKeyButtonProps) {
 const SPORTS = [
   { name: "NBA", slug: "nba", live: true },
   { name: "EPL", slug: "epl", live: false },
-  { name: "UCL", slug: "ucl", live: false },
   { name: "NFL", slug: "nfl", live: false },
   { name: "AFL", slug: "afl", live: false },
   { name: "MLB", slug: "mlb", live: false },

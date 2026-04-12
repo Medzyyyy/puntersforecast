@@ -294,8 +294,8 @@ export async function trainAllModels(): Promise<void> {
   // Determine current season
   const currentSeason = getSeasonFromDate(new Date());
   
-  // Train for all 11 leagues
-  const leagues = ["NBA", "EPL", "NFL", "MLB", "AFL", "NHL", "LA_LIGA", "BUNDESLIGA", "UCL", "MLS", "NRL"];
+  // Train for all 10 active leagues
+  const leagues = ["NBA", "EPL", "NFL", "MLB", "AFL", "NHL", "LA_LIGA", "BUNDESLIGA", "MLS", "NRL"];
   
   for (const league of leagues) {
     await trainModelForSeason(league, currentSeason);

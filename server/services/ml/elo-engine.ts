@@ -74,7 +74,6 @@ export function getKFactor(league: string): number {
     case "NHL": return K_FACTOR_NHL;
     case "LA_LIGA":
     case "BUNDESLIGA":
-    case "UCL":
     case "MLS":
       return K_FACTOR_SOCCER;
     default: return K_FACTOR_NBA;

@@ -114,7 +114,7 @@ export async function hourlyPredictionGeneration() {
     const aflWindowMs = AFL_WINDOW_HOURS * 60 * 60 * 1000;
     const nrlWindowMs = NRL_WINDOW_HOURS * 60 * 60 * 1000;
 
-    const ACTIVE_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL', 'UCL']);
+    const ACTIVE_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL']);
 
     const scheduledMatches = await storage.getMatches();
     const matchesNeedingPredictions = scheduledMatches.filter(
@@ -312,7 +312,6 @@ const ESPN_SUMMARY_URL_MAP: Record<string, string> = {
   MLB: 'baseball/mlb',
   NFL: 'football/nfl',
   EPL: 'soccer/eng.1',
-  UCL: 'soccer/uefa.champions',
   NRL: 'rugby-league/3',
 };
 const ESPN_SUMMARY_BASE = 'https://site.api.espn.com/apis/site/v2/sports';

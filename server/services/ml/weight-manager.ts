@@ -96,7 +96,6 @@ export interface LeagueMLConfig {
 //   LA_LIGA:  60 — mirrors EPL schedule but regional variance slightly higher
 //   BUNDESLIGA:50 — 306-game season, moderate data accumulation rate
 //   MLS:      50 — 390 games but expansion-era data noisier
-//   UCL:      40 — 125 games/season only; small N is the binding constraint
 //   NRL:      30 — 208-game season; league is older/stable, faster convergence expected
 export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
   NBA:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 1230 },
@@ -107,7 +106,6 @@ export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
   NHL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.60, seasonGames: 1312 },
   LA_LIGA:    { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.60, seasonGames:  380 },
   BUNDESLIGA: { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames:  306 },
-  UCL:        { minTrainSamples:  40, minCalibrationSamples:  80, smoothingAlpha: 0.55, seasonGames:  125 },
   MLS:        { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames:  390 },
   NRL:        { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  208 },
 };

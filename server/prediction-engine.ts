@@ -199,7 +199,6 @@ function getLeagueDefaultScore(league: string): number {
     case 'MLB': return 4.5;
     case 'AFL': return 88;
     case 'NHL': return 2.8;
-    case 'UCL': return 1.4;
     case 'NRL': return 20;
     default: return 100;
   }
@@ -472,7 +471,6 @@ async function calculateProjectedScores(
       break;
     case 'EPL':
     case 'LA_LIGA':
-    case 'UCL':
     case 'MLS':
       homeScore += 0.3;
       break;
@@ -505,7 +503,6 @@ async function calculateProjectedScores(
       case 'EPL':
       case 'LA_LIGA':
       case 'BUNDESLIGA':
-      case 'UCL':
       case 'MLS':
         return { multiplier: 0.02, cap: 0.5 };
       case 'MLB': return { multiplier: 0.015, cap: 0.4 };
@@ -2202,7 +2199,6 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       case 'MLB': return { oddsKey: 'baseball_mlb' as const, displayName: 'MLB' };
       case 'LA_LIGA': return { oddsKey: 'soccer_spain_la_liga' as const, displayName: 'La Liga' };
       case 'BUNDESLIGA': return { oddsKey: 'soccer_germany_bundesliga' as const, displayName: 'Bundesliga' };
-      case 'UCL': return { oddsKey: 'soccer_uefa_champs_league' as const, displayName: 'UEFA Champions League' };
       case 'MLS': return { oddsKey: 'soccer_usa_mls' as const, displayName: 'MLS' };
       case 'NHL': return { oddsKey: 'icehockey_nhl' as const, displayName: 'NHL' };
       default: return { oddsKey: 'basketball_nba' as const, displayName: league };
@@ -2961,9 +2957,6 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias);
       case 'EPL':
         // EPL: Understat xG (primary) + ESPN possession/pressing (supplementary) + FBref npxG/PPDA + DB home fortress
-        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null, soccerHomeVenueRecord as TeamVenueRecord | null, soccerAwayVenueRecord as TeamVenueRecord | null, fbrefHome, fbrefAway);
-      case 'UCL':
-        // UCL: Understat domestic-league xG form + ESPN possession/pressing + FBref npxG/PPDA + DB home fortress
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null, soccerHomeVenueRecord as TeamVenueRecord | null, soccerAwayVenueRecord as TeamVenueRecord | null, fbrefHome, fbrefAway);
       case 'NFL':
         return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nflHomeAdvanced, nflAwayAdvanced);

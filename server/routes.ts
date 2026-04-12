@@ -44,7 +44,7 @@ import { getActiveWeights, getSeasonFromDate } from "./services/ml/weight-manage
 import { getTeamBettingPatternsByName, computeTeamPatterns } from "./services/team-pattern-calculator";
 // Premium system removed - focusing on community building instead of monetization
 
-const ALLOWED_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL', 'UCL']);
+const ALLOWED_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL']);
 
 // Helper to compute live factor weights for a match
 // Uses learned weights from ML training pipeline when available
@@ -3318,7 +3318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // TEAM POWER RANKINGS - ELO-BASED SYSTEM (SIMPLIFIED)
       // Get all teams — include premium leagues only for privileged users
-      const baseLeagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL', 'UCL'];
+      const baseLeagues = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'];
       const leaguesToQuery = analyticsCanAccessPremium
         ? [...baseLeagues, ...PREMIUM_LEAGUES]
         : baseLeagues;
@@ -8218,7 +8218,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.warn("[ADMIN] Match sync encountered errors (continuing):", syncErr.message);
       }
 
-      // Apply same window as the hourly cron: 36h for NBA, 16h for EPL/MLB/NHL/UCL, 72h for NFL/NRL
+      // Apply same window as the hourly cron: 36h for NBA, 16h for EPL/MLB/NHL, 72h for NFL/NRL
       const currentTime = now.getTime();
       const DEFAULT_WINDOW_MS = 16 * 60 * 60 * 1000;
       const NBA_WINDOW_MS = 36 * 60 * 60 * 1000;
