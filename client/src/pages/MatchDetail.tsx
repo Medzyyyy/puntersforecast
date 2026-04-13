@@ -369,7 +369,7 @@ function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string
   });
 }
 
-function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayScore }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string; homeScore?: number; awayScore?: number }) {
+function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayScore, canSeePremium }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string; homeScore?: number; awayScore?: number; canSeePremium?: boolean }) {
   const sections = parseFullAnalysis(text);
 
   if (sections.length === 0) {
@@ -405,6 +405,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
         }
 
         if (section.type === 'metrics') {
+          if (!canSeePremium) return null;
           const items = section.lines.filter(l => /^[-•]/.test(l));
           if (items.length === 0) return null;
           testIdPlaced = true;
@@ -475,6 +476,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
         }
 
         if (section.type === 'score') {
+          if (!canSeePremium) return null;
           testIdPlaced = true;
           // Prefer DB-backed scores over AI-generated text (AI text may have wrong values)
           // Round to nearest integer — projected scores are always whole numbers in all supported sports.
@@ -501,6 +503,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
         }
 
         if (section.type === 'xfactor') {
+          if (!canSeePremium) return null;
           testIdPlaced = true;
           return (
             <div key={si} className="bg-muted/30">
@@ -777,7 +780,8 @@ function computeKeyFactors(data: OverviewData): KeyFactor[] {
 
 export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();
+  const canSeePremium = isPremium || isAdmin || isModerator;
   const [showStatcast, setShowStatcast] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
   // Guests always see content expanded (blurred) so they understand what they're unlocking
@@ -1248,7 +1252,7 @@ export default function MatchDetail() {
           )}
 
           {/* ── PROP TIP ──────────────────────────────────── */}
-          {propTip && match.league === 'NBA' && (
+          {canSeePremium && propTip && match.league === 'NBA' && (
             <div className="border-2 border-border" data-testid="prop-tip-section">
               {/* Header */}
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
@@ -1341,7 +1345,7 @@ export default function MatchDetail() {
           )}
 
           {/* ── PROJECTED TOTAL + PATTERN BASE ───────────── */}
-          {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL && (
+          {canSeePremium && prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL && (
             <div className="border-2 border-border" data-testid="projected-total-section">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <BarChart2 className="w-3 h-3 text-muted-foreground" />
@@ -1671,7 +1675,7 @@ export default function MatchDetail() {
                     );
                   })()}
 
-                  {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
+                  {canSeePremium && prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
                     <div data-testid="mlb-projected-total">
                       <Divider label="PROJECTED TOTAL" />
                       <div className="font-mono text-2xl font-black" data-testid="mlb-projected-total-value">
@@ -1681,7 +1685,7 @@ export default function MatchDetail() {
                     </div>
                   )}
 
-                  {(mlbEnrichment.savant.home || mlbEnrichment.savant.away) && (
+                  {canSeePremium && (mlbEnrichment.savant.home || mlbEnrichment.savant.away) && (
                     <div data-testid="mlb-savant-stats">
                       <button
                         className="w-full flex items-center justify-between font-mono text-[9px] text-muted-foreground tracking-widest py-2 hover-elevate border border-border px-2"
@@ -1855,7 +1859,7 @@ export default function MatchDetail() {
                     </div>
                   )}
 
-                  {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
+                  {canSeePremium && prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
                     <div data-testid="afl-projected-total">
                       <Divider label="PROJECTED TOTAL" />
                       <div className="font-mono text-2xl font-black" data-testid="afl-projected-total-value">
@@ -2009,7 +2013,7 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
-              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeScore={spreadPred?.predictedHomeScore} awayScore={spreadPred?.predictedAwayScore} />
+              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeScore={spreadPred?.predictedHomeScore} awayScore={spreadPred?.predictedAwayScore} canSeePremium={canSeePremium} />
             </div>
           )}
 
