@@ -181,20 +181,10 @@ router.post("/signup", async (req, res) => {
     // Grant onboarding power-ups (second_chance=2, insight_peek=3, consensus_peek=2)
     await storage.initializeNewUserPowerUps(user.id);
     
-    // Generate and send email verification code (6-digit OTP, expires in 15 min)
-    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const codeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    await storage.updateUser(user.id, {
-      emailVerificationCode: verificationCode,
-      emailVerificationCodeExpiresAt: codeExpiresAt,
-    });
-    try {
-      await sendVerificationEmail(user.email!, verificationCode, user.username!);
-    } catch (emailErr) {
-      console.error('[AUTH] Failed to send verification email (non-fatal):', emailErr);
-    }
+    // Auto-verify email — verification email is temporarily disabled
+    await storage.updateUser(user.id, { emailVerified: true });
 
-    // Set session (user is logged in but emailVerified=false until they enter the code)
+    // Set session
     (req.session as any).userId = user.id;
     
     res.status(201).json({ 
@@ -207,7 +197,7 @@ router.post("/signup", async (req, res) => {
         lastName: user.lastName,
         referralCode: referralCodeForUser,
         stars: referralBonus ? 1 : 0,
-        emailVerified: false,
+        emailVerified: true,
       },
       usernameGenerated,
       referralBonus,
