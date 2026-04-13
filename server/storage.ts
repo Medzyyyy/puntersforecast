@@ -697,35 +697,48 @@ export class DatabaseStorage implements IStorage {
   /**
    * Efficiently fetches scheduled matches that:
    *  - have status = 'SCHEDULED'
-   *  - fall within the 12-hour pre-match window (i.e. now is between matchStart-12h and matchStart)
+   *  - fall within the display window for their league (see constants below)
    *  - already have a prediction row (INNER JOIN — eliminates the N+1 prediction check)
    *  - optionally filtered by league
+   *
+   * Display windows are intentionally shorter than prediction-generation windows so that
+   * daily-schedule sports (NBA, MLB, EPL, NHL) don't flood the pick deck with games that
+   * are a day-plus away, while weekly-schedule sports (NFL, NRL, AFL) can reasonably show
+   * tomorrow's or next-day's fixtures.
    *
    * Returns Match rows only (prediction details fetched separately for the chosen match).
    */
   async getActiveMatchesForHero(now: Date, league?: string): Promise<Match[]> {
-    const thirtySixHoursMs = 36 * 60 * 60 * 1000;
-    // Show matches that start within the next 36 hours (covers tomorrow's NBA/NHL games for all timezones)
-    const windowEnd = new Date(now.getTime() + thirtySixHoursMs);
+    // Per-league display windows (separate from the larger generation windows in cron-jobs.ts)
+    const DISPLAY_WINDOW_HOURS: Record<string, number> = {
+      NFL: 48,   // weekly schedule — show up to 2 days ahead
+      NRL: 48,   // weekly rounds
+      AFL: 48,   // weekly rounds
+    };
+    const DEFAULT_DISPLAY_HOURS = 16; // NBA, MLB, EPL, NHL — daily/frequent; stay close to game time
 
-    const conditions: SQL[] = [
-      eq(matches.status, 'SCHEDULED'),
-      // match hasn't started yet
-      gte(matches.startTime, now),
-      // match starts within the next 36 hours
-      lte(matches.startTime, windowEnd),
-    ];
+    const nowMs = now.getTime();
 
-    if (league && league !== 'BOTH') {
-      conditions.push(eq(matches.league, league));
-    }
-
-    return await db
+    const allMatches = await db
       .select(getTableColumns(matches))
       .from(matches)
       .innerJoin(predictions, eq(predictions.matchId, matches.id))
-      .where(and(...conditions))
+      .where(
+        and(
+          eq(matches.status, 'SCHEDULED'),
+          gte(matches.startTime, now),
+          // Use a broad outer bound (48h) and then filter per-league in JS
+          lte(matches.startTime, new Date(nowMs + 48 * 60 * 60 * 1000)),
+          league && league !== 'BOTH' ? eq(matches.league, league) : undefined,
+        )
+      )
       .orderBy(asc(matches.startTime));
+
+    return allMatches.filter(m => {
+      const windowHours = DISPLAY_WINDOW_HOURS[m.league] ?? DEFAULT_DISPLAY_HOURS;
+      const windowMs = windowHours * 60 * 60 * 1000;
+      return new Date(m.startTime).getTime() - nowMs <= windowMs;
+    });
   }
 
   /**
