@@ -773,7 +773,7 @@ interface NBABoxScoreBias {
   sampleSize: number;
 }
 
-function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null, homeBoxScore?: TeamPerformanceMetrics | null, awayBoxScore?: TeamPerformanceMetrics | null, homeScoreBias?: NBABoxScoreBias | null, awayScoreBias?: NBABoxScoreBias | null): string {
+function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null, homeBoxScore?: TeamPerformanceMetrics | null, awayBoxScore?: TeamPerformanceMetrics | null, homeScoreBias?: NBABoxScoreBias | null, awayScoreBias?: NBABoxScoreBias | null, homePattern?: TeamBettingPatterns | null, awayPattern?: TeamBettingPatterns | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -823,6 +823,71 @@ ${(homeScoreBias && homeScoreBias.sampleSize >= 3) || (awayScoreBias && awayScor
   };
 
   const boxScoreSection = buildBoxScoreSection();
+
+  // ── Official NBA CDN rolling Four Factors section ──────────────────────────
+  const buildCDNFourFactorsSection = (): string => {
+    const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+    const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+    const homeN = homeSd.cdnGamesAnalyzed != null ? Number(homeSd.cdnGamesAnalyzed) : 0;
+    const awayN = awaySd.cdnGamesAnalyzed != null ? Number(awaySd.cdnGamesAnalyzed) : 0;
+    if (homeN < 3 && awayN < 3) return '';
+
+    const fmt1 = (v: unknown) => v != null ? Number(v).toFixed(1) : 'N/A';
+    const fmt2 = (v: unknown) => v != null ? Number(v).toFixed(2) : 'N/A';
+
+    const homeLine = homeN >= 3 ? [
+      `${homeTeam.name} (${homeN} games) — Official NBA CDN Profile:`,
+      `  • eFG%: ${fmt1(homeSd.cdnEfgPct)}% | TOV%: ${fmt1(homeSd.cdnTovPct)}% | ORB%: ${fmt1(homeSd.cdnOrbPct)}% | FTr: ${fmt1(homeSd.cdnFtr)}`,
+      `  • TS%: ${fmt1(homeSd.cdnTsPct)}% | 3P%: ${fmt1(homeSd.cdnThreePPct)}% | AST/TOV: ${fmt2(homeSd.cdnAstTovRatio)}`,
+      `  • Paint pts: ${fmt1(homeSd.cdnPaintPtsPct)}% of pts | Fast-break pts: ${fmt1(homeSd.cdnFastBreakPtsPct)}% | 2nd-chance pts: ${fmt1(homeSd.cdnSecondChancePtsPct)}%`,
+      `  • Avg pts for: ${fmt1(homeSd.cdnAvgPointsFor)} | Avg pts against: ${fmt1(homeSd.cdnAvgPointsAgainst)} | Net: ${fmt1(homeSd.cdnAvgNetRating)}`,
+    ].join('\n') : `${homeTeam.name}: insufficient CDN data`;
+
+    const awayLine = awayN >= 3 ? [
+      `${awayTeam.name} (${awayN} games) — Official NBA CDN Profile:`,
+      `  • eFG%: ${fmt1(awaySd.cdnEfgPct)}% | TOV%: ${fmt1(awaySd.cdnTovPct)}% | ORB%: ${fmt1(awaySd.cdnOrbPct)}% | FTr: ${fmt1(awaySd.cdnFtr)}`,
+      `  • TS%: ${fmt1(awaySd.cdnTsPct)}% | 3P%: ${fmt1(awaySd.cdnThreePPct)}% | AST/TOV: ${fmt2(awaySd.cdnAstTovRatio)}`,
+      `  • Paint pts: ${fmt1(awaySd.cdnPaintPtsPct)}% of pts | Fast-break pts: ${fmt1(awaySd.cdnFastBreakPtsPct)}% | 2nd-chance pts: ${fmt1(awaySd.cdnSecondChancePtsPct)}%`,
+      `  • Avg pts for: ${fmt1(awaySd.cdnAvgPointsFor)} | Avg pts against: ${fmt1(awaySd.cdnAvgPointsAgainst)} | Net: ${fmt1(awaySd.cdnAvgNetRating)}`,
+    ].join('\n') : `${awayTeam.name}: insufficient CDN data`;
+
+    // Four Factors edge summary
+    const edgeLines: string[] = [];
+    if (homeN >= 3 && awayN >= 3) {
+      const hEfg = Number(homeSd.cdnEfgPct ?? 0);
+      const aEfg = Number(awaySd.cdnEfgPct ?? 0);
+      const hTov = Number(homeSd.cdnTovPct ?? 0);
+      const aTov = Number(awaySd.cdnTovPct ?? 0);
+      const hOrb = Number(homeSd.cdnOrbPct ?? 0);
+      const aOrb = Number(awaySd.cdnOrbPct ?? 0);
+      const hFtr = Number(homeSd.cdnFtr ?? 0);
+      const aFtr = Number(awaySd.cdnFtr ?? 0);
+      const efgWinner = hEfg > aEfg ? homeTeam.name : awayTeam.name;
+      const tovWinner = hTov < aTov ? homeTeam.name : awayTeam.name;
+      const orbWinner = hOrb > aOrb ? homeTeam.name : awayTeam.name;
+      const ftrWinner = hFtr > aFtr ? homeTeam.name : awayTeam.name;
+      edgeLines.push(
+        `Four Factors Edge (Dean Oliver weights):`,
+        `  • eFG% [40% weight]: ${efgWinner} leads (${fmt1(Math.max(hEfg, aEfg))} vs ${fmt1(Math.min(hEfg, aEfg))})`,
+        `  • TOV% [25% weight]: ${tovWinner} protects ball better (${fmt1(Math.min(hTov, aTov))} vs ${fmt1(Math.max(hTov, aTov))})`,
+        `  • ORB% [20% weight]: ${orbWinner} wins glass (${fmt1(Math.max(hOrb, aOrb))} vs ${fmt1(Math.min(hOrb, aOrb))})`,
+        `  • FTr  [15% weight]: ${ftrWinner} gets to the line more (${fmt1(Math.max(hFtr, aFtr))} vs ${fmt1(Math.min(hFtr, aFtr))})`,
+      );
+    }
+
+    return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏀 OFFICIAL NBA CDN ROLLING FOUR FACTORS (Last 7 Games):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeLine}
+
+${awayLine}
+${edgeLines.length > 0 ? '\n' + edgeLines.join('\n') : ''}
+⚡ These stats come directly from official NBA boxscores and directly informed the Four Factors probability adjustment.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+  };
+  const cdnFourFactorsSection = buildCDNFourFactorsSection();
 
   return `
 =================================================================
@@ -971,10 +1036,51 @@ ${(() => {
     if (adv.netRtg > 5) hooks.push(`⚖️ ${teamName} net rating +${adv.netRtg.toFixed(1)} — genuinely elite two-way team this season`);
   }
 
+  // Official NBA CDN rolling Four Factors hooks (last 7 games)
+  const homeSdHook = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+  const awaySdHook = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+  const homeNHook = homeSdHook.cdnGamesAnalyzed != null ? Number(homeSdHook.cdnGamesAnalyzed) : 0;
+  const awayNHook = awaySdHook.cdnGamesAnalyzed != null ? Number(awaySdHook.cdnGamesAnalyzed) : 0;
+  if (homeNHook >= 3 && awayNHook >= 3) {
+    // Net rating hook
+    const homeNet = Number(homeSdHook.cdnAvgNetRating ?? 0);
+    const awayNet = Number(awaySdHook.cdnAvgNetRating ?? 0);
+    const netDiff = Math.abs(homeNet - awayNet);
+    if (netDiff > 5) {
+      const netLeader = homeNet > awayNet ? homeTeam.name : awayTeam.name;
+      const netTrailer = homeNet > awayNet ? awayTeam.name : homeTeam.name;
+      const netBig = Math.max(homeNet, awayNet);
+      const netSmall = Math.min(homeNet, awayNet);
+      hooks.push(`⚖️ Scoring net (CDN, last 7 games): ${netLeader} ${netBig >= 0 ? '+' : ''}${netBig.toFixed(1)} vs ${netTrailer} ${netSmall >= 0 ? '+' : ''}${netSmall.toFixed(1)} pts/game — ${netDiff > 12 ? 'a dramatic two-way gap' : 'a consistent recent edge'}`);
+    }
+    // TS% hook
+    const homeTs = Number(homeSdHook.cdnTsPct ?? 0);
+    const awayTs = Number(awaySdHook.cdnTsPct ?? 0);
+    const tsDiff = Math.abs(homeTs - awayTs);
+    if (tsDiff > 2) {
+      hooks.push(`🎯 True Shooting% (CDN, last 7 games): ${homeTs > awayTs ? homeTeam.name : awayTeam.name} ${Math.max(homeTs, awayTs).toFixed(1)}% vs ${Math.min(homeTs, awayTs).toFixed(1)}% — ${tsDiff > 5 ? 'a dominant shot-making edge' : 'a real scoring efficiency advantage in recent form'}`);
+    }
+    // Fast break hook — style signal
+    const homeFb = Number(homeSdHook.cdnFastBreakPtsPct ?? 0);
+    const awayFb = Number(awaySdHook.cdnFastBreakPtsPct ?? 0);
+    if (homeFb > 15 || awayFb > 15) {
+      const fbTeam = homeFb > awayFb ? homeTeam.name : awayTeam.name;
+      const fbPct = Math.max(homeFb, awayFb);
+      hooks.push(`💨 Fast-break identity (CDN, last 7): ${fbTeam} generates ${fbPct.toFixed(0)}% of points in transition — look for pace/turnover impact`);
+    }
+    // Paint dominance hook
+    const homePaint = Number(homeSdHook.cdnPaintPtsPct ?? 0);
+    const awayPaint = Number(awaySdHook.cdnPaintPtsPct ?? 0);
+    const paintDiff = Math.abs(homePaint - awayPaint);
+    if (paintDiff > 5) {
+      hooks.push(`🏀 Paint dominance (CDN, last 7): ${homePaint > awayPaint ? homeTeam.name : awayTeam.name} scores ${Math.max(homePaint, awayPaint).toFixed(0)}% of pts in the paint vs ${Math.min(homePaint, awayPaint).toFixed(0)}% — interior vs perimeter battle is a key game factor`);
+    }
+  }
+
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-${boxScoreSection}
+${cdnFourFactorsSection}${boxScoreSection}
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🎯 VALUE OPPORTUNITY ALERT! 🎯
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -2940,7 +3046,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
   const getAnalyticsGuidance = () => {
     switch (match.league) {
       case 'NBA':
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias);
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias, homePattern, awayPattern);
       case 'EPL':
         // EPL: Understat xG (primary) + ESPN possession/pressing (supplementary) + FBref npxG/PPDA + DB home fortress
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null, soccerHomeVenueRecord as TeamVenueRecord | null, soccerAwayVenueRecord as TeamVenueRecord | null, fbrefHome, fbrefAway);
@@ -2953,7 +3059,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'NHL':
         return buildNHLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nhlHomeAdvanced, nhlAwayAdvanced);
       default:
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null);
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null, null, null, null, null, homePattern, awayPattern);
     }
   };
   const analyticsGuidance = getAnalyticsGuidance();

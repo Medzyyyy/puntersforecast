@@ -27,6 +27,7 @@ import {
   inArray,
 } from "drizzle-orm";
 import { fetchNHLBoxscoreRaw } from "./nhl-api";
+import { getNBATeamFourFactors } from "./nba-cdn-api";
 
 // Accuracy thresholds per league — "validated" if projected score is within this margin
 const ACCURACY_THRESHOLD: Record<string, number> = {
@@ -433,13 +434,42 @@ export async function computeTeamPatterns(teamId: string, league: string): Promi
         GROUP BY m.id
       ) pgs_home
     `);
-    const pace = (paceRows.rows[0] as any)?.pace ?? null;
+    const paceRow = paceRows.rows[0] as { pace: string | null } | undefined;
+    const pace = paceRow?.pace != null ? parseFloat(paceRow.pace) : null;
+
+    // NBA CDN rolling Four Factors (last 7 official-game boxscores)
+    const teamNameResult = await db.select({ name: teams.name }).from(teams)
+      .where(eq(teams.id, teamId)).limit(1);
+    const teamNameForCDN = teamNameResult[0]?.name ?? "";
+    let cdnFactors: Awaited<ReturnType<typeof getNBATeamFourFactors>> = null;
+    try {
+      cdnFactors = await getNBATeamFourFactors(teamNameForCDN, 7);
+    } catch {
+      // CDN data optional — do not fail the pattern calculation
+    }
 
     sportData = {
       b2bWins,
       b2bLosses,
       b2bAvgScore: r1(avg(b2bScores)),
-      pace: pace ? parseFloat(pace) : null,
+      pace,
+      // Official NBA CDN rolling Four Factors (last 7 games)
+      ...(cdnFactors ? {
+        cdnGamesAnalyzed      : cdnFactors.gamesAnalyzed,
+        cdnEfgPct             : cdnFactors.efgPct,
+        cdnTovPct             : cdnFactors.tovPct,
+        cdnOrbPct             : cdnFactors.orbPct,
+        cdnFtr                : cdnFactors.ftr,
+        cdnTsPct              : cdnFactors.tsPct,
+        cdnThreePPct          : cdnFactors.threePPct,
+        cdnAstTovRatio        : cdnFactors.astTovRatio,
+        cdnPaintPtsPct        : cdnFactors.paintPtsPct,
+        cdnFastBreakPtsPct    : cdnFactors.fastBreakPtsPct,
+        cdnSecondChancePtsPct : cdnFactors.secondChancePtsPct,
+        cdnAvgPointsFor       : cdnFactors.avgPointsFor,
+        cdnAvgPointsAgainst   : cdnFactors.avgPointsAgainst,
+        cdnAvgNetRating       : cdnFactors.avgNetRating,
+      } : {}),
     };
   } else if (league === "EPL") {
     let cleanSheetsHome = 0, cleanSheetsAway = 0;

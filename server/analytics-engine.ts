@@ -1185,6 +1185,60 @@ export async function calculateWinProbability(params: {
     }
   }
 
+  // ── NBA Rolling Four Factors Adjustment (probability space) ──────────────────
+  // Uses official NBA CDN boxscore data (last 7 games per team) stored in sport_data.
+  // Applies Dean Oliver's Four Factors weights to compute a net advantage differential.
+  // Hard cap: total NBA CDN pattern shift ≤ ±5 pct-points.
+  if (match.league === 'NBA') {
+    try {
+      const homeSd = (homePattern?.sportData ?? {}) as Record<string, unknown>;
+      const awaySd = (awayPattern?.sportData ?? {}) as Record<string, unknown>;
+
+      const homeGames = homeSd.cdnGamesAnalyzed != null ? Number(homeSd.cdnGamesAnalyzed) : 0;
+      const awayGames = awaySd.cdnGamesAnalyzed != null ? Number(awaySd.cdnGamesAnalyzed) : 0;
+
+      if (homeGames >= 3 && awayGames >= 3) {
+        const homeEfg = Number(homeSd.cdnEfgPct ?? 0);
+        const awayEfg = Number(awaySd.cdnEfgPct ?? 0);
+        const homeTov = Number(homeSd.cdnTovPct ?? 0);
+        const awayTov = Number(awaySd.cdnTovPct ?? 0);
+        const homeOrb = Number(homeSd.cdnOrbPct ?? 0);
+        const awayOrb = Number(awaySd.cdnOrbPct ?? 0);
+        const homeFtr = Number(homeSd.cdnFtr ?? 0);
+        const awayFtr = Number(awaySd.cdnFtr ?? 0);
+
+        // Dean Oliver weights: eFG 40%, TOV 25%, ORB 20%, FTr 15%
+        // Positive = home advantage; note TOV is flipped (lower is better)
+        const netAdv =
+          (homeEfg - awayEfg) * 0.40 +
+          (awayTov - homeTov) * 0.25 +   // flipped: higher away TOV = home advantage
+          (homeOrb - awayOrb) * 0.20 +
+          (homeFtr - awayFtr) * 0.15;
+
+        // Scale: ±10 combined unit advantage → ±4 pct-points (conservative, not duplicating teamStats)
+        let nbaCdnAdj = Math.max(-5, Math.min(5, netAdv * 0.4));
+
+        if (Math.abs(nbaCdnAdj) > 0.01) {
+          homeWinProb = Math.max(1, Math.min(99, homeWinProb + nbaCdnAdj));
+          awayWinProb = Math.max(1, Math.min(99, awayWinProb - nbaCdnAdj));
+          const nbaTotal = homeWinProb + awayWinProb + drawProb;
+          homeWinProb = (homeWinProb / nbaTotal) * 100;
+          awayWinProb = (awayWinProb / nbaTotal) * 100;
+          drawProb    = (drawProb    / nbaTotal) * 100;
+          console.log(
+            `[ANALYTICS] NBA CDN Four Factors adj: ${nbaCdnAdj > 0 ? '+' : ''}${nbaCdnAdj.toFixed(2)}% ` +
+            `(eFG: ${homeEfg.toFixed(1)} vs ${awayEfg.toFixed(1)}, ` +
+            `TOV%: ${homeTov.toFixed(1)} vs ${awayTov.toFixed(1)}, ` +
+            `ORB%: ${homeOrb.toFixed(1)} vs ${awayOrb.toFixed(1)}) ` +
+            `→ home=${homeWinProb.toFixed(1)}%`
+          );
+        }
+      }
+    } catch {
+      // Non-fatal — skip NBA CDN Four Factors adjustment on error
+    }
+  }
+
   console.log(`[ANALYTICS] Probabilities - Home: ${homeWinProb.toFixed(1)}%, Away: ${awayWinProb.toFixed(1)}%, Draw: ${drawProb.toFixed(1)}%`);
 
   // Determine recommendation
