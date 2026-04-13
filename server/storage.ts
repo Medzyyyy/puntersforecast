@@ -715,7 +715,7 @@ export class DatabaseStorage implements IStorage {
       NRL: 48,   // weekly rounds
       AFL: 48,   // weekly rounds
     };
-    const DEFAULT_DISPLAY_HOURS = 16; // NBA, MLB, EPL, NHL — daily/frequent; stay close to game time
+    const DEFAULT_DISPLAY_HOURS = 12; // NBA, MLB, EPL, NHL — daily/frequent; show 12h before game time
 
     const nowMs = now.getTime();
 
