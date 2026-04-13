@@ -229,6 +229,20 @@ interface BettingPatternsData {
     avgScoreWind?: number | null;
     weatherResilience?: number | null;
     weatherGamesTracked?: number;
+    cdnEfgPct?: number | null;
+    cdnTovPct?: number | null;
+    cdnOrbPct?: number | null;
+    cdnFtr?: number | null;
+    cdnTsPct?: number | null;
+    cdnThreePPct?: number | null;
+    cdnAstTovRatio?: number | null;
+    cdnPaintPtsPct?: number | null;
+    cdnFastBreakPtsPct?: number | null;
+    cdnSecondChancePtsPct?: number | null;
+    cdnAvgPointsFor?: number | null;
+    cdnAvgPointsAgainst?: number | null;
+    cdnAvgNetRating?: number | null;
+    cdnGamesAnalyzed?: number | null;
   };
 }
 
