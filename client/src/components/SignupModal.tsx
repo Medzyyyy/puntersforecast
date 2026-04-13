@@ -43,7 +43,7 @@ const signupSchema = z
 type SignupForm = z.infer<typeof signupSchema>;
 
 export function SignupModal() {
-  const { isSignupModalOpen, hideSignupModal, showLoginModal, signupModalReferralCode } =
+  const { isSignupModalOpen, hideSignupModal, showLoginModal, signupModalReferralCode, returnTo, setReturnTo } =
     useAuthModal();
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -105,11 +105,13 @@ export function SignupModal() {
       }
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       setSuccess(true);
+      const destination = returnTo || "/";
       setTimeout(() => {
         hideSignupModal();
         setSuccess(false);
         form.reset();
-        navigate("/");
+        setReturnTo(null);
+        navigate(destination);
       }, 1400);
     },
     onError: (error: any) => {
@@ -128,6 +130,7 @@ export function SignupModal() {
       setReferralCode("");
       setReferralValid(null);
       setReferrerName(null);
+      setReturnTo(null);
       form.reset();
     }
   };

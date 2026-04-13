@@ -1,3 +1,4 @@
+import { useLocation } from "wouter";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Button } from "@/components/ui/button";
 
@@ -12,9 +13,15 @@ export function GuestBlur({
   children,
   ctaText = "Free account — see the full analysis in seconds",
 }: GuestBlurProps) {
-  const { showSignupModal } = useAuthModal();
+  const { showSignupModal, setReturnTo } = useAuthModal();
+  const [location] = useLocation();
 
   if (!isGated) return <>{children}</>;
+
+  const handleSignup = () => {
+    setReturnTo(location);
+    showSignupModal();
+  };
 
   return (
     <div className="relative" data-testid="guest-blur-container">
@@ -38,7 +45,7 @@ export function GuestBlur({
             {ctaText}
           </p>
           <Button
-            onClick={showSignupModal}
+            onClick={handleSignup}
             data-testid="button-guest-signup"
             className="font-mono"
           >

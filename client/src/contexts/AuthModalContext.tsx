@@ -8,6 +8,8 @@ interface AuthModalContextType {
   hideSignupModal: () => void;
   isSignupModalOpen: boolean;
   signupModalReferralCode: string;
+  returnTo: string | null;
+  setReturnTo: (path: string | null) => void;
 }
 
 const AuthModalContext = createContext<AuthModalContextType | undefined>(undefined);
@@ -16,6 +18,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isSignupModalOpen, setIsSignupModalOpen] = useState(false);
   const [signupModalReferralCode, setSignupModalReferralCode] = useState("");
+  const [returnTo, setReturnTo] = useState<string | null>(null);
 
   const showLoginModal = () => {
     setIsSignupModalOpen(false);
@@ -45,6 +48,8 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
         hideSignupModal,
         isSignupModalOpen,
         signupModalReferralCode,
+        returnTo,
+        setReturnTo,
       }}
     >
       {children}
