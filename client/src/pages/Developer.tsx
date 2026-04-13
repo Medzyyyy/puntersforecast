@@ -83,11 +83,9 @@ const PATTERNS_RESPONSE = `[
     "home_team_patterns": {
       "ats_record": { "wins": 28, "losses": 19, "pushes": 1, "win_pct": 0.596 },
       "last_10_results": ["W","W","L","W","W","L","W","W","L","W"],
-      "last_10_scored": [118,104,99,121,115,108,122,109,97,119],
       "score_pattern_confidence": 74,
       "rest_splits": { "one_day": 108.3, "two_three_day": 115.1, "four_plus": 118.7 },
-      "elo_splits": { "vs_elite": 109.2, "vs_strong": 114.8, "vs_average": 118.4, "vs_weak": 122.1 },
-      "injury_splits": { "full_roster": 117.3, "key_player_out": 105.8 }
+      "elo_splits": { "vs_elite": 109.2, "vs_strong": 114.8, "vs_average": 118.4, "vs_weak": 122.1 }
     },
     "away_team_patterns": { "..." : "..." },
     "model_source": "v1.7"
@@ -905,7 +903,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/probabilities"
-              description="Pattern-driven score projections and win probabilities for today's games. Includes projected home/away scores, predicted spread, O/U line, confidence level, raw model win probabilities (raw_home_prob, raw_away_prob, raw_draw_prob), and key factors."
+              description="Pattern-driven score projections and win probabilities for today's games. Includes projected home/away scores, predicted spread, O/U line, confidence level, our model's win probabilities per side, and key factors."
               tier="FREE + PRO"
               requestCode={PROBS_REQUEST}
               responseCode={PROBS_RESPONSE}
@@ -923,7 +921,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/historical"
-              description="Past prediction results with graded outcomes. Includes raw model win probabilities and Brier score contribution per result. Use for back-testing, model calibration, and accuracy tracking."
+              description="Past prediction results with graded outcomes. Includes our model's win probabilities per side and Brier score contribution per result. Use for back-testing, model calibration, and accuracy tracking."
               tier="FREE + PRO"
               params={[
                 { name: "limit", type: "integer", description: "1–500, default 10" },
@@ -965,7 +963,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/signals"
-              description="Consolidated trading signal per game — one call returns pick, edge %, Kelly fraction, signal strength, ATS trend, top prop tip, and raw model win probabilities. Designed for automated betting systems."
+              description="Consolidated trading signal per game — one call returns pick, edge %, Kelly fraction, signal strength, ATS trend, top prop tip, and our model's win probabilities per side. Designed for automated betting systems."
               tier="PRO ONLY"
               requestCode={SIGNALS_REQUEST}
               responseCode={SIGNALS_RESPONSE}
