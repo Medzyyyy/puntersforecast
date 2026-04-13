@@ -197,6 +197,68 @@ export async function hourlyPredictionGeneration() {
   }
 }
 
+/**
+ * Refreshes stale predictions for games that are approaching tip-off.
+ *
+ * Why: Predictions are generated up to 36h ahead.  If a key player gets
+ * injured (or ruled out via a late injury report) after the prediction was
+ * made, users see outdated analysis.  This job clears and regenerates the
+ * prediction once the game is within 14h, but ONLY when no user picks have
+ * been submitted yet — changing the machine's pick after users have already
+ * locked in an AGREE/DISAGREE would be unfair.
+ *
+ * Rules:
+ *  - Target: SCHEDULED matches starting within 14 h
+ *  - Eligible: prediction was generated > 6 h ago AND community counter shows 0 picks
+ *  - Action: delete old prediction → regenerate (picks up latest ESPN injury data)
+ */
+async function refreshStalePredictions() {
+  try {
+    const now = Date.now();
+    const REFRESH_WINDOW_MS = 14 * 60 * 60 * 1000;  // look at games within 14h
+    const STALE_AFTER_MS   =  6 * 60 * 60 * 1000;  // prediction is "stale" after 6h
+
+    const allMatches = await storage.getMatches();
+    const candidates = allMatches.filter(m => {
+      if (m.status !== 'SCHEDULED') return false;
+      const timeUntil = new Date(m.startTime).getTime() - now;
+      return timeUntil > 0 && timeUntil <= REFRESH_WINDOW_MS;
+    });
+
+    if (candidates.length === 0) return;
+
+    const toRefresh: string[] = [];
+
+    for (const match of candidates) {
+      const prediction = await storage.getPredictionByMatchId(match.id);
+      if (!prediction) continue; // no prediction yet — hourly generation will handle it
+
+      const ageMs = now - new Date(prediction.createdAt).getTime();
+      if (ageMs < STALE_AFTER_MS) continue; // prediction is fresh enough
+
+      const counter = await storage.getCommunityCounter(match.id);
+      const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
+      if (totalPicks > 0) continue; // picks already made — do not change the prediction
+
+      toRefresh.push(match.id);
+    }
+
+    if (toRefresh.length === 0) return;
+
+    console.log(`[CRON] Refreshing ${toRefresh.length} stale prediction(s) before tip-off...`);
+
+    for (const matchId of toRefresh) {
+      await storage.deletePrediction(matchId);
+    }
+
+    await batchGeneratePredictions(toRefresh);
+
+    console.log(`[CRON] Prediction refresh complete for ${toRefresh.length} match(es)`);
+  } catch (error) {
+    console.error("[CRON] Error in refreshStalePredictions:", error);
+  }
+}
+
 export async function dailyGoldSelection() {
   console.log("[CRON] Running daily gold lottery at 00:00 ET");
 
@@ -1054,6 +1116,13 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: Hourly prediction generation (every hour)");
 
+  // Run 30 minutes after the hour so it catches injury news published after the
+  // top-of-hour prediction generation pass.
+  cron.schedule("30 * * * *", refreshStalePredictions, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Stale prediction refresh every hour at :30 (14h window, 0-pick guard)");
+
   cron.schedule("0 0 * * *", dailyGoldSelection, {
     timezone: "America/New_York",
   });
@@ -1191,6 +1260,7 @@ export function initializeCronJobs() {
     try {
       console.log("[CRON] Startup: running initial sync and prediction generation...");
       await hourlyPredictionGeneration();
+      await refreshStalePredictions();
       console.log("[CRON] Startup: initial sync complete");
     } catch (err) {
       console.error("[CRON] Startup sync failed:", err);
