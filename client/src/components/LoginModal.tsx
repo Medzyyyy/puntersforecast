@@ -38,7 +38,7 @@ export function LoginModal() {
   const { identifyUser } = useWebSocket();
 
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
-  const [pendingUserId, setPendingUserId] = useState<number | null>(null);
+  const [pendingUserId, setPendingUserId] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
 
   const form = useForm<LoginForm>({
@@ -75,7 +75,7 @@ export function LoginModal() {
       const res = await apiRequest("POST", "/api/auth/login", data);
       return res.json();
     },
-    onSuccess: (data: { requiresOtp?: boolean; pendingUserId?: number; user?: unknown }) => {
+    onSuccess: (data: { requiresOtp?: boolean; pendingUserId?: string; user?: unknown }) => {
       if (data.requiresOtp && data.pendingUserId) {
         setPendingUserId(data.pendingUserId);
         setStep("otp");
