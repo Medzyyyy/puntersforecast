@@ -64,20 +64,36 @@ function StaffOnlyRoute({ component: Component }: { component: React.ComponentTy
   return <Component />;
 }
 
-function EmailVerificationGate() {
+function EmailVerificationBanner() {
   const { user, isAuthenticated } = useAuth();
+  const [dismissed, setDismissed] = useState(false);
   const [location] = useLocation();
-  const [, navigate] = useLocation();
 
-  useEffect(() => {
-    const exemptPaths = ["/verify-email", "/forgot-password", "/reset-password", "/signup"];
-    const isExempt = exemptPaths.some(p => location === p || location.startsWith("/reset-password/"));
-    if (isAuthenticated && user && !user.emailVerified && !isExempt) {
-      navigate("/verify-email");
-    }
-  }, [isAuthenticated, user, location, navigate]);
+  const hiddenPaths = ["/verify-email", "/forgot-password", "/reset-password", "/signup"];
+  const isHidden = hiddenPaths.some(p => location === p || location.startsWith("/reset-password/"));
 
-  return null;
+  if (!isAuthenticated || !user || user.emailVerified || dismissed || isHidden) return null;
+
+  return (
+    <div className="bg-muted/60 border-b border-border px-4 py-2 flex items-center justify-between gap-3 text-xs font-mono" data-testid="banner-verify-email">
+      <span className="text-muted-foreground">
+        Check your inbox to verify your email — it keeps your account secure.
+      </span>
+      <div className="flex items-center gap-3 shrink-0">
+        <a href="/verify-email" className="text-foreground underline underline-offset-2 hover:no-underline" data-testid="link-verify-email">
+          Verify now
+        </a>
+        <button
+          onClick={() => setDismissed(true)}
+          className="text-muted-foreground hover:text-foreground"
+          aria-label="Dismiss"
+          data-testid="button-dismiss-verify-banner"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Router() {
@@ -115,7 +131,7 @@ function Router() {
 
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: 'var(--app-height, 100dvh)' }}>
-      <EmailVerificationGate />
+      <EmailVerificationBanner />
       <AnnouncementBanner />
       <Header onMenuClick={() => setMenuOpen(true)} />
       

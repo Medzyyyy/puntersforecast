@@ -103,20 +103,14 @@ export function SignupModal() {
         toast({ title: "Signup error", description: "Invalid server response", variant: "destructive" });
         return;
       }
-      toast({
-        title: "Account created!",
-        description: data.usernameGenerated
-          ? `Your username is: ${data.user.username}`
-          : `Welcome, ${data.user.username}!`,
-      });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       setSuccess(true);
       setTimeout(() => {
         hideSignupModal();
         setSuccess(false);
         form.reset();
-        navigate(data.requiresEmailVerification ? "/verify-email" : "/");
-      }, 1500);
+        navigate("/");
+      }, 1400);
     },
     onError: (error: any) => {
       toast({
@@ -146,9 +140,11 @@ export function SignupModal() {
         {success ? (
           <>
             <DialogHeader>
-              <DialogTitle className="font-mono text-2xl">Welcome!</DialogTitle>
-              <DialogDescription className="font-mono">
-                Your account has been created. Redirecting…
+              <DialogTitle className="font-mono text-2xl" data-testid="text-signup-success-title">
+                You're in — full access unlocked
+              </DialogTitle>
+              <DialogDescription className="font-mono" data-testid="text-signup-success-description">
+                Welcome to PuntersForecast. The full analysis is yours.
               </DialogDescription>
             </DialogHeader>
           </>

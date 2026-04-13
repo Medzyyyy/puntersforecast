@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useParams, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { GuestBlur } from "@/components/GuestBlur";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -775,8 +777,11 @@ function computeKeyFactors(data: OverviewData): KeyFactor[] {
 
 export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
+  const { isAuthenticated } = useAuth();
   const [showStatcast, setShowStatcast] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  // Guests always see content expanded (blurred) so they understand what they're unlocking
+  const effectiveShowAnalysis = !isAuthenticated ? true : showAnalysis;
 
   const { data, isLoading, error } = useQuery<OverviewData>({
     queryKey: ['/api/matches', matchId, 'overview'],
@@ -1036,25 +1041,30 @@ export default function MatchDetail() {
           )}
 
 
-          {/* ── SHOW ANALYSIS toggle ─────────────────────── */}
-          <button
-            onClick={() => setShowAnalysis(v => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 border-2 border-border hover-elevate active-elevate-2"
-            data-testid="button-toggle-analysis"
-          >
-            <div className="flex items-center gap-2">
-              <Activity className="w-3 h-3 text-muted-foreground" />
-              <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-                {showAnalysis ? 'HIDE FULL ANALYSIS' : 'SHOW FULL ANALYSIS'}
-              </span>
-            </div>
-            {showAnalysis
-              ? <ChevronUp className="w-3 h-3 text-muted-foreground" />
-              : <ChevronDown className="w-3 h-3 text-muted-foreground" />
-            }
-          </button>
+          {/* ── SHOW ANALYSIS toggle + full analysis section ── */}
+          <GuestBlur isGated={!isAuthenticated}>
 
-          {showAnalysis && <>
+          {/* Toggle button — only meaningful for logged-in users */}
+          {isAuthenticated && (
+            <button
+              onClick={() => setShowAnalysis(v => !v)}
+              className="w-full flex items-center justify-between px-4 py-3 border-2 border-border hover-elevate active-elevate-2"
+              data-testid="button-toggle-analysis"
+            >
+              <div className="flex items-center gap-2">
+                <Activity className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
+                  {showAnalysis ? 'HIDE FULL ANALYSIS' : 'SHOW FULL ANALYSIS'}
+                </span>
+              </div>
+              {showAnalysis
+                ? <ChevronUp className="w-3 h-3 text-muted-foreground" />
+                : <ChevronDown className="w-3 h-3 text-muted-foreground" />
+              }
+            </button>
+          )}
+
+          {effectiveShowAnalysis && <>
 
           {/* ── TEAM COMPARISON ──────────────────────────── */}
           <div className="border-2 border-border" data-testid="team-comparison">
@@ -2044,6 +2054,8 @@ export default function MatchDetail() {
           )}
 
           </>}
+
+          </GuestBlur>
 
         </div>
       </div>
