@@ -97,11 +97,6 @@ function Router() {
     return <MachineFeed />;
   }
 
-  // Email verification gate: new users must verify before accessing the site
-  // (staff accounts and users who already verified are exempt)
-  const needsEmailVerification =
-    !isLoading && isAuthenticated && user && !user.emailVerified && !isAdmin;
-
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: 'var(--app-height, 100dvh)' }}>
       <AnnouncementBanner />
@@ -117,9 +112,6 @@ function Router() {
 
       <main className="flex-1 overflow-y-auto">
         <ErrorBoundary>
-        {needsEmailVerification ? (
-          <VerifyEmail />
-        ) : (
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/verify-email" component={VerifyEmail} />
@@ -156,7 +148,6 @@ function Router() {
           <Route path="/my-api" component={MyApiKey} />
           <Route component={NotFound} />
         </Switch>
-        )}
         </ErrorBoundary>
       </main>
 
