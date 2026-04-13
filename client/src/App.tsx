@@ -70,7 +70,7 @@ function EmailVerificationGate() {
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    const exemptPaths = ["/verify-email", "/forgot-password", "/reset-password", "/signup", "/"];
+    const exemptPaths = ["/verify-email", "/forgot-password", "/reset-password", "/signup"];
     const isExempt = exemptPaths.some(p => location === p || location.startsWith("/reset-password/"));
     if (isAuthenticated && user && !user.emailVerified && !isExempt) {
       navigate("/verify-email");

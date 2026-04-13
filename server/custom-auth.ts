@@ -218,6 +218,7 @@ router.post("/signup", async (req, res) => {
 
     // Set session (user is logged in but emailVerified=false until they confirm)
     (req.session as any).userId = user.id;
+    (req.session as any).emailVerified = false;
     
     res.status(201).json({ 
       message: "Account created successfully",
@@ -281,6 +282,15 @@ router.post("/login", async (req, res) => {
     
     // Set session
     (req.session as any).userId = user.id;
+    (req.session as any).emailVerified = user.emailVerified ?? false;
+
+    // Send one-time welcome email for already-verified users who missed it
+    if (user.emailVerified && !user.welcomeEmailSent) {
+      await storage.updateUser(user.id, { welcomeEmailSent: true });
+      sendWelcomeEmail(user.email!, user.username!).catch(err =>
+        console.error('[AUTH] Welcome email (login) failed:', err)
+      );
+    }
     
     res.json({
       message: "Logged in successfully",
@@ -412,6 +422,9 @@ router.post("/verify-email", async (req, res) => {
         console.error('[AUTH] Welcome email failed:', err)
       );
     }
+
+    // Update session so isAuthenticated no longer blocks them
+    (req.session as any).emailVerified = true;
 
     console.log(`[AUTH] Email verified for user ${userId}`);
     res.json({ message: "Email verified successfully" });
@@ -616,16 +629,30 @@ router.post("/verify-otp", async (req, res) => {
     (req.session as any).userId = pendingUserId;
 
     const user = await storage.getUser(pendingUserId);
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
+    }
+
+    (req.session as any).emailVerified = user.emailVerified ?? false;
+
+    // Send one-time welcome email for already-verified users who missed it
+    if (user.emailVerified && !user.welcomeEmailSent) {
+      await storage.updateUser(user.id, { welcomeEmailSent: true });
+      sendWelcomeEmail(user.email!, user.username!).catch(err =>
+        console.error('[AUTH] Welcome email (otp) failed:', err)
+      );
+    }
+
     res.json({
       message: "Logged in successfully",
       user: {
-        id: user?.id,
-        email: user?.email,
-        username: user?.username,
-        firstName: user?.firstName,
-        lastName: user?.lastName,
-        rank: user?.rank,
-        stars: user?.stars,
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        rank: user.rank,
+        stars: user.stars,
       },
     });
   } catch (error) {
@@ -634,15 +661,47 @@ router.post("/verify-otp", async (req, res) => {
   }
 });
 
-// Middleware to check if user is authenticated
+// Middleware to check if user is authenticated AND email-verified.
+// Routes that must remain accessible before verification (e.g. verify-email,
+// resend-verification) do NOT use this middleware — they do their own
+// session checks directly.
 export function isAuthenticated(req: any, res: any, next: any) {
   const userId = req.session?.userId;
   
   if (!userId) {
     return res.status(401).json({ message: "Unauthorized" });
   }
-  
-  next();
+
+  // Fast path: emailVerified is cached in the session for new logins.
+  // If it is explicitly false the user must verify before proceeding.
+  // If it is undefined the session predates this check — fall through to
+  // the DB lookup below so existing verified sessions are not disrupted.
+  if (req.session?.emailVerified === false) {
+    return res.status(403).json({
+      message: "Email verification required",
+      requiresEmailVerification: true,
+    });
+  }
+
+  if (req.session?.emailVerified === true) {
+    return next();
+  }
+
+  // Legacy session: emailVerified not in session yet. Check DB once and
+  // backfill the session flag so subsequent requests use the fast path.
+  storage.getUser(userId).then((user) => {
+    if (!user) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    req.session.emailVerified = user.emailVerified ?? false;
+    if (!req.session.emailVerified) {
+      return res.status(403).json({
+        message: "Email verification required",
+        requiresEmailVerification: true,
+      });
+    }
+    next();
+  }).catch(() => res.status(500).json({ message: "Internal server error" }));
 }
 
 export default router;
