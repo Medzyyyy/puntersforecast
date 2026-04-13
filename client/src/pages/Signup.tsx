@@ -119,7 +119,7 @@ export default function Signup() {
           : `Welcome, ${data.user.username}!`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      setTimeout(() => navigate("/verify-email"), 500);
+      setTimeout(() => navigate("/"), 500);
     },
     onError: (error: any) => {
       toast({

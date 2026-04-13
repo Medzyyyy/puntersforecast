@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,14 @@ export default function VerifyEmail() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
+
+  // If user is already verified, send them home immediately
+  useEffect(() => {
+    if (user?.emailVerified) {
+      navigate("/");
+    }
+  }, [user?.emailVerified, navigate]);
+
   const [code, setCode] = useState("");
   const [resent, setResent] = useState(false);
 
