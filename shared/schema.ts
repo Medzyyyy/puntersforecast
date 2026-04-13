@@ -77,6 +77,8 @@ export const users = pgTable("users", {
   referralBonusClaimed: boolean("referral_bonus_claimed").notNull().default(false), // Has user claimed their 1-star signup bonus
   emailVerificationCode: varchar("email_verification_code"), // 6-digit OTP sent on signup
   emailVerificationCodeExpiresAt: timestamp("email_verification_code_expires_at"), // OTP expiry (15 min)
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false), // Email OTP on every login
+  welcomeEmailSent: boolean("welcome_email_sent").notNull().default(false), // One-time welcome email
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

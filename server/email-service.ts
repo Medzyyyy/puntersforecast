@@ -127,3 +127,134 @@ export async function sendPasswordResetEmail(
     throw new Error('Failed to send password reset email');
   }
 }
+
+const SHARED_STYLES = `
+  body { font-family: 'Courier New', Courier, monospace; background-color: #000000; color: #ffffff; padding: 20px; line-height: 1.6; }
+  p { color: #ffffff !important; }
+  .container { max-width: 600px; margin: 0 auto; background-color: #0a0a0a; border: 2px solid #ffffff; padding: 30px; }
+  .header { border-bottom: 2px solid #ffffff; padding-bottom: 20px; margin-bottom: 20px; }
+  .header h1 { font-size: 18px; margin: 0; color: #ffffff !important; }
+  .code-box { background-color: #ffffff; color: #000000; font-size: 36px; font-weight: bold; letter-spacing: 12px; text-align: center; padding: 20px; margin: 24px 0; }
+  .button { display: inline-block; background-color: #ffffff; color: #000000 !important; padding: 12px 24px; text-decoration: none; font-weight: bold; margin: 20px 0; }
+  .footer { border-top: 2px solid #ffffff; margin-top: 30px; padding-top: 20px; font-size: 12px; color: #cccccc; }
+  a { color: #ffffff !important; }
+  strong { color: #ffffff !important; }
+`;
+
+export async function sendPasswordChangedEmail(to: string, username: string) {
+  const transporter = createTransport();
+  const changedAt = new Date().toUTCString();
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: '[PuntersForecast] Your password was changed',
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>Security Alert</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Your PuntersForecast password was successfully changed on <strong>${changedAt}</strong>.</p>
+              <p>If you made this change, no further action is needed.</p>
+              <p>If you did <strong>not</strong> make this change, please reset your password immediately using the link below or contact our support team.</p>
+              <a href="${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}/forgot-password" class="button">RESET PASSWORD</a>
+              <div class="footer">
+                <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
+                <p>This is an automated security notification. Please do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log('[EMAIL] Password changed notification sent to:', to);
+  } catch (error) {
+    console.error('[EMAIL] Error sending password changed email:', error);
+    // Non-fatal — do not re-throw
+  }
+}
+
+export async function sendWelcomeEmail(to: string, username: string) {
+  const transporter = createTransport();
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: '[PuntersForecast] Welcome — The Machine is ready',
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>Welcome</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Your account is verified and ready. Welcome to PuntersForecast — where AI-powered sports predictions meet the community.</p>
+              <p>Here's what you can do right away:</p>
+              <p><strong>&#9658; Make picks</strong> — agree or disagree with The Machine's predictions for today's matches.</p>
+              <p><strong>&#9658; Earn stars</strong> — correct picks earn you stars and move you up the leaderboard.</p>
+              <p><strong>&#9658; Track your streak</strong> — build a winning streak to unlock higher ranks.</p>
+              <p><strong>&#9658; Developer API</strong> — access our prediction data programmatically from My API.</p>
+              <a href="${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}" class="button">START PICKING</a>
+              <div class="footer">
+                <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
+                <p>You're receiving this because you created a PuntersForecast account. Do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log('[EMAIL] Welcome email sent to:', to);
+  } catch (error) {
+    console.error('[EMAIL] Error sending welcome email:', error);
+    // Non-fatal — do not re-throw
+  }
+}
+
+export async function sendLoginOtpEmail(to: string, code: string, username: string) {
+  const transporter = createTransport();
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: '[PuntersForecast] Your login verification code',
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>Login Verification</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Someone (hopefully you) is logging in to your PuntersForecast account. Enter the code below to complete sign-in:</p>
+              <div class="code-box">${code}</div>
+              <p>This code expires in <strong>10 minutes</strong>.</p>
+              <p>If you did not attempt to log in, your password may be compromised. Reset it immediately.</p>
+              <div class="footer">
+                <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
+                <p>This is an automated message. Please do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log('[EMAIL] Login OTP sent to:', to);
+  } catch (error) {
+    console.error('[EMAIL] Error sending login OTP email:', error);
+    throw new Error('Failed to send login verification code');
+  }
+}

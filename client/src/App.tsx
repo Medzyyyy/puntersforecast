@@ -64,6 +64,22 @@ function StaffOnlyRoute({ component: Component }: { component: React.ComponentTy
   return <Component />;
 }
 
+function EmailVerificationGate() {
+  const { user, isAuthenticated } = useAuth();
+  const [location] = useLocation();
+  const [, navigate] = useLocation();
+
+  useEffect(() => {
+    const exemptPaths = ["/verify-email", "/forgot-password", "/reset-password", "/signup", "/"];
+    const isExempt = exemptPaths.some(p => location === p || location.startsWith("/reset-password/"));
+    if (isAuthenticated && user && !user.emailVerified && !isExempt) {
+      navigate("/verify-email");
+    }
+  }, [isAuthenticated, user, location, navigate]);
+
+  return null;
+}
+
 function Router() {
   const { isAuthenticated, isLoading, user, isAdmin } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -99,6 +115,7 @@ function Router() {
 
   return (
     <div className="flex flex-col overflow-hidden" style={{ height: 'var(--app-height, 100dvh)' }}>
+      <EmailVerificationGate />
       <AnnouncementBanner />
       <Header onMenuClick={() => setMenuOpen(true)} />
       

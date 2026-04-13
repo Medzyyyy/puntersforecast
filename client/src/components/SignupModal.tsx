@@ -115,7 +115,7 @@ export function SignupModal() {
         hideSignupModal();
         setSuccess(false);
         form.reset();
-        navigate("/");
+        navigate(data.requiresEmailVerification ? "/verify-email" : "/");
       }, 1500);
     },
     onError: (error: any) => {

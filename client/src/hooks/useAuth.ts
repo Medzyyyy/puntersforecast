@@ -21,6 +21,7 @@ export type AuthUser = {
   subscriptionTier: string | null;
   subscriptionExpiresAt: string | null;
   emailVerified: boolean;
+  twoFactorEnabled: boolean;
   role: "superadmin" | "admin" | "analyst" | "moderator" | "user";
 };
 

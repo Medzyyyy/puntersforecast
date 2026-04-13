@@ -3,12 +3,31 @@ import { Router } from "express";
 import crypto from "crypto";
 import { storage } from "./storage";
 import { generateUniqueUsername } from "./username-generator";
-import { sendPasswordResetEmail, sendVerificationEmail } from "./email-service";
+import {
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  sendPasswordChangedEmail,
+  sendWelcomeEmail,
+  sendLoginOtpEmail,
+} from "./email-service";
 import { isProfaneUsername } from "./profanity-filter";
 import { z } from "zod";
 import emojiRegexLib from "emoji-regex";
 
 const router = Router();
+
+// ── In-memory store for pending 2FA login OTPs ──────────────────────────────
+// Key: userId, Value: { code, expiresAt }
+// This is intentionally in-memory so OTPs are wiped on server restart.
+interface PendingOtp {
+  code: string;
+  expiresAt: Date;
+}
+const pendingLoginOtps = new Map<string, PendingOtp>();
+
+function generateCode(): string {
+  return Math.floor(100000 + Math.random() * 900000).toString();
+}
 
 function containsEmoji(text: string): boolean {
   const emojiRegex = emojiRegexLib();
@@ -180,11 +199,24 @@ router.post("/signup", async (req, res) => {
     
     // Grant onboarding power-ups (second_chance=2, insight_peek=3, consensus_peek=2)
     await storage.initializeNewUserPowerUps(user.id);
-    
-    // Auto-verify email — verification email is temporarily disabled
-    await storage.updateUser(user.id, { emailVerified: true });
 
-    // Set session
+    // Generate and store email verification code
+    const verificationCode = generateCode();
+    const codeExpiry = new Date(Date.now() + 15 * 60 * 1000);
+    await storage.updateUser(user.id, {
+      emailVerificationCode: verificationCode,
+      emailVerificationCodeExpiresAt: codeExpiry,
+    });
+
+    // Send verification email (non-blocking — user is in session, /verify-email page handles it)
+    try {
+      await sendVerificationEmail(user.email!, verificationCode, user.username!);
+    } catch (emailErr) {
+      console.error('[AUTH] Failed to send verification email on signup:', emailErr);
+      // Continue — user can request a resend from /verify-email
+    }
+
+    // Set session (user is logged in but emailVerified=false until they confirm)
     (req.session as any).userId = user.id;
     
     res.status(201).json({ 
@@ -197,10 +229,11 @@ router.post("/signup", async (req, res) => {
         lastName: user.lastName,
         referralCode: referralCodeForUser,
         stars: referralBonus ? 1 : 0,
-        emailVerified: true,
+        emailVerified: false,
       },
       usernameGenerated,
       referralBonus,
+      requiresEmailVerification: true,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -231,6 +264,19 @@ router.post("/login", async (req, res) => {
     const isValid = await bcrypt.compare(validated.password, user.password);
     if (!isValid) {
       return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    // 2FA: if enabled, send OTP and pause login until code is verified
+    if (user.twoFactorEnabled) {
+      const otp = generateCode();
+      pendingLoginOtps.set(user.id, { code: otp, expiresAt: new Date(Date.now() + 10 * 60 * 1000) });
+      try {
+        await sendLoginOtpEmail(user.email!, otp, user.username!);
+      } catch (emailErr) {
+        console.error('[AUTH] Failed to send login OTP:', emailErr);
+        return res.status(500).json({ message: "Failed to send verification code. Please try again." });
+      }
+      return res.json({ requiresOtp: true, pendingUserId: user.id });
     }
     
     // Set session
@@ -312,7 +358,8 @@ router.get("/user", async (req, res) => {
       subscriptionStatus: user.subscriptionStatus,
       subscriptionTier: user.subscriptionTier,
       subscriptionExpiresAt: user.subscriptionExpiresAt,
-      emailVerified: true, // verification disabled — always allow access
+      emailVerified: user.emailVerified,
+      twoFactorEnabled: user.twoFactorEnabled ?? false,
       role,
     });
   } catch (error) {
@@ -357,6 +404,14 @@ router.post("/verify-email", async (req, res) => {
       emailVerificationCode: null,
       emailVerificationCodeExpiresAt: null,
     });
+
+    // Send one-time welcome email (non-blocking)
+    if (!user.welcomeEmailSent) {
+      await storage.updateUser(userId, { welcomeEmailSent: true });
+      sendWelcomeEmail(user.email!, user.username!).catch(err =>
+        console.error('[AUTH] Welcome email failed:', err)
+      );
+    }
 
     console.log(`[AUTH] Email verified for user ${userId}`);
     res.json({ message: "Email verified successfully" });
@@ -512,6 +567,14 @@ router.post("/reset-password", async (req, res) => {
     await storage.updateUser(resetToken.userId, {
       password: hashedPassword,
     });
+
+    // Send security notification (non-blocking, non-fatal)
+    const resetUser = await storage.getUser(resetToken.userId);
+    if (resetUser?.email) {
+      sendPasswordChangedEmail(resetUser.email, resetUser.username || 'User').catch(err =>
+        console.error('[AUTH] Password changed notification failed:', err)
+      );
+    }
     
     // Delete the used token
     await storage.deletePasswordResetTokenById(resetToken.id);
@@ -523,6 +586,51 @@ router.post("/reset-password", async (req, res) => {
     }
     console.error("[AUTH] Reset password error:", error);
     res.status(500).json({ message: "Failed to reset password" });
+  }
+});
+
+// Verify 2FA login OTP and complete the login session
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const { pendingUserId, code } = req.body;
+    if (!pendingUserId || !code) {
+      return res.status(400).json({ message: "User ID and code are required" });
+    }
+
+    const pending = pendingLoginOtps.get(pendingUserId);
+    if (!pending) {
+      return res.status(400).json({ message: "No pending verification. Please log in again." });
+    }
+
+    if (new Date() > pending.expiresAt) {
+      pendingLoginOtps.delete(pendingUserId);
+      return res.status(400).json({ message: "Code has expired. Please log in again." });
+    }
+
+    if (code.trim() !== pending.code) {
+      return res.status(400).json({ message: "Incorrect code. Please try again." });
+    }
+
+    // Code correct — clear OTP and create session
+    pendingLoginOtps.delete(pendingUserId);
+    (req.session as any).userId = pendingUserId;
+
+    const user = await storage.getUser(pendingUserId);
+    res.json({
+      message: "Logged in successfully",
+      user: {
+        id: user?.id,
+        email: user?.email,
+        username: user?.username,
+        firstName: user?.firstName,
+        lastName: user?.lastName,
+        rank: user?.rank,
+        stars: user?.stars,
+      },
+    });
+  } catch (error) {
+    console.error("[AUTH] Verify OTP error:", error);
+    res.status(500).json({ message: "Failed to verify code" });
   }
 });
 

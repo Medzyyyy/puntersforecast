@@ -22,6 +22,7 @@ import { initializeCronJobs, getETDateKey, dailyGoldSelection } from "./cron-job
 import { registerPlayerImpactRoutes } from "./player-impact-routes";
 import { notifyFollowerActivity, notifyMatchStart, notifyMatchEnded } from "./notifications";
 import { generatePrediction } from "./prediction-engine";
+import { sendPasswordChangedEmail } from "./email-service";
 import { applyCalibratedProb } from "./services/ml/calibration";
 import { computeSeason } from "./services/ml/metrics";
 import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits, teamBettingPatterns } from "@shared/schema";
@@ -2400,7 +2401,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Unauthorized" });
       }
 
-      const { emailNotifications, notifyRankUp, notifyAchievement, notifyMatchStart, notifyFollowerPick } = req.body;
+      const { emailNotifications, notifyRankUp, notifyAchievement, notifyMatchStart, notifyFollowerPick, twoFactorEnabled } = req.body;
       
       const updates: any = {};
       if (typeof emailNotifications === 'boolean') updates.emailNotifications = emailNotifications;
@@ -2408,6 +2409,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof notifyAchievement === 'boolean') updates.notifyAchievement = notifyAchievement;
       if (typeof notifyMatchStart === 'boolean') updates.notifyMatchStart = notifyMatchStart;
       if (typeof notifyFollowerPick === 'boolean') updates.notifyFollowerPick = notifyFollowerPick;
+      if (typeof twoFactorEnabled === 'boolean') updates.twoFactorEnabled = twoFactorEnabled;
 
       await storage.updateUser(userId, updates);
       res.json({ success: true });
@@ -2447,6 +2449,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const hashedPassword = await bcrypt.hash(newPassword, 10);
       await storage.updateUser(userId, { password: hashedPassword });
+
+      // Send security notification (non-blocking)
+      sendPasswordChangedEmail(user.email!, user.username || 'User').catch(err =>
+        console.error('[ROUTES] Password changed notification failed:', err)
+      );
       
       res.json({ success: true });
     } catch (error) {

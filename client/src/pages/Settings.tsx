@@ -402,6 +402,18 @@ export default function Settings() {
         <div className="border-2 border-border" data-testid="security-panel">
           <PanelHeader icon={Shield} label="SECURITY" />
           <div className="px-4 py-4 space-y-3">
+            <SettingRow
+              htmlFor="two-factor-toggle"
+              label="Two-Factor Authentication"
+              description="Require an email code each time you log in"
+            >
+              <Switch
+                id="two-factor-toggle"
+                checked={userData?.twoFactorEnabled ?? false}
+                onCheckedChange={(checked) => updatePreferencesMutation.mutate({ twoFactorEnabled: checked })}
+                data-testid="toggle-two-factor"
+              />
+            </SettingRow>
             <div className="space-y-1.5">
               <Label htmlFor="current-password" className="font-mono text-xs text-muted-foreground tracking-wider">CURRENT PASSWORD</Label>
               <Input
