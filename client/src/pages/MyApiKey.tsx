@@ -11,6 +11,22 @@ import { useToast } from "@/hooks/use-toast";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { useLocation } from "wouter";
 
+const SPORT_OPTIONS = [
+  { slug: "nba", label: "NBA", color: "bg-blue-500/20 text-blue-400 border-blue-500/40" },
+  { slug: "epl", label: "EPL", color: "bg-purple-500/20 text-purple-400 border-purple-500/40" },
+  { slug: "nfl", label: "NFL", color: "bg-green-500/20 text-green-400 border-green-500/40" },
+  { slug: "afl", label: "AFL", color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/40" },
+  { slug: "mlb", label: "MLB", color: "bg-red-500/20 text-red-400 border-red-500/40" },
+  { slug: "nhl", label: "NHL", color: "bg-cyan-500/20 text-cyan-400 border-cyan-500/40" },
+  { slug: "nrl", label: "NRL", color: "bg-orange-500/20 text-orange-400 border-orange-500/40" },
+];
+
+function tierFromCount(n: number): { name: string; price: number } {
+  if (n <= 1) return { name: "Starter", price: 19 };
+  if (n <= 3) return { name: "Growth", price: 39 };
+  return { name: "Pro", price: 59 };
+}
+
 interface MyKeyResponse {
   hasKey: boolean;
   key?: string;
@@ -142,6 +158,19 @@ export default function MyApiKey() {
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const [selected, setSelected] = useState<Set<string>>(new Set<string>());
+
+  function toggleSport(slug: string) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(slug)) { next.delete(slug); } else { next.add(slug); }
+      return next;
+    });
+  }
+
+  const selectedArr = [...selected];
+  const sportCount = selectedArr.length;
+  const tier = tierFromCount(sportCount);
 
   usePageMeta(
     "My API Key — PuntersForecast",
@@ -176,8 +205,8 @@ export default function MyApiKey() {
   });
 
   const upgradeMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/developer/checkout", {});
+    mutationFn: async (sports: string[]) => {
+      const res = await apiRequest("POST", "/api/developer/checkout", { sports });
       const data = await res.json();
       return data as { url: string };
     },
@@ -186,10 +215,11 @@ export default function MyApiKey() {
         window.location.href = data.url;
       }
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
+      const message = err instanceof Error ? err.message : "Could not start checkout";
       toast({
         title: "Upgrade failed",
-        description: err?.message || "Could not start checkout",
+        description: message,
         variant: "destructive",
       });
     },
@@ -343,25 +373,73 @@ export default function MyApiKey() {
 
           {!isPro && (
             <Card>
-              <CardContent className="py-6 space-y-4">
-                <div className="flex items-start gap-3">
-                  <Zap className="h-5 w-5 text-foreground shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold mb-1">Upgrade to Pro — $19/mo</p>
-                    <p className="text-sm text-muted-foreground">
-                      500 requests/hour, value-bet edge calculations, all active sports.
-                      Early adopter rate — locked in for life.
-                    </p>
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-foreground shrink-0" />
+                  <p className="font-semibold">Upgrade to Pro</p>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Pick the sports you want — price updates as you select.
+                  500 req/hour, signals, player props, and value-bet edges.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-2">
+                    Select your sports
+                  </p>
+                  <div className="flex flex-wrap gap-2" data-testid="sport-picker">
+                    {SPORT_OPTIONS.map(s => {
+                      const active = selected.has(s.slug);
+                      return (
+                        <button
+                          key={s.slug}
+                          type="button"
+                          onClick={() => toggleSport(s.slug)}
+                          data-testid={`toggle-sport-${s.slug}`}
+                          className={[
+                            "rounded-md border px-3 py-1.5 text-xs font-mono font-semibold transition-opacity",
+                            active
+                              ? s.color
+                              : "bg-muted/40 text-muted-foreground border-border opacity-50",
+                          ].join(" ")}
+                        >
+                          {s.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <Button
-                  onClick={() => upgradeMutation.mutate()}
-                  disabled={upgradeMutation.isPending}
-                  data-testid="button-upgrade-pro"
-                  className="w-full sm:w-auto"
-                >
-                  {upgradeMutation.isPending ? "Redirecting…" : "Upgrade to Pro — $19/mo"}
-                </Button>
+
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground" data-testid="text-sport-count">
+                      {sportCount === 0
+                        ? "Select at least 1 sport to continue"
+                        : `${sportCount} sport${sportCount === 1 ? "" : "s"} selected`}
+                    </p>
+                    {sportCount > 0 && (
+                      <p className="font-mono font-bold text-lg mt-0.5" data-testid="text-live-price">
+                        {tier.name} — ${tier.price}/mo
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    onClick={() => upgradeMutation.mutate(selectedArr)}
+                    disabled={upgradeMutation.isPending || sportCount === 0}
+                    data-testid="button-upgrade-pro"
+                  >
+                    {upgradeMutation.isPending
+                      ? "Redirecting…"
+                      : sportCount === 0
+                      ? "Select a sport to upgrade"
+                      : `Upgrade — ${tier.name} $${tier.price}/mo`}
+                  </Button>
+                </div>
+
+                <p className="text-xs text-muted-foreground">
+                  1 sport = $19/mo · 2–3 sports = $39/mo · 4–7 sports = $59/mo · billed monthly · cancel anytime
+                </p>
               </CardContent>
             </Card>
           )}
