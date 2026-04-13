@@ -2993,7 +2993,7 @@ ${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
 
 TASK: Generate a prediction with the following structure:
 
-1. PREDICTION: ${isSoccerLeague(match.league) ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a valid option - consider it when teams appear evenly matched' : match.league === 'AFL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. AFL draws ARE valid (rare but real) - include DRAW if analytics suggest a very tight, evenly matched contest' : 'Choose either "HOME" or "AWAY" as the winner. This sport does not have draws - you MUST pick either HOME or AWAY'}
+1. PREDICTION: ${isSoccerLeague(match.league) ? `Choose either "HOME", "AWAY", or "DRAW" as the outcome. DRAW is a fully valid and expected result in EPL (~26% of matches end in draws). The analytics draw probability is ${analyticsResult.drawProbability}% — if it is above 20%, DRAW should be strongly considered as your pick. Do NOT default to HOME or AWAY just because they are familiar; pick DRAW whenever the data supports it.` : match.league === 'AFL' ? 'Choose either "HOME", "AWAY", or "DRAW" as the outcome. AFL draws ARE valid (rare but real) - include DRAW if analytics suggest a very tight, evenly matched contest' : 'Choose either "HOME" or "AWAY" as the winner. This sport does not have draws - you MUST pick either HOME or AWAY'}
 2. CONFIDENCE: Provide a confidence percentage (35-85%) based on ANALYTICS STRENGTH
    - Use 35-50% for very uncertain matches (evenly matched analytics, conflicting factors, limited data quality)
    - Use 50-65% for moderately confident picks (slight analytical edge, one or two favorable factors)

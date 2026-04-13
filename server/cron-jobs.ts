@@ -405,7 +405,10 @@ async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof sto
       const away = competition.competitors?.find((c: any) => c.homeAway === 'away');
       const homeScore = parseInt(home?.score ?? '0') || 0;
       const awayScore = parseInt(away?.score ?? '0') || 0;
-      if (homeScore === 0 && awayScore === 0) continue; // truly 0-0 (rare) or still no data
+      // Soccer (EPL) 0-0 is a valid result — allow it through.
+      // For other sports (NBA/MLB/NFL) 0-0 always means data not yet available.
+      const isSoccer = match.league === 'EPL';
+      if (!isSoccer && homeScore === 0 && awayScore === 0) continue;
       await storage.updateMatch(match.id, {
         scoreHome: homeScore,
         scoreAway: awayScore,

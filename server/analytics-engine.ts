@@ -1004,21 +1004,16 @@ export async function calculateWinProbability(params: {
   const scoreDiff = netDifferential;
 
   if (match.league === "EPL") {
-    // EPL has draws - use sigmoid function with draw zone
-    if (Math.abs(scoreDiff) < 5) {
-      // Very close match - significant draw probability
-      drawProb = 35 - Math.abs(scoreDiff) * 3;
-      homeWinProb = 50 + scoreDiff * 3;
-      awayWinProb = 100 - homeWinProb - drawProb;
-    } else {
-      // More decisive match
-      drawProb = 15 - Math.abs(scoreDiff) * 0.5;
-      drawProb = Math.max(5, Math.min(30, drawProb));
-      
-      const remainingProb = 100 - drawProb;
-      homeWinProb = remainingProb / (1 + Math.exp(-scoreDiff / 15));
-      awayWinProb = remainingProb - homeWinProb;
-    }
+    // EPL real-world draw rate: ~26%. Formula keeps a meaningful draw floor
+    // and lifts it toward ~34% for evenly matched sides, falls to ~12% for
+    // decisive mismatches.
+    const drawDecay = Math.abs(scoreDiff) * 0.7;
+    drawProb = Math.max(12, 34 - drawDecay);
+
+    // Split remaining probability between home and away via logistic curve
+    const remaining = 100 - drawProb;
+    homeWinProb = remaining / (1 + Math.exp(-scoreDiff / 15));
+    awayWinProb = remaining - homeWinProb;
   } else {
     // NBA - no draws, sigmoid distribution
     homeWinProb = 100 / (1 + Math.exp(-scoreDiff / 10));
@@ -1194,7 +1189,7 @@ export async function calculateWinProbability(params: {
 
   // Determine recommendation
   let recommendation: "HOME" | "AWAY" | "DRAW";
-  if (match.league === "EPL" && drawProb > 30) {
+  if (match.league === "EPL" && drawProb >= 26) {
     recommendation = "DRAW";
   } else if (homeWinProb > awayWinProb) {
     recommendation = "HOME";
