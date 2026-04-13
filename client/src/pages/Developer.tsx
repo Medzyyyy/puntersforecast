@@ -27,7 +27,27 @@ const STATUS_RESPONSE = `{
     {
       "slug": "nba",
       "name": "NBA Basketball",
+      "data_endpoints": [
+        "/v1/nba/teams",
+        "/v1/nba/schedule",
+        "/v1/nba/live-scores",
+        "/v1/nba/player-stats",
+        "/v1/nba/injuries"
+      ],
       "signal_endpoints": [
+        "/v1/nba/probabilities",
+        "/v1/nba/patterns",
+        "/v1/nba/historical",
+        "/v1/nba/value-bets",
+        "/v1/nba/player-props",
+        "/v1/nba/signals"
+      ],
+      "endpoints": [
+        "/v1/nba/teams",
+        "/v1/nba/schedule",
+        "/v1/nba/live-scores",
+        "/v1/nba/player-stats",
+        "/v1/nba/injuries",
         "/v1/nba/probabilities",
         "/v1/nba/patterns",
         "/v1/nba/historical",
@@ -37,6 +57,7 @@ const STATUS_RESPONSE = `{
       ]
     }
   ],
+  "cross_sport_endpoints": ["/v1/signals/today"],
   "tiers": {
     "free": {
       "requests_per_hour": 60,

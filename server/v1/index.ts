@@ -9,8 +9,10 @@ const router = Router();
 router.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-API-Version', API_VERSION);
   const resetEpoch = Math.ceil(Date.now() / 3600000) * 3600;
-  res.setHeader('X-RateLimit-Limit', 20);
-  res.setHeader('X-RateLimit-Remaining', 20);
+  // Default headers for routes that don't pass through apiKeyMiddleware.
+  // apiKeyMiddleware overwrites these with the caller's real usage figures.
+  res.setHeader('X-RateLimit-Limit', 60);   // free-tier minimum
+  res.setHeader('X-RateLimit-Remaining', 60);
   res.setHeader('X-RateLimit-Reset', resetEpoch);
   next();
 });
