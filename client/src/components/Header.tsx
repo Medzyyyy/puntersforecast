@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Menu, Search, User, Bell, Calendar, MessageCircle } from "lucide-react";
+import { Menu, Search, User, Bell, Flame, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -138,7 +138,7 @@ export function Header({ onMenuClick }: HeaderProps) {
                     data-testid="button-weekly-progress"
                     className="hover-elevate active-elevate-2"
                   >
-                    <Calendar className="h-5 w-5" />
+                    <Flame className="h-5 w-5" />
                   </Button>
                 }
               />

@@ -184,6 +184,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/spotlight"] }),
         queryClient.invalidateQueries({ queryKey: ["/api/predictions/today-picks"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/user/weekly-activity"] }),
       ]).catch(err => console.error('Cache invalidation failed:', err));
     },
     onError: (error) => {

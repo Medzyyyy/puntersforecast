@@ -145,6 +145,7 @@ export default function PickLab() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/pick-lab'] });
       queryClient.invalidateQueries({ queryKey: ['/api/pick-lab/available'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user/weekly-activity'] });
     },
   });
 

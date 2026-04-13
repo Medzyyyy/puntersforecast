@@ -1133,6 +1133,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Helper: return the current date in ET as "YYYY-MM-DD", with an optional day offset
+  function getETDateString(offsetDays = 0): string {
+    const ET_OFFSET_MS = -5 * 60 * 60 * 1000; // ET = UTC-5 (simplified)
+    const now = new Date(Date.now() + ET_OFFSET_MS + offsetDays * 86400000);
+    const y = now.getUTCFullYear();
+    const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(now.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
   app.post('/api/picks', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -1249,8 +1259,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         delete req.session.activePowerUps[validated.matchId];
       }
 
-      // Return updated community stats so the frontend can show the consensus reveal
-      // immediately without waiting for a separate fetch
+      // Update Duolingo-style activity streak (consecutive days with a pick)
+      try {
+        const todayET = getETDateString();
+        const yesterdayET = getETDateString(-1);
+        const freshUser = await storage.getUser(userId);
+        if (freshUser && freshUser.lastPickDate !== todayET) {
+          const newStreak = freshUser.lastPickDate === yesterdayET
+            ? (freshUser.activityStreak || 0) + 1
+            : 1;
+          const newBest = Math.max(freshUser.bestActivityStreak || 0, newStreak);
+          await storage.updateUser(userId, {
+            activityStreak: newStreak,
+            bestActivityStreak: newBest,
+            lastPickDate: todayET,
+          });
+        }
+      } catch (streakErr) {
+        console.error('[PICKS] Activity streak update failed:', streakErr);
+      }
+
       const updatedCommunity = await getCommunityStatsWithAuth(validated.matchId);
       res.json({ success: true, community: updatedCommunity });
 
@@ -2034,25 +2062,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isFuture: index > today,
       }));
 
-      // Calculate streak (consecutive days from Monday)
-      let currentStreak = 0;
-      for (let i = 0; i <= today; i++) {
-        if (daysWithActivity.has(i)) {
-          currentStreak++;
-        } else {
-          currentStreak = 0;
-        }
-      }
-
       // Total active days this week
       const totalActiveDays = daysWithActivity.size;
       const bonusStarsEarned = totalActiveDays; // 1 star per active day
+
+      // Fetch the real persistent activity streak from the user record
+      const actUser = await storage.getUser(userId);
+      const activityStreak = actUser?.activityStreak ?? 0;
+      const bestActivityStreak = actUser?.bestActivityStreak ?? 0;
 
       res.json({
         weekStart: mondayStart.toISOString(),
         weekEnd: sundayEnd.toISOString(),
         dailyActivity,
-        currentStreak,
+        activityStreak,
+        bestActivityStreak,
         totalActiveDays,
         bonusStarsEarned,
         maxPossibleStars: 7,

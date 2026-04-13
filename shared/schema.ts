@@ -47,6 +47,9 @@ export const users = pgTable("users", {
   bestStreak: integer("best_streak").notNull().default(0),
   currentStreak: integer("current_streak").notNull().default(0),
   losingStreak: integer("losing_streak").notNull().default(0),
+  activityStreak: integer("activity_streak").notNull().default(0),
+  bestActivityStreak: integer("best_activity_streak").notNull().default(0),
+  lastPickDate: text("last_pick_date"), // ET date string e.g. "2026-04-13"
   streakProtectionsUsedToday: integer("streak_protections_used_today").notNull().default(0),
   lastPowerUpReset: timestamp("last_power_up_reset").defaultNow(),
   emailVerified: boolean("email_verified").notNull().default(false),
