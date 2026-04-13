@@ -6,8 +6,8 @@ function createTransport() {
   const pass = (process.env.GMAIL_APP_PASSWORD ?? '').replace(/\s+/g, '');
   return nodemailer.createTransport({
     host: 'smtp.gmail.com',
-    port: 587,
-    secure: false,
+    port: 465,
+    secure: true,
     auth: {
       user: process.env.GMAIL_USER,
       pass,
