@@ -312,7 +312,7 @@ router.get("/user", async (req, res) => {
       subscriptionStatus: user.subscriptionStatus,
       subscriptionTier: user.subscriptionTier,
       subscriptionExpiresAt: user.subscriptionExpiresAt,
-      emailVerified: user.emailVerified,
+      emailVerified: true, // verification disabled — always allow access
       role,
     });
   } catch (error) {
