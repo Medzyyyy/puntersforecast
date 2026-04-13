@@ -10653,6 +10653,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // POST /api/developer/billing-portal — open Stripe Customer Portal for plan management / cancellation
+  app.post('/api/developer/billing-portal', isAuthenticated, async (req: any, res) => {
+    try {
+      if (!process.env.STRIPE_SECRET_KEY) {
+        return res.status(503).json({ error: 'Billing not configured' });
+      }
+      const Stripe = (await import('stripe')).default;
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-10-29.clover' as any });
+
+      const userId = req.user?.id || req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+
+      const user = await storage.getUser(userId);
+      if (!user?.stripeCustomerId) {
+        return res.status(400).json({ error: 'No active subscription found' });
+      }
+
+      const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+      const portalSession = await stripe.billingPortal.sessions.create({
+        customer: user.stripeCustomerId,
+        return_url: `${origin}/my-api`,
+      });
+
+      res.json({ url: portalSession.url });
+    } catch (err: any) {
+      console.error('[Developer] Stripe billing portal error:', err);
+      res.status(500).json({ error: 'Failed to open billing portal' });
+    }
+  });
+
   // ── End Developer API Endpoints ────────────────────────────────────────────
   // NOTE: POST /api/webhooks/stripe-developer is registered in index.ts BEFORE express.json()
   // so that the raw body is preserved for Stripe signature verification.

@@ -9,7 +9,7 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { usePageMeta } from "@/hooks/usePageMeta";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 
 const SPORT_OPTIONS = [
   { slug: "nba", label: "NBA", color: "bg-blue-500/20 text-blue-400 border-blue-500/40" },
@@ -158,6 +158,8 @@ export default function MyApiKey() {
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const search = useSearch();
+  const justUpgraded = new URLSearchParams(search).get("upgraded") === "1";
   const [selected, setSelected] = useState<Set<string>>(new Set<string>());
 
   function toggleSport(slug: string) {
@@ -225,6 +227,24 @@ export default function MyApiKey() {
     },
   });
 
+  const billingPortalMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/developer/billing-portal", {});
+      const json = await res.json();
+      return json as { url: string };
+    },
+    onSuccess: (data) => {
+      window.location.href = data.url;
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Could not open billing portal",
+        description: err?.message || "Something went wrong",
+        variant: "destructive",
+      });
+    },
+  });
+
   if (!isAuthenticated) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-6">
@@ -282,6 +302,14 @@ export default function MyApiKey() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-10 space-y-8">
+      {justUpgraded && (
+        <div
+          className="rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-600 dark:text-green-400"
+          data-testid="banner-upgraded"
+        >
+          You're now on Pro — your API key is active and ready to use.
+        </div>
+      )}
       <div>
         <div className="flex items-center gap-2 mb-1">
           <h1 className="text-2xl font-mono font-bold">My API Key</h1>
@@ -440,6 +468,30 @@ export default function MyApiKey() {
                 <p className="text-xs text-muted-foreground">
                   1 sport = $19/mo · 2–3 sports = $39/mo · 4–7 sports = $59/mo · billed monthly · cancel anytime
                 </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {isPro && (
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-foreground shrink-0" />
+                  <p className="font-semibold">Manage Subscription</p>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Upgrade your plan, switch sports, update payment details, or cancel — all from the Stripe billing portal.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="outline"
+                  onClick={() => billingPortalMutation.mutate()}
+                  disabled={billingPortalMutation.isPending}
+                  data-testid="button-manage-subscription"
+                >
+                  {billingPortalMutation.isPending ? "Opening…" : "Manage Subscription"}
+                </Button>
               </CardContent>
             </Card>
           )}
