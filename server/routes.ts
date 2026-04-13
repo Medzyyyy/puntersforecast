@@ -167,128 +167,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return match ? match.slice(5) : undefined;
   }
 
-  // ── Visitor tracking middleware ────────────────────────────────────────────
-  // Records one row per unique visitor token per day; stable across IP changes.
-  // Uses a _vid cookie as the identifier (falls back to IP hash for cookieless bots).
-  app.use((req, res, next) => {
-    if (req.method !== 'GET') return next();
-    const skip = req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.match(/\.(js|css|png|svg|ico|woff|mp3|json|txt|map)$/);
-    if (skip) return next();
-    try {
-      // Skip internal health checks and private network requests — these have no
-      // _vid cookie and would generate a fresh fake "visitor" entry on every hit.
-      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
-        || (req.headers['x-real-ip'] as string | undefined)
-        || req.socket?.remoteAddress
-        || req.ip
-        || '';
-      const isPrivate = !rawIp || rawIp === '127.0.0.1' || rawIp === '::1'
-        || rawIp.startsWith('10.') || rawIp.startsWith('172.') || rawIp.startsWith('192.168.');
-      if (isPrivate) return next();
-
-      const today = new Date().toISOString().slice(0, 10);
-
-      // Prefer _vid cookie as stable visitor token; generate one if absent
-      let vid = getVisitorCookie(req);
-      if (!vid) {
-        vid = randomBytes(16).toString('hex');
-        // SameSite=Lax so the cookie IS sent on top-level navigations from external links
-        // (SameSite=Strict would drop it on arrival from Google/social, creating a new visitor each time)
-        // Domain=.puntersforecast.com ensures the cookie is shared across www and non-www so
-        // a visitor who first hits puntersforecast.com and later returns via www is recognised.
-        const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
-        const existing = res.getHeader('Set-Cookie');
-        const isSecure = process.env.NODE_ENV === 'production';
-        const domain = isSecure ? '; Domain=.puntersforecast.com' : '';
-        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${domain}${isSecure ? '; Secure' : ''}`;
-        res.setHeader('Set-Cookie', existing
-          ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
-          : newCookie);
-        res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-      }
-
-      // Hash the stable token (not the IP) so country backfill always matches
-      const hash = createHash('sha256').update(vid).digest('hex');
-
-      // Device detection from User-Agent
-      const ua = (req.headers['user-agent'] || '').toLowerCase();
-      const device: string = /tablet|ipad/.test(ua) ? 'tablet' : /mobile|android|iphone|ipod|blackberry|windows phone/.test(ua) ? 'mobile' : 'desktop';
-
-      // Referrer classification
-      const ref = (req.headers['referer'] || req.headers['referrer'] || '') as string;
-      let referrer: string = 'direct';
-      if (ref) {
-        if (/google\.|bing\.|yahoo\.|duckduck/i.test(ref)) referrer = 'google';
-        else if (/twitter\.com|x\.com|facebook\.com|instagram\.com|tiktok\.com|reddit\.com|t\.co/i.test(ref)) referrer = 'social';
-        else referrer = 'other';
-      }
-
-      // Top-level path (first segment, max 100 chars)
-      const pathSegment = ('/' + (req.path.split('/')[1] || '')).slice(0, 100);
-
-      // Country: Cloudflare header first, then server-side geo lookup (async, non-blocking)
-      const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
-      const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
-      const clientIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
-        || (req.headers['x-real-ip'] as string | undefined)
-        || req.socket?.remoteAddress
-        || req.ip
-        || '';
-      if (process.env.NODE_ENV === 'production') {
-        const xff = req.headers['x-forwarded-for'] ?? 'none';
-        const xri = req.headers['x-real-ip'] ?? 'none';
-        const xci = req.headers['x-client-ip'] ?? 'none';
-        const xrci = req.headers['x-replit-client-ip'] ?? 'none';
-        console.log(`[VISIT] vid=${vid.slice(0, 8)} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} ip=${clientIp.slice(0, 20)} xff=${String(xff).slice(0,30)} xri=${xri} xci=${xci} xrci=${xrci} device=${device} path=${pathSegment}`);
-      }
-
-      // Upsert: if a row already exists for this visitor today, backfill any NULL columns
-      db.insert(siteVisits)
-        .values({ date: today, visitorHash: hash, country, device, referrer, path: pathSegment })
-        .onConflictDoUpdate({
-          target: [siteVisits.date, siteVisits.visitorHash],
-          set: {
-            device: sql`COALESCE(site_visits.device, EXCLUDED.device)`,
-            referrer: sql`COALESCE(site_visits.referrer, EXCLUDED.referrer)`,
-            path: sql`COALESCE(site_visits.path, EXCLUDED.path)`,
-            country: sql`COALESCE(site_visits.country, EXCLUDED.country)`,
-          },
-        })
-        .catch(() => {});
-
-      // If Cloudflare header was missing, do a server-side geo lookup using the client's real IP
-      if (!country) {
-        const isPrivateIp = !clientIp || clientIp === '127.0.0.1' || clientIp === '::1' || clientIp.startsWith('10.') || clientIp.startsWith('172.') || clientIp.startsWith('192.168.');
-        if (!isPrivateIp) {
-          // ip-api.com: free, reliable, 1000 req/min, no key needed
-          fetch(`http://ip-api.com/json/${clientIp}?fields=countryCode,status`, { signal: AbortSignal.timeout(6000) })
-            .then(r => r.json())
-            .then((geo: any) => {
-              const code: string | undefined = geo?.countryCode;
-              if (process.env.NODE_ENV === 'production') {
-                console.log(`[GEO] vid=${vid.slice(0, 8)} ip=${clientIp.slice(0, 15)} code=${code ?? 'none'} status=${geo?.status}`);
-              }
-              if (code && /^[A-Z]{2}$/.test(code)) {
-                db.update(siteVisits)
-                  .set({ country: code })
-                  .where(sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`)
-                  .catch(() => {});
-              }
-            })
-            .catch((err: any) => {
-              if (process.env.NODE_ENV === 'production') {
-                console.log(`[GEO] vid=${vid.slice(0, 8)} lookup failed: ${err?.message ?? 'unknown'}`);
-              }
-            });
-        } else if (process.env.NODE_ENV === 'production') {
-          console.log(`[GEO] vid=${vid.slice(0, 8)} skipped - private/missing ip: "${clientIp}"`);
-        }
-      }
-    } catch (_) {}
-    next();
-  });
-
   // Mount v1 API router — must be before the general /api rate limiter
   app.use('/v1', v1Router);
 
@@ -349,6 +227,148 @@ export async function registerRoutes(app: Express): Promise<Server> {
     },
   });
   app.use(sessionMiddleware);
+
+  // ── Visitor tracking middleware ────────────────────────────────────────────
+  // Runs AFTER session middleware so req.session.userId is available.
+  // Admins, moderators, and super-admins are excluded so staff browsing
+  // doesn't inflate the visitor counts.
+  const _privilegedCache = new Map<string, { v: boolean; t: number }>();
+  const _PRIV_TTL = 10 * 60 * 1000; // 10 min
+  app.use(async (req: any, res, next) => {
+    if (req.method !== 'GET') return next();
+    const skip = req.path.startsWith('/api/') || req.path.startsWith('/assets/') || req.path.match(/\.(js|css|png|svg|ico|woff|mp3|json|txt|map)$/);
+    if (skip) return next();
+    try {
+      // Skip private / internal IPs (health checks, Replit dev proxy, etc.)
+      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
+        || (req.headers['x-real-ip'] as string | undefined)
+        || req.socket?.remoteAddress
+        || req.ip
+        || '';
+      const isPrivate = !rawIp || rawIp === '127.0.0.1' || rawIp === '::1'
+        || rawIp.startsWith('10.') || rawIp.startsWith('172.') || rawIp.startsWith('192.168.');
+      if (isPrivate) return next();
+
+      // Skip admin / moderator / super-admin visits — they inflate the counts.
+      // The DB lookup only happens on first visit per userId (then cached for 10 min).
+      const sessionUserId: string | undefined = req.session?.userId;
+      if (sessionUserId) {
+        const now = Date.now();
+        const cached = _privilegedCache.get(sessionUserId);
+        let isPrivileged: boolean;
+        if (cached && now - cached.t < _PRIV_TTL) {
+          isPrivileged = cached.v;
+        } else {
+          const [u] = await db
+            .select({ isAdmin: users.isAdmin, isModerator: users.isModerator, isSuperAdmin: users.isSuperAdmin })
+            .from(users)
+            .where(eq(users.id, sessionUserId))
+            .limit(1);
+          isPrivileged = !!(u?.isAdmin || u?.isModerator || u?.isSuperAdmin);
+          _privilegedCache.set(sessionUserId, { v: isPrivileged, t: now });
+        }
+        if (isPrivileged) return next();
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+
+      // Prefer _vid cookie as stable visitor token; generate one if absent
+      let vid = getVisitorCookie(req);
+      if (!vid) {
+        vid = randomBytes(16).toString('hex');
+        // SameSite=Lax so the cookie IS sent on top-level navigations from external links
+        // Domain=.puntersforecast.com ensures the cookie is shared across www and non-www
+        const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+        const existing = res.getHeader('Set-Cookie');
+        const isSecure = process.env.NODE_ENV === 'production';
+        const domain = isSecure ? '; Domain=.puntersforecast.com' : '';
+        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${domain}${isSecure ? '; Secure' : ''}`;
+        res.setHeader('Set-Cookie', existing
+          ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
+          : newCookie);
+        res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+      }
+
+      // Hash the stable token so country backfill always matches
+      const hash = createHash('sha256').update(vid).digest('hex');
+
+      // Device detection from User-Agent
+      const ua = (req.headers['user-agent'] || '').toLowerCase();
+      const device: string = /tablet|ipad/.test(ua) ? 'tablet' : /mobile|android|iphone|ipod|blackberry|windows phone/.test(ua) ? 'mobile' : 'desktop';
+
+      // Referrer classification
+      const ref = (req.headers['referer'] || req.headers['referrer'] || '') as string;
+      let referrer: string = 'direct';
+      if (ref) {
+        if (/google\.|bing\.|yahoo\.|duckduck/i.test(ref)) referrer = 'google';
+        else if (/twitter\.com|x\.com|facebook\.com|instagram\.com|tiktok\.com|reddit\.com|t\.co/i.test(ref)) referrer = 'social';
+        else referrer = 'other';
+      }
+
+      // Top-level path (first segment, max 100 chars)
+      const pathSegment = ('/' + (req.path.split('/')[1] || '')).slice(0, 100);
+
+      // Country: Cloudflare header first, then async server-side geo lookup
+      const cfCountry = req.headers['cf-ipcountry'] as string | undefined;
+      const country: string | null = (cfCountry && cfCountry !== 'XX' && /^[A-Z]{2}$/.test(cfCountry)) ? cfCountry : null;
+      const clientIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
+        || (req.headers['x-real-ip'] as string | undefined)
+        || req.socket?.remoteAddress
+        || req.ip
+        || '';
+      if (process.env.NODE_ENV === 'production') {
+        const xff = req.headers['x-forwarded-for'] ?? 'none';
+        const xri = req.headers['x-real-ip'] ?? 'none';
+        const xci = req.headers['x-client-ip'] ?? 'none';
+        const xrci = req.headers['x-replit-client-ip'] ?? 'none';
+        console.log(`[VISIT] vid=${vid.slice(0, 8)} cf-ipcountry=${cfCountry ?? 'none'} country=${country ?? 'null'} ip=${clientIp.slice(0, 20)} xff=${String(xff).slice(0,30)} xri=${xri} xci=${xci} xrci=${xrci} device=${device} path=${pathSegment}`);
+      }
+
+      // Upsert: one row per visitor per day; backfill any NULL columns on revisit
+      db.insert(siteVisits)
+        .values({ date: today, visitorHash: hash, country, device, referrer, path: pathSegment })
+        .onConflictDoUpdate({
+          target: [siteVisits.date, siteVisits.visitorHash],
+          set: {
+            device: sql`COALESCE(site_visits.device, EXCLUDED.device)`,
+            referrer: sql`COALESCE(site_visits.referrer, EXCLUDED.referrer)`,
+            path: sql`COALESCE(site_visits.path, EXCLUDED.path)`,
+            country: sql`COALESCE(site_visits.country, EXCLUDED.country)`,
+          },
+        })
+        .catch(() => {});
+
+      // If Cloudflare header was missing, do a server-side geo lookup (non-blocking)
+      if (!country) {
+        const isPrivateIp = !clientIp || clientIp === '127.0.0.1' || clientIp === '::1' || clientIp.startsWith('10.') || clientIp.startsWith('172.') || clientIp.startsWith('192.168.');
+        if (!isPrivateIp) {
+          fetch(`http://ip-api.com/json/${clientIp}?fields=countryCode,status`, { signal: AbortSignal.timeout(6000) })
+            .then(r => r.json())
+            .then((geo: any) => {
+              const code: string | undefined = geo?.countryCode;
+              if (process.env.NODE_ENV === 'production') {
+                console.log(`[GEO] vid=${vid!.slice(0, 8)} ip=${clientIp.slice(0, 15)} code=${code ?? 'none'} status=${geo?.status}`);
+              }
+              if (code && /^[A-Z]{2}$/.test(code)) {
+                db.update(siteVisits)
+                  .set({ country: code })
+                  .where(sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`)
+                  .catch(() => {});
+              }
+            })
+            .catch((err: any) => {
+              if (process.env.NODE_ENV === 'production') {
+                console.log(`[GEO] vid=${vid!.slice(0, 8)} lookup failed: ${err?.message ?? 'unknown'}`);
+              }
+            });
+        } else if (process.env.NODE_ENV === 'production') {
+          console.log(`[GEO] vid=${vid.slice(0, 8)} skipped - private/missing ip: "${clientIp}"`);
+        }
+      }
+    } catch (_) {}
+    next();
+  });
 
   // ── Visitor country reporting (client-side geo → server update) ────────────
   app.post('/api/visitor/country', async (req: any, res) => {
