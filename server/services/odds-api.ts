@@ -1,5 +1,6 @@
 import fetch from 'node-fetch';
 import { wrapServiceCall } from '../utils/serviceWrapper';
+import { type MoneylineMap, makeTeamPairKey } from './espn-odds';
 
 const ODDS_API_KEY = process.env.ODDS_API_KEY;
 const BASE_URL = 'https://api.the-odds-api.com/v4';
@@ -391,4 +392,73 @@ export async function getPlayerPropsForMatch(homeTeam: string, awayTeam: string)
     return [];
   }
   return getPlayerProps(eventId);
+}
+
+// ── Moneyline utility helpers ────────────────────────────────────────────────
+
+export function americanToImpliedProb(americanOdds: number): number {
+  if (americanOdds === 0) return 0;
+  if (americanOdds > 0) return 100 / (americanOdds + 100);
+  return Math.abs(americanOdds) / (Math.abs(americanOdds) + 100);
+}
+
+export function americanToDecimal(americanOdds: number): number {
+  if (americanOdds === 0) return 1;
+  if (americanOdds > 0) return americanOdds / 100 + 1;
+  return 100 / Math.abs(americanOdds) + 1;
+}
+
+// ── AFL / NRL moneyline via The Odds API ─────────────────────────────────────
+// Fetches all upcoming games for the sport in one request, cached 4h.
+// Uses Australian regions (au) as primary to get relevant bookmakers.
+
+export type AFLNRLSportKey = 'aussie_rules_afl' | 'rugby_league_nrl';
+
+const AFL_NRL_CACHE_TTL_MS = 4 * 60 * 60 * 1000;
+const aflNrlCache = new Map<string, { data: MoneylineMap; expiresAt: number }>();
+
+export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<MoneylineMap> {
+  const now = Date.now();
+  const cached = aflNrlCache.get(sportKey);
+  if (cached && cached.expiresAt > now) return cached.data;
+
+  const empty = new Map<string, import('./espn-odds').MatchMoneyline>();
+
+  if (!ODDS_API_KEY) {
+    console.warn('[ODDS-API] ODDS_API_KEY not set — skipping AFL/NRL odds');
+    return empty;
+  }
+
+  return wrapServiceCall(`[ODDS-API] ${sportKey} moneyline`, async () => {
+    const url = `${BASE_URL}/sports/${sportKey}/odds?apiKey=${ODDS_API_KEY}&regions=au,us&markets=h2h&oddsFormat=american`;
+    const resp = await fetch(url);
+
+    if (!resp.ok) {
+      console.warn(`[ODDS-API] HTTP ${resp.status} for ${sportKey}`);
+      return empty;
+    }
+
+    const games = await resp.json() as OddsData[];
+    const map = new Map<string, import('./espn-odds').MatchMoneyline>();
+
+    for (const game of games) {
+      if (!game.bookmakers?.length) continue;
+      const h2h = game.bookmakers[0].markets.find(m => m.key === 'h2h');
+      if (!h2h) continue;
+
+      const homeOut = h2h.outcomes.find(o => o.name === game.home_team);
+      const awayOut = h2h.outcomes.find(o => o.name === game.away_team);
+      if (!homeOut || !awayOut) continue;
+
+      map.set(makeTeamPairKey(game.home_team, game.away_team), {
+        homeMoneyline: homeOut.price,
+        awayMoneyline: awayOut.price,
+        provider: game.bookmakers[0].title,
+      });
+    }
+
+    aflNrlCache.set(sportKey, { data: map, expiresAt: now + AFL_NRL_CACHE_TTL_MS });
+    console.log(`[ODDS-API] Cached ${map.size} moneylines for ${sportKey}`);
+    return map;
+  }, empty);
 }

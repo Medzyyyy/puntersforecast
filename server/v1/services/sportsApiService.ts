@@ -6,6 +6,8 @@ import { getCache, getStaleEntry, setCache, CACHE_TTL, STALE_MODE } from '../uti
 import { calculateEdge, confidenceRating, removeVig } from '../utils/odds';
 import { getEloProbability } from '../../services/ml/elo-engine';
 import { logApiError } from '../utils/errorLog';
+import { getESPNOddsMap, lookupMoneyline, type MoneylineMap } from '../../services/espn-odds';
+import { getAFLNRLOddsMap, americanToImpliedProb, americanToDecimal } from '../../services/odds-api';
 
 export const MODEL_VERSION = 'v1.7';
 
@@ -1408,12 +1410,21 @@ export async function getTradingSignals(
   let patternsResult: PatternResult[] | StaleResponse<PatternResult>;
   let propsResult: PlayerPropResult[] | StaleResponse<PlayerPropResult>;
 
+  let oddsMap: MoneylineMap = new Map();
+
   try {
-    [probsResult, patternsResult, propsResult] = await Promise.all([
+    let oddsMapResult: MoneylineMap;
+    [probsResult, patternsResult, propsResult, oddsMapResult] = await Promise.all([
       getModelProbabilities(sport),
       getTeamPatterns(sport),
       getPlayerProps(sport),
+      sport.id === 'AFL'
+        ? getAFLNRLOddsMap('aussie_rules_afl')
+        : sport.id === 'NRL'
+          ? getAFLNRLOddsMap('rugby_league_nrl')
+          : getESPNOddsMap(sport.id),
     ]);
+    oddsMap = oddsMapResult;
   } catch (err: unknown) {
     logApiError('signals', sport.slug, errorMessage(err));
     const stale = getStaleEntry<TradingSignal[]>(cacheKey);
@@ -1454,9 +1465,30 @@ export async function getTradingSignals(
 
     const pickName = pick === 'HOME' ? prob.home_team : pick === 'AWAY' ? prob.away_team : 'Draw';
 
-    const edgePct = round3((modelProb - 0.5) * 100);
-    const fairOdds = fairOddsDecimal(modelProb);
-    const kelly = kellyFromSignal(modelProb);
+    // Use real market moneyline when available for accurate edge % and Kelly.
+    // Falls back to model-vs-50% baseline when no odds are found.
+    const matchOdds = lookupMoneyline(oddsMap, prob.home_team, prob.away_team);
+    const pickMoneyline = matchOdds
+      ? pick === 'HOME' ? matchOdds.homeMoneyline
+        : pick === 'AWAY' ? matchOdds.awayMoneyline
+        : null  // DRAW — no moneyline for draws in ESPN odds
+      : null;
+
+    let edgePct: number;
+    let fairOdds: number;
+    let kelly: number;
+
+    if (pickMoneyline !== null) {
+      const impliedProb = americanToImpliedProb(pickMoneyline);
+      const decimalOdds = americanToDecimal(pickMoneyline);
+      edgePct = round3((modelProb - impliedProb) * 100);
+      fairOdds = fairOddsDecimal(modelProb);
+      kelly = kellyFraction(modelProb, decimalOdds);
+    } else {
+      edgePct = round3((modelProb - 0.5) * 100);
+      fairOdds = fairOddsDecimal(modelProb);
+      kelly = kellyFromSignal(modelProb);
+    }
 
     const patternData = patternMap.get(prob.matchId);
     const homePatterns = patternData?.home_team_patterns ?? null;
