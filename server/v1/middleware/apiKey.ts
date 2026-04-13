@@ -43,9 +43,12 @@ export const API_KEY_STORE: Record<string, KeyRecord> = {
   'PRO_KEY': makeEmptyKeyRecord('pro'),
 };
 
+// Rate limits per tier (requests per hour).
+// NOTE: A local copy of these numbers also lives in server/v1/index.ts
+// inside the /admin/usage handler. If you change these, update that too.
 const RATE_LIMITS: Record<'free' | 'pro', number> = {
-  free: 20,
-  pro: 500,
+  free: 60,
+  pro: 750,
 };
 
 const WINDOW_MS = 60 * 60 * 1000;

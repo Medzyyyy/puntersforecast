@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { getSportBySlug, getActiveSports, SportConfig } from '../config/sports';
-import { apiKeyMiddleware, requirePro } from '../middleware/apiKey';
+import { apiKeyMiddleware, requirePro, API_VERSION } from '../middleware/apiKey';
 import {
   getModelProbabilities,
   getValueBets,
@@ -84,9 +84,24 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
   try {
     const health = await getSportHealthStats(sport);
+
+    // Next scheduled game for this sport — safe query, returns null on any failure
+    let nextGameAt: string | null = null;
+    try {
+      const nextGame = await db
+        .select({ startTime: matches.startTime })
+        .from(matches)
+        .where(and(eq(matches.league, sport.id), eq(matches.status, 'SCHEDULED'), gte(matches.startTime, new Date())))
+        .orderBy(asc(matches.startTime))
+        .limit(1);
+      nextGameAt = nextGame[0]?.startTime?.toISOString() ?? null;
+    } catch {
+      nextGameAt = null;
+    }
+
     res.json({
       api: 'PuntersForecast API',
-      version: '1.0.0',
+      version: API_VERSION,
       sport: sport.name,
       sport_slug: sport.slug,
       status: 'operational',
@@ -96,9 +111,21 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
         games_today: health.matches_today,
         predictions_today: health.predictions_today,
       },
+      next_game_at: nextGameAt,
       tiers: {
-        free: { endpoints: ['/probabilities', '/patterns', '/historical'], requests_per_hour: 20 },
-        pro: { endpoints: ['/probabilities', '/patterns', '/historical', '/value-bets', '/player-props', '/signals'], requests_per_hour: 500 },
+        free: {
+          requests_per_hour: 60,
+          endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'probabilities', 'patterns', 'historical'],
+        },
+        pro: {
+          requests_per_hour: 750,
+          endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'value-bets', 'player-props', 'signals'],
+        },
+      },
+      data_freshness: {
+        predictions: 'hourly',
+        scores: 'every 1 minute',
+        patterns: 'daily 04:30 UTC',
       },
       timestamp: new Date().toISOString(),
     });

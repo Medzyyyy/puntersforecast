@@ -48,13 +48,19 @@ router.get('/status', (_req: Request, res: Response) => {
     cross_sport_endpoints: ['/v1/signals/today'],
     tiers: {
       free: {
-        requests_per_hour: 20,
+        requests_per_hour: 60,
         endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'probabilities', 'patterns', 'historical'],
       },
       pro: {
-        requests_per_hour: 500,
+        requests_per_hour: 750,
         endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'value-bets', 'player-props', 'signals'],
       },
+    },
+    docs_url: 'https://puntersforecast.com/developer',
+    data_freshness: {
+      predictions: 'hourly',
+      scores: 'every 1 minute',
+      patterns: 'daily 04:30 UTC',
     },
     timestamp: new Date().toISOString(),
   });
@@ -69,13 +75,14 @@ router.get('/admin/usage', (req: Request, res: Response) => {
     return;
   }
 
-  const RATE_LIMITS: Record<string, number> = { free: 20, pro: 500 };
+  // NOTE: Keep these in sync with RATE_LIMITS in server/v1/middleware/apiKey.ts
+  const RATE_LIMITS: Record<string, number> = { free: 60, pro: 750 };
   const WINDOW_MS = 60 * 60 * 1000;
 
   const keys = Object.entries(API_KEY_STORE).map(([key, record]) => {
     const now = Date.now();
     const windowElapsed = now - record.requests.windowStart;
-    const limit = RATE_LIMITS[record.tier] ?? 20;
+    const limit = RATE_LIMITS[record.tier] ?? 60;
     const windowCount = windowElapsed >= WINDOW_MS ? 0 : record.requests.windowCount;
     const remaining = Math.max(0, limit - windowCount);
 

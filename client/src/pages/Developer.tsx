@@ -38,8 +38,20 @@ const STATUS_RESPONSE = `{
     }
   ],
   "tiers": {
-    "free": { "requests_per_hour": 20, "endpoints": ["probabilities","patterns","historical"] },
-    "pro": { "requests_per_hour": 500, "endpoints": ["probabilities","patterns","historical","value-bets","player-props","signals"] }
+    "free": {
+      "requests_per_hour": 60,
+      "endpoints": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"]
+    },
+    "pro": {
+      "requests_per_hour": 750,
+      "endpoints": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"]
+    }
+  },
+  "docs_url": "https://puntersforecast.com/developer",
+  "data_freshness": {
+    "predictions": "hourly",
+    "scores": "every 1 minute",
+    "patterns": "daily 04:30 UTC"
   },
   "timestamp": "2026-04-10T18:00:00Z"
 }`;
@@ -551,7 +563,7 @@ const PRO_FEATURES = [
   "Player prop intelligence — OVER/UNDER with confidence",
   "Value-bet edges — POST your odds, get edge %",
   "Confidence ratings (HIGH / MEDIUM / LOW)",
-  "500 requests / hour",
+  "750 requests / hour",
 ];
 
 // Derive tier label/price purely from selection count
@@ -632,7 +644,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
                 "Score projections (spread, O/U, win prob)",
                 "Team betting patterns & historical results",
                 "All 7 sports included",
-                "20 req / hour",
+                "60 req / hour",
               ].map(f => (
                 <li key={f} className="flex items-start gap-2">
                   <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
