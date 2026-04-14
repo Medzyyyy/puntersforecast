@@ -52,6 +52,7 @@ import CommunityBoard from "@/pages/CommunityBoard";
 import Chats from "@/pages/Chats";
 import Play from "@/pages/Play";
 import MatchDetail from "@/pages/MatchDetail";
+import TheEdge from "@/pages/TheEdge";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import NotFound from "@/pages/not-found";
 import VerifyEmail from "@/pages/VerifyEmail";
@@ -179,6 +180,7 @@ function Router() {
           <Route path="/whitepaper" component={Whitepaper} />
           <Route path="/developer" component={Developer} />
           <Route path="/my-api" component={MyApiKey} />
+          <Route path="/edge" component={TheEdge} />
           <Route component={NotFound} />
         </Switch>
         </ErrorBoundary>

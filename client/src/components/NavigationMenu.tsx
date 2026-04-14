@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2 } from "lucide-react";
+import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2, Gem } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +24,8 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();
+  const canSeeEdge = isPremium || isAdmin || isModerator;
   const { showLoginModal } = useAuthModal();
 
   const { data: matchChats = [] } = useQuery<any[]>({
@@ -52,6 +53,29 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
             <span>Sign In</span>
           </Button>
           <Separator className="my-2" />
+        </>
+      )}
+
+      {canSeeEdge && (
+        <>
+          <Link href="/edge">
+            <Button
+              variant="ghost"
+              className={cn(
+                "w-full justify-start gap-3 hover-elevate active-elevate-2 font-mono tracking-wider",
+                location === "/edge"
+                  ? "bg-[rgba(201,168,76,0.15)] text-[#C9A84C]"
+                  : "text-[#C9A84C]"
+              )}
+              onClick={onNavigate}
+              data-testid="link-the-edge"
+              style={{ letterSpacing: "0.08em" }}
+            >
+              <Gem className="h-5 w-5 shrink-0" style={{ color: "#C9A84C" }} />
+              <span>The Edge</span>
+            </Button>
+          </Link>
+          <Separator className="my-1" style={{ background: "rgba(201,168,76,0.2)" }} />
         </>
       )}
 

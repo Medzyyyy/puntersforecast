@@ -6960,6 +6960,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // All-sports consolidated signals — premium/admin/mod only
+  app.get('/api/signals/all', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(403).json({ message: 'Forbidden' });
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(403).json({ message: 'Forbidden' });
+      const isPrivileged =
+        user.role === 'admin' || user.role === 'moderator' || user.role === 'superadmin' ||
+        user.subscriptionStatus === 'active' || user.subscriptionStatus === 'trialing';
+      if (!isPrivileged) return res.status(403).json({ message: 'Forbidden' });
+
+      const { getActiveSports } = await import('./v1/config/sports');
+      const sports = getActiveSports();
+
+      const results = await Promise.allSettled(
+        sports.map(sport => getTradingSignals(sport))
+      );
+
+      const allSignals: any[] = [];
+      results.forEach((result, i) => {
+        if (result.status === 'fulfilled') {
+          const raw = result.value;
+          const signals = Array.isArray(raw) ? raw : (raw as any).data ?? [];
+          for (const s of signals) {
+            allSignals.push({ ...s, league: sports[i].id });
+          }
+        }
+      });
+
+      allSignals.sort((a, b) => (b.signal_strength ?? 0) - (a.signal_strength ?? 0));
+      return res.json({ signals: allSignals });
+    } catch (err) {
+      console.error('[SIGNALS/ALL]', err);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  });
+
   app.get('/api/matches/next-scheduled', async (req, res) => {
     try {
       const match = await storage.getNextScheduledMatch();
