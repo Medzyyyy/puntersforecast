@@ -1347,7 +1347,7 @@ export default function MatchDetail() {
           })()}
 
           {/* ── PREMIUM ACCESS ZONE ───────────────────────── */}
-          {canSeePremium && (signalData || (prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL) || (propTip && match.league === 'NBA')) && (
+          {canSeePremium && (signalData || prediction || (propTip && match.league === 'NBA')) && (
             <div className="border-2 border-yellow-400/70 bg-yellow-400/[0.03]" data-testid="premium-zone">
 
               {/* Zone header */}
@@ -1483,8 +1483,90 @@ export default function MatchDetail() {
                 </div>
               )}
 
+              {/* ── MODEL ANALYTICS ─────────────────────── */}
+              {prediction && (
+                <div
+                  data-testid="model-analytics-section"
+                  className={signalData ? 'border-t border-yellow-400/20' : ''}
+                >
+                  <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center gap-2">
+                    <Activity className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">MODEL ANALYTICS</span>
+                  </div>
+                  <div className="px-4 py-4 space-y-3">
+
+                    {/* Win probability */}
+                    {prediction.analyticsWinProb != null && (
+                      <div>
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-2">WIN PROBABILITY</div>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono text-[9px] text-team-home shrink-0 w-20 truncate">{match.homeTeam.split(' ').pop()}</span>
+                            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                              <div className="h-full bg-[hsl(var(--team-home))] rounded-full" style={{ width: `${prediction.analyticsWinProb * 100}%` }} />
+                            </div>
+                            <span className="font-mono text-[9px] font-bold text-foreground w-10 text-right" data-testid="text-home-win-prob">
+                              {(prediction.analyticsWinProb * 100).toFixed(0)}%
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono text-[9px] text-team-away shrink-0 w-20 truncate">{match.awayTeam.split(' ').pop()}</span>
+                            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                              <div className="h-full bg-[hsl(var(--team-away))] rounded-full" style={{ width: `${(1 - prediction.analyticsWinProb) * 100}%` }} />
+                            </div>
+                            <span className="font-mono text-[9px] font-bold text-foreground w-10 text-right" data-testid="text-away-win-prob">
+                              {((1 - prediction.analyticsWinProb) * 100).toFixed(0)}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Model confidence */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="font-mono text-[9px] text-muted-foreground tracking-widest">MODEL CONFIDENCE</span>
+                        <span className="font-mono text-[9px] font-bold text-foreground" data-testid="text-model-confidence">
+                          {prediction.confidencePct.toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${prediction.confidencePct >= 70 ? 'bg-green-500 dark:bg-green-400' : prediction.confidencePct >= 50 ? 'bg-foreground' : 'bg-muted-foreground/40'}`}
+                          style={{ width: `${prediction.confidencePct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Elo comparison */}
+                    {comparison.home.eloRating != null && comparison.away.eloRating != null && (
+                      <div>
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1.5">ELO RATINGS</div>
+                        <div className="flex items-center gap-4 flex-wrap">
+                          <div>
+                            <span className="font-mono text-[9px] text-team-home">{match.homeTeam.split(' ').pop()}</span>
+                            <span className="font-mono text-sm font-black ml-1.5 text-foreground">{comparison.home.eloRating.toFixed(0)}</span>
+                          </div>
+                          <span className="font-mono text-[9px] text-muted-foreground">vs</span>
+                          <div>
+                            <span className="font-mono text-[9px] text-team-away">{match.awayTeam.split(' ').pop()}</span>
+                            <span className="font-mono text-sm font-black ml-1.5 text-foreground">{comparison.away.eloRating.toFixed(0)}</span>
+                          </div>
+                          {comparison.eloDelta !== 0 && (
+                            <div className="font-mono text-[9px] text-muted-foreground ml-auto">
+                              Δ{Math.abs(comparison.eloDelta).toFixed(0)} {comparison.eloDelta > 0 ? '→ home adv' : '→ away adv'}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                  </div>
+                </div>
+              )}
+
               {/* ── PROJECTED SCORE ─────────────────────── */}
-              {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && !isMLB && !isAFL && (
+              {prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null && (
                 <div data-testid="projected-total-section" className="border-t border-yellow-400/20">
                   <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center gap-2">
                     <BarChart2 className="w-3 h-3 text-muted-foreground" />
@@ -1495,7 +1577,7 @@ export default function MatchDetail() {
                       <div className="font-mono font-black text-2xl" data-testid="text-projected-total">
                         {(prediction.projectedHomeScore + prediction.projectedAwayScore).toFixed(0)}
                         <span className="text-muted-foreground font-normal text-sm ml-1.5">
-                          {match.league === 'EPL' ? 'goals' : 'pts'}
+                          {match.league === 'EPL' ? 'goals' : match.league === 'MLB' ? 'runs' : 'pts'}
                         </span>
                       </div>
                       <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
