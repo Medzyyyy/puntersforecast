@@ -33,6 +33,8 @@ import { PREMIUM_LEAGUES } from "./config/premium-leagues";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
 import { loadKeysFromDatabase, API_KEY_STORE, createApiKey as createApiKeyInStore, updateApiKeyTier as updateApiKeyTierInStore, updateApiKeyAllowedSports as updateApiKeyAllowedSportsInStore } from "./v1/middleware/apiKey";
+import { getTradingSignals } from './v1/services/sportsApiService';
+import { getSportById } from './v1/config/sports';
 
 import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
@@ -6863,6 +6865,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error('Error fetching match overview:', error);
       res.status(500).json({ message: 'Failed to fetch match overview' });
+    }
+  });
+
+  // ── Betting signal (edge %, Kelly, signal strength) — premium/admin/mod only ──
+  app.get('/api/matches/:matchId/signal', async (req: any, res) => {
+    try {
+      const { matchId } = req.params;
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) return res.status(403).json({ message: 'Forbidden' });
+
+      const [u] = await db
+        .select({
+          isAdmin: users.isAdmin,
+          isModerator: users.isModerator,
+          isSuperAdmin: users.isSuperAdmin,
+          subscriptionStatus: users.subscriptionStatus,
+        })
+        .from(users)
+        .where(eq(users.id, sessionUserId))
+        .limit(1);
+
+      if (!u) return res.status(403).json({ message: 'Forbidden' });
+
+      const isPremiumUser = u.subscriptionStatus === 'active' || u.subscriptionStatus === 'trialing';
+      if (!u.isAdmin && !u.isModerator && !u.isSuperAdmin && !isPremiumUser) {
+        return res.status(403).json({ message: 'Forbidden' });
+      }
+
+      const match = await storage.getMatch(matchId);
+      if (!match) return res.status(404).json({ message: 'Match not found' });
+
+      const sport = getSportById(match.league);
+      if (!sport) return res.json(null);
+
+      const signalsResult = await getTradingSignals(sport);
+      const signals = Array.isArray(signalsResult) ? signalsResult : signalsResult.data;
+      const signal = signals.find(s => s.signal_id === matchId);
+      if (!signal) return res.json(null);
+
+      return res.json({
+        pick: signal.pick,
+        pick_name: signal.pick_name,
+        edge_pct: signal.edge_pct,
+        kelly_fraction: signal.kelly_fraction,
+        signal_strength: signal.signal_strength,
+        ats_trend: signal.ats_trend,
+        model_probability: signal.model_probability,
+        fair_odds_decimal: signal.fair_odds_decimal,
+        raw_home_prob: signal.raw_home_prob,
+        raw_away_prob: signal.raw_away_prob,
+      });
+    } catch (err) {
+      console.error('[SIGNAL]', err);
+      return res.status(500).json({ message: 'Internal server error' });
     }
   });
 

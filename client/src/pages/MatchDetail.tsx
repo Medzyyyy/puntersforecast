@@ -159,6 +159,19 @@ interface OverviewData {
   } | null;
 }
 
+interface MatchSignal {
+  pick: 'HOME' | 'AWAY' | 'DRAW';
+  pick_name: string;
+  edge_pct: number;
+  kelly_fraction: number;
+  signal_strength: number;
+  ats_trend: string | null;
+  model_probability: number;
+  fair_odds_decimal: number;
+  raw_home_prob: number;
+  raw_away_prob: number;
+}
+
 interface SpreadPredictionData {
   id: string;
   matchId: string;
@@ -811,6 +824,16 @@ export default function MatchDetail() {
     enabled: !!matchId,
   });
 
+  const { data: signalData } = useQuery<MatchSignal | null>({
+    queryKey: ['/api/matches', matchId, 'signal'],
+    queryFn: () => fetch(`/api/matches/${matchId}/signal`).then(r => {
+      if (!r.ok) return null;
+      return r.json();
+    }),
+    enabled: !!matchId && canSeePremium,
+    staleTime: 5 * 60 * 1000,
+  });
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -1456,6 +1479,72 @@ export default function MatchDetail() {
               );
             }
           })()}
+
+          {/* ── BETTING SIGNAL (premium/admin/mod only) ───── */}
+          {canSeePremium && signalData && (
+            <div className="border-2 border-border" data-testid="betting-signal-section">
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <TrendingUp className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">BETTING SIGNAL</span>
+              </div>
+              <div className="px-4 py-4 space-y-3">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">PICK</div>
+                    <div
+                      className={`font-mono font-black text-lg ${signalData.pick === 'HOME' ? 'text-team-home' : signalData.pick === 'AWAY' ? 'text-team-away' : 'text-foreground'}`}
+                      data-testid="text-signal-pick"
+                    >
+                      {signalData.pick_name}
+                    </div>
+                    <div className="font-mono text-[9px] text-muted-foreground">
+                      {(signalData.model_probability * 100).toFixed(1)}% prob · {signalData.fair_odds_decimal.toFixed(2)} fair odds
+                    </div>
+                  </div>
+                  <div className="flex gap-6">
+                    <div className="text-right">
+                      <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">EDGE</div>
+                      <div
+                        className={`font-mono font-black text-lg ${signalData.edge_pct >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}
+                        data-testid="text-signal-edge"
+                      >
+                        {signalData.edge_pct >= 0 ? '+' : ''}{signalData.edge_pct.toFixed(1)}%
+                      </div>
+                      <div className="font-mono text-[9px] text-muted-foreground">vs market</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">KELLY</div>
+                      <div className="font-mono font-black text-lg text-foreground" data-testid="text-signal-kelly">
+                        {(signalData.kelly_fraction * 100).toFixed(1)}%
+                      </div>
+                      <div className="font-mono text-[9px] text-muted-foreground">of bankroll</div>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="font-mono text-[9px] text-muted-foreground tracking-widest">SIGNAL STRENGTH</span>
+                    <span className="font-mono text-[9px] font-bold text-foreground" data-testid="text-signal-strength">
+                      {signalData.signal_strength}<span className="text-muted-foreground font-normal">/100</span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${signalData.signal_strength >= 70 ? 'bg-green-500 dark:bg-green-400' : signalData.signal_strength >= 45 ? 'bg-foreground' : 'bg-muted-foreground/40'}`}
+                      style={{ width: `${signalData.signal_strength}%` }}
+                    />
+                  </div>
+                </div>
+                {signalData.ats_trend && (
+                  <div className="font-mono text-[9px] text-muted-foreground" data-testid="text-signal-ats">
+                    <span className="tracking-widest">ATS LAST 10 · </span>
+                    <span className="text-foreground font-bold">{signalData.ats_trend}</span>
+                    <span> ({signalData.pick_name})</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* ── PLAYER PROP SIGNALS ───────────────────────── */}
           {playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
