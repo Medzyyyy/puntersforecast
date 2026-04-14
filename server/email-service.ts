@@ -221,6 +221,72 @@ export async function sendWelcomeEmail(to: string, username: string) {
   }
 }
 
+export async function sendLineupChangeEmail(
+  to: string,
+  username: string,
+  homeTeam: string,
+  awayTeam: string,
+  matchId: string,
+  changedPlayers: { name: string; team: string; newStatus: string }[],
+  revoteUntil: Date
+) {
+  const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
+    ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+    : 'http://localhost:5000';
+  const matchUrl = `${appUrl}/match/${matchId}`;
+  const deadline = revoteUntil.toUTCString();
+
+  const playerRows = changedPlayers
+    .map(p => `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;color:#ffffff;">${p.name}</td><td style="padding:6px 12px;border-bottom:1px solid #333;color:#ffffff;">${p.team}</td><td style="padding:6px 12px;border-bottom:1px solid #333;color:#ff4444;font-weight:bold;">${p.newStatus}</td></tr>`)
+    .join('');
+
+  const transporter = createTransport();
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: `[PuntersForecast] Prediction Changed: ${homeTeam} vs ${awayTeam}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>Prediction Updated — Lineup Change</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>A significant lineup change has been detected for a match you picked on. The machine prediction has been refreshed.</p>
+              <p style="font-size:18px;font-weight:bold;color:#ffffff;">${homeTeam} vs ${awayTeam}</p>
+              <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+                <thead>
+                  <tr>
+                    <th style="padding:6px 12px;border-bottom:2px solid #ffffff;text-align:left;color:#ffffff;">Player</th>
+                    <th style="padding:6px 12px;border-bottom:2px solid #ffffff;text-align:left;color:#ffffff;">Team</th>
+                    <th style="padding:6px 12px;border-bottom:2px solid #ffffff;text-align:left;color:#ffffff;">Status</th>
+                  </tr>
+                </thead>
+                <tbody>${playerRows}</tbody>
+              </table>
+              <p>Your current pick <strong>still stands</strong> — you don't need to do anything if you're happy with it.</p>
+              <p>If you'd like to change your pick, you have until: <strong>${deadline}</strong></p>
+              <a href="${matchUrl}" class="button">REVIEW &amp; UPDATE PICK</a>
+              <div class="footer">
+                <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
+                <p>This is an automated message. Please do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log(`[EMAIL] Lineup change email sent to: ${to}`);
+  } catch (error) {
+    console.error('[EMAIL] Error sending lineup change email:', error);
+  }
+}
+
 export async function sendLoginOtpEmail(to: string, code: string, username: string) {
   const transporter = createTransport();
   try {

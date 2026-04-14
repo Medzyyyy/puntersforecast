@@ -178,6 +178,8 @@ export const matches = pgTable("matches", {
   weatherWindDir: integer("weather_wind_dir"),
   weatherConditions: varchar("weather_conditions"), // 'clear' | 'rain' | 'snow' | 'windy' | 'cold'
   isDomeGame: boolean("is_dome_game"),
+  lineupSnapshot: text("lineup_snapshot"), // JSON: { home: InjuryReport[], away: InjuryReport[], capturedAt: string }
+  pickChangeAllowedUntil: timestamp("pick_change_allowed_until"), // Non-null = re-vote window is open for this match
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_matches_home_team").on(table.homeTeamId),
@@ -533,6 +535,7 @@ export const picks = pgTable("picks", {
   usedInsightPeek: boolean("used_insight_peek").notNull().default(false),
   usedConsensusPeek: boolean("used_consensus_peek").notNull().default(false),
   usedSafetyNet: boolean("used_safety_net").notNull().default(false),
+  updatedAt: timestamp("updated_at"), // null = pick never changed; set when user re-votes during lineup-change window
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserMatch: unique().on(table.matchId, table.userId),

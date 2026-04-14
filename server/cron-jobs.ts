@@ -3,7 +3,9 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { users, messages, matches, playerImpactJobs, teams } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
-import { notifyMatchStart } from "./notifications";
+import { notifyMatchStart, notifyLineupChange } from "./notifications";
+import { getInjuriesForTeam } from "./services/espn-injuries";
+import type { InjuryReport } from "./services/espn-injuries";
 import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncNRLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { SOCCER_ESPN_SLUGS } from "./config/premium-leagues";
 import { batchGeneratePredictions } from "./prediction-engine";
@@ -1108,6 +1110,126 @@ async function refreshAFLTeamPatterns() {
   }
 }
 
+/**
+ * Checks for significant lineup changes on upcoming matches that already have picks.
+ * When a key player is newly ruled OUT/DOUBTFUL, the prediction is force-regenerated
+ * and a re-vote window is opened so pickers can update their choice.
+ *
+ * Sports covered: NBA, NFL, NHL, MLB, EPL (ESPN injury data available).
+ * AFL/NRL excluded — no ESPN injury feed for those sports.
+ */
+async function checkLineupChanges() {
+  const LINEUP_CHANGE_SPORTS = new Set(['NBA', 'NFL', 'NHL', 'MLB', 'EPL']);
+  const PREDICTION_WINDOW_HOURS = 48; // only check matches within 48h
+  const REVOTE_BUFFER_HOURS = 1; // re-vote window closes 1h before game start
+
+  try {
+    const now = Date.now();
+    const windowEnd = now + PREDICTION_WINDOW_HOURS * 60 * 60 * 1000;
+
+    const allMatches = await storage.getMatches();
+    const candidates = allMatches.filter(m => {
+      if (m.status !== 'SCHEDULED') return false;
+      if (!LINEUP_CHANGE_SPORTS.has(m.sport)) return false;
+      const gameMs = new Date(m.startTime).getTime();
+      return gameMs > now && gameMs <= windowEnd;
+    });
+
+    if (candidates.length === 0) return;
+
+    let totalChanged = 0;
+
+    for (const match of candidates) {
+      try {
+        // Only act on matches that already have picks
+        const counter = await storage.getCommunityCounter(match.id);
+        const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
+        if (totalPicks === 0) {
+          // No pickers yet — update snapshot silently so first comparison is meaningful
+          const homeTeam = await storage.getTeam(match.homeTeamId);
+          const awayTeam = await storage.getTeam(match.awayTeamId);
+          if (!homeTeam || !awayTeam) continue;
+          const [homeInj, awayInj] = await Promise.all([
+            getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.sport),
+            getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
+          ]);
+          if (homeInj.length + awayInj.length > 0) {
+            await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
+          }
+          continue;
+        }
+
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        if (!homeTeam || !awayTeam) continue;
+
+        // Fetch current injuries
+        const [homeInj, awayInj] = await Promise.all([
+          getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.sport),
+          getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
+        ]);
+
+        // Parse previous snapshot
+        let prevHome: InjuryReport[] = [];
+        let prevAway: InjuryReport[] = [];
+        if (match.lineupSnapshot) {
+          try {
+            const snap = JSON.parse(match.lineupSnapshot) as { home: InjuryReport[]; away: InjuryReport[] };
+            prevHome = snap.home ?? [];
+            prevAway = snap.away ?? [];
+          } catch { /* corrupt snapshot — treat as empty */ }
+        }
+
+        // Detect newly OUT/DOUBTFUL players not in previous snapshot
+        const prevOutNames = new Set([...prevHome, ...prevAway]
+          .filter(p => /out|doubtful/i.test(p.status))
+          .map(p => p.playerName.toLowerCase()));
+
+        const newlyOut = [...homeInj, ...awayInj].filter(p =>
+          /out|doubtful/i.test(p.status) && !prevOutNames.has(p.playerName.toLowerCase())
+        );
+
+        // Always update the snapshot so future diffs are accurate
+        await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
+
+        if (newlyOut.length === 0) continue;
+
+        // Open re-vote window: game start − REVOTE_BUFFER_HOURS
+        const gameStart = new Date(match.startTime);
+        const revoteUntil = new Date(gameStart.getTime() - REVOTE_BUFFER_HOURS * 60 * 60 * 1000);
+
+        // If re-vote window would already be in the past, skip
+        if (revoteUntil <= new Date()) continue;
+
+        // Don't re-open window if it's already set (already notified for this match)
+        if (match.pickChangeAllowedUntil) continue;
+
+        // Force-regenerate prediction to reflect new lineup
+        await storage.deletePrediction(match.id);
+        await batchGeneratePredictions([match.id]);
+
+        // Open the window
+        await storage.openPickChangeWindow(match.id, revoteUntil);
+
+        // Notify all pickers
+        const changedPlayers = newlyOut.map(p => ({ name: p.playerName, team: p.teamName ?? '', newStatus: p.status }));
+        await notifyLineupChange(match.id, changedPlayers, revoteUntil);
+
+        console.log(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: ${newlyOut.length} new absence(s) — prediction refreshed, re-vote window open until ${revoteUntil.toISOString()}`);
+        totalChanged++;
+      } catch (matchErr) {
+        console.error(`[LINEUP-CHANGE] Error processing match ${match.id}:`, matchErr);
+      }
+    }
+
+    if (totalChanged > 0) {
+      console.log(`[LINEUP-CHANGE] Processed ${candidates.length} matches — ${totalChanged} lineup change event(s) triggered`);
+    }
+  } catch (error) {
+    console.error("[LINEUP-CHANGE] Error in checkLineupChanges:", error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1122,6 +1244,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Stale prediction refresh every hour at :30 (14h window, 0-pick guard)");
+
+  cron.schedule("*/30 * * * *", checkLineupChanges, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Lineup change detection every 30 minutes");
 
   cron.schedule("0 0 * * *", dailyGoldSelection, {
     timezone: "America/New_York",

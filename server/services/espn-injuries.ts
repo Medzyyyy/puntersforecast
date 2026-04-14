@@ -186,6 +186,53 @@ export async function getESPNInjuries(homeTeam: string, awayTeam: string): Promi
 }
 
 
+// ESPN sport path mapping for multi-sport injury lookups
+const SPORT_ESPN_PATH: Record<string, string> = {
+  NBA: 'basketball/nba',
+  NFL: 'football/nfl',
+  NHL: 'hockey/nhl',
+  MLB: 'baseball/mlb',
+  EPL: 'soccer/eng.1',
+};
+
+/**
+ * Fetch injuries for a single team by abbreviation and sport.
+ * Used by the lineup-change cron to get current injuries without relying on
+ * the NBA-specific TEAM_ABBR_MAP.
+ */
+export async function getInjuriesForTeam(
+  teamAbbr: string,
+  teamName: string,
+  sport: string
+): Promise<InjuryReport[]> {
+  const sportPath = SPORT_ESPN_PATH[sport];
+  if (!sportPath || !teamAbbr) return [];
+
+  try {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/injuries?team=${teamAbbr}`;
+    const resp = await fetch(url);
+    if (!resp.ok) return [];
+
+    const data = await resp.json() as ESPNInjuryResponse;
+    const injuries: InjuryReport[] = [];
+
+    if (data.injuries && Array.isArray(data.injuries)) {
+      for (const injury of data.injuries) {
+        injuries.push({
+          playerName: injury.athlete.displayName,
+          status: injury.status,
+          description: injury.longComment || injury.shortComment || 'Injury details unavailable',
+          date: injury.date,
+          teamName,
+        });
+      }
+    }
+    return injuries;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Format injuries for AI analysis with critical players highlighted
  */

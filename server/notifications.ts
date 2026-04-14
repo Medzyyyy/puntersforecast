@@ -1,5 +1,6 @@
 import { storage } from "./storage";
 import type { InsertNotification } from "@shared/schema";
+import { sendLineupChangeEmail } from "./email-service";
 
 export async function notifyMatchStart(matchId: string) {
   try {
@@ -154,5 +155,63 @@ export async function notifyMatchEnded(matchId: string) {
     console.log(`[NOTIFICATIONS] Sent match end notifications for ${matchId} to ${userIds.length} users`);
   } catch (error) {
     console.error("[NOTIFICATIONS] Error sending match end notifications:", error);
+  }
+}
+
+export async function notifyLineupChange(
+  matchId: string,
+  changedPlayers: { name: string; team: string; newStatus: string }[],
+  revoteUntil: Date
+) {
+  try {
+    const match = await storage.getMatch(matchId);
+    if (!match) return;
+
+    const homeTeam = await storage.getTeam(match.homeTeamId);
+    const awayTeam = await storage.getTeam(match.awayTeamId);
+    const homeTeamName = homeTeam?.name ?? 'Home';
+    const awayTeamName = awayTeam?.name ?? 'Away';
+
+    const playerSummary = changedPlayers.map(p => `${p.name} (${p.newStatus})`).join(', ');
+    const deadline = revoteUntil.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' });
+
+    const matchPicks = await storage.getPicksByMatch(matchId);
+    // Only notify authenticated users (userId not null / not a guest placeholder)
+    const pickerUserIds = Array.from(new Set(matchPicks.map(p => p.userId).filter(Boolean)));
+
+    let notified = 0;
+    for (const userId of pickerUserIds) {
+      await storage.createNotification({
+        userId,
+        type: "lineup_change",
+        title: "Prediction Updated",
+        message: `${playerSummary} — ${homeTeamName} vs ${awayTeamName} prediction refreshed. Re-pick available until ${deadline}.`,
+        relatedMatchId: matchId,
+      } as InsertNotification);
+
+      // Send email if user has emailNotifications enabled
+      try {
+        const user = await storage.getUser(userId);
+        if (user?.email && user.emailNotifications && user.emailVerified) {
+          await sendLineupChangeEmail(
+            user.email,
+            user.username ?? user.firstName ?? 'Forecaster',
+            homeTeamName,
+            awayTeamName,
+            matchId,
+            changedPlayers,
+            revoteUntil
+          );
+        }
+      } catch (emailErr) {
+        console.error(`[NOTIFICATIONS] Failed to send lineup change email to user ${userId}:`, emailErr);
+      }
+
+      notified++;
+    }
+
+    console.log(`[NOTIFICATIONS] Lineup change: notified ${notified} pickers for ${homeTeamName} vs ${awayTeamName} (${changedPlayers.length} player(s) affected)`);
+  } catch (error) {
+    console.error("[NOTIFICATIONS] Error sending lineup change notifications:", error);
   }
 }

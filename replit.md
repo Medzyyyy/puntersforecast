@@ -40,6 +40,7 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **Utility Assistance System:** Provides dynamic assistance to struggling users.
 *   **NBA Prop Tips Feature:** Offers player prop tips with confidence percentages and rationale.
 *   **Free AI Analysis:** Accessible to all visitors without login or subscription.
+*   **Lineup Change Detection & Re-vote Window (Task #163):** A 30-minute cron job monitors injury feeds (ESPN) for NBA, NFL, NHL, MLB, EPL matches within 48h that already have picks. When a key player is newly ruled OUT/DOUBTFUL, the prediction is force-regenerated, a re-vote window is opened (closing 1h before game start), and all pickers receive in-app + email notifications. A banner in the Match Detail page lets users switch their pick during the open window. AFL/NRL excluded (no ESPN injury feed).
 *   **Moderator Tips System:** Manual betting tips created and tracked by moderators, with performance stats and various tip types.
 *   **Prize Claim Flow:** Winners are displayed on the Victory Log page, with manual prize collection via admin.
 *   **Community Board:** A public suggestions/feedback board with optional anonymity and moderation.

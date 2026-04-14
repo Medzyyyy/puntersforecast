@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useParams, Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { GuestBlur } from "@/components/GuestBlur";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, Crown
+  ChevronRight, BarChart2, Shield, Crown, RefreshCw
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -37,6 +39,7 @@ interface OverviewData {
     status: string;
     scoreHome: number | null;
     scoreAway: number | null;
+    pickChangeAllowedUntil: string | null;
   };
   prediction: {
     machinePick: string;
@@ -797,6 +800,8 @@ export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
   const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();
   const canSeePremium = isPremium || isAdmin || isModerator;
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [showStatcast, setShowStatcast] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [bankroll, setBankroll] = useState<string>('');
@@ -835,6 +840,18 @@ export default function MatchDetail() {
     }),
     enabled: !!matchId && canSeePremium,
     staleTime: 5 * 60 * 1000,
+  });
+
+  const revoteMutation = useMutation({
+    mutationFn: (choice: 'agree' | 'disagree') =>
+      apiRequest('PATCH', `/api/picks/${matchId}`, { choice }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/matches', matchId, 'overview'] });
+      toast({ title: "Pick updated", description: "Your pick has been changed successfully." });
+    },
+    onError: () => {
+      toast({ title: "Update failed", description: "Could not update your pick. Please try again.", variant: "destructive" });
+    },
   });
 
   if (isLoading) {
@@ -937,6 +954,52 @@ export default function MatchDetail() {
         </div>
 
         <div className="px-4 sm:px-6 py-5 space-y-3">
+
+          {/* ── RE-VOTE BANNER ───────────────────────────── */}
+          {(() => {
+            if (!isAuthenticated || !data.userPick || !match.pickChangeAllowedUntil) return null;
+            const windowClose = new Date(match.pickChangeAllowedUntil);
+            if (new Date() > windowClose) return null;
+            const currentChoice = data.userPick.choice as 'agree' | 'disagree';
+            return (
+              <div className="border-2 border-amber-500/60 bg-amber-500/5" data-testid="revote-banner">
+                <div className="px-4 py-3 border-b border-amber-500/30 flex items-center gap-2 flex-wrap">
+                  <RefreshCw className="w-3 h-3 text-amber-500" />
+                  <span className="font-mono text-[10px] tracking-[0.25em] text-amber-500 font-bold">LINEUP CHANGE DETECTED — UPDATE YOUR PICK</span>
+                  <span className="font-mono text-[9px] text-muted-foreground/60 ml-auto">
+                    Window closes {format(windowClose, 'MMM d · h:mm a')}
+                  </span>
+                </div>
+                <div className="px-4 py-3 flex items-center gap-3 flex-wrap">
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    A key player's status has changed. Your current pick: <span className="font-bold text-foreground">{currentChoice === 'agree' ? 'WITH THE AI' : 'AGAINST THE AI'}</span>
+                  </span>
+                  <div className="flex gap-2 ml-auto">
+                    <Button
+                      size="sm"
+                      variant={currentChoice === 'agree' ? 'default' : 'outline'}
+                      className="font-mono text-[9px] tracking-widest"
+                      disabled={revoteMutation.isPending || currentChoice === 'agree'}
+                      onClick={() => revoteMutation.mutate('agree')}
+                      data-testid="button-revote-agree"
+                    >
+                      WITH AI
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={currentChoice === 'disagree' ? 'default' : 'outline'}
+                      className="font-mono text-[9px] tracking-widest"
+                      disabled={revoteMutation.isPending || currentChoice === 'disagree'}
+                      onClick={() => revoteMutation.mutate('disagree')}
+                      data-testid="button-revote-disagree"
+                    >
+                      AGAINST AI
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* ── THE MACHINE'S VERDICT ─────────────────────── */}
           {prediction && (

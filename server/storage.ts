@@ -227,6 +227,9 @@ export interface IStorage {
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
   getPicksByMatch(matchId: string): Promise<Pick[]>;
+  updatePickChoice(matchId: string, userId: string, newChoice: string): Promise<Pick | undefined>;
+  updateMatchLineupSnapshot(matchId: string, snapshot: string): Promise<void>;
+  openPickChangeWindow(matchId: string, until: Date): Promise<void>;
   createPickWithTransaction(params: {
     pick: InsertPick;
     powerUpValidation: {
@@ -982,6 +985,23 @@ export class DatabaseStorage implements IStorage {
 
   async getPicksByMatch(matchId: string): Promise<Pick[]> {
     return await db.select().from(picks).where(eq(picks.matchId, matchId));
+  }
+
+  async updatePickChoice(matchId: string, userId: string, newChoice: string): Promise<Pick | undefined> {
+    const [updated] = await db
+      .update(picks)
+      .set({ choice: newChoice, updatedAt: new Date() })
+      .where(and(eq(picks.matchId, matchId), eq(picks.userId, userId)))
+      .returning();
+    return updated;
+  }
+
+  async updateMatchLineupSnapshot(matchId: string, snapshot: string): Promise<void> {
+    await db.update(matches).set({ lineupSnapshot: snapshot }).where(eq(matches.id, matchId));
+  }
+
+  async openPickChangeWindow(matchId: string, until: Date): Promise<void> {
+    await db.update(matches).set({ pickChangeAllowedUntil: until }).where(eq(matches.id, matchId));
   }
 
   async getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined> {

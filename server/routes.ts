@@ -1482,6 +1482,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Re-vote endpoint: allows users to update their pick during an open re-vote window
+  app.patch('/api/picks/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { matchId } = req.params;
+      const { choice } = req.body;
+
+      if (choice !== 'agree' && choice !== 'disagree') {
+        return res.status(400).json({ message: "Choice must be 'agree' or 'disagree'" });
+      }
+
+      const match = await storage.getMatch(matchId);
+      if (!match) {
+        return res.status(404).json({ message: "Match not found" });
+      }
+
+      // Verify a re-vote window is open
+      if (!match.pickChangeAllowedUntil) {
+        return res.status(403).json({ message: "No re-vote window is currently open for this match" });
+      }
+      if (new Date() > new Date(match.pickChangeAllowedUntil)) {
+        return res.status(403).json({ message: "The re-vote window has closed for this match" });
+      }
+
+      // Verify user has an existing pick
+      const existingPick = await storage.getUserPickForMatch(userId, matchId);
+      if (!existingPick) {
+        return res.status(404).json({ message: "You do not have an existing pick for this match" });
+      }
+
+      // Update the pick choice
+      const updatedPick = await storage.updatePickChoice(matchId, userId, choice);
+      res.json(updatedPick);
+    } catch (error) {
+      console.error("Error updating pick:", error);
+      res.status(500).json({ message: "Failed to update pick" });
+    }
+  });
+
   app.get('/api/community/:matchId', async (req: any, res) => {
     try {
       const userId = req.session?.userId;
@@ -6783,6 +6822,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           status: match.status,
           scoreHome: match.scoreHome ?? null,
           scoreAway: match.scoreAway ?? null,
+          pickChangeAllowedUntil: match.pickChangeAllowedUntil ?? null,
         },
         prediction: prediction ? {
           machinePick: prediction.machinePick,
