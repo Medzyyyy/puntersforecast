@@ -686,11 +686,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const activeLeaguesUser = activeLeaguesUserId ? await storage.getUser(activeLeaguesUserId) : null;
       const activeLeaguesCanPremium = canAccessPremiumLeagues(activeLeaguesUser);
 
-      // 36-hour window (matches the hero card window in getActiveMatchesForHero),
-      // only matches that have a machine pick — so badge counts reflect visible cards
+      // Per-sport display windows — must match getActiveMatchesForHero exactly
+      // so badge counts only reflect matches that will actually appear as cards
+      const AL_DISPLAY_HOURS: Record<string, number> = {
+        NFL: 48,
+        NRL: 48,
+        AFL: 48,
+      };
+      const AL_DEFAULT_HOURS = 12; // NBA, MLB, EPL, NHL
+
       const { isNotNull: isNotNullAL } = await import('drizzle-orm');
       const now = new Date();
-      const windowEnd = new Date(now.getTime() + 36 * 60 * 60 * 1000);
+      const nowMs = now.getTime();
+      // Outer bound is the largest window (48h); per-sport filtering happens in JS below
+      const windowEnd = new Date(nowMs + 48 * 60 * 60 * 1000);
       const { getTableColumns } = await import('drizzle-orm');
       const allActive = await db
         .select(getTableColumns(matches))
@@ -709,7 +718,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const visible = (activeLeaguesCanPremium
         ? allActive
         : allActive.filter(m => !isPremiumLeague(m.league))
-      ).filter(m => ALLOWED_LEAGUES.has(m.league));
+      ).filter(m => {
+        if (!ALLOWED_LEAGUES.has(m.league)) return false;
+        const windowHours = AL_DISPLAY_HOURS[m.league] ?? AL_DEFAULT_HOURS;
+        const startMs = new Date(m.startTime).getTime();
+        return startMs - nowMs <= windowHours * 60 * 60 * 1000;
+      });
 
       // Build per-league counts so the frontend can show match count badges
       const countMap: Record<string, number> = {};
