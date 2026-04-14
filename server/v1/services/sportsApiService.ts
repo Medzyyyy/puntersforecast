@@ -1376,6 +1376,8 @@ export interface TradingSignal {
   raw_home_prob: number;
   raw_away_prob: number;
   raw_draw_prob: number | null;
+  home_moneyline: number | null;
+  away_moneyline: number | null;
   // Soccer (EPL) only — PPDA pressing mismatch context
   ppda_mismatch_context?: {
     home_ppda: number | null;
@@ -1675,6 +1677,8 @@ export async function getTradingSignals(
       raw_home_prob: prob.home_team_prob,
       raw_away_prob: prob.away_team_prob,
       raw_draw_prob: prob.draw_prob ?? null,
+      home_moneyline: matchOdds?.homeMoneyline ?? null,
+      away_moneyline: matchOdds?.awayMoneyline ?? null,
       ppda_mismatch_context: ppdaMismatchContext,
       transfer_context: transferCtx,
     });

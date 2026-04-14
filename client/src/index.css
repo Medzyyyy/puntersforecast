@@ -376,3 +376,22 @@
     inset: -1px;
   }
 }
+
+/* ── Premium View — gold theme for premium/admin/mod users on deep dive ── */
+@keyframes premium-glow {
+  0%, 100% { box-shadow: 0 0 0px 0px rgba(212, 175, 55, 0.00); }
+  50%       { box-shadow: 0 0 48px 10px rgba(212, 175, 55, 0.09); }
+}
+
+.premium-view {
+  --team-home: 43 88% 56%;
+  --team-away: 0 0% 88%;
+  --border: 43 18% 24%;
+  animation: premium-glow 5s ease-in-out infinite;
+}
+
+:root:not(.dark) .premium-view {
+  --team-home: 43 88% 38%;
+  --team-away: 0 0% 18%;
+  --border: 43 20% 68%;
+}
