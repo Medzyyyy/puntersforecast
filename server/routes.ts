@@ -6899,9 +6899,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sport = getSportById(match.league);
       if (!sport) return res.json(null);
 
+      const [homeTeam, awayTeam] = await Promise.all([
+        storage.getTeam(match.homeTeamId),
+        storage.getTeam(match.awayTeamId),
+      ]);
+      const homeTeamName = homeTeam?.name ?? '';
+      const awayTeamName = awayTeam?.name ?? '';
+
       const signalsResult = await getTradingSignals(sport);
       const signals = Array.isArray(signalsResult) ? signalsResult : signalsResult.data;
-      const signal = signals.find(s => s.signal_id === matchId);
+
+      // Primary: exact matchId lookup (signal_id is always set to the DB match ID)
+      let signal = signals.find(s => s.signal_id === matchId);
+
+      // Fallback: fuzzy team-name matching (handles cases where signal was generated
+      // before the match was in the DB, or IDs diverged)
+      if (!signal && homeTeamName && awayTeamName) {
+        const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const hNorm = norm(homeTeamName);
+        const aNorm = norm(awayTeamName);
+        signal = signals.find(s => {
+          const sh = norm(s.home_team);
+          const sa = norm(s.away_team);
+          return (sh.includes(hNorm) || hNorm.includes(sh)) &&
+                 (sa.includes(aNorm) || aNorm.includes(sa));
+        });
+      }
+
       if (!signal) return res.json(null);
 
       return res.json({

@@ -1491,13 +1491,15 @@ export default function MatchDetail() {
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">PICK</div>
-                    <div
-                      className={`font-mono font-black text-lg ${signalData.pick === 'HOME' ? 'text-team-home' : signalData.pick === 'AWAY' ? 'text-team-away' : 'text-foreground'}`}
-                      data-testid="text-signal-pick"
-                    >
-                      {signalData.pick_name}
+                    <div className="flex items-baseline gap-2" data-testid="text-signal-pick">
+                      <span className="font-mono text-[9px] font-bold border border-border px-1.5 py-0.5 text-muted-foreground tracking-widest">
+                        {signalData.pick}
+                      </span>
+                      <span className={`font-mono font-black text-lg ${signalData.pick === 'HOME' ? 'text-team-home' : signalData.pick === 'AWAY' ? 'text-team-away' : 'text-foreground'}`}>
+                        {signalData.pick_name}
+                      </span>
                     </div>
-                    <div className="font-mono text-[9px] text-muted-foreground">
+                    <div className="font-mono text-[9px] text-muted-foreground mt-0.5">
                       {(signalData.model_probability * 100).toFixed(1)}% prob · {signalData.fair_odds_decimal.toFixed(2)} fair odds
                     </div>
                   </div>
