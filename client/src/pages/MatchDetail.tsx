@@ -1522,6 +1522,29 @@ export default function MatchDetail() {
                       </div>
                     )}
 
+                    {/* Fair value odds */}
+                    {prediction.analyticsWinProb != null && (
+                      <div>
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1.5">FAIR VALUE ODDS</div>
+                        <div className="flex items-center gap-4 flex-wrap">
+                          <span>
+                            <span className="font-mono text-[9px] text-team-home">{match.homeTeam.split(' ').pop()}</span>
+                            <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-home-fair-odds">
+                              {(1 / Math.max(0.01, prediction.analyticsWinProb)).toFixed(2)}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[9px] text-muted-foreground">/</span>
+                          <span>
+                            <span className="font-mono text-[9px] text-team-away">{match.awayTeam.split(' ').pop()}</span>
+                            <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-away-fair-odds">
+                              {(1 / Math.max(0.01, 1 - prediction.analyticsWinProb)).toFixed(2)}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[9px] text-muted-foreground/50 ml-auto">decimal · model-implied</span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Model confidence */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
