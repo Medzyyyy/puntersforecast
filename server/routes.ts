@@ -6953,6 +6953,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fair_odds_decimal: signal.fair_odds_decimal,
         raw_home_prob: signal.raw_home_prob,
         raw_away_prob: signal.raw_away_prob,
+        home_moneyline: signal.home_moneyline ?? null,
+        away_moneyline: signal.away_moneyline ?? null,
       });
     } catch (err) {
       console.error('[SIGNAL]', err);
