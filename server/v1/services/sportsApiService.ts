@@ -329,6 +329,7 @@ async function probabilitiesViaConfidence(
       matchId: predictions.matchId,
       machinePick: predictions.machinePick,
       confidencePct: predictions.confidencePct,
+      analyticsWinProb: predictions.analyticsWinProb,
       analysisAt: predictions.analysisAt,
     })
     .from(predictions)
@@ -348,18 +349,26 @@ async function probabilitiesViaConfidence(
     const game = gameMap.get(matchId);
     if (!pred || !game || pred.machinePick == null || pred.confidencePct == null) continue;
 
-    const conf = pred.confidencePct / 100;
     let homeProb: number;
     let awayProb: number;
 
-    if (pred.machinePick === 'HOME') {
-      homeProb = round3(conf);
-      awayProb = round3(1 - conf);
-    } else if (pred.machinePick === 'AWAY') {
-      awayProb = round3(conf);
-      homeProb = round3(1 - conf);
+    if (pred.analyticsWinProb != null) {
+      // Use the per-match analytics probability (home team win %) — much more
+      // accurate than the low-resolution confidence_pct buckets (38/43/50/53…)
+      homeProb = round3(pred.analyticsWinProb);
+      awayProb = round3(1 - pred.analyticsWinProb);
     } else {
-      continue;
+      // Fallback: treat confidence_pct as the probability for the picked direction
+      const conf = pred.confidencePct / 100;
+      if (pred.machinePick === 'HOME') {
+        homeProb = round3(conf);
+        awayProb = round3(1 - conf);
+      } else if (pred.machinePick === 'AWAY') {
+        awayProb = round3(conf);
+        homeProb = round3(1 - conf);
+      } else {
+        continue;
+      }
     }
 
     const entry: ProbabilityResult = {
