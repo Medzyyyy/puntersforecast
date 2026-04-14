@@ -799,6 +799,7 @@ export default function MatchDetail() {
   const canSeePremium = isPremium || isAdmin || isModerator;
   const [showStatcast, setShowStatcast] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [bankroll, setBankroll] = useState<string>('');
   // Guests always see content expanded (blurred) so they understand what they're unlocking
   const effectiveShowAnalysis = !isAuthenticated ? true : showAnalysis;
 
@@ -1391,9 +1392,15 @@ export default function MatchDetail() {
                         </div>
                         <div className="text-right">
                           <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">KELLY</div>
-                          <div className="font-mono font-black text-lg text-foreground" data-testid="text-signal-kelly">
-                            {(signalData.kelly_fraction * 100).toFixed(1)}%
-                          </div>
+                          {signalData.kelly_fraction <= 0 ? (
+                            <div className="font-mono font-black text-lg text-red-500 dark:text-red-400" data-testid="text-signal-kelly">
+                              NO BET
+                            </div>
+                          ) : (
+                            <div className="font-mono font-black text-lg text-foreground" data-testid="text-signal-kelly">
+                              {(signalData.kelly_fraction * 100).toFixed(1)}%
+                            </div>
+                          )}
                           <div className="font-mono text-[9px] text-muted-foreground">of bankroll</div>
                         </div>
                       </div>
@@ -1440,6 +1447,36 @@ export default function MatchDetail() {
                         <span className="tracking-widest">ATS LAST 10 · </span>
                         <span className="text-foreground font-bold">{signalData.ats_trend}</span>
                         <span> ({signalData.pick_name})</span>
+                      </div>
+                    )}
+
+                    {/* Bankroll Calculator — only shown when there's a positive Kelly */}
+                    {signalData.kelly_fraction > 0 && (
+                      <div className="pt-1">
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1.5">BANKROLL CALCULATOR</div>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <div className="flex items-center border border-border">
+                            <span className="font-mono text-[10px] text-muted-foreground px-2 py-1.5 border-r border-border select-none">$</span>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="your bankroll"
+                              value={bankroll}
+                              onChange={e => setBankroll(e.target.value)}
+                              className="font-mono text-[11px] bg-transparent text-foreground px-2 py-1.5 w-32 outline-none placeholder:text-muted-foreground/40"
+                              data-testid="input-bankroll"
+                            />
+                          </div>
+                          {bankroll !== '' && parseFloat(bankroll) > 0 && (
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-[9px] text-muted-foreground">→</span>
+                              <span className="font-mono text-sm font-black text-yellow-500 dark:text-yellow-400" data-testid="text-stake">
+                                ${(parseFloat(bankroll) * signalData.kelly_fraction).toFixed(2)}
+                              </span>
+                              <span className="font-mono text-[9px] text-muted-foreground">recommended stake</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
