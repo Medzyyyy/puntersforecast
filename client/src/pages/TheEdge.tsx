@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 import { Gem, TrendingUp, TrendingDown, Clock, RefreshCw, ChevronRight } from "lucide-react";
 import { formatDistanceToNow, parseISO } from "date-fns";
+import heroBg from "@assets/images_1776167078160.jpeg";
 
 const GOLD = "#C9A84C";
 const GOLD_DIM = "rgba(201, 168, 76, 0.18)";
@@ -295,47 +296,72 @@ export default function TheEdge() {
       className="min-h-screen"
       style={{ background: "#0a0a0a" }}
     >
-      {/* Header */}
+      {/* Hero banner */}
       <div
-        className="sticky top-0 z-50 px-5 pt-6 pb-4"
+        className="relative w-full overflow-hidden"
+        style={{ minHeight: "220px" }}
+      >
+        <img
+          src={heroBg}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+          style={{ filter: "brightness(0.75)" }}
+        />
+        {/* Dark wash — bottom-heavy so text below stays legible */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0.65) 60%, rgba(10,10,10,1) 100%)",
+          }}
+        />
+        {/* Hero content */}
+        <div className="relative z-10 flex flex-col justify-end h-full px-5 pt-12 pb-6">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <div className="flex items-center gap-2.5 mb-1.5">
+                <Gem className="h-5 w-5" style={{ color: GOLD }} />
+                <h1
+                  className="font-mono font-black text-3xl tracking-[0.18em] text-white drop-shadow"
+                  data-testid="heading-the-edge"
+                >
+                  THE EDGE
+                </h1>
+              </div>
+              <div className="font-mono text-[10px] tracking-[0.35em]" style={{ color: GOLD }}>
+                PREMIUM INTELLIGENCE
+                {signals.length > 0 && (
+                  <span className="ml-3" style={{ color: "rgba(201,168,76,0.55)" }}>
+                    · {signals.length} ACTIVE SIGNAL{signals.length !== 1 ? "S" : ""}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              onClick={() => refetch()}
+              className="flex items-center gap-1.5 font-mono text-[10px] tracking-widest mt-1"
+              style={{ color: GOLD }}
+              data-testid="button-refresh-signals"
+            >
+              <RefreshCw className="h-3 w-3" />
+              {lastUpdated ? `UPDATED ${lastUpdated.toUpperCase()}` : "REFRESH"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Sticky league filter bar */}
+      <div
+        className="sticky top-0 z-50 px-5 py-3"
         style={{
           background: "#0a0a0a",
           borderBottom: `1px solid ${GOLD_BORDER}`,
         }}
       >
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <div className="flex items-center gap-2.5 mb-1">
-              <Gem className="h-5 w-5" style={{ color: GOLD }} />
-              <h1
-                className="font-mono font-black text-2xl tracking-[0.15em] text-white"
-                data-testid="heading-the-edge"
-              >
-                THE EDGE
-              </h1>
-            </div>
-            <div className="font-mono text-[10px] tracking-[0.3em]" style={{ color: GOLD }}>
-              PREMIUM INTELLIGENCE
-              {signals.length > 0 && (
-                <span className="text-zinc-600 ml-3">· {signals.length} ACTIVE SIGNAL{signals.length !== 1 ? "S" : ""}</span>
-              )}
-            </div>
-          </div>
-
-          <button
-            onClick={() => refetch()}
-            className="flex items-center gap-1.5 font-mono text-[10px] tracking-widest mt-1"
-            style={{ color: GOLD }}
-            data-testid="button-refresh-signals"
-          >
-            <RefreshCw className="h-3 w-3" />
-            {lastUpdated ? `UPDATED ${lastUpdated.toUpperCase()}` : "REFRESH"}
-          </button>
-        </div>
-
-        {/* League filter tabs */}
-        {signals.length > 0 && (
-          <div className="flex gap-2 mt-4 overflow-x-auto pb-1 no-scrollbar flex-wrap">
+        {signals.length > 0 ? (
+          <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar flex-wrap">
             {leagues.map(league => (
               <button
                 key={league}
@@ -351,6 +377,11 @@ export default function TheEdge() {
                 {league}
               </button>
             ))}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2" style={{ color: GOLD }}>
+            <Gem className="h-3.5 w-3.5" />
+            <span className="font-mono text-[10px] tracking-[0.3em]">THE EDGE · PREMIUM INTELLIGENCE</span>
           </div>
         )}
       </div>
