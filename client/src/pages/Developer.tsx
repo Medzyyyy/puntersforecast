@@ -1038,9 +1038,14 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
         ))}
       </div>
 
-      <p className="text-xs text-muted-foreground mt-4">
-        Billed monthly · cancel anytime · all tiers include all 7 sports
-      </p>
+      <div className="mt-4 space-y-1">
+        <p className="text-xs text-muted-foreground">
+          Billed monthly · cancel anytime · all tiers include all 7 sports
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Historical data only — no live score streaming · No player photos · No odds data
+        </p>
+      </div>
     </section>
   );
 }
@@ -1213,6 +1218,9 @@ export default function Developer() {
               </p>
             </div>
           </div>
+          <p className="text-xs text-muted-foreground mt-4 font-mono">
+            All JSON responses use <span className="text-foreground">snake_case</span> field names (e.g. <span className="text-foreground">player_name</span>, <span className="text-foreground">match_id</span>, <span className="text-foreground">analytics_win_prob</span>). All timestamps are ISO 8601 UTC.
+          </p>
         </section>
 
         {/* Signals API Endpoints */}
@@ -1479,9 +1487,9 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/track-record"
-              description="Full paginated prediction history across all sports. Graded predictions show WIN or LOSS with is_machine_correct=true/false. Ungraded upcoming games show PENDING with is_machine_correct=null. Includes analytics_win_prob and model_version. Requires Pro tier key."
+              description="PuntersForecast IP — not available anywhere else. Full paginated prediction history across all sports. Graded predictions show WIN or LOSS with is_machine_correct=true/false. Ungraded upcoming games show PENDING with is_machine_correct=null. Includes analytics_win_prob and model_version. Requires Pro tier key."
               tier="PRO ONLY"
-              note="No sport prefix. Cross-sport endpoint. Filter by ?league=NBA."
+              note="Exclusive data — this graded machine-pick dataset is not available from any other provider. No sport prefix. Cross-sport endpoint. Filter by ?league=NBA."
               params={[
                 { name: "limit", type: "integer", description: "1–200, default 50" },
                 { name: "offset", type: "integer", description: "Pagination offset, default 0" },
