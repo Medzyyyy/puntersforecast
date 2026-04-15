@@ -7028,18 +7028,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (!signal) return res.json(null);
 
-      // Resolve when odds were last fetched — prefer persisted DB record (accurate per-matchup),
-      // fall back to prediction.analysisAt if DB has no entry within the 2-hour window.
+      // Resolve odds freshness timestamp — per-prediction audit trail is primary, DB lookup secondary.
+      // prediction.oddsLoggedAt is the timestamp recorded at generation time and gives exact audit fidelity.
       let oddsFetchedAt: number | null = null;
-      const dbOddsEntry = await storage.getLatestOddsLog(homeTeamName, awayTeamName);
-      if (dbOddsEntry) {
-        oddsFetchedAt = dbOddsEntry.fetchedAt.getTime();
+      const predForSignal = await storage.getPredictionByMatchId(matchId);
+      if (predForSignal?.oddsLoggedAt) {
+        // Primary: stored at prediction generation time — most accurate for audit
+        oddsFetchedAt = new Date(predForSignal.oddsLoggedAt).getTime();
       } else {
-        // Fallback: use prediction analysisAt as a proxy for when odds data was incorporated
-        const predForSignal = await storage.getPredictionByMatchId(matchId);
-        if (predForSignal?.oddsLoggedAt) {
-          oddsFetchedAt = new Date(predForSignal.oddsLoggedAt).getTime();
+        // Secondary: fresh DB odds_log lookup (live view), narrowed by league + matchId
+        const dbOddsEntry = await storage.getLatestOddsLog(homeTeamName, awayTeamName, { league: match.league, matchId });
+        if (dbOddsEntry) {
+          oddsFetchedAt = dbOddsEntry.fetchedAt.getTime();
         } else if (predForSignal?.analysisAt) {
+          // Tertiary: prediction generation time as proxy
           oddsFetchedAt = new Date(predForSignal.analysisAt).getTime();
         }
       }

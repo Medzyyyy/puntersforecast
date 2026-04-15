@@ -504,7 +504,7 @@ export interface IStorage {
   revokeApiKeyRecord(key: string): Promise<void>;
 
   // Odds Log
-  getLatestOddsLog(homeTeam: string, awayTeam: string): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null>;
+  getLatestOddsLog(homeTeam: string, awayTeam: string, opts?: { league?: string; matchId?: string }): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null>;
   resolveOddsLogMatchId(homeTeam: string, awayTeam: string, matchId: string): Promise<void>;
 }
 
@@ -4690,16 +4690,35 @@ export class DatabaseStorage implements IStorage {
       .where(eq(apiKeys.key, key));
   }
 
-  async getLatestOddsLog(homeTeam: string, awayTeam: string): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null> {
+  async getLatestOddsLog(homeTeam: string, awayTeam: string, opts?: { league?: string; matchId?: string }): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null> {
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
     const hNorm = norm(homeTeam);
     const aNorm = norm(awayTeam);
     // Only consider entries fetched within the last 2 hours to avoid stale data
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+
+    // Fast path: if match_id was backfilled, use it directly for exact lookup
+    if (opts?.matchId) {
+      const byMatchId = await db
+        .select({ fetchedAt: oddsLog.fetchedAt, homeMoneyline: oddsLog.homeMoneyline, awayMoneyline: oddsLog.awayMoneyline })
+        .from(oddsLog)
+        .where(and(eq(oddsLog.matchId, opts.matchId), gte(oddsLog.fetchedAt, twoHoursAgo)))
+        .orderBy(desc(oddsLog.fetchedAt))
+        .limit(1);
+      if (byMatchId.length > 0) {
+        return { fetchedAt: byMatchId[0].fetchedAt, homeMoneyline: byMatchId[0].homeMoneyline, awayMoneyline: byMatchId[0].awayMoneyline };
+      }
+    }
+
+    // Fuzzy fallback: filter by league if provided to narrow the candidate set
+    const whereClause = opts?.league
+      ? and(gte(oddsLog.fetchedAt, twoHoursAgo), eq(oddsLog.league, opts.league))
+      : gte(oddsLog.fetchedAt, twoHoursAgo);
+
     const rows = await db
       .select({ fetchedAt: oddsLog.fetchedAt, homeMoneyline: oddsLog.homeMoneyline, awayMoneyline: oddsLog.awayMoneyline, homeTeam: oddsLog.homeTeam, awayTeam: oddsLog.awayTeam })
       .from(oddsLog)
-      .where(gte(oddsLog.fetchedAt, twoHoursAgo))
+      .where(whereClause)
       .orderBy(desc(oddsLog.fetchedAt))
       .limit(100);
     const matched = rows.find(r =>
