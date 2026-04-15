@@ -1244,13 +1244,30 @@ async function checkLineupChanges() {
         if (match.pickChangeAllowedUntil) continue;
 
         // Force-regenerate prediction to reflect new lineup.
-        // batchGeneratePredictions resets communityCounter to 0 on generation,
-        // so we save the current counts and restore them after to preserve existing votes.
+        // Strategy: backup current prediction + counters, delete, generate, verify success.
+        // If generation fails (batchGeneratePredictions swallows errors internally),
+        // we restore the old prediction so the match is never left predictionless.
+        // Only open the re-vote window and notify users when refresh is confirmed successful.
+        const oldPrediction = await storage.getPredictionByMatchId(match.id);
         const savedAgree = counter?.agreeCount ?? 0;
         const savedDisagree = counter?.disagreeCount ?? 0;
+
         await storage.deletePrediction(match.id);
         await batchGeneratePredictions([match.id]);
-        // Restore community vote counts
+
+        const refreshedPrediction = await storage.getPredictionByMatchId(match.id);
+        if (!refreshedPrediction) {
+          // Generation failed — restore old prediction and skip notification/window
+          if (oldPrediction) {
+            try {
+              await storage.createPrediction(oldPrediction);
+            } catch { /* ignore restore conflict; prediction may have been recreated concurrently */ }
+          }
+          console.error(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: prediction regeneration failed — re-vote window NOT opened`);
+          continue;
+        }
+
+        // Restore community vote counts (batchGeneratePredictions resets them to 0)
         if (savedAgree > 0 || savedDisagree > 0) {
           await storage.updateCommunityCounter(match.id, {
             agreeCount: savedAgree,
