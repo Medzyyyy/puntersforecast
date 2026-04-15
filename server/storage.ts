@@ -146,6 +146,8 @@ import {
   type InsertAdminActionLog,
   contentReports,
   type ContentReport,
+  playerImpact,
+  type PlayerImpact,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
@@ -230,6 +232,7 @@ export interface IStorage {
   updatePickChoice(matchId: string, userId: string, newChoice: string): Promise<Pick | undefined>;
   updateMatchLineupSnapshot(matchId: string, snapshot: string): Promise<void>;
   openPickChangeWindow(matchId: string, until: Date): Promise<void>;
+  getPlayerImpactRecord(teamId: string, playerName: string): Promise<PlayerImpact | undefined>;
   createPickWithTransaction(params: {
     pick: InsertPick;
     powerUpValidation: {
@@ -1002,6 +1005,13 @@ export class DatabaseStorage implements IStorage {
 
   async openPickChangeWindow(matchId: string, until: Date): Promise<void> {
     await db.update(matches).set({ pickChangeAllowedUntil: until }).where(eq(matches.id, matchId));
+  }
+
+  async getPlayerImpactRecord(teamId: string, playerName: string): Promise<PlayerImpact | undefined> {
+    const [record] = await db.select().from(playerImpact)
+      .where(and(eq(playerImpact.teamId, teamId), eq(playerImpact.playerName, playerName)))
+      .limit(1);
+    return record;
   }
 
   async getCommunityCounter(matchId: string): Promise<CommunityCounter | undefined> {

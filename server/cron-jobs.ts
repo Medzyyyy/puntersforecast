@@ -1151,12 +1151,11 @@ async function checkLineupChanges() {
           getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
         ]);
 
-        // No prior snapshot — capture baseline silently and skip triggering this cycle.
-        // This prevents false-positive notifications on the very first scan of a match.
+        // No prior snapshot — capture baseline silently (including empty) and skip this cycle.
+        // Always writing (even when injury list is empty) ensures the first real OUT/DOUBTFUL
+        // event on the next cycle is detected as a change and not another silent baseline capture.
         if (!match.lineupSnapshot) {
-          if (homeInj.length + awayInj.length > 0) {
-            await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
-          }
+          await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
           continue;
         }
 
@@ -1184,26 +1183,55 @@ async function checkLineupChanges() {
           /out|doubtful/i.test(p.status) && !prevOutNames.has(p.playerName.toLowerCase())
         );
 
-        // Significance gating (rotation-starter threshold):
-        // - Any confirmed "Out" = definitive rotation absence → always significant
-        // - 2+ newly Out/Doubtful total = multiple rotation risks → significant
-        // - Only 1 newly Doubtful alone = bench-level uncertainty → log, do not trigger
-        const newlyDefinitelyOut = allNewlyAbsent.filter(p => /\bout\b/i.test(p.status));
-        const isSignificant = newlyDefinitelyOut.length > 0 || allNewlyAbsent.length >= 2;
-
         // Always update the snapshot so future diffs are accurate
         await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
 
         if (allNewlyAbsent.length === 0) continue;
 
-        if (!isSignificant) {
-          // Bench-level change: log without opening re-vote or sending notifications
-          console.log(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: ${allNewlyAbsent.length} newly doubtful (bench-level — no trigger): ${allNewlyAbsent.map(p => p.playerName).join(', ')}`);
+        // Significance gating using player_impact data (rotation-starter threshold).
+        // A player is significant if: projectedMinutes >= 15, rating >= 6, or impactNetPer100 > 2.
+        // When no player_impact record exists for a newly-Out player (unknown player),
+        // we treat them as significant to avoid missing real changes.
+        // Only 1 newly Doubtful player with no impact record is the sole case logged without trigger.
+        const withTeam = allNewlyAbsent.map(p => ({
+          injury: p,
+          team: homeInj.some(h => h.playerName === p.playerName) ? homeTeam : awayTeam,
+        }));
+
+        const significanceResults = await Promise.all(withTeam.map(async ({ injury, team }) => {
+          const record = await storage.getPlayerImpactRecord(team.id, injury.playerName);
+          if (!record) {
+            // Unknown player: treat confirmed Out as significant; Doubtful alone as inconclusive
+            return /\bout\b/i.test(injury.status) ? 'significant' : 'unknown';
+          }
+          const minutes = record.projectedMinutes ?? record.avgMinutesL5 ?? 0;
+          const isRotationStarter = minutes >= 15
+            || (record.rating ?? 0) >= 6.0
+            || (record.impactNetPer100 ?? 0) > 2.0;
+          return isRotationStarter ? 'significant' : 'bench';
+        }));
+
+        const significantPlayers = allNewlyAbsent.filter((_, i) => significanceResults[i] !== 'bench');
+        const benchPlayers = allNewlyAbsent.filter((_, i) => significanceResults[i] === 'bench');
+
+        // A change is trigger-worthy if at least one rotation-starter is newly absent,
+        // OR two+ inconclusive (unknown) players together suggest rotation-level impact
+        const significantCount = significanceResults.filter(r => r === 'significant').length;
+        const unknownCount = significanceResults.filter(r => r === 'unknown').length;
+        const triggerWorthy = significantCount > 0 || unknownCount >= 2;
+
+        if (benchPlayers.length > 0) {
+          console.log(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: ${benchPlayers.length} bench-level absence(s) — no trigger: ${benchPlayers.map(p => p.playerName).join(', ')}`);
+        }
+
+        if (!triggerWorthy) {
+          if (significantPlayers.length > 0) {
+            console.log(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: ${significantPlayers.length} inconclusive absence(s) — awaiting confirmation: ${significantPlayers.map(p => p.playerName).join(', ')}`);
+          }
           continue;
         }
 
-        // Use the full set of newly absent players for the notification message
-        const newlyOut = allNewlyAbsent;
+        const newlyOut = significantPlayers;
 
         // Open re-vote window: game start − REVOTE_BUFFER_HOURS
         const gameStart = new Date(match.startTime);
@@ -1215,9 +1243,20 @@ async function checkLineupChanges() {
         // Don't re-open window if it's already set (already notified for this match)
         if (match.pickChangeAllowedUntil) continue;
 
-        // Force-regenerate prediction to reflect new lineup
+        // Force-regenerate prediction to reflect new lineup.
+        // batchGeneratePredictions resets communityCounter to 0 on generation,
+        // so we save the current counts and restore them after to preserve existing votes.
+        const savedAgree = counter?.agreeCount ?? 0;
+        const savedDisagree = counter?.disagreeCount ?? 0;
         await storage.deletePrediction(match.id);
         await batchGeneratePredictions([match.id]);
+        // Restore community vote counts
+        if (savedAgree > 0 || savedDisagree > 0) {
+          await storage.updateCommunityCounter(match.id, {
+            agreeCount: savedAgree,
+            disagreeCount: savedDisagree,
+          });
+        }
 
         // Open the window
         await storage.openPickChangeWindow(match.id, revoteUntil);
