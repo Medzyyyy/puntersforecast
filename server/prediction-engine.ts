@@ -3612,6 +3612,20 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
   const contentHash = `groq-${Date.now()}-${match.id}`;
   const generatedAt = new Date();
 
+  // Resolve true odds snapshot time from the persisted odds_log table.
+  // Fire-and-forget match ID back-fill so future queries can filter by matchId.
+  let oddsLoggedAt: Date | undefined;
+  if (hasOdds) {
+    try {
+      const latestLog = await storage.getLatestOddsLog(homeTeam.name, awayTeam.name);
+      oddsLoggedAt = latestLog?.fetchedAt ?? generatedAt;
+      // Backfill match_id on those rows so audit trail is complete
+      storage.resolveOddsLogMatchId(homeTeam.name, awayTeam.name, match.id).catch(() => {});
+    } catch {
+      oddsLoggedAt = generatedAt;
+    }
+  }
+
   return {
     matchId: match.id,
     machinePick: result.machinePick,
@@ -3625,8 +3639,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     sources: result.sources,
     contentHash,
     leagueInjuries: result.leagueInjuries || [],
-    // Record when market odds data was available at prediction generation time
-    oddsLoggedAt: hasOdds ? generatedAt : undefined,
+    oddsLoggedAt,
   };
 }
 

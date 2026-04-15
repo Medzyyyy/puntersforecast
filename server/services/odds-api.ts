@@ -447,6 +447,9 @@ export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<Moneyl
     const games = await resp.json() as OddsData[];
     const map = new Map<string, import('./espn-odds').MatchMoneyline>();
 
+    // Enriched entries capturing draw odds where present (e.g. NRL rarely; stored for completeness)
+    const enriched: Array<{ homeTeam: string; awayTeam: string; homeML: number; awayML: number; drawML: number | null; bookmaker: string }> = [];
+
     for (const game of games) {
       if (!game.bookmakers?.length) continue;
       const h2h = game.bookmakers[0].markets.find(m => m.key === 'h2h');
@@ -456,10 +459,21 @@ export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<Moneyl
       const awayOut = h2h.outcomes.find(o => o.name === game.away_team);
       if (!homeOut || !awayOut) continue;
 
+      const drawOut = h2h.outcomes.find(o => o.name === 'Draw');
+
       map.set(makeTeamPairKey(game.home_team, game.away_team), {
         homeMoneyline: homeOut.price,
         awayMoneyline: awayOut.price,
         provider: game.bookmakers[0].title,
+      });
+
+      enriched.push({
+        homeTeam: game.home_team,
+        awayTeam: game.away_team,
+        homeML: homeOut.price,
+        awayML: awayOut.price,
+        drawML: drawOut?.price ?? null,
+        bookmaker: game.bookmakers[0].title,
       });
     }
 
@@ -467,29 +481,23 @@ export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<Moneyl
     console.log(`[ODDS-API] Cached ${map.size} moneylines for ${sportKey}`);
 
     // Fire-and-forget: log each moneyline to odds_log for transparency + auditing
-    if (map.size > 0) {
+    if (enriched.length > 0) {
       const league = sportKey === 'aussie_rules_afl' ? 'AFL' : 'NRL';
       const { db: _db } = await import('../db');
       const { oddsLog: _oddsLog } = await import('@shared/schema');
-      const rows = Array.from(map.entries()).map(([key, ml]) => {
-        const [h, a] = key.split('|||');
-        const homeImplied = ml.homeMoneyline > 0
-          ? (100 / (ml.homeMoneyline + 100)) * 100
-          : (Math.abs(ml.homeMoneyline) / (Math.abs(ml.homeMoneyline) + 100)) * 100;
-        const awayImplied = ml.awayMoneyline > 0
-          ? (100 / (ml.awayMoneyline + 100)) * 100
-          : (Math.abs(ml.awayMoneyline) / (Math.abs(ml.awayMoneyline) + 100)) * 100;
-        return {
-          league,
-          homeTeam: h,
-          awayTeam: a,
-          homeMoneyline: ml.homeMoneyline,
-          awayMoneyline: ml.awayMoneyline,
-          homeImpliedPct: parseFloat(homeImplied.toFixed(2)),
-          awayImpliedPct: parseFloat(awayImplied.toFixed(2)),
-          bookmaker: ml.provider,
-        };
-      });
+      const americanToImplied = (ml: number) =>
+        ml > 0 ? (100 / (ml + 100)) * 100 : (Math.abs(ml) / (Math.abs(ml) + 100)) * 100;
+      const rows = enriched.map(e => ({
+        league,
+        homeTeam: e.homeTeam,
+        awayTeam: e.awayTeam,
+        homeMoneyline: e.homeML,
+        awayMoneyline: e.awayML,
+        drawOdds: e.drawML,
+        homeImpliedPct: parseFloat(americanToImplied(e.homeML).toFixed(2)),
+        awayImpliedPct: parseFloat(americanToImplied(e.awayML).toFixed(2)),
+        bookmaker: e.bookmaker,
+      }));
       _db.insert(_oddsLog).values(rows).catch(err =>
         console.warn('[ODDS-API] odds_log insert failed:', err?.message)
       );

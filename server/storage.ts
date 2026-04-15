@@ -505,6 +505,7 @@ export interface IStorage {
 
   // Odds Log
   getLatestOddsLog(homeTeam: string, awayTeam: string): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null>;
+  resolveOddsLogMatchId(homeTeam: string, awayTeam: string, matchId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4693,17 +4694,41 @@ export class DatabaseStorage implements IStorage {
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
     const hNorm = norm(homeTeam);
     const aNorm = norm(awayTeam);
+    // Only consider entries fetched within the last 2 hours to avoid stale data
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
     const rows = await db
       .select({ fetchedAt: oddsLog.fetchedAt, homeMoneyline: oddsLog.homeMoneyline, awayMoneyline: oddsLog.awayMoneyline, homeTeam: oddsLog.homeTeam, awayTeam: oddsLog.awayTeam })
       .from(oddsLog)
+      .where(gte(oddsLog.fetchedAt, twoHoursAgo))
       .orderBy(desc(oddsLog.fetchedAt))
-      .limit(200);
+      .limit(100);
     const matched = rows.find(r =>
       (norm(r.homeTeam).includes(hNorm) || hNorm.includes(norm(r.homeTeam))) &&
       (norm(r.awayTeam).includes(aNorm) || aNorm.includes(norm(r.awayTeam)))
     );
     if (!matched) return null;
     return { fetchedAt: matched.fetchedAt, homeMoneyline: matched.homeMoneyline, awayMoneyline: matched.awayMoneyline };
+  }
+
+  async resolveOddsLogMatchId(homeTeam: string, awayTeam: string, matchId: string): Promise<void> {
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const hNorm = norm(homeTeam);
+    const aNorm = norm(awayTeam);
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const rows = await db
+      .select({ id: oddsLog.id, homeTeam: oddsLog.homeTeam, awayTeam: oddsLog.awayTeam })
+      .from(oddsLog)
+      .where(and(gte(oddsLog.fetchedAt, twoHoursAgo), isNull(oddsLog.matchId)))
+      .orderBy(desc(oddsLog.fetchedAt))
+      .limit(100);
+    const toUpdate = rows
+      .filter(r =>
+        (norm(r.homeTeam).includes(hNorm) || hNorm.includes(norm(r.homeTeam))) &&
+        (norm(r.awayTeam).includes(aNorm) || aNorm.includes(norm(r.awayTeam)))
+      )
+      .map(r => r.id);
+    if (toUpdate.length === 0) return;
+    await db.update(oddsLog).set({ matchId }).where(inArray(oddsLog.id, toUpdate));
   }
 }
 

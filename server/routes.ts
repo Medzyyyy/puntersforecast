@@ -35,8 +35,6 @@ import { registerAdminRoutes, logAdminAction } from "./admin-routes";
 import { loadKeysFromDatabase, API_KEY_STORE, createApiKey as createApiKeyInStore, updateApiKeyTier as updateApiKeyTierInStore, updateApiKeyAllowedSports as updateApiKeyAllowedSportsInStore } from "./v1/middleware/apiKey";
 import { getTradingSignals } from './v1/services/sportsApiService';
 import { getSportById } from './v1/config/sports';
-import { getESPNOddsFetchedAt } from './services/espn-odds';
-import { getAFLNRLOddsFetchedAt } from './services/odds-api';
 
 import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
@@ -7029,19 +7027,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!signal) return res.json(null);
 
       // Resolve when odds were last fetched — prefer persisted DB record (accurate per-matchup),
-      // fall back to in-memory cache time if DB has no entry yet.
+      // fall back to prediction.analysisAt if DB has no entry within the 2-hour window.
       let oddsFetchedAt: number | null = null;
       const dbOddsEntry = await storage.getLatestOddsLog(homeTeamName, awayTeamName);
       if (dbOddsEntry) {
         oddsFetchedAt = dbOddsEntry.fetchedAt.getTime();
       } else {
-        const league = match.league;
-        if (league === 'AFL') {
-          oddsFetchedAt = getAFLNRLOddsFetchedAt('aussie_rules_afl');
-        } else if (league === 'NRL') {
-          oddsFetchedAt = getAFLNRLOddsFetchedAt('rugby_league_nrl');
-        } else {
-          oddsFetchedAt = getESPNOddsFetchedAt(league);
+        // Fallback: use prediction analysisAt as a proxy for when odds data was incorporated
+        const predForSignal = await storage.getPredictionByMatchId(matchId);
+        if (predForSignal?.oddsLoggedAt) {
+          oddsFetchedAt = new Date(predForSignal.oddsLoggedAt).getTime();
+        } else if (predForSignal?.analysisAt) {
+          oddsFetchedAt = new Date(predForSignal.analysisAt).getTime();
         }
       }
 
