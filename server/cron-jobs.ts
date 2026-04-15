@@ -1555,6 +1555,8 @@ async function runWeeklyBacktest() {
 // Runs nightly at 01:00 UTC — after match grading but before ML retraining.
 // For each active league, computes a full accuracy snapshot and upserts one
 // row into league_stats. /api/accuracy reads from this table as primary source.
+// Keep in sync with ALLOWED_LEAGUES in server/routes.ts — all seven active leagues
+// must appear here so every league gets a daily row even if grading data is sparse.
 const STATS_LEAGUES = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'] as const;
 
 async function computeLeagueStats() {

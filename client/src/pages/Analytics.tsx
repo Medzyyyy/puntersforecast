@@ -269,7 +269,7 @@ function AccuracyDashboard() {
                   <span className="text-muted-foreground tracking-widest text-[10px]">{league.league}</span>
                   {league.lastUpdated && (
                     <span className="text-[9px] text-muted-foreground/60 tabular-nums" data-testid={`accuracy-updated-${league.league.toLowerCase()}`}>
-                      {new Date(league.lastUpdated).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      {new Date(league.lastUpdated).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} UTC
                     </span>
                   )}
                 </div>
