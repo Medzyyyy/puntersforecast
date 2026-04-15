@@ -2980,7 +2980,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             totalGraded: s.totalPredictions,
             totalCorrect: s.totalCorrect,
             accuracy: s.accuracyPct,
-            lastUpdated: s.lastUpdated ? s.lastUpdated.toISOString() : null,
+            lastUpdated: s.lastUpdated ?? null,
           }));
       } else {
         // Fallback: live join query (used until cron populates the table)

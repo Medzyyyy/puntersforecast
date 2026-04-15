@@ -519,7 +519,7 @@ export interface IStorage {
 
   // League Stats
   upsertLeagueStat(data: InsertLeagueStat): Promise<LeagueStat>;
-  getLeagueStats(): Promise<LeagueStat[]>;
+  getLeagueStats(): Promise<Array<Omit<LeagueStat, 'lastUpdated'> & { lastUpdated: string }>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4813,14 +4813,16 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async getLeagueStats(): Promise<LeagueStat[]> {
+  async getLeagueStats(): Promise<Array<Omit<LeagueStat, 'lastUpdated'> & { lastUpdated: string }>> {
     // Return the single most-recent row per league (latest date snapshot).
-    const { rows } = await pool.query<LeagueStat>(
+    // last_updated is cast to ISO text inside SQL so the return type is always a string
+    // regardless of whether the pg driver returns Date or string for timestamp columns.
+    const { rows } = await pool.query<Omit<LeagueStat, 'lastUpdated'> & { lastUpdated: string }>(
       `SELECT id, league, date, total_predictions AS "totalPredictions",
               total_correct AS "totalCorrect", accuracy_pct AS "accuracyPct",
               avg_confidence AS "avgConfidence", avg_edge_pct AS "avgEdgePct",
               brier_score AS "brierScore", sample_size_note AS "sampleSizeNote",
-              last_updated AS "lastUpdated"
+              to_char(last_updated AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "lastUpdated"
        FROM (
          SELECT *,
                 ROW_NUMBER() OVER (PARTITION BY league ORDER BY date DESC) AS rn
