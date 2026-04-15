@@ -173,7 +173,11 @@ export async function notifyLineupChange(
     const awayTeamName = awayTeam?.name ?? 'Away';
 
     const playerSummary = changedPlayers.map(p => `${p.name} (${p.newStatus})`).join(', ');
-    const deadline = revoteUntil.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' });
+    const deadline = revoteUntil.toLocaleString('en-AU', {
+      month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+      timeZone: 'UTC', timeZoneName: 'short',
+    });
 
     const matchPicks = await storage.getPicksByMatch(matchId);
     // Only notify authenticated users (userId not null / not a guest placeholder)
