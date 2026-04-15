@@ -31,7 +31,6 @@ router.get('/status', (_req: Request, res: Response) => {
         `/v1/${s.slug}/teams`,
         `/v1/${s.slug}/players`,
         `/v1/${s.slug}/schedule`,
-        `/v1/${s.slug}/live-scores`,
         `/v1/${s.slug}/probabilities`,
         `/v1/${s.slug}/patterns`,
         `/v1/${s.slug}/historical`,
@@ -63,15 +62,15 @@ router.get('/status', (_req: Request, res: Response) => {
     tiers: {
       free: {
         requests_per_hour: 60,
-        endpoints: ['teams', 'players', 'schedule', 'live-scores', 'probabilities', 'patterns', 'historical', 'accuracy'],
+        endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
       },
       data: {
         requests_per_hour: 250,
-        endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
+        endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
       },
       pro: {
         requests_per_hour: 750,
-        endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
+        endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
       },
     },
     docs_url: 'https://puntersforecast.com/developer',

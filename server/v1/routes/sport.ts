@@ -115,15 +115,15 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
       tiers: {
         free: {
           requests_per_hour: 60,
-          endpoints: ['teams', 'players', 'schedule', 'live-scores', 'probabilities', 'patterns', 'historical', 'accuracy'],
+          endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
         },
         data: {
           requests_per_hour: 250,
-          endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
+          endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
         },
         pro: {
           requests_per_hour: 750,
-          endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
+          endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
         },
       },
       data_freshness: {
@@ -787,7 +787,7 @@ router.get('/:sport/injuries', apiKeyMiddleware, requireData, async (req: SportR
       .where(eq(teams.league, sport.id));
 
     if (leagueTeams.length === 0) {
-      return res.json({ sport: sport.slug, count: 0, injuries: [], generated_at: new Date().toISOString() });
+      return res.json({ sport: sport.slug, count: 0, availability: [], generated_at: new Date().toISOString() });
     }
 
     const leagueTeamIds = leagueTeams.map(t => t.id);
