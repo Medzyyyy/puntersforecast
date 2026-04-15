@@ -617,6 +617,7 @@ interface PredictionResult {
     capturedAt: string;
   }>;
   leagueInjuries?: InjuryReport[];
+  featureVector?: Record<string, number>; // 23-dim named vector (TRANSFER_FEATURE_NAMES keys)
 }
 
 interface TeamRanking {
