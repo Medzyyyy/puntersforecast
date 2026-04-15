@@ -25,7 +25,7 @@ import { generatePrediction } from "./prediction-engine";
 import { sendPasswordChangedEmail } from "./email-service";
 import { applyCalibratedProb } from "./services/ml/calibration";
 import { computeSeason } from "./services/ml/metrics";
-import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits, teamBettingPatterns } from "@shared/schema";
+import { insertPickSchema, insertMessageSchema, predictions, users, picks, matches, grading, teamPerformanceMemory, modelMetricsDaily, calibrationIsotonic, modelCoeffs, teamEloDaily, teams, pointsLedger, socialPosts, insertModeratorTipSchema, playerImpact, spreadPredictions, valueBets, playerGameStats, modelPredictionsRaw, systemSettings, siteVisits, teamBettingPatterns, playerPropPredictions, scorePredictions } from "@shared/schema";
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import { canAccessPremiumLeagues, isPremiumLeague } from "./utils/premium";
@@ -11193,6 +11193,211 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ── End Developer API Endpoints ────────────────────────────────────────────
   // NOTE: POST /api/webhooks/stripe-developer is registered in index.ts BEFORE express.json()
   // so that the raw body is preserved for Stripe signature verification.
+
+  // ── Prediction Ledger — tamper-proof public audit trail ────────────────────
+
+  // GET /api/prop-ledger — paginated player prop predictions
+  // Public. No auth required. Shows all predictions including losses.
+  app.get('/api/prop-ledger', async (req: any, res) => {
+    try {
+      const page     = Math.max(1, parseInt(String(req.query.page ?? 1)));
+      const limit    = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? 50))));
+      const offset   = (page - 1) * limit;
+      const player   = String(req.query.player ?? "").trim().toLowerCase();
+      const propType = String(req.query.prop_type ?? "all").trim().toLowerCase();
+      const dateFrom = String(req.query.date_from ?? "").trim();
+      const dateTo   = String(req.query.date_to ?? "").trim();
+      const correct  = req.query.correct; // "true" | "false" | undefined
+
+      const conditions: any[] = [eq(playerPropPredictions.league, "NBA")];
+      if (player) {
+        conditions.push(sql`LOWER(${playerPropPredictions.playerName}) LIKE ${'%' + player + '%'}`);
+      }
+      if (propType && propType !== "all") {
+        conditions.push(eq(playerPropPredictions.propType, propType));
+      }
+      if (dateFrom) {
+        conditions.push(gte(playerPropPredictions.createdAt, new Date(dateFrom)));
+      }
+      if (dateTo) {
+        conditions.push(lte(playerPropPredictions.createdAt, new Date(dateTo + 'T23:59:59Z')));
+      }
+      if (correct === "true") {
+        conditions.push(eq(playerPropPredictions.wasCorrect, true));
+      } else if (correct === "false") {
+        conditions.push(eq(playerPropPredictions.wasCorrect, false));
+      }
+
+      const whereClause = and(...conditions);
+
+      const [{ total }] = await db
+        .select({ total: sql<number>`COUNT(*)::int` })
+        .from(playerPropPredictions)
+        .where(whereClause);
+
+      const rows = await db
+        .select({
+          id: playerPropPredictions.id,
+          playerName: playerPropPredictions.playerName,
+          matchId: playerPropPredictions.matchId,
+          propType: playerPropPredictions.propType,
+          contextTags: playerPropPredictions.contextTags,
+          predictedValue: playerPropPredictions.predictedValue,
+          confidence: playerPropPredictions.confidence,
+          sampleSizeAtPrediction: playerPropPredictions.sampleSizeAtPrediction,
+          actualValue: playerPropPredictions.actualValue,
+          errorMargin: playerPropPredictions.errorMargin,
+          wasCorrect: playerPropPredictions.wasCorrect,
+          createdAt: playerPropPredictions.createdAt,
+          gradedAt: playerPropPredictions.gradedAt,
+          // Join match details
+          matchStartTime: matches.startTime,
+          homeTeamName: sql<string>`ht.name`,
+          awayTeamName: sql<string>`at.name`,
+        })
+        .from(playerPropPredictions)
+        .leftJoin(matches, eq(matches.id, playerPropPredictions.matchId))
+        .leftJoin(sql`teams AS ht`, sql`ht.id = ${matches.homeTeamId}`)
+        .leftJoin(sql`teams AS at`, sql`at.id = ${matches.awayTeamId}`)
+        .where(whereClause)
+        .orderBy(desc(playerPropPredictions.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      res.json({
+        data: rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      });
+    } catch (err: unknown) {
+      console.error('[prop-ledger]', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Failed to fetch prop ledger' });
+    }
+  });
+
+  // GET /api/score-ledger — paginated score predictions
+  app.get('/api/score-ledger', async (req: any, res) => {
+    try {
+      const page    = Math.max(1, parseInt(String(req.query.page ?? 1)));
+      const limit   = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? 50))));
+      const offset  = (page - 1) * limit;
+      const dateFrom = String(req.query.date_from ?? "").trim();
+      const dateTo   = String(req.query.date_to ?? "").trim();
+
+      const conditions: any[] = [eq(scorePredictions.league, "NBA")];
+      if (dateFrom) {
+        conditions.push(gte(scorePredictions.createdAt, new Date(dateFrom)));
+      }
+      if (dateTo) {
+        conditions.push(lte(scorePredictions.createdAt, new Date(dateTo + 'T23:59:59Z')));
+      }
+
+      const whereClause = and(...conditions);
+
+      const [{ total }] = await db
+        .select({ total: sql<number>`COUNT(*)::int` })
+        .from(scorePredictions)
+        .where(whereClause);
+
+      const rows = await db
+        .select({
+          id: scorePredictions.id,
+          matchId: scorePredictions.matchId,
+          league: scorePredictions.league,
+          predictedHomeScore: scorePredictions.predictedHomeScore,
+          predictedAwayScore: scorePredictions.predictedAwayScore,
+          predictedTotal: scorePredictions.predictedTotal,
+          contextTags: scorePredictions.contextTags,
+          actualHomeScore: scorePredictions.actualHomeScore,
+          actualAwayScore: scorePredictions.actualAwayScore,
+          actualTotal: scorePredictions.actualTotal,
+          homeError: scorePredictions.homeError,
+          awayError: scorePredictions.awayError,
+          totalError: scorePredictions.totalError,
+          createdAt: scorePredictions.createdAt,
+          gradedAt: scorePredictions.gradedAt,
+          matchStartTime: matches.startTime,
+          homeTeamName: sql<string>`ht.name`,
+          awayTeamName: sql<string>`at.name`,
+        })
+        .from(scorePredictions)
+        .leftJoin(matches, eq(matches.id, scorePredictions.matchId))
+        .leftJoin(sql`teams AS ht`, sql`ht.id = ${matches.homeTeamId}`)
+        .leftJoin(sql`teams AS at`, sql`at.id = ${matches.awayTeamId}`)
+        .where(whereClause)
+        .orderBy(desc(scorePredictions.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      res.json({
+        data: rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      });
+    } catch (err: unknown) {
+      console.error('[score-ledger]', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Failed to fetch score ledger' });
+    }
+  });
+
+  // GET /api/prop-mae — MAE by player + prop_type, min 5 graded samples
+  app.get('/api/prop-mae', async (_req: any, res) => {
+    try {
+      const rows = await db.execute(sql`
+        SELECT
+          player_name,
+          prop_type,
+          COUNT(*)::int AS sample_size,
+          ROUND(AVG(ABS(error_margin))::numeric, 2)::float AS mae,
+          ROUND(AVG(error_margin)::numeric, 2)::float AS bias,
+          SUM(CASE WHEN was_correct THEN 1 ELSE 0 END)::int AS correct_count,
+          COUNT(CASE WHEN graded_at IS NOT NULL THEN 1 END)::int AS graded_count,
+          MAX(graded_at) AS last_graded
+        FROM player_prop_predictions
+        WHERE graded_at IS NOT NULL
+          AND league = 'NBA'
+        GROUP BY player_name, prop_type
+        HAVING COUNT(*) >= 5
+        ORDER BY mae ASC, sample_size DESC
+      `);
+      res.json(rows.rows);
+    } catch (err: unknown) {
+      console.error('[prop-mae]', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Failed to fetch prop MAE' });
+    }
+  });
+
+  // GET /api/score-mae — MAE by league
+  app.get('/api/score-mae', async (_req: any, res) => {
+    try {
+      const rows = await db.execute(sql`
+        SELECT
+          league,
+          COUNT(*)::int AS sample_size,
+          ROUND(AVG(ABS(total_error))::numeric, 2)::float AS total_mae,
+          ROUND(AVG(ABS(home_error))::numeric, 2)::float AS home_mae,
+          ROUND(AVG(ABS(away_error))::numeric, 2)::float AS away_mae,
+          ROUND(AVG(total_error)::numeric, 2)::float AS total_bias,
+          MAX(graded_at) AS last_graded
+        FROM score_predictions
+        WHERE graded_at IS NOT NULL
+        GROUP BY league
+        ORDER BY league
+      `);
+      res.json(rows.rows);
+    } catch (err: unknown) {
+      console.error('[score-mae]', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Failed to fetch score MAE' });
+    }
+  });
 
   initializeCronJobs();
 

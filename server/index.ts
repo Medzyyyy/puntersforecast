@@ -207,6 +207,60 @@ app.use((req, res, next) => {
     console.error("[STARTUP] per-league calibration migration error:", error);
   }
 
+  // Schema migration: player_prop_predictions + score_predictions tables
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS player_prop_predictions (
+        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        player_id varchar,
+        player_name varchar(120) NOT NULL,
+        match_id varchar NOT NULL REFERENCES matches(id),
+        league varchar(20) NOT NULL DEFAULT 'NBA',
+        prop_type varchar(30) NOT NULL,
+        context_tags jsonb,
+        predicted_value real NOT NULL,
+        confidence varchar(10) NOT NULL,
+        sample_size_at_prediction integer NOT NULL DEFAULT 0,
+        actual_value real,
+        error_margin real,
+        was_correct boolean,
+        created_at timestamp DEFAULT now() NOT NULL,
+        graded_at timestamp
+      );
+      CREATE INDEX IF NOT EXISTS idx_ppp_match ON player_prop_predictions (match_id);
+      CREATE INDEX IF NOT EXISTS idx_ppp_player_prop ON player_prop_predictions (player_name, prop_type);
+      CREATE INDEX IF NOT EXISTS idx_ppp_league_graded ON player_prop_predictions (league, graded_at);
+      CREATE INDEX IF NOT EXISTS idx_ppp_created ON player_prop_predictions (created_at);
+
+      CREATE TABLE IF NOT EXISTS score_predictions (
+        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        match_id varchar NOT NULL REFERENCES matches(id),
+        league varchar(20) NOT NULL DEFAULT 'NBA',
+        home_team_id varchar,
+        away_team_id varchar,
+        predicted_home_score real NOT NULL,
+        predicted_away_score real NOT NULL,
+        predicted_total real NOT NULL,
+        context_tags jsonb,
+        actual_home_score integer,
+        actual_away_score integer,
+        actual_total integer,
+        home_error real,
+        away_error real,
+        total_error real,
+        created_at timestamp DEFAULT now() NOT NULL,
+        graded_at timestamp,
+        CONSTRAINT uniq_score_prediction_match UNIQUE (match_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_sp_match ON score_predictions (match_id);
+      CREATE INDEX IF NOT EXISTS idx_sp_league_graded ON score_predictions (league, graded_at);
+      CREATE INDEX IF NOT EXISTS idx_sp_created ON score_predictions (created_at);
+    `);
+    console.log("[STARTUP] player_prop_predictions + score_predictions migration complete");
+  } catch (error) {
+    console.error("[STARTUP] player_prop_predictions + score_predictions migration error:", error);
+  }
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();

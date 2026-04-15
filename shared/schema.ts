@@ -2052,3 +2052,87 @@ export type LeagueStat = typeof leagueStats.$inferSelect;
 export type InsertLeagueStat = typeof leagueStats.$inferInsert;
 export const insertLeagueStatSchema = createInsertSchema(leagueStats).omit({ id: true, lastUpdated: true });
 export type InsertLeagueStatType = z.infer<typeof insertLeagueStatSchema>;
+
+// ── Player Prop Predictions — tamper-proof ledger written before match starts ──
+// created_at is set at prediction-generation time (before kickoff). Never backdated.
+// graded_at is set by the automated grading cron after the match ends.
+// Extend to other leagues by changing `league` field — schema is league-agnostic.
+export const playerPropPredictions = pgTable("player_prop_predictions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  playerId: varchar("player_id"),
+  playerName: varchar("player_name", { length: 120 }).notNull(),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  league: varchar("league", { length: 20 }).notNull().default("NBA"),
+  propType: varchar("prop_type", { length: 30 }).notNull(), // "points" | "assists" | "rebounds" | "threes"
+  contextTags: jsonb("context_tags"), // { home_away, rest_days, opponent_tier, minutes_last_game }
+  predictedValue: real("predicted_value").notNull(),
+  confidence: varchar("confidence", { length: 10 }).notNull(), // "LOW" | "MEDIUM" | "HIGH"
+  sampleSizeAtPrediction: integer("sample_size_at_prediction").notNull().default(0),
+  // ── Grading fields (null until post-match cron runs) ──
+  actualValue: real("actual_value"),
+  errorMargin: real("error_margin"),      // actual_value - predicted_value
+  wasCorrect: boolean("was_correct"),     // |error_margin| within prop-type tolerance
+  createdAt: timestamp("created_at").defaultNow().notNull(), // written BEFORE match starts
+  gradedAt: timestamp("graded_at"),
+}, (table) => [
+  index("idx_ppp_match").on(table.matchId),
+  index("idx_ppp_player_prop").on(table.playerName, table.propType),
+  index("idx_ppp_league_graded").on(table.league, table.gradedAt),
+  index("idx_ppp_created").on(table.createdAt),
+]);
+
+export type PlayerPropPrediction = typeof playerPropPredictions.$inferSelect;
+export type InsertPlayerPropPrediction = typeof playerPropPredictions.$inferInsert;
+export const insertPlayerPropPredictionSchema = createInsertSchema(playerPropPredictions).omit({
+  id: true,
+  actualValue: true,
+  errorMargin: true,
+  wasCorrect: true,
+  createdAt: true,
+  gradedAt: true,
+});
+export type InsertPlayerPropPredictionType = z.infer<typeof insertPlayerPropPredictionSchema>;
+
+// ── Score Predictions — team score predictions, graded by error margin ────────
+// One row per match. created_at set before match starts. Never backdated.
+// Extend to other leagues by changing `league` field.
+export const scorePredictions = pgTable("score_predictions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  league: varchar("league", { length: 20 }).notNull().default("NBA"),
+  homeTeamId: varchar("home_team_id"),
+  awayTeamId: varchar("away_team_id"),
+  predictedHomeScore: real("predicted_home_score").notNull(),
+  predictedAwayScore: real("predicted_away_score").notNull(),
+  predictedTotal: real("predicted_total").notNull(),
+  contextTags: jsonb("context_tags"), // { pace_factor, home_defensive_tier, away_defensive_tier }
+  // ── Grading fields (null until post-match cron runs) ──
+  actualHomeScore: integer("actual_home_score"),
+  actualAwayScore: integer("actual_away_score"),
+  actualTotal: integer("actual_total"),
+  homeError: real("home_error"),          // actual_home_score - predicted_home_score
+  awayError: real("away_error"),
+  totalError: real("total_error"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  gradedAt: timestamp("graded_at"),
+}, (table) => [
+  unique("uniq_score_prediction_match").on(table.matchId),
+  index("idx_sp_match").on(table.matchId),
+  index("idx_sp_league_graded").on(table.league, table.gradedAt),
+  index("idx_sp_created").on(table.createdAt),
+]);
+
+export type ScorePrediction = typeof scorePredictions.$inferSelect;
+export type InsertScorePrediction = typeof scorePredictions.$inferInsert;
+export const insertScorePredictionSchema = createInsertSchema(scorePredictions).omit({
+  id: true,
+  actualHomeScore: true,
+  actualAwayScore: true,
+  actualTotal: true,
+  homeError: true,
+  awayError: true,
+  totalError: true,
+  createdAt: true,
+  gradedAt: true,
+});
+export type InsertScorePredictionType = z.infer<typeof insertScorePredictionSchema>;

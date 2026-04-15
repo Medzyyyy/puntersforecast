@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { useState } from "react";
-import { CheckCircle2, XCircle, Minus, TrendingUp, Activity } from "lucide-react";
+import { CheckCircle2, XCircle, Minus, TrendingUp, Activity, ArrowUpDown } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell,
 } from "recharts";
@@ -49,9 +51,81 @@ interface AccuracyData {
   byLeague: Array<{ league: string; totalGraded: number; totalCorrect: number; accuracy: number }>;
 }
 
+interface PropLedgerRow {
+  id: string;
+  playerName: string;
+  matchId: string;
+  propType: string;
+  contextTags: Record<string, unknown> | null;
+  predictedValue: number;
+  confidence: string;
+  sampleSizeAtPrediction: number;
+  actualValue: number | null;
+  errorMargin: number | null;
+  wasCorrect: boolean | null;
+  createdAt: string;
+  gradedAt: string | null;
+  matchStartTime: string | null;
+  homeTeamName: string | null;
+  awayTeamName: string | null;
+}
+
+interface PropLedgerResponse {
+  data: PropLedgerRow[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+interface ScoreLedgerRow {
+  id: string;
+  matchId: string;
+  league: string;
+  predictedHomeScore: number;
+  predictedAwayScore: number;
+  predictedTotal: number;
+  contextTags: Record<string, unknown> | null;
+  actualHomeScore: number | null;
+  actualAwayScore: number | null;
+  actualTotal: number | null;
+  homeError: number | null;
+  awayError: number | null;
+  totalError: number | null;
+  createdAt: string;
+  gradedAt: string | null;
+  matchStartTime: string | null;
+  homeTeamName: string | null;
+  awayTeamName: string | null;
+}
+
+interface ScoreLedgerResponse {
+  data: ScoreLedgerRow[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+interface PropMAERow {
+  player_name: string;
+  prop_type: string;
+  sample_size: number;
+  mae: number;
+  bias: number;
+  correct_count: number;
+  graded_count: number;
+  last_graded: string | null;
+}
+
+interface ScoreMAERow {
+  league: string;
+  sample_size: number;
+  total_mae: number;
+  home_mae: number;
+  away_mae: number;
+  total_bias: number;
+  last_graded: string | null;
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const LEAGUES = ["ALL", "NBA", "EPL", "NFL", "MLB", "AFL", "NHL", "NRL"];
+const PROP_TYPES = ["all", "points", "rebounds", "assists", "threes", "steals", "blocks"];
 
 function resolvePick(machinePick: string, homeTeam: string, awayTeam: string): string {
   if (machinePick === "HOME") return homeTeam;
@@ -77,6 +151,17 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "2-digit" });
 }
 
+function fmtNum(n: number | null | undefined, decimals = 1): string {
+  if (n == null) return "—";
+  return n.toFixed(decimals);
+}
+
+function signedNum(n: number | null | undefined, decimals = 1): string {
+  if (n == null) return "—";
+  const s = Math.abs(n).toFixed(decimals);
+  return n > 0 ? `+${s}` : n < 0 ? `-${s}` : s;
+}
+
 // ── Subcomponents ─────────────────────────────────────────────────────────────
 
 function SkeletonRow() {
@@ -91,16 +176,23 @@ function SkeletonRow() {
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+function StatCard({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
+  return (
+    <div className="p-4 flex flex-col gap-1">
+      <div className="font-mono text-[10px] tracking-widest text-muted-foreground">{label}</div>
+      <div className={`font-mono text-2xl font-bold tabular-nums ${color ?? ""}`}>{value}</div>
+      {sub && <div className="font-mono text-[10px] text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
 
-export default function Results() {
-  usePageMeta("Track Record | PuntersForecast", "Every prediction ever made — full transparency on the AI's track record, accuracy, and calibration.");
+// ── Match Predictions tab ─────────────────────────────────────────────────────
 
+function MatchPredictionsTab() {
   const [league, setLeague]   = useState("ALL");
   const [result, setResult]   = useState("all");
   const [page, setPage]       = useState(1);
 
-  // Reset to page 1 when filters change
   function handleLeague(v: string) { setLeague(v); setPage(1); }
   function handleResult(v: string) { setResult(v); setPage(1); }
 
@@ -128,17 +220,15 @@ export default function Results() {
   const brier   = accuracy?.calibration?.brierScore;
   const buckets = accuracy?.calibration?.buckets ?? [];
 
-  // Normalise brier trend for chart — show only months with >= 5 graded
   const brierChart = brierTrend.filter(b => b.total >= 5).map(b => ({
-    month: b.month.slice(0, 7), // YYYY-MM
+    month: b.month.slice(0, 7),
     brier: b.brier_score,
     total: b.total,
   }));
 
-  // Confidence accuracy chart — compare predicted confidence vs actual hit rate
   const confChart = buckets.map(b => ({
     label: b.range + "%",
-    confidence: parseInt(b.range.split("-")[0]) + 4.5, // midpoint
+    confidence: parseInt(b.range.split("-")[0]) + 4.5,
     actual: b.accuracy,
     total: b.total,
   }));
@@ -148,55 +238,36 @@ export default function Results() {
     : "#71717a";
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6">
-
-      {/* ── Page title ─────────────────────────────────────────────────── */}
-      <div className="mb-6">
-        <div className="flex items-center gap-3 mb-1">
-          <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PUNTERSFORECAST · TRANSPARENCY</span>
-        </div>
-        <h1 className="font-mono text-2xl sm:text-3xl font-bold tracking-tight">TRACK RECORD</h1>
-        <p className="text-sm text-muted-foreground mt-1 max-w-xl">
-          Every prediction the machine has ever made — public, unedited, unfiltered. Updated daily.
-        </p>
-      </div>
-
-      {/* ── Hero stats ─────────────────────────────────────────────────── */}
+    <div>
+      {/* Hero stats */}
       <div className="border border-border grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border mb-6" data-testid="hero-stats">
-        <div className="p-4 flex flex-col gap-1">
-          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">OVERALL</div>
-          <div className={`font-mono text-2xl font-bold tabular-nums ${(overall?.accuracy ?? 0) >= 55 ? "text-green-500" : (overall?.accuracy ?? 0) < 50 ? "text-red-500" : ""}`} data-testid="stat-overall-accuracy">
-            {overall?.accuracy ?? "—"}%
-          </div>
-          <div className="font-mono text-[10px] text-muted-foreground">{overall?.totalCorrect ?? "—"}/{overall?.totalGraded ?? "—"} graded</div>
-        </div>
-
-        <div className="p-4 flex flex-col gap-1">
-          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">BRIER SCORE</div>
-          <div className="font-mono text-2xl font-bold tabular-nums" style={{ color: overallBrierColor }} data-testid="stat-brier">
-            {brier != null ? brier.toFixed(3) : "—"}
-          </div>
-          <div className="font-mono text-[10px] text-muted-foreground">lower = better calibration</div>
-        </div>
-
-        <div className="p-4 flex flex-col gap-1">
-          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">LAST 7 DAYS</div>
-          <div className={`font-mono text-2xl font-bold tabular-nums ${(accuracy?.recent7Days.accuracy ?? 0) >= 55 ? "text-green-500" : (accuracy?.recent7Days.accuracy ?? 0) < 50 ? "text-red-500" : ""}`} data-testid="stat-recent">
-            {accuracy?.recent7Days.accuracy ?? "—"}%
-          </div>
-          <div className="font-mono text-[10px] text-muted-foreground">{accuracy?.recent7Days.totalCorrect ?? "—"}/{accuracy?.recent7Days.totalGraded ?? "—"} picks</div>
-        </div>
-
-        <div className="p-4 flex flex-col gap-1">
-          <div className="font-mono text-[10px] tracking-widest text-muted-foreground">STREAK</div>
-          <div className={`font-mono text-2xl font-bold tabular-nums ${(accuracy?.currentStreak ?? 0) >= 5 ? "text-green-500" : ""}`} data-testid="stat-streak">
-            {accuracy?.currentStreak != null ? `${accuracy.currentStreak}W` : "—"}
-          </div>
-          <div className="font-mono text-[10px] text-muted-foreground">Best ever: {accuracy?.bestStreak ?? "—"}</div>
-        </div>
+        <StatCard
+          label="OVERALL"
+          value={`${overall?.accuracy ?? "—"}%`}
+          sub={`${overall?.totalCorrect ?? "—"}/${overall?.totalGraded ?? "—"} graded`}
+          color={(overall?.accuracy ?? 0) >= 55 ? "text-green-500" : (overall?.accuracy ?? 0) < 50 ? "text-red-500" : ""}
+        />
+        <StatCard
+          label="BRIER SCORE"
+          value={brier != null ? brier.toFixed(3) : "—"}
+          sub="lower = better calibration"
+          color=""
+        />
+        <StatCard
+          label="LAST 7 DAYS"
+          value={`${accuracy?.recent7Days.accuracy ?? "—"}%`}
+          sub={`${accuracy?.recent7Days.totalCorrect ?? "—"}/${accuracy?.recent7Days.totalGraded ?? "—"} picks`}
+          color={(accuracy?.recent7Days.accuracy ?? 0) >= 55 ? "text-green-500" : (accuracy?.recent7Days.accuracy ?? 0) < 50 ? "text-red-500" : ""}
+        />
+        <StatCard
+          label="STREAK"
+          value={accuracy?.currentStreak != null ? `${accuracy.currentStreak}W` : "—"}
+          sub={`Best ever: ${accuracy?.bestStreak ?? "—"}`}
+          color={(accuracy?.currentStreak ?? 0) >= 5 ? "text-green-500" : ""}
+        />
       </div>
 
-      {/* ── League accuracy strip ───────────────────────────────────────── */}
+      {/* League strip */}
       {(accuracy?.byLeague?.length ?? 0) > 0 && (
         <div className="border border-border mb-6 overflow-x-auto" data-testid="league-accuracy-strip">
           <div className="flex min-w-max divide-x divide-border">
@@ -214,10 +285,8 @@ export default function Results() {
         </div>
       )}
 
-      {/* ── Charts ─────────────────────────────────────────────────────── */}
+      {/* Charts */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-
-        {/* Brier score trend */}
         <div className="border border-border p-4" data-testid="chart-brier-trend">
           <div className="flex items-center gap-2 mb-1">
             <Activity className="w-3 h-3 text-muted-foreground" />
@@ -233,10 +302,7 @@ export default function Results() {
               <LineChart data={brierChart} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                 <XAxis dataKey="month" tick={{ fontSize: 9, fontFamily: "monospace" }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 9, fontFamily: "monospace" }} tickLine={false} axisLine={false} domain={["auto", "auto"]} />
-                <Tooltip
-                  contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))", borderRadius: 4, fontSize: 11, fontFamily: "monospace" }}
-                  formatter={(v: number) => [v.toFixed(3), "Brier"]}
-                />
+                <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))", borderRadius: 4, fontSize: 11, fontFamily: "monospace" }} formatter={(v: number) => [v.toFixed(3), "Brier"]} />
                 <ReferenceLine y={0.25} stroke="hsl(var(--border))" strokeDasharray="4 2" />
                 <Line type="monotone" dataKey="brier" stroke={overallBrierColor} strokeWidth={1.5} dot={{ r: 2, fill: overallBrierColor }} activeDot={{ r: 3 }} />
               </LineChart>
@@ -244,7 +310,6 @@ export default function Results() {
           )}
         </div>
 
-        {/* Confidence → accuracy distribution */}
         <div className="border border-border p-4" data-testid="chart-confidence-accuracy">
           <div className="flex items-center gap-2 mb-1">
             <TrendingUp className="w-3 h-3 text-muted-foreground" />
@@ -260,10 +325,7 @@ export default function Results() {
               <BarChart data={confChart} margin={{ top: 4, right: 8, left: -20, bottom: 0 }} barGap={2}>
                 <XAxis dataKey="label" tick={{ fontSize: 9, fontFamily: "monospace" }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 9, fontFamily: "monospace" }} tickLine={false} axisLine={false} domain={[0, 100]} unit="%" />
-                <Tooltip
-                  contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))", borderRadius: 4, fontSize: 11, fontFamily: "monospace" }}
-                  formatter={(v: number, name: string) => [`${v.toFixed(1)}%`, name === "confidence" ? "Expected" : "Actual"]}
-                />
+                <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))", borderRadius: 4, fontSize: 11, fontFamily: "monospace" }} formatter={(v: number, name: string) => [`${v.toFixed(1)}%`, name === "confidence" ? "Expected" : "Actual"]} />
                 <ReferenceLine y={50} stroke="hsl(var(--border))" strokeDasharray="4 2" />
                 <Bar dataKey="confidence" name="Expected" fill="hsl(var(--muted))" radius={[2, 2, 0, 0]} />
                 <Bar dataKey="actual" name="Actual" radius={[2, 2, 0, 0]}>
@@ -277,7 +339,7 @@ export default function Results() {
         </div>
       </div>
 
-      {/* ── Filters ─────────────────────────────────────────────────────── */}
+      {/* Filters */}
       <div className="flex items-center gap-3 mb-4 flex-wrap" data-testid="results-filters">
         <Select value={league} onValueChange={handleLeague}>
           <SelectTrigger className="w-32" data-testid="filter-league">
@@ -289,7 +351,6 @@ export default function Results() {
             ))}
           </SelectContent>
         </Select>
-
         <Select value={result} onValueChange={handleResult}>
           <SelectTrigger className="w-36" data-testid="filter-result">
             <SelectValue placeholder="Result" />
@@ -301,7 +362,6 @@ export default function Results() {
             <SelectItem value="pending">Pending</SelectItem>
           </SelectContent>
         </Select>
-
         {pag && (
           <span className="font-mono text-[10px] text-muted-foreground ml-auto">
             {pag.total.toLocaleString()} predictions
@@ -309,16 +369,13 @@ export default function Results() {
         )}
       </div>
 
-      {/* ── Prediction log table ────────────────────────────────────────── */}
+      {/* Prediction log */}
       <div className="border border-border" data-testid="prediction-log">
-
-        {/* Table header */}
         <div className="hidden sm:grid grid-cols-[100px_1fr_60px_100px_60px_80px_80px] gap-2 px-4 py-2 border-b border-border bg-muted/30">
           {["DATE", "MATCH", "LGE", "PICK", "CONF", "ODDS", "RESULT"].map(h => (
             <span key={h} className="font-mono text-[9px] tracking-widest text-muted-foreground">{h}</span>
           ))}
         </div>
-
         {resultsLoading ? (
           Array.from({ length: 12 }).map((_, i) => <SkeletonRow key={i} />)
         ) : rows.length === 0 ? (
@@ -327,64 +384,40 @@ export default function Results() {
           </div>
         ) : (
           rows.map((row, i) => {
-            const pick        = resolvePick(row.machine_pick, row.home_team_name, row.away_team_name);
-            const odds        = getPickOdds(row);
-            const isCorrect   = row.is_machine_correct;
-            const isPending   = isCorrect === null;
-            const hasScore    = row.score_home != null && row.score_away != null;
-            const score       = hasScore ? `${row.score_home}–${row.score_away}` : null;
-            const isLast      = i === rows.length - 1;
-
+            const pick      = resolvePick(row.machine_pick, row.home_team_name, row.away_team_name);
+            const odds      = getPickOdds(row);
+            const isCorrect = row.is_machine_correct;
+            const isPending = isCorrect === null;
+            const hasScore  = row.score_home != null && row.score_away != null;
+            const score     = hasScore ? `${row.score_home}–${row.score_away}` : null;
+            const isLast    = i === rows.length - 1;
             return (
               <div
                 key={row.prediction_id}
                 className={`grid grid-cols-[1fr_auto] sm:grid-cols-[100px_1fr_60px_100px_60px_80px_80px] gap-x-2 gap-y-0.5 items-center px-4 py-3 font-mono text-xs ${!isLast ? "border-b border-border" : ""} ${isCorrect === true ? "bg-green-500/[0.03]" : isCorrect === false ? "bg-red-500/[0.03]" : ""}`}
                 data-testid={`prediction-row-${row.prediction_id}`}
               >
-                {/* Date */}
                 <span className="text-muted-foreground text-[10px] hidden sm:block">{formatDate(row.start_time)}</span>
-
-                {/* Match */}
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="truncate text-foreground">{row.home_team_name} <span className="text-muted-foreground">vs</span> {row.away_team_name}</span>
                   <span className="text-[9px] text-muted-foreground sm:hidden">{formatDate(row.start_time)} · {row.league}</span>
                 </div>
-
-                {/* League */}
                 <span className="text-muted-foreground text-[10px] tracking-widest hidden sm:block">{row.league}</span>
-
-                {/* Pick */}
                 <span className="truncate text-foreground font-medium hidden sm:block" data-testid={`pick-${row.prediction_id}`}>{pick}</span>
-
-                {/* Confidence */}
                 <div className="hidden sm:flex flex-col gap-0.5">
                   <span className={`tabular-nums font-bold ${row.confidence_pct >= 70 ? "text-green-500" : row.confidence_pct >= 60 ? "" : "text-muted-foreground"}`}>
                     {row.confidence_pct}%
                   </span>
                 </div>
-
-                {/* Odds */}
                 <span className="tabular-nums text-muted-foreground hidden sm:block">{odds ?? "—"}</span>
-
-                {/* Result */}
                 <div className="flex items-center gap-1 justify-end sm:justify-start">
                   {isPending ? (
-                    <>
-                      <Minus className="w-3 h-3 text-muted-foreground shrink-0" />
-                      <span className="text-muted-foreground text-[10px] hidden sm:inline">{score ?? "TBD"}</span>
-                    </>
+                    <><Minus className="w-3 h-3 text-muted-foreground shrink-0" /><span className="text-muted-foreground text-[10px] hidden sm:inline">{score ?? "TBD"}</span></>
                   ) : isCorrect ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-green-500 shrink-0" />
-                      <span className="text-green-500 text-[10px] hidden sm:inline">{score}</span>
-                    </>
+                    <><CheckCircle2 className="w-3.5 h-3.5 text-green-500 shrink-0" /><span className="text-green-500 text-[10px] hidden sm:inline">{score}</span></>
                   ) : (
-                    <>
-                      <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                      <span className="text-red-500 text-[10px] hidden sm:inline">{score}</span>
-                    </>
+                    <><XCircle className="w-3.5 h-3.5 text-red-500 shrink-0" /><span className="text-red-500 text-[10px] hidden sm:inline">{score}</span></>
                   )}
-                  {/* Mobile: show pick + confidence inline */}
                   <span className="sm:hidden text-[10px] text-muted-foreground ml-1">{row.confidence_pct}%</span>
                 </div>
               </div>
@@ -393,37 +426,414 @@ export default function Results() {
         )}
       </div>
 
-      {/* ── Pagination ──────────────────────────────────────────────────── */}
+      {/* Pagination */}
       {pag && pag.totalPages > 1 && (
         <div className="flex items-center justify-between mt-4 font-mono text-xs" data-testid="pagination">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={page === 1}
-            data-testid="button-prev-page"
-          >
-            Previous
-          </Button>
-          <span className="text-muted-foreground">
-            Page {pag.page} of {pag.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPage(p => Math.min(pag.totalPages, p + 1))}
-            disabled={page >= pag.totalPages}
-            data-testid="button-next-page"
-          >
-            Next
-          </Button>
+          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} data-testid="button-prev-page">Previous</Button>
+          <span className="text-muted-foreground">Page {pag.page} of {pag.totalPages}</span>
+          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(pag.totalPages, p + 1))} disabled={page >= pag.totalPages} data-testid="button-next-page">Next</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Player Props tab ──────────────────────────────────────────────────────────
+
+function PlayerPropsTab() {
+  const [player, setPlayer]     = useState("");
+  const [propType, setPropType] = useState("all");
+  const [correct, setCorrect]   = useState("all");
+  const [page, setPage]         = useState(1);
+
+  function resetPage() { setPage(1); }
+
+  const params = new URLSearchParams({
+    page: String(page),
+    ...(player ? { player } : {}),
+    ...(propType !== "all" ? { prop_type: propType } : {}),
+    ...(correct !== "all" ? { correct } : {}),
+  });
+
+  const { data: ledger, isLoading } = useQuery<PropLedgerResponse>({
+    queryKey: ["/api/prop-ledger", player, propType, correct, page],
+    queryFn: () => fetch(`/api/prop-ledger?${params}`).then(r => r.json()),
+    staleTime: 60_000,
+  });
+
+  const { data: maeRows = [] } = useQuery<PropMAERow[]>({
+    queryKey: ["/api/prop-mae"],
+    staleTime: 5 * 60_000,
+  });
+
+  const rows = ledger?.data ?? [];
+  const pag  = ledger?.pagination;
+
+  // Summary stats from graded rows
+  const graded  = rows.filter(r => r.gradedAt != null);
+  const correct_ = graded.filter(r => r.wasCorrect === true);
+  const maes    = graded.map(r => Math.abs(r.errorMargin ?? 0));
+  const overallMAE = maes.length > 0 ? maes.reduce((a, b) => a + b, 0) / maes.length : null;
+
+  // Total graded across all pages (from pagination total if no filter) — use count from filtered total
+  const totalGraded    = pag?.total ?? 0;
+  const correctPct     = graded.length > 0 ? Math.round((correct_.length / graded.length) * 100) : null;
+
+  return (
+    <div>
+      {/* Tamper-proof note */}
+      <div className="border border-border bg-muted/20 rounded-md px-4 py-3 mb-6">
+        <p className="font-mono text-xs text-muted-foreground">
+          <span className="text-foreground font-semibold">Tamper-proof ledger.</span>{" "}
+          Every prediction written to the database before the match starts (
+          <span className="font-mono">created_at</span> timestamp). Graded mechanically after each game using official box scores. No human involvement.
+        </p>
+      </div>
+
+      {/* MAE summary — top players by accuracy */}
+      {maeRows.length > 0 && (
+        <div className="mb-6">
+          <p className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">NBA PLAYER PROP MAE — TOP ACCURACY (min 5 graded)</p>
+          <div className="border border-border overflow-x-auto">
+            <div className="grid grid-cols-[1fr_80px_60px_70px_70px_60px] gap-2 px-3 py-2 border-b border-border bg-muted/30 min-w-max">
+              {["PLAYER", "PROP", "SAMPLES", "MAE", "BIAS", "CORRECT"].map(h => (
+                <span key={h} className="font-mono text-[9px] tracking-widest text-muted-foreground">{h}</span>
+              ))}
+            </div>
+            {maeRows.slice(0, 15).map((row, i) => (
+              <div
+                key={`${row.player_name}-${row.prop_type}`}
+                className={`grid grid-cols-[1fr_80px_60px_70px_70px_60px] gap-2 px-3 py-2 font-mono text-xs min-w-max ${i < maeRows.slice(0, 15).length - 1 ? "border-b border-border" : ""}`}
+                data-testid={`mae-row-${i}`}
+              >
+                <span className="text-foreground truncate">{row.player_name}</span>
+                <span className="text-muted-foreground capitalize">{row.prop_type}</span>
+                <span className="tabular-nums text-muted-foreground">{row.sample_size}</span>
+                <span className={`tabular-nums font-semibold ${row.mae <= 2.5 ? "text-green-500" : row.mae <= 4.0 ? "" : "text-red-500"}`}>
+                  ±{fmtNum(row.mae)}
+                </span>
+                <span className={`tabular-nums ${Math.abs(row.bias) <= 1 ? "text-muted-foreground" : row.bias > 0 ? "text-blue-400" : "text-orange-400"}`}>
+                  {signedNum(row.bias)}
+                </span>
+                <span className="tabular-nums text-muted-foreground">
+                  {row.graded_count > 0 ? `${Math.round((row.correct_count / row.graded_count) * 100)}%` : "—"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="font-mono text-[9px] text-muted-foreground/60 mt-1">
+            MAE = Mean Absolute Error (lower = more accurate). Bias: positive = model underpredicts, negative = overpredicts.
+          </p>
         </div>
       )}
 
-      {/* ── Footer note ─────────────────────────────────────────────────── */}
+      {/* Filters */}
+      <div className="flex items-center gap-3 mb-4 flex-wrap" data-testid="prop-filters">
+        <Input
+          placeholder="Player name…"
+          value={player}
+          onChange={e => { setPlayer(e.target.value); resetPage(); }}
+          className="w-40 font-mono text-xs h-9"
+          data-testid="input-player-filter"
+        />
+        <Select value={propType} onValueChange={v => { setPropType(v); resetPage(); }}>
+          <SelectTrigger className="w-32" data-testid="filter-prop-type">
+            <SelectValue placeholder="Prop type" />
+          </SelectTrigger>
+          <SelectContent>
+            {PROP_TYPES.map(t => (
+              <SelectItem key={t} value={t}>{t === "all" ? "All props" : t}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={correct} onValueChange={v => { setCorrect(v); resetPage(); }}>
+          <SelectTrigger className="w-32" data-testid="filter-correct">
+            <SelectValue placeholder="Result" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All results</SelectItem>
+            <SelectItem value="true">Correct</SelectItem>
+            <SelectItem value="false">Incorrect</SelectItem>
+          </SelectContent>
+        </Select>
+        {pag && (
+          <span className="font-mono text-[10px] text-muted-foreground ml-auto">
+            {pag.total.toLocaleString()} predictions
+          </span>
+        )}
+      </div>
+
+      {/* Prop ledger table */}
+      <div className="border border-border" data-testid="prop-ledger">
+        <div className="hidden sm:grid grid-cols-[110px_1fr_80px_80px_70px_70px_70px_60px] gap-2 px-3 py-2 border-b border-border bg-muted/30">
+          {["WRITTEN AT", "MATCH", "PLAYER", "PROP", "PRED", "ACTUAL", "ERROR", "✓/✗"].map(h => (
+            <span key={h} className="font-mono text-[9px] tracking-widest text-muted-foreground">{h}</span>
+          ))}
+        </div>
+        {isLoading ? (
+          Array.from({ length: 10 }).map((_, i) => <SkeletonRow key={i} />)
+        ) : rows.length === 0 ? (
+          <div className="px-4 py-12 text-center font-mono text-xs text-muted-foreground">
+            No predictions match these filters.
+          </div>
+        ) : (
+          rows.map((row, i) => {
+            const isGraded  = row.gradedAt != null;
+            const isCorrect = row.wasCorrect;
+            const isLast    = i === rows.length - 1;
+            const match     = row.homeTeamName && row.awayTeamName
+              ? `${row.homeTeamName} vs ${row.awayTeamName}`
+              : row.matchId.slice(0, 10) + "…";
+            return (
+              <div
+                key={row.id}
+                className={`grid grid-cols-[1fr_auto] sm:grid-cols-[110px_1fr_80px_80px_70px_70px_70px_60px] gap-x-2 gap-y-0.5 items-center px-3 py-3 font-mono text-xs ${!isLast ? "border-b border-border" : ""} ${isCorrect === true ? "bg-green-500/[0.03]" : isCorrect === false ? "bg-red-500/[0.03]" : ""}`}
+                data-testid={`prop-row-${row.id}`}
+              >
+                <span className="text-muted-foreground text-[10px] hidden sm:block">{formatDate(row.createdAt)}</span>
+                <span className="truncate text-foreground hidden sm:block">{match}</span>
+                <span className="truncate text-foreground font-medium hidden sm:block">{row.playerName}</span>
+                <span className="text-muted-foreground capitalize hidden sm:block">{row.propType}</span>
+                <span className="tabular-nums hidden sm:block">{fmtNum(row.predictedValue)}</span>
+                <span className={`tabular-nums hidden sm:block ${!isGraded ? "text-muted-foreground" : ""}`}>
+                  {isGraded ? fmtNum(row.actualValue) : "TBD"}
+                </span>
+                <span className={`tabular-nums hidden sm:block ${row.errorMargin == null ? "text-muted-foreground" : Math.abs(row.errorMargin) <= 2 ? "text-green-500" : Math.abs(row.errorMargin) <= 5 ? "" : "text-red-500"}`}>
+                  {row.errorMargin != null ? signedNum(row.errorMargin) : "—"}
+                </span>
+                {/* Mobile: condensed */}
+                <div className="sm:hidden flex flex-col gap-0.5 min-w-0">
+                  <span className="truncate text-foreground">{row.playerName} · {row.propType}</span>
+                  <span className="text-[9px] text-muted-foreground">{match} · {formatDate(row.createdAt)}</span>
+                </div>
+                <div className="flex items-center gap-1 justify-end sm:justify-start">
+                  {!isGraded ? (
+                    <Minus className="w-3 h-3 text-muted-foreground shrink-0" />
+                  ) : isCorrect ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-green-500 shrink-0" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Pagination */}
+      {pag && pag.totalPages > 1 && (
+        <div className="flex items-center justify-between mt-4 font-mono text-xs">
+          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} data-testid="button-prop-prev">Previous</Button>
+          <span className="text-muted-foreground">Page {pag.page} of {pag.totalPages}</span>
+          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(pag.totalPages, p + 1))} disabled={page >= pag.totalPages} data-testid="button-prop-next">Next</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Score Predictions tab ─────────────────────────────────────────────────────
+
+function ScorePredictionsTab() {
+  const [page, setPage] = useState(1);
+
+  const params = new URLSearchParams({ page: String(page) });
+
+  const { data: ledger, isLoading } = useQuery<ScoreLedgerResponse>({
+    queryKey: ["/api/score-ledger", page],
+    queryFn: () => fetch(`/api/score-ledger?${params}`).then(r => r.json()),
+    staleTime: 60_000,
+  });
+
+  const { data: maeRows = [] } = useQuery<ScoreMAERow[]>({
+    queryKey: ["/api/score-mae"],
+    staleTime: 5 * 60_000,
+  });
+
+  const rows = ledger?.data ?? [];
+  const pag  = ledger?.pagination;
+
+  return (
+    <div>
+      {/* Tamper-proof note */}
+      <div className="border border-border bg-muted/20 rounded-md px-4 py-3 mb-6">
+        <p className="font-mono text-xs text-muted-foreground">
+          <span className="text-foreground font-semibold">Tamper-proof ledger.</span>{" "}
+          Score predictions written before match starts. Graded mechanically against official final scores. Error margin = actual − predicted.
+        </p>
+      </div>
+
+      {/* MAE summary */}
+      {maeRows.length > 0 && (
+        <div className="mb-6">
+          <p className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">SCORE PREDICTION MAE BY LEAGUE</p>
+          <div className="border border-border overflow-x-auto">
+            <div className="grid grid-cols-[80px_80px_80px_80px_80px_80px] gap-2 px-3 py-2 border-b border-border bg-muted/30 min-w-max">
+              {["LEAGUE", "SAMPLES", "TOTAL MAE", "HOME MAE", "AWAY MAE", "BIAS"].map(h => (
+                <span key={h} className="font-mono text-[9px] tracking-widest text-muted-foreground">{h}</span>
+              ))}
+            </div>
+            {maeRows.map((row, i) => (
+              <div
+                key={row.league}
+                className={`grid grid-cols-[80px_80px_80px_80px_80px_80px] gap-2 px-3 py-2 font-mono text-xs min-w-max ${i < maeRows.length - 1 ? "border-b border-border" : ""}`}
+                data-testid={`score-mae-row-${row.league}`}
+              >
+                <span className="text-foreground font-semibold">{row.league}</span>
+                <span className="tabular-nums text-muted-foreground">{row.sample_size}</span>
+                <span className={`tabular-nums font-semibold ${row.total_mae <= 7 ? "text-green-500" : row.total_mae <= 12 ? "" : "text-red-500"}`}>
+                  ±{fmtNum(row.total_mae)}
+                </span>
+                <span className="tabular-nums text-muted-foreground">±{fmtNum(row.home_mae)}</span>
+                <span className="tabular-nums text-muted-foreground">±{fmtNum(row.away_mae)}</span>
+                <span className={`tabular-nums ${Math.abs(row.total_bias) <= 2 ? "text-muted-foreground" : row.total_bias > 0 ? "text-blue-400" : "text-orange-400"}`}>
+                  {signedNum(row.total_bias)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="font-mono text-[9px] text-muted-foreground/60 mt-1">
+            MAE = Mean Absolute Error in points. Bias: positive = model underpredicts totals, negative = overpredicts.
+          </p>
+        </div>
+      )}
+
+      {/* Score ledger table */}
+      {pag && (
+        <div className="flex justify-end mb-3">
+          <span className="font-mono text-[10px] text-muted-foreground">{pag.total.toLocaleString()} predictions</span>
+        </div>
+      )}
+
+      <div className="border border-border" data-testid="score-ledger">
+        <div className="hidden sm:grid grid-cols-[110px_1fr_110px_110px_80px_80px_80px] gap-2 px-3 py-2 border-b border-border bg-muted/30">
+          {["WRITTEN AT", "MATCH", "PRED HOME", "PRED AWAY", "ACTUAL", "TOTAL ERR", "STATUS"].map(h => (
+            <span key={h} className="font-mono text-[9px] tracking-widest text-muted-foreground">{h}</span>
+          ))}
+        </div>
+        {isLoading ? (
+          Array.from({ length: 10 }).map((_, i) => <SkeletonRow key={i} />)
+        ) : rows.length === 0 ? (
+          <div className="px-4 py-12 text-center font-mono text-xs text-muted-foreground">
+            No score predictions yet. They will appear here as the model generates them.
+          </div>
+        ) : (
+          rows.map((row, i) => {
+            const isGraded  = row.gradedAt != null;
+            const isLast    = i === rows.length - 1;
+            const match     = row.homeTeamName && row.awayTeamName
+              ? `${row.homeTeamName} vs ${row.awayTeamName}`
+              : row.matchId.slice(0, 10) + "…";
+            const totalErrAbs = row.totalError != null ? Math.abs(row.totalError) : null;
+            return (
+              <div
+                key={row.id}
+                className={`grid grid-cols-[1fr_auto] sm:grid-cols-[110px_1fr_110px_110px_80px_80px_80px] gap-x-2 gap-y-0.5 items-center px-3 py-3 font-mono text-xs ${!isLast ? "border-b border-border" : ""}`}
+                data-testid={`score-row-${row.id}`}
+              >
+                <span className="text-muted-foreground text-[10px] hidden sm:block">{formatDate(row.createdAt)}</span>
+                <span className="truncate text-foreground hidden sm:block">{match}</span>
+                <span className="tabular-nums hidden sm:block">
+                  {fmtNum(row.predictedHomeScore, 0)}
+                  {isGraded && row.actualHomeScore != null && (
+                    <span className="text-muted-foreground ml-1">({row.actualHomeScore})</span>
+                  )}
+                </span>
+                <span className="tabular-nums hidden sm:block">
+                  {fmtNum(row.predictedAwayScore, 0)}
+                  {isGraded && row.actualAwayScore != null && (
+                    <span className="text-muted-foreground ml-1">({row.actualAwayScore})</span>
+                  )}
+                </span>
+                <span className="tabular-nums text-muted-foreground hidden sm:block">
+                  {isGraded && row.actualTotal != null ? `${row.actualTotal}` : "TBD"}
+                </span>
+                <span className={`tabular-nums hidden sm:block ${totalErrAbs == null ? "text-muted-foreground" : totalErrAbs <= 5 ? "text-green-500" : totalErrAbs <= 12 ? "" : "text-red-500"}`}>
+                  {row.totalError != null ? signedNum(row.totalError, 0) : "—"}
+                </span>
+                {/* Mobile condensed */}
+                <div className="sm:hidden flex flex-col gap-0.5 min-w-0">
+                  <span className="truncate text-foreground">{match}</span>
+                  <span className="text-[9px] text-muted-foreground">{formatDate(row.createdAt)}</span>
+                </div>
+                <div className="flex items-center">
+                  {!isGraded ? (
+                    <span className="text-[9px] font-mono text-muted-foreground">PENDING</span>
+                  ) : (
+                    <span className={`text-[9px] font-mono font-semibold ${totalErrAbs != null && totalErrAbs <= 7 ? "text-green-500" : "text-muted-foreground"}`}>
+                      {totalErrAbs != null && totalErrAbs <= 7 ? "SHARP" : "GRADED"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Pagination */}
+      {pag && pag.totalPages > 1 && (
+        <div className="flex items-center justify-between mt-4 font-mono text-xs">
+          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} data-testid="button-score-prev">Previous</Button>
+          <span className="text-muted-foreground">Page {pag.page} of {pag.totalPages}</span>
+          <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(pag.totalPages, p + 1))} disabled={page >= pag.totalPages} data-testid="button-score-next">Next</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
+
+export default function Results() {
+  usePageMeta("Track Record | PuntersForecast", "Every prediction ever made — full transparency on the AI's track record, accuracy, calibration, and MAE. Updated daily.");
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6">
+
+      {/* Page title */}
+      <div className="mb-6">
+        <div className="flex items-center gap-3 mb-1">
+          <span className="font-mono text-[10px] tracking-widest text-muted-foreground">PUNTERSFORECAST · TRANSPARENCY</span>
+        </div>
+        <h1 className="font-mono text-2xl sm:text-3xl font-bold tracking-tight">TRACK RECORD</h1>
+        <p className="text-sm text-muted-foreground mt-1 max-w-xl">
+          Every prediction the machine has ever made — public, unedited, unfiltered. Written to the DB before match start. Updated daily.
+        </p>
+      </div>
+
+      {/* Three-tab layout */}
+      <Tabs defaultValue="match-predictions">
+        <TabsList className="mb-6" data-testid="results-tabs">
+          <TabsTrigger value="match-predictions" className="font-mono text-xs" data-testid="tab-match-predictions">
+            Match Predictions
+          </TabsTrigger>
+          <TabsTrigger value="player-props" className="font-mono text-xs" data-testid="tab-player-props">
+            Player Props
+          </TabsTrigger>
+          <TabsTrigger value="score-predictions" className="font-mono text-xs" data-testid="tab-score-predictions">
+            Score Predictions
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="match-predictions">
+          <MatchPredictionsTab />
+        </TabsContent>
+
+        <TabsContent value="player-props">
+          <PlayerPropsTab />
+        </TabsContent>
+
+        <TabsContent value="score-predictions">
+          <ScorePredictionsTab />
+        </TabsContent>
+      </Tabs>
+
+      {/* Footer note */}
       <div className="mt-8 pt-4 border-t border-border">
         <p className="font-mono text-[10px] text-muted-foreground/60 text-center">
-          All picks generated before the match starts. No retroactive edits. Accuracy figures updated nightly.
+          All picks generated before the match starts. No retroactive edits. Accuracy figures updated nightly. MAE graded mechanically against official results.
         </p>
       </div>
     </div>

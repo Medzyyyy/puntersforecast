@@ -2,8 +2,8 @@ import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
 import { pool } from "./db";
-import { users, messages, matches, playerImpactJobs, teams } from "@shared/schema";
-import { eq, and, gte, lte, sql } from "drizzle-orm";
+import { users, messages, matches, playerImpactJobs, teams, playerPropPredictions, scorePredictions, playerGameStats } from "@shared/schema";
+import { eq, and, gte, lte, sql, isNull } from "drizzle-orm";
 import { notifyMatchStart, notifyLineupChange, notifyPremiumOddsReady } from "./notifications";
 import { getInjuriesForTeam } from "./services/espn-injuries";
 import type { InjuryReport } from "./services/espn-injuries";
@@ -549,6 +549,134 @@ async function gradeUngradedMatches() {
     }
   } catch (error) {
     console.error("[CRON] Error grading ungraded matches:", error);
+  }
+}
+
+// Tolerance per prop type (|error| <= threshold → was_correct = true)
+const PROP_TOLERANCE: Record<string, number> = {
+  points: 4.0,
+  rebounds: 2.5,
+  assists: 2.0,
+  threes: 1.5,
+};
+const DEFAULT_PROP_TOLERANCE = 3.0;
+
+/**
+ * Grades all ungraded player_prop_predictions and score_predictions for FINAL NBA matches.
+ * Uses already-stored player_game_stats and match.scoreHome/scoreAway — no new API calls.
+ * Runs every 10 minutes. Fully mechanical: no human involvement, no cherry-picking.
+ */
+async function gradeNBAPropAndScorePredictions() {
+  try {
+    // ── Player prop predictions ─────────────────────────────────────────
+    const ungradedProps = await db
+      .select()
+      .from(playerPropPredictions)
+      .where(and(
+        isNull(playerPropPredictions.gradedAt),
+        eq(playerPropPredictions.league, "NBA"),
+      ));
+
+    let propGraded = 0;
+    for (const pred of ungradedProps) {
+      // Only grade if the match is FINAL
+      const [match] = await db
+        .select({ status: matches.status })
+        .from(matches)
+        .where(eq(matches.id, pred.matchId))
+        .limit(1);
+
+      if (!match || match.status !== "FINAL") continue;
+
+      // Look up the actual stat from player_game_stats
+      const [statRow] = await db
+        .select()
+        .from(playerGameStats)
+        .where(and(
+          eq(playerGameStats.matchId, pred.matchId),
+          eq(playerGameStats.playerName, pred.playerName),
+        ))
+        .limit(1);
+
+      if (!statRow) continue; // Stats not yet saved — retry next run
+
+      // Map prop_type to the actual stat column
+      let actualValue: number | null = null;
+      if (pred.propType === "points")   actualValue = statRow.points ?? null;
+      if (pred.propType === "rebounds") actualValue = statRow.rebounds ?? null;
+      if (pred.propType === "assists")  actualValue = statRow.assists ?? null;
+      if (pred.propType === "threes")   actualValue = statRow.threePointersMade ?? null;
+      if (pred.propType === "steals")   actualValue = statRow.steals ?? null;
+      if (pred.propType === "blocks")   actualValue = statRow.blocks ?? null;
+
+      if (actualValue === null) continue; // Stat not available for this prop type
+
+      const errorMargin = actualValue - pred.predictedValue;
+      const tolerance = PROP_TOLERANCE[pred.propType] ?? DEFAULT_PROP_TOLERANCE;
+      const wasCorrect = Math.abs(errorMargin) <= tolerance;
+
+      await db
+        .update(playerPropPredictions)
+        .set({
+          actualValue,
+          errorMargin,
+          wasCorrect,
+          gradedAt: new Date(),
+        })
+        .where(eq(playerPropPredictions.id, pred.id));
+
+      propGraded++;
+    }
+
+    // ── Score predictions ───────────────────────────────────────────────
+    const ungradedScores = await db
+      .select()
+      .from(scorePredictions)
+      .where(and(
+        isNull(scorePredictions.gradedAt),
+        eq(scorePredictions.league, "NBA"),
+      ));
+
+    let scoreGraded = 0;
+    for (const pred of ungradedScores) {
+      const [match] = await db
+        .select({
+          status: matches.status,
+          scoreHome: matches.scoreHome,
+          scoreAway: matches.scoreAway,
+        })
+        .from(matches)
+        .where(eq(matches.id, pred.matchId))
+        .limit(1);
+
+      if (!match || match.status !== "FINAL") continue;
+      if (match.scoreHome == null || match.scoreAway == null) continue;
+
+      const actualHomeScore = match.scoreHome;
+      const actualAwayScore = match.scoreAway;
+      const actualTotal = actualHomeScore + actualAwayScore;
+
+      await db
+        .update(scorePredictions)
+        .set({
+          actualHomeScore,
+          actualAwayScore,
+          actualTotal,
+          homeError: actualHomeScore - pred.predictedHomeScore,
+          awayError: actualAwayScore - pred.predictedAwayScore,
+          totalError: actualTotal - pred.predictedTotal,
+          gradedAt: new Date(),
+        })
+        .where(eq(scorePredictions.id, pred.id));
+
+      scoreGraded++;
+    }
+
+    if (propGraded > 0 || scoreGraded > 0) {
+      console.log(`[CRON] Prop+score grading: ${propGraded} props graded, ${scoreGraded} score predictions graded`);
+    }
+  } catch (err: unknown) {
+    console.error("[CRON] gradeNBAPropAndScorePredictions error:", err instanceof Error ? err.message : err);
   }
 }
 
@@ -1721,6 +1849,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Ungraded match check every 5 minutes");
+
+  cron.schedule("*/10 * * * *", gradeNBAPropAndScorePredictions, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: NBA prop + score prediction grading every 10 minutes");
 
   cron.schedule("*/15 * * * *", matchChatCleanup, {
     timezone: "UTC",
