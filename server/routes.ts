@@ -10609,7 +10609,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // GET /api/admin/backtest-history — admin only: returns recent weekly backtest run rows
-  app.get('/api/admin/backtest-history', async (req: any, res) => {
+  app.get('/api/admin/backtest-history', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.session?.userId;
       if (!userId) return res.status(401).json({ error: 'Authentication required' });

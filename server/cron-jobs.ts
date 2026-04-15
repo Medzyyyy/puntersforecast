@@ -1431,6 +1431,7 @@ async function runWeeklyBacktest() {
       WHERE p.feature_vector IS NOT NULL
         AND g.is_machine_correct IS NOT NULL
         AND p.machine_pick IN ('HOME', 'AWAY')
+        AND m.score_home != m.score_away
     `);
 
     if (rows.length === 0) {
