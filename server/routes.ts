@@ -11286,7 +11286,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const dateTo   = String(req.query.date_to ?? "").trim();
       const correct  = req.query.correct; // "true" | "false" | undefined
 
-      const conditions: any[] = [eq(playerPropPredictions.league, "NBA")];
+      const leagueProp = String(req.query.league ?? "all").trim().toUpperCase();
+      const conditions: any[] = [];
+      if (leagueProp && leagueProp !== "ALL") {
+        conditions.push(eq(playerPropPredictions.league, leagueProp));
+      }
       if (player) {
         conditions.push(sql`LOWER(${playerPropPredictions.playerName}) LIKE ${'%' + player + '%'}`);
       }
@@ -11305,7 +11309,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         conditions.push(eq(playerPropPredictions.wasCorrect, false));
       }
 
-      const whereClause = and(...conditions);
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
       const [{ total }] = await db
         .select({ total: sql<number>`COUNT(*)::int` })
@@ -11365,7 +11369,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const dateFrom = String(req.query.date_from ?? "").trim();
       const dateTo   = String(req.query.date_to ?? "").trim();
 
-      const conditions: any[] = [eq(scorePredictions.league, "NBA")];
+      const leagueScore = String(req.query.league ?? "all").trim().toUpperCase();
+      const conditions: any[] = [];
+      if (leagueScore && leagueScore !== "ALL") {
+        conditions.push(eq(scorePredictions.league, leagueScore));
+      }
       if (dateFrom) {
         conditions.push(gte(scorePredictions.createdAt, new Date(dateFrom)));
       }
@@ -11373,7 +11381,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         conditions.push(lte(scorePredictions.createdAt, new Date(dateTo + 'T23:59:59Z')));
       }
 
-      const whereClause = and(...conditions);
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
       const [{ total }] = await db
         .select({ total: sql<number>`COUNT(*)::int` })

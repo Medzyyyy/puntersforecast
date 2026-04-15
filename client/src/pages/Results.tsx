@@ -152,6 +152,17 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "2-digit" });
 }
 
+function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(diff / 3600000);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(diff / 86400000);
+  return `${days}d ago`;
+}
+
 function fmtNum(n: number | null | undefined, decimals = 1): string {
   if (n == null) return "—";
   return n.toFixed(decimals);
@@ -437,6 +448,11 @@ function MatchPredictionsTab() {
                   <span className={`tabular-nums font-bold ${row.confidence_pct >= 70 ? "text-green-500" : row.confidence_pct >= 60 ? "" : "text-muted-foreground"}`}>
                     {row.confidence_pct}%
                   </span>
+                  {row.analysis_at && (
+                    <span className="text-[9px] text-muted-foreground/60 tabular-nums" title={`Generated: ${new Date(row.analysis_at).toLocaleString()}`}>
+                      gen {formatRelativeTime(row.analysis_at)}
+                    </span>
+                  )}
                 </div>
                 <span className="tabular-nums text-muted-foreground hidden sm:block">{odds ?? "—"}</span>
                 <div className="flex items-center gap-1 justify-end sm:justify-start">
@@ -473,6 +489,7 @@ function PlayerPropsTab() {
   const [player, setPlayer]     = useState("");
   const [propType, setPropType] = useState("all");
   const [correct, setCorrect]   = useState("all");
+  const [league, setLeague]     = useState("ALL");
   const [page, setPage]         = useState(1);
 
   function resetPage() { setPage(1); }
@@ -482,10 +499,11 @@ function PlayerPropsTab() {
     ...(player ? { player } : {}),
     ...(propType !== "all" ? { prop_type: propType } : {}),
     ...(correct !== "all" ? { correct } : {}),
+    ...(league !== "ALL" ? { league } : {}),
   });
 
   const { data: ledger, isLoading } = useQuery<PropLedgerResponse>({
-    queryKey: ["/api/prop-ledger", player, propType, correct, page],
+    queryKey: ["/api/prop-ledger", player, propType, correct, league, page],
     queryFn: () => fetch(`/api/prop-ledger?${params}`).then(r => r.json()),
     staleTime: 60_000,
   });
@@ -558,6 +576,16 @@ function PlayerPropsTab() {
 
       {/* Filters */}
       <div className="flex items-center gap-3 mb-4 flex-wrap" data-testid="prop-filters">
+        <Select value={league} onValueChange={v => { setLeague(v); resetPage(); }}>
+          <SelectTrigger className="w-28" data-testid="filter-prop-league">
+            <SelectValue placeholder="Sport" />
+          </SelectTrigger>
+          <SelectContent>
+            {LEAGUES.map(l => (
+              <SelectItem key={l} value={l}>{l === "ALL" ? "All sports" : l}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Input
           placeholder="Player name…"
           value={player}
@@ -665,12 +693,18 @@ function PlayerPropsTab() {
 // ── Score Predictions tab ─────────────────────────────────────────────────────
 
 function ScorePredictionsTab() {
-  const [page, setPage] = useState(1);
+  const [page, setPage]     = useState(1);
+  const [league, setLeague] = useState("ALL");
 
-  const params = new URLSearchParams({ page: String(page) });
+  function resetPage() { setPage(1); }
+
+  const params = new URLSearchParams({
+    page: String(page),
+    ...(league !== "ALL" ? { league } : {}),
+  });
 
   const { data: ledger, isLoading } = useQuery<ScoreLedgerResponse>({
-    queryKey: ["/api/score-ledger", page],
+    queryKey: ["/api/score-ledger", league, page],
     queryFn: () => fetch(`/api/score-ledger?${params}`).then(r => r.json()),
     staleTime: 60_000,
   });
@@ -728,12 +762,26 @@ function ScorePredictionsTab() {
         </div>
       )}
 
+      {/* Filters */}
+      <div className="flex items-center gap-3 mb-4 flex-wrap" data-testid="score-filters">
+        <Select value={league} onValueChange={v => { setLeague(v); resetPage(); }}>
+          <SelectTrigger className="w-28" data-testid="filter-score-league">
+            <SelectValue placeholder="Sport" />
+          </SelectTrigger>
+          <SelectContent>
+            {LEAGUES.map(l => (
+              <SelectItem key={l} value={l}>{l === "ALL" ? "All sports" : l}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {pag && (
+          <span className="font-mono text-[10px] text-muted-foreground ml-auto">
+            {pag.total.toLocaleString()} predictions
+          </span>
+        )}
+      </div>
+
       {/* Score ledger table */}
-      {pag && (
-        <div className="flex justify-end mb-3">
-          <span className="font-mono text-[10px] text-muted-foreground">{pag.total.toLocaleString()} predictions</span>
-        </div>
-      )}
 
       <div className="border border-border" data-testid="score-ledger">
         <div className="hidden sm:grid grid-cols-[110px_1fr_110px_110px_80px_80px_80px] gap-2 px-3 py-2 border-b border-border bg-muted/30">
