@@ -119,7 +119,7 @@ router.get('/admin/usage', (req: Request, res: Response) => {
 });
 
 // GET /accuracy — aggregate model accuracy across all sports (free tier)
-// Returns overall win rate, Brier score, and per-league breakdown.
+// Returns overall win rate, Brier score, last-7-days rate, best streak, and per-league breakdown.
 router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) => {
   try {
     const rows = await db
@@ -127,6 +127,7 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
         league: matches.league,
         isMachineCorrect: grading.isMachineCorrect,
         confidencePct: predictions.confidencePct,
+        finalizedAt: grading.finalizedAt,
       })
       .from(grading)
       .innerJoin(predictions, eq(grading.matchId, predictions.matchId))
@@ -136,31 +137,69 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
     if (rows.length === 0) {
       return res.json({
         total_graded: 0,
-        overall_win_rate: null,
+        total_correct: 0,
+        overall_win_rate_pct: null,
         avg_confidence_pct: null,
+        brier_score: null,
+        last_7_days_win_rate_pct: null,
+        best_winning_streak: 0,
         by_league: [],
         generated_at: new Date().toISOString(),
       });
     }
 
-    // Aggregate overall
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    // Overall + Brier + last-7-days + best-streak
     let totalCorrect = 0;
     let totalConfidence = 0;
+    let brierSum = 0;
+    let last7Total = 0;
+    let last7Correct = 0;
+    let bestStreak = 0;
+    let currentStreak = 0;
+
+    // Rows are already ordered desc(finalizedAt); iterate in reverse for chronological streak
+    const chronological = [...rows].reverse();
+    for (const r of chronological) {
+      const p = (r.confidencePct ?? 50) / 100;
+      const outcome = r.isMachineCorrect ? 1 : 0;
+      brierSum += Math.pow(p - outcome, 2);
+      if (r.isMachineCorrect) {
+        currentStreak++;
+        if (currentStreak > bestStreak) bestStreak = currentStreak;
+      } else {
+        currentStreak = 0;
+      }
+    }
+
     for (const r of rows) {
       if (r.isMachineCorrect) totalCorrect++;
       totalConfidence += r.confidencePct ?? 0;
+      if (r.finalizedAt && r.finalizedAt >= sevenDaysAgo) {
+        last7Total++;
+        if (r.isMachineCorrect) last7Correct++;
+      }
     }
+
     const overallWinRate = Math.round((totalCorrect / rows.length) * 1000) / 10;
     const avgConfidence = Math.round((totalConfidence / rows.length) * 10) / 10;
+    const brierScore = Math.round((brierSum / rows.length) * 10000) / 10000;
+    const last7Rate = last7Total > 0
+      ? Math.round((last7Correct / last7Total) * 1000) / 10
+      : null;
 
     // Per-league breakdown
-    const leagueMap = new Map<string, { total: number; correct: number; totalConf: number }>();
+    const leagueMap = new Map<string, { total: number; correct: number; totalConf: number; brierSum: number }>();
     for (const r of rows) {
       const key = r.league;
-      const entry = leagueMap.get(key) ?? { total: 0, correct: 0, totalConf: 0 };
+      const entry = leagueMap.get(key) ?? { total: 0, correct: 0, totalConf: 0, brierSum: 0 };
       entry.total++;
       if (r.isMachineCorrect) entry.correct++;
       entry.totalConf += r.confidencePct ?? 0;
+      const p = (r.confidencePct ?? 50) / 100;
+      const o = r.isMachineCorrect ? 1 : 0;
+      entry.brierSum += Math.pow(p - o, 2);
       leagueMap.set(key, entry);
     }
 
@@ -171,6 +210,7 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
         correct: stats.correct,
         win_rate_pct: Math.round((stats.correct / stats.total) * 1000) / 10,
         avg_confidence_pct: Math.round((stats.totalConf / stats.total) * 10) / 10,
+        brier_score: Math.round((stats.brierSum / stats.total) * 10000) / 10000,
       }))
       .sort((a, b) => b.graded - a.graded);
 
@@ -179,6 +219,10 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
       total_correct: totalCorrect,
       overall_win_rate_pct: overallWinRate,
       avg_confidence_pct: avgConfidence,
+      brier_score: brierScore,
+      last_7_days_win_rate_pct: last7Rate,
+      last_7_days_graded: last7Total,
+      best_winning_streak: bestStreak,
       by_league: byLeague,
       generated_at: new Date().toISOString(),
     });
@@ -192,6 +236,7 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
 });
 
 // GET /track-record — paginated prediction history with results (Pro tier)
+// Includes both graded predictions (WIN/LOSS) and ungraded upcoming predictions (PENDING).
 router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, res: Response) => {
   try {
     const rawLimit = parseInt(String(req.query.limit ?? '50'), 10);
@@ -203,6 +248,7 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
     const homeTeam = alias(teams, 'ht');
     const awayTeam = alias(teams, 'at');
 
+    // LEFT JOIN grading so ungraded predictions appear with result=PENDING
     const rows = await db
       .select({
         match_id: matches.id,
@@ -210,38 +256,49 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
         home_team: homeTeam.name,
         away_team: awayTeam.name,
         start_time: matches.startTime,
+        status: matches.status,
         machine_pick: predictions.machinePick,
         confidence_pct: predictions.confidencePct,
+        analytics_win_prob: predictions.analyticsWinProb,
+        model_version: predictions.modelVersion,
         is_correct: grading.isMachineCorrect,
         finalized_at: grading.finalizedAt,
         score_home: matches.scoreHome,
         score_away: matches.scoreAway,
       })
-      .from(grading)
-      .innerJoin(predictions, eq(grading.matchId, predictions.matchId))
-      .innerJoin(matches, eq(grading.matchId, matches.id))
+      .from(predictions)
+      .leftJoin(grading, eq(predictions.matchId, grading.matchId))
+      .innerJoin(matches, eq(predictions.matchId, matches.id))
       .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
       .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
       .where(leagueFilter ? eq(matches.league, leagueFilter) : undefined)
-      .orderBy(desc(grading.finalizedAt))
+      .orderBy(desc(matches.startTime))
       .limit(limit)
       .offset(offset);
 
-    const formatted = rows.map(r => ({
-      match_id: r.match_id,
-      league: r.league,
-      game: `${r.home_team} vs ${r.away_team}`,
-      home_team: r.home_team,
-      away_team: r.away_team,
-      date: r.start_time ? r.start_time.toISOString().slice(0, 10) : null,
-      our_pick: r.machine_pick,
-      result: r.is_correct ? 'WIN' : 'LOSS',
-      confidence_pct: r.confidence_pct,
-      final_score: r.score_home != null && r.score_away != null
-        ? `${r.score_home}-${r.score_away}`
-        : null,
-      finalized_at: r.finalized_at ? r.finalized_at.toISOString() : null,
-    }));
+    const formatted = rows.map(r => {
+      const isGraded = r.is_correct !== null && r.is_correct !== undefined;
+      const isFinal = r.status === 'FINAL' || r.status === 'completed' || r.status === 'STATUS_FINAL';
+      return {
+        match_id: r.match_id,
+        league: r.league,
+        game: `${r.home_team} vs ${r.away_team}`,
+        home_team: r.home_team,
+        away_team: r.away_team,
+        date: r.start_time ? r.start_time.toISOString().slice(0, 10) : null,
+        start_time: r.start_time ? r.start_time.toISOString() : null,
+        match_status: r.status,
+        our_pick: r.machine_pick,
+        result: isGraded ? (r.is_correct ? 'WIN' : 'LOSS') : 'PENDING',
+        confidence_pct: r.confidence_pct,
+        analytics_win_prob: r.analytics_win_prob ?? null,
+        model_version: r.model_version,
+        final_score: isFinal && r.score_home != null && r.score_away != null
+          ? `${r.score_home}-${r.score_away}`
+          : null,
+        finalized_at: r.finalized_at ? r.finalized_at.toISOString() : null,
+      };
+    });
 
     res.json({
       count: formatted.length,

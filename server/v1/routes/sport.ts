@@ -478,6 +478,7 @@ router.get('/:sport/teams', apiKeyMiddleware, async (req: SportRequest, res: Res
         name: teams.name,
         abbreviation: teams.abbreviation,
         short_code: teams.shortCode,
+        league: teams.league,
         logo_url: teams.logo,
       })
       .from(teams)
@@ -525,6 +526,7 @@ router.get('/:sport/players', apiKeyMiddleware, async (req: SportRequest, res: R
         teamId: playerImpact.teamId,
         position: playerImpact.position,
         status: playerImpact.status,
+        injuryDescription: playerImpact.injuryDescription,
         gameDate: playerImpact.gameDate,
       })
       .from(playerImpact)
@@ -551,6 +553,7 @@ router.get('/:sport/players', apiKeyMiddleware, async (req: SportRequest, res: R
         team_id: r.teamId,
         position: r.position ?? null,
         status: r.status,
+        injury_description: r.injuryDescription ?? null,
         as_of: r.gameDate ? r.gameDate.toISOString().slice(0, 10) : null,
       }));
 
@@ -566,24 +569,38 @@ router.get('/:sport/players', apiKeyMiddleware, async (req: SportRequest, res: R
   }
 });
 
-// GET /:sport/schedule — upcoming matches (free tier)
+// GET /:sport/schedule — upcoming scheduled + recently completed matches (free tier)
+// By default returns: completed matches from the last 48h + all upcoming scheduled matches.
+// Pass ?date=YYYY-MM-DD to filter to a specific day.
+// Pass ?status=SCHEDULED to restrict to upcoming only.
 router.get('/:sport/schedule', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
   try {
-    const rawLimit = parseInt(String(req.query.limit ?? '20'), 10);
-    const limit = isNaN(rawLimit) ? 20 : Math.min(Math.max(1, rawLimit), 100);
+    const rawLimit = parseInt(String(req.query.limit ?? '50'), 10);
+    const limit = isNaN(rawLimit) ? 50 : Math.min(Math.max(1, rawLimit), 200);
     const dateParam = req.query.date ? String(req.query.date) : null;
+    const statusFilter = req.query.status ? String(req.query.status) : null;
 
     const homeTeam = alias(teams, 'ht');
     const awayTeam = alias(teams, 'at');
 
-    const dateFilter =
-      dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
-        ? and(
-            gte(matches.startTime, new Date(dateParam + 'T00:00:00Z')),
-            lte(matches.startTime, new Date(dateParam + 'T23:59:59Z')),
-          )
-        : gte(matches.startTime, new Date());
+    // Build time window filter
+    let timeFilter;
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      timeFilter = and(
+        gte(matches.startTime, new Date(dateParam + 'T00:00:00Z')),
+        lte(matches.startTime, new Date(dateParam + 'T23:59:59Z')),
+      );
+    } else {
+      // Default: last 48h of completed + all upcoming
+      const cutoff48h = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      timeFilter = gte(matches.startTime, cutoff48h);
+    }
+
+    // Optionally filter by status
+    const statusCondition = statusFilter
+      ? eq(matches.status, statusFilter)
+      : undefined;
 
     const rows = await db
       .select({
@@ -595,28 +612,38 @@ router.get('/:sport/schedule', apiKeyMiddleware, async (req: SportRequest, res: 
         start_time: matches.startTime,
         venue: matches.venue,
         status: matches.status,
+        score_home: matches.scoreHome,
+        score_away: matches.scoreAway,
       })
       .from(matches)
       .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
       .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
-      .where(and(eq(matches.league, sport.id), eq(matches.status, 'SCHEDULED'), dateFilter))
+      .where(and(eq(matches.league, sport.id), timeFilter, statusCondition))
       .orderBy(asc(matches.startTime))
       .limit(limit);
 
     res.json({
       sport: sport.slug,
       count: rows.length,
-      schedule: rows.map(r => ({
-        match_id: r.match_id,
-        game: `${r.home_team} vs ${r.away_team}`,
-        home_team: r.home_team,
-        away_team: r.away_team,
-        home_team_id: r.home_team_id,
-        away_team_id: r.away_team_id,
-        start_time: r.start_time?.toISOString() ?? null,
-        venue: r.venue ?? null,
-        status: r.status,
-      })),
+      schedule: rows.map(r => {
+        const isFinal = r.status === 'FINAL' || r.status === 'completed' || r.status === 'STATUS_FINAL';
+        return {
+          match_id: r.match_id,
+          game: `${r.home_team} vs ${r.away_team}`,
+          home_team: r.home_team,
+          away_team: r.away_team,
+          home_team_id: r.home_team_id,
+          away_team_id: r.away_team_id,
+          start_time: r.start_time?.toISOString() ?? null,
+          venue: r.venue ?? null,
+          status: r.status,
+          final_score: isFinal && r.score_home != null && r.score_away != null
+            ? `${r.score_home}-${r.score_away}`
+            : null,
+          score_home: isFinal ? (r.score_home ?? null) : null,
+          score_away: isFinal ? (r.score_away ?? null) : null,
+        };
+      }),
       generated_at: new Date().toISOString(),
     });
   } catch (err) {
@@ -766,8 +793,13 @@ router.get('/:sport/injuries', apiKeyMiddleware, requireData, async (req: SportR
     const leagueTeamIds = leagueTeams.map(t => t.id);
     const teamNameMap = new Map(leagueTeams.map(t => [t.id, t.name]));
 
-    // Return all players; filter to non-ACTIVE by default unless ?all=true
-    const showAll = req.query.all === 'true';
+    // By default return ALL players (ACTIVE + injured). Pass ?status=OUT to filter to a specific status.
+    const statusFilterParam = req.query.status ? String(req.query.status).toUpperCase() : null;
+    const validStatuses = ['ACTIVE', 'OUT', 'QUESTIONABLE', 'DOUBTFUL'];
+    const statusCondition =
+      statusFilterParam && validStatuses.includes(statusFilterParam)
+        ? eq(playerImpact.status, statusFilterParam)
+        : undefined;
 
     // Query all matching rows sorted by most recent first; deduplicate in memory
     // to enforce one record per player+team (most recent game_date wins).
@@ -785,7 +817,7 @@ router.get('/:sport/injuries', apiKeyMiddleware, requireData, async (req: SportR
       .where(
         and(
           inArray(playerImpact.teamId, leagueTeamIds),
-          showAll ? undefined : not(eq(playerImpact.status, 'ACTIVE')),
+          statusCondition,
         ),
       )
       .orderBy(asc(playerImpact.teamId), asc(playerImpact.playerName), desc(playerImpact.gameDate));
@@ -813,8 +845,10 @@ router.get('/:sport/injuries', apiKeyMiddleware, requireData, async (req: SportR
     res.json({
       sport: sport.slug,
       count: formatted.length,
-      injuries: formatted,
-      note: showAll ? 'All players returned (ACTIVE + injured)' : 'Non-ACTIVE players only. Pass ?all=true for full roster availability.',
+      availability: formatted,
+      note: statusFilterParam
+        ? `Filtered to status=${statusFilterParam}. Valid values: ACTIVE, OUT, QUESTIONABLE, DOUBTFUL`
+        : 'All players returned (ACTIVE + injured). Pass ?status=OUT to filter by availability status.',
       generated_at: new Date().toISOString(),
     });
   } catch (err) {
