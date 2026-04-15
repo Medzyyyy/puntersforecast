@@ -48,6 +48,12 @@ function nameMatches(stored: string, lookup: string): boolean {
   return s === l || s.includes(l) || l.includes(s);
 }
 
+/** Convert American moneyline to implied win probability (0–100). */
+function americanToImpliedPct(american: number): number {
+  if (american > 0) return (100 / (american + 100)) * 100;
+  return (Math.abs(american) / (Math.abs(american) + 100)) * 100;
+}
+
 export function lookupMoneyline(map: MoneylineMap, homeTeam: string, awayTeam: string): MatchMoneyline | null {
   const exactKey = makeTeamPairKey(homeTeam, awayTeam);
   if (map.has(exactKey)) return map.get(exactKey)!;
@@ -102,20 +108,25 @@ export async function getESPNOddsMap(sportId: string): Promise<MoneylineMap> {
       });
     }
 
-    oddsCache.set(sportId, { data: map, expiresAt: now + CACHE_TTL_MS, fetchedAt: now });
+    const fetchedAt = Date.now();
+    oddsCache.set(sportId, { data: map, expiresAt: fetchedAt + CACHE_TTL_MS, fetchedAt });
     console.log(`[ESPN-ODDS] Cached ${map.size} moneylines for ${sportId}`);
 
     // Fire-and-forget: log each moneyline to odds_log for transparency + auditing
     if (map.size > 0) {
       const rows = Array.from(map.entries()).map(([key, ml]) => {
         const [h, a] = key.split('|||');
+        const homeImplied = americanToImpliedPct(ml.homeMoneyline);
+        const awayImplied = americanToImpliedPct(ml.awayMoneyline);
         return {
-          sport: sportId,
+          league: sportId,
           homeTeam: h,
           awayTeam: a,
           homeMoneyline: ml.homeMoneyline,
           awayMoneyline: ml.awayMoneyline,
-          provider: ml.provider,
+          homeImpliedPct: parseFloat(homeImplied.toFixed(2)),
+          awayImpliedPct: parseFloat(awayImplied.toFixed(2)),
+          bookmaker: ml.provider,
         };
       });
       db.insert(oddsLog).values(rows).catch(err =>

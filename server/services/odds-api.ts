@@ -468,18 +468,26 @@ export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<Moneyl
 
     // Fire-and-forget: log each moneyline to odds_log for transparency + auditing
     if (map.size > 0) {
-      const sportLabel = sportKey === 'aussie_rules_afl' ? 'AFL' : 'NRL';
+      const league = sportKey === 'aussie_rules_afl' ? 'AFL' : 'NRL';
       const { db: _db } = await import('../db');
       const { oddsLog: _oddsLog } = await import('@shared/schema');
       const rows = Array.from(map.entries()).map(([key, ml]) => {
         const [h, a] = key.split('|||');
+        const homeImplied = ml.homeMoneyline > 0
+          ? (100 / (ml.homeMoneyline + 100)) * 100
+          : (Math.abs(ml.homeMoneyline) / (Math.abs(ml.homeMoneyline) + 100)) * 100;
+        const awayImplied = ml.awayMoneyline > 0
+          ? (100 / (ml.awayMoneyline + 100)) * 100
+          : (Math.abs(ml.awayMoneyline) / (Math.abs(ml.awayMoneyline) + 100)) * 100;
         return {
-          sport: sportLabel,
+          league,
           homeTeam: h,
           awayTeam: a,
           homeMoneyline: ml.homeMoneyline,
           awayMoneyline: ml.awayMoneyline,
-          provider: ml.provider,
+          homeImpliedPct: parseFloat(homeImplied.toFixed(2)),
+          awayImpliedPct: parseFloat(awayImplied.toFixed(2)),
+          bookmaker: ml.provider,
         };
       });
       _db.insert(_oddsLog).values(rows).catch(err =>

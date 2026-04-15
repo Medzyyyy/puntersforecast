@@ -3610,6 +3610,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
   });
 
   const contentHash = `groq-${Date.now()}-${match.id}`;
+  const generatedAt = new Date();
 
   return {
     matchId: match.id,
@@ -3617,13 +3618,15 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     confidencePct: result.confidencePct,
     rawConfidencePct: result.rawConfidencePct, // Store raw confidence for ML training
     analyticsWinProb: result.analyticsWinProb, // Analytics engine home win prob for v3.0-analytics calibration
-    analysisAt: new Date(),
+    analysisAt: generatedAt,
     modelVersion: "v2.0", // Align with ML metrics system
     rationaleBullets: result.rationaleBullets,
     fullAnalysis: result.fullAnalysis,
     sources: result.sources,
     contentHash,
     leagueInjuries: result.leagueInjuries || [],
+    // Record when market odds data was available at prediction generation time
+    oddsLoggedAt: hasOdds ? generatedAt : undefined,
   };
 }
 

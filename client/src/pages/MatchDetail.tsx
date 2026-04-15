@@ -1471,31 +1471,37 @@ export default function MatchDetail() {
                     </div>
 
                     {/* Market Odds */}
-                    {(signalData.home_moneyline != null || signalData.away_moneyline != null) && (
-                      <div>
-                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">MARKET ODDS</div>
-                        <div className="flex items-center gap-4 flex-wrap">
-                          <span>
-                            <span className="font-mono text-xs text-team-home font-bold">{match.homeTeam.split(' ').pop()}</span>
-                            <span className="font-mono text-sm font-black ml-1.5 text-yellow-500 dark:text-yellow-400">
-                              {signalData.home_moneyline != null ? (signalData.home_moneyline > 0 ? `+${signalData.home_moneyline}` : `${signalData.home_moneyline}`) : '—'}
+                    <div>
+                      <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">MARKET ODDS</div>
+                      {(signalData.home_moneyline != null || signalData.away_moneyline != null) ? (
+                        <>
+                          <div className="flex items-center gap-4 flex-wrap">
+                            <span>
+                              <span className="font-mono text-xs text-team-home font-bold">{match.homeTeam.split(' ').pop()}</span>
+                              <span className="font-mono text-sm font-black ml-1.5 text-yellow-500 dark:text-yellow-400">
+                                {signalData.home_moneyline != null ? (signalData.home_moneyline > 0 ? `+${signalData.home_moneyline}` : `${signalData.home_moneyline}`) : '—'}
+                              </span>
                             </span>
-                          </span>
-                          <span className="text-muted-foreground font-mono text-xs">/</span>
-                          <span>
-                            <span className="font-mono text-xs text-team-away font-bold">{match.awayTeam.split(' ').pop()}</span>
-                            <span className="font-mono text-sm font-black ml-1.5 text-yellow-500 dark:text-yellow-400">
-                              {signalData.away_moneyline != null ? (signalData.away_moneyline > 0 ? `+${signalData.away_moneyline}` : `${signalData.away_moneyline}`) : '—'}
+                            <span className="text-muted-foreground font-mono text-xs">/</span>
+                            <span>
+                              <span className="font-mono text-xs text-team-away font-bold">{match.awayTeam.split(' ').pop()}</span>
+                              <span className="font-mono text-sm font-black ml-1.5 text-yellow-500 dark:text-yellow-400">
+                                {signalData.away_moneyline != null ? (signalData.away_moneyline > 0 ? `+${signalData.away_moneyline}` : `${signalData.away_moneyline}`) : '—'}
+                              </span>
                             </span>
-                          </span>
-                        </div>
-                        {signalData.odds_at != null && (
-                          <div className="font-mono text-[9px] text-muted-foreground/60 mt-1" data-testid="text-odds-timestamp">
-                            Odds as of {format(new Date(signalData.odds_at), 'h:mm a')}
                           </div>
-                        )}
-                      </div>
-                    )}
+                          {signalData.odds_at != null ? (
+                            <div className="font-mono text-[9px] text-muted-foreground/60 mt-1" data-testid="text-odds-timestamp">
+                              Odds as of {format(new Date(signalData.odds_at), 'h:mm a')}
+                            </div>
+                          ) : (
+                            <div className="font-mono text-[9px] text-muted-foreground/40 mt-1">Odds time unavailable</div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="font-mono text-xs text-muted-foreground/60" data-testid="text-no-market-odds">No market odds</div>
+                      )}
+                    </div>
 
                     <div>
                       <div className="flex items-center justify-between mb-1.5">

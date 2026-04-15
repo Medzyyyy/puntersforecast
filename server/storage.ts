@@ -148,6 +148,8 @@ import {
   type ContentReport,
   playerImpact,
   type PlayerImpact,
+  oddsLog,
+  type OddsLogEntry,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, ne, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
@@ -500,6 +502,9 @@ export interface IStorage {
   upgradeApiKeyTier(key: string, tier: 'free' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined>;
   updateApiKeyAllowedSports(key: string, sports: string[] | null): Promise<ApiKey | undefined>;
   revokeApiKeyRecord(key: string): Promise<void>;
+
+  // Odds Log
+  getLatestOddsLog(homeTeam: string, awayTeam: string): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4682,6 +4687,23 @@ export class DatabaseStorage implements IStorage {
       .update(apiKeys)
       .set({ revokedAt: new Date() })
       .where(eq(apiKeys.key, key));
+  }
+
+  async getLatestOddsLog(homeTeam: string, awayTeam: string): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null> {
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const hNorm = norm(homeTeam);
+    const aNorm = norm(awayTeam);
+    const rows = await db
+      .select({ fetchedAt: oddsLog.fetchedAt, homeMoneyline: oddsLog.homeMoneyline, awayMoneyline: oddsLog.awayMoneyline, homeTeam: oddsLog.homeTeam, awayTeam: oddsLog.awayTeam })
+      .from(oddsLog)
+      .orderBy(desc(oddsLog.fetchedAt))
+      .limit(200);
+    const matched = rows.find(r =>
+      (norm(r.homeTeam).includes(hNorm) || hNorm.includes(norm(r.homeTeam))) &&
+      (norm(r.awayTeam).includes(aNorm) || aNorm.includes(norm(r.awayTeam)))
+    );
+    if (!matched) return null;
+    return { fetchedAt: matched.fetchedAt, homeMoneyline: matched.homeMoneyline, awayMoneyline: matched.awayMoneyline };
   }
 }
 

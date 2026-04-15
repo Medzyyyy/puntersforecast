@@ -443,6 +443,8 @@ export const predictions = pgTable("predictions", {
   // Crowd consensus snapshot — captured at grading time (final pick count)
   crowdAgreePercent: integer("crowd_agree_percent"), // % who picked AGREE (0-100)
   crowdTotalPicks: integer("crowd_total_picks"),     // total community picks at grading
+  // Odds data freshness — timestamp of the odds_log entry used when this prediction was generated
+  oddsLoggedAt: timestamp("odds_logged_at"),
 });
 
 export type Prediction = typeof predictions.$inferSelect;
@@ -1985,15 +1987,20 @@ export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, c
 // Used for transparency ("Odds as of …") and future backtesting signal quality audits.
 export const oddsLog = pgTable("odds_log", {
   id: serial("id").primaryKey(),
-  sport: varchar("sport", { length: 20 }).notNull(),
+  matchId: varchar("match_id"),                           // nullable — may not be known at batch-fetch time
+  league: varchar("league", { length: 20 }).notNull(),
   homeTeam: varchar("home_team", { length: 120 }).notNull(),
   awayTeam: varchar("away_team", { length: 120 }).notNull(),
   homeMoneyline: integer("home_moneyline"),
   awayMoneyline: integer("away_moneyline"),
-  provider: varchar("provider", { length: 60 }),
+  drawOdds: integer("draw_odds"),                         // American odds for draw (soccer leagues only)
+  homeImpliedPct: real("home_implied_pct"),               // Implied win probability from moneyline (0–100)
+  awayImpliedPct: real("away_implied_pct"),
+  bookmaker: varchar("bookmaker", { length: 60 }),
   fetchedAt: timestamp("fetched_at").defaultNow().notNull(),
 }, (table) => [
-  index("idx_odds_log_sport_fetched").on(table.sport, table.fetchedAt),
+  index("idx_odds_log_league_fetched").on(table.league, table.fetchedAt),
+  index("idx_odds_log_teams").on(table.homeTeam, table.awayTeam),
 ]);
 
 export type OddsLogEntry = typeof oddsLog.$inferSelect;

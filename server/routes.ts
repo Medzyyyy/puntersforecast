@@ -934,6 +934,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis,
           factorWeights,
+          oddsLoggedAt: prediction.oddsLoggedAt ?? null,
         },
         isGold,
         userPick: userPick ? { 
@@ -7027,15 +7028,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (!signal) return res.json(null);
 
-      // Resolve when odds were last fetched from the in-memory cache
+      // Resolve when odds were last fetched — prefer persisted DB record (accurate per-matchup),
+      // fall back to in-memory cache time if DB has no entry yet.
       let oddsFetchedAt: number | null = null;
-      const league = match.league;
-      if (league === 'AFL') {
-        oddsFetchedAt = getAFLNRLOddsFetchedAt('aussie_rules_afl');
-      } else if (league === 'NRL') {
-        oddsFetchedAt = getAFLNRLOddsFetchedAt('rugby_league_nrl');
+      const dbOddsEntry = await storage.getLatestOddsLog(homeTeamName, awayTeamName);
+      if (dbOddsEntry) {
+        oddsFetchedAt = dbOddsEntry.fetchedAt.getTime();
       } else {
-        oddsFetchedAt = getESPNOddsFetchedAt(league);
+        const league = match.league;
+        if (league === 'AFL') {
+          oddsFetchedAt = getAFLNRLOddsFetchedAt('aussie_rules_afl');
+        } else if (league === 'NRL') {
+          oddsFetchedAt = getAFLNRLOddsFetchedAt('rugby_league_nrl');
+        } else {
+          oddsFetchedAt = getESPNOddsFetchedAt(league);
+        }
       }
 
       return res.json({
