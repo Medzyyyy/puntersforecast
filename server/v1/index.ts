@@ -289,6 +289,7 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
         match_status: r.status,
         our_pick: r.machine_pick,
         result: isGraded ? (r.is_correct ? 'WIN' : 'LOSS') : 'PENDING',
+        is_machine_correct: isGraded ? r.is_correct : null,
         confidence_pct: r.confidence_pct,
         analytics_win_prob: r.analytics_win_prob ?? null,
         model_version: r.model_version,

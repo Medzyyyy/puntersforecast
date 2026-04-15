@@ -652,63 +652,13 @@ router.get('/:sport/schedule', apiKeyMiddleware, async (req: SportRequest, res: 
   }
 });
 
-// GET /:sport/live-scores — live + recently completed matches (free tier)
-router.get('/:sport/live-scores', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
-  const sport = req.sport!;
-  try {
-    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
-    const homeTeam = alias(teams, 'ht');
-    const awayTeam = alias(teams, 'at');
-
-    const rows = await db
-      .select({
-        match_id: matches.id,
-        home_team: homeTeam.name,
-        away_team: awayTeam.name,
-        home_team_id: matches.homeTeamId,
-        away_team_id: matches.awayTeamId,
-        score_home: matches.scoreHome,
-        score_away: matches.scoreAway,
-        clock: matches.clock,
-        status: matches.status,
-        start_time: matches.startTime,
-      })
-      .from(matches)
-      .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
-      .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
-      .where(
-        and(
-          eq(matches.league, sport.id),
-          not(eq(matches.status, 'SCHEDULED')),
-          gte(matches.startTime, cutoff),
-        ),
-      )
-      .orderBy(desc(matches.startTime))
-      .limit(50);
-
-    res.json({
-      sport: sport.slug,
-      count: rows.length,
-      live_scores: rows.map(r => ({
-        match_id: r.match_id,
-        game: `${r.home_team} vs ${r.away_team}`,
-        home_team: r.home_team,
-        away_team: r.away_team,
-        home_team_id: r.home_team_id,
-        away_team_id: r.away_team_id,
-        score_home: r.score_home,
-        score_away: r.score_away,
-        clock: r.clock ?? null,
-        status: r.status,
-        start_time: r.start_time?.toISOString() ?? null,
-        is_final: r.status === 'FINAL' || r.status === 'completed',
-      })),
-      generated_at: new Date().toISOString(),
-    });
-  } catch (err) {
-    logApiError('live-scores', sport.slug, err instanceof Error ? err.message : 'unknown');
-    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
-  }
+// GET /:sport/live-scores — NOT AVAILABLE in data API product (real-time feeds require a separate contract)
+router.get('/:sport/live-scores', apiKeyMiddleware, (_req: SportRequest, res: Response) => {
+  res.status(404).json({
+    error: 'Endpoint not available',
+    code: 'ENDPOINT_UNAVAILABLE',
+    message: 'Real-time live scores are not part of the data API product. Use the /schedule endpoint for completed match scores.',
+  });
 });
 
 // GET /:sport/player-stats — per-game boxscores (Data + Pro tier)
