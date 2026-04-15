@@ -1562,22 +1562,28 @@ async function computeLeagueStats() {
     const dateISO = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
     console.log(`[STATS] Computing league stats for ${dateISO}...`);
 
-    const { rows } = await pool.query<{
+    // 1. Global Brier score from model_metrics_daily (most recent row).
+    //    model_metrics_daily stores global model calibration — no league column.
+    //    We apply the same value to all leagues as it represents the overall model quality.
+    const brierResult = await pool.query<{ brier: string }>(
+      `SELECT brier::text FROM model_metrics_daily ORDER BY metric_date DESC LIMIT 1`
+    );
+    const globalBrierScore = brierResult.rows[0]?.brier != null
+      ? Math.round(parseFloat(brierResult.rows[0].brier) * 10000) / 10000
+      : null;
+
+    // 2. Per-league grading stats (total + accuracy + avg confidence).
+    const gradingResult = await pool.query<{
       league: string;
       total_predictions: string;
       total_correct: string;
       avg_confidence: string | null;
-      brier_score: string | null;
     }>(
       `SELECT
          m.league,
          COUNT(*)::text                          AS total_predictions,
          SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::text AS total_correct,
-         AVG(p.confidence_pct)::text             AS avg_confidence,
-         AVG(
-           POWER(COALESCE(p.confidence_pct, 50)::real / 100.0
-                 - CASE WHEN g.is_machine_correct THEN 1.0 ELSE 0.0 END, 2)
-         )::text                                 AS brier_score
+         AVG(p.confidence_pct)::text             AS avg_confidence
        FROM grading g
        INNER JOIN matches m ON m.id = g.match_id
        LEFT JOIN predictions p ON p.match_id = g.match_id
@@ -1586,26 +1592,47 @@ async function computeLeagueStats() {
       [STATS_LEAGUES as unknown as string[]]
     );
 
+    // 3. Per-league avg edge from spread_predictions.spread_confidence.
+    //    Edge = (spread_confidence - 50): how far above 50/50 the model's spread pick is.
+    const edgeResult = await pool.query<{ league: string; avg_edge: string }>(
+      `SELECT
+         sp.league,
+         AVG(sp.spread_confidence - 50)::text AS avg_edge
+       FROM spread_predictions sp
+       WHERE sp.league = ANY($1)
+       GROUP BY sp.league`,
+      [STATS_LEAGUES as unknown as string[]]
+    );
+    const edgeByLeague = new Map<string, number>(
+      edgeResult.rows.map(r => [r.league, Math.round(parseFloat(r.avg_edge) * 10) / 10])
+    );
+
+    // 4. Build lookup from grading query rows keyed by league.
+    const gradingByLeague = new Map(gradingResult.rows.map(r => [r.league, r]));
+
+    // 5. Iterate ALL configured leagues so every active league gets a row,
+    //    even if it has zero graded predictions (no data yet = row with zeros).
     let inserted = 0;
-    for (const row of rows) {
-      const total = parseInt(row.total_predictions, 10);
-      const correct = parseInt(row.total_correct, 10);
-      const avgConf = row.avg_confidence != null ? parseFloat(row.avg_confidence) : null;
-      const brierScore = row.brier_score != null ? parseFloat(row.brier_score) : null;
+    for (const league of STATS_LEAGUES) {
+      const row = gradingByLeague.get(league);
+      const total = row ? parseInt(row.total_predictions, 10) : 0;
+      const correct = row ? parseInt(row.total_correct, 10) : 0;
+      const avgConf = row?.avg_confidence != null ? parseFloat(row.avg_confidence) : null;
       const accuracyPct = total > 0 ? Math.round((correct / total) * 1000) / 10 : 0;
-      // avg edge: average confidence above coin flip (50%)
-      const avgEdgePct = avgConf != null ? Math.round((avgConf - 50) * 10) / 10 : null;
+      const avgEdgePct = edgeByLeague.get(league) ?? null;
 
       await storage.upsertLeagueStat({
-        league: row.league,
+        league,
         date: dateISO,
         totalPredictions: total,
         totalCorrect: correct,
         accuracyPct,
         avgConfidence: avgConf != null ? Math.round(avgConf * 10) / 10 : null,
         avgEdgePct,
-        brierScore: brierScore != null ? Math.round(brierScore * 10000) / 10000 : null,
-        sampleSizeNote: `${total} graded predictions through ${dateISO}`,
+        brierScore: globalBrierScore,
+        sampleSizeNote: total > 0
+          ? `${total} graded predictions through ${dateISO}`
+          : `No graded data for ${league} as of ${dateISO}`,
       });
       inserted++;
     }

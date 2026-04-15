@@ -3137,6 +3137,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!adminUser?.isAdmin) {
         return res.status(403).json({ message: "Admin access required" });
       }
+
+      // --- 0. League accuracy snapshot from league_stats (pre-aggregated by nightly cron) ---
+      // Falls back to empty array if table has not yet been populated.
+      const leagueAccuracySnapshot = await storage.getLeagueStats();
+
       // --- 1. Per-league MAE for spread and total ---
       const leagueMAE = await db.execute(sql`
         SELECT
@@ -3239,6 +3244,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       `);
 
       res.json({
+        leagueAccuracy: leagueAccuracySnapshot.map(s => ({
+          league: s.league,
+          date: s.date,
+          totalPredictions: s.totalPredictions,
+          totalCorrect: s.totalCorrect,
+          accuracyPct: s.accuracyPct,
+          avgConfidence: s.avgConfidence,
+          avgEdgePct: s.avgEdgePct,
+          brierScore: s.brierScore,
+          sampleSizeNote: s.sampleSizeNote,
+          lastUpdated: s.lastUpdated,
+        })),
         leagueMAE: (leagueMAE.rows as any[]).map(r => ({
           league: r.league,
           n: parseInt(r.n),
