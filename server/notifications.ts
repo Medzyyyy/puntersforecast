@@ -220,46 +220,44 @@ export async function notifyLineupChange(
   }
 }
 
-export async function notifyPremiumOddsReady(matchId: string) {
-  try {
-    const match = await storage.getMatch(matchId);
-    if (!match) return;
+export async function notifyPremiumOddsReady(matchId: string): Promise<number> {
+  const match = await storage.getMatch(matchId);
+  if (!match) return 0;
 
-    const homeTeam = await storage.getTeam(match.homeTeamId);
-    const awayTeam = await storage.getTeam(match.awayTeamId);
-    const homeTeamName = homeTeam?.name ?? 'Home';
-    const awayTeamName = awayTeam?.name ?? 'Away';
+  const homeTeam = await storage.getTeam(match.homeTeamId);
+  const awayTeam = await storage.getTeam(match.awayTeamId);
+  const homeTeamName = homeTeam?.name ?? 'Home';
+  const awayTeamName = awayTeam?.name ?? 'Away';
 
-    const premiumUsers = await storage.getPremiumUsers();
+  const premiumUsers = await storage.getPremiumUsers();
 
-    let notified = 0;
-    for (const user of premiumUsers) {
-      await storage.createNotification({
-        userId: user.id,
-        type: "odds_ready",
-        title: "Signal Live",
-        message: `Odds are now available for ${homeTeamName} vs ${awayTeamName} — your betting signal is ready.`,
-        relatedMatchId: matchId,
-      } as InsertNotification);
+  let notified = 0;
+  for (const user of premiumUsers) {
+    await storage.createNotification({
+      userId: user.id,
+      type: "odds_ready",
+      title: "Signal Live",
+      message: `Odds are now available for ${homeTeamName} vs ${awayTeamName} — your betting signal is ready.`,
+      relatedMatchId: matchId,
+    } as InsertNotification);
 
-      try {
-        await sendOddsReadyEmail(
-          user.email,
-          user.username ?? 'Forecaster',
-          homeTeamName,
-          awayTeamName,
-          matchId,
-          match.league
-        );
-      } catch (emailErr) {
-        console.error(`[NOTIFICATIONS] Failed to send odds-ready email to user ${user.id}:`, emailErr);
-      }
-
-      notified++;
+    // Email is best-effort — failure here does not block the in-app notification
+    try {
+      await sendOddsReadyEmail(
+        user.email,
+        user.username ?? 'Forecaster',
+        homeTeamName,
+        awayTeamName,
+        matchId,
+        match.league
+      );
+    } catch (emailErr) {
+      console.error(`[NOTIFICATIONS] Failed to send odds-ready email to user ${user.id}:`, emailErr);
     }
 
-    console.log(`[ODDS-NOTIFY] Notified ${notified} premium users for ${homeTeamName} vs ${awayTeamName}`);
-  } catch (error) {
-    console.error("[NOTIFICATIONS] Error sending odds-ready notifications:", error);
+    notified++;
   }
+
+  console.log(`[ODDS-NOTIFY] Notified ${notified} premium users for ${homeTeamName} vs ${awayTeamName}`);
+  return notified;
 }

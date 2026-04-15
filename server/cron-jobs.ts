@@ -1324,12 +1324,23 @@ async function checkLineupChanges() {
   }
 }
 
+// League-specific look-ahead windows for odds-ready checks (mirrors prediction-window constants)
+const ODDS_NOTIFY_WINDOWS_MS: Record<string, number> = {
+  NBA: 36 * 60 * 60 * 1000,   // 36h — matches prediction-generation window
+  NFL: 72 * 60 * 60 * 1000,   // 72h
+  NRL: 72 * 60 * 60 * 1000,   // 72h
+  AFL: 168 * 60 * 60 * 1000,  // 168h (7 days) — AFL odds posted well ahead
+  DEFAULT: 16 * 60 * 60 * 1000, // 16h for NHL, MLB, EPL
+};
+
+function oddsNotifyWindowMs(league: string): number {
+  return ODDS_NOTIFY_WINDOWS_MS[league] ?? ODDS_NOTIFY_WINDOWS_MS.DEFAULT;
+}
+
 async function checkAndNotifyOddsReady() {
   try {
     const ODDS_LEAGUES = new Set(['NBA', 'NHL', 'MLB', 'EPL', 'AFL', 'NRL']);
     const now = Date.now();
-    // Check matches starting within the next 7 days that have no odds notification yet
-    const windowMs = 7 * 24 * 60 * 60 * 1000;
 
     const allMatches = await storage.getMatches();
     const candidates = allMatches.filter(m => {
@@ -1337,6 +1348,7 @@ async function checkAndNotifyOddsReady() {
       if (!ODDS_LEAGUES.has(m.league)) return false;
       if (m.oddsReadyNotifiedAt) return false;
       const matchTime = new Date(m.startTime).getTime();
+      const windowMs = oddsNotifyWindowMs(m.league);
       return matchTime >= now && matchTime - now <= windowMs;
     });
 
@@ -1369,13 +1381,16 @@ async function checkAndNotifyOddsReady() {
         const moneyline = lookupMoneyline(oddsMap, homeTeam.name, awayTeam.name);
 
         if (moneyline) {
+          // notifyPremiumOddsReady now throws on critical failure — only mark
+          // oddsReadyNotifiedAt after the in-app fanout succeeds, so the match
+          // remains eligible for retry if something goes wrong.
           await notifyPremiumOddsReady(match.id);
           await storage.markMatchOddsNotified(match.id);
           totalNotified++;
           console.log(`[ODDS-NOTIFY] Notified for ${homeTeam.name} vs ${awayTeam.name} (${match.league})`);
         }
       } catch (matchErr) {
-        console.error(`[ODDS-NOTIFY] Error processing match ${match.id}:`, matchErr);
+        console.error(`[ODDS-NOTIFY] Error processing match ${match.id} — match stays eligible for retry:`, matchErr);
       }
     }
 
