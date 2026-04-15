@@ -150,6 +150,9 @@ import {
   type PlayerImpact,
   oddsLog,
   type OddsLogEntry,
+  backtestRuns,
+  type BacktestRun,
+  type InsertBacktestRun,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, ne, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
@@ -506,6 +509,10 @@ export interface IStorage {
   // Odds Log
   getLatestOddsLog(homeTeam: string, awayTeam: string, opts?: { league?: string; matchId?: string }): Promise<{ fetchedAt: Date; homeMoneyline: number | null; awayMoneyline: number | null } | null>;
   resolveOddsLogMatchId(homeTeam: string, awayTeam: string, matchId: string): Promise<void>;
+
+  // Backtest Runs
+  createBacktestRun(data: InsertBacktestRun): Promise<BacktestRun>;
+  getBacktestHistory(limit?: number): Promise<BacktestRun[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4748,6 +4755,19 @@ export class DatabaseStorage implements IStorage {
       .map(r => r.id);
     if (toUpdate.length === 0) return;
     await db.update(oddsLog).set({ matchId }).where(inArray(oddsLog.id, toUpdate));
+  }
+
+  async createBacktestRun(data: InsertBacktestRun): Promise<BacktestRun> {
+    const [row] = await db.insert(backtestRuns).values(data).returning();
+    return row;
+  }
+
+  async getBacktestHistory(limit = 84): Promise<BacktestRun[]> {
+    return db
+      .select()
+      .from(backtestRuns)
+      .orderBy(desc(backtestRuns.runAt))
+      .limit(limit);
   }
 }
 

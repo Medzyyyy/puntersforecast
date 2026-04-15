@@ -151,6 +151,27 @@ app.use((req, res, next) => {
     console.error("[STARTUP] odds_log migration error:", error);
   }
 
+  // Schema migration: ensure backtest_runs table exists
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS backtest_runs (
+        id serial PRIMARY KEY,
+        run_at timestamp DEFAULT now() NOT NULL,
+        model_version varchar(20) NOT NULL,
+        league varchar(20) NOT NULL,
+        total_matches integer NOT NULL,
+        correct integer NOT NULL,
+        accuracy_pct real NOT NULL,
+        avg_brier_score real NOT NULL,
+        notes text
+      );
+      CREATE INDEX IF NOT EXISTS idx_backtest_runs_league_run ON backtest_runs (league, run_at);
+    `);
+    console.log("[STARTUP] backtest_runs migration complete");
+  } catch (error) {
+    console.error("[STARTUP] backtest_runs migration error:", error);
+  }
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();

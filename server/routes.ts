@@ -10608,6 +10608,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/admin/backtest-history — admin only: returns recent weekly backtest run rows
+  app.get('/api/admin/backtest-history', async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+      const adminUser = await storage.getUser(userId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: 'Admin access required' });
+
+      const limit = Math.min(parseInt(req.query.limit as string) || 84, 200);
+      const history = await storage.getBacktestHistory(limit);
+      res.json(history);
+    } catch (err: unknown) {
+      console.error('Error fetching backtest history:', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Failed to fetch backtest history' });
+    }
+  });
+
   // ==== Community Board Routes ====
   app.get('/api/community-board', async (req: any, res) => {
     try {

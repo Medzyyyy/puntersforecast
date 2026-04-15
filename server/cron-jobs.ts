@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
+import { pool } from "./db";
 import { users, messages, matches, playerImpactJobs, teams } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { notifyMatchStart, notifyLineupChange, notifyPremiumOddsReady } from "./notifications";
@@ -1402,6 +1403,151 @@ async function checkAndNotifyOddsReady() {
   }
 }
 
+// ── Weekly Backtesting ────────────────────────────────────────────────────────
+// Runs every Sunday at 06:00 UTC. Queries all graded predictions that have a
+// stored feature vector, re-applies the current model weights (logistic
+// regression), and writes one accuracy + Brier-score summary row per league
+// to the backtest_runs table. Results are accessible via GET /api/admin/backtest-history.
+async function runWeeklyBacktest() {
+  try {
+    console.log("[BACKTEST] Starting weekly backtest run...");
+
+    // Fetch all graded predictions that have a stored named feature vector
+    const { rows } = await pool.query<{
+      match_id: string;
+      feature_vector: Record<string, number>;
+      machine_pick: string;
+      is_machine_correct: boolean;
+      league: string;
+    }>(`
+      SELECT p.match_id,
+             p.feature_vector,
+             p.machine_pick,
+             g.is_machine_correct,
+             m.league
+      FROM predictions p
+      JOIN grading g ON g.match_id = p.match_id
+      JOIN matches m ON m.id = p.match_id
+      WHERE p.feature_vector IS NOT NULL
+        AND g.is_machine_correct IS NOT NULL
+    `);
+
+    if (rows.length === 0) {
+      console.log("[BACKTEST] No graded predictions with feature vectors found — skipping");
+      return;
+    }
+
+    // Import feature names for vector reconstruction
+    const { TRANSFER_FEATURE_NAMES } = await import("./services/ml/feature-extraction");
+
+    // Group predictions by league
+    const byLeague = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const list = byLeague.get(row.league) ?? [];
+      list.push(row);
+      byLeague.set(row.league, list);
+    }
+
+    const runAt = new Date();
+    let totalLeaguesProcessed = 0;
+
+    for (const [league, preds] of byLeague) {
+      try {
+        // Fetch raw model weights (intercept + per-feature coefficients) for this league
+        const weightsResult = await pool.query<{ coef: unknown; trained_on: number }>(
+          `SELECT coef, trained_on
+           FROM model_coeffs
+           WHERE model_version = 'v2.0' AND league = $1
+           ORDER BY updated_at DESC
+           LIMIT 1`,
+          [league]
+        );
+
+        let intercept = 0;
+        let coefficients: Record<string, number> = {};
+
+        if (weightsResult.rows.length > 0) {
+          const raw = weightsResult.rows[0].coef as { intercept?: number; coefficients?: Record<string, number> };
+          intercept = raw?.intercept ?? 0;
+          coefficients = raw?.coefficients ?? {};
+        }
+        // If no trained weights exist the dot-product will be 0 → prob = 0.5 for all,
+        // which still produces a valid (if uninformative) Brier score.
+
+        let correct = 0;
+        let brierSum = 0;
+        let validCount = 0;
+
+        for (const pred of preds) {
+          const namedVec = pred.feature_vector;
+          if (!namedVec || typeof namedVec !== "object") continue;
+
+          // Reconstruct probability via dot product + sigmoid
+          // storedVector already contains the normalized feature values produced by featuresToVector
+          let z = intercept;
+          for (const name of TRANSFER_FEATURE_NAMES) {
+            const value = (namedVec as Record<string, number>)[name] ?? 0;
+            const w = coefficients[name] ?? 0;
+            z += w * value;
+          }
+          const prob = 1 / (1 + Math.exp(-z)); // P(home wins)
+
+          // Derive actual result from machine_pick + isMachineCorrect:
+          //   machinePick = HOME, correct → home actually won → homeWon = true
+          //   machinePick = HOME, wrong  → away actually won → homeWon = false
+          //   machinePick = AWAY, correct→ away actually won → homeWon = false
+          //   machinePick = AWAY, wrong  → home actually won → homeWon = true
+          //   machinePick = DRAW etc.    → treat homeWon = false
+          const machinePick = (pred.machine_pick ?? "").toUpperCase();
+          const homeWon =
+            machinePick === "HOME"
+              ? pred.is_machine_correct
+              : machinePick === "AWAY"
+              ? !pred.is_machine_correct
+              : false; // draws / unknown — treat as home did not win
+
+          const predicted = prob > 0.5;
+          if (predicted === homeWon) correct++;
+
+          const truthValue = homeWon ? 1.0 : 0.0;
+          brierSum += Math.pow(prob - truthValue, 2);
+          validCount++;
+        }
+
+        if (validCount === 0) continue;
+
+        const accuracyPct = (correct / validCount) * 100;
+        const avgBrierScore = brierSum / validCount;
+
+        await storage.createBacktestRun({
+          runAt,
+          modelVersion: "v2.0",
+          league,
+          totalMatches: validCount,
+          correct,
+          accuracyPct,
+          avgBrierScore,
+          notes: `Weekly backtest run — ${validCount} graded matches with feature vectors`,
+        });
+
+        console.log(
+          `[BACKTEST] ${league}: ${correct}/${validCount} (${accuracyPct.toFixed(1)}%) — Brier: ${avgBrierScore.toFixed(4)}`
+        );
+        totalLeaguesProcessed++;
+      } catch (leagueErr: unknown) {
+        console.error(
+          `[BACKTEST] Error processing league ${league}:`,
+          leagueErr instanceof Error ? leagueErr.message : leagueErr
+        );
+      }
+    }
+
+    console.log(`[BACKTEST] Weekly backtest complete — processed ${totalLeaguesProcessed} league(s)`);
+  } catch (err: unknown) {
+    console.error("[BACKTEST] Weekly backtest failed:", err instanceof Error ? err.message : err);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1542,6 +1688,9 @@ export function initializeCronJobs() {
   // Runs weekly on Monday at 06:00 UTC (before FBref refresh and prediction generation).
   // Fetches pre-scraped CSV datasets from dcaribou/transfermarkt-datasets CDN and
   // persists per-team transfer context (squad values, recent transfers) to the DB.
+  cron.schedule("0 6 * * 0", runWeeklyBacktest, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Weekly backtest run every Sunday at 06:00 UTC");
+
   cron.schedule("0 6 * * 1", async () => {
     try {
       console.log("[CRON] Refreshing Transfermarkt transfer context...");

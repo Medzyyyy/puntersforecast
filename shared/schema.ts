@@ -2006,3 +2006,21 @@ export const oddsLog = pgTable("odds_log", {
 ]);
 
 export type OddsLogEntry = typeof oddsLog.$inferSelect;
+
+// ── Backtest Runs — weekly accuracy snapshot per league ───────────────────────
+export const backtestRuns = pgTable("backtest_runs", {
+  id: serial("id").primaryKey(),
+  runAt: timestamp("run_at").defaultNow().notNull(),
+  modelVersion: varchar("model_version", { length: 20 }).notNull(),
+  league: varchar("league", { length: 20 }).notNull(),
+  totalMatches: integer("total_matches").notNull(),
+  correct: integer("correct").notNull(),
+  accuracyPct: real("accuracy_pct").notNull(),
+  avgBrierScore: real("avg_brier_score").notNull(),
+  notes: text("notes"),
+}, (table) => [
+  index("idx_backtest_runs_league_run").on(table.league, table.runAt),
+]);
+
+export type BacktestRun = typeof backtestRuns.$inferSelect;
+export type InsertBacktestRun = typeof backtestRuns.$inferInsert;
