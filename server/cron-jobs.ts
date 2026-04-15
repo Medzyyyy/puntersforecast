@@ -1189,10 +1189,13 @@ async function checkLineupChanges() {
           /out|doubtful/i.test(p.status) && !prevOutNames.has(p.playerName.toLowerCase())
         );
 
-        // Only act on matches that already have picks (notification fanout would be empty otherwise)
+        // Only act on matches that already have picks (notification fanout would be empty otherwise).
+        // Use authoritative picks table count — community counter can drift and is not reliable
+        // as a gate for deciding whether re-vote events should fire.
+        const matchPicks = await storage.getPicksByMatch(match.id);
+        if (matchPicks.length === 0) continue;
+        // Still fetch counter so we can save/restore counts around prediction refresh
         const counter = await storage.getCommunityCounter(match.id);
-        const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
-        if (totalPicks === 0) continue;
 
         if (allNewlyAbsent.length === 0) continue;
 

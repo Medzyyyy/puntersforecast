@@ -1208,36 +1208,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const existingPick = await storage.getUserPickForMatch(userId, validated.matchId);
       if (existingPick) {
-        // A pick already exists for this user+match.
-        // The only permitted update path is via PATCH /api/picks/:matchId during an open re-vote window.
-        // Enforce the window here so this POST endpoint cannot bypass the lineup-change guard.
-        const windowOpen = match.pickChangeAllowedUntil && new Date(match.pickChangeAllowedUntil) > new Date();
-        if (!windowOpen) {
-          return res.status(403).json({ message: "You have already made a pick for this match. Changes are only allowed during an open re-vote window." });
-        }
-
-        // Re-vote window is open — apply the choice update via the standard PATCH flow.
-        // Redirect client to PATCH endpoint semantics: update choice + swap community counter.
-        const { db } = await import("./db");
-        const { picks, communityCounter } = await import("@shared/schema");
-        const { eq, sql: sqlFn } = await import("drizzle-orm");
-
-        await db.update(picks)
-          .set({ choice: validated.choice, updatedAt: new Date() })
-          .where(eq(picks.id, existingPick.id));
-
-        // Adjust community counter if choice changed (swap one vote)
-        if (existingPick.choice !== validated.choice) {
-          const agreeAdj  = validated.choice === "AGREE"    ?  1 : -1;
-          const disagreeAdj = validated.choice === "DISAGREE" ?  1 : -1;
-          await db.update(communityCounter).set({
-            agreeCount:    sqlFn`GREATEST(0, ${communityCounter.agreeCount} + ${agreeAdj})`,
-            disagreeCount: sqlFn`GREATEST(0, ${communityCounter.disagreeCount} + ${disagreeAdj})`,
-          }).where(eq(communityCounter.matchId, validated.matchId));
-        }
-
-        const updatedCommunity = await getCommunityStatsWithAuth(validated.matchId);
-        return res.json({ success: true, updated: true, community: updatedCommunity });
+        // Pick already exists — all pick changes must go through PATCH /api/picks/:matchId
+        // which enforces the re-vote window. Reject here unconditionally to prevent bypass.
+        return res.status(403).json({ message: "You have already made a pick for this match. Use the re-vote option when a lineup change opens the window." });
       }
 
       // Fetch user for username generation
