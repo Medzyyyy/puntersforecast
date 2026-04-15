@@ -273,23 +273,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const today = new Date().toISOString().slice(0, 10);
+      const isSecure = process.env.NODE_ENV === 'production';
+      const domain = isSecure ? '; Domain=.puntersforecast.com' : '';
 
-      // Prefer _vid cookie as stable visitor token; generate one if absent
-      let vid = getVisitorCookie(req);
-      if (!vid) {
-        vid = randomBytes(16).toString('hex');
-        // SameSite=Lax so the cookie IS sent on top-level navigations from external links
-        // Domain=.puntersforecast.com ensures the cookie is shared across www and non-www
-        const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
-        const existing = res.getHeader('Set-Cookie');
-        const isSecure = process.env.NODE_ENV === 'production';
-        const domain = isSecure ? '; Domain=.puntersforecast.com' : '';
-        const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${domain}${isSecure ? '; Secure' : ''}`;
-        res.setHeader('Set-Cookie', existing
-          ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
-          : newCookie);
-        res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
-        res.setHeader('Pragma', 'no-cache');
+      // Determine stable visitor token:
+      // - Authenticated non-privileged users: use userId so returning visits are always
+      //   identified correctly even if the browser clears cookies (incognito, clear history,
+      //   new device). This is the most reliable identifier for the ~50 registered members.
+      // - Anonymous guests: fall back to _vid cookie (generate one if absent).
+      let vid: string;
+      if (sessionUserId) {
+        // Stable per-user token — survives cookie loss
+        vid = `auth:${sessionUserId}`;
+        // Still plant a _vid cookie for unauthenticated sessions on the same browser
+        if (!getVisitorCookie(req)) {
+          const anonVid = randomBytes(16).toString('hex');
+          const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+          const existing = res.getHeader('Set-Cookie');
+          const guestCookie = `_vid=${anonVid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${domain}${isSecure ? '; Secure' : ''}`;
+          res.setHeader('Set-Cookie', existing
+            ? (Array.isArray(existing) ? [...existing, guestCookie] : [existing as string, guestCookie])
+            : guestCookie);
+        }
+      } else {
+        // Anonymous guest — use _vid cookie; plant one if absent
+        const existingVid = getVisitorCookie(req);
+        if (existingVid) {
+          vid = existingVid;
+        } else {
+          vid = randomBytes(16).toString('hex');
+          // SameSite=Lax so the cookie IS sent on top-level navigations from external links
+          // Domain=.puntersforecast.com ensures the cookie is shared across www and non-www
+          const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+          const existing = res.getHeader('Set-Cookie');
+          const newCookie = `_vid=${vid}; Path=/; Expires=${expires}; SameSite=Lax; HttpOnly${domain}${isSecure ? '; Secure' : ''}`;
+          res.setHeader('Set-Cookie', existing
+            ? (Array.isArray(existing) ? [...existing, newCookie] : [existing as string, newCookie])
+            : newCookie);
+          res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+        }
       }
 
       // Hash the stable token so country backfill always matches
@@ -381,10 +404,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const today = new Date().toISOString().slice(0, 10);
 
-      // Use the same _vid cookie to compute the hash — matches the row inserted by the middleware
-      const vid = getVisitorCookie(req);
-      const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
-      const hash = createHash('sha256').update(vid ?? rawIp).digest('hex');
+      // Compute the same hash used by the tracking middleware:
+      // authenticated users use their userId, guests use their _vid cookie.
+      const sessionUserId: string | undefined = req.session?.userId;
+      let vid: string;
+      if (sessionUserId) {
+        vid = `auth:${sessionUserId}`;
+      } else {
+        const cookieVid = getVisitorCookie(req);
+        const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
+        vid = cookieVid ?? rawIp;
+      }
+      const hash = createHash('sha256').update(vid).digest('hex');
 
       await db.update(siteVisits).set({ country }).where(
         sql`date = ${today} AND visitor_hash = ${hash} AND (country IS NULL OR country = '')`
