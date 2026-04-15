@@ -292,8 +292,7 @@ export async function sendOddsReadyEmail(
   username: string,
   homeTeam: string,
   awayTeam: string,
-  matchId: string,
-  sportId: string
+  matchId: string
 ) {
   const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
     ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`

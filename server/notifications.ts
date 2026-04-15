@@ -248,8 +248,7 @@ export async function notifyPremiumOddsReady(matchId: string): Promise<number> {
         user.username ?? 'Forecaster',
         homeTeamName,
         awayTeamName,
-        matchId,
-        match.league
+        matchId
       );
     } catch (emailErr) {
       console.error(`[NOTIFICATIONS] Failed to send odds-ready email to user ${user.id}:`, emailErr);
