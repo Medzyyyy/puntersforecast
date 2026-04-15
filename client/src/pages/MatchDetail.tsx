@@ -795,6 +795,38 @@ function computeKeyFactors(data: OverviewData): KeyFactor[] {
   return factors;
 }
 
+// ── Admin: Refresh Analysis button ────────────────────────────────────────────
+
+function RefreshAnalysisButton({ matchId }: { matchId: string }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/admin/refresh-analysis/${matchId}`).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/matches", matchId, "prediction"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/predictions/by-match/${matchId}`] });
+      toast({ title: "Analysis refreshed", description: "New analysis generated with current data." });
+    },
+    onError: () => {
+      toast({ title: "Refresh failed", description: "Could not regenerate analysis.", variant: "destructive" });
+    },
+  });
+  return (
+    <button
+      onClick={() => { if (!mutation.isPending) mutation.mutate(); }}
+      disabled={mutation.isPending}
+      className="flex items-center gap-1.5 px-3 border-l-2 border-border hover-elevate active-elevate-2 text-muted-foreground disabled:opacity-40"
+      data-testid="button-refresh-analysis"
+      title="Admin: regenerate analysis with current data"
+    >
+      <RefreshCw className={`w-3 h-3 ${mutation.isPending ? 'animate-spin' : ''}`} />
+      <span className="font-mono text-[9px] tracking-widest hidden sm:inline">
+        {mutation.isPending ? 'REFRESHING…' : 'REFRESH'}
+      </span>
+    </button>
+  );
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function MatchDetail() {
@@ -1140,22 +1172,27 @@ export default function MatchDetail() {
 
           {/* Toggle button — only meaningful for logged-in users */}
           {isAuthenticated && (
-            <button
-              onClick={() => setShowAnalysis(v => !v)}
-              className="w-full flex items-center justify-between px-4 py-3 border-2 border-border hover-elevate active-elevate-2"
-              data-testid="button-toggle-analysis"
-            >
-              <div className="flex items-center gap-2">
-                <Activity className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-                  {showAnalysis ? 'HIDE FULL ANALYSIS' : 'SHOW FULL ANALYSIS'}
-                </span>
-              </div>
-              {showAnalysis
-                ? <ChevronUp className="w-3 h-3 text-muted-foreground" />
-                : <ChevronDown className="w-3 h-3 text-muted-foreground" />
-              }
-            </button>
+            <div className="flex items-stretch border-2 border-border">
+              <button
+                onClick={() => setShowAnalysis(v => !v)}
+                className="flex-1 flex items-center justify-between px-4 py-3 hover-elevate active-elevate-2"
+                data-testid="button-toggle-analysis"
+              >
+                <div className="flex items-center gap-2">
+                  <Activity className="w-3 h-3 text-muted-foreground" />
+                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
+                    {showAnalysis ? 'HIDE FULL ANALYSIS' : 'SHOW FULL ANALYSIS'}
+                  </span>
+                </div>
+                {showAnalysis
+                  ? <ChevronUp className="w-3 h-3 text-muted-foreground" />
+                  : <ChevronDown className="w-3 h-3 text-muted-foreground" />
+                }
+              </button>
+              {isAdmin && (
+                <RefreshAnalysisButton matchId={match.id} />
+              )}
+            </div>
           )}
 
           {effectiveShowAnalysis && <>

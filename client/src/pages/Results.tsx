@@ -22,6 +22,7 @@ interface ResultRow {
   match_id: string;
   start_time: string;
   league: string;
+  match_status: string;
   score_home: number | null;
   score_away: number | null;
   home_team_name: string;
@@ -188,18 +189,28 @@ function StatCard({ label, value, sub, color }: { label: string; value: string; 
 
 // ── Match Predictions tab ─────────────────────────────────────────────────────
 
+function matchStatusLabel(s: string): { label: string; color: string } {
+  const u = (s ?? "").toUpperCase();
+  if (u === "LIVE" || u === "IN_PROGRESS")       return { label: "LIVE",      color: "text-red-500" };
+  if (u === "PROVISIONAL")                       return { label: "LIVE",      color: "text-red-500" };
+  if (u === "FINAL" || u === "COMPLETED")        return { label: "COMPLETED", color: "text-muted-foreground" };
+  return { label: "UPCOMING", color: "text-blue-400" };
+}
+
 function MatchPredictionsTab() {
   const [league, setLeague]   = useState("ALL");
   const [result, setResult]   = useState("all");
+  const [status, setStatus]   = useState("all");
   const [page, setPage]       = useState(1);
 
   function handleLeague(v: string) { setLeague(v); setPage(1); }
   function handleResult(v: string) { setResult(v); setPage(1); }
+  function handleStatus(v: string) { setStatus(v); setPage(1); }
 
-  const params = new URLSearchParams({ league, result, page: String(page) });
+  const params = new URLSearchParams({ league, result, status, page: String(page) });
 
   const { data: resultsData, isLoading: resultsLoading } = useQuery<ResultsResponse>({
-    queryKey: ["/api/results", league, result, page],
+    queryKey: ["/api/results", league, result, status, page],
     queryFn: () => fetch(`/api/results?${params}`).then(r => r.json()),
     staleTime: 60_000,
   });
@@ -351,6 +362,17 @@ function MatchPredictionsTab() {
             ))}
           </SelectContent>
         </Select>
+        <Select value={status} onValueChange={handleStatus}>
+          <SelectTrigger className="w-36" data-testid="filter-status">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All matches</SelectItem>
+            <SelectItem value="upcoming">Upcoming</SelectItem>
+            <SelectItem value="live">Live</SelectItem>
+            <SelectItem value="completed">Completed</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={result} onValueChange={handleResult}>
           <SelectTrigger className="w-36" data-testid="filter-result">
             <SelectValue placeholder="Result" />
@@ -371,8 +393,8 @@ function MatchPredictionsTab() {
 
       {/* Prediction log */}
       <div className="border border-border" data-testid="prediction-log">
-        <div className="hidden sm:grid grid-cols-[100px_1fr_60px_100px_60px_80px_80px] gap-2 px-4 py-2 border-b border-border bg-muted/30">
-          {["DATE", "MATCH", "LGE", "PICK", "CONF", "ODDS", "RESULT"].map(h => (
+        <div className="hidden sm:grid grid-cols-[90px_70px_1fr_60px_100px_60px_80px_80px] gap-2 px-4 py-2 border-b border-border bg-muted/30">
+          {["DATE", "STATUS", "MATCH", "LGE", "PICK", "CONF", "ODDS", "RESULT"].map(h => (
             <span key={h} className="font-mono text-[9px] tracking-widest text-muted-foreground">{h}</span>
           ))}
         </div>
@@ -391,16 +413,23 @@ function MatchPredictionsTab() {
             const hasScore  = row.score_home != null && row.score_away != null;
             const score     = hasScore ? `${row.score_home}–${row.score_away}` : null;
             const isLast    = i === rows.length - 1;
+            const statusInfo = matchStatusLabel(row.match_status ?? "");
             return (
               <div
                 key={row.prediction_id}
-                className={`grid grid-cols-[1fr_auto] sm:grid-cols-[100px_1fr_60px_100px_60px_80px_80px] gap-x-2 gap-y-0.5 items-center px-4 py-3 font-mono text-xs ${!isLast ? "border-b border-border" : ""} ${isCorrect === true ? "bg-green-500/[0.03]" : isCorrect === false ? "bg-red-500/[0.03]" : ""}`}
+                className={`grid grid-cols-[1fr_auto] sm:grid-cols-[90px_70px_1fr_60px_100px_60px_80px_80px] gap-x-2 gap-y-0.5 items-center px-4 py-3 font-mono text-xs ${!isLast ? "border-b border-border" : ""} ${isCorrect === true ? "bg-green-500/[0.03]" : isCorrect === false ? "bg-red-500/[0.03]" : ""}`}
                 data-testid={`prediction-row-${row.prediction_id}`}
               >
                 <span className="text-muted-foreground text-[10px] hidden sm:block">{formatDate(row.start_time)}</span>
+                <span className={`font-mono text-[9px] font-bold tracking-widest hidden sm:block ${statusInfo.color}`} data-testid={`status-${row.prediction_id}`}>
+                  {statusInfo.label}
+                </span>
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="truncate text-foreground">{row.home_team_name} <span className="text-muted-foreground">vs</span> {row.away_team_name}</span>
-                  <span className="text-[9px] text-muted-foreground sm:hidden">{formatDate(row.start_time)} · {row.league}</span>
+                  <span className="text-[9px] sm:hidden flex items-center gap-1.5">
+                    <span className="text-muted-foreground">{formatDate(row.start_time)} · {row.league}</span>
+                    <span className={`font-bold ${statusInfo.color}`}>{statusInfo.label}</span>
+                  </span>
                 </div>
                 <span className="text-muted-foreground text-[10px] tracking-widest hidden sm:block">{row.league}</span>
                 <span className="truncate text-foreground font-medium hidden sm:block" data-testid={`pick-${row.prediction_id}`}>{pick}</span>

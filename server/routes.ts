@@ -3767,6 +3767,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const league   = typeof req.query.league === 'string' && req.query.league !== 'ALL' ? req.query.league : null;
       const result   = typeof req.query.result === 'string' ? req.query.result : 'all'; // all|correct|incorrect|pending
+      const status   = typeof req.query.status === 'string' ? req.query.status : 'all'; // all|upcoming|live|completed
       const page     = Math.max(1, parseInt(req.query.page as string) || 1);
       const limit    = 50;
       const offset   = (page - 1) * limit;
@@ -3779,6 +3780,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (resultParam === 'correct')   resultClause = 'AND g.is_machine_correct = true';
       if (resultParam === 'incorrect') resultClause = 'AND g.is_machine_correct = false';
       if (resultParam === 'pending')   resultClause = 'AND g.is_machine_correct IS NULL';
+
+      // Build status filter clause
+      let statusClause = '';
+      if (status === 'upcoming')   statusClause = "AND m.status IN ('SCHEDULED','UPCOMING','PRE')";
+      if (status === 'live')       statusClause = "AND m.status IN ('LIVE','IN_PROGRESS','PROVISIONAL')";
+      if (status === 'completed')  statusClause = "AND m.status IN ('FINAL','COMPLETED')";
 
       const leagueClause = leagueParam ? `AND m.league = $1` : '';
 
@@ -3797,6 +3804,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           m.id            AS match_id,
           m.start_time,
           m.league,
+          m.status        AS match_status,
           m.score_home,
           m.score_away,
           ht.name         AS home_team_name,
@@ -3817,7 +3825,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ORDER BY fetched_at DESC
           LIMIT 1
         ) ol ON true
-        WHERE 1=1 ${leagueClause} ${resultClause}
+        WHERE 1=1 ${leagueClause} ${resultClause} ${statusClause}
         ORDER BY m.start_time DESC
         LIMIT ${limitIdx} OFFSET ${offsetIdx}
       `;
@@ -3828,7 +3836,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         FROM predictions p
         JOIN matches m ON p.match_id = m.id
         LEFT JOIN grading g ON g.match_id = m.id
-        WHERE 1=1 ${leagueClause} ${resultClause}
+        WHERE 1=1 ${leagueClause} ${resultClause} ${statusClause}
       `;
 
       const [dataResult, countResult] = await Promise.all([
@@ -8397,6 +8405,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error generating prediction:", error);
       res.status(500).json({ message: "Failed to generate prediction" });
+    }
+  });
+
+  // Admin: refresh only the fullAnalysis + rationaleBullets for an existing prediction
+  app.post('/api/admin/refresh-analysis/:matchId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const adminUser = await storage.getUser(userId);
+      if (!adminUser?.isAdmin) return res.status(403).json({ message: 'Admin access required' });
+
+      const { matchId } = req.params;
+      const existing = await storage.getPredictionByMatchId(matchId);
+      if (!existing) return res.status(404).json({ message: 'No prediction found for this match' });
+
+      console.log(`[ADMIN] Refreshing analysis for match ${matchId}…`);
+      const fresh = await generatePrediction(matchId);
+
+      await pool.query(
+        `UPDATE predictions
+         SET full_analysis     = $1,
+             rationale_bullets = $2,
+             analysis_at       = NOW()
+         WHERE match_id = $3`,
+        [fresh.fullAnalysis ?? null, JSON.stringify(fresh.rationaleBullets ?? []), matchId]
+      );
+
+      res.json({ success: true, message: 'Analysis refreshed', analysisAt: new Date().toISOString() });
+    } catch (error) {
+      console.error('[ADMIN] Error refreshing analysis:', error);
+      res.status(500).json({ message: 'Failed to refresh analysis' });
     }
   });
 
