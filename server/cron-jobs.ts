@@ -3,7 +3,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { users, messages, matches, playerImpactJobs, teams } from "@shared/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
-import { notifyMatchStart, notifyLineupChange } from "./notifications";
+import { notifyMatchStart, notifyLineupChange, notifyPremiumOddsReady } from "./notifications";
 import { getInjuriesForTeam } from "./services/espn-injuries";
 import type { InjuryReport } from "./services/espn-injuries";
 import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncNRLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
@@ -16,6 +16,8 @@ import { trainAllModels } from "./services/ml/trainer";
 import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
 import { computeAllTeamPatterns, computeTeamPatterns } from "./services/team-pattern-calculator";
 import { fetchUpcomingMatchWeather, backfillHistoricalWeather } from "./services/weather-service";
+import { getESPNOddsMap, lookupMoneyline } from "./services/espn-odds";
+import { getAFLNRLOddsMap } from "./services/odds-api";
 
 // Module-level timestamp: tracks last time AFL team patterns were recomputed via
 // sync-event trigger. Used to avoid redundant runs within the same hour.
@@ -1322,6 +1324,69 @@ async function checkLineupChanges() {
   }
 }
 
+async function checkAndNotifyOddsReady() {
+  try {
+    const ODDS_LEAGUES = new Set(['NBA', 'NHL', 'MLB', 'EPL', 'AFL', 'NRL']);
+    const now = Date.now();
+    // Check matches starting within the next 7 days that have no odds notification yet
+    const windowMs = 7 * 24 * 60 * 60 * 1000;
+
+    const allMatches = await storage.getMatches();
+    const candidates = allMatches.filter(m => {
+      if (m.status !== 'SCHEDULED') return false;
+      if (!ODDS_LEAGUES.has(m.league)) return false;
+      if (m.oddsReadyNotifiedAt) return false;
+      const matchTime = new Date(m.startTime).getTime();
+      return matchTime >= now && matchTime - now <= windowMs;
+    });
+
+    if (candidates.length === 0) return;
+
+    // Build odds maps per league (each is cached 4h so this is cheap)
+    const oddsMapCache = new Map<string, Awaited<ReturnType<typeof getESPNOddsMap>>>();
+    async function getOddsMapForLeague(league: string) {
+      if (oddsMapCache.has(league)) return oddsMapCache.get(league)!;
+      let map: Awaited<ReturnType<typeof getESPNOddsMap>>;
+      if (league === 'AFL') {
+        map = await getAFLNRLOddsMap('aussie_rules_afl');
+      } else if (league === 'NRL') {
+        map = await getAFLNRLOddsMap('rugby_league_nrl');
+      } else {
+        map = await getESPNOddsMap(league);
+      }
+      oddsMapCache.set(league, map);
+      return map;
+    }
+
+    let totalNotified = 0;
+    for (const match of candidates) {
+      try {
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        if (!homeTeam || !awayTeam) continue;
+
+        const oddsMap = await getOddsMapForLeague(match.league);
+        const moneyline = lookupMoneyline(oddsMap, homeTeam.name, awayTeam.name);
+
+        if (moneyline) {
+          await notifyPremiumOddsReady(match.id);
+          await storage.markMatchOddsNotified(match.id);
+          totalNotified++;
+          console.log(`[ODDS-NOTIFY] Notified for ${homeTeam.name} vs ${awayTeam.name} (${match.league})`);
+        }
+      } catch (matchErr) {
+        console.error(`[ODDS-NOTIFY] Error processing match ${match.id}:`, matchErr);
+      }
+    }
+
+    if (totalNotified > 0) {
+      console.log(`[ODDS-NOTIFY] Cycle complete — odds-ready notifications sent for ${totalNotified} match(es)`);
+    }
+  } catch (error) {
+    console.error('[ODDS-NOTIFY] Error in checkAndNotifyOddsReady:', error);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1341,6 +1406,11 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Lineup change detection every 30 minutes");
+
+  cron.schedule("15,45 * * * *", checkAndNotifyOddsReady, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Odds-ready notification check every 30 minutes (:15 and :45)");
 
   cron.schedule("0 0 * * *", dailyGoldSelection, {
     timezone: "America/New_York",

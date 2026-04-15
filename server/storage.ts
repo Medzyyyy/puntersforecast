@@ -150,7 +150,7 @@ import {
   type PlayerImpact,
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, asc, sql, ilike, or, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, ne, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
 import { calculateRank } from "@shared/ranks";
 
 // ── In-memory team cache (teams rarely change; TTL = 5 min) ──────────────────
@@ -232,6 +232,8 @@ export interface IStorage {
   updatePickChoice(matchId: string, userId: string, newChoice: string): Promise<Pick | undefined>;
   updateMatchLineupSnapshot(matchId: string, snapshot: string): Promise<void>;
   openPickChangeWindow(matchId: string, until: Date): Promise<void>;
+  getPremiumUsers(): Promise<{ id: string; email: string; username: string }[]>;
+  markMatchOddsNotified(matchId: string): Promise<void>;
   getPlayerImpactRecord(teamId: string, playerName: string): Promise<PlayerImpact | undefined>;
   createPickWithTransaction(params: {
     pick: InsertPick;
@@ -1005,6 +1007,28 @@ export class DatabaseStorage implements IStorage {
 
   async openPickChangeWindow(matchId: string, until: Date): Promise<void> {
     await db.update(matches).set({ pickChangeAllowedUntil: until }).where(eq(matches.id, matchId));
+  }
+
+  async getPremiumUsers(): Promise<{ id: string; email: string; username: string }[]> {
+    const rows = await db
+      .select({ id: users.id, email: users.email, username: users.username })
+      .from(users)
+      .where(
+        and(
+          or(
+            ne(users.subscriptionStatus, 'free'),
+            eq(users.isAdmin, true),
+            eq(users.isModerator, true)
+          ),
+          eq(users.emailNotifications, true),
+          eq(users.emailVerified, true)
+        )
+      );
+    return rows;
+  }
+
+  async markMatchOddsNotified(matchId: string): Promise<void> {
+    await db.update(matches).set({ oddsReadyNotifiedAt: new Date() }).where(eq(matches.id, matchId));
   }
 
   async getPlayerImpactRecord(teamId: string, playerName: string): Promise<PlayerImpact | undefined> {

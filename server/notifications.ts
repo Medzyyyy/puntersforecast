@@ -1,6 +1,6 @@
 import { storage } from "./storage";
 import type { InsertNotification } from "@shared/schema";
-import { sendLineupChangeEmail } from "./email-service";
+import { sendLineupChangeEmail, sendOddsReadyEmail } from "./email-service";
 
 export async function notifyMatchStart(matchId: string) {
   try {
@@ -217,5 +217,49 @@ export async function notifyLineupChange(
     console.log(`[NOTIFICATIONS] Lineup change: notified ${notified} pickers for ${homeTeamName} vs ${awayTeamName} (${changedPlayers.length} player(s) affected)`);
   } catch (error) {
     console.error("[NOTIFICATIONS] Error sending lineup change notifications:", error);
+  }
+}
+
+export async function notifyPremiumOddsReady(matchId: string) {
+  try {
+    const match = await storage.getMatch(matchId);
+    if (!match) return;
+
+    const homeTeam = await storage.getTeam(match.homeTeamId);
+    const awayTeam = await storage.getTeam(match.awayTeamId);
+    const homeTeamName = homeTeam?.name ?? 'Home';
+    const awayTeamName = awayTeam?.name ?? 'Away';
+
+    const premiumUsers = await storage.getPremiumUsers();
+
+    let notified = 0;
+    for (const user of premiumUsers) {
+      await storage.createNotification({
+        userId: user.id,
+        type: "odds_ready",
+        title: "Signal Live",
+        message: `Odds are now available for ${homeTeamName} vs ${awayTeamName} — your betting signal is ready.`,
+        relatedMatchId: matchId,
+      } as InsertNotification);
+
+      try {
+        await sendOddsReadyEmail(
+          user.email,
+          user.username ?? 'Forecaster',
+          homeTeamName,
+          awayTeamName,
+          matchId,
+          match.league
+        );
+      } catch (emailErr) {
+        console.error(`[NOTIFICATIONS] Failed to send odds-ready email to user ${user.id}:`, emailErr);
+      }
+
+      notified++;
+    }
+
+    console.log(`[ODDS-NOTIFY] Notified ${notified} premium users for ${homeTeamName} vs ${awayTeamName}`);
+  } catch (error) {
+    console.error("[NOTIFICATIONS] Error sending odds-ready notifications:", error);
   }
 }

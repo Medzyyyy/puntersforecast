@@ -180,6 +180,7 @@ export const matches = pgTable("matches", {
   isDomeGame: boolean("is_dome_game"),
   lineupSnapshot: text("lineup_snapshot"), // JSON: { home: InjuryReport[], away: InjuryReport[], capturedAt: string }
   pickChangeAllowedUntil: timestamp("pick_change_allowed_until"), // Non-null = re-vote window is open for this match
+  oddsReadyNotifiedAt: timestamp("odds_ready_notified_at"), // Non-null = premium odds-ready notification already sent
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_matches_home_team").on(table.homeTeamId),

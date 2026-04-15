@@ -287,6 +287,55 @@ export async function sendLineupChangeEmail(
   }
 }
 
+export async function sendOddsReadyEmail(
+  to: string,
+  username: string,
+  homeTeam: string,
+  awayTeam: string,
+  matchId: string,
+  sportId: string
+) {
+  const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
+    ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+    : 'http://localhost:5000';
+  const matchUrl = `${appUrl}/match/${matchId}`;
+
+  const transporter = createTransport();
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: `[PuntersForecast] Signal Live: ${homeTeam} vs ${awayTeam}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>Signal Live</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Market odds are now available for your upcoming match. The machine's betting signal is ready.</p>
+              <p style="font-size:18px;font-weight:bold;color:#ffffff;">${homeTeam} vs ${awayTeam}</p>
+              <p>Check the full prediction breakdown, probability analysis, and recommended bet now — before lines move.</p>
+              <a href="${matchUrl}" class="button">VIEW BETTING SIGNAL</a>
+              <div class="footer">
+                <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
+                <p>This is an automated message. Please do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log(`[EMAIL] Odds-ready email sent to: ${to}`);
+  } catch (error) {
+    console.error('[EMAIL] Error sending odds-ready email:', error);
+  }
+}
+
 export async function sendLoginOtpEmail(to: string, code: string, username: string) {
   const transporter = createTransport();
   try {
