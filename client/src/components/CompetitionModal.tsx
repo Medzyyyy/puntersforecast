@@ -1,19 +1,26 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Trophy, Star, TrendingUp, Calendar } from "lucide-react";
 
 const STORAGE_KEY = "competition-modal-seen";
 
+// Don't auto-pop on public/dev-facing pages — they're meant for clean viewing
+const SUPPRESSED_PATHS = ["/results", "/developer", "/my-api"];
+
 export default function CompetitionModal() {
+  const [location] = useLocation();
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
+    const isSuppressed = SUPPRESSED_PATHS.some(p => location === p || location.startsWith(p));
+    if (isSuppressed) return;
     const hasSeenModal = localStorage.getItem(STORAGE_KEY);
     if (!hasSeenModal) {
       setIsOpen(true);
     }
-  }, []);
+  }, [location]);
 
   const handleClose = () => {
     setIsOpen(false);
