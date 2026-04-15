@@ -341,6 +341,8 @@ const TEAMS_RESPONSE = `{
       "id": "1610612747",
       "name": "Los Angeles Lakers",
       "abbreviation": "LAL",
+      "short_code": "LAL",
+      "logo": null,
       "league": "NBA",
       "city": "Los Angeles",
       "conference": "West",
@@ -350,12 +352,15 @@ const TEAMS_RESPONSE = `{
       "id": "1610612744",
       "name": "Golden State Warriors",
       "abbreviation": "GSW",
+      "short_code": "GSW",
+      "logo": null,
       "league": "NBA",
       "city": "Golden State",
       "conference": "West",
       "division": "Pacific"
     }
   ],
+  "note": "logo field is null — player photos and team logos are not included in this API.",
   "generated_at": "2026-04-10T18:00:00Z"
 }`;
 
@@ -442,6 +447,35 @@ const PLAYERSTATS_RESPONSE = `{
       "blocks": 1,
       "turnovers": 3,
       "plus_minus": 14
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const PLAYERSTATS_EPL_REQUEST = `GET /v1/epl/player-stats?limit=10
+x-api-key: DATA_KEY`;
+
+const PLAYERSTATS_EPL_RESPONSE = `{
+  "sport": "epl",
+  "count": 10,
+  "player_stats": [
+    {
+      "player_name": "Bukayo Saka",
+      "team": "Arsenal",
+      "date": "2026-04-09",
+      "goals": 1,
+      "assists": 2,
+      "shots": 4,
+      "shots_on_target": 3,
+      "passes": 58,
+      "pass_accuracy_pct": 0.879,
+      "tackles": 3,
+      "interceptions": 1,
+      "yellow_cards": 0,
+      "red_cards": 0,
+      "minutes": 87,
+      "xG": 0.42,
+      "xA": 0.31
     }
   ],
   "generated_at": "2026-04-10T18:00:00Z"
@@ -850,13 +884,15 @@ const TIERS = [
     price: '$0',
     priceNote: '/ month · all 7 sports',
     rateLimit: '60 req / hour',
+    endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
     features: [
-      'Teams & rosters with injury status',
-      'Schedule — completed scores + upcoming',
-      'Score projections (spread, O/U, win prob)',
-      'Team betting patterns & ATS records',
-      'Historical prediction results',
-      'Global accuracy metrics (Brier score)',
+      '/teams — team list with league, city, conference',
+      '/players — roster with availability + injury status',
+      '/schedule — completed scores + upcoming fixtures',
+      '/probabilities — win prob, spread, over/under',
+      '/patterns — ATS trends, rest splits, form',
+      '/historical — past predictions with graded results',
+      '/accuracy — Brier score, win rate, per-league',
     ],
     cta: 'Start Free',
     ctaVariant: 'outline' as const,
@@ -870,12 +906,13 @@ const TIERS = [
     price: '$19',
     priceNote: '/ month · all 7 sports',
     rateLimit: '250 req / hour',
+    endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy', 'player-stats', 'injuries'],
     features: [
-      'Everything in Free',
-      'Per-game player boxscores (player-stats)',
-      'Full player availability — all statuses',
-      '?status=OUT|QUESTIONABLE|DOUBTFUL filter',
-      'Ideal for apps and analytics dashboards',
+      'All Free endpoints',
+      '/player-stats — per-game boxscores, sport-aware fields',
+      '/injuries — full availability: ACTIVE + injured players',
+      '?status=OUT|QUESTIONABLE|DOUBTFUL|ACTIVE filter',
+      'Historical data only — no live score streaming',
     ],
     cta: 'Upgrade to Data',
     ctaVariant: 'default' as const,
@@ -889,13 +926,13 @@ const TIERS = [
     price: '$49',
     priceNote: '/ month · all 7 sports',
     rateLimit: '750 req / hour',
+    endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy', 'player-stats', 'injuries', 'signals', 'value-bets', 'player-props', 'track-record'],
     features: [
-      'Everything in Data',
-      'Trading signals — pick, edge %, Kelly fraction',
-      'Player prop intelligence — OVER/UNDER',
-      'Value-bet edges — POST your odds, get edge %',
-      'Full prediction track-record (WIN/LOSS/PENDING)',
-      'Confidence ratings (HIGH / MEDIUM / LOW)',
+      'All Data endpoints',
+      '/signals — pick, edge %, Kelly fraction, signal strength',
+      '/player-props — OVER/UNDER props with confidence scores',
+      '/value-bets — POST your odds → get edge % back',
+      '/track-record — full WIN/LOSS/PENDING history + analytics_win_prob',
     ],
     cta: 'Upgrade to Pro',
     ctaVariant: 'default' as const,
@@ -957,18 +994,10 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
               <p className="text-xs font-mono text-muted-foreground">{tier.rateLimit}</p>
             </CardHeader>
             <CardContent className="space-y-4">
-              {tier.key !== 'free' && (
-                <div>
-                  <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
-                  <CopyKeyButton value={tier.demoKey} testId={tier.demoKeyTestId} />
-                </div>
-              )}
-              {tier.key === 'free' && (
-                <div>
-                  <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
-                  <CopyKeyButton value={tier.demoKey} testId={tier.demoKeyTestId} />
-                </div>
-              )}
+              <div>
+                <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
+                <CopyKeyButton value={tier.demoKey} testId={tier.demoKeyTestId} />
+              </div>
               <ul className="space-y-1.5 text-xs">
                 {tier.features.map(f => (
                   <li key={f} className="flex items-start gap-2">
@@ -977,6 +1006,16 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
                   </li>
                 ))}
               </ul>
+              <div>
+                <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest mb-1.5">Endpoints</p>
+                <div className="flex flex-wrap gap-1">
+                  {tier.endpoints.map(ep => (
+                    <span key={ep} className="text-[9px] font-mono bg-muted rounded px-1.5 py-0.5 text-muted-foreground">
+                      {ep}
+                    </span>
+                  ))}
+                </div>
+              </div>
               {tier.key === 'free' ? (
                 <Button variant="outline" className="w-full" onClick={() => scrollTo("data-api-endpoints")}>
                   {tier.cta}
@@ -1308,6 +1347,9 @@ export default function Developer() {
               description="Current roster for all teams in the league. Returns player name, team, position, availability status, and injury description. ACTIVE players are included alongside injured players. No player photos."
               tier="FREE"
               note="AFL and NRL player rosters are not commercially available from any major data provider — PuntersForecast collects this data directly. See the AFL example below."
+              params={[
+                { name: "teamId", type: "string", description: "Filter to a single team's roster (use team id from /teams response)" },
+              ]}
               requestCode={PLAYERS_REQUEST}
               responseCode={PLAYERS_RESPONSE}
               endpointKey="players"
@@ -1325,12 +1367,12 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/schedule"
-              description="Upcoming scheduled games plus completed results from the past 48 hours, including final scores. Use ?date_start and ?date_end to query specific date ranges. Filter by ?status=FINAL or ?status=SCHEDULED."
+              description="Upcoming scheduled games plus completed results from the past 48 hours, including final scores. Use ?date_from and ?date_to to query specific date ranges. Filter by ?status=FINAL or ?status=SCHEDULED."
               tier="FREE"
               params={[
                 { name: "status", type: "string", description: "FINAL or SCHEDULED — filters by match status" },
-                { name: "date_start", type: "ISO date", description: "Start of date range (e.g. 2026-04-01)" },
-                { name: "date_end", type: "ISO date", description: "End of date range (e.g. 2026-04-30)" },
+                { name: "date_from", type: "ISO date", description: "Start of date range (e.g. 2026-04-01)" },
+                { name: "date_to", type: "ISO date", description: "End of date range (e.g. 2026-04-30)" },
                 { name: "limit", type: "integer", description: "Max results, default 50" },
               ]}
               requestCode={SCHEDULE_REQUEST}
@@ -1350,17 +1392,28 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/player-stats"
-              description="Per-game player boxscores — points, rebounds, assists, shooting splits, plus/minus, and minutes. Sorted by most recent game date. Requires Data or Pro tier key."
+              description="Per-game player boxscores — sport-aware fields. NBA: points, rebounds, assists, fg%, 3pt, steals, blocks, plus/minus. EPL: goals, shots, passes, tackles, interceptions, xG, cards. Sorted by most recent game date. Requires Data or Pro tier key."
               tier="DATA + PRO"
               params={[
                 { name: "limit", type: "integer", description: "1–200, default 50" },
+                { name: "match_id", type: "string", description: "Filter to a single match's stats (use match_id from /schedule)" },
                 { name: "player_name", type: "string", description: "Filter by player name (partial match)" },
-                { name: "date_start", type: "ISO date", description: "Start of date range" },
-                { name: "date_end", type: "ISO date", description: "End of date range" },
+                { name: "date_from", type: "ISO date", description: "Start of date range (e.g. 2026-04-01)" },
+                { name: "date_to", type: "ISO date", description: "End of date range (e.g. 2026-04-30)" },
               ]}
               requestCode={PLAYERSTATS_REQUEST}
               responseCode={PLAYERSTATS_RESPONSE}
               endpointKey="player-stats"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/epl/player-stats"
+              description="EPL example — sport-aware fields differ from NBA. Soccer stats include goals, assists, shots, passes, tackles, interceptions, cards, xG, xA. Same endpoint, same auth — different fields per sport."
+              tier="DATA + PRO"
+              note="Each sport returns fields that are native to that sport. See the field coverage table below."
+              requestCode={PLAYERSTATS_EPL_REQUEST}
+              responseCode={PLAYERSTATS_EPL_RESPONSE}
+              endpointKey="player-stats-epl"
             />
             {/* Per-sport player-stats field breakdown */}
             <div className="border border-border rounded-md p-4 bg-muted/20">
