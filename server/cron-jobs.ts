@@ -1141,62 +1141,69 @@ async function checkLineupChanges() {
 
     for (const match of candidates) {
       try {
-        // Only act on matches that already have picks
-        const counter = await storage.getCommunityCounter(match.id);
-        const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
-        if (totalPicks === 0) {
-          // No pickers yet — update snapshot silently so first comparison is meaningful
-          const homeTeam = await storage.getTeam(match.homeTeamId);
-          const awayTeam = await storage.getTeam(match.awayTeamId);
-          if (!homeTeam || !awayTeam) continue;
-          const [homeInj, awayInj] = await Promise.all([
-            getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.sport),
-            getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
-          ]);
+        const homeTeam = await storage.getTeam(match.homeTeamId);
+        const awayTeam = await storage.getTeam(match.awayTeamId);
+        if (!homeTeam || !awayTeam) continue;
+
+        // Fetch current injuries for both teams
+        const [homeInj, awayInj] = await Promise.all([
+          getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.sport),
+          getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
+        ]);
+
+        // No prior snapshot — capture baseline silently and skip triggering this cycle.
+        // This prevents false-positive notifications on the very first scan of a match.
+        if (!match.lineupSnapshot) {
           if (homeInj.length + awayInj.length > 0) {
             await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
           }
           continue;
         }
 
-        const homeTeam = await storage.getTeam(match.homeTeamId);
-        const awayTeam = await storage.getTeam(match.awayTeamId);
-        if (!homeTeam || !awayTeam) continue;
-
-        // Fetch current injuries
-        const [homeInj, awayInj] = await Promise.all([
-          getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.sport),
-          getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
-        ]);
+        // Only act on matches that already have picks (otherwise notification fanout is empty)
+        const counter = await storage.getCommunityCounter(match.id);
+        const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
+        if (totalPicks === 0) continue;
 
         // Parse previous snapshot
         let prevHome: InjuryReport[] = [];
         let prevAway: InjuryReport[] = [];
-        if (match.lineupSnapshot) {
-          try {
-            const snap = JSON.parse(match.lineupSnapshot) as { home: InjuryReport[]; away: InjuryReport[] };
-            prevHome = snap.home ?? [];
-            prevAway = snap.away ?? [];
-          } catch { /* corrupt snapshot — treat as empty */ }
-        }
+        try {
+          const snap = JSON.parse(match.lineupSnapshot) as { home: InjuryReport[]; away: InjuryReport[] };
+          prevHome = snap.home ?? [];
+          prevAway = snap.away ?? [];
+        } catch { /* corrupt snapshot — treat as empty and let diff proceed */ }
 
-        // Baseline: track all out/doubtful from the previous snapshot for comparison
+        // Baseline: all out/doubtful names from the previous snapshot
         const prevOutNames = new Set([...prevHome, ...prevAway]
           .filter(p => /out|doubtful/i.test(p.status))
           .map(p => p.playerName.toLowerCase()));
 
-        // Significant-impact filter: only confirmed "Out" players count as a trigger.
-        // "Doubtful" players may still play and generate too many false positives.
-        // A newly Out player represents a definitive rotation-level change to the lineup.
+        // Detect all newly absent players (OUT or DOUBTFUL not seen in prior snapshot)
         const allNewlyAbsent = [...homeInj, ...awayInj].filter(p =>
           /out|doubtful/i.test(p.status) && !prevOutNames.has(p.playerName.toLowerCase())
         );
-        const newlyOut = allNewlyAbsent.filter(p => /\bout\b/i.test(p.status));
+
+        // Significance gating (rotation-starter threshold):
+        // - Any confirmed "Out" = definitive rotation absence → always significant
+        // - 2+ newly Out/Doubtful total = multiple rotation risks → significant
+        // - Only 1 newly Doubtful alone = bench-level uncertainty → log, do not trigger
+        const newlyDefinitelyOut = allNewlyAbsent.filter(p => /\bout\b/i.test(p.status));
+        const isSignificant = newlyDefinitelyOut.length > 0 || allNewlyAbsent.length >= 2;
 
         // Always update the snapshot so future diffs are accurate
         await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
 
-        if (newlyOut.length === 0) continue;
+        if (allNewlyAbsent.length === 0) continue;
+
+        if (!isSignificant) {
+          // Bench-level change: log without opening re-vote or sending notifications
+          console.log(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: ${allNewlyAbsent.length} newly doubtful (bench-level — no trigger): ${allNewlyAbsent.map(p => p.playerName).join(', ')}`);
+          continue;
+        }
+
+        // Use the full set of newly absent players for the notification message
+        const newlyOut = allNewlyAbsent;
 
         // Open re-vote window: game start − REVOTE_BUFFER_HOURS
         const gameStart = new Date(match.startTime);
