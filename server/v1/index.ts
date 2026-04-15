@@ -73,7 +73,7 @@ router.get('/status', (_req: Request, res: Response) => {
         endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
       },
     },
-    docs_url: 'https://puntersforecast.com/developer',
+    docs_url: 'https://www.puntersforecast.com/developer',
     data_freshness: {
       predictions: 'hourly',
       scores: 'every 1 minute',

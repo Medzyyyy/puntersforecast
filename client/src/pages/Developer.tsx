@@ -12,10 +12,10 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
-const QUICKSTART_CURL = `curl https://puntersforecast.com/v1/nba/probabilities \\
+const QUICKSTART_CURL = `curl https://www.puntersforecast.com/v1/nba/probabilities \\
   -H "x-api-key: FREE_KEY"`;
 
-const QUICKSTART_JS = `const res = await fetch('https://puntersforecast.com/v1/nba/probabilities', {
+const QUICKSTART_JS = `const res = await fetch('https://www.puntersforecast.com/v1/nba/probabilities', {
   headers: { 'x-api-key': 'FREE_KEY' }
 });
 const data = await res.json();`;
@@ -80,7 +80,7 @@ const STATUS_RESPONSE = `{
       "endpoints": ["teams","players","schedule","player-stats","injuries","probabilities","patterns","historical","accuracy","track-record","value-bets","player-props","signals"]
     }
   },
-  "docs_url": "https://puntersforecast.com/developer",
+  "docs_url": "https://www.puntersforecast.com/developer",
   "data_freshness": {
     "predictions": "hourly",
     "schedules": "every 15 minutes",
@@ -638,7 +638,7 @@ const BANKROLL = 1000;  // USD
 
 async function pollSignals() {
   const res = await fetch(
-    \`https://puntersforecast.com/v1/\${SPORT}/signals\`,
+    \`https://www.puntersforecast.com/v1/\${SPORT}/signals\`,
     { headers: { 'x-api-key': API_KEY } }
   );
 

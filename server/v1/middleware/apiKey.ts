@@ -228,7 +228,7 @@ export function requireData(req: Request, res: Response, next: NextFunction): vo
   if (req.apiTier !== 'data' && req.apiTier !== 'pro') {
     res.status(403).json({
       error: 'This endpoint requires a Data or Pro subscription',
-      upgrade: 'https://puntersforecast.com/developer',
+      upgrade: 'https://www.puntersforecast.com/developer',
       code: 'FORBIDDEN_TIER',
     });
     return;
@@ -241,7 +241,7 @@ export function requireData(req: Request, res: Response, next: NextFunction): vo
       res.status(403).json({
         error: `Sport "${sportSlug}" is not included in your plan`,
         included_sports: record.allowedSports,
-        upgrade: 'https://puntersforecast.com/developer#pricing',
+        upgrade: 'https://www.puntersforecast.com/developer#pricing',
         code: 'SPORT_NOT_IN_PLAN',
       });
       return;
@@ -255,7 +255,7 @@ export function requirePro(req: Request, res: Response, next: NextFunction): voi
   if (req.apiTier !== 'pro') {
     res.status(403).json({
       error: 'This endpoint requires a Pro subscription',
-      upgrade: 'https://puntersforecast.com/developer',
+      upgrade: 'https://www.puntersforecast.com/developer',
       code: 'FORBIDDEN_TIER',
     });
     return;
@@ -269,7 +269,7 @@ export function requirePro(req: Request, res: Response, next: NextFunction): voi
       res.status(403).json({
         error: `Sport "${sportSlug}" is not included in your plan`,
         included_sports: record.allowedSports,
-        upgrade: 'https://puntersforecast.com/developer#pricing',
+        upgrade: 'https://www.puntersforecast.com/developer#pricing',
         code: 'SPORT_NOT_IN_PLAN',
       });
       return;
