@@ -3782,9 +3782,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (resultParam === 'pending')   resultClause = 'AND g.is_machine_correct IS NULL';
 
       // Build status filter clause
+      // Guard: a match is only ever "live" if start_time <= NOW() — the ESPN feed can
+      // incorrectly mark future matches as LIVE, so we enforce the time boundary here.
       let statusClause = '';
-      if (status === 'upcoming')   statusClause = "AND m.status IN ('SCHEDULED','UPCOMING','PRE')";
-      if (status === 'live')       statusClause = "AND m.status IN ('LIVE','IN_PROGRESS','PROVISIONAL')";
+      if (status === 'upcoming')  statusClause = "AND (m.status IN ('SCHEDULED','UPCOMING','PRE') OR (m.status IN ('LIVE','IN_PROGRESS','PROVISIONAL') AND m.start_time > NOW()))";
+      if (status === 'live')      statusClause = "AND m.status IN ('LIVE','IN_PROGRESS','PROVISIONAL') AND m.start_time <= NOW()";
       if (status === 'completed')  statusClause = "AND m.status IN ('FINAL','COMPLETED')";
 
       const leagueClause = leagueParam ? `AND m.league = $1` : '';
@@ -3804,7 +3806,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           m.id            AS match_id,
           m.start_time,
           m.league,
-          m.status        AS match_status,
+          CASE
+            WHEN m.start_time > NOW() AND m.status IN ('LIVE','IN_PROGRESS','PROVISIONAL')
+            THEN 'SCHEDULED'
+            ELSE m.status
+          END             AS match_status,
           m.score_home,
           m.score_away,
           ht.name         AS home_team_name,
