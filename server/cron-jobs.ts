@@ -1123,7 +1123,7 @@ async function checkLineupChanges() {
   // match.sport stores generic values ('BASKETBALL', 'FOOTBALL', etc.) which don't match
   // the keys expected by getInjuriesForTeam / SPORT_ESPN_PATH.
   const LINEUP_CHANGE_LEAGUES = new Set(['NBA', 'NFL', 'NHL', 'MLB', 'EPL']);
-  const PREDICTION_WINDOW_HOURS = 48; // only check matches within 48h
+  const PREDICTION_WINDOW_HOURS = 168; // check all upcoming matches within 7 days (matches within the pick window)
   const REVOTE_BUFFER_HOURS = 1; // re-vote window closes 1h before game start
 
   try {
