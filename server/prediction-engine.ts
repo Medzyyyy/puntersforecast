@@ -3620,7 +3620,9 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
       const latestLog = await storage.getLatestOddsLog(homeTeam.name, awayTeam.name, { league: match.league, matchId: match.id });
       oddsLoggedAt = latestLog?.fetchedAt ?? generatedAt;
       // Backfill match_id on those rows so audit trail is complete
-      storage.resolveOddsLogMatchId(homeTeam.name, awayTeam.name, match.id).catch(() => {});
+      storage.resolveOddsLogMatchId(homeTeam.name, awayTeam.name, match.id).catch((err: any) => {
+        console.debug('[PREDICTION ENGINE] resolveOddsLogMatchId failed (non-fatal):', err?.message);
+      });
     } catch {
       oddsLoggedAt = generatedAt;
     }

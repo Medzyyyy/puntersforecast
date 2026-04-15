@@ -1495,7 +1495,7 @@ export default function MatchDetail() {
                               Odds as of {format(new Date(signalData.odds_at), 'h:mm a')}
                             </div>
                           ) : (
-                            <div className="font-mono text-[9px] text-muted-foreground/40 mt-1">Odds time unavailable</div>
+                            <div className="font-mono text-[9px] text-muted-foreground/40 mt-1">No market odds</div>
                           )}
                         </>
                       ) : (
