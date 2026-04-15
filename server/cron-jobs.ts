@@ -1243,10 +1243,10 @@ async function checkLineupChanges() {
         // If re-vote window would already be in the past, skip
         if (revoteUntil <= new Date()) continue;
 
-        // Don't re-open window if it's already set (already notified for this match)
-        if (match.pickChangeAllowedUntil) continue;
-
         // Force-regenerate prediction to reflect new lineup.
+        // Note: we do NOT skip matches that already have a pickChangeAllowedUntil value.
+        // If a second significant lineup change occurs before kickoff, pickers need a
+        // fresh prediction and another notification so they can make an informed decision.
         // Strategy: backup current prediction + counters, delete, generate, verify success.
         // If generation fails (batchGeneratePredictions swallows errors internally),
         // we restore the old prediction so the match is never left predictionless.

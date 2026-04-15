@@ -1223,7 +1223,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const { eq, sql: sqlFn } = await import("drizzle-orm");
 
         await db.update(picks)
-          .set({ choice: validated.choice })
+          .set({ choice: validated.choice, updatedAt: new Date() })
           .where(eq(picks.id, existingPick.id));
 
         // Adjust community counter if choice changed (swap one vote)
