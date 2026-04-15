@@ -175,6 +175,7 @@ interface MatchSignal {
   raw_away_prob: number;
   home_moneyline: number | null;
   away_moneyline: number | null;
+  odds_at: number | null;
 }
 
 interface SpreadPredictionData {
@@ -1488,6 +1489,11 @@ export default function MatchDetail() {
                             </span>
                           </span>
                         </div>
+                        {signalData.odds_at != null && (
+                          <div className="font-mono text-[9px] text-muted-foreground/60 mt-1" data-testid="text-odds-timestamp">
+                            Odds as of {format(new Date(signalData.odds_at), 'h:mm a')}
+                          </div>
+                        )}
                       </div>
                     )}
 

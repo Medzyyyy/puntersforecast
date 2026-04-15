@@ -1980,3 +1980,20 @@ export const apiKeys = pgTable("api_keys", {
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type InsertApiKey = typeof apiKeys.$inferInsert;
 export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, createdAt: true });
+
+// ── Odds Log — records every fresh odds fetch from ESPN/Odds-API after cache miss ──
+// Used for transparency ("Odds as of …") and future backtesting signal quality audits.
+export const oddsLog = pgTable("odds_log", {
+  id: serial("id").primaryKey(),
+  sport: varchar("sport", { length: 20 }).notNull(),
+  homeTeam: varchar("home_team", { length: 120 }).notNull(),
+  awayTeam: varchar("away_team", { length: 120 }).notNull(),
+  homeMoneyline: integer("home_moneyline"),
+  awayMoneyline: integer("away_moneyline"),
+  provider: varchar("provider", { length: 60 }),
+  fetchedAt: timestamp("fetched_at").defaultNow().notNull(),
+}, (table) => [
+  index("idx_odds_log_sport_fetched").on(table.sport, table.fetchedAt),
+]);
+
+export type OddsLogEntry = typeof oddsLog.$inferSelect;

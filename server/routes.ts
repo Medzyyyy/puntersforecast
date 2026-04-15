@@ -35,6 +35,8 @@ import { registerAdminRoutes, logAdminAction } from "./admin-routes";
 import { loadKeysFromDatabase, API_KEY_STORE, createApiKey as createApiKeyInStore, updateApiKeyTier as updateApiKeyTierInStore, updateApiKeyAllowedSports as updateApiKeyAllowedSportsInStore } from "./v1/middleware/apiKey";
 import { getTradingSignals } from './v1/services/sportsApiService';
 import { getSportById } from './v1/config/sports';
+import { getESPNOddsFetchedAt } from './services/espn-odds';
+import { getAFLNRLOddsFetchedAt } from './services/odds-api';
 
 import { sanitizeUser } from "./utils/sanitize";
 import { z } from "zod";
@@ -7025,6 +7027,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (!signal) return res.json(null);
 
+      // Resolve when odds were last fetched from the in-memory cache
+      let oddsFetchedAt: number | null = null;
+      const league = match.league;
+      if (league === 'AFL') {
+        oddsFetchedAt = getAFLNRLOddsFetchedAt('aussie_rules_afl');
+      } else if (league === 'NRL') {
+        oddsFetchedAt = getAFLNRLOddsFetchedAt('rugby_league_nrl');
+      } else {
+        oddsFetchedAt = getESPNOddsFetchedAt(league);
+      }
+
       return res.json({
         pick: signal.pick,
         pick_name: signal.pick_name,
@@ -7038,6 +7051,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         raw_away_prob: signal.raw_away_prob,
         home_moneyline: signal.home_moneyline ?? null,
         away_moneyline: signal.away_moneyline ?? null,
+        odds_at: oddsFetchedAt,
       });
     } catch (err) {
       console.error('[SIGNAL]', err);

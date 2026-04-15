@@ -1,4 +1,6 @@
 import { wrapServiceCall } from '../utils/serviceWrapper';
+import { db } from '../db';
+import { oddsLog } from '@shared/schema';
 
 export interface MatchMoneyline {
   homeMoneyline: number;
@@ -16,14 +18,21 @@ const ESPN_SCOREBOARD_URLS: Record<string, string> = {
   EPL: 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard',
 };
 
-const CACHE_TTL_MS = 4 * 60 * 60 * 1000;
+const CACHE_TTL_MS = 30 * 60 * 1000;
 
 interface CacheEntry {
   data: MoneylineMap;
   expiresAt: number;
+  fetchedAt: number;
 }
 
 const oddsCache = new Map<string, CacheEntry>();
+
+/** Returns the wall-clock time (ms) when the odds for this sport were last fetched, or null if never. */
+export function getESPNOddsFetchedAt(sportId: string): number | null {
+  const entry = oddsCache.get(sportId);
+  return entry ? entry.fetchedAt : null;
+}
 
 function normalizeName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -93,8 +102,27 @@ export async function getESPNOddsMap(sportId: string): Promise<MoneylineMap> {
       });
     }
 
-    oddsCache.set(sportId, { data: map, expiresAt: now + CACHE_TTL_MS });
+    oddsCache.set(sportId, { data: map, expiresAt: now + CACHE_TTL_MS, fetchedAt: now });
     console.log(`[ESPN-ODDS] Cached ${map.size} moneylines for ${sportId}`);
+
+    // Fire-and-forget: log each moneyline to odds_log for transparency + auditing
+    if (map.size > 0) {
+      const rows = Array.from(map.entries()).map(([key, ml]) => {
+        const [h, a] = key.split('|||');
+        return {
+          sport: sportId,
+          homeTeam: h,
+          awayTeam: a,
+          homeMoneyline: ml.homeMoneyline,
+          awayMoneyline: ml.awayMoneyline,
+          provider: ml.provider,
+        };
+      });
+      db.insert(oddsLog).values(rows).catch(err =>
+        console.warn('[ESPN-ODDS] odds_log insert failed:', err?.message)
+      );
+    }
+
     return map;
   }, new Map<string, MatchMoneyline>());
 }

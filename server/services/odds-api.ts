@@ -409,13 +409,19 @@ export function americanToDecimal(americanOdds: number): number {
 }
 
 // ── AFL / NRL moneyline via The Odds API ─────────────────────────────────────
-// Fetches all upcoming games for the sport in one request, cached 4h.
+// Fetches all upcoming games for the sport in one request, cached 30 min.
 // Uses Australian regions (au) as primary to get relevant bookmakers.
 
 export type AFLNRLSportKey = 'aussie_rules_afl' | 'rugby_league_nrl';
 
-const AFL_NRL_CACHE_TTL_MS = 4 * 60 * 60 * 1000;
-const aflNrlCache = new Map<string, { data: MoneylineMap; expiresAt: number }>();
+const AFL_NRL_CACHE_TTL_MS = 30 * 60 * 1000;
+const aflNrlCache = new Map<string, { data: MoneylineMap; expiresAt: number; fetchedAt: number }>();
+
+/** Returns the wall-clock time (ms) when AFL/NRL odds were last fetched, or null if never. */
+export function getAFLNRLOddsFetchedAt(sportKey: AFLNRLSportKey): number | null {
+  const entry = aflNrlCache.get(sportKey);
+  return entry ? entry.fetchedAt : null;
+}
 
 export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<MoneylineMap> {
   const now = Date.now();
@@ -457,8 +463,30 @@ export async function getAFLNRLOddsMap(sportKey: AFLNRLSportKey): Promise<Moneyl
       });
     }
 
-    aflNrlCache.set(sportKey, { data: map, expiresAt: now + AFL_NRL_CACHE_TTL_MS });
+    aflNrlCache.set(sportKey, { data: map, expiresAt: now + AFL_NRL_CACHE_TTL_MS, fetchedAt: now });
     console.log(`[ODDS-API] Cached ${map.size} moneylines for ${sportKey}`);
+
+    // Fire-and-forget: log each moneyline to odds_log for transparency + auditing
+    if (map.size > 0) {
+      const sportLabel = sportKey === 'aussie_rules_afl' ? 'AFL' : 'NRL';
+      const { db: _db } = await import('../db');
+      const { oddsLog: _oddsLog } = await import('@shared/schema');
+      const rows = Array.from(map.entries()).map(([key, ml]) => {
+        const [h, a] = key.split('|||');
+        return {
+          sport: sportLabel,
+          homeTeam: h,
+          awayTeam: a,
+          homeMoneyline: ml.homeMoneyline,
+          awayMoneyline: ml.awayMoneyline,
+          provider: ml.provider,
+        };
+      });
+      _db.insert(_oddsLog).values(rows).catch(err =>
+        console.warn('[ODDS-API] odds_log insert failed:', err?.message)
+      );
+    }
+
     return map;
   }, empty);
 }
