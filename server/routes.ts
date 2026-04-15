@@ -1450,6 +1450,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Cannot remove pick after match has started" });
       }
 
+      // Block deletion if match is still scheduled — pick locking prevents delete+repost
+      // as a way to bypass the PATCH re-vote window. Picks are permanent once made;
+      // changes must go through PATCH /api/picks/:matchId during an open re-vote window.
+      if (match.status === 'SCHEDULED') {
+        return res.status(403).json({ message: "Picks cannot be removed for scheduled matches. To change your pick, wait for a re-vote window opened by a lineup change." });
+      }
+
       // Delete the pick
       const { db } = await import("./db");
       const { picks } = await import("@shared/schema");

@@ -1171,13 +1171,11 @@ async function checkLineupChanges() {
           prevAway = snap.away ?? [];
         } catch { /* corrupt snapshot — treat as empty and let diff proceed */ }
 
-        // Always update snapshot on every cycle so it reflects current state.
-        // This is essential: if we skip the update when picks === 0, the snapshot
-        // becomes stale. When users later place picks and injuries worsen, the diff
-        // would incorrectly surface pre-pick injuries as "newly absent," triggering
-        // false re-vote events. Keeping the snapshot fresh ensures only changes that
-        // happen AFTER users have voted actually trigger a re-vote.
-        await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
+        // Helper to persist the current injuries as the new snapshot baseline
+        const persistSnapshot = () => storage.updateMatchLineupSnapshot(
+          match.id,
+          JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() })
+        );
 
         // Baseline: all out/doubtful names from the previous snapshot
         const prevOutNames = new Set([...prevHome, ...prevAway]
@@ -1193,11 +1191,20 @@ async function checkLineupChanges() {
         // Use authoritative picks table count — community counter can drift and is not reliable
         // as a gate for deciding whether re-vote events should fire.
         const matchPicks = await storage.getPicksByMatch(match.id);
-        if (matchPicks.length === 0) continue;
+        if (matchPicks.length === 0) {
+          // No picks yet — always advance snapshot so pre-pick injury changes are never
+          // surfaced as "newly absent" once users start picking.
+          await persistSnapshot();
+          continue;
+        }
         // Still fetch counter so we can save/restore counts around prediction refresh
         const counter = await storage.getCommunityCounter(match.id);
 
-        if (allNewlyAbsent.length === 0) continue;
+        if (allNewlyAbsent.length === 0) {
+          // No new absence — advance snapshot baseline so known absences don't re-trigger
+          await persistSnapshot();
+          continue;
+        }
 
         // Significance gating using player_impact data (rotation-starter threshold).
         // A player is significant if: projectedMinutes >= 15, rating >= 6, or impactNetPer100 > 2.
@@ -1239,6 +1246,8 @@ async function checkLineupChanges() {
           if (significantPlayers.length > 0) {
             console.log(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: ${significantPlayers.length} inconclusive absence(s) — awaiting confirmation: ${significantPlayers.map(p => p.playerName).join(', ')}`);
           }
+          // Advance snapshot so bench/inconclusive players don't re-trigger on future cycles
+          await persistSnapshot();
           continue;
         }
 
@@ -1275,8 +1284,13 @@ async function checkLineupChanges() {
             } catch { /* ignore restore conflict; prediction may have been recreated concurrently */ }
           }
           console.error(`[LINEUP-CHANGE] ${homeTeam.name} vs ${awayTeam.name}: prediction regeneration failed — re-vote window NOT opened`);
+          // Do NOT call persistSnapshot() — keep old snapshot so next cycle retries the same diff
           continue;
         }
+
+        // Prediction refresh confirmed — advance snapshot to current state.
+        // From this point on, these absent players are "known" and won't re-trigger.
+        await persistSnapshot();
 
         // Restore community vote counts (batchGeneratePredictions resets them to 0)
         if (savedAgree > 0 || savedDisagree > 0) {
