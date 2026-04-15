@@ -4,7 +4,7 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 import { seedDatabase, seedAchievements, awardEarlyAdopterAchievements } from "./seed-data";
-import { db } from "./db";
+import { db, pool } from "./db";
 import { users } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 
@@ -124,6 +124,32 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Schema migration: ensure odds_log table and predictions.odds_logged_at column exist
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS odds_log (
+        id serial PRIMARY KEY,
+        match_id varchar,
+        league varchar(20) NOT NULL,
+        home_team varchar(120) NOT NULL,
+        away_team varchar(120) NOT NULL,
+        home_moneyline integer,
+        away_moneyline integer,
+        draw_odds integer,
+        home_implied_pct real,
+        away_implied_pct real,
+        bookmaker varchar(60),
+        fetched_at timestamp DEFAULT now() NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_odds_log_league_fetched ON odds_log (league, fetched_at);
+      CREATE INDEX IF NOT EXISTS idx_odds_log_teams ON odds_log (home_team, away_team);
+      ALTER TABLE predictions ADD COLUMN IF NOT EXISTS odds_logged_at timestamp;
+    `);
+    console.log("[STARTUP] odds_log migration complete");
+  } catch (error) {
+    console.error("[STARTUP] odds_log migration error:", error);
+  }
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();

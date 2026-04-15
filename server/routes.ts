@@ -624,6 +624,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis,
           factorWeights,
+          oddsLoggedAt: prediction.oddsLoggedAt ?? null,
         },
         isGold,
         userPick: userPick ? {
@@ -1028,6 +1029,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
+          oddsLoggedAt: prediction.oddsLoggedAt ?? null,
         },
         isGold,
         userPick: userPick ? { 

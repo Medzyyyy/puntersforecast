@@ -83,6 +83,9 @@ export async function getESPNOddsMap(sportId: string): Promise<MoneylineMap> {
     const data: any = await resp.json();
     const map = new Map<string, MatchMoneyline>();
 
+    // Collect display names separately so odds_log gets human-readable team names (not slugged keys)
+    const displayNameEntries: Array<{ homeTeam: string; awayTeam: string; homeML: number; awayML: number; provider: string }> = [];
+
     for (const event of data.events ?? []) {
       const comp = event.competitions?.[0];
       const odds = comp?.odds?.[0];
@@ -106,27 +109,28 @@ export async function getESPNOddsMap(sportId: string): Promise<MoneylineMap> {
         awayMoneyline: awayML,
         provider: odds.provider?.displayName ?? 'ESPN',
       });
+
+      displayNameEntries.push({ homeTeam, awayTeam, homeML, awayML, provider: odds.provider?.displayName ?? 'ESPN' });
     }
 
     const fetchedAt = Date.now();
     oddsCache.set(sportId, { data: map, expiresAt: fetchedAt + CACHE_TTL_MS, fetchedAt });
     console.log(`[ESPN-ODDS] Cached ${map.size} moneylines for ${sportId}`);
 
-    // Fire-and-forget: log each moneyline to odds_log for transparency + auditing
-    if (map.size > 0) {
-      const rows = Array.from(map.entries()).map(([key, ml]) => {
-        const [h, a] = key.split('|||');
-        const homeImplied = americanToImpliedPct(ml.homeMoneyline);
-        const awayImplied = americanToImpliedPct(ml.awayMoneyline);
+    // Fire-and-forget: log each moneyline to odds_log — use display names (not normalized key slugs)
+    if (displayNameEntries.length > 0) {
+      const rows = displayNameEntries.map(e => {
+        const homeImplied = americanToImpliedPct(e.homeML);
+        const awayImplied = americanToImpliedPct(e.awayML);
         return {
           league: sportId,
-          homeTeam: h,
-          awayTeam: a,
-          homeMoneyline: ml.homeMoneyline,
-          awayMoneyline: ml.awayMoneyline,
+          homeTeam: e.homeTeam,
+          awayTeam: e.awayTeam,
+          homeMoneyline: e.homeML,
+          awayMoneyline: e.awayML,
           homeImpliedPct: parseFloat(homeImplied.toFixed(2)),
           awayImpliedPct: parseFloat(awayImplied.toFixed(2)),
-          bookmaker: ml.provider,
+          bookmaker: e.provider,
         };
       });
       db.insert(oddsLog).values(rows).catch(err =>
