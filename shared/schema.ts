@@ -445,6 +445,8 @@ export const predictions = pgTable("predictions", {
   crowdTotalPicks: integer("crowd_total_picks"),     // total community picks at grading
   // Odds data freshness — timestamp of the odds_log entry used when this prediction was generated
   oddsLoggedAt: timestamp("odds_logged_at"),
+  // Serialized 23-dim feature vector (named keys) — stored for audit trail and backtesting
+  featureVector: jsonb("feature_vector"),
 });
 
 export type Prediction = typeof predictions.$inferSelect;

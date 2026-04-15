@@ -2749,8 +2749,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   // FEATURE EXTRACTION - Extract combined ML feature vector for audit/storage.
   // Pattern rows are already fetched above (shared reference, no duplicate DB queries).
   let extractedFeatures = null;
+  let namedFeatureVector: Record<string, number> | undefined;
   try {
-    const { extractEnhancedFeatures } = await import('./services/ml/feature-extraction');
+    const { extractEnhancedFeatures, featuresToVector, TRANSFER_FEATURE_NAMES } = await import('./services/ml/feature-extraction');
     extractedFeatures = await extractEnhancedFeatures(
       analyticsResult.homeAnalytics,
       analyticsResult.awayAnalytics,
@@ -2775,6 +2776,14 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     } else {
       console.log(`[PREDICTION ENGINE] ℹ️ Core features extracted (player stats unavailable)`);
     }
+
+    // Serialize the full 23-dim vector with named keys — stored for audit trail and backtesting.
+    // Always use pattern mode (usePatternFeatures=true) so the vector dimension is deterministic
+    // and all 23 TRANSFER_FEATURE_NAMES positions are always populated (zeros for missing blocks).
+    const vec = featuresToVector(extractedFeatures, true, true);
+    namedFeatureVector = Object.fromEntries(
+      (TRANSFER_FEATURE_NAMES as readonly string[]).map((name, i) => [name, vec[i] ?? 0])
+    );
   } catch (error) {
     console.error('[PREDICTION ENGINE] Error extracting features:', error);
   }
@@ -3542,6 +3551,7 @@ Respond in this exact JSON format:
       fullAnalysis: finalAnalysis,
       sources,
       leagueInjuries: criticalInjuries,
+      featureVector: namedFeatureVector, // 23-dim named vector for audit/backtest
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
@@ -3644,6 +3654,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     contentHash,
     leagueInjuries: result.leagueInjuries || [],
     oddsLoggedAt,
+    featureVector: result.featureVector ?? null, // 23-dim named vector; null if extraction failed
   };
 }
 

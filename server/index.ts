@@ -144,6 +144,7 @@ app.use((req, res, next) => {
       CREATE INDEX IF NOT EXISTS idx_odds_log_league_fetched ON odds_log (league, fetched_at);
       CREATE INDEX IF NOT EXISTS idx_odds_log_teams ON odds_log (home_team, away_team);
       ALTER TABLE predictions ADD COLUMN IF NOT EXISTS odds_logged_at timestamp;
+      ALTER TABLE predictions ADD COLUMN IF NOT EXISTS feature_vector jsonb;
     `);
     console.log("[STARTUP] odds_log migration complete");
   } catch (error) {
