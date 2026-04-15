@@ -3613,20 +3613,21 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
   const generatedAt = new Date();
 
   // Resolve true odds snapshot time from the persisted odds_log table.
-  // Fire-and-forget match ID back-fill so future queries can filter by matchId.
+  // If a recent entry exists, odds were available at generation time — use fetched_at for audit fidelity.
+  // No gate on hasOdds (defined in inner scope) — DB presence of a log entry is the authoritative signal.
   let oddsLoggedAt: Date | undefined;
-  if (hasOdds) {
-    try {
-      const latestLog = await storage.getLatestOddsLog(homeTeam.name, awayTeam.name, { league: match.league, matchId: match.id });
-      oddsLoggedAt = latestLog?.fetchedAt ?? generatedAt;
+  try {
+    const latestLog = await storage.getLatestOddsLog(homeTeam.name, awayTeam.name, { league: match.league, matchId: match.id });
+    if (latestLog) {
+      oddsLoggedAt = latestLog.fetchedAt;
       // Backfill match_id on those rows so audit trail is complete
       storage.resolveOddsLogMatchId(homeTeam.name, awayTeam.name, match.id).catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         console.debug('[PREDICTION ENGINE] resolveOddsLogMatchId failed (non-fatal):', msg);
       });
-    } catch {
-      oddsLoggedAt = generatedAt;
     }
+  } catch {
+    // Non-fatal — oddsLoggedAt stays undefined; card will fall back to analysisAt
   }
 
   return {
