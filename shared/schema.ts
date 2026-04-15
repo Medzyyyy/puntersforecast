@@ -2024,3 +2024,28 @@ export const backtestRuns = pgTable("backtest_runs", {
 
 export type BacktestRun = typeof backtestRuns.$inferSelect;
 export type InsertBacktestRun = typeof backtestRuns.$inferInsert;
+
+// ── League Stats — daily per-league accuracy snapshot ─────────────────────────
+// One row per league per day (upserted by nightly cron at 01:00 UTC).
+// Powers the /api/accuracy byLeague read with pre-aggregated numbers + freshness timestamp.
+export const leagueStats = pgTable("league_stats", {
+  id: serial("id").primaryKey(),
+  league: varchar("league", { length: 20 }).notNull(),
+  date: varchar("date", { length: 10 }).notNull(), // YYYY-MM-DD snapshot date
+  totalPredictions: integer("total_predictions").notNull(),
+  totalCorrect: integer("total_correct").notNull(),
+  accuracyPct: real("accuracy_pct").notNull(),
+  avgConfidence: real("avg_confidence"),   // average confidencePct across all graded predictions
+  avgEdgePct: real("avg_edge_pct"),        // average (confidencePct - 50) — edge above coin flip
+  brierScore: real("brier_score"),         // avg (p - outcome)^2
+  sampleSizeNote: varchar("sample_size_note", { length: 120 }),
+  lastUpdated: timestamp("last_updated").defaultNow().notNull(),
+}, (table) => [
+  unique("uniq_league_stats_date").on(table.league, table.date),
+  index("idx_league_stats_league_date").on(table.league, table.date),
+]);
+
+export type LeagueStat = typeof leagueStats.$inferSelect;
+export type InsertLeagueStat = typeof leagueStats.$inferInsert;
+export const insertLeagueStatSchema = createInsertSchema(leagueStats).omit({ id: true, lastUpdated: true });
+export type InsertLeagueStatType = z.infer<typeof insertLeagueStatSchema>;

@@ -2961,23 +2961,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Public accuracy dashboard - shows Machine's prediction accuracy by league
   app.get('/api/accuracy', async (_req, res) => {
     try {
-      // Get accuracy stats by league
-      const leagueStats = await db
-        .select({
-          league: matches.league,
-          totalGraded: sql<number>`COUNT(*)::int`,
-          machineCorrect: sql<number>`SUM(CASE WHEN ${grading.isMachineCorrect} THEN 1 ELSE 0 END)::int`,
-        })
-        .from(grading)
-        .innerJoin(matches, eq(grading.matchId, matches.id))
-        .groupBy(matches.league);
+      // ── byLeague: read from pre-aggregated league_stats (nightly cron at 01:00 UTC).
+      // Falls back to a live join when the table is empty (first run before cron fires).
+      const storedStats = await storage.getLeagueStats();
+      let byLeagueRows: Array<{
+        league: string;
+        totalGraded: number;
+        totalCorrect: number;
+        accuracy: number;
+        lastUpdated: string | null;
+      }>;
 
-      // Filter to only active leagues (exclude removed leagues like UCL from historical data)
-      const activeLeagueStats = leagueStats.filter(l => ALLOWED_LEAGUES.has(l.league));
+      if (storedStats.length > 0) {
+        byLeagueRows = storedStats
+          .filter(s => ALLOWED_LEAGUES.has(s.league))
+          .map(s => ({
+            league: s.league,
+            totalGraded: s.totalPredictions,
+            totalCorrect: s.totalCorrect,
+            accuracy: s.accuracyPct,
+            lastUpdated: s.lastUpdated ? s.lastUpdated.toISOString() : null,
+          }));
+      } else {
+        // Fallback: live join query (used until cron populates the table)
+        const liveStats = await db
+          .select({
+            league: matches.league,
+            totalGraded: sql<number>`COUNT(*)::int`,
+            machineCorrect: sql<number>`SUM(CASE WHEN ${grading.isMachineCorrect} THEN 1 ELSE 0 END)::int`,
+          })
+          .from(grading)
+          .innerJoin(matches, eq(grading.matchId, matches.id))
+          .groupBy(matches.league);
 
-      // Calculate overall stats
-      const totalGraded = activeLeagueStats.reduce((sum, l) => sum + l.totalGraded, 0);
-      const totalCorrect = activeLeagueStats.reduce((sum, l) => sum + l.machineCorrect, 0);
+        byLeagueRows = liveStats
+          .filter(l => ALLOWED_LEAGUES.has(l.league))
+          .map(l => ({
+            league: l.league,
+            totalGraded: l.totalGraded,
+            totalCorrect: l.machineCorrect,
+            accuracy: l.totalGraded > 0 ? Math.round((l.machineCorrect / l.totalGraded) * 1000) / 10 : 0,
+            lastUpdated: null,
+          }));
+      }
+
+      // Overall totals derived from whichever source was used for byLeague
+      const totalGraded = byLeagueRows.reduce((sum, l) => sum + l.totalGraded, 0);
+      const totalCorrect = byLeagueRows.reduce((sum, l) => sum + l.totalCorrect, 0);
 
       // Get spread prediction stats - properly count wins/losses for totals
       const spreadStats = await db
@@ -3063,12 +3093,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalCorrect,
           accuracy: totalGraded > 0 ? Math.round((totalCorrect / totalGraded) * 1000) / 10 : 0,
         },
-        byLeague: activeLeagueStats.map(l => ({
-          league: l.league,
-          totalGraded: l.totalGraded,
-          totalCorrect: l.machineCorrect,
-          accuracy: l.totalGraded > 0 ? Math.round((l.machineCorrect / l.totalGraded) * 1000) / 10 : 0,
-        })),
+        byLeague: byLeagueRows,
         spreadPredictions: {
           total: spreadStats.reduce((sum, s) => sum + s.totalGraded, 0),
           spreadWins: spreadStats.reduce((sum, s) => sum + s.spreadWins, 0),

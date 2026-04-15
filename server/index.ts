@@ -172,6 +172,30 @@ app.use((req, res, next) => {
     console.error("[STARTUP] backtest_runs migration error:", error);
   }
 
+  // Schema migration: ensure league_stats table exists
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS league_stats (
+        id serial PRIMARY KEY,
+        league varchar(20) NOT NULL,
+        date varchar(10) NOT NULL,
+        total_predictions integer NOT NULL,
+        total_correct integer NOT NULL,
+        accuracy_pct real NOT NULL,
+        avg_confidence real,
+        avg_edge_pct real,
+        brier_score real,
+        sample_size_note varchar(120),
+        last_updated timestamp DEFAULT now() NOT NULL,
+        CONSTRAINT uniq_league_stats_date UNIQUE (league, date)
+      );
+      CREATE INDEX IF NOT EXISTS idx_league_stats_league_date ON league_stats (league, date);
+    `);
+    console.log("[STARTUP] league_stats migration complete");
+  } catch (error) {
+    console.error("[STARTUP] league_stats migration error:", error);
+  }
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();

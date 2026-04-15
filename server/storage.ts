@@ -153,6 +153,9 @@ import {
   backtestRuns,
   type BacktestRun,
   type InsertBacktestRun,
+  leagueStats,
+  type LeagueStat,
+  type InsertLeagueStat,
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, asc, sql, ilike, or, ne, gte, lte, isNotNull, isNull, inArray, lt, gt, type SQL, getTableColumns, aliasedTable } from "drizzle-orm";
@@ -513,6 +516,10 @@ export interface IStorage {
   // Backtest Runs
   createBacktestRun(data: InsertBacktestRun): Promise<BacktestRun>;
   getBacktestHistory(limit?: number): Promise<BacktestRun[]>;
+
+  // League Stats
+  upsertLeagueStat(data: InsertLeagueStat): Promise<LeagueStat>;
+  getLeagueStats(): Promise<LeagueStat[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4778,6 +4785,49 @@ export class DatabaseStorage implements IStorage {
        WHERE rn <= $1
        ORDER BY league, run_at DESC`,
       [limit]
+    );
+    return rows;
+  }
+
+  // ── League Stats ─────────────────────────────────────────────────────────────
+
+  async upsertLeagueStat(data: InsertLeagueStat): Promise<LeagueStat> {
+    // ON CONFLICT updates all mutable columns, leaving id unchanged.
+    const [row] = await db
+      .insert(leagueStats)
+      .values(data)
+      .onConflictDoUpdate({
+        target: [leagueStats.league, leagueStats.date],
+        set: {
+          totalPredictions: data.totalPredictions,
+          totalCorrect: data.totalCorrect,
+          accuracyPct: data.accuracyPct,
+          avgConfidence: data.avgConfidence ?? null,
+          avgEdgePct: data.avgEdgePct ?? null,
+          brierScore: data.brierScore ?? null,
+          sampleSizeNote: data.sampleSizeNote ?? null,
+          lastUpdated: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  async getLeagueStats(): Promise<LeagueStat[]> {
+    // Return the single most-recent row per league (latest date snapshot).
+    const { rows } = await pool.query<LeagueStat>(
+      `SELECT id, league, date, total_predictions AS "totalPredictions",
+              total_correct AS "totalCorrect", accuracy_pct AS "accuracyPct",
+              avg_confidence AS "avgConfidence", avg_edge_pct AS "avgEdgePct",
+              brier_score AS "brierScore", sample_size_note AS "sampleSizeNote",
+              last_updated AS "lastUpdated"
+       FROM (
+         SELECT *,
+                ROW_NUMBER() OVER (PARTITION BY league ORDER BY date DESC) AS rn
+         FROM league_stats
+       ) sub
+       WHERE rn = 1
+       ORDER BY league`
     );
     return rows;
   }

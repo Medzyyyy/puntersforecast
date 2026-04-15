@@ -113,6 +113,7 @@ interface AccuracyData {
     totalGraded: number;
     totalCorrect: number;
     accuracy: number;
+    lastUpdated: string | null;
   }>;
   spreadPredictions: {
     total: number;
@@ -264,7 +265,14 @@ function AccuracyDashboard() {
                 className={`flex items-center justify-between px-4 py-2.5 font-mono text-xs ${i < data.byLeague.length - 1 ? 'border-b border-border' : ''}`}
                 data-testid={`accuracy-${league.league.toLowerCase()}`}
               >
-                <span className="text-muted-foreground tracking-widest text-[10px]">{league.league}</span>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-muted-foreground tracking-widest text-[10px]">{league.league}</span>
+                  {league.lastUpdated && (
+                    <span className="text-[9px] text-muted-foreground/60 tabular-nums" data-testid={`accuracy-updated-${league.league.toLowerCase()}`}>
+                      {new Date(league.lastUpdated).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-4">
                   <div className="w-20 h-px bg-border overflow-hidden hidden sm:block">
                     <div className={`h-full ${acc >= 55 ? 'bg-green-500' : acc < 50 ? 'bg-red-500' : 'bg-foreground'}`} style={{ width: `${Math.min(100, acc)}%` }} />

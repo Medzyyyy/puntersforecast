@@ -1551,6 +1551,71 @@ async function runWeeklyBacktest() {
   }
 }
 
+// ── League Stats Daily Cron ───────────────────────────────────────────────────
+// Runs nightly at 01:00 UTC — after match grading but before ML retraining.
+// For each active league, computes a full accuracy snapshot and upserts one
+// row into league_stats. /api/accuracy reads from this table as primary source.
+const STATS_LEAGUES = ['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL'] as const;
+
+async function computeLeagueStats() {
+  try {
+    const dateISO = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    console.log(`[STATS] Computing league stats for ${dateISO}...`);
+
+    const { rows } = await pool.query<{
+      league: string;
+      total_predictions: string;
+      total_correct: string;
+      avg_confidence: string | null;
+      brier_score: string | null;
+    }>(
+      `SELECT
+         m.league,
+         COUNT(*)::text                          AS total_predictions,
+         SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::text AS total_correct,
+         AVG(p.confidence_pct)::text             AS avg_confidence,
+         AVG(
+           POWER(COALESCE(p.confidence_pct, 50)::real / 100.0
+                 - CASE WHEN g.is_machine_correct THEN 1.0 ELSE 0.0 END, 2)
+         )::text                                 AS brier_score
+       FROM grading g
+       INNER JOIN matches m ON m.id = g.match_id
+       LEFT JOIN predictions p ON p.match_id = g.match_id
+       WHERE m.league = ANY($1)
+       GROUP BY m.league`,
+      [STATS_LEAGUES as unknown as string[]]
+    );
+
+    let inserted = 0;
+    for (const row of rows) {
+      const total = parseInt(row.total_predictions, 10);
+      const correct = parseInt(row.total_correct, 10);
+      const avgConf = row.avg_confidence != null ? parseFloat(row.avg_confidence) : null;
+      const brierScore = row.brier_score != null ? parseFloat(row.brier_score) : null;
+      const accuracyPct = total > 0 ? Math.round((correct / total) * 1000) / 10 : 0;
+      // avg edge: average confidence above coin flip (50%)
+      const avgEdgePct = avgConf != null ? Math.round((avgConf - 50) * 10) / 10 : null;
+
+      await storage.upsertLeagueStat({
+        league: row.league,
+        date: dateISO,
+        totalPredictions: total,
+        totalCorrect: correct,
+        accuracyPct,
+        avgConfidence: avgConf != null ? Math.round(avgConf * 10) / 10 : null,
+        avgEdgePct,
+        brierScore: brierScore != null ? Math.round(brierScore * 10000) / 10000 : null,
+        sampleSizeNote: `${total} graded predictions through ${dateISO}`,
+      });
+      inserted++;
+    }
+
+    console.log(`[STATS] League stats computed for ${inserted} league(s) on ${dateISO}`);
+  } catch (err: unknown) {
+    console.error("[STATS] computeLeagueStats failed:", err instanceof Error ? err.message : err);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1691,6 +1756,9 @@ export function initializeCronJobs() {
   // Runs weekly on Monday at 06:00 UTC (before FBref refresh and prediction generation).
   // Fetches pre-scraped CSV datasets from dcaribou/transfermarkt-datasets CDN and
   // persists per-team transfer context (squad values, recent transfers) to the DB.
+  cron.schedule("0 1 * * *", computeLeagueStats, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: League stats snapshot daily at 01:00 UTC");
+
   cron.schedule("0 6 * * 0", runWeeklyBacktest, { timezone: "UTC" });
   console.log("[CRON] Scheduled: Weekly backtest run every Sunday at 06:00 UTC");
 
