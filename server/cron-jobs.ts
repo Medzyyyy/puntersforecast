@@ -1162,12 +1162,7 @@ async function checkLineupChanges() {
           continue;
         }
 
-        // Only act on matches that already have picks (otherwise notification fanout is empty)
-        const counter = await storage.getCommunityCounter(match.id);
-        const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
-        if (totalPicks === 0) continue;
-
-        // Parse previous snapshot
+        // Parse previous snapshot before doing anything else
         let prevHome: InjuryReport[] = [];
         let prevAway: InjuryReport[] = [];
         try {
@@ -1175,6 +1170,14 @@ async function checkLineupChanges() {
           prevHome = snap.home ?? [];
           prevAway = snap.away ?? [];
         } catch { /* corrupt snapshot — treat as empty and let diff proceed */ }
+
+        // Always update snapshot on every cycle so it reflects current state.
+        // This is essential: if we skip the update when picks === 0, the snapshot
+        // becomes stale. When users later place picks and injuries worsen, the diff
+        // would incorrectly surface pre-pick injuries as "newly absent," triggering
+        // false re-vote events. Keeping the snapshot fresh ensures only changes that
+        // happen AFTER users have voted actually trigger a re-vote.
+        await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
 
         // Baseline: all out/doubtful names from the previous snapshot
         const prevOutNames = new Set([...prevHome, ...prevAway]
@@ -1186,8 +1189,10 @@ async function checkLineupChanges() {
           /out|doubtful/i.test(p.status) && !prevOutNames.has(p.playerName.toLowerCase())
         );
 
-        // Always update the snapshot so future diffs are accurate
-        await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
+        // Only act on matches that already have picks (notification fanout would be empty otherwise)
+        const counter = await storage.getCommunityCounter(match.id);
+        const totalPicks = (counter?.agreeCount ?? 0) + (counter?.disagreeCount ?? 0);
+        if (totalPicks === 0) continue;
 
         if (allNewlyAbsent.length === 0) continue;
 
