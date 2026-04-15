@@ -1142,6 +1142,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               fullAnalysis: pred.fullAnalysis || null,
               projectedHomeScore: spread?.predictedHomeScore ?? null,
               projectedAwayScore: spread?.predictedAwayScore ?? null,
+              oddsLoggedAt: pred.oddsLoggedAt ?? null,
             },
             userPick: {
               choice: pick.choice,

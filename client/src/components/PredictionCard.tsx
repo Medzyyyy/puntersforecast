@@ -442,7 +442,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       <div className="border-t-2 border-border px-4 py-3 flex items-center justify-between gap-2 bg-muted/30 flex-wrap">
         {data.prediction.oddsLoggedAt ? (
           <span className="font-mono text-[9px] text-muted-foreground/60" data-testid={`text-odds-logged-at-${data.match.id}`}>
-            Odds data from {format(new Date(data.prediction.oddsLoggedAt), 'h:mm a')}
+            Odds as of {format(new Date(data.prediction.oddsLoggedAt), 'h:mm a')}
           </span>
         ) : (
           <span className="font-mono text-[9px] text-muted-foreground/40">No market odds</span>
