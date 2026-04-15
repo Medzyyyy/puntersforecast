@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2 } from "lucide-react";
+import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2, ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 
 const navItems = [
   { href: "/socials", label: "Social Feed", icon: Users, testId: "link-socials" },
+  { href: "/results", label: "Track Record", icon: ClipboardList, testId: "link-results" },
   { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics" },
   { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
   { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },

@@ -3761,6 +3761,119 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========== PUBLIC TRACK RECORD (results audit log) ==========
+
+  app.get('/api/results', async (req, res) => {
+    try {
+      const league   = typeof req.query.league === 'string' && req.query.league !== 'ALL' ? req.query.league : null;
+      const result   = typeof req.query.result === 'string' ? req.query.result : 'all'; // all|correct|incorrect|pending
+      const page     = Math.max(1, parseInt(req.query.page as string) || 1);
+      const limit    = 50;
+      const offset   = (page - 1) * limit;
+
+      const leagueParam = league;
+      const resultParam = result;
+
+      // Build result filter clause
+      let resultClause = '';
+      if (resultParam === 'correct')   resultClause = 'AND g.is_machine_correct = true';
+      if (resultParam === 'incorrect') resultClause = 'AND g.is_machine_correct = false';
+      if (resultParam === 'pending')   resultClause = 'AND g.is_machine_correct IS NULL';
+
+      const leagueClause = leagueParam ? `AND m.league = $1` : '';
+
+      const queryParams: (string | number)[] = leagueParam ? [leagueParam, limit, offset] : [limit, offset];
+      const limitIdx  = leagueParam ? '$2' : '$1';
+      const offsetIdx = leagueParam ? '$3' : '$2';
+
+      const dataQuery = `
+        SELECT
+          p.id            AS prediction_id,
+          p.machine_pick,
+          p.confidence_pct,
+          p.analytics_win_prob,
+          p.odds_logged_at,
+          p.analysis_at,
+          m.id            AS match_id,
+          m.start_time,
+          m.league,
+          m.score_home,
+          m.score_away,
+          ht.name         AS home_team_name,
+          awt.name        AS away_team_name,
+          g.is_machine_correct,
+          ol.home_moneyline,
+          ol.away_moneyline,
+          ol.draw_odds
+        FROM predictions p
+        JOIN matches m   ON p.match_id = m.id
+        JOIN teams ht    ON m.home_team_id = ht.id
+        JOIN teams awt   ON m.away_team_id = awt.id
+        LEFT JOIN grading g ON g.match_id = m.id
+        LEFT JOIN LATERAL (
+          SELECT home_moneyline, away_moneyline, draw_odds
+          FROM odds_log
+          WHERE match_id = m.id
+          ORDER BY fetched_at DESC
+          LIMIT 1
+        ) ol ON true
+        WHERE 1=1 ${leagueClause} ${resultClause}
+        ORDER BY m.start_time DESC
+        LIMIT ${limitIdx} OFFSET ${offsetIdx}
+      `;
+
+      const countParams: (string | number)[] = leagueParam ? [leagueParam] : [];
+      const countQuery = `
+        SELECT COUNT(*)::int AS total
+        FROM predictions p
+        JOIN matches m ON p.match_id = m.id
+        LEFT JOIN grading g ON g.match_id = m.id
+        WHERE 1=1 ${leagueClause} ${resultClause}
+      `;
+
+      const [dataResult, countResult] = await Promise.all([
+        pool.query(dataQuery, queryParams),
+        pool.query(countQuery, countParams),
+      ]);
+
+      const totalRecords = countResult.rows[0]?.total ?? 0;
+      const totalPages   = Math.ceil(totalRecords / limit);
+
+      res.json({
+        data: dataResult.rows,
+        pagination: { page, limit, total: totalRecords, totalPages },
+      });
+    } catch (err: unknown) {
+      console.error('Error fetching results audit log:', err instanceof Error ? err.message : err);
+      res.status(500).json({ message: 'Failed to fetch results' });
+    }
+  });
+
+  // Monthly Brier score trend (for charting calibration improvement)
+  app.get('/api/brier-trend', async (_req, res) => {
+    try {
+      const { rows } = await pool.query<{ month: string; total: number; brier_score: number }>(`
+        SELECT
+          to_char(date_trunc('month', m.start_time), 'YYYY-MM') AS month,
+          COUNT(*)::int AS total,
+          ROUND(
+            AVG(POWER(p.confidence_pct / 100.0 -
+              CASE WHEN g.is_machine_correct THEN 1.0 ELSE 0.0 END, 2)
+            )::numeric, 4
+          )::float AS brier_score
+        FROM predictions p
+        JOIN matches m ON p.match_id = m.id
+        JOIN grading  g ON g.match_id = m.id
+        GROUP BY date_trunc('month', m.start_time)
+        ORDER BY date_trunc('month', m.start_time) ASC
+      `);
+      res.json(rows);
+    } catch (err: unknown) {
+      console.error('Error fetching Brier trend:', err instanceof Error ? err.message : err);
+      res.status(500).json({ message: 'Failed to fetch Brier trend' });
+    }
+  });
+
   // ========== AI FORECAST HISTORY ==========
 
   // Get AI's daily forecast prediction history with stats

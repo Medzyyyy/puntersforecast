@@ -46,6 +46,7 @@ import MyApiKey from "@/pages/MyApiKey";
 import Admin from "@/pages/Admin";
 import Moderator from "@/pages/Moderator";
 
+import Results from "@/pages/Results";
 import Analyst from "@/pages/Analyst";
 import Socials from "@/pages/Socials";
 import CommunityBoard from "@/pages/CommunityBoard";
@@ -165,6 +166,7 @@ function Router() {
           <Route path="/match/:matchId" component={MatchDetail} />
           <Route path="/privacy" component={Privacy} />
           <Route path="/terms" component={Terms} />
+          <Route path="/results" component={Results} />
           <Route path="/analytics" component={Analytics} />
           <Route path="/analytics/team/:league/:teamId" component={TeamDetail} />
           <Route path="/admin" component={Admin} />
