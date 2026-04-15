@@ -482,6 +482,36 @@ const INJURIES_RESPONSE = `{
   "generated_at": "2026-04-10T18:00:00Z"
 }`;
 
+const AFL_PLAYERS_REQUEST = `GET /v1/afl/players
+x-api-key: FREE_KEY`;
+
+const AFL_PLAYERS_RESPONSE = `{
+  "sport": "afl",
+  "count": 380,
+  "players": [
+    {
+      "player_name": "Patrick Cripps",
+      "team_id": "3001",
+      "team": "Carlton FC",
+      "position": "Midfielder",
+      "status": "ACTIVE",
+      "injury_description": null,
+      "game_date": "2026-04-12"
+    },
+    {
+      "player_name": "Toby Nankervis",
+      "team_id": "3005",
+      "team": "Richmond Tigers",
+      "position": "Ruckman",
+      "status": "QUESTIONABLE",
+      "injury_description": "Hamstring tightness",
+      "game_date": "2026-04-12"
+    }
+  ],
+  "note": "AFL roster data is not commercially available from any major data provider — PuntersForecast collects this directly.",
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
 const ACCURACY_REQUEST = `GET /v1/accuracy
 x-api-key: FREE_KEY`;
 
@@ -1248,9 +1278,20 @@ export default function Developer() {
         {/* Data API Endpoints */}
         <section id="data-api-endpoints" data-testid="section-data-api-endpoints">
           <h2 className="font-mono text-xl font-semibold mb-1">Data API</h2>
-          <p className="text-sm text-muted-foreground mb-6">
+          <p className="text-sm text-muted-foreground mb-3">
             Structured roster, schedule, and player data. Free endpoints work without a paid key — Data and Pro tier endpoints require <span className="font-mono text-foreground">x-api-key: DATA_KEY</span> or <span className="font-mono text-foreground">x-api-key: PRO_KEY</span>.
           </p>
+          <div className="flex flex-wrap gap-3 mb-6 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 bg-muted/60 rounded-md px-2.5 py-1.5 font-mono">
+              Historical data only — no live score streaming
+            </span>
+            <span className="flex items-center gap-1.5 bg-muted/60 rounded-md px-2.5 py-1.5 font-mono">
+              No player photos
+            </span>
+            <span className="flex items-center gap-1.5 bg-muted/60 rounded-md px-2.5 py-1.5 font-mono">
+              No odds data
+            </span>
+          </div>
           <div className="space-y-4">
             <EndpointCard
               method="GET"
@@ -1264,11 +1305,22 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/players"
-              description="Current roster for all teams in the league. Returns player name, team, position, availability status, and injury description. ACTIVE players are included alongside injured players."
+              description="Current roster for all teams in the league. Returns player name, team, position, availability status, and injury description. ACTIVE players are included alongside injured players. No player photos."
               tier="FREE"
+              note="AFL and NRL player rosters are not commercially available from any major data provider — PuntersForecast collects this data directly. See the AFL example below."
               requestCode={PLAYERS_REQUEST}
               responseCode={PLAYERS_RESPONSE}
               endpointKey="players"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/afl/players"
+              description="AFL example — same structure as all other sports. AFL and NRL roster data is rarely available commercially; most providers only cover NBA, EPL, NFL. PuntersForecast covers all 7."
+              tier="FREE"
+              note="Commercially rare — AFL and NRL player-level data is not available from major sports data providers."
+              requestCode={AFL_PLAYERS_REQUEST}
+              responseCode={AFL_PLAYERS_RESPONSE}
+              endpointKey="players-afl"
             />
             <EndpointCard
               method="GET"
@@ -1310,6 +1362,55 @@ export default function Developer() {
               responseCode={PLAYERSTATS_RESPONSE}
               endpointKey="player-stats"
             />
+            {/* Per-sport player-stats field breakdown */}
+            <div className="border border-border rounded-md p-4 bg-muted/20">
+              <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">
+                Player-stats field coverage by sport
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b">
+                      {["Field", "NBA", "EPL", "NFL", "AFL ★", "MLB", "NHL", "NRL ★"].map(h => (
+                        <th key={h} className="text-left py-2 pr-3 font-mono text-muted-foreground uppercase tracking-wide whitespace-nowrap">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {[
+                      { field: "points / goals",   nba: true,  epl: true,  nfl: true,  afl: true,  mlb: true,  nhl: true,  nrl: true  },
+                      { field: "rebounds / tackles",nba: true,  epl: true,  nfl: true,  afl: true,  mlb: false, nhl: false, nrl: true  },
+                      { field: "assists / passes",  nba: true,  epl: true,  nfl: true,  afl: true,  mlb: false, nhl: true,  nrl: true  },
+                      { field: "steals / intercept",nba: true,  epl: true,  nfl: false, afl: false, mlb: false, nhl: false, nrl: false },
+                      { field: "blocks / saves",    nba: true,  epl: true,  nfl: true,  afl: false, mlb: true,  nhl: true,  nrl: false },
+                      { field: "field_goal % / xG", nba: true,  epl: true,  nfl: true,  afl: false, mlb: false, nhl: true,  nrl: false },
+                      { field: "three_pointers",    nba: true,  epl: false, nfl: false, afl: false, mlb: false, nhl: false, nrl: false },
+                      { field: "minutes / time on", nba: true,  epl: true,  nfl: true,  afl: true,  mlb: true,  nhl: true,  nrl: true  },
+                      { field: "plus_minus",        nba: true,  epl: false, nfl: false, afl: false, mlb: false, nhl: true,  nrl: false },
+                      { field: "disposals / yards", nba: false, epl: false, nfl: true,  afl: true,  mlb: true,  nhl: false, nrl: true  },
+                    ].map(row => (
+                      <tr key={row.field}>
+                        <td className="py-2 pr-3 font-mono text-foreground whitespace-nowrap">{row.field}</td>
+                        {(["nba","epl","nfl","afl","mlb","nhl","nrl"] as const).map(sport => (
+                          <td key={sport} className="py-2 pr-3">
+                            {row[sport]
+                              ? <span className="text-green-500 font-mono">✓</span>
+                              : <span className="text-muted-foreground/30 font-mono">—</span>
+                            }
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-3 italic">
+                ★ AFL and NRL player-level boxscores are not commercially available from any major data provider. PuntersForecast collects this data directly.
+              </p>
+            </div>
+
             <EndpointCard
               method="GET"
               path="/v1/{sport}/injuries"
