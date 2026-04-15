@@ -1487,15 +1487,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session.userId;
       const { matchId } = req.params;
-      const { choice } = req.body;
+      const rawChoice = req.body?.choice;
 
-      if (choice !== 'agree' && choice !== 'disagree') {
-        return res.status(400).json({ message: "Choice must be 'agree' or 'disagree'" });
+      // Normalize and validate — internal system always uses uppercase
+      const choice = typeof rawChoice === 'string' ? rawChoice.toUpperCase() : '';
+      if (choice !== 'AGREE' && choice !== 'DISAGREE') {
+        return res.status(400).json({ message: "Choice must be 'AGREE' or 'DISAGREE'" });
       }
 
       const match = await storage.getMatch(matchId);
       if (!match) {
         return res.status(404).json({ message: "Match not found" });
+      }
+
+      // Only allow re-voting on matches that haven't started yet
+      if (match.status !== 'SCHEDULED') {
+        return res.status(403).json({ message: "Re-voting is only allowed on scheduled matches" });
       }
 
       // Verify a re-vote window is open
@@ -1512,8 +1519,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "You do not have an existing pick for this match" });
       }
 
+      const oldChoice = existingPick.choice;
+
       // Update the pick choice
       const updatedPick = await storage.updatePickChoice(matchId, userId, choice);
+
+      // Update community counters if choice actually changed
+      if (oldChoice !== choice) {
+        const counter = await storage.getCommunityCounter(matchId);
+        if (counter) {
+          const agreeAdj = (choice === 'AGREE' ? 1 : 0) - (oldChoice === 'AGREE' ? 1 : 0);
+          const disagreeAdj = (choice === 'DISAGREE' ? 1 : 0) - (oldChoice === 'DISAGREE' ? 1 : 0);
+          await storage.updateCommunityCounter(matchId, {
+            agreeCount: Math.max(0, (counter.agreeCount ?? 0) + agreeAdj),
+            disagreeCount: Math.max(0, (counter.disagreeCount ?? 0) + disagreeAdj),
+          });
+        }
+      }
+
       res.json(updatedPick);
     } catch (error) {
       console.error("Error updating pick:", error);

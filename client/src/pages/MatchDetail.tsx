@@ -843,7 +843,7 @@ export default function MatchDetail() {
   });
 
   const revoteMutation = useMutation({
-    mutationFn: (choice: 'agree' | 'disagree') =>
+    mutationFn: (choice: 'AGREE' | 'DISAGREE') =>
       apiRequest('PATCH', `/api/picks/${matchId}`, { choice }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/matches', matchId, 'overview'] });
@@ -960,7 +960,7 @@ export default function MatchDetail() {
             if (!isAuthenticated || !data.userPick || !match.pickChangeAllowedUntil) return null;
             const windowClose = new Date(match.pickChangeAllowedUntil);
             if (new Date() > windowClose) return null;
-            const currentChoice = data.userPick.choice as 'agree' | 'disagree';
+            const currentChoice = (data.userPick.choice ?? '').toUpperCase() as 'AGREE' | 'DISAGREE';
             return (
               <div className="border-2 border-amber-500/60 bg-amber-500/5" data-testid="revote-banner">
                 <div className="px-4 py-3 border-b border-amber-500/30 flex items-center gap-2 flex-wrap">
@@ -972,25 +972,25 @@ export default function MatchDetail() {
                 </div>
                 <div className="px-4 py-3 flex items-center gap-3 flex-wrap">
                   <span className="font-mono text-[10px] text-muted-foreground">
-                    A key player's status has changed. Your current pick: <span className="font-bold text-foreground">{currentChoice === 'agree' ? 'WITH THE AI' : 'AGAINST THE AI'}</span>
+                    A key player's status has changed. Your current pick: <span className="font-bold text-foreground">{currentChoice === 'AGREE' ? 'WITH THE AI' : 'AGAINST THE AI'}</span>
                   </span>
                   <div className="flex gap-2 ml-auto">
                     <Button
                       size="sm"
-                      variant={currentChoice === 'agree' ? 'default' : 'outline'}
+                      variant={currentChoice === 'AGREE' ? 'default' : 'outline'}
                       className="font-mono text-[9px] tracking-widest"
-                      disabled={revoteMutation.isPending || currentChoice === 'agree'}
-                      onClick={() => revoteMutation.mutate('agree')}
+                      disabled={revoteMutation.isPending || currentChoice === 'AGREE'}
+                      onClick={() => revoteMutation.mutate('AGREE')}
                       data-testid="button-revote-agree"
                     >
                       WITH AI
                     </Button>
                     <Button
                       size="sm"
-                      variant={currentChoice === 'disagree' ? 'default' : 'outline'}
+                      variant={currentChoice === 'DISAGREE' ? 'default' : 'outline'}
                       className="font-mono text-[9px] tracking-widest"
-                      disabled={revoteMutation.isPending || currentChoice === 'disagree'}
-                      onClick={() => revoteMutation.mutate('disagree')}
+                      disabled={revoteMutation.isPending || currentChoice === 'DISAGREE'}
+                      onClick={() => revoteMutation.mutate('DISAGREE')}
                       data-testid="button-revote-disagree"
                     >
                       AGAINST AI

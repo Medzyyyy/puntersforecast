@@ -1002,10 +1002,12 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
           safeMatchData.scoreAway = existingMatch.scoreAway ?? 0;
         }
         // Preserve canonical mlb-* external ID; only update score/status fields
+        let matchUpdate: Partial<typeof safeMatchData> = safeMatchData;
         if (existingMatch.externalId?.startsWith('mlb-')) {
-          delete (safeMatchData as any).externalId;
+          const { externalId: _omit, ...withoutId } = safeMatchData;
+          matchUpdate = withoutId;
         }
-        await storage.updateMatch(existingMatch.id, safeMatchData);
+        await storage.updateMatch(existingMatch.id, matchUpdate);
         if (matchStatus === 'FINAL') {
           const existingGrading = await storage.getGradingByMatchId(existingMatch.id);
           if (!existingGrading) {

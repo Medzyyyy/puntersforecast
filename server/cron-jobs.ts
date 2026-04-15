@@ -1180,14 +1180,18 @@ async function checkLineupChanges() {
           } catch { /* corrupt snapshot — treat as empty */ }
         }
 
-        // Detect newly OUT/DOUBTFUL players not in previous snapshot
+        // Baseline: track all out/doubtful from the previous snapshot for comparison
         const prevOutNames = new Set([...prevHome, ...prevAway]
           .filter(p => /out|doubtful/i.test(p.status))
           .map(p => p.playerName.toLowerCase()));
 
-        const newlyOut = [...homeInj, ...awayInj].filter(p =>
+        // Significant-impact filter: only confirmed "Out" players count as a trigger.
+        // "Doubtful" players may still play and generate too many false positives.
+        // A newly Out player represents a definitive rotation-level change to the lineup.
+        const allNewlyAbsent = [...homeInj, ...awayInj].filter(p =>
           /out|doubtful/i.test(p.status) && !prevOutNames.has(p.playerName.toLowerCase())
         );
+        const newlyOut = allNewlyAbsent.filter(p => /\bout\b/i.test(p.status));
 
         // Always update the snapshot so future diffs are accurate
         await storage.updateMatchLineupSnapshot(match.id, JSON.stringify({ home: homeInj, away: awayInj, capturedAt: new Date().toISOString() }));
