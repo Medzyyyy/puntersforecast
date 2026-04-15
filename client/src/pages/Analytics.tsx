@@ -114,6 +114,8 @@ interface AccuracyData {
     totalCorrect: number;
     accuracy: number;
     lastUpdated: string | null;
+    calibrationScope?: 'league' | 'global';
+    calibrationSamples?: number;
   }>;
   spreadPredictions: {
     total: number;
@@ -267,6 +269,15 @@ function AccuracyDashboard() {
               >
                 <div className="flex flex-col gap-0.5">
                   <span className="text-muted-foreground tracking-widest text-[10px]">{league.league}</span>
+                  {league.calibrationScope === 'league' ? (
+                    <span className="text-[9px] text-green-500/70 tabular-nums" data-testid={`calib-scope-${league.league.toLowerCase()}`}>
+                      Calibration: League-specific
+                    </span>
+                  ) : (
+                    <span className="text-[9px] text-muted-foreground/60 tabular-nums" data-testid={`calib-scope-${league.league.toLowerCase()}`}>
+                      Global ({league.calibrationSamples ?? 0}/200 samples)
+                    </span>
+                  )}
                   {league.lastUpdated && (
                     <span className="text-[9px] text-muted-foreground/60 tabular-nums" data-testid={`accuracy-updated-${league.league.toLowerCase()}`}>
                       {new Date(league.lastUpdated).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} UTC

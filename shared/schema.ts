@@ -447,6 +447,8 @@ export const predictions = pgTable("predictions", {
   oddsLoggedAt: timestamp("odds_logged_at"),
   // Serialized 23-dim feature vector (named keys) — stored for audit trail and backtesting
   featureVector: jsonb("feature_vector"),
+  // Which calibration curve was applied: "league" = league-specific PAV curve; "global" = global fallback
+  calibrationScope: varchar("calibration_scope"),
 });
 
 export type Prediction = typeof predictions.$inferSelect;
@@ -1070,6 +1072,7 @@ export const calibrationIsotonic = pgTable("calibration_isotonic", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   modelVersion: varchar("model_version").notNull(),
   season: varchar("season").notNull(),
+  league: varchar("league"), // NULL = global curve; "NBA"/"EPL" etc = league-specific curve
   pIn: real("p_in").notNull(), // Input probability breakpoint
   pOut: real("p_out").notNull(), // Calibrated output probability
   createdAt: timestamp("created_at").defaultNow(),

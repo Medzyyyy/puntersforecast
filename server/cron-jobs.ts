@@ -12,7 +12,7 @@ import { SOCCER_ESPN_SLUGS } from "./config/premium-leagues";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
-import { trainAndSaveIsotonic } from "./services/ml/calibration";
+import { trainAndSaveIsotonic, countGradedSamples, clearCalibrationCache } from "./services/ml/calibration";
 import { trainAllModels } from "./services/ml/trainer";
 import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
 import { computeAllTeamPatterns, computeTeamPatterns } from "./services/team-pattern-calculator";
@@ -803,9 +803,9 @@ async function runMLMetricsAndCalibration() {
     
     const trained = await trainAndSaveIsotonic(modelVersion, season, minCalibSamples);
     if (trained) {
-      console.log(`[CRON] Successfully trained calibration model for ${season}`);
+      console.log(`[CRON] Successfully trained global calibration model for ${season}`);
     } else {
-      console.log(`[CRON] Insufficient data for v2.0 calibration training (need ${minCalibSamples}+ samples)`);
+      console.log(`[CRON] Insufficient data for v2.0 global calibration training (need ${minCalibSamples}+ samples)`);
     }
 
     // Train v3.0-analytics (ELO-derived) isotonic calibration — lower threshold since it's newer
@@ -815,6 +815,28 @@ async function runMLMetricsAndCalibration() {
     } else {
       console.log(`[CRON] Insufficient data for v3.0-analytics calibration (need 30+ samples)`);
     }
+
+    // Per-league calibration: train a league-specific PAV curve for any league
+    // that has accumulated ≥200 graded predictions. Fall back to global curve otherwise.
+    const PER_LEAGUE_MIN_SAMPLES = 200;
+    const leagueCalibResults: string[] = [];
+    for (const lg of STATS_LEAGUES) {
+      const sampleCount = await countGradedSamples(modelVersion, season, lg);
+      if (sampleCount >= PER_LEAGUE_MIN_SAMPLES) {
+        const lgTrained = await trainAndSaveIsotonic(modelVersion, season, PER_LEAGUE_MIN_SAMPLES, lg);
+        if (lgTrained) {
+          leagueCalibResults.push(`${lg}: league-specific (${sampleCount} samples)`);
+        } else {
+          leagueCalibResults.push(`${lg}: failed (${sampleCount} samples)`);
+        }
+      } else {
+        leagueCalibResults.push(`${lg}: global fallback (${sampleCount}/${PER_LEAGUE_MIN_SAMPLES} samples)`);
+      }
+    }
+    console.log(`[CRON] Per-league calibration: ${leagueCalibResults.join(' | ')}`);
+
+    // Clear the in-memory cache so next prediction picks up freshly trained curves
+    clearCalibrationCache();
     
     console.log(`[CRON] ML metrics and calibration complete for ${dateISO}`);
   } catch (error) {

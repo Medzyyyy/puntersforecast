@@ -618,6 +618,7 @@ interface PredictionResult {
   }>;
   leagueInjuries?: InjuryReport[];
   featureVector?: Record<string, number>; // 23-dim named vector (TRANSFER_FEATURE_NAMES keys)
+  calibrationScope?: 'global' | 'league'; // Which PAV curve was applied
 }
 
 interface TeamRanking {
@@ -3445,7 +3446,8 @@ Respond in this exact JSON format:
     // Apply isotonic calibration to raw confidence (Phase 1 ML enhancement)
     const rawConfidencePct = Math.min(Math.max(parsed.confidence || 65, 55), 85);
     let calibratedConfidencePct = rawConfidencePct; // Default to raw if calibration unavailable
-    
+    let calibrationScope: 'global' | 'league' = 'global';
+
     try {
       const { applyCalibratedProb } = await import('./services/ml/calibration');
       const matchDate = new Date(match.startTime);
@@ -3454,10 +3456,11 @@ Respond in this exact JSON format:
       const season = month >= 8 ? `${year}-${(year + 1) % 100}` : `${year - 1}-${year % 100}`;
       
       const pRaw = rawConfidencePct / 100.0;
-      const pCalibrated = await applyCalibratedProb("v2.0", season, pRaw);
-      calibratedConfidencePct = Math.round(pCalibrated * 100);
+      const calibResult = await applyCalibratedProb("v2.0", season, pRaw, match.league);
+      calibratedConfidencePct = Math.round(calibResult.prob * 100);
+      calibrationScope = calibResult.scope;
       
-      console.log(`[PREDICTION ENGINE] 📊 Calibration applied: raw=${rawConfidencePct}% → calibrated=${calibratedConfidencePct}%`);
+      console.log(`[PREDICTION ENGINE] 📊 Calibration applied (${calibrationScope}): raw=${rawConfidencePct}% → calibrated=${calibratedConfidencePct}%`);
     } catch (error) {
       console.error("[PREDICTION ENGINE] Failed to apply calibration, using raw confidence:", error);
     }
@@ -3553,6 +3556,7 @@ Respond in this exact JSON format:
       sources,
       leagueInjuries: criticalInjuries,
       featureVector: namedFeatureVector, // 23-dim named vector for audit/backtest
+      calibrationScope, // "global" or "league" — which PAV curve was used
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
@@ -3656,6 +3660,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     leagueInjuries: result.leagueInjuries || [],
     oddsLoggedAt,
     featureVector: result.featureVector ?? null, // 23-dim named vector; null if extraction failed
+    calibrationScope: result.calibrationScope ?? null, // "global" or "league" — which PAV curve was used
   };
 }
 

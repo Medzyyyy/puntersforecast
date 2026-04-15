@@ -3005,6 +3005,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }));
       }
 
+      // Per-league calibration scope — check calibration_isotonic for league-specific curves
+      const now = new Date();
+      const nowYear = now.getFullYear();
+      const nowMonth = now.getMonth() + 1;
+      const currentSeason = nowMonth >= 8
+        ? `${nowYear}-${(nowYear + 1) % 100}`
+        : `${nowYear - 1}-${nowYear % 100}`;
+
+      const leagueCalibRows = await db
+        .select({ league: calibrationIsotonic.league })
+        .from(calibrationIsotonic)
+        .where(
+          and(
+            eq(calibrationIsotonic.modelVersion, 'v2.0'),
+            eq(calibrationIsotonic.season, currentSeason),
+            sql`${calibrationIsotonic.league} IS NOT NULL`
+          )
+        )
+        .groupBy(calibrationIsotonic.league);
+      const leaguesWithSpecificCurve = new Set(leagueCalibRows.map(r => r.league as string));
+
+      const sampleRows = await db
+        .select({
+          league: matches.league,
+          n: sql<number>`count(*)::int`,
+        })
+        .from(modelPredictionsRaw)
+        .innerJoin(matches, eq(modelPredictionsRaw.matchId, matches.id))
+        .where(
+          and(
+            eq(modelPredictionsRaw.modelVersion, 'v2.0'),
+            eq(modelPredictionsRaw.season, currentSeason),
+            sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+          )
+        )
+        .groupBy(matches.league);
+      const samplesByLeague = new Map(sampleRows.map(r => [r.league, r.n]));
+
+      const byLeagueWithCalib = byLeagueRows.map(l => ({
+        ...l,
+        calibrationScope: leaguesWithSpecificCurve.has(l.league) ? 'league' : 'global',
+        calibrationSamples: samplesByLeague.get(l.league) ?? 0,
+      }));
+
       // Overall totals derived from whichever source was used for byLeague
       const totalGraded = byLeagueRows.reduce((sum, l) => sum + l.totalGraded, 0);
       const totalCorrect = byLeagueRows.reduce((sum, l) => sum + l.totalCorrect, 0);
@@ -3093,7 +3137,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalCorrect,
           accuracy: totalGraded > 0 ? Math.round((totalCorrect / totalGraded) * 1000) / 10 : 0,
         },
-        byLeague: byLeagueRows,
+        byLeague: byLeagueWithCalib,
         spreadPredictions: {
           total: spreadStats.reduce((sum, s) => sum + s.totalGraded, 0),
           spreadWins: spreadStats.reduce((sum, s) => sum + s.spreadWins, 0),

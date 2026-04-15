@@ -6,11 +6,13 @@
  * - Corrects for systematic over/under-confidence
  * 
  * This is a post-processing step applied to raw model probabilities.
+ * Supports both a global curve (across all leagues) and per-league curves
+ * (trained separately once a league accumulates ≥200 graded predictions).
  */
 
 import { db } from "../../db";
-import { calibrationIsotonic, modelPredictionsRaw } from "@shared/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { calibrationIsotonic, modelPredictionsRaw, matches } from "@shared/schema";
+import { eq, and, isNull, sql } from "drizzle-orm";
 
 interface Pair {
   x: number;  // Input probability
@@ -32,11 +34,6 @@ interface CalibrationMapping {
 
 /**
  * Train isotonic regression using Pool Adjacent Violators algorithm
- * 
- * @param p - Array of raw probabilities
- * @param y - Array of outcomes (0 or 1)
- * @param w - Optional array of weights
- * @returns Mapping function and calibration points
  */
 export function trainIsotonicPAV(
   p: number[],
@@ -53,31 +50,27 @@ export function trainIsotonicPAV(
       apply: (pIn: number) => clamp01(pIn)
     };
   }
-  
-  // Create data points
+
   const data: Pair[] = [];
   for (let i = 0; i < n; i++) {
-    data.push({ 
-      x: p[i], 
-      y: y[i], 
-      w: w?.[i] ?? 1 
+    data.push({
+      x: p[i],
+      y: y[i],
+      w: w?.[i] ?? 1
     });
   }
-  
-  // Sort by x (input probability)
+
   data.sort((a, b) => a.x - b.x);
-  
-  // Pool adjacent violators
+
   let blocks: Block[] = [];
   for (const d of data) {
-    blocks.push({ 
-      sumW: d.w, 
-      sumY: d.y * d.w, 
-      minX: d.x, 
-      maxX: d.x 
+    blocks.push({
+      sumW: d.w,
+      sumY: d.y * d.w,
+      minX: d.x,
+      maxX: d.x
     });
-    
-    // Merge violating blocks (where mean decreases)
+
     while (
       blocks.length >= 2 &&
       blocks[blocks.length - 2].sumY / blocks[blocks.length - 2].sumW >
@@ -93,17 +86,15 @@ export function trainIsotonicPAV(
       });
     }
   }
-  
-  // Produce stepwise mapping
+
   const mapping: CalibrationMapping[] = blocks.map(b => ({
-    x: b.maxX,                                  // Right edge of block
-    y: b.sumY / Math.max(1e-9, b.sumW)          // Calibrated value
+    x: b.maxX,
+    y: b.sumY / Math.max(1e-9, b.sumW)
   }));
-  
+
   return {
     mapping,
     apply: (pIn: number) => {
-      // Find first breakpoint >= pIn
       for (const m of mapping) {
         if (pIn <= m.x) return clamp01(m.y);
       }
@@ -113,91 +104,201 @@ export function trainIsotonicPAV(
 }
 
 /**
- * Train and save isotonic calibration to database
- * 
- * @param modelVersion - Model version identifier
- * @param season - Season identifier (e.g., "2024-25")
- * @param minSamples - Minimum samples required (default: 200)
+ * Count graded samples for a model/season, optionally filtered to a specific league.
+ * Used to determine if a league qualifies for per-league calibration (≥200 samples).
  */
-export async function trainAndSaveIsotonic(
+export async function countGradedSamples(
   modelVersion: string,
   season: string,
-  minSamples: number = 200
-): Promise<boolean> {
-  // Fetch raw predictions for this model/season
+  league?: string
+): Promise<number> {
+  if (league) {
+    const rows = await db
+      .select({ n: sql<string>`count(*)` })
+      .from(modelPredictionsRaw)
+      .innerJoin(matches, eq(modelPredictionsRaw.matchId, matches.id))
+      .where(
+        and(
+          eq(modelPredictionsRaw.modelVersion, modelVersion),
+          eq(modelPredictionsRaw.season, season),
+          eq(matches.league, league),
+          sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+        )
+      );
+    return parseInt(rows[0]?.n ?? '0');
+  }
+
   const rows = await db
-    .select({
-      pRaw: modelPredictionsRaw.pRaw,
-      yActual: modelPredictionsRaw.yActual,
-    })
+    .select({ n: sql<string>`count(*)` })
     .from(modelPredictionsRaw)
     .where(
       and(
         eq(modelPredictionsRaw.modelVersion, modelVersion),
         eq(modelPredictionsRaw.season, season),
-        sql`${modelPredictionsRaw.yActual} IS NOT NULL` // Only use graded samples
+        sql`${modelPredictionsRaw.yActual} IS NOT NULL`
       )
     );
-  
+  return parseInt(rows[0]?.n ?? '0');
+}
+
+/**
+ * Train and save isotonic calibration to database.
+ *
+ * When `league` is provided, trains a league-specific curve (stored with that league tag).
+ * When omitted, trains the global curve (stored with NULL league).
+ *
+ * @param modelVersion - Model version identifier
+ * @param season - Season identifier (e.g., "2024-25")
+ * @param minSamples - Minimum samples required (default: 200)
+ * @param league - Optional league tag for per-league curves
+ */
+export async function trainAndSaveIsotonic(
+  modelVersion: string,
+  season: string,
+  minSamples: number = 200,
+  league?: string
+): Promise<boolean> {
+  let rows: Array<{ pRaw: number; yActual: boolean | null }>;
+
+  if (league) {
+    // Per-league: join with matches to filter by league
+    rows = await db
+      .select({
+        pRaw: modelPredictionsRaw.pRaw,
+        yActual: modelPredictionsRaw.yActual,
+      })
+      .from(modelPredictionsRaw)
+      .innerJoin(matches, eq(modelPredictionsRaw.matchId, matches.id))
+      .where(
+        and(
+          eq(modelPredictionsRaw.modelVersion, modelVersion),
+          eq(modelPredictionsRaw.season, season),
+          eq(matches.league, league),
+          sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+        )
+      );
+  } else {
+    // Global: all leagues combined
+    rows = await db
+      .select({
+        pRaw: modelPredictionsRaw.pRaw,
+        yActual: modelPredictionsRaw.yActual,
+      })
+      .from(modelPredictionsRaw)
+      .where(
+        and(
+          eq(modelPredictionsRaw.modelVersion, modelVersion),
+          eq(modelPredictionsRaw.season, season),
+          sql`${modelPredictionsRaw.yActual} IS NOT NULL`
+        )
+      );
+  }
+
+  const scope = league ?? 'global';
+
   if (rows.length < minSamples) {
-    console.log(`[CALIBRATION] Insufficient data: ${rows.length} samples (need ${minSamples})`);
+    console.log(`[CALIBRATION] Insufficient data for ${scope}: ${rows.length} samples (need ${minSamples})`);
     return false;
   }
-  
-  // Prepare data (yActual is guaranteed non-null by the WHERE clause above)
+
   const p = rows.map(r => r.pRaw);
   const y = rows.map(r => (r.yActual! ? 1 : 0));
-  
-  // Train isotonic regression
+
   const iso = trainIsotonicPAV(p, y);
-  
-  // Delete old calibration
-  await db
-    .delete(calibrationIsotonic)
-    .where(
-      and(
-        eq(calibrationIsotonic.modelVersion, modelVersion),
-        eq(calibrationIsotonic.season, season)
-      )
-    );
-  
-  // Insert new calibration mapping
+
+  // Delete old rows for this model/season/league combination only
+  if (league) {
+    await db
+      .delete(calibrationIsotonic)
+      .where(
+        and(
+          eq(calibrationIsotonic.modelVersion, modelVersion),
+          eq(calibrationIsotonic.season, season),
+          eq(calibrationIsotonic.league, league)
+        )
+      );
+  } else {
+    await db
+      .delete(calibrationIsotonic)
+      .where(
+        and(
+          eq(calibrationIsotonic.modelVersion, modelVersion),
+          eq(calibrationIsotonic.season, season),
+          isNull(calibrationIsotonic.league)
+        )
+      );
+  }
+
   if (iso.mapping.length > 0) {
     await db.insert(calibrationIsotonic).values(
       iso.mapping.map(m => ({
         modelVersion,
         season,
+        league: league ?? null,
         pIn: m.x,
         pOut: m.y,
       }))
     );
   }
-  
-  console.log(`[CALIBRATION] Trained isotonic regression with ${rows.length} samples, ${iso.mapping.length} breakpoints`);
+
+  console.log(`[CALIBRATION] Trained ${scope} isotonic regression: ${rows.length} samples, ${iso.mapping.length} breakpoints`);
   return true;
 }
 
 /**
- * Apply calibration to a raw probability
- * Fetches mapping from database and applies transformation
- * 
+ * Apply calibration to a raw probability.
+ *
+ * When `league` is provided, checks for a league-specific PAV curve first.
+ * Falls back to the global curve (league IS NULL) if no league-specific curve exists.
+ *
  * @param modelVersion - Model version identifier
  * @param season - Season identifier
  * @param pRaw - Raw probability (0-1)
- * @returns Calibrated probability (0-1)
+ * @param league - Optional league tag for per-league lookup
+ * @returns Calibrated probability and which scope was used
  */
 let calibrationCache: Record<string, CalibrationMapping[]> = {};
 
 export async function applyCalibratedProb(
   modelVersion: string,
   season: string,
-  pRaw: number
-): Promise<number> {
-  const cacheKey = `${modelVersion}:${season}`;
-  
-  // Load mapping from database if not cached
-  if (!calibrationCache[cacheKey]) {
-    const rows = await db
+  pRaw: number,
+  league?: string
+): Promise<{ prob: number; scope: 'global' | 'league' }> {
+  // Try league-specific curve first
+  if (league) {
+    const leagueCacheKey = `${modelVersion}:${season}:${league}`;
+
+    if (!calibrationCache[leagueCacheKey]) {
+      const leagueRows = await db
+        .select({
+          pIn: calibrationIsotonic.pIn,
+          pOut: calibrationIsotonic.pOut,
+        })
+        .from(calibrationIsotonic)
+        .where(
+          and(
+            eq(calibrationIsotonic.modelVersion, modelVersion),
+            eq(calibrationIsotonic.season, season),
+            eq(calibrationIsotonic.league, league)
+          )
+        )
+        .orderBy(calibrationIsotonic.pIn);
+
+      calibrationCache[leagueCacheKey] = leagueRows.map(r => ({ x: r.pIn, y: r.pOut }));
+    }
+
+    const leagueMapping = calibrationCache[leagueCacheKey];
+    if (leagueMapping.length > 0) {
+      return { prob: applyMapping(leagueMapping, pRaw), scope: 'league' };
+    }
+  }
+
+  // Fall back to global curve
+  const globalCacheKey = `${modelVersion}:${season}:global`;
+
+  if (!calibrationCache[globalCacheKey]) {
+    const globalRows = await db
       .select({
         pIn: calibrationIsotonic.pIn,
         pOut: calibrationIsotonic.pOut,
@@ -206,25 +307,25 @@ export async function applyCalibratedProb(
       .where(
         and(
           eq(calibrationIsotonic.modelVersion, modelVersion),
-          eq(calibrationIsotonic.season, season)
+          eq(calibrationIsotonic.season, season),
+          isNull(calibrationIsotonic.league)
         )
       )
       .orderBy(calibrationIsotonic.pIn);
-    
-    calibrationCache[cacheKey] = rows.map(r => ({
-      x: r.pIn,
-      y: r.pOut,
-    }));
+
+    calibrationCache[globalCacheKey] = globalRows.map(r => ({ x: r.pIn, y: r.pOut }));
   }
-  
-  const mapping = calibrationCache[cacheKey];
-  
-  // If no mapping exists, return raw probability
-  if (!mapping || mapping.length === 0) {
-    return clamp01(pRaw);
+
+  const globalMapping = calibrationCache[globalCacheKey];
+
+  if (!globalMapping || globalMapping.length === 0) {
+    return { prob: clamp01(pRaw), scope: 'global' };
   }
-  
-  // Apply mapping
+
+  return { prob: applyMapping(globalMapping, pRaw), scope: 'global' };
+}
+
+function applyMapping(mapping: CalibrationMapping[], pRaw: number): number {
   for (const m of mapping) {
     if (pRaw <= m.x) return clamp01(m.y);
   }
@@ -232,15 +333,12 @@ export async function applyCalibratedProb(
 }
 
 /**
- * Clear calibration cache (call when new calibration is trained)
+ * Clear calibration cache (call after retraining)
  */
 export function clearCalibrationCache() {
   calibrationCache = {};
 }
 
-/**
- * Clamp value to [0, 1]
- */
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }

@@ -196,6 +196,17 @@ app.use((req, res, next) => {
     console.error("[STARTUP] league_stats migration error:", error);
   }
 
+  // Schema migration: per-league calibration columns
+  try {
+    await pool.query(`
+      ALTER TABLE calibration_isotonic ADD COLUMN IF NOT EXISTS league varchar;
+      ALTER TABLE predictions ADD COLUMN IF NOT EXISTS calibration_scope varchar;
+    `);
+    console.log("[STARTUP] per-league calibration migration complete");
+  } catch (error) {
+    console.error("[STARTUP] per-league calibration migration error:", error);
+  }
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();
