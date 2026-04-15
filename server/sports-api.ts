@@ -956,7 +956,39 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
         scoreAway: parseInt(awayCompetitor.score || '0') || 0,
       };
 
-      const existingMatch = await storage.getMatchByExternalId(event.id);
+      let existingMatch = await storage.getMatchByExternalId(event.id);
+
+      // Dedup: if no match found by ESPN event ID, check for an mlb-* format record
+      // for the same teams on the same calendar day (prevents duplicates when both sync
+      // sources have run for the same game).
+      if (!existingMatch) {
+        const gameDate = new Date(event.date);
+        const dayStart = new Date(gameDate);
+        dayStart.setUTCHours(0, 0, 0, 0);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+
+        const candidateMatches = await storage.getMatchesByTeams(
+          homeTeam.id,
+          awayTeam.id,
+          "BASEBALL",
+          "MLB"
+        );
+        // Find a same-day mlb- format record (within 30 min of game time)
+        const gameTime = gameDate.getTime();
+        const legacyMatch = candidateMatches.find(m => {
+          if (!m.externalId?.startsWith('mlb-')) return false;
+          const mTime = new Date(m.startTime).getTime();
+          return Math.abs(mTime - gameTime) < 30 * 60 * 1000;
+        });
+
+        if (legacyMatch) {
+          // Update the existing mlb- record's status/scores but keep its canonical ID
+          console.log(`[SYNC] MLB dedup: ESPN event ${event.id} matched existing ${legacyMatch.externalId}`);
+          existingMatch = legacyMatch;
+        }
+      }
+
       if (existingMatch) {
         // Never overwrite an existing non-zero score with 0-0 from the scoreboard.
         // ESPN omits scores from the scoreboard for games that finished hours ago;
@@ -968,6 +1000,10 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
         ) {
           safeMatchData.scoreHome = existingMatch.scoreHome ?? 0;
           safeMatchData.scoreAway = existingMatch.scoreAway ?? 0;
+        }
+        // Preserve canonical mlb-* external ID; only update score/status fields
+        if (existingMatch.externalId?.startsWith('mlb-')) {
+          delete (safeMatchData as any).externalId;
         }
         await storage.updateMatch(existingMatch.id, safeMatchData);
         if (matchStatus === 'FINAL') {
