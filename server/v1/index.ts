@@ -10,6 +10,24 @@ import { alias } from 'drizzle-orm/pg-core';
 
 const router = Router();
 
+// CORS — allow any origin to call the public API from a browser.
+// The x-api-key header is required for paid endpoints; including it in
+// Access-Control-Allow-Headers ensures preflight requests succeed.
+router.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
+  next();
+});
+
+// Handle OPTIONS preflight for all v1 routes
+router.options('*', (_req: Request, res: Response) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
+  res.sendStatus(204);
+});
+
 router.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-API-Version', API_VERSION);
   const resetEpoch = Math.ceil(Date.now() / 3600000) * 3600;

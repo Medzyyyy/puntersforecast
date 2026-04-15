@@ -1175,6 +1175,17 @@ export default function Developer() {
           <p className="font-mono text-sm font-semibold text-muted-foreground mb-4 uppercase tracking-widest text-xs">
             URL Structure
           </p>
+          <div className="bg-muted/30 border border-border rounded-md px-4 py-3 mb-6 flex flex-col gap-1">
+            <p className="font-mono text-xs text-muted-foreground">Base URL</p>
+            <p className="font-mono text-sm font-bold text-foreground select-all">https://www.puntersforecast.com</p>
+            <p className="font-mono text-[10px] text-muted-foreground mt-1">
+              CORS enabled · browser <span className="text-foreground">fetch()</span> supported · no proxy required ·{" "}
+              <a href="/v1/status" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground transition-colors">
+                /v1/status
+              </a>{" "}
+              returns machine-readable JSON spec
+            </p>
+          </div>
           <p className="font-mono text-2xl font-bold mb-6">
             GET /v1/<span className="text-muted-foreground">{"{sport}"}</span>/<span className="text-muted-foreground">{"{endpoint}"}</span>
           </p>

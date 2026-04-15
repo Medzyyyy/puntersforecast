@@ -26,11 +26,31 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
+// CORS for the public v1 API — must run BEFORE helmet so our headers
+// aren't overridden by Cross-Origin-Resource-Policy: same-origin.
+app.use('/v1', (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 // Security headers — apply before any other middleware so all responses are covered
 app.use(helmet({
   // Allow inline scripts used by Vite/React in development; CSP tuning deferred.
   contentSecurityPolicy: false,
+  // Disable global CORP so the /v1 middleware can set cross-origin for API routes.
+  // HTML pages still benefit from COOP/COEP; just not CORP on API responses.
+  crossOriginResourcePolicy: false,
 }));
+
+// Re-apply cross-origin CORP for /v1 routes after helmet (helmet runs first, then this).
+app.use('/v1', (_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+});
 
 // Prevent DB connection drops and other transient errors from crashing the process
 process.on('unhandledRejection', (reason: any) => {
