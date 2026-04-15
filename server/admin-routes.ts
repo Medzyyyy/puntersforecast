@@ -1905,7 +1905,7 @@ function registerV1AdminRoutes(app: Express) {
     try {
       const schema = z.object({
         key: z.string().regex(/^[a-zA-Z0-9_]{6,40}$/, "Key must be 6–40 alphanumeric/underscore chars"),
-        tier: z.enum(['free', 'pro']),
+        tier: z.enum(['free', 'data', 'pro']),
         userId: z.string().optional(), // optional: admin can assign to a user
       });
       const parsed = schema.safeParse(req.body);
@@ -1960,7 +1960,7 @@ function registerV1AdminRoutes(app: Express) {
         return res.status(404).json({ error: "Key not found" });
       }
       const schema = z.object({
-        tier: z.enum(['free', 'pro']).optional(),
+        tier: z.enum(['free', 'data', 'pro']).optional(),
         resetUsage: z.boolean().optional(),
       });
       const parsed = schema.safeParse(req.body);

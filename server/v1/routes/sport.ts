@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { getSportBySlug, getActiveSports, SportConfig } from '../config/sports';
-import { apiKeyMiddleware, requirePro, API_VERSION } from '../middleware/apiKey';
+import { apiKeyMiddleware, requireData, requirePro, API_VERSION } from '../middleware/apiKey';
 import {
   getModelProbabilities,
   getValueBets,
@@ -115,11 +115,15 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
       tiers: {
         free: {
           requests_per_hour: 60,
-          endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'probabilities', 'patterns', 'historical'],
+          endpoints: ['teams', 'players', 'schedule', 'live-scores', 'probabilities', 'patterns', 'historical', 'accuracy'],
+        },
+        data: {
+          requests_per_hour: 250,
+          endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
         },
         pro: {
           requests_per_hour: 750,
-          endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'value-bets', 'player-props', 'signals'],
+          endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
         },
       },
       data_freshness: {
@@ -492,6 +496,76 @@ router.get('/:sport/teams', apiKeyMiddleware, async (req: SportRequest, res: Res
   }
 });
 
+// GET /:sport/players — roster list for the sport (free tier)
+// Returns name, position, and availability status only; no internal scoring metrics.
+router.get('/:sport/players', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    const leagueTeams = await db
+      .select({ id: teams.id, name: teams.name })
+      .from(teams)
+      .where(eq(teams.league, sport.id));
+
+    if (leagueTeams.length === 0) {
+      return res.json({ sport: sport.slug, count: 0, players: [], generated_at: new Date().toISOString() });
+    }
+
+    const leagueTeamIds = leagueTeams.map(t => t.id);
+    const teamNameMap = new Map(leagueTeams.map(t => [t.id, t.name]));
+
+    const teamIdParam = req.query.teamId ? String(req.query.teamId) : null;
+    if (teamIdParam && !leagueTeamIds.includes(teamIdParam)) {
+      return res.status(400).json({ error: 'teamId does not belong to this sport', code: 'INVALID_PARAM' });
+    }
+
+    // Select only public fields — no internal rating/impact scores
+    const allRows = await db
+      .select({
+        playerName: playerImpact.playerName,
+        teamId: playerImpact.teamId,
+        position: playerImpact.position,
+        status: playerImpact.status,
+        gameDate: playerImpact.gameDate,
+      })
+      .from(playerImpact)
+      .where(
+        and(
+          inArray(playerImpact.teamId, leagueTeamIds),
+          teamIdParam ? eq(playerImpact.teamId, teamIdParam) : undefined,
+        ),
+      )
+      .orderBy(asc(playerImpact.teamId), asc(playerImpact.playerName), desc(playerImpact.gameDate));
+
+    // Deduplicate: keep most recent record per (playerName, teamId)
+    const seen = new Set<string>();
+    const players = allRows
+      .filter(r => {
+        const key = `${r.playerName}::${r.teamId}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map(r => ({
+        player_name: r.playerName,
+        team: teamNameMap.get(r.teamId) ?? r.teamId,
+        team_id: r.teamId,
+        position: r.position ?? null,
+        status: r.status,
+        as_of: r.gameDate ? r.gameDate.toISOString().slice(0, 10) : null,
+      }));
+
+    res.json({
+      sport: sport.slug,
+      count: players.length,
+      players,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logApiError('players', sport.slug, err instanceof Error ? err.message : 'unknown');
+    res.status(503).json({ error: 'Data temporarily unavailable', code: 'DATA_UNAVAILABLE', retry_after_seconds: 60 });
+  }
+});
+
 // GET /:sport/schedule — upcoming matches (free tier)
 router.get('/:sport/schedule', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
@@ -610,8 +684,8 @@ router.get('/:sport/live-scores', apiKeyMiddleware, async (req: SportRequest, re
   }
 });
 
-// GET /:sport/player-stats — per-game boxscores (free tier)
-router.get('/:sport/player-stats', apiKeyMiddleware, async (req: SportRequest, res: Response) => {
+// GET /:sport/player-stats — per-game boxscores (Data + Pro tier)
+router.get('/:sport/player-stats', apiKeyMiddleware, requireData, async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
   try {
     const rawLimit = parseInt(String(req.query.limit ?? '50'), 10);
@@ -676,8 +750,8 @@ router.get('/:sport/player-stats', apiKeyMiddleware, async (req: SportRequest, r
   }
 });
 
-// GET /:sport/injuries — player availability (Pro tier only)
-router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+// GET /:sport/injuries — player availability (Data + Pro tier)
+router.get('/:sport/injuries', apiKeyMiddleware, requireData, async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
   try {
     const leagueTeams = await db
@@ -706,7 +780,6 @@ router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRe
         injuryDescription: playerImpact.injuryDescription,
         gameDate: playerImpact.gameDate,
         projectedMinutes: playerImpact.projectedMinutes,
-        rating: playerImpact.rating,
       })
       .from(playerImpact)
       .where(
@@ -735,7 +808,6 @@ router.get('/:sport/injuries', apiKeyMiddleware, requirePro, async (req: SportRe
         injury_description: r.injuryDescription ?? null,
         game_date: r.gameDate ? r.gameDate.toISOString().slice(0, 10) : null,
         projected_minutes: r.projectedMinutes ?? null,
-        impact_rating: r.rating ?? null,
       }));
 
     res.json({

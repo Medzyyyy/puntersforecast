@@ -1,8 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { getActiveSports } from './config/sports';
-import { API_KEY_STORE, API_VERSION, apiKeyMiddleware, requirePro } from './middleware/apiKey';
+import { API_KEY_STORE, API_VERSION, apiKeyMiddleware, requireData, requirePro } from './middleware/apiKey';
 import { getTradingSignals, TradingSignal } from './services/sportsApiService';
 import sportRouter from './routes/sport';
+import { db } from '../db';
+import { grading, predictions, matches, teams } from '@shared/schema';
+import { eq, desc } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 const router = Router();
 
@@ -23,17 +27,20 @@ router.get('/status', (_req: Request, res: Response) => {
     version: API_VERSION,
     status: 'operational',
     active_sports: getActiveSports().map(s => {
-      const dataEndpoints = [
+      const freeEndpoints = [
         `/v1/${s.slug}/teams`,
+        `/v1/${s.slug}/players`,
         `/v1/${s.slug}/schedule`,
         `/v1/${s.slug}/live-scores`,
-        `/v1/${s.slug}/player-stats`,
-        `/v1/${s.slug}/injuries`,
-      ];
-      const signalEndpoints = [
         `/v1/${s.slug}/probabilities`,
         `/v1/${s.slug}/patterns`,
         `/v1/${s.slug}/historical`,
+      ];
+      const dataEndpoints = [
+        `/v1/${s.slug}/player-stats`,
+        `/v1/${s.slug}/injuries`,
+      ];
+      const proEndpoints = [
         `/v1/${s.slug}/value-bets`,
         `/v1/${s.slug}/player-props`,
         `/v1/${s.slug}/signals`,
@@ -41,21 +48,30 @@ router.get('/status', (_req: Request, res: Response) => {
       return {
         slug: s.slug,
         name: s.name,
-        data_endpoints: dataEndpoints,
-        signal_endpoints: signalEndpoints,
+        free_endpoints: freeEndpoints,
+        data_endpoints: [...freeEndpoints, ...dataEndpoints],
+        pro_endpoints: [...freeEndpoints, ...dataEndpoints, ...proEndpoints],
         // Backward-compatible combined list
-        endpoints: [...dataEndpoints, ...signalEndpoints],
+        endpoints: [...freeEndpoints, ...dataEndpoints, ...proEndpoints],
       };
     }),
-    cross_sport_endpoints: ['/v1/signals/today'],
+    cross_sport_endpoints: [
+      { path: '/v1/accuracy', tier: 'free' },
+      { path: '/v1/track-record', tier: 'pro' },
+      { path: '/v1/signals/today', tier: 'pro' },
+    ],
     tiers: {
       free: {
         requests_per_hour: 60,
-        endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'probabilities', 'patterns', 'historical'],
+        endpoints: ['teams', 'players', 'schedule', 'live-scores', 'probabilities', 'patterns', 'historical', 'accuracy'],
+      },
+      data: {
+        requests_per_hour: 250,
+        endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
       },
       pro: {
         requests_per_hour: 750,
-        endpoints: ['teams', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'value-bets', 'player-props', 'signals'],
+        endpoints: ['teams', 'players', 'schedule', 'live-scores', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
       },
     },
     docs_url: 'https://puntersforecast.com/developer',
@@ -78,7 +94,7 @@ router.get('/admin/usage', (req: Request, res: Response) => {
   }
 
   // NOTE: Keep these in sync with RATE_LIMITS in server/v1/middleware/apiKey.ts
-  const RATE_LIMITS: Record<string, number> = { free: 60, pro: 750 };
+  const RATE_LIMITS: Record<string, number> = { free: 60, data: 250, pro: 750 };
   const WINDOW_MS = 60 * 60 * 1000;
 
   const keys = Object.entries(API_KEY_STORE).map(([key, record]) => {
@@ -100,6 +116,147 @@ router.get('/admin/usage', (req: Request, res: Response) => {
   });
 
   res.json({ keys });
+});
+
+// GET /accuracy — aggregate model accuracy across all sports (free tier)
+// Returns overall win rate, Brier score, and per-league breakdown.
+router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) => {
+  try {
+    const rows = await db
+      .select({
+        league: matches.league,
+        isMachineCorrect: grading.isMachineCorrect,
+        confidencePct: predictions.confidencePct,
+      })
+      .from(grading)
+      .innerJoin(predictions, eq(grading.matchId, predictions.matchId))
+      .innerJoin(matches, eq(grading.matchId, matches.id))
+      .orderBy(desc(grading.finalizedAt));
+
+    if (rows.length === 0) {
+      return res.json({
+        total_graded: 0,
+        overall_win_rate: null,
+        avg_confidence_pct: null,
+        by_league: [],
+        generated_at: new Date().toISOString(),
+      });
+    }
+
+    // Aggregate overall
+    let totalCorrect = 0;
+    let totalConfidence = 0;
+    for (const r of rows) {
+      if (r.isMachineCorrect) totalCorrect++;
+      totalConfidence += r.confidencePct ?? 0;
+    }
+    const overallWinRate = Math.round((totalCorrect / rows.length) * 1000) / 10;
+    const avgConfidence = Math.round((totalConfidence / rows.length) * 10) / 10;
+
+    // Per-league breakdown
+    const leagueMap = new Map<string, { total: number; correct: number; totalConf: number }>();
+    for (const r of rows) {
+      const key = r.league;
+      const entry = leagueMap.get(key) ?? { total: 0, correct: 0, totalConf: 0 };
+      entry.total++;
+      if (r.isMachineCorrect) entry.correct++;
+      entry.totalConf += r.confidencePct ?? 0;
+      leagueMap.set(key, entry);
+    }
+
+    const byLeague = Array.from(leagueMap.entries())
+      .map(([league, stats]) => ({
+        league,
+        graded: stats.total,
+        correct: stats.correct,
+        win_rate_pct: Math.round((stats.correct / stats.total) * 1000) / 10,
+        avg_confidence_pct: Math.round((stats.totalConf / stats.total) * 10) / 10,
+      }))
+      .sort((a, b) => b.graded - a.graded);
+
+    res.json({
+      total_graded: rows.length,
+      total_correct: totalCorrect,
+      overall_win_rate_pct: overallWinRate,
+      avg_confidence_pct: avgConfidence,
+      by_league: byLeague,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+// GET /track-record — paginated prediction history with results (Pro tier)
+router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, res: Response) => {
+  try {
+    const rawLimit = parseInt(String(req.query.limit ?? '50'), 10);
+    const rawOffset = parseInt(String(req.query.offset ?? '0'), 10);
+    const limit = isNaN(rawLimit) ? 50 : Math.min(Math.max(1, rawLimit), 200);
+    const offset = isNaN(rawOffset) ? 0 : Math.max(0, rawOffset);
+    const leagueFilter = req.query.league ? String(req.query.league) : null;
+
+    const homeTeam = alias(teams, 'ht');
+    const awayTeam = alias(teams, 'at');
+
+    const rows = await db
+      .select({
+        match_id: matches.id,
+        league: matches.league,
+        home_team: homeTeam.name,
+        away_team: awayTeam.name,
+        start_time: matches.startTime,
+        machine_pick: predictions.machinePick,
+        confidence_pct: predictions.confidencePct,
+        is_correct: grading.isMachineCorrect,
+        finalized_at: grading.finalizedAt,
+        score_home: matches.scoreHome,
+        score_away: matches.scoreAway,
+      })
+      .from(grading)
+      .innerJoin(predictions, eq(grading.matchId, predictions.matchId))
+      .innerJoin(matches, eq(grading.matchId, matches.id))
+      .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
+      .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
+      .where(leagueFilter ? eq(matches.league, leagueFilter) : undefined)
+      .orderBy(desc(grading.finalizedAt))
+      .limit(limit)
+      .offset(offset);
+
+    const formatted = rows.map(r => ({
+      match_id: r.match_id,
+      league: r.league,
+      game: `${r.home_team} vs ${r.away_team}`,
+      home_team: r.home_team,
+      away_team: r.away_team,
+      date: r.start_time ? r.start_time.toISOString().slice(0, 10) : null,
+      our_pick: r.machine_pick,
+      result: r.is_correct ? 'WIN' : 'LOSS',
+      confidence_pct: r.confidence_pct,
+      final_score: r.score_home != null && r.score_away != null
+        ? `${r.score_home}-${r.score_away}`
+        : null,
+      finalized_at: r.finalized_at ? r.finalized_at.toISOString() : null,
+    }));
+
+    res.json({
+      count: formatted.length,
+      offset,
+      limit,
+      track_record: formatted,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
 });
 
 // Cross-sport today endpoint — Pro tier only, returns top 20 signals across all active sports sorted by edge
