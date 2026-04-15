@@ -10616,7 +10616,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const adminUser = await storage.getUser(userId);
       if (!adminUser?.isAdmin) return res.status(403).json({ message: 'Admin access required' });
 
-      const limit = Math.min(parseInt(req.query.limit as string) || 84, 200);
+      const limit = Math.min(parseInt(req.query.limit as string) || 12, 52);
       const history = await storage.getBacktestHistory(limit);
       res.json(history);
     } catch (err: unknown) {

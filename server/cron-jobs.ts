@@ -1430,15 +1430,18 @@ async function runWeeklyBacktest() {
       JOIN matches m ON m.id = p.match_id
       WHERE p.feature_vector IS NOT NULL
         AND g.is_machine_correct IS NOT NULL
+        AND p.machine_pick IN ('HOME', 'AWAY')
     `);
 
     if (rows.length === 0) {
-      console.log("[BACKTEST] No graded predictions with feature vectors found — skipping");
+      console.log("[BACKTEST] No graded HOME/AWAY predictions with feature vectors found — skipping");
       return;
     }
 
-    // Import feature names for vector reconstruction
-    const { TRANSFER_FEATURE_NAMES } = await import("./services/ml/feature-extraction");
+    // Import the canonical scoring function from the ML module.
+    // predictFromNamedVector replicates the exact weight-application step of
+    // predictWithModel() using a pre-computed normalized named feature vector.
+    const { predictFromNamedVector } = await import("./services/ml/logistic-regression");
 
     // Group predictions by league
     const byLeague = new Map<string, typeof rows>();
@@ -1453,9 +1456,10 @@ async function runWeeklyBacktest() {
 
     for (const [league, preds] of byLeague) {
       try {
-        // Fetch raw model weights (intercept + per-feature coefficients) for this league
-        const weightsResult = await pool.query<{ coef: unknown; trained_on: number }>(
-          `SELECT coef, trained_on
+        // Fetch raw ModelWeights (intercept + per-feature coefficients) for this league.
+        // model_coeffs.coef stores the full ModelWeights JSON object used by predictWithModel().
+        const weightsResult = await pool.query<{ coef: unknown }>(
+          `SELECT coef
            FROM model_coeffs
            WHERE model_version = 'v2.0' AND league = $1
            ORDER BY updated_at DESC
@@ -1463,16 +1467,15 @@ async function runWeeklyBacktest() {
           [league]
         );
 
-        let intercept = 0;
-        let coefficients: Record<string, number> = {};
-
-        if (weightsResult.rows.length > 0) {
-          const raw = weightsResult.rows[0].coef as { intercept?: number; coefficients?: Record<string, number> };
-          intercept = raw?.intercept ?? 0;
-          coefficients = raw?.coefficients ?? {};
-        }
-        // If no trained weights exist the dot-product will be 0 → prob = 0.5 for all,
-        // which still produces a valid (if uninformative) Brier score.
+        // Build ModelWeights — fall back to zero intercept + empty coefficients so
+        // predictFromNamedVector() produces a valid (0.5) score for untrained leagues.
+        const rawCoef = weightsResult.rows[0]?.coef as
+          | { intercept?: number; coefficients?: Record<string, number> }
+          | undefined;
+        const modelWeights = {
+          intercept: rawCoef?.intercept ?? 0,
+          coefficients: (rawCoef?.coefficients ?? {}) as Record<string, number>,
+        };
 
         let correct = 0;
         let brierSum = 0;
@@ -1482,31 +1485,26 @@ async function runWeeklyBacktest() {
           const namedVec = pred.feature_vector;
           if (!namedVec || typeof namedVec !== "object") continue;
 
-          // Reconstruct probability via dot product + sigmoid
-          // storedVector already contains the normalized feature values produced by featuresToVector
-          let z = intercept;
-          for (const name of TRANSFER_FEATURE_NAMES) {
-            const value = (namedVec as Record<string, number>)[name] ?? 0;
-            const w = coefficients[name] ?? 0;
-            z += w * value;
-          }
-          const prob = 1 / (1 + Math.exp(-z)); // P(home wins)
+          // Use the canonical project scoring path (same formula as predictWithModel).
+          // predictFromNamedVector converts the stored named vector to an ordered number[]
+          // and applies [intercept, ...coefficients] exactly as production does.
+          const prob = predictFromNamedVector(
+            namedVec as Record<string, number>,
+            modelWeights
+          ); // P(home wins)
 
-          // Derive actual result from machine_pick + isMachineCorrect:
-          //   machinePick = HOME, correct → home actually won → homeWon = true
-          //   machinePick = HOME, wrong  → away actually won → homeWon = false
-          //   machinePick = AWAY, correct→ away actually won → homeWon = false
-          //   machinePick = AWAY, wrong  → home actually won → homeWon = true
-          //   machinePick = DRAW etc.    → treat homeWon = false
-          const machinePick = (pred.machine_pick ?? "").toUpperCase();
+          // Derive whether home actually won from machine_pick + isMachineCorrect.
+          // DRAW picks are excluded by the SQL filter above, so only HOME/AWAY reach here:
+          //   HOME + correct  → home won  (homeWon = true)
+          //   HOME + wrong    → away won  (homeWon = false)
+          //   AWAY + correct  → away won  (homeWon = false)
+          //   AWAY + wrong    → home won  (homeWon = true)
           const homeWon =
-            machinePick === "HOME"
+            pred.machine_pick === "HOME"
               ? pred.is_machine_correct
-              : machinePick === "AWAY"
-              ? !pred.is_machine_correct
-              : false; // draws / unknown — treat as home did not win
+              : !pred.is_machine_correct;
 
-          const predicted = prob > 0.5;
+          const predicted = prob > 0.5; // model re-pick: true = home
           if (predicted === homeWon) correct++;
 
           const truthValue = homeWon ? 1.0 : 0.0;
@@ -1527,7 +1525,7 @@ async function runWeeklyBacktest() {
           correct,
           accuracyPct,
           avgBrierScore,
-          notes: `Weekly backtest run — ${validCount} graded matches with feature vectors`,
+          notes: `Weekly backtest run — ${validCount} HOME/AWAY graded matches with feature vectors`,
         });
 
         console.log(

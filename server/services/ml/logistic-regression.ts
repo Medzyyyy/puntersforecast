@@ -274,6 +274,43 @@ export function predictWithModel(
 }
 
 /**
+ * Apply model weights to a pre-computed named feature vector.
+ *
+ * Used for backtesting where the normalized feature vector was stored at
+ * prediction time (via featuresToVector) and we need to re-score it with
+ * current model weights without re-computing raw PredictionFeatures.
+ *
+ * Replicates the weight-application step of predictWithModel() exactly.
+ *
+ * @param namedVector - Named feature vector (Record<featureName, value>)
+ * @param modelWeights - Logistic regression weights (intercept + coefficients)
+ * @param featureNames - Ordered feature names to reconstruct the vector (default: TRANSFER_FEATURE_NAMES)
+ * @returns Predicted probability (0–1) of the home team winning
+ */
+export function predictFromNamedVector(
+  namedVector: Record<string, number>,
+  modelWeights: ModelWeights,
+  featureNames: string[] = TRANSFER_FEATURE_NAMES
+): number {
+  // Build weight array in the same form predictWithModel() uses: [intercept, w1, w2, ..., wn]
+  const weights = [
+    modelWeights.intercept,
+    ...featureNames.map(name => modelWeights.coefficients[name] || 0),
+  ];
+  // Reconstruct ordered feature array from named vector (missing keys default to 0)
+  const featureVector = featureNames.map(name => namedVector[name] ?? 0);
+
+  if (featureVector.length !== featureNames.length) {
+    console.error(
+      `[LR BACKTEST] Dimension mismatch: vector=${featureVector.length} names=${featureNames.length}. Falling back to intercept-only prediction.`
+    );
+    return 1 / (1 + Math.exp(-modelWeights.intercept));
+  }
+
+  return predict(featureVector, weights);
+}
+
+/**
  * Convert learned coefficients to normalized weights (sum to 1.0)
  * Uses absolute values since we care about importance magnitude
  * 

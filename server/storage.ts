@@ -4762,12 +4762,24 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async getBacktestHistory(limit = 84): Promise<BacktestRun[]> {
-    return db
-      .select()
-      .from(backtestRuns)
-      .orderBy(desc(backtestRuns.runAt))
-      .limit(limit);
+  async getBacktestHistory(limit = 12): Promise<BacktestRun[]> {
+    // Return the most recent `limit` rows per league (default 12 weeks).
+    // A window function partitions by league so no league can crowd out another
+    // when there are extra manual or rerun rows.
+    const { rows } = await pool.query<BacktestRun>(
+      `SELECT id, run_at AS "runAt", model_version AS "modelVersion",
+              league, total_matches AS "totalMatches", correct,
+              accuracy_pct AS "accuracyPct", avg_brier_score AS "avgBrierScore", notes
+       FROM (
+         SELECT *,
+                ROW_NUMBER() OVER (PARTITION BY league ORDER BY run_at DESC) AS rn
+         FROM backtest_runs
+       ) sub
+       WHERE rn <= $1
+       ORDER BY league, run_at DESC`,
+      [limit]
+    );
+    return rows;
   }
 }
 
