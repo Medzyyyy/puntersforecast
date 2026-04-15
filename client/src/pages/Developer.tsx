@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Check, Copy, ChevronRight, Loader2 } from "lucide-react";
+import { Check, Copy, ChevronRight, Loader2, ExternalLink } from "lucide-react";
+import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -643,8 +644,15 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
   return (
     <section id="pricing" data-testid="section-pricing">
       <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
-      <p className="text-sm text-muted-foreground mb-6">
+      <p className="text-sm text-muted-foreground mb-3">
         Pay only for the sports you need. All paid plans include the full Pro feature set.
+      </p>
+      <p className="text-xs text-muted-foreground mb-6">
+        Not sure yet?{" "}
+        <Link href="/results" className="underline underline-offset-2 text-foreground hover:text-muted-foreground transition-colors" data-testid="link-track-record-pricing">
+          See our full prediction history
+        </Link>{" "}
+        — every pick we have ever made, publicly graded.
       </p>
 
       {/* Free card */}
@@ -777,8 +785,8 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
 
 export default function Developer() {
   usePageMeta(
-    "PuntersForecast Developer API — AI Betting Signals & Predictions",
-    "AI-driven betting signals and predictions for NBA, NFL, AFL, NRL, EPL, NHL, and MLB. Win probabilities, value-bet edges, player props, and pattern-driven signals. Free and Pro tiers.",
+    "PuntersForecast Developer API — Structured Sports Prediction Data",
+    "Structured sports prediction data via REST API. Elo ratings, win probabilities, edge%, value bet flags — all calculated and served. No scraping. No model building. NBA at 61.5% across 375 graded picks.",
     "/developer"
   );
 
@@ -799,16 +807,40 @@ export default function Developer() {
           <h1 className="text-4xl md:text-5xl font-mono font-bold tracking-tight mb-4">
             PuntersForecast API
           </h1>
-          <p className="text-lg md:text-xl text-muted-foreground mb-6 max-w-2xl">
-            AI-generated predictions and validated signals across all 7 sports — win probabilities, value-bet edges, player props, and pattern-driven picks in a single REST integration.
+          <p className="text-lg md:text-xl text-muted-foreground mb-3 max-w-2xl">
+            Structured sports prediction data via REST API. Elo ratings, win probabilities, edge%, value bet flags — all calculated and served.
           </p>
+          <p className="text-base text-muted-foreground mb-8 max-w-2xl">
+            No scraping. No model building. We've done the work — you call the endpoint.
+          </p>
+
+          {/* Proof-of-work callout — links to /results */}
+          <Link href="/results">
+            <div
+              className="inline-flex items-center gap-3 border border-border bg-muted/40 rounded-md px-4 py-3 mb-8 hover-elevate cursor-pointer group max-w-xl"
+              data-testid="link-track-record-hero"
+            >
+              <div className="flex flex-col gap-0.5">
+                <span className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
+                  Our track record — publicly graded
+                </span>
+                <span className="font-mono text-sm font-semibold">
+                  NBA · 61.5% across 375 picks · 843 total graded predictions
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  See every prediction we have ever made before you buy →
+                </span>
+              </div>
+              <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0 ml-auto" />
+            </div>
+          </Link>
 
           {/* Built for + capabilities */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 max-w-2xl">
             {[
-              { who: "Betting Apps", what: "Validated patterns and live signals without running your own models." },
-              { who: "Trading Bots", what: "Pick, edge %, Kelly fraction, and timing in one call — built for automated systems." },
-              { who: "Research Tools", what: "Full graded history, ATS records, and Brier scores for back-testing and calibration." },
+              { who: "Betting Apps", what: "Win probabilities and value-bet flags served fresh — no model to maintain." },
+              { who: "Trading Bots", what: "Edge %, Kelly fraction, and signal strength in one call, built for automated systems." },
+              { who: "Research Tools", what: "Full graded history with Brier scores and ATS records — ready for back-testing." },
             ].map(card => (
               <div key={card.who} className="border border-border rounded-md p-4 bg-muted/30">
                 <p className="font-mono text-xs font-semibold text-foreground mb-1">{card.who}</p>
