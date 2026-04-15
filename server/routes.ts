@@ -599,8 +599,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let confidenceV3Pct: number | null = null;
       if (showConfidenceData && prediction.analyticsWinProb != null) {
         const season = computeSeason(new Date(match.startTime));
-        const calibrated = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
-        confidenceV3Pct = Math.round(calibrated * 100);
+        const calibResult = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
+        confidenceV3Pct = Math.round(calibResult.prob * 100);
       }
 
       res.json({
@@ -908,8 +908,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let confidenceV3Pct: number | null = null;
       if (showConfidenceData && prediction.analyticsWinProb != null) {
         const season = computeSeason(new Date(randomMatch.startTime));
-        const calibrated = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
-        confidenceV3Pct = Math.round(calibrated * 100);
+        const calibResult = await applyCalibratedProb('v3.0-analytics', season, prediction.analyticsWinProb);
+        confidenceV3Pct = Math.round(calibResult.prob * 100);
       }
       
       res.json({
@@ -6938,8 +6938,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Compute calibrated v3.0-analytics confidence for MatchDetail display (gated)
       let overviewConfidenceV3Pct: number | null = null;
       if (overviewShowConfidence && prediction?.analyticsWinProb != null) {
-        const cal = await applyCalibratedProb('v3.0-analytics', computeSeason(new Date(match.startTime)), prediction.analyticsWinProb);
-        overviewConfidenceV3Pct = Math.round(cal * 100);
+        const calResult = await applyCalibratedProb('v3.0-analytics', computeSeason(new Date(match.startTime)), prediction.analyticsWinProb);
+        overviewConfidenceV3Pct = Math.round(calResult.prob * 100);
       }
 
       res.json({
