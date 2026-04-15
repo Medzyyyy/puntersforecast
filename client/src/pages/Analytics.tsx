@@ -269,22 +269,28 @@ function AccuracyDashboard() {
               >
                 <div className="flex flex-col gap-0.5">
                   <span className="text-muted-foreground tracking-widest text-[10px]">{league.league}</span>
-                  {league.calibrationScope === 'league' ? (
-                    <span className="text-[9px] text-green-500/70 tabular-nums" data-testid={`calib-scope-${league.league.toLowerCase()}`}>
-                      Calibration: League-specific
-                    </span>
-                  ) : (
-                    <span className="text-[9px] text-muted-foreground/60 tabular-nums" data-testid={`calib-scope-${league.league.toLowerCase()}`}>
-                      Global ({league.calibrationSamples ?? 0}/200 samples)
-                    </span>
-                  )}
                   {league.lastUpdated && (
                     <span className="text-[9px] text-muted-foreground/60 tabular-nums" data-testid={`accuracy-updated-${league.league.toLowerCase()}`}>
                       {new Date(league.lastUpdated).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} UTC
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3">
+                  {league.calibrationScope === 'league' ? (
+                    <span
+                      className="font-mono text-[10px] tracking-widest text-green-500 border border-green-500/30 px-1.5 py-0.5 rounded-sm hidden sm:inline"
+                      data-testid={`calib-scope-${league.league.toLowerCase()}`}
+                    >
+                      LEAGUE CALIB
+                    </span>
+                  ) : (
+                    <span
+                      className="font-mono text-[10px] tracking-widest text-muted-foreground/50 border border-border px-1.5 py-0.5 rounded-sm hidden sm:inline"
+                      data-testid={`calib-scope-${league.league.toLowerCase()}`}
+                    >
+                      {league.calibrationSamples ?? 0}/200
+                    </span>
+                  )}
                   <div className="w-20 h-px bg-border overflow-hidden hidden sm:block">
                     <div className={`h-full ${acc >= 55 ? 'bg-green-500' : acc < 50 ? 'bg-red-500' : 'bg-foreground'}`} style={{ width: `${Math.min(100, acc)}%` }} />
                   </div>
