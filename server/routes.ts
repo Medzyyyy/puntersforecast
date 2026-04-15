@@ -1208,7 +1208,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const existingPick = await storage.getUserPickForMatch(userId, validated.matchId);
       if (existingPick) {
-        // Allow updating pick choice before game starts
+        // A pick already exists for this user+match.
+        // The only permitted update path is via PATCH /api/picks/:matchId during an open re-vote window.
+        // Enforce the window here so this POST endpoint cannot bypass the lineup-change guard.
+        const windowOpen = match.pickChangeAllowedUntil && new Date(match.pickChangeAllowedUntil) > new Date();
+        if (!windowOpen) {
+          return res.status(403).json({ message: "You have already made a pick for this match. Changes are only allowed during an open re-vote window." });
+        }
+
+        // Re-vote window is open — apply the choice update via the standard PATCH flow.
+        // Redirect client to PATCH endpoint semantics: update choice + swap community counter.
         const { db } = await import("./db");
         const { picks, communityCounter } = await import("@shared/schema");
         const { eq, sql: sqlFn } = await import("drizzle-orm");

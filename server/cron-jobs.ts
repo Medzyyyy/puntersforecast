@@ -1119,7 +1119,10 @@ async function refreshAFLTeamPatterns() {
  * AFL/NRL excluded — no ESPN injury feed for those sports.
  */
 async function checkLineupChanges() {
-  const LINEUP_CHANGE_SPORTS = new Set(['NBA', 'NFL', 'NHL', 'MLB', 'EPL']);
+  // Filter by match.league (stored as 'NBA', 'NFL', 'NHL', 'MLB', 'EPL').
+  // match.sport stores generic values ('BASKETBALL', 'FOOTBALL', etc.) which don't match
+  // the keys expected by getInjuriesForTeam / SPORT_ESPN_PATH.
+  const LINEUP_CHANGE_LEAGUES = new Set(['NBA', 'NFL', 'NHL', 'MLB', 'EPL']);
   const PREDICTION_WINDOW_HOURS = 48; // only check matches within 48h
   const REVOTE_BUFFER_HOURS = 1; // re-vote window closes 1h before game start
 
@@ -1130,7 +1133,7 @@ async function checkLineupChanges() {
     const allMatches = await storage.getMatches();
     const candidates = allMatches.filter(m => {
       if (m.status !== 'SCHEDULED') return false;
-      if (!LINEUP_CHANGE_SPORTS.has(m.sport)) return false;
+      if (!LINEUP_CHANGE_LEAGUES.has(m.league)) return false;
       const gameMs = new Date(m.startTime).getTime();
       return gameMs > now && gameMs <= windowEnd;
     });
@@ -1147,8 +1150,8 @@ async function checkLineupChanges() {
 
         // Fetch current injuries for both teams
         const [homeInj, awayInj] = await Promise.all([
-          getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.sport),
-          getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.sport),
+          getInjuriesForTeam(homeTeam.shortCode, homeTeam.name, match.league),
+          getInjuriesForTeam(awayTeam.shortCode, awayTeam.name, match.league),
         ]);
 
         // No prior snapshot — capture baseline silently (including empty) and skip this cycle.
